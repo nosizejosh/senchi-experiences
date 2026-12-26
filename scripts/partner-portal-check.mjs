@@ -26,7 +26,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, runJob, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -87,21 +87,8 @@ const P = `/api/partner/${PSLUG}`
 const minutes = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
 minutes.on('error', () => {})
 await minutes.start()
-const nextMinute = async () => {
-  await minutes.send('bookings.partner-timeouts', {})
-  await sleep(3000)
-}
 /** One whole run of the job, over */
-async function minuteOver() {
-  const id = await minutes.send('bookings.partner-timeouts', {})
-  for (let i = 0; i < 90; i++) {
-    const state = (await db.query(`SELECT state FROM pgboss.job WHERE id = $1`, [id])).rows[0]?.state
-    if (state === 'completed') return
-    if (['failed', 'cancelled'].includes(state)) break
-    await sleep(1000)
-  }
-  throw new Error('the minute job did not run to its end')
-}
+const minuteOver = () => runJob(db, minutes, 'bookings.partner-timeouts')
 
 try {
   const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
@@ -162,7 +149,7 @@ try {
   let told = null
   for (let i = 0; i < 25 && !told; i++) {
     told = (await lineOf(b1)).partner_notified_at
-    if (!told) await nextMinute()
+    if (!told) await minuteOver()
   }
   const audits = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'partner.ask_told' AND target_id = $1`, [b1.code])).rows
   check(!!told && audits.length === 1, `told once (notified ${told ? 'yes' : 'no'}, ${audits.length} audit row)`)
@@ -247,7 +234,7 @@ try {
   await payNow(b4)
   const l4 = await lineOf(b4)
   await db.query(`UPDATE booking_line SET partner_due_at = now() + interval '2 seconds' WHERE id = $1`, [l4.id])
-  await sleep(3000)
+  await sleep(3000) // the partner's time to answer passes
   r = await owner('GET', `${P}/home`)
   check(!r.json.asks.some(a => a.code === b4.code), 'past its deadline, the ask leaves Home')
   r = await owner('POST', `${P}/lines/${l4.id}/answer`, { answer: 'accept' })
@@ -264,7 +251,7 @@ try {
   check(r.status === 200 && r.json?.result === 'line accepted' && (await view(b5)).status === 'awaiting_partner', `day 1's yes leaves day 2 waiting (${r.json?.result})`)
   await db.query(`UPDATE booking_line SET partner_due_at = now() - interval '1 minute' WHERE id = $1`, [twin])
   let v5 = await view(b5)
-  for (let i = 0; i < 25 && v5.status !== 'cancelled'; i++) { await nextMinute(); v5 = await view(b5) }
+  for (let i = 0; i < 25 && v5.status !== 'cancelled'; i++) { await minuteOver(); v5 = await view(b5) }
   check(v5.status === 'cancelled' && v5.cancelReason === 'partner_timeout', `day 2 times out on its own: cancelled, partner_timeout (got ${v5.status} ${v5.cancelReason})`)
 
   console.log('== Trips and Your money')
@@ -368,14 +355,9 @@ try {
       boss.on('error', () => {})
       await boss.start()
       await boss.send('booking.weather', {})
-      let line = null
-      for (let i = 0; i < 25 && !line?.weather; i++) {
-        await sleep(2000)
-        line = (await db.query(`SELECT l.weather, l.weather_told FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bw.json.code])).rows[0]
-      }
+      const line = await waitFor(async () => (await db.query(`SELECT l.weather, l.weather_told FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bw.json.code])).rows[0], l => l?.weather, { ceilingMs: 50_000, everyMs: 500 })
       // A second run within the hour: nothing is due, so no new forecast request and no second warning
-      await boss.send('booking.weather', {})
-      await sleep(6000)
+      await runJob(db, boss, 'booking.weather')
       await boss.stop({ graceful: false })
       const again = (await db.query(`SELECT l.weather_told FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bw.json.code])).rows[0]
       check(JSON.stringify(again?.weather_told) === JSON.stringify(line?.weather_told) && asked.length === 1, `a second run asks again for nothing and warns no one twice (${asked.length} requests, ${JSON.stringify(again?.weather_told)})`)
@@ -406,7 +388,7 @@ try {
       let told = null
       for (let i = 0; i < 25 && !told; i++) {
         told = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'partner.move_told' AND target_id = $1`, [bw.json.code])).rows[0]
-        if (!told) await nextMinute()
+        if (!told) await minuteOver()
       }
       const tellings = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'partner.move_told' AND target_id = $1`, [bw.json.code])).rows[0].n
       check(!!told && tellings === 1 && !/@|\+233|0205550101/.test(told.details), `the partner told once by the minute job (${tellings}), no address in the audit (${told?.details})`)
@@ -445,18 +427,14 @@ try {
         await boss2.start()
         await boss2.send('booking.weather', {})
         await boss2.stop({ graceful: false })
-        let nl = null
-        for (let i = 0; i < 25 && !nl?.weather; i++) {
-          await sleep(3000)
-          nl = (await db.query(`SELECT l.id, l.weather FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bn.json.code])).rows[0]
-        }
+        let nl = await waitFor(async () => (await db.query(`SELECT l.id, l.weather FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bn.json.code])).rows[0], l => l?.weather, { ceilingMs: 75_000, everyMs: 500 })
         check(nl?.weather?.over === true && nl.weather.askable === true, `with no partner login a move can still be asked (askable ${nl?.weather?.askable})`)
         r = await admin('POST', `/api/bookings/${bn.json.code}/weather`, { token: bn.json.token, product: WX, day: 0, to: '16:00' }, `10.84.0.${++ip}`)
         check(r.status === 200 && r.json?.asked === true, `the guest asks to move to 16:00 (${r.status} ${r.text.slice(0, 80)})`)
         let staffTold = null
         for (let i = 0; i < 25 && !staffTold; i++) {
           staffTold = (await db.query(`SELECT details FROM audit_log WHERE action = 'partner.move_told' AND target_id = $1`, [bn.json.code])).rows[0]
-          if (!staffTold) await nextMinute()
+          if (!staffTold) await minuteOver()
         }
         const sd = JSON.parse(staffTold?.details ?? '{}')
         check(sd.staff === true && ['held', 'sent', 'not_configured'].includes(sd.email) && !('sms' in sd) && !/@|\+233|0205550101|0240000012|024 000 0012/.test(staffTold?.details ?? ''), `the host's staff told by email, not the partner, no address in the audit (${staffTold?.details})`)
@@ -485,7 +463,7 @@ try {
         let toldGuest = null
         for (let i = 0; i < 25 && !toldGuest?.move_answer_told?.sms; i++) {
           toldGuest = (await db.query(`SELECT move_answer_told FROM booking_line WHERE id = $1`, [nl.id])).rows[0]
-          if (!toldGuest?.move_answer_told?.sms) await nextMinute()
+          if (!toldGuest?.move_answer_told?.sms) await minuteOver()
         }
         const ga = (await db.query(`SELECT count(*)::int AS n, bool_or(details ~ '@|[+]233|0240000012') AS leak FROM audit_log WHERE action = 'weather_move_answer' AND target_id = (SELECT id::text FROM booking WHERE code = $1)`, [bn.json.code])).rows[0]
         // The guest gave a phone only, so the answer goes by SMS (held: not on the allowlist), once

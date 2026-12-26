@@ -38,7 +38,7 @@ useHead({ title: 'What\'s new' })
                 <div v-html="r.retest.html" />
               </template>
             </UAlert>
-            <section v-for="g in r.groups" :key="g.label">
+            <section v-for="(g, n) in r.groups" :key="`${n} ${g.label}`">
               <h3 class="mb-1 font-semibold text-highlighted">{{ g.label }}</h3>
               <div v-html="g.html" />
             </section>

@@ -10,6 +10,7 @@ import { checkProfileUpdate } from './profileUpdate'
 import { v7 as uuidv7 } from 'uuid'
 import * as schema from '../database/schema'
 import { logAuditEvent } from './auditLogger'
+import { afterEmailChanged, beforeChangeEmail, beforeVerifyEmail, emailChangeOf, sendChangeLink } from './changeEmail'
 import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
 import { recipientTag, sendStatus } from './outbox'
@@ -83,8 +84,15 @@ export const createBetterAuth = () => betterAuth({
     // sign-up and password routes keep their limits.
     customRules: {
       '/get-session': false,
-      '/organization/list': false
+      '/organization/list': false,
+      // Each one checks a password and sends an email to an address someone typed (#711, D381)
+      '/change-email': { window: 3600, max: 5 }
     }
+  },
+  user: {
+    // The email you sign in with, from Settings → Profile (#711, D381): changed only by the link sent to the
+    // new address, opened signed in. Without a link nothing changes (updateEmailWithoutVerification stays off)
+    changeEmail: { enabled: true }
   },
   emailAndPassword: {
     enabled: true,
@@ -115,9 +123,16 @@ export const createBetterAuth = () => betterAuth({
     }
   },
   emailVerification: {
+    // An hour, which the emails, the page and the manual say (D381)
+    expiresIn: 3600,
     sendOnSignUp: true,
     autoSignInAfterVerification: true,
-    sendVerificationEmail: async ({ user, url }) => {
+    sendVerificationEmail: async ({ user, url, token }) => {
+      // The same hook sends a change of email's link (#711), in its own words
+      if (emailChangeOf(token)) {
+        void sendChangeLink(user, url).catch((e: unknown) => console.error('Failed to send the change-of-email link:', e instanceof Error ? e.message : 'unknown'))
+        return
+      }
       const appName = siteBrand().name
       const response = await resendInstance.emails.send({
         from: `${appName} <${runtimeConfig.public.appNotifyEmail}>`,
@@ -161,6 +176,13 @@ export const createBetterAuth = () => betterAuth({
   },
   databaseHooks: {
     user: {
+      update: {
+        // The one place an address is changed by its owner (#711, D381): audit it and tell the old address, once, whatever the link did next
+        after: async (user, ctx) => {
+          const change = ctx?.path === '/verify-email' ? emailChangeOf(ctx.query?.token) : null
+          if (change && change.userId === user.id && change.to.toLowerCase() === user.email.toLowerCase()) await afterEmailChanged(change, { ipAddress: ctx?.headers?.get('x-senchi-client-ip') ?? undefined, userAgent: ctx?.headers?.get('user-agent') ?? undefined })
+        }
+      },
       create: {
         // Single enforcement point for invitation-only sign-up (D24): covers
         // email, social and any future sign-up path, not just /sign-up/email
@@ -255,9 +277,17 @@ export const createBetterAuth = () => betterAuth({
         checkProfileUpdate(ctx.body)
         return
       }
+      if (ctx.path === '/change-email') return beforeChangeEmail(ctx)
+      if (ctx.path === '/verify-email') return beforeVerifyEmail(ctx)
       // Deleting a person is a one-way door (#510, D213): only System → Users → Delete may, through /api/admin/users/remove
       if (ctx.path === '/admin/remove-user') {
         throw new APIError('FORBIDDEN', { message: 'Delete a person from System → Users, which asks you to confirm' })
+      }
+      // An address is changed by its owner (#711, D381), never for them through the API: no password, link, notice or audit
+      if (ctx.path === '/admin/update-user') {
+        const data = (ctx.body?.data ?? {}) as Record<string, unknown>
+        if ('email' in data || 'emailVerified' in data) throw new APIError('FORBIDDEN', { message: 'People change their own email in Settings → Profile' })
+        return
       }
       // No address of one's own at sign-up either (#501): it would load in teammates' browsers
       if (ctx.path === '/sign-up/email' && ctx.body?.image != null) throw new APIError('BAD_REQUEST', { message: 'Add your photo in Settings → Profile once you\'re in' })
@@ -321,7 +351,7 @@ export const createBetterAuth = () => betterAuth({
           })
         }
       } else {
-        if (['/sign-in/email', '/sign-up/email', '/forget-password', '/reset-password'].includes(ctx.path)) {
+        if (['/sign-in/email', '/sign-up/email', '/forget-password', '/reset-password', '/change-email'].includes(ctx.path)) {
           let userId: string | undefined
           if (['/sign-in/email', '/sign-up/email'].includes(ctx.path)) {
             userId = ctx.context.newSession?.user.id
