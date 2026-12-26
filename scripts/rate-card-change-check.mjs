@@ -11,7 +11,9 @@
  *   who and why;
  * - the page asks for the reason only when prices or days change;
  * - a draft on a card can't be priced by something else without the same, and
- *   the company's price history says so (#920, D411).
+ *   the company's price history says so (#920, D411);
+ * - a quote starts a stop for part of the group at the card's price for those
+ *   few (#915).
  *
  * Usage: node scripts/rate-card-change-check.mjs http://localhost:3000
  * Needs the smoke test's environment, the catalogue seeds and Chrome
@@ -48,6 +50,8 @@ const member = person(H)
 const productIds = []
 let accountId = null
 let otherId = null
+let fewId = null
+let fewCode = null
 let was = null
 let browser = null
 let ip = 0
@@ -150,6 +154,20 @@ try {
   r = await admin('PUT', `${at}/cards/${next}`, { ...card(21_000, null, { validFrom: inDays(151), validTo: inDays(300) }), reason: 'x'.repeat(301) })
   check(r.status === 400 && /300 characters/.test(r.json?.statusMessage), `a reason too long says so (${r.status} ${r.json?.statusMessage})`)
   await admin('PUT', `${at}/cards/${cardId}`, { ...card(22_000, null, { validTo: inDays(150) }), note: 'This year' })
+
+  console.log('== a quote starts at the card\'s price for those a stop is for (#915)')
+  // A team day-out's stops are drafts, so the quote lays out their units from the card
+  const [cruise, pass] = ['dodi-island-cruise', 'resort-day-pass-lunch']
+  fewId = (await admin('POST', '/api/host/senchi/companies', { name: `Card Few ${RUN} Ltd` })).json?.id
+  const priced = (await admin('GET', `/api/host/senchi/companies/${fewId}`)).json.products.filter(p => [cruise, pass].includes(p.slug))
+  r = await admin('POST', `/api/host/senchi/companies/${fewId}/cards`, { validFrom: inDays(0), validTo: inDays(200), reason: 'For the few', prices: priced.map(p => ({ productId: p.id, unitPricePesewas: (p.floorPesewas ?? 0) + 10_000 })) })
+  check(r.status === 200, `a card for two of a team day-out's stops (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await admin('POST', '/api/bookings', { theme: 'team-day-out', date: inDays(40), guests: 20, stops: [{ product: cruise, guests: 8 }, { product: pass }], idempotencyKey: randomUUID(), contact: { name: 'Card Few', phone: '024 000 0091' }, acceptTerms: true }, from())
+  fewCode = r.json?.code
+  check(r.status === 201 && r.json.status === 'requested', `20 people ask for a day, 8 of them for the first stop (${r.status} ${r.json?.status ?? r.text.slice(0, 160)})`)
+  await admin('POST', `/api/host/senchi/bookings/${fewCode}/company`, { accountId: fewId })
+  const starts = (await admin('GET', `/api/host/senchi/bookings/${fewCode}`)).json?.cardPrices ?? {}
+  check(starts[cruise]?.units === 8 && starts[cruise].unitLabel === '8 people' && starts[pass]?.units === 20, `the quote starts at 8 people and 20 (${starts[cruise]?.unitLabel}, ${starts[pass]?.unitLabel})`)
 
   console.log('== the page')
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
@@ -281,17 +299,15 @@ finally {
   await browser?.close()
   const clean = (sql, v) => q(sql, v).catch(e => console.error(`clean-up: ${e.message}`))
   if (was !== null) await clean('UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1', [adminEmail, was])
-  if (accountId) {
-    await clean('DELETE FROM rate_card_price WHERE rate_card_id IN (SELECT id FROM rate_card WHERE account_id = $1)', [accountId])
-    await clean('DELETE FROM rate_card WHERE account_id = $1', [accountId])
-    await clean('DELETE FROM setting_change WHERE key = $1', [`company.prices@${accountId}`])
-    await clean('DELETE FROM corporate_account WHERE id = $1', [accountId])
+  if (fewCode) {
+    for (const table of ['booking_payer', 'hold', 'booking_line']) await clean(`DELETE FROM ${table} WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [fewCode])
+    await clean('DELETE FROM booking WHERE code = $1', [fewCode])
   }
-  if (otherId) {
-    await clean('DELETE FROM rate_card_price WHERE rate_card_id IN (SELECT id FROM rate_card WHERE account_id = $1)', [otherId])
-    await clean('DELETE FROM rate_card WHERE account_id = $1', [otherId])
-    await clean('DELETE FROM setting_change WHERE key = $1', [`company.prices@${otherId}`])
-    await clean('DELETE FROM corporate_account WHERE id = $1', [otherId])
+  for (const id of [fewId, otherId, accountId].filter(Boolean)) {
+    await clean('DELETE FROM rate_card_price WHERE rate_card_id IN (SELECT id FROM rate_card WHERE account_id = $1)', [id])
+    await clean('DELETE FROM rate_card WHERE account_id = $1', [id])
+    await clean('DELETE FROM setting_change WHERE key = $1', [`company.prices@${id}`])
+    await clean('DELETE FROM corporate_account WHERE id = $1', [id])
   }
   await clean('DELETE FROM setting_change WHERE key = ANY($1)', [productIds.map(id => `product.price@${id}`)])
   await clean('DELETE FROM product WHERE id = ANY($1)', [productIds])

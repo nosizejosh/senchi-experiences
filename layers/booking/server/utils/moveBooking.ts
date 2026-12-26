@@ -18,6 +18,7 @@ import { lockSlotsAndKin, readSlots, readStaySpace } from './staySpace'
 import { freshenFeeds } from './channelSync'
 import { bookingMoney, tripMoney, tripTotal } from '../../shared/utils/payments'
 import { lockOrders, ordersPreview, planOrders, saveOrders, settleOrders, type OrdersMove, type StopPlaces } from './moveOrders'
+import { groupShares } from '../../shared/utils/groupShares'
 import { cantMove, moveMoney, netAfterMove, staffPriced } from '../../shared/utils/move'
 import { daysBetween, lineNetPesewas } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
@@ -470,12 +471,11 @@ export interface MovedStop { product: string, day: number, guests?: number, arri
 /** The booking's stops as the planner sends them: one stop a product, for those of the group it was booked for (#829, D363), a pick-up's arrivals together on it (#540, D262) */
 export function stopsOfLines(lines: LineRow[], guests: number): MovedStop[] {
   const by = new Map<string, MovedStop>()
-  // Flats shared by the group take everyone between them, or the engine refuses the day. Staff who took one off a quote, or
-  // put another in, arranged the beds themselves: then nobody's share is known, and each counts everyone as before (#829)
-  const beds = [...new Map(lines.filter(l => l.priceBasis === 'night').map(l => [l.productSlug, l.guests])).values()]
-  const shared = beds.reduce<number>((n, g) => n + (g ?? guests), 0) === guests
-  for (const l of [...lines].sort(inOrder)) {
-    const s = by.get(l.productSlug) ?? { product: l.productSlug, day: l.day, ...(l.guests && (shared || l.priceBasis !== 'night') ? { guests: l.guests } : {}) }
+  const sorted = [...lines].sort(inOrder)
+  const few = groupShares(sorted, guests)
+  for (const l of sorted) {
+    const share = few.get(l.productSlug)
+    const s = by.get(l.productSlug) ?? { product: l.productSlug, day: l.day, ...(share ? { guests: share } : {}) }
     // A departure's day is its flight's, which may be the one after its car's (#644)
     if (l.arrival) {
       const { nextDay, ...a } = l.arrival
