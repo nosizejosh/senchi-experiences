@@ -138,6 +138,23 @@ export async function fakePaystack(sk) {
   return { state, close: () => server.close() }
 }
 
+/**
+ * A paid order from the flat on a booking, its money as `settleOrderPayment()`
+ * leaves it (#66, D310): the order paid by payer 1's own payment, and the
+ * booking's total and in-stay part raised by it. Without its items and lines.
+ * Returns the payment's reference. The caller deletes `stay_order` rows.
+ */
+export async function paidOrder(db, code, amountPesewas, transactionId) {
+  const reference = `${code}-99`
+  const o = (await db.query(`INSERT INTO stay_order (id, organization_id, booking_id, unit_id, idempotency_key, request_hash, status, ended_reason, total_pesewas, hold_until)
+    SELECT gen_random_uuid(), b.organization_id, b.id, (SELECT id FROM stay_unit u WHERE u.organization_id = b.organization_id LIMIT 1), gen_random_uuid(), 'a-check', 'ended', 'unpaid', $2, now() FROM booking b WHERE b.code = $1 RETURNING id`, [code, amountPesewas])).rows[0].id
+  const p = (await db.query(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at, stay_order_id, paystack_transaction_id)
+    SELECT gen_random_uuid(), b.organization_id, b.id, y.id, 'balance', 99, $2, $3, 'success', now(), $4, $5 FROM booking b JOIN booking_payer y ON y.booking_id = b.id AND y.number = 1 WHERE b.code = $1 RETURNING id`, [code, reference, amountPesewas, o, transactionId])).rows[0].id
+  await db.query(`UPDATE stay_order SET status = 'paid', ended_reason = NULL, paid_at = now(), applied_payment_id = $2 WHERE id = $1`, [o, p])
+  await db.query('UPDATE booking SET total_pesewas = total_pesewas + $2, in_stay_pesewas = in_stay_pesewas + $2 WHERE code = $1', [code, amountPesewas])
+  return reference
+}
+
 /** Sends a Paystack notice signed the legacy way (no signing secret set, as in CI) */
 export async function notify(H, sk, event, data) {
   const raw = JSON.stringify({ event, data })

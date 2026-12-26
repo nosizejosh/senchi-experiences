@@ -52,6 +52,7 @@ How to write it:
 
 **Splitting a booking** <!-- for: tester, host -->
 - Each person who pays a share gets their receipt, and a share paid twice goes back by itself. In 0.7.0 both stopped: the payment was recorded and nothing after it ran (#771).
+- In a group paying in shares, an order from the flat is no part of anyone's share when a weather change makes the day cheaper or dearer, so each gets back, or pays, the right amount. Only where System → Weather lets such a group keep its day dry (#776).
 
 **System → Concierge**
 - **Messages in one conversation** above 40 now works: the 41st message was failing with an error (#714).
