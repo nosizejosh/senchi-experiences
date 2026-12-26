@@ -353,6 +353,7 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
 | A booking's own page, already on the line (#853), fell to 0.89 for speed in CI after Tell me moved into a sheet | Tell me sits on the error page, so it is in the first file every page loads. What it stopped using (cookies, saved lists, occasions) was split into files of its own, ten more requests on every guest page | What every guest page needs is one file (`guest-chunk.ts`) | The Lighthouse gate, in CI only: the local run had left out the booking page. Run the whole list when shared code moves |
+| A booking's own page painted its main content at 3.3 s in CI and 0.9 s here, on every branch (#853) | The reminders block drew itself only once its script had arrived. Its line and one the server sends are nearly the same size, and the guest site uses the machine's own font: in CI's font and in Roboto the late one is larger, in this sandbox's it isn't | The words come with the page; the script only corrects them. Measured with a phone's font (`docs/code/30-quality-gates.md`) | `booking-page-check.mjs` reads the words in the server's HTML; the Lighthouse summary names each page's largest paint |
 | The planner went over 200 KB of JavaScript and nothing failed | The bar was a warning in `lighthouserc.cjs`, though CLAUDE.md calls it hard | It fails now | Reading the Lighthouse log by hand |
 | A new check for an early Enter passed with the fix taken out | The app's own worker handed over the scripts the check was holding back | A visitor of its own, with the worker blocked, and the check first asserts the page is asleep | Red first (D86) |
 | A hairline in the ticket's colour under the planner's day so far, at some phones' pixel densities only | The browser repeats a sticky block's top row at its bottom when its height isn't whole; the old filled box hid it | An edge in the page's own colour round the block | Screenshots at 1.5 and 2.625 pixels a point, not only 1 and 2 |
@@ -382,3 +383,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | A family would have been thanked for travelling and asked how it was the day after a funeral, by WhatsApp and on their booking page | A new message to every guest was written with a day out in mind; `isQuiet()` was only known to the pages' looks | Both leave quiet occasions out (D372). A new message or card for every booking says what it does on a funeral weekend | `whatsapp-check.mjs` and `ratings-check.mjs` each have a funeral booking |
 | `docs/code/58-whatsapp.md` held its second half twice and nothing failed | A merge added a second copy after the last line; the test looked for each template's row and found the first | One copy | `messages.test.ts` fails on a second row for a template, or a section named twice |
+
+## Senchi 5 km too far north (26 Dec 2026, #975)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Travel times, the weather and Near you's town were for a point near Atimpoku, not Senchi | The seeds' point was typed in and never checked against a map or with Josh, and the town list was then made to agree with it | The retreat's own point (kept to about a kilometre, since a stay's point is public) and the town's; the seed corrects a saved product only if it still has the old one | Josh's pin; now `near-map.test.ts` checks the retreat and the partners against the town |
