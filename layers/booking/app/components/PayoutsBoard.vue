@@ -18,8 +18,9 @@ interface Item { kind: string, bookingCode: string, label: string, onDate: strin
 const averaged = (i: Item) => Math.round(i.units * i.unitNetPesewas * i.keepsPercent / 100) !== i.amountPesewas
 /** A partner's share sent when a guest paid, on no payout yet (#67, D290) */
 interface Share { id: string, partner: string, bookingCode: string, label: string, onDate: string, amountPesewas: number, leftPesewas: number, reference: string, state: 'unclear' | 'ahead' | 'kept' | 'unearned', note: string | null }
+interface ChargeMonth { month: string, amountPesewas: number, writtenOffPesewas: number, leftPesewas: number, writeOffReason?: string | null }
 /** The host's own stops (#730): whether the list pays them, where to, and the ones whose money isn't settled */
-interface Own { id: string, on: boolean, account: { set: boolean, hint: string | null, usableFrom: string | null }, /** What 82Brands charges it, and months no payout has covered yet (#731) */ charge: HostChargeRules, chargeChanged: boolean, owingPesewas: number, waiting: { bookingCode: string, label: string, onDate: string, why: 'not_paid_up' | 'refund_open' | 'on_credit' | 'not_done' }[] }
+interface Own { id: string, on: boolean, account: { set: boolean, hint: string | null, usableFrom: string | null }, /** What 82Brands charges it, and months no payout has covered yet (#731) */ charge: HostChargeRules, chargeChanged: boolean, owingPesewas: number, /** Months still to come off, or written off (#806) */ months?: ChargeMonth[], waiting: { bookingCode: string, label: string, onDate: string, why: 'not_paid_up' | 'refund_open' | 'on_credit' | 'not_done' }[] }
 interface List { own: Own, payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean, hint: string | null, canSplit: boolean, usableFrom: string | null }[], shares: Share[], splitOn: boolean, affiliates?: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean, /** System → Payments (#659); the server always sends it */ transferCapPesewas: number }
 
 /** `own`: only what 82Brands owes the host for its own stops, for System → Hosts' payouts, where a sys-admin pays a host whose pages it doesn't have (#730) */
@@ -165,6 +166,21 @@ async function confirmDecide() {
   if (ok) deciding.value = null
 }
 
+// A month of subscription charged by mistake (#806, D371): 82Brands writes off what no payout has taken
+const writing = ref<ChargeMonth | null>(null)
+const writeWhy = ref('')
+const writeSure = ref(false)
+function startWriteOff(m: ChargeMonth) {
+  writeWhy.value = ''
+  writeSure.value = false
+  writing.value = m
+}
+async function confirmWriteOff() {
+  const m = writing.value!
+  const ok = await act(`month:${m.month}`, `${monthWord(m.month)} written off`, () => $fetch(`/api/admin/host-payouts/${props.slug}/write-off`, { method: 'POST', body: { month: m.month, expectPesewas: m.leftPesewas, reason: writeWhy.value.trim(), confirm: true } }))
+  if (ok) writing.value = null
+}
+
 // Statements
 const lastMonth = () => {
   const d = new Date()
@@ -209,8 +225,16 @@ async function register() {
     <PartnerPayoutAccount v-if="data.own.on && !data.canTransfer" :slug="slug" host class="mb-4 max-w-xl" @saved="refresh" />
     <!-- What 82Brands charges it, in its own words (#731, D329) -->
     <p v-if="data.own.on" class="mb-4 text-sm text-muted" data-own-charge>
-      {{ own ? hostChargeWords(data.own.charge).replace("your own", "its own") : hostChargeWords(data.own.charge) }}<template v-if="data.own.chargeChanged"> Each booking keeps the commission it was made under; a subscription starts, changes or stops with the next month.</template><template v-if="data.own.owingPesewas"> {{ staffCedis(data.own.owingPesewas) }} of subscription is still to come off the next payouts.</template>
+      {{ own ? hostChargeWords(data.own.charge).replace("your own", "its own") : hostChargeWords(data.own.charge) }}<template v-if="data.own.chargeChanged"> Each booking keeps the commission it was made under; a subscription starts, changes or stops with the next month.</template><template v-if="data.own.owingPesewas">{{ ` ${staffCedis(data.own.owingPesewas)} of subscription is still to come off the next payouts.` }}</template>
     </p>
+    <ul v-if="data.own.months?.length" class="mb-4 max-w-3xl divide-y divide-default rounded-lg border border-default text-sm" aria-label="Months of subscription" data-own-months>
+      <li v-for="m in data.own.months" :key="m.month" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+        <span class="min-w-0">
+          <span class="font-medium text-highlighted">Subscription, {{ monthWord(m.month) }}</span>: {{ staffCedis(m.amountPesewas) }}<span class="block text-xs text-muted">{{ [m.leftPesewas ? `${staffCedis(m.leftPesewas)} not paid yet` : '', m.writtenOffPesewas ? `${staffCedis(m.writtenOffPesewas)} written off${m.writeOffReason ? `: ${m.writeOffReason}` : ''}` : ''].filter(Boolean).join(' · ') }}</span>
+        </span>
+        <UButton v-if="own && data.canTransfer && m.leftPesewas" size="sm" color="error" variant="outline" label="Write off" :aria-label="`Write off ${monthWord(m.month)}`" :disabled="busy === `month:${m.month}`" @click="startWriteOff(m)" />
+      </li>
+    </ul>
     <div v-if="data.canMarkPaid" class="mb-4">
       <UButton label="Build the list now" icon="i-lucide-list-restart" color="neutral" variant="outline" :loading="building" @click="build" />
     </div>
@@ -500,6 +524,24 @@ async function register() {
       <div class="flex w-full justify-end gap-2">
         <UButton label="Not yet" color="neutral" variant="ghost" @click="deciding = null" />
         <UButton :label="deciding ? DECIDE[deciding.outcome].button : ''" :disabled="!decideOk" :loading="!!deciding && busy === deciding.share.id" @click="confirmDecide" />
+      </div>
+    </template>
+  </UModal>
+
+  <UModal :open="!!writing" :title="writing ? `Write off ${monthWord(writing.month)}?` : ''" :description="writing ? `${staffCedis(writing.leftPesewas)} of the ${staffCedis(writing.amountPesewas)} charged` : ''" @update:open="v => { if (!v) writing = null }">
+    <template #body>
+      <p class="mb-3 text-sm">
+        The host is never charged it, and it leaves Reports and Our margin for that month. No money moves now, and this can't be undone.
+      </p>
+      <UFormField label="Why" name="write-off-reason" help="Kept with the month and in the audit log" class="mb-3">
+        <UInput v-model="writeWhy" autocomplete="off" maxlength="300" class="w-full" />
+      </UFormField>
+      <UCheckbox v-model="writeSure" label="This month was charged by mistake" />
+    </template>
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton label="Not now" color="neutral" variant="ghost" @click="writing = null" />
+        <UButton label="Write it off" color="error" :disabled="!writeSure || writeWhy.trim().length < 3" :loading="!!writing && busy === `month:${writing.month}`" @click="confirmWriteOff" />
       </div>
     </template>
   </UModal>

@@ -31,7 +31,11 @@ export interface ReferralSettings {
   referrerRewardPesewas: number
   referrerCapPerYear: number
   codeAfter: 'completed_trip' | 'paid_booking'
+  /** What a part refund of the friend's trip does to the gift card (#845, D367) */
+  partRefund: PartRefund
 }
+/** After part of a trip is refunded (#845, D367): what is earned on it falls in proportion to what was kept, or stays whole while anything was */
+export type PartRefund = 'in_proportion' | 'whole'
 export type ShareKind = 'margin_percent' | 'fixed'
 export interface AffiliateSettings {
   enabled: boolean
@@ -41,6 +45,8 @@ export interface AffiliateSettings {
   guestOffPesewas: number
   linkDays: number
   minPayoutPesewas: number
+  /** What a part refund of the trip does to the share, of margin or fixed (#845, D367) */
+  partRefund: PartRefund
 }
 /** Founding guests (#65, D315): invitations to a host's own rooms in its first weeks */
 export interface FoundingSettings {
@@ -76,13 +82,14 @@ export const DEFAULT_CODE_SETTINGS: CodeSettings = {
     cardsPerBuyerPerDay: 5,
     dailyAlertPesewas: 1000000
   },
-  referral: { enabled: false, friendOffPesewas: 10000, friendMinPesewas: 50000, referrerRewardPesewas: 10000, referrerCapPerYear: 10, codeAfter: 'completed_trip' },
-  affiliate: { enabled: false, shareKind: 'margin_percent', shareValue: 1000, guestOffPesewas: 0, linkDays: 30, minPayoutPesewas: 5000 },
+  referral: { enabled: false, friendOffPesewas: 10000, friendMinPesewas: 50000, referrerRewardPesewas: 10000, referrerCapPerYear: 10, codeAfter: 'completed_trip', partRefund: 'in_proportion' },
+  affiliate: { enabled: false, shareKind: 'margin_percent', shareValue: 1000, guestOffPesewas: 0, linkDays: 30, minPayoutPesewas: 5000, partRefund: 'in_proportion' },
   // The launch playbook's offer (D315): 25% off the room for the first 10 weeks, 24 stays
   founding: { enabled: false, percentOff: 25, startsOn: null, weeks: 10, maxStays: 24, hostIds: null, asks: 'After your stay, a 10-minute call with us about how it went, and photos only if you say yes on the day.' }
 }
 
 const CEDI = 100
+const PART_REFUNDS: PartRefund[] = ['in_proportion', 'whole']
 type Problem = { field: string, message: string }
 const hostsOk = (h: unknown) => h === null || (Array.isArray(h) && h.length > 0 && h.every(x => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)))
 const isDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d
@@ -133,6 +140,7 @@ export function settingsProblems(s: CodeSettings): Problem[] {
   within(out, 'referral.referrerRewardPesewas', r.referrerRewardPesewas, 0, 1000 * CEDI, 'cedis')
   within(out, 'referral.referrerCapPerYear', r.referrerCapPerYear, 1, 100)
   if (!['completed_trip', 'paid_booking'].includes(r.codeAfter)) out.push({ field: 'referral.codeAfter', message: 'The first completed trip, or the first paid booking' })
+  if (!PART_REFUNDS.includes(r.partRefund)) out.push({ field: 'referral.partRefund', message: 'Falls in proportion, or stays whole' })
   if (whole(r.friendOffPesewas) && whole(r.friendMinPesewas) && r.friendMinPesewas > 0 && r.friendOffPesewas >= r.friendMinPesewas) out.push({ field: 'referral.friendOffPesewas', message: 'Less than the minimum booking, so a guest always pays something' })
 
   if (typeof a.enabled !== 'boolean') out.push({ field: 'affiliate.enabled', message: 'On or off' })
@@ -142,6 +150,7 @@ export function settingsProblems(s: CodeSettings): Problem[] {
   within(out, 'affiliate.guestOffPesewas', a.guestOffPesewas, 0, 1000 * CEDI, 'cedis')
   within(out, 'affiliate.linkDays', a.linkDays, 1, 90)
   within(out, 'affiliate.minPayoutPesewas', a.minPayoutPesewas, 0, 1000 * CEDI, 'cedis')
+  if (!PART_REFUNDS.includes(a.partRefund)) out.push({ field: 'affiliate.partRefund', message: 'Falls in proportion, or stays whole' })
 
   if (typeof f.enabled !== 'boolean') out.push({ field: 'founding.enabled', message: 'On or off' })
   within(out, 'founding.percentOff', f.percentOff, 5, 50)
@@ -289,6 +298,16 @@ export function affiliateShare(marginPesewas: number, share: { kind: ShareKind, 
   return Math.max(0, Math.floor(marginPesewas * share.value / 10000))
 }
 
+/** A trip's own money (#845, D367): what it costs, and what came in for it and stays. In-stay orders are in neither */
+export interface TripKept { keptPesewas: number, totalPesewas: number }
+
+/** An amount earned on a trip, after what was refunded of it (#845, D367): nothing when nothing was kept, else in proportion (rounded down), or whole */
+export function afterRefund(amountPesewas: number, trip: TripKept, rule: PartRefund): number {
+  if (trip.keptPesewas <= 0) return 0
+  if (rule === 'whole' || trip.keptPesewas >= trip.totalPesewas) return amountPesewas
+  return Math.floor(amountPesewas * trip.keptPesewas / trip.totalPesewas)
+}
+
 // ---------------------------------------------------------------------------
 // Referral codes, margins and offer codes (D171)
 // ---------------------------------------------------------------------------
@@ -335,6 +354,54 @@ export function marginOfBooking(lines: Array<{ amountPesewas: number | null, uni
   const partnersPesewas = partner.reduce((n, l) => n + lineNetPesewas(l)!, 0)
   const feePesewas = Math.round(paystackInPesewas * fee)
   return { soldPesewas, taxesPesewas, partnersPesewas, discountPesewas, feePesewas, marginPesewas: Math.max(0, soldPesewas - taxesPesewas - partnersPesewas - discountPesewas - feePesewas) }
+}
+
+/** A part of a booking's money, the trip's or its in-stay orders': what it costs, what is kept of it, and what of its price Paystack took its fee on */
+export interface KeptPart { keptPesewas: number, totalPesewas: number, paystackPesewas: number }
+
+/**
+ * What of a price came in one way (Paystack; a gift card taxed at its sale),
+ * for the fee and the taxes: what stays of it while the whole price was kept,
+ * since a second payment sent back was never part of it; after a part refund,
+ * what came in before that, up to the price, as Paystack keeps its fee and
+ * only then does "in proportion" mean all of it.
+ */
+export const countedOf = (part: { keptPesewas: number, totalPesewas: number }, came: { inPesewas: number, staysPesewas: number }): number =>
+  part.keptPesewas >= part.totalPesewas ? came.staysPesewas : Math.min(came.inPesewas, part.totalPesewas)
+
+/**
+ * The same after a part refund (#845, D367): what the trip's own stops made,
+ * after money off and Paystack's fee, counts in proportion to what was kept
+ * of the trip, and nothing counts when none of it was. Its in-stay orders the
+ * same, by what was kept of them. A loss counts whole, so giving money back
+ * never raises a share. `whole` counts each as if none of it went back.
+ */
+export function marginOfKept(lines: Array<Parameters<typeof marginOfBooking>[0][number] & { inStay?: boolean }>, discountPesewas: number, trip: KeptPart, inStay: KeptPart, rule: PartRefund, fee = PAYSTACK_FEE_GH) {
+  const kept = Math.max(0, Math.min(trip.keptPesewas, trip.totalPesewas))
+  if (!kept) return { ...marginOfBooking([], 0, 0, fee), keptPesewas: 0, totalPesewas: trip.totalPesewas }
+  const own = marginOfBooking(lines.filter(l => !l.inStay), 0, trip.paystackPesewas, fee)
+  const orders = marginOfBooking(lines.filter(l => l.inStay), 0, inStay.paystackPesewas, fee)
+  const made = own.soldPesewas - own.taxesPesewas - own.partnersPesewas - discountPesewas - own.feePesewas
+  const ordersMade = orders.soldPesewas - orders.taxesPesewas - orders.partnersPesewas - orders.feePesewas
+  const counts = (pesewas: number, part: KeptPart) => {
+    // Orders on a company's credit are in the trip's bill, not here
+    if (pesewas <= 0 || part.keptPesewas >= part.totalPesewas) return pesewas
+    if (part.keptPesewas <= 0) return 0
+    return rule === 'whole' ? pesewas : pesewas * part.keptPesewas / part.totalPesewas
+  }
+  const [ownCounts, ordersCount] = [counts(made, trip), counts(ordersMade, inStay)]
+  return {
+    soldPesewas: own.soldPesewas + orders.soldPesewas,
+    taxesPesewas: own.taxesPesewas + orders.taxesPesewas,
+    partnersPesewas: own.partnersPesewas + orders.partnersPesewas,
+    discountPesewas,
+    feePesewas: own.feePesewas + orders.feePesewas,
+    keptPesewas: kept,
+    totalPesewas: trip.totalPesewas,
+    // What a part refund took off, so the sum on the Earnings window adds up
+    refundedPesewas: Math.round(Math.max(0, made + ordersMade) - Math.max(0, ownCounts + ordersCount)),
+    marginPesewas: Math.max(0, Math.round(ownCounts + ordersCount))
+  }
 }
 
 export interface OfferInput { label: string, amounts: Record<string, number>, minSpend: Record<string, number>, maxUses: number, startsOn: string | null, endsOn: string | null, active: boolean }

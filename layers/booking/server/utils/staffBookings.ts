@@ -4,6 +4,7 @@ import { auditLog, booking, bookingLine, bookingNote, corporateAccount, moneyAtt
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, safeDetails, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
+import { moneyIn } from './moneyIn'
 import { todayOrders } from './inStayHost'
 import { staffChanges } from './weatherChanges'
 import { bookingView } from './bookingView'
@@ -26,11 +27,11 @@ const PAGE = 25
 
 const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
 
-/** Money received per booking: paid less processed refunds; not a payment held for a refund or a weather change's other parts (D268, #642), nor what a cheaper change still owes back */
+/** Money received per booking: paid less processed refunds, and on credit less those on their way too (#844, D342); not a payment held for a refund or a weather change's other parts (D268, #642), nor what a cheaper change still owes back */
 // Paid in, less refunds out. "booking"."id" is spelt out: Drizzle prints ${booking.id} as a bare
 // "id", which inside these subqueries would mean the payment's or refund's own id.
 const netSql = sql<number>`coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = "booking"."id" and p.status = 'success' and p.refund_held_at is null), 0)
-  - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and r.status = 'processed'), 0)
+  - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and (r.status = 'processed' or (r.status = 'pending' and "booking"."on_credit_at" is not null))), 0)
   - coalesce((select sum((x->>'amountPesewas')::int) from weather_change w cross join lateral jsonb_array_elements(w.backs) x where w.booking_id = "booking"."id" and w.status = 'applied' and w.refund_sent_at is null and jsonb_typeof(w.backs) = 'array'), 0)
   + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = "booking"."id" and t.status = 'received'), 0)`
 
@@ -249,8 +250,8 @@ export async function staffBooking(organizationId: string, code: string, opts: {
 /**
  * Home's figures for a host (#45, D104), `from` to `to` by Ghana's clock:
  * bookings made (not counting places let go at checkout) and their guests,
- * money collected from verified payments (Paystack said success; refunds
- * aren't taken off), open money problems, a chart of what came in, and the
+ * money collected (payments confirmed and companies' bank transfers, as
+ * Reports' Takings; refunds aren't taken off), open money problems, a chart of what came in, and the
  * latest bookings with the guest's name only. Each count has its change
  * against the same number of days before.
  */
@@ -263,10 +264,8 @@ export async function homeForHost(organizationId: string, q: { from: string, to:
     ))
     return r ?? { n: 0, guests: 0 }
   }
-  const paid = (from: string, to: string) => db.select({ paidAt: payment.paidAt, amountPesewas: payment.amountPesewas })
-    .from(payment).innerJoin(booking, eq(booking.id, payment.bookingId))
-    .where(and(eq(booking.organizationId, organizationId), eq(payment.status, 'success'),
-      gte(payment.paidAt, new Date(`${from}T00:00:00Z`)), lt(payment.paidAt, dayAfter(to))))
+  // The same money as Reports' Takings: a company's bank transfers too (#802, D370)
+  const paid = (from: string, to: string) => moneyIn(organizationId, from, to)
   const before = previousRange(q.from, q.to)
   const [now, was, payments, paymentsBefore, attention, latest] = await Promise.all([
     made(q.from, q.to), made(before.from, before.to), paid(q.from, q.to), paid(before.from, before.to),
@@ -287,7 +286,7 @@ export async function homeForHost(organizationId: string, q: { from: string, to:
     guests: { value: now.guests, change: changePercent(now.guests, was.guests) },
     collected: { pesewas: collected, change: changePercent(collected, collectedBefore) },
     attention: { count: attention[0]?.n ?? 0, pesewas: attention[0]?.pesewas ?? 0 },
-    series: revenueBuckets(payments.filter(p => p.paidAt).map(p => ({ paidAt: p.paidAt!, amountPesewas: p.amountPesewas })), q.from, q.to, q.period),
+    series: revenueBuckets(payments, q.from, q.to, q.period),
     latest
   }
 }

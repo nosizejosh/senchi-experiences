@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Money collected and 82Brands' margin per day or week across all hosts
- * (#524, D188), from verified payments only, worked out on the server
+ * (#524, D188): payments Paystack confirmed and companies' bank transfers, and what hosts are charged in the
+ * margin (#802, #807, D370), worked out on the server
  * (GET /api/admin/platform/home).
  */
 import { format } from 'date-fns'

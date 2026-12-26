@@ -11,7 +11,7 @@ import { openShares } from '../../../../utils/splitCheckout'
 import { hostRulesOverTime, rulesNow } from '~~/server/utils/ruleSettings'
 import { PAYSTACK_RULES } from '../../../../../shared/utils/termsFeesRules'
 import { HOST_CHARGE_RULES } from '../../../../../shared/utils/hostPayRules'
-import { subscriptionOwing } from '../../../../utils/hostCharges'
+import { chargeMonths, subscriptionOwing } from '../../../../utils/hostCharges'
 import { PARTNER_PAYOUT_RULES } from '../../../../../shared/utils/partnerPayoutRules'
 
 /**
@@ -60,6 +60,8 @@ export default defineEventHandler(async (event) => {
       /** Whether it was ever set: then bookings and months may carry something else than now */
       chargeChanged: (await hostRulesOverTime(HOST_CHARGE_RULES, access.org.id)).changes.length > 0,
       owingPesewas: await subscriptionOwing(getAdminDB(), access.org.id),
+      /** Months still to come off, or written off (#806, D371); why, for sys-admins */
+      months: (await chargeMonths(getAdminDB(), access.org.id)).map(({ writeOffReason, ...m }) => ({ ...m, ...(sysAdmin ? { writeOffReason } : {}) })),
       waiting: ownOn ? (await ownStops(getAdminDB(), access.org.id, listWeek(accraDate()).upTo)).waiting.map(({ bookingCode, label, onDate, why }) => ({ bookingCode, label, onDate, why })) : []
     },
     affiliates: affiliates.rows as { id: string, name: string, canTransfer: boolean }[],

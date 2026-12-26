@@ -1,0 +1,2 @@
+**Affiliates and friends' codes** <!-- for: everyone -->
+- When part of a trip is refunded, what an affiliate earns on it, and the gift card for sending a friend, now fall in proportion to what was kept. A trip refunded in full earns nothing, even if something ordered in the flat was kept. Sys-admins can keep either whole in System → Gift cards and codes → Settings. A trip a company paid by bank transfer now earns too (#845, D367). Plan: gift cards and codes, G6, G7, G8, H5 and H6 (new, sys-admin).

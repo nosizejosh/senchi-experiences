@@ -52,6 +52,7 @@ export async function fakePaystack(sk) {
       const send = (code, json) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(json)) }
       if (req.headers.authorization !== `Bearer ${sk}`) return send(401, { status: false, message: 'Invalid key' })
       const url = new URL(req.url, 'http://localhost')
+      if (state.route?.({ method: req.method, url, body, send, req })) return // a check's own answer to a call (#778)
       const verify = /^\/transaction\/verify\/(.+)$/.exec(url.pathname)
       if (verify) {
         const ref = decodeURIComponent(verify[1])

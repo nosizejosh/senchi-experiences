@@ -381,3 +381,23 @@ After H, with the same host switched on (H1), its experience at GH₵250.00 a pe
 **Steps:** As the owner, Reports, last month to this month.
 
 **Expected:** **Commission** has GH₵50.00 in the month of I2. **Subscription** has GH₵200.00 on last month's All occasions row.
+
+### I8. Write off a month charged by mistake · 6 min · sysadmin
+**Steps:** After I6, before that payout is paid, open the host in Hosts' payouts. Beside "Subscription, <last month>" press **Write off**. Try the button with no reason, then with a reason but no tick. Give both and press **Write it off**. Build the list again.
+
+**Expected:** The button stays grey until there is a reason of 3 letters or more and the tick. Then the month says "GH₵200.00 written off" with your reason, and has no button. The payout has no "Subscription to 82Brands" line and is GH₵200.00 more to pay. Building again changes nothing. In the host's Reports, last month's **Subscription** is GH₵0.00.
+
+### I9. A month already paid can't be written off · 3 min · sysadmin
+**Steps:** With a second host set up as in I6, mark the payout that took the month paid. Open the host again.
+
+**Expected:** The month isn't listed, so there is nothing to write off.
+
+### I10. What the host sees · 2 min · backoffice
+**Steps:** After I8, open Payouts as the host's owner.
+
+**Expected:** The month says "GH₵200.00 written off", without the reason and without a **Write off** button.
+
+### I11. A payout Paystack refused gives the month back · 6 min · sysadmin
+**Steps:** As I6, with payouts on, **Pay now** on the payout with an account Paystack refuses, so it says "Paystack said no". Then **Write off** its month.
+
+**Expected:** The payout is still to pay, without the "Subscription to 82Brands" line, and GH₵200.00 more.

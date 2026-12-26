@@ -759,6 +759,11 @@ As Josh, a sys-admin, in the 82Brands organisation (Home, with the organisation 
 
 **Expected:** The cards two by two, without their explanations; the chart and the table fit the width (Day hidden on small phones); nothing runs off the right edge.
 
+### M11. What hosts are charged is in Our margin · 6 min · sysadmin
+**Steps:** On a day when no host is charged anything, note Our margin's words. Then use a test host with a commission or a subscription set in System → Hosts' payouts (payouts plan, the sections on what 82Brands charges), once a payout has taken it. Pick last month, from its 1st to its last day, and compare with that host's Reports for the month.
+
+**Expected:** Before: "Guest price less partner net and offer codes, before Paystack fees", and nothing about hosts. After: the same with "; GH₵… commission and GH₵… subscription charged to hosts included" (only the one that is above 0), and those amounts are Reports' **Commission** and **Subscription** for every host together. With the last day left out, the subscription isn't counted.
+
 ## N. Booking rules: partner answer windows (#658, D271)
 
 Worked out with `scripts/partner-answer-rules-check.mjs` on the production build, 20 Dec 2026. Needs two-step sign-in on. Put the platform's window back at the end (N6) and press **Use the platform's** on Senchi if you saved its own: other sections expect 4 hours between 07:00 and 20:00.

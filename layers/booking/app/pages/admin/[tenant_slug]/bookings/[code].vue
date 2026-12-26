@@ -59,7 +59,7 @@ interface Staff {
   cardPrices: Record<string, { unitPesewas: number, units: number | null, unitLabel: string }>
   invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, paid: { state: InvoicePaid, leftPesewas: number } }>
   /** On credit, and what credit would do (#583, D254) */
-  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, chargePesewas?: number | null, backPesewas?: number, transfers: Array<{ id: string, direction?: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }>, reminders?: string[] } | null
+  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, chargePesewas?: number | null, backPesewas?: number, byHand?: { inPesewas: number, backPesewas: number } | null, transfers: Array<{ id: string, direction?: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }>, reminders?: string[] } | null
   creditOffer?: { days: number, leftPesewas: number, dueOn: string, totalPesewas: number | null, refusal: string | null } | null
   canRecordTransfers?: boolean
 }
@@ -80,7 +80,7 @@ const quoteLines = computed(() => (b.value?.lines ?? []).map((l) => {
 const status = computed(() => STATUS_LABEL[b.value?.status ?? ''] ?? { label: b.value?.status ?? '', color: 'neutral' as const })
 // Nothing is owed on a booking that has ended
 // A booking on credit counts the bank transfers recorded on it too (#583, D254); any other that is paid owes nothing, whatever was given back since (#846, D360)
-const left = computed(() => b.value?.totalPesewas != null && !['cancelled', 'refunded', 'expired'].includes(b.value.status) ? b.value.status === 'paid' && !b.value.credit ? 0 : Math.max(0, b.value.totalPesewas - b.value.netPesewas - (b.value.credit?.transferredPesewas ?? 0)) : b.value?.credit?.chargePesewas ? b.value.credit.leftPesewas : null)
+const left = computed(() => b.value?.totalPesewas != null && !['cancelled', 'refunded', 'expired'].includes(b.value.status) ? (b.value.credit?.leftPesewas ?? (b.value.status === 'paid' ? 0 : Math.max(0, b.value.totalPesewas - b.value.netPesewas))) : b.value?.credit?.chargePesewas ? b.value.credit.leftPesewas : null)
 // What a no would send back: paid, less refunds already paid or on their way
 const refundable = computed(() => b.value ? Math.max(0, b.value.netPesewas - b.value.refundPendingPesewas) : 0)
 const dayPassed = computed(() => !!b.value && b.value.date < new Date().toISOString().slice(0, 10))

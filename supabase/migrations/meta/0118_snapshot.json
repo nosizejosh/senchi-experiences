@@ -1,6 +1,6 @@
 {
   "id": "63217a3b-4c83-4d8f-a567-3351143c209a",
-  "prevId": "91fb443e-492c-460b-9465-85eeec93b20b",
+  "prevId": "b954dc11-cf16-49e7-a94d-e9026febc1c2",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -8062,6 +8062,31 @@
           "primaryKey": false,
           "notNull": true
         },
+        "written_off_pesewas": {
+          "name": "written_off_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "written_off_at": {
+          "name": "written_off_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "written_off_by": {
+          "name": "written_off_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "write_off_reason": {
+          "name": "write_off_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -8083,6 +8108,19 @@
             "id"
           ],
           "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "host_charge_written_off_by_user_id_fk": {
+          "name": "host_charge_written_off_by_user_id_fk",
+          "tableFrom": "host_charge",
+          "tableTo": "user",
+          "columnsFrom": [
+            "written_off_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -8110,6 +8148,10 @@
         "host_charge_check": {
           "name": "host_charge_check",
           "value": "\"host_charge\".\"amount_pesewas\" > 0 and extract(day from \"host_charge\".\"month\") = 1"
+        },
+        "host_charge_written_off_check": {
+          "name": "host_charge_written_off_check",
+          "value": "\"host_charge\".\"written_off_pesewas\" >= 0 and \"host_charge\".\"written_off_pesewas\" <= \"host_charge\".\"amount_pesewas\" and (\"host_charge\".\"written_off_pesewas\" = 0) = (\"host_charge\".\"written_off_at\" is null) and (\"host_charge\".\"written_off_pesewas\" = 0) = (\"host_charge\".\"write_off_reason\" is null)"
         }
       },
       "isRLSEnabled": false

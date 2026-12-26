@@ -31,7 +31,8 @@ const COLS: Array<{ key: keyof CardMonth, label: string, money: boolean }> = [
   { key: 'refundedToBuyersPesewas', label: 'Refunded to buyers', money: true },
   { key: 'taxesRefundedPesewas', label: 'Taxes refunded', money: true },
   { key: 'expiredPesewas', label: 'Expired', money: true },
-  { key: 'heldPesewas', label: 'Held at month end', money: true }
+  { key: 'heldPesewas', label: 'Held at month end', money: true },
+  { key: 'saleFeesPesewas', label: 'Paystack fees (est.)', money: true }
 ]
 const rows = computed(() => data.value?.rows ?? [])
 </script>
@@ -67,6 +68,6 @@ const rows = computed(() => data.value?.rows ?? [])
         </tbody>
       </table>
     </div>
-    <p class="text-xs text-muted">Sold: cards bought and issued that month (taxes in sales: only while cards are taxed at the sale). Spent, refunded back (booking refunds onto cards) and refunded to buyers: by the day it happened; a refund to a buyer that Paystack turned down is taken back in the month it was turned down, with its taxes. Expired: what was left on cards whose use-by date fell that month and has passed. Held: on cards still valid after the month's last day; this month's is so far, on cards still valid today. A refund back onto an expired card brings it back: the months since its use-by date move (expired goes down, held goes up). "check" marks a month whose movements don't add up to its change in what's held.</p>
+    <p class="text-xs text-muted">Sold: cards bought and issued that month (taxes in sales: only while cards are taxed at the sale). Spent, refunded back (booking refunds onto cards) and refunded to buyers: by the day it happened; a refund to a buyer that Paystack turned down is taken back in the month it was turned down, with its taxes. Expired: what was left on cards whose use-by date fell that month and has passed. Held: on cards still valid after the month's last day; this month's is so far, on cards still valid today. A refund back onto an expired card brings it back: the months since its use-by date move (expired goes down, held goes up). Paystack fees: on the cards sold that month, at the fee then in force; a refund to a buyer doesn't bring it back, and Reports counts none when the card is spent. "check" marks a month whose movements don't add up to its change in what's held.</p>
   </section>
 </template>

@@ -18,7 +18,7 @@ const stats = computed(() => {
   return [
     { title: 'Bookings', icon: 'i-lucide-calendar-check', value: String(f.bookings.value), change: f.bookings.change, to: bookings, hint: 'Made in these dates; places let go at checkout not counted' },
     { title: 'Guests', icon: 'i-lucide-users', value: String(f.guests.value), change: f.guests.change, to: bookings, hint: 'People on those bookings' },
-    { title: 'Money collected', icon: 'i-lucide-banknote', value: cedis(f.collected.pesewas), change: f.collected.change, to: undefined, hint: 'Payments Paystack confirmed; refunds are not taken off' },
+    { title: 'Money collected', icon: 'i-lucide-banknote', value: cedis(f.collected.pesewas), change: f.collected.change, to: undefined, hint: 'Payments confirmed and companies\' bank transfers; refunds are not taken off' },
     { title: 'Money needs attention', icon: 'i-lucide-triangle-alert', value: String(f.attention.count), change: null, to: undefined, hint: f.attention.count ? `${cedis(f.attention.pesewas)} on these bookings; 82Brands is looking into it` : 'Nothing open' }
   ]
 })
