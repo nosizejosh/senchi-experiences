@@ -58,7 +58,7 @@ import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { person } from './lib/money-test.mjs'
+import { person, runJob } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -392,6 +392,12 @@ try {
     const expect = (await split({ do: 'preview', method: 'equal', members: [kwameIs] })).json?.shares?.map(x => x.sharePesewas)
     r = await split({ do: 'start', method: 'equal', members: [kwameIs], expect })
     check(r.status === 200, `the bill is split in two (${r.status} ${r.text.slice(0, 80)})`)
+    // The site's own first reminder is settled before he has a number a text reaches, or it would be among those counted here
+    const jobs = new PgBoss({ connectionString: url })
+    jobs.on('error', () => {})
+    await jobs.start()
+    await runJob(db, jobs, 'booking.split_reminders')
+    await jobs.stop()
     // From here Kwame's own number is a Ghana one the outbox lets through (joining by one needs a code, and a number gets three an hour)
     await db.query(`UPDATE booking_payer SET phone = '+233240000099' WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE group_plan_id = (SELECT id FROM group_plan WHERE code = $1))`, [splitGroup])
     const texted = () => sms.filter(m => /Efua asks you to pay/.test(m.message)).length

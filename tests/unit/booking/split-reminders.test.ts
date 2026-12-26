@@ -3,7 +3,7 @@
  * organiser's six-hour gap, and that a reminder names nobody else.
  */
 import { describe, expect, it } from 'vitest'
-import { byWhen, nextNudge, nudgeAllowed, splitReminderMessage, roundDue, type SplitReminderBooking, type SplitReminderPayer } from '../../../layers/booking/shared/utils/splitReminders'
+import { byWhen, nextNudge, nudgeAllowed, reminderGot, splitReminderMessage, roundDue, type SplitReminderBooking, type SplitReminderPayer } from '../../../layers/booking/shared/utils/splitReminders'
 
 const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
 
@@ -108,5 +108,25 @@ describe('System → Reminders sets the split timings (#660, D274)', () => {
     expect(m.subject).toBe('6 hours left to pay your share for SNCH-001')
     expect(m.sms).toContain('6 hours left: your share')
     expect(splitReminderMessage({ round: 'last', brand: { name: 'Senchi', short: 'Senchi', tagline: '' }, firstName: null, organiserName: null, code: 'SNCH-001', tripDate: '2027-01-15', amountPesewas: 50_000, deposit: false, deadline: NOW, balanceDueDate: null, link: 'x', lastHours: 1 }).subject).toBe('1 hour left to pay your share for SNCH-001')
+  })
+})
+
+describe('reminderGot: what an organiser is told became of a Remind (#928, D399)', () => {
+  it.each([
+    ['a text the provider took', { whatsapp: 'skipped', sms: 'sent' }, false, 'reached'],
+    ['a text that may have gone', { sms: 'unclear' }, false, 'reached'],
+    ['one the outbox held', { sms: 'held' }, false, 'reached'],
+    ['a refused text beside an email that went', { sms: 'failed', email: 'sent' }, true, 'reached'],
+    ['a WhatsApp message another tap is still sending', { whatsapp: 'sending' }, true, 'reached'],
+    ['a text another tap is still sending', { whatsapp: 'skipped', sms: 'sending' }, true, 'reached'],
+    ['a refused text and no other way', { whatsapp: 'skipped', sms: 'failed' }, true, 'refused'],
+    ['Meta and the text provider both saying no', { whatsapp: 'failed', sms: 'failed' }, true, 'refused'],
+    ['Meta saying to wait, for a number no text reaches', { whatsapp: 'failed', sms: 'not_configured' }, true, 'refused'],
+    ['a refused email, with no way to text', { sms: 'not_configured', email: 'failed' }, true, 'refused'],
+    ['a number not on WhatsApp that no text reaches', { whatsapp: 'failed', sms: 'not_configured' }, false, 'unreachable'],
+    ['a number abroad with WhatsApp off', { whatsapp: 'skipped', sms: 'not_configured' }, false, 'unreachable'],
+    ['nothing to go by', { email: 'no_address' }, false, 'unreachable']
+  ] as const)('%s', (_, outcomes, again, got) => {
+    expect(reminderGot(outcomes, again)).toBe(got)
   })
 })

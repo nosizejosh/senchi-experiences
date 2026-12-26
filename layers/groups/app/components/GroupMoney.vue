@@ -108,7 +108,7 @@ async function remind(payer: number | 'all', name?: string) {
   const r = await run(() => api.split({ do: 'remind', payer }) as Promise<{ sent: number, skipped: number, unreachable: string[], refused: string[] }>)
   if (!r) return
   note.value = payer === 'all'
-    ? (r.sent ? `Reminder sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.` : 'Nobody was reminded.') + (r.skipped ? ` ${r.skipped} had one in the last ${hours(b.value.reminders.nudgeHours)}.` : '') + (r.unreachable.length ? ` There's no way to text ${r.unreachable.join(' and ')} yet: tell them yourself.` : '') + (r.refused.length ? ` The one to ${r.refused.join(' and ')} didn't go just now: try again in a minute.` : '')
+    ? (r.sent ? `Reminder sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.` : 'Nobody was reminded.') + (r.skipped ? ` ${r.skipped} had one in the last ${hours(b.value.reminders.nudgeHours)}.` : '') + (r.unreachable.length ? ` There's no way to text ${r.unreachable.join(' and ')} yet: tell them yourself.` : '') + (r.refused.length ? ` The reminder to ${r.refused.join(' and ')} didn't go just now: try again in a minute.` : '')
     : `Reminder sent to ${name}.`
   emit('changed')
 }

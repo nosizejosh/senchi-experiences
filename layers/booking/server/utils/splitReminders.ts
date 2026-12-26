@@ -2,12 +2,12 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { booking, bookingPayer, groupMember, groupPlan, messageLog, payerReminder, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { notifyGuest, type DispatchResult, type Ledger } from '~~/server/utils/notify'
+import { MessageRetry, notifyGuest, type Ledger } from '~~/server/utils/notify'
 import { gsmText } from '~~/server/utils/sms'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { splitDue } from '../../shared/utils/split'
 import { changesOwedBack } from './changesOwedBack'
-import { COLLECTING, nextNudge, nudgeAllowed, splitReminderMessage, roundDue, type ReminderRound } from '../../shared/utils/splitReminders'
+import { COLLECTING, nextNudge, nudgeAllowed, reminderGot, splitReminderMessage, roundDue, type ReminderGot, type ReminderRound } from '../../shared/utils/splitReminders'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
 import { getSplitSettings } from './splitSettings'
@@ -86,15 +86,8 @@ interface Context {
   organiserName: string | null
 }
 
-/**
- * What became of one reminder: `reached`, a channel has it (or the outbox held
- * it, D88); `unreachable`, there is no way to this payer; `refused`, every
- * channel with a way to them said no for now, so nothing went (#928, D399).
- */
-type Got = 'reached' | 'unreachable' | 'refused'
-
 /** Sends one round to one payer: the log line, and what became of it. Never throws: a refusal is kept on its ledger row, and an automatic round is tried again on the next run */
-async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPesewas: number, deposit: boolean, from: string | null): Promise<{ line: string, got: Got }> {
+async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPesewas: number, deposit: boolean, from: string | null): Promise<{ line: string, got: ReminderGot }> {
   const s = receiptSettings()
   const { splitLastHours } = await rulesNow(REMINDER_RULES)
   const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
@@ -127,20 +120,9 @@ async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPe
       sms: () => smsMissing.length || !msg ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Reminder for ${ctx.b.code}` },
       whatsapp: () => msg ? template('split_reminder', [msg.whatsapp.trip, msg.whatsapp.amount, msg.whatsapp.by, msg.whatsapp.note], { link: ctx.groupCode }) : null
     }
-  }).catch((err: Error) => ({ summary: `reminder failed: ${String(err.message).slice(0, 80)}`, outcomes: null }))
-  return { line: `P${p.number} ${round}: ${r.summary}`, got: r.outcomes ? gotOf(r.outcomes) : await refusedOr(p.id, round) }
-}
-
-/** Unreachable only when every channel had no route or address, or WhatsApp refused the number and nothing stood in for it */
-function gotOf(outcomes: DispatchResult['outcomes']): Got {
-  const tried = Object.entries(outcomes).filter(([, o]) => o !== 'skipped')
-  return tried.every(([c, o]) => o === 'not_configured' || o === 'no_address' || (c === 'whatsapp' && o === 'failed')) ? 'unreachable' : 'reached'
-}
-
-/** The dispatcher gave up for now, after every channel had its turn: a refused text beside an email that went still reached them, and so may one left `sending` */
-async function refusedOr(payerId: string, round: ReminderRound): Promise<Got> {
-  const rows = await getAdminDB().select({ status: payerReminder.status }).from(payerReminder).where(and(eq(payerReminder.payerId, payerId), eq(payerReminder.round, round)))
-  return rows.some(r => ['sent', 'held', 'sending'].includes(r.status)) ? 'reached' : 'refused'
+  }).catch((err: Error) => ({ summary: `reminder failed: ${String(err.message).slice(0, 80)}`, outcomes: err instanceof MessageRetry ? err.outcomes : null, again: true }))
+  // Our own trouble (the database): nothing went that a second try would repeat, since each channel's claim is in its ledger
+  return { line: `P${p.number} ${round}: ${r.summary}`, got: r.outcomes ? reminderGot(r.outcomes, 'again' in r) : 'refused' }
 }
 
 async function contextOf(db: Db, b: BookingRow): Promise<Context | null> {

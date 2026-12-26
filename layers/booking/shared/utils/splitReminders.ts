@@ -88,6 +88,22 @@ export function nudgeAllowed(lastNudgeAt: Date | null, now: Date, t: Pick<SplitT
 /** The next free nudge number from the rounds a payer has */
 export const nextNudge = (rounds: Iterable<string>) => 1 + Math.max(0, ...[...rounds].filter(r => r.startsWith('nudge:')).map(r => Number(r.slice(6)) || 0))
 
+/**
+ * What became of one reminder: `reached`, a channel has it, may have it, or
+ * the outbox held it (D88); `unreachable`, there is no way to this payer, or
+ * WhatsApp refused the number and nothing stood in for it; `refused`, every
+ * channel with a way to them said no for now, so nothing went (#928, D399).
+ * `again`: the dispatcher asked for another try, so a WhatsApp that failed was
+ * told to wait, not that the number isn't on it.
+ */
+export type ReminderGot = 'reached' | 'unreachable' | 'refused'
+
+export function reminderGot(outcomes: Partial<Record<'whatsapp' | 'sms' | 'email', string>>, again = false): ReminderGot {
+  const tried = Object.entries(outcomes).filter(([, o]) => o !== 'skipped')
+  if (tried.some(([, o]) => ['sent', 'unclear', 'held', 'sending'].includes(o))) return 'reached'
+  return tried.some(([c, o]) => o === 'failed' && (c !== 'whatsapp' || again)) ? 'refused' : 'unreachable'
+}
+
 export interface SplitReminderInput {
   round: ReminderRound
   brand: BrandNames
