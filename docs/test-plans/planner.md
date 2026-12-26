@@ -2495,3 +2495,32 @@ One sheet, two uses. Prices are the seeds' and the test lodges', worked out by r
 **Steps:** Open `/stay-by-the-volta`, then `/plan/stay-by-the-volta?stay=senchi-f2&guests=2`. Open `/stay-at-senchi` and tap **Plan your trip**. If you had a plan saved for A stay by the Volta before the change, open `/plan/stay-at-senchi`.
 
 **Expected:** The first two become `/stay-at-senchi` and `/plan/stay-at-senchi`, the second with F2 in the plan for two. The page is called **A stay at Senchi**, and nothing on it says by the lake or by the Volta. A plan saved before is still there.
+
+## AT. Stays for adults only, and cots (#866, D375)
+
+Expected results come from `scripts/flow-check.mjs` on the seeded test stays. On the test site, set F2 and F3 to **Adults only** first (AT1); leave them so afterwards, they are for couples.
+
+### AT1. Say who may stay · 4 min · backoffice
+**Steps:** Catalogue → Products → **F2, a flat for two** → **Who it suits**. Set **Who may stay** to **Adults only** and save. Reload. Do the same for F3.
+
+**Expected:** With **Adults only** the **Cots** box is greyed out: "None: it takes adults only". After the reload it still says Adults only, and the occasions, feel and the rest are as they were.
+
+### AT2. A child coming, on the Stays door · 4 min · guest
+**Steps:** Open the Stays door, tap the line, **Children, or a cot?**, one adult and one child, and **Show stays**. Then the same line with two adults.
+
+**Expected:** With the child, F2 and F3 aren't in the list, and above it: "I've left out 2 stays: they're for adults only." With two adults they are back and the line is gone. The prices in the sheet follow: with a child, none is F2's.
+
+### AT3. F2's own page, with a child · 3 min · guest
+**Steps:** Open F2's page (**Guests** says "1 to 2, adults only"). Tap the line in the booking box and choose one adult and one child.
+
+**Expected:** The sheet says "for adults only" and **Use these nights** is greyed out. Open the page with `?guests=2&children=1` in its address: "F2, a flat for two is for adults only, so it can't take your child." with **See stays that take children**, which opens the Stays door with the same nights and people. There is no **Book this stay**.
+
+### AT4. A cot · 5 min · guest
+**Steps:** With a cot asked for, open **Hilltop chalet for four**, **Family room for three** and **F1, the big flat** on nights they are open.
+
+**Expected:** The chalet: "There's no cot here, so bring your own." The family room: "It has a cot. I'll ask your host to put it in your room." F1 says nothing about it, as nobody has said; the wish still goes with the booking.
+
+### AT5. The planner finds another stay · 4 min · guest
+**Steps:** Open `/plan/stay-at-senchi?stay=senchi-f2&guests=2&children=1` with a date a month away. Then take **Travelling with 1 child** off **Your wishes for your host**.
+
+**Expected:** "F2, a flat for two is for adults only, so I picked …", another stay, and tapping it offers neither F2 nor F3. With the wish gone they are offered again.

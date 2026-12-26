@@ -11,6 +11,16 @@ How to write it:
 
 ## Unreleased
 
+**Stays and children** <!-- for: tester, host -->
+- A stay can say it's for adults only, and whether it has a cot: Catalogue → the stay → **Who it suits** (#866, D375).
+- Tell me children are coming and stays for adults only are left out of the Stays door, the calendar and the planner's suggestions, and I say so. A stay's page says who may stay, and whether there's a cot if you asked for one.
+- **Retest:**
+  - [Senchi test plan: planner](test-plans/planner.md): AT (new)
+
+**Who may stay, for assistants**
+- The public API is 1.6.0: `adultsOnly` and `cots` on a stay (#866).
+- The test site's F2 and F3 are for couples: set **Adults only** on both in Catalogue, since the seed leaves a stay that has a fit alone (#866).
+
 **A new name: Show Up And Go** <!-- for: everyone -->
 - The site is now called Show Up And Go, or ShowUpGo in texts and under the icon on your phone. Senchi Retreat keeps its name, and bookings, links and gift cards work as before (#870, D355).
 - A new logo in the header, and a new icon for the app on your phone: people around a gap, and you arriving. A phone that already has the app may keep the old icon until you add it again (#870).
