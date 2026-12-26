@@ -8,7 +8,7 @@ import { anotherArrival, arrivalMissing, arrivalWords, carWords, carsFor, childS
 import { lineForStop, linesToLayout, type LineForLayout } from '../../../layers/booking/shared/utils/tripCard'
 import { quoteDay, type QuoteStop } from '../../../layers/catalogue/shared/utils/quote'
 import { expandArrivals, layoutDay, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
-import { AIRPORT_SLUG, HOMECOMING_THEME, START_PLACES, placesByRegion, startsAtAirport } from '../../../layers/catalogue/shared/utils/nearYou'
+import { AIRPORT_SLUG, HOMECOMING_THEME, START_PLACES, startsAtAirport } from '../../../layers/catalogue/shared/utils/nearYou'
 import { quotePrefill, quoteRows, shareAmount } from '../../../layers/booking/shared/utils/staff'
 
 const FRI = '2027-03-12'
@@ -159,14 +159,8 @@ describe('a staff quote for a pick-up with several arrivals', () => {
 })
 
 describe('starting places by region', () => {
-  it('names a region for every place and lists them in the sheet\'s order', () => {
-    expect(START_PLACES.every(p => p.region)).toBe(true)
-    expect(placesByRegion().map(g => [g.region, g.places.map(p => p.slug)])).toEqual([
-      ['Greater Accra', ['accra', 'tema', 'kotoka-airport']],
-      ['Eastern', ['koforidua']],
-      ['Ashanti', ['kumasi']],
-      ['Volta', ['ho']]
-    ])
+  it('names a region for every place', () => {
+    expect(START_PLACES.map(p => [p.slug, p.region])).toEqual([['accra', 'Greater Accra'], ['tema', 'Greater Accra'], ['kotoka-airport', 'Greater Accra'], ['kumasi', 'Ashanti'], ['koforidua', 'Eastern'], ['ho', 'Volta']])
   })
   it('starts Homecoming at Kotoka until the guest chooses a place', () => {
     expect(startsAtAirport(null, false, HOMECOMING_THEME)).toBe(true)
