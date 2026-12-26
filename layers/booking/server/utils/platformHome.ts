@@ -57,7 +57,7 @@ export async function homeForPlatform(q: { from: string, to: string, period: Hom
       select 'commission' as kind, on_date::text as day, sum(charge_pesewas)::bigint as pesewas from payout_item
       where gross_pesewas is not null and charge_pesewas > 0 and on_date between ${from}::date and ${to}::date group by on_date
       union all
-      select 'subscription', (month + interval '1 month' - interval '1 day')::date::text, sum(amount_pesewas)::bigint from host_charge
+      select 'subscription', (month + interval '1 month' - interval '1 day')::date::text, sum(amount_pesewas - written_off_pesewas)::bigint from host_charge
       where (month + interval '1 month' - interval '1 day')::date between ${from}::date and ${to}::date group by month`)
     return (r.rows as Array<{ kind: 'commission' | 'subscription', day: string, pesewas: string | number }>).map(x => ({ kind: x.kind, paidAt: new Date(`${x.day}T00:00:00Z`), amountPesewas: Number(x.pesewas) }))
   }
