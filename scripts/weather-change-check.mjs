@@ -542,7 +542,11 @@ try {
 
     // The other way round: the late notice adds the night while the other stop's change is held and its guest at Paystack
     const m4 = await twoStops(10)
-    await ask(m4, 1, { kind: 'next_day' })
+    const asks4 = async (...with_) => {
+      const got = await ask(m4, 1, { kind: 'next_day' }, ...with_)
+      if (got.status !== 200) throw new Error(`asking for the next day returned ${got.status}: ${got.text.slice(0, 160)}`)
+    }
+    await asks4()
     const first4 = await allYes(m4, WX)
     const firstPay = (await payStart(`/api/bookings/${m4.code}/weather-change/pay`, { token: m4.token, change: first4.id })).json
     const paidAt4 = new Date(Date.now() - 60_000).toISOString()
@@ -550,7 +554,7 @@ try {
     await db.query(`UPDATE hold SET expires_at = now() - interval '30 seconds' WHERE weather_change_id = $1`, [first4.id])
     await minuteJob()
     const total4 = (await view(m4)).totalPesewas
-    await ask(m4, 1, { kind: 'next_day' }, m4.token, WALK)
+    await asks4(m4.token, WALK)
     const second4 = await allYes(m4, WALK)
     const secondPay = (await payStart(`/api/bookings/${m4.code}/weather-change/pay`, { token: m4.token, change: second4.id })).json
     await settle(firstPay.reference, 60000, paidAt4)
