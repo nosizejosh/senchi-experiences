@@ -389,14 +389,14 @@ Lake day, Sat 12 Dec, 2 people, the occasion's own day. Type each line in the bo
 2. "make it 6 people"
 3. "three kids and a cot"
 4. "no kids, and we don't need a cot"
-5. "a kids party for 12"
+5. "a kids party for 8"
 
 **Expected:** Who and the Done line, and **Your wishes for your host** below the day:
 1. 4, "Done: 2 adults, 2 children." and "Travelling with 2 children"
 2. 6, "Done: 4 adults, 2 children."; the wish stays
 3. 7, "Done: 4 adults, 3 children and a cot." and "Travelling with 3 children", "A cot, please"
 4. 4, "Done: 4 people." and no wishes
-5. 12, "Done: 12 people." and no wishes
+5. 8, "Done: somewhere lively, 8 people." and no wishes
 
 ## E. Saving, coming back and losing signal
 
