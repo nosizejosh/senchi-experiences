@@ -4,7 +4,7 @@ Someone approved to run group trips has a public page and shared plans open to j
 
 ## The account
 
-- An organisation with `org_application.kind = 'organiser'`, and `organiser_profile` (0133) for what its page shows: photo, line, who they take out, the agreement's version and the pause. RLS on, no policy: only the server reads it.
+- An organisation with `org_application.kind = 'organiser'`, and `organiser_profile` (0130) for what its page shows: photo, line, who they take out, the agreement's version and the pause. RLS on, no policy: only the server reads it.
 - `organiserOf(userId)` finds the caller's own; the first save turns the empty business of someone who just signed up into one, or makes one. The form for businesses (`/api/org/application`) refuses this kind, and the other way round.
 - `isLive()` is the one test: the switch on, approved, not paused. Each request asks it.
 - Approval is `decideApplication()`; for this kind it doesn't call `setOrgKinds()`. The pause is `POST /api/admin/organisers/:id/pause` (sys-admin, two-step sign-in, a reason they are emailed). Opening, closing, pausing and each look at the numbers call `trace()` ([69](69-traceability.md)), without the words of a reason or a number.
