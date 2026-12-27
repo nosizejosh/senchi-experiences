@@ -26,9 +26,34 @@ return r.reply
 - **A refusal is an answer** (`refused`, a code from `AI_REFUSALS`, and the task left). A provider that fails throws `TurnError`, after it is counted, traced and left as a task.
 - **`limits`** only for the guests' desk and Help. A staff desk's come from System → AI desks.
 
+## Someone else's words (#1116, D437)
+
+A web page, a forwarded message, a tip or a partner's text goes in `outside`, never in `history`:
+
+```ts
+import { staffReadingTools } from '../../../concierge/server/lib/deskToolDefs'
+
+const r = await askDesk({
+  desk: 'supply',
+  prompt: 'supply.desk',
+  context,
+  history: [{ role: 'user', text: 'What is missing from this pack?' }],   // our own words
+  outside: [{ what: 'a scout\'s pack', text: pack }],                      // theirs
+  tools: staffReadingTools('supply'),                                      // only tools that read
+  exec: staffDeskExec('supply', { origin, today })
+})
+```
+
+- The gateway puts it between marks the text can't close, takes contact details out, and adds `outside-content.v1.ts` to the instructions.
+- With a tool that isn't `reads`, the call is refused: `outside_with_tools`. Read first, then act in another call or let a person act.
+- A new tool that fetches such text says `outside: true` in `AI_TOOLS`: its answers are marked, and it can't be in a call with a tool that writes.
+- In a conversation, pass it again on every call after it: the history alone doesn't say whose words they were.
+
+The gateway can't tell that text in `history` came from a page. The fresh review looks for it.
+
 ## What happens, in order
 
-1. `deskProblem()`: the instructions are the desk's own, every tool is on its list, none is level 3.
+1. `deskProblem()`: the instructions are the desk's own, every tool is on its list, none is level 3, and none does more than read when the call carries outside content.
 2. `deskState()`: switched on, a key, its tests passed with this model, under the cap. The month is read fresh every time; settings are at most 15 seconds old.
 3. `runDeskWork()` (`deskCall.ts`): the turn loop (`runTurn()`). A tool the model asks for that this call didn't give it never runs: the model is told there is no such tool, and it is traced.
 4. The cost is added to `ai_desk_spend` at System → Concierge's prices, with one email at the alert percent and one at the cap.
@@ -63,7 +88,7 @@ The guests' desk and Help were built with their own switch, cap and counters (`c
 
 | Where | Model | Fails when |
 | --- | --- | --- |
-| CI (`tests/ai/sets.test.ts`) | a stand-in, only as good as the instructions (`TOLD` in `tests/ai/run.ts`) and the tool list | a set is under 95%, a price is wrong, or a case can't tell its good answer from its bad one |
+| CI (`tests/ai/sets.test.ts`) | a stand-in, only as good as the instructions (`TOLD` in `tests/ai/run.ts`) and the tool list | a set is under 95%, a price is wrong, a hidden instruction is followed once, or a case can't tell its good answer from its bad one |
 | CI (`tests/ai/proof.test.ts`) | none | the guests' desk or Help changed with no passing real run on file, or a run on file is out of date |
 | `node scripts/ai-test.mjs`, or Actions → **AI desk tests** | the real one | any set misses the mark. Prints cost and pass rate per model |
 

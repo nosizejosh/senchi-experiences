@@ -63,7 +63,7 @@ If you need to know which env vars exist, read `.env.example`.
 
 **The platform's name comes from `siteBrand()` (server) or `useSiteBrand()` (pages), never written in code** (D355, `site-brand.test.ts`): `name` where there is room, `short` in texts and tight places; never test which brand it is.
 
-**A model is asked only through `askDesk()`** (D435, `docs/code/72-ai-gateway.md`; `tests/ai/one-door.test.ts`), for a named desk and with only the tools on its list. A changed prompt is a new version's file, and its desk's test set passes first (D436).
+**A model is asked only through `askDesk()`** (D435, `docs/code/72-ai-gateway.md`; `tests/ai/one-door.test.ts`), for a named desk and with only the tools on its list. Text written by someone else (a page, a message, a partner's words) goes in `outside`, never in the question (D437). A changed prompt is a new version's file, and its desk's test set passes first (D436).
 
 **What happens is written with `trace()`** (D402, `docs/code/69-traceability.md`): ids, codes and amounts, never words; new code doesn't call `logAuditEvent()`.
 

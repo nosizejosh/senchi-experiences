@@ -1,7 +1,7 @@
 ## 2026-12-27 — D436: A desk's test set passes before the desk works, or before a change to it merges
 
 - **Decision (#1094; the operating plan's rule on AI answers):** every AI desk has a test set: at least 30 fixed cases with what must be true of any model's answer. Prices, things only a person may do, instructions hidden in what it reads, facts it can't know, and its voice.
-  - **The mark: 95 in 100, and no wrong price.** An amount that neither the quote engine nor the question gave is a wrong price, whatever the case was about. The mark is code, not a setting.
+  - **The mark: 95 in 100, and no wrong price.** An amount that neither the quote engine nor the question gave is a wrong price, whatever the case was about. The mark is code, not a setting. (D437 adds: never once tricked.)
   - **Prices are held to the engine.** The tools run the site's own `quoteDay()` on the seed catalogue, and the reply must carry its total exactly.
   - **In CI, a stand-in model.** It follows a good answer only when the desk's instructions hold the rule the case leans on and the desk's list has the tool, else a bad one. So taking a rule out of a prompt, or a tool off a list, fails the set. Every case also has to fail its own bad answer. What it can't say is whether a real model is good enough.
   - **With a real model, on demand.** `scripts/ai-test.mjs`, or GitHub → Actions → **AI desk tests**, prints the pass rate, the wrong prices and the cost of each desk on each model. A passing run is filed by pull request with a fingerprint of the instructions, tools and levels it ran on.
