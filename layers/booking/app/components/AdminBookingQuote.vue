@@ -148,7 +148,7 @@ async function send() {
           <span v-if="l.units" class="text-muted"> · {{ nightRateWords(l.nightRates, staffCedis) ?? `${l.units} × ${l.unitPricePesewas != null ? staffCedis(l.unitPricePesewas) : 'no price yet'}` }}</span>
         </label>
         <span v-if="removed.includes(l.product)" class="text-sm text-muted">Comes off when saved</span>
-        <UInputNumber v-else :id="`price-${l.product}`" v-model="prices[l.product]" :min="0" :step="10" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="GH₵" />
+        <UInputNumber v-else :id="`price-${l.product}`" v-model="prices[l.product]" :min="0" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="GH₵" />
         <UButton
           :icon="removed.includes(l.product) ? 'i-lucide-undo-2' : 'i-lucide-trash-2'"
           :aria-label="removed.includes(l.product) ? `Keep ${l.label}` : `Take off ${l.label}`"
@@ -166,7 +166,7 @@ async function send() {
           {{ a.label }} <UBadge color="primary" variant="subtle" size="sm">New</UBadge>
           <span class="text-muted">{{ nights ? ` · day ${a.day + 1}` : '' }}{{ a.hint ? ` · catalogue ${a.hint}` : '' }}</span>
         </label>
-        <UInputNumber :id="`price-${a.product}`" v-model="prices[a.product]" :min="0" :step="10" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="GH₵" />
+        <UInputNumber :id="`price-${a.product}`" v-model="prices[a.product]" :min="0" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="GH₵" />
         <UButton icon="i-lucide-x" :aria-label="`Don't add ${a.label}`" color="neutral" variant="ghost" size="sm" @click="dropAdded(a.product)" />
       </div>
       <div v-if="picking" class="grid gap-2 rounded-md border border-default p-3 sm:grid-cols-[1fr_10rem_auto] sm:items-end">

@@ -166,7 +166,7 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
               <UFormField label="How we pay">
                 <USelect v-model="f.rateBasis" :items="[{ label: 'Net rate + our markup', value: 'net_rate' }, { label: 'Their price, we keep a commission', value: 'commission' }]" class="w-full" />
               </UFormField>
-              <UFormField v-if="f.rateBasis === 'commission'" label="Commission (%)"><UInputNumber v-model="f.commissionPercent" :min="0" :max="100" class="w-full" /></UFormField>
+              <UFormField v-if="f.rateBasis === 'commission'" label="Commission (%)" help="Whole percents"><UInputNumber v-model="f.commissionPercent" :min="0" :max="100" class="w-full" /></UFormField>
               <UFormField label="Rates fixed until"><UInput v-model="f.ratesFixedUntil" type="date" class="w-full" /></UFormField>
               <UFormField label="Signed on"><UInput v-model="f.signedOn" type="date" class="w-full" /></UFormField>
               <UFormField label="Keep guest details (days)"><UInputNumber v-model="f.guestDataDays" :min="1" :max="365" class="w-full" /></UFormField>
@@ -183,7 +183,7 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
                 <UInputNumber v-model="t.minDaysBefore" :min="0" :max="365" aria-label="Days before" />
                 <UInputNumber v-model="t.partnerKeepsPercent" :min="0" :max="100" aria-label="Partner keeps %" />
               </div>
-              <p class="text-xs text-muted">Days before the date · % of the net rate the partner keeps. Guest refunds can never be more generous than this (D9).</p>
+              <p class="text-xs text-muted">Days before the date · whole % of the net rate the partner keeps. Guest refunds can never be more generous than this (D9).</p>
             </div>
           </fieldset>
         </UCard>

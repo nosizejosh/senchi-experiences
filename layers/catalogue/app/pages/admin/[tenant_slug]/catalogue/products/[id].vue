@@ -451,12 +451,12 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
             <fieldset :disabled="!canEdit" class="space-y-4">
               <div class="grid gap-3 sm:grid-cols-3">
                 <UFormField v-if="!commission" label="Partner's net rate (GH₵)">
-                  <UInputNumber v-model="f.netRate" :min="0" :step="1" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
+                  <UInputNumber v-model="f.netRate" :min="0" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
                 </UFormField>
                 <UFormField v-else label="Partner's public price (GH₵)">
-                  <UInputNumber v-model="f.publicPrice" :min="0" :step="1" class="w-full" />
+                  <UInputNumber v-model="f.publicPrice" :min="0" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
                 </UFormField>
-                <UFormField v-if="!commission" label="Markup (%)">
+                <UFormField v-if="!commission" label="Markup (%)" help="Whole percents">
                   <UInputNumber v-model="f.markupPercent" :min="0" :max="300" class="w-full" />
                 </UFormField>
                 <div class="rounded-md bg-elevated p-3">
@@ -479,8 +479,8 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                   <p class="text-sm text-muted">The rate above is the weekday rate. Leave a rate empty and those nights cost the same as a weekday. New quotes and bookings follow a change; a booking keeps the price it was made at.</p>
                 </div>
                 <div class="grid gap-3 sm:grid-cols-3">
-                  <UFormField label="Weekend rate (GH₵)"><UInputNumber v-model="f.weekendRate" :min="0" :step="1" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="As weekday" class="w-full" /></UFormField>
-                  <UFormField label="Peak rate (GH₵)"><UInputNumber v-model="f.peakRate" :min="0" :step="1" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="As usual" class="w-full" /></UFormField>
+                  <UFormField label="Weekend rate (GH₵)"><UInputNumber v-model="f.weekendRate" :min="0" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="As weekday" class="w-full" /></UFormField>
+                  <UFormField label="Peak rate (GH₵)"><UInputNumber v-model="f.peakRate" :min="0" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="As usual" class="w-full" /></UFormField>
                   <UFormField label="Fewest nights at peak"><UInputNumber v-model="f.peakMinNights" :min="1" :max="30" placeholder="As usual" class="w-full" /></UFormField>
                 </div>
                 <p class="text-sm">
@@ -623,7 +623,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField v-if="data?.partnership" label="Photos" hint="The photographer's set in the group's album (#587)"><USwitch v-model="f.deliversPhotos" label="Delivers photos to the group's album" /></UFormField>
               </div>
               <div v-if="f.outdoors" class="grid gap-3 sm:grid-cols-2">
-                <UFormField label="Warn guests at rain of (mm in an hour)" hint="The partner's line; empty = not rain"><UInputNumber v-model="f.weatherRainMm" :min="0.1" :step="0.5" class="w-full" /></UFormField>
+                <UFormField label="Warn guests at rain of (mm in an hour)" hint="The partner's line; empty = not rain"><UInputNumber v-model="f.weatherRainMm" :min="0.1" :step="0.5" :step-snapping="false" class="w-full" /></UFormField>
                 <UFormField label="Warn guests at wind of (km/h)" hint="The partner's line; empty = not wind"><UInputNumber v-model="f.weatherWindKmh" :min="1" class="w-full" /></UFormField>
               </div>
               <div class="grid gap-3 grid-cols-2" :class="f.kind === 'stay_night' ? 'sm:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-5'">
@@ -748,7 +748,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <template v-if="own.on">
                 <div v-for="(st, i) in own.steps" :key="i" class="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
                   <UFormField :label="i === 0 ? 'Days before, at least' : undefined"><UInputNumber v-model="st.minDaysBefore" :min="0" :max="90" class="w-full" /></UFormField>
-                  <UFormField :label="i === 0 ? 'Partner keeps (%)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="100" class="w-full" /></UFormField>
+                  <UFormField :label="i === 0 ? 'Partner keeps (whole %)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="100" class="w-full" /></UFormField>
                   <UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" aria-label="Remove step" :disabled="own.steps.length < 2" @click="own.steps.splice(i, 1)" />
                 </div>
                 <UButton v-if="own.steps.length < 6" size="sm" variant="outline" icon="i-lucide-plus" @click="own.steps.push({ minDaysBefore: 1, partnerKeepsPercent: 50 })">Add a step</UButton>

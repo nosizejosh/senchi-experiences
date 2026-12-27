@@ -343,8 +343,8 @@ async function saveSettings() {
           <USwitch v-model="draft.giftCards.selling" label="Sell gift cards" />
           <UFormField label="Amounts offered (cedis)" help="Up to 6, inside the range"><UInput v-model="presets" /></UFormField>
           <div class="grid grid-cols-2 gap-3">
-            <UFormField label="Smallest (GH₵)"><UInputNumber v-model="fields.min.value" :min="50" :step="10" /></UFormField>
-            <UFormField label="Largest (GH₵)"><UInputNumber v-model="fields.max.value" :min="50" :step="50" /></UFormField>
+            <UFormField label="Smallest (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.min.value" :min="50" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+            <UFormField label="Largest (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.max.value" :min="50" :step="50" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
             <UFormField label="Use within (months)" help="0 for no end date"><UInputNumber v-model="draft.giftCards.validMonths" :min="0" :max="36" /></UFormField>
             <UFormField label="Buyer refund (days)" help="0 for none"><UInputNumber v-model="draft.giftCards.refundDays" :min="0" :max="30" /></UFormField>
             <UFormField label="After a refund, at least (days)"><UInputNumber v-model="draft.giftCards.extendDays" :min="0" :max="365" /></UFormField>
@@ -352,7 +352,7 @@ async function saveSettings() {
             <UFormField label="Code tries a minute"><UInputNumber v-model="draft.giftCards.triesPerMinute" :min="1" :max="60" /></UFormField>
             <UFormField label="Tries a booking a day"><UInputNumber v-model="draft.giftCards.triesPerDayPerBooking" :min="1" :max="200" /></UFormField>
           </div>
-          <UFormField label="Email me when a day's sales pass (GH₵)" help="0 for never"><UInputNumber v-model="fields.alert.value" :min="0" :step="1000" /></UFormField>
+          <UFormField label="Email me when a day's sales pass (GH₵)" help="Whole cedis; 0 for never"><UInputNumber v-model="fields.alert.value" :min="0" :step="1000" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
           <UFormField label="Where cards can be spent" help="Every host, or only the hosts chosen">
             <USelect v-model="spendWhere" :items="[{ label: 'Every host', value: 'all' }, { label: 'Chosen hosts', value: 'some' }]" class="w-full" />
           </UFormField>
@@ -363,9 +363,9 @@ async function saveSettings() {
           <legend class="px-1 text-sm font-semibold">Referral codes</legend>
           <USwitch v-model="draft.referral.enabled" label="Give guests referral codes" />
           <div class="grid grid-cols-2 gap-3">
-            <UFormField label="Friend's money off (GH₵)"><UInputNumber v-model="fields.friendOff.value" :min="0" :step="10" /></UFormField>
-            <UFormField label="Friend's minimum (GH₵)"><UInputNumber v-model="fields.friendMin.value" :min="0" :step="50" /></UFormField>
-            <UFormField label="Referrer's gift card (GH₵)"><UInputNumber v-model="fields.reward.value" :min="0" :step="10" /></UFormField>
+            <UFormField label="Friend's money off (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.friendOff.value" :min="0" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+            <UFormField label="Friend's minimum (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.friendMin.value" :min="0" :step="50" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+            <UFormField label="Referrer's gift card (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.reward.value" :min="0" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
             <UFormField label="Cards a year, at most"><UInputNumber v-model="draft.referral.referrerCapPerYear" :min="1" :max="100" /></UFormField>
           </div>
           <UFormField label="A code is given after">
@@ -382,10 +382,10 @@ async function saveSettings() {
             <USelect v-model="draft.affiliate.shareKind" :items="[{ label: 'A share of margin', value: 'margin_percent' }, { label: 'A fixed amount a booking', value: 'fixed' }]" class="w-full" />
           </UFormField>
           <div class="grid grid-cols-2 gap-3">
-            <UFormField :label="draft.affiliate.shareKind === 'margin_percent' ? 'Share (%)' : 'Amount (GH₵)'"><UInputNumber v-model="share" :min="0" :step="draft.affiliate.shareKind === 'margin_percent' ? 0.5 : 10" /></UFormField>
-            <UFormField label="Guest's money off (GH₵)"><UInputNumber v-model="fields.guestOff.value" :min="0" :step="10" /></UFormField>
+            <UFormField :label="draft.affiliate.shareKind === 'margin_percent' ? 'Share (%)' : 'Amount (GH₵)'"><UInputNumber v-model="share" :min="0" :step="draft.affiliate.shareKind === 'margin_percent' ? 0.5 : 10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+            <UFormField label="Guest's money off (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.guestOff.value" :min="0" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
             <UFormField label="A link counts for (days)"><UInputNumber v-model="draft.affiliate.linkDays" :min="1" :max="90" /></UFormField>
-            <UFormField label="Smallest payout (GH₵)"><UInputNumber v-model="fields.minPayout.value" :min="0" :step="10" /></UFormField>
+            <UFormField label="Smallest payout (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.minPayout.value" :min="0" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
           </div>
           <UFormField label="When part of the trip is refunded" help="Refunded in full, it earns nothing">
             <USelect v-model="draft.affiliate.partRefund" :items="[{ label: 'Their share falls in proportion', value: 'in_proportion' }, { label: 'Their share stays whole', value: 'whole' }]" class="w-full" />
@@ -396,7 +396,7 @@ async function saveSettings() {
           <legend class="px-1 text-sm font-semibold">Founding guests</legend>
           <USwitch v-model="draft.founding.enabled" label="Accept founding guest codes" />
           <div class="grid grid-cols-2 gap-3">
-            <UFormField label="Off the room (%)" help="The host's own rooms only"><UInputNumber v-model="draft.founding.percentOff" :min="5" :max="50" /></UFormField>
+            <UFormField label="Off the room (%)" help="Whole percents, the host's own rooms only"><UInputNumber v-model="draft.founding.percentOff" :min="5" :max="50" /></UFormField>
             <UFormField label="Stays, at most"><UInputNumber v-model="draft.founding.maxStays" :min="1" :max="200" /></UFormField>
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
@@ -466,7 +466,7 @@ async function saveSettings() {
           <UFormField label="Their share">
             <USelect v-model="affEdit.share" :items="[{ label: 'The general share (Settings)', value: 'setting' }, { label: 'Their own share of margin', value: 'margin_percent' }, { label: 'Their own amount a booking', value: 'fixed' }]" class="w-full" />
           </UFormField>
-          <UFormField v-if="affEdit.share !== 'setting'" :label="affEdit.share === 'margin_percent' ? 'Share (%)' : 'Amount (GH₵)'"><UInputNumber v-model="affEdit.value" :min="0" /></UFormField>
+          <UFormField v-if="affEdit.share !== 'setting'" :label="affEdit.share === 'margin_percent' ? 'Share (%)' : 'Amount (GH₵)'"><UInputNumber v-model="affEdit.value" :min="0" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
           <UFormField label="Paystack payout recipient" help="The RCP_ code from Paystack, never a phone number. Leave empty to keep the one on file."><UInput v-model="affEdit.recipient" class="w-full" placeholder="RCP_…" /></UFormField>
           <UCheckbox v-model="affEdit.active" label="Active" />
           <UFormField label="Why"><UInput v-model="affEdit.reason" class="w-full" maxlength="300" /></UFormField>
@@ -520,8 +520,8 @@ async function saveSettings() {
             <tbody>
               <tr v-for="t in occasions" :key="t.slug">
                 <td class="py-1 pr-2">{{ t.name }}</td>
-                <td class="py-1 pr-2"><UInputNumber v-model="offerEdit.off[t.slug]" :min="0" :step="10" placeholder="none" /></td>
-                <td class="py-1"><UInputNumber v-model="offerEdit.min[t.slug]" :min="0" :step="50" placeholder="none" /></td>
+                <td class="py-1 pr-2"><UInputNumber v-model="offerEdit.off[t.slug]" :min="0" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="none" /></td>
+                <td class="py-1"><UInputNumber v-model="offerEdit.min[t.slug]" :min="0" :step="50" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="none" /></td>
               </tr>
             </tbody>
           </table>

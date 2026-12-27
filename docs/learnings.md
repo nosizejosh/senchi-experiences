@@ -494,3 +494,8 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | The planner opened from a shared link went to 205,682 bytes of JavaScript, over its 204,800 (D53), after two pull requests that each passed alone | The planner needed 20 lines from the organisers' file; the bundler sends the whole file, and what that file imports, to every page that uses any of it. Every extra file also costs about 300 bytes of its own, even one of 51 bytes | The helper moved into a file the planner downloads already (`useGroup.ts`): 2,147 bytes more than develop became 205 | Lighthouse in the smoke test (`resource-summary:script:size`) |
+## A box changed the amount as it was left (27 Dec 2026, #1069)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| A quote typed as 1,235 became 1,240, a net rate of 120.50 became 121 and a refund of GH₵176.01 became 176, with nothing said | `UInputNumber` rounds what is typed to its `step` when the box is left, counting from `min`, and the step is 1 when none is given. The step was meant for the + and − buttons | `:step-snapping="false"` on amounts and stepped boxes, with two decimals shown so the box never reads finer than what is saved: the buttons keep their step, and `min` and `max` still hold. Where only steps, whole cedis or whole percents are kept, the box says so | `vue-traps.test.ts` reads every page's boxes; `price-change-check.mjs` types into a rate and a quote as a person does, since `fill()` with a round number never showed it |

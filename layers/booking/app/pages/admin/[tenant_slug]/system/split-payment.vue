@@ -60,7 +60,7 @@ const undoChanges = () => { if (setting.value) Object.assign(v, setting.value.se
             <UInputNumber v-model="v[k]" :min="setting.bounds[k][0]" :max="setting.bounds[k][1]" class="w-36" />
           </UFormField>
           <UFormField label="Smallest share (cedis)" :help="`${setting.bounds.minSharePesewas[0] / 100} to ${setting.bounds.minSharePesewas[1] / 100}; Paystack takes nothing under GH₵1${v.minSharePesewas !== setting.defaults.minSharePesewas ? `; default ${setting.defaults.minSharePesewas / 100}` : ''}`">
-            <UInputNumber v-model="minShareCedis" :min="1" :max="1000" :step="0.5" class="w-36" />
+            <UInputNumber v-model="minShareCedis" :min="1" :max="1000" :step="0.5" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-36" />
           </UFormField>
           <p class="text-xs text-muted">The group's deadline is the sooner of the hours to pay after splitting and the hours before the trip. The minutes a group booking is held apply only to bookings made from a shared plan; every other booking is held for the time System → Bookings sets, as the booking terms say.</p>
           <div class="flex flex-wrap gap-2 pt-2">

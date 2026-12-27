@@ -27,7 +27,7 @@ watch(current, (c) => { if (c) draft.value = { ...c.settings } })
 
 const shown = computed(() => (current.value?.fields ?? []).filter(f => !f.showIf || draft.value[f.showIf.key] === f.showIf.equals))
 const changes = computed(() => current.value ? current.value.fields.filter(f => draft.value[f.key] !== current.value!.settings[f.key]) : [])
-const numberOf = (f: RuleField) => computed({ get: () => Number(draft.value[f.key]), set: (v: number) => { draft.value[f.key] = Math.round(Number(v)) } })
+const numberOf = (f: RuleField) => computed({ get: () => Number(draft.value[f.key]), set: (v: number) => { draft.value[f.key] = Number(v) } })
 const numbers = computed(() => Object.fromEntries((current.value?.fields ?? []).filter(f => f.kind === 'number').map(f => [f.key, numberOf(f)])))
 const unitLabel = (f: RuleField) => f.kind === 'number' ? ({ hours: 'hours', minutes: 'minutes', days: 'days', months: 'months', percent: '%', count: '', pesewas: 'pesewas', metres: 'metres', km: 'km', kmh: 'km/h', seconds: 'seconds', megabytes: 'MB', time: 'Ghana time', cedis: 'cedis', clock: ':00 (Accra)', basisPoints: 'hundredths of a % (195 is 1.95%)' })[f.unit] : ''
 /** A time of day is picked from its steps, "08:00" to "20:00" */
@@ -101,10 +101,10 @@ async function usePlatform() {
           <span class="text-sm text-muted">{{ unitLabel(f) }}</span>
         </div>
         <div v-else class="flex items-center gap-2">
-          <UInputNumber v-model="numbers[f.key]!.value" :min="f.min" :max="f.max" :step="f.step ?? 1" :disabled="!canEdit" />
+          <UInputNumber v-model="numbers[f.key]!.value" :min="f.min" :max="f.max" :step="f.step ?? 1" :step-snapping="false" :disabled="!canEdit" />
           <span class="text-sm text-muted">{{ unitLabel(f) }}</span>
         </div>
-        <p class="mt-1 text-xs text-muted">{{ defaultWord }} {{ ruleValueWords(f, current.defaults[f.key]) }}<template v-if="f.kind === 'number'"> · {{ ruleValueWords(f, f.min) }} to {{ ruleValueWords(f, f.max) }}</template></p>
+        <p class="mt-1 text-xs text-muted">{{ defaultWord }} {{ ruleValueWords(f, current.defaults[f.key]) }}<template v-if="f.kind === 'number'"> · {{ ruleValueWords(f, f.min) }} to {{ ruleValueWords(f, f.max) }}{{ f.step && f.step > 1 && f.unit !== 'time' ? `, in steps of ${ruleValueWords(f, f.step)}` : '' }}</template></p>
       </UFormField>
     </div>
     <div v-if="canEdit" class="flex flex-wrap items-center gap-2">
