@@ -370,6 +370,11 @@ async function saveForGroup() {
 }
 const groupPlanBody = () => ({ theme: slug.value, name: ownName.value ?? undefined, date: date.value, guests: guests.value, nights: hasStay.value ? nights.value : undefined, stops: stops.value })
 const groupStarted = (r: { code: string }) => navigateTo(`/g/${r.code}`)
+/* From Home's "Going with friends?" (#1131): Plan it together opens by itself, once, when the day has its stops */
+if (route.query.together && !route.query.g) watch(() => ready.value && !chatting.value && !!stops.value.length, () => {
+  groupStart.value = true
+  void navigateTo({ query: { ...route.query, together: undefined } }, { replace: true })
+}, { once: true })
 
 onMounted(async () => {
   // An organiser's own link (#892, D418): the page was drawn with the occasion's largest group
