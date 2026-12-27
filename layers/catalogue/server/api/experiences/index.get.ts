@@ -31,6 +31,8 @@ export default defineEventHandler(async () => {
     // It has a published treasure trail, at /trail/<slug> (#128)
     trail: e.trail === true,
     dropoff: e.dropoff ?? null,
+    // One vehicle of a ride, so the planner lists the ride once (#1083, D419): its host and the ride's name
+    ...(e.ride ? { ride: e.ride } : {}),
     // The cover only: the list feeds cards and the planner (#193)
     photo: e.photos[0] ?? null,
     // Every photo, for the planner's stop sheet (#228)

@@ -17,6 +17,7 @@ import { normaliseCode, promoAtTotal, promoMessage, promoOutcome, type PromoOutc
 import { startingStatus } from '../../../booking/shared/utils/holds'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { stayRatesOf } from '../../shared/utils/stayRates'
+import { vehicleOf } from '../../shared/utils/vehicles'
 import { aheadWords, BOOKING_RULES, earliestBookable, latestBookable, tooSoonWords } from '../../../booking/shared/utils/bookingRules'
 import { HOST_BOOKING_RULES } from '../../../booking/shared/utils/hostBookingRules'
 import { childSeatsProblem, departureProblem, isClock, normaliseFlight, type Arrival, type Ride } from '../../shared/utils/pickup'
@@ -100,6 +101,8 @@ export interface PlannedProduct {
   airportPickup: boolean
   /** Drops off at the airport (#644, D298): booked on the guest site only with its departures */
   airportDropoff: boolean
+  /** The ride it is one vehicle for (#1083, D419) */
+  ride: string | null
 }
 
 export interface PolicySnapshot {
@@ -219,6 +222,8 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
         lng: product.lng,
         bagsPerCar: product.bagsPerCar,
         childSeats: product.childSeats,
+        vehicle: product.vehicle,
+        ride: product.ride,
         bookingMode: product.bookingMode,
         dailyInstantAllotment: product.dailyInstantAllotment,
         partnerCancellation: product.partnerCancellation,
@@ -278,6 +283,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       guestPricePesewas: priceOf(p),
       minGuests: p.minGuests,
       maxGuests: p.maxGuests,
+      ...(p.vehicle ? { unit: vehicleOf(p.vehicle) } : {}),
       minNights: p.minNights,
       rates: ratesOf(p),
       bookingMode: item?.booking ?? p.bookingMode,
@@ -415,6 +421,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       ownTerms: ownTerms(p.partnerCancellation),
       airportPickup: !!p.airportPickup && p.priceBasis === 'car',
       airportDropoff: !!p.airportDropoff && p.priceBasis === 'car',
+      ride: p.ride,
       ...partnerSide(p, quote.lines.find(l => l.product === slug), quote.nights)
     })
   }

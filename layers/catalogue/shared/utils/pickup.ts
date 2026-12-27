@@ -77,11 +77,11 @@ export function carsFor(a: Pick<Arrival, 'people' | 'bags'>, seats: number, bags
 }
 
 /** The line under the price: "A car for up to 4 and 4 big bags", "2 cars for 6 people and 9 big bags" */
-export function carWords(cars: number, a: Pick<Arrival, 'people' | 'bags'>, seats: number, bagsPerCar: number | null | undefined): string {
+export function carWords(cars: number, a: Pick<Arrival, 'people' | 'bags'>, seats: number, bagsPerCar: number | null | undefined, unit = { one: 'car', many: 'cars' }): string {
   const room = Math.max(1, bagsPerCar ?? PICKUP_DEFAULTS.bagsPerCar)
-  if (cars === 1) return `A car for up to ${seats} and ${room} big ${room === 1 ? 'bag' : 'bags'}`
+  if (cars === 1) return `A ${unit.one} for up to ${seats} and ${room} big ${room === 1 ? 'bag' : 'bags'}`
   const bags = Math.max(0, Math.floor(a.bags))
-  return `${cars} cars for ${a.people === 1 ? '1 person' : `${a.people} people`} and ${bags === 1 ? '1 big bag' : `${bags} big bags`}`
+  return `${cars} ${unit.many} for ${a.people === 1 ? '1 person' : `${a.people} people`} and ${bags === 1 ? '1 big bag' : `${bags} big bags`}`
 }
 
 const minutesOf = (at: string) => Number(at.slice(0, 2)) * 60 + Number(at.slice(3, 5))
