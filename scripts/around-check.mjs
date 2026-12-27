@@ -309,9 +309,11 @@ try {
   check(r.json.chats[0].unread === 1 && (await own(kojo)).around.unread === 1, 'a message sent twice by a bad signal is one, and the booking says there is one to read')
   await kojo.inChat(chat, { do: 'read' })
   check((await kojo.look()).json.chats[0].unread === 0 && (await ama.look()).json.chats[0].unread === 0, 'read: nothing is new to either')
+  // Its last seven digits: three of them turn up in a random id
+  const NUMBER = /555\s?0199/
   r = await kojo.say(chat, 'Yes! Call me on 024 555 0199 or kojo@example.com, or wa.me/233245550199')
   const [kept] = await q('SELECT body, left_out::text AS left FROM around_message WHERE ask_id = $1 AND person_id <> (SELECT p.id FROM around_person p WHERE p.booking_id = $2)', [chat, ama.id])
-  check(r.status === 200 && r.json.messages.at(-1).left.length === 3 && !/555|example|wa\.me/.test(r.text + JSON.stringify(kept)), `a number, an email and a link: taken out, and kept nowhere (${kept.body})`)
+  check(r.status === 200 && r.json.messages.at(-1).left.length === 3 && !NUMBER.test(r.text + JSON.stringify(kept)) && !/example|wa\.me/.test(r.text + JSON.stringify(kept)), `a number, an email and a link: taken out, and kept nowhere (${kept.body})`)
   check((await kojo.say(chat, '   ')).status === 422 && (await kojo.say(chat, 'x'.repeat(501))).status === 422, 'nothing, or too much: refused')
   r = await ama.chat(chat)
   check(r.json.who.firstName === 'Kojo' && r.json.about.what === 'Zz check walk' && r.json.messages.map(m => m.mine).join() === 'true,false' && Object.keys(r.json).sort().join() === 'about,blocked,closed,firstName,hidden,id,messages,open,who', 'each reads whose is whose, and what it is about')
@@ -372,7 +374,7 @@ try {
   const erase = await withTwoStep(db, adminEmail, () => admin('POST', '/api/admin/guests/forget', { q: ama.phone, expect: { bookings: 2, signups: 0 } }))
   check(erase.status === 409, `nor can her data be cleared from under it (${erase.json?.statusMessage ?? erase.status})`)
   r = await admin('GET', `${REPORTS}/${reports[0].id}`)
-  check(r.json.messages.length === 2 && r.json.messages[0].text === 'Hi! First time up there?' && r.json.messages[0].reported && r.json.messages[0].from === 'about' && !r.text.includes('555'), 'an admin reads the chat, with the message it is about marked')
+  check(r.json.messages.length === 2 && r.json.messages[0].text === 'Hi! First time up there?' && r.json.messages[0].reported && r.json.messages[0].from === 'about' && !NUMBER.test(r.text), 'an admin reads the chat, with the message it is about marked')
   check((await q(`SELECT 1 FROM audit_log WHERE action = 'around.report_read' AND target_id = $1`, [reports[0].id])).length === 1, 'and that they did is in the audit log')
   check(!JSON.stringify((await third.look()).json.ups).includes('Ama'), 'read and not settled: still hidden')
   check((await admin('POST', `${REPORTS}/${reports[0].id}`, { outcome: 'back', note: 'A joke between them' })).status === 403, 'settling it needs two-step sign-in')

@@ -145,7 +145,7 @@ try {
   await k.getByLabel(/^Message /).fill('It is 024 555 0199')
   await k.getByRole('button', { name: 'Send' }).click()
   await k.getByText('I left a phone number out of that message.').waitFor()
-  expect(await p.getByText('I left a phone number out of that message.').waitFor({ timeout: 12_000 }).then(() => true, () => false) && !(await p.content()).includes('555'), 'a chat left open gets what they write by itself, and never the number')
+  expect(await p.getByText('I left a phone number out of that message.').waitFor({ timeout: 12_000 }).then(() => true, () => false) && !/555\s?0199/.test(await p.content()), 'a chat left open gets what they write by itself, and never the number')
   await step(p, 'a chat', '11-chat')
   for (let i = 0; i < 12; i++) await p.request.post(`${H}/api/bookings/${adwoa.code}/around/chats/${p.url().match(/chat\/([\w-]+)/)[1]}`, { data: { token: adwoa.token, act: { do: 'say', id: crypto.randomUUID(), text: `Line ${i + 1}` } } })
   await p.getByText('Line 12').waitFor()
