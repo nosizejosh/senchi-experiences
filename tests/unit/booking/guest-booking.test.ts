@@ -1,6 +1,6 @@
 /** The guest's booking screens (#311): words, terms, contact, countdown, key */
 import { describe, expect, it } from 'vitest'
-import { checkingPayment, contactProblem, FIRST_PAYMENT, guestPayAmount, holdLeft, keyFor, PAYABLE, statusWords, submissionSig } from '../../../layers/booking/shared/utils/guestBooking'
+import { BOOKING_ENDED, checkingPayment, contactProblem, FIRST_PAYMENT, guestPayAmount, holdLeft, keyAfterEnded, keyFor, PAYABLE, statusWords, submissionSig } from '../../../layers/booking/shared/utils/guestBooking'
 import { termsLine } from '../../../layers/catalogue/shared/utils/cancellation'
 
 const D9 = [{ minDaysBefore: 14, refundPercent: 100 }, { minDaysBefore: 7, refundPercent: 50 }, { minDaysBefore: 0, refundPercent: 0 }]
@@ -65,6 +65,23 @@ describe('keyFor', () => {
     expect(keyFor(saved, submissionSig({ theme: 'x', guests: 3 }), make).key).toBe(make())
     expect(keyFor(null, a, make).key).toBe(make())
     expect(keyFor({ sig: a, key: 'nonsense' }, a, make).key).toBe(make())
+  })
+})
+
+describe('keyAfterEnded: the same trip again once its booking has ended (#958, D396)', () => {
+  const make = () => '11111111-1111-4111-8111-111111111111'
+  const ended = { sig: 'a', key: '22222222-2222-4222-8222-222222222222' }
+  it('makes a new key for the same trip', () => {
+    expect(keyAfterEnded(ended, ended, make)).toEqual({ sig: 'a', key: make() })
+    expect(keyAfterEnded(ended, null, make)).toEqual({ sig: 'a', key: make() })
+  })
+  it('takes the one another tab kept for the same trip meanwhile, never one for another trip', () => {
+    const other = { sig: 'a', key: '33333333-3333-4333-8333-333333333333' }
+    expect(keyAfterEnded(ended, other, make)).toBe(other)
+    expect(keyAfterEnded(ended, { ...other, sig: 'b' }, make)).toEqual({ sig: 'a', key: make() })
+  })
+  it('counts only a booking that is over: one still to pay, with a partner or booked keeps its key', () => {
+    expect([...BOOKING_ENDED].sort()).toEqual(['cancelled', 'expired', 'refunded'])
   })
 })
 

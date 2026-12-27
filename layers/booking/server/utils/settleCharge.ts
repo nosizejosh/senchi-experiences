@@ -8,7 +8,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { settleTransfer } from './payoutList'
 import { RefundUnclear, verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
-import { bookingMoney, towardTotal, tripMoney, ownedPayments } from '../../shared/utils/payments'
+import { bookingMoney, notGivenBack, ownedAmounts, paidForTrip, towardTotal, tripMoney } from '../../shared/utils/payments'
 import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split'
 import { splitPaysOf } from './splitPayment'
 import { outcomeOfCharge } from '../../shared/utils/settle'
@@ -24,7 +24,7 @@ import { settleRefundRow } from './refundSettle'
 import { settleBuyerRefund, settleGiftPurchase } from './giftCards'
 import { changeLatePayment, changePaymentExtra, changePaymentRefund, settleChangePayment } from './weatherChanges'
 import { orderPaymentRefund, settleOrderPayment, tellHostOrders } from './inStayOrders'
-import { changesOwedBack } from './changesOwedBack'
+import { changesGaveBack, changesOwedBack, changesUnsent } from './changesOwedBack'
 import { receivedFor, transfersPesewas } from './transfers'
 import { settleShares } from './splitCheckout'
 
@@ -180,8 +180,8 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
 type PaymentRow = typeof payment.$inferSelect
 type RefundRow = Pick<typeof paymentRefund.$inferSelect, 'paymentId' | 'amountPesewas' | 'status'> & { reason?: string, weatherChangeId?: string | null }
 
-/** A payer's payments toward their share, less what went back, or is on its way back; in-stay orders are paid by themselves (D310); one held for a person to refund is owed back on its own, so it isn't extra here too (#690), and what a weather change gave back stays off their share even if Paystack refused it (#642) */
-const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => ownedPayments(payments, refunds).filter(p => p.payerId === payerId && !p.stayOrderId).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && (r.status !== 'failed' || r.weatherChangeId)).reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))
+/** A payer's payments toward their share, as checkout counts them (`ownedAmounts()`, #690, #997): a goodwill given back since is still paid, so it never hides a second payment; one held for a person, one given back whole and in-stay orders' (D310) are no part of it, and what a weather change gave back stays off it even if Paystack refused it (#642) */
+const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => ownedAmounts(notGivenBack(payments.filter(p => !p.stayOrderId), refunds), refunds).filter(p => p.payerId === payerId)
 
 /**
  * Sends back the part of a payment its booking can't keep, once (#632): the
@@ -254,7 +254,8 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   const trip = tripMoney(payments, refunds)
   const money = bookingMoney(trip.payments, trip.refunds)
   // A booking on credit: bank transfers recorded by a sys-admin count as received (#583, D254), so a card payment on top goes back
-  money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) : 0
+  // …less what a cheaper weather change owes back and nobody has sent yet (#925): that goes by itself
+  money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) - await changesUnsent(db, b!.id) : 0
   const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)
   // Cancelled on credit (#632, D287): the booking keeps its charge, and what this payment brought above it goes back, even when that is only part of it
   if (['cancelled', 'refunded'].includes(b!.status) && b!.cancelChargePesewas != null) {
@@ -272,8 +273,11 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   // A split booking still running (#101): a payer's second payment for the same share goes back to them, whatever the others owe
   const payer = b!.split && !ended ? (await db.select().from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1))[0] : null
   const ownExtra = payer ? overpaidBy(payer, kept(payments, [...refunds, ...await changesOwedBack(db, b!.id)], payer.id)) : 0
+  // What it has towards `keep`, as checkout counts it (#918, D391): a goodwill given back earlier never makes a second payment look needed.
+  // Ended, or on credit, every refund counts
+  const has = ended || b!.onCreditAt ? money.netPesewas - money.refundPendingPesewas : paidForTrip(notGivenBack(payments, refunds), refunds, await changesGaveBack(db, b!.id))
   // A split payer's extra goes back even when it's only part of this payment (their share rose between two checkouts)
-  if (payer ? ownExtra <= 0 : money.netPesewas - money.refundPendingPesewas - keep < pay.amountPesewas) return null
+  if (payer ? ownExtra <= 0 : has - keep < pay.amountPesewas) return null
   let partial = payer && ownExtra < pay.amountPesewas ? ownExtra : undefined
   const reason: RefundReason = b!.status === 'expired' ? 'late_payment' : ended ? 'cancelled' : 'overpaid'
   if (partial) {
@@ -351,9 +355,12 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   const shareRefunds = b.split ? [...refunds, ...await changesOwedBack(tx, b.id)] : refunds
   const splitPayers = b.split ? await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)) : []
   // A booking on credit counts the bank transfers a sys-admin recorded too (#583, D254), and what went or is going back as owed again (#899, D342)
-  const toward = b.split ? paidTowardShares(splitPayers, payments, shareRefunds) : b.onCreditAt ? await receivedFor(tx, b.id) : money.paidPesewas
+  // Any other counts what checkout counted when it asked (#918, D391)
+  // An order from the flat is paid by itself: no part of a share, and in the total by its own amount (#66, #965)
+  const shareMoney = tripMoney(payments, shareRefunds)
+  const toward = b.split ? paidTowardShares(splitPayers, shareMoney.payments, shareMoney.refunds) + b.inStayPesewas : b.onCreditAt ? await receivedFor(tx, b.id) : paidForTrip(payments, refunds, await changesGaveBack(tx, b.id)) + b.inStayPesewas
   // What a split booking needs before it confirms (#548, D192): every share, or with a deposit split every deposit part
-  const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments, shareRefunds).ready : true
+  const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, shareMoney.payments, shareMoney.refunds).ready : true
   // Past its deadline the split booking has ended, even before the minute sweep marks it (D178): a share then never takes the places
   const [{ past }] = b.split ? (await tx.execute(sql`select (${b.holdExpiresAt?.toISOString() ?? null}::timestamptz <= now()) as past`)).rows as Array<{ past: boolean }> : [{ past: false }]
   // A split quote (#534, D221) is collected the same way, before its own deadline
@@ -361,9 +368,9 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   const splitEnded = !!b.split && (b.status === 'expired' || (collecting && !!past))
   const splitWaiting = !!b.split && (splitEnded || (collecting ? !splitReady : toward < (b.totalPesewas ?? 0)))
   const takingPlaces = !splitWaiting && (b.status === 'awaiting_payment' || b.status === 'quoted' || b.status === 'expired')
-  // Part of a deposit (a gift card that didn't cover it): keep the holds, wait for the rest (#62). Net of refunds, so a
+  // Part of a deposit (a gift card that didn't cover it): keep the holds, wait for the rest (#62), as checkout counts it (#918). Expired, net of refunds, so a
   // late payment after the card's part went back onto the card doesn't revive an expired booking short of its deposit
-  if (takingPlaces && b.depositPesewas != null && money.netPesewas < b.depositPesewas) return { note: 'part of the deposit paid; waiting for the rest', code: b.code }
+  if (takingPlaces && b.depositPesewas != null && (b.status === 'expired' ? money.netPesewas : toward) < b.depositPesewas) return { note: 'part of the deposit paid; waiting for the rest', code: b.code }
   // A late payment on an expired booking with an offer code: its use went back when the hold ran out,
   // so it only comes back to life if the code still has one free (#275, D100); otherwise it is refunded like a lost place
   // An affiliate link's money off has no uses to count (#62, D171)

@@ -410,13 +410,14 @@ try {
     check(ticks === (size === 'phone' ? 4 : 5), `${size}: one more day ticked (${ticks})`)
     await saveDays.click()
     await tab.getByText('Saved. Guests see it now').first().waitFor({ timeout: 10_000 })
-    const date = inDays(size === 'phone' ? 40 : 41)
+    // Counted from the same Saturday as the dates above, so it is never one of them: from today, it was the host's own closed day on some weekdays (#1050)
+    const date = plus(SAT, size === 'phone' ? 9 : 10)
     await tab.getByLabel('First day closed').fill(date)
     await tab.locator('form', { hasText: 'First day closed' }).getByRole('button', { name: 'Close', exact: true }).click()
     // Wait for this date's own row: the button we counted could already be there from another date (#864)
     let closed = false
     for (let tries = 0; tries < 40 && !closed; tries++) {
-      closed = (await one(`SELECT closed FROM schedule_exception WHERE product_id = $1 AND on_date = $2`, [productId, date]))?.closed === true
+      closed = !!(await one(`SELECT 1 FROM schedule_exception WHERE product_id = $1 AND on_date = $2 AND closed AND closed_by_organization_id IS NOT NULL`, [productId, date])) // by the partner, not its host
       if (!closed) await tab.waitForTimeout(250)
     }
     await tab.getByRole('button', { name: /^Open again: / }).nth(size === 'phone' ? 2 : 3).waitFor({ timeout: 10_000 })
