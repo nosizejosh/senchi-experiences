@@ -143,14 +143,14 @@ const items = (o: Record<string, string>) => Object.entries(o).map(([value, labe
               </UFormField>
             </div>
             <UFormField :label="`Your price in cedis, ${f.priceBasis === 'group' ? 'for the group' : 'for each person'}`" name="price" :help="data.commission ? `What guests pay.${data.commissionPercent ? ` We keep ${data.commissionPercent}%.` : ''}` : 'What we pay you. Your host adds their part on top for guests.'" :error="problem('pricePesewas')">
-              <UInputNumber v-model="f.price" :min="1" :max="1000000" :step="1" :step-snapping="false" :disabled="!editable" class="w-full" />
+              <UInputNumber v-model="f.price" :min="1" :max="1000000" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" :disabled="!editable" class="w-full" />
             </UFormField>
             <UFormField label="Where do guests meet you?" name="meeting-point" :error="problem('meetingPoint')">
               <UInput v-model="f.meetingPoint" :maxlength="MAX.meetingPoint" class="w-full" />
             </UFormField>
             <div class="grid gap-5 sm:grid-cols-2">
               <UFormField label="How many hours does it take?" name="hours" :error="problem('durationMinutes')">
-                <UInputNumber v-model="f.hours" :min="0.25" :max="336" :step="0.25" :disabled="!editable" class="w-full" />
+                <UInputNumber v-model="f.hours" :min="0.25" :max="336" :step="0.25" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" :disabled="!editable" class="w-full" />
               </UFormField>
               <UFormField label="Hours' notice you need" name="notice">
                 <UInputNumber v-model="f.noticeHours" :min="0" :max="MAX.noticeHours" :disabled="!editable" class="w-full" />

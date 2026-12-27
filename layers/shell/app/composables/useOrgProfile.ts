@@ -9,7 +9,7 @@ export interface OrgProfile {
   isPlatform: boolean
   isHost: boolean
   isPartner: boolean
-  joinedAs: 'platform' | 'host' | 'partner'
+  joinedAs: 'platform' | 'host' | 'partner' | 'organiser'
   joinedVia: 'bootstrap' | 'platform' | 'self_signup'
   joinedAt: string
   hostSince: string | null
@@ -17,7 +17,7 @@ export interface OrgProfile {
   myRole: string | null
   hostRequest: { id: string, status: 'pending' | 'approved' | 'declined', createdAt: string, decidedAt: string | null } | null
   /** A business that signed itself up: where its application stands (#68); null for the rest */
-  application: { status: 'draft' | 'submitted' | 'changes' | 'approved' | 'declined', kind: 'host' | 'creator' } | null
+  application: { status: 'draft' | 'submitted' | 'changes' | 'approved' | 'declined', kind: 'host' | 'creator' | 'organiser' } | null
 }
 
 export function useOrgProfile() {

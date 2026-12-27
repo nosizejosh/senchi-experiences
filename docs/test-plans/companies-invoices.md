@@ -123,6 +123,11 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 
 **Expected:** Its Company card offers no **Name one**.
 
+### C5. The price you type stays · 3 min · backoffice
+**Steps:** On a new Team day-out request for 20 people (test 0 again; no company), type **2500** for the transfer, **6000** for the day pass and **7345.50** for the cruise, pressing Tab after each. Don't save. Then press **+** once beside the cruise.
+
+**Expected:** The boxes read 2,500, 6,000 and **7,345.5**, never 7,350. The total is **GH₵15,845.50** and the deposit **GH₵7,922.75**. **+** adds 10: 7,355.5.
+
 ## D. Invoices
 
 ### D1. None before a price · 2 min · backoffice
@@ -411,6 +416,15 @@ A company's own people booking at its prices through its link (#585, D256). The 
 **Steps:** On the test company's page, add **F2** (GH₵704 a night) to the rate card at GH₵654, with a reason. On the phone with the link, plan a trip of 2 nights for 2 with another stay, and tap the stay.
 
 **Expected:** Under "Other places that sleep all of you", F2 says "GH₵1,308 in all (with your company's prices)"; F3, not on the card, says "GH₵1,408 in all" with no mark. Choosing F2 puts GH₵1,308 in the total.
+
+### H10. The weather changes a company's day · 15 min · sysadmin
+**Steps:**
+1. Do the weather plan's section 0 (steps 1 and 2) with the test cruise. On the test company's rate card add that cruise at the lowest price the page allows, with a reason. Note its **agreed price** and its **usual price** a person.
+2. On the phone with the company's link, plan 2 nights for 2 with the cruise on the second day, and book it. Pay in full.
+3. Make the cruise's weather bad, then the next day's good (weather plan, test 01, steps 3 and 4), and open **Keep <day> dry** on the booking page.
+4. Take the cruise off the rate card, with a reason, and reload the booking page. Then put it back.
+
+**Expected:** 2: the cruise is twice the agreed price. 3: the next day has no difference to pay. 4: the next day is dearer by twice the difference between the usual price and the agreed one. An indoor swap that isn't on the card is at its usual price both times.
 
 ## I. The bounds of companies and credit
 

@@ -63,7 +63,8 @@ const decidedCount = computed(() => cards.value.length - left.value.length)
 
 /* When and how many: from the plan saved on this phone, else the occasion's own day (System → Themes, #679) for two */
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
-const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
+/** More on an approved organiser's phone (#892, D418) */
+const { largest: maxGuests } = useLargestGroup(() => t.value.groupSize?.max ?? 50)
 const date = ref(defaultStartDate(t.value.startDay, new Date().toISOString().slice(0, 10)))
 const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const nights = ref(Math.min(Math.max(Math.round(t.value.content.nights ?? 1), 1), 14))

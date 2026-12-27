@@ -197,7 +197,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
             <input v-model="picked[key(l)]" type="radio" :name="`wx-${key(l)}`" value="next_day">
             <span class="flex-1">
               <b class="block">{{ l.label }} on {{ weekday(offerOf(l)!.nextDay!.toDate) }} at {{ offerOf(l)!.nextDay!.toTime }}</b>
-              <span class="block text-[0.8125rem]">{{ capital(words(offerOf(l)!.nextDay!)) }}<template v-if="offerOf(l)!.nextDay!.extraNight"> · {{ offerOf(l)!.nextDay!.stayLabel }} one more night, {{ weekday(l.date) }}<template v-if="offerOf(l)!.nextDay!.nightCount">, {{ nowTakes(offerOf(l)!.nextDay!.nightCount!) }}</template></template><template v-if="offerOf(l)!.nextDay!.count"> · {{ nowTakes(offerOf(l)!.nextDay!.count!) }}</template></span>
+              <span class="block text-[0.8125rem]">{{ capital(words(offerOf(l)!.nextDay!)) }}<template v-if="offerOf(l)!.nextDay!.extraNight"> · {{ offerOf(l)!.nextDay!.stayLabel }}{{ offerOf(l)!.nextDay!.severalStays ? ': one more night each' : ' one more night' }}, {{ weekday(l.date) }}<template v-if="offerOf(l)!.nextDay!.nightCount">, {{ nowTakes(offerOf(l)!.nextDay!.nightCount!) }}</template></template><template v-if="offerOf(l)!.nextDay!.count"> · {{ nowTakes(offerOf(l)!.nextDay!.count!) }}</template></span>
               <span class="block text-[0.8125rem]"><b>{{ differenceWords(offerOf(l)!.nextDay!.differencePesewas) }}</b>{{ whoPaysWords(offerOf(l)!.nextDay!, offerOf(l)!.shares) }}</span>
             </span>
           </label>
@@ -211,7 +211,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
           </label>
         </fieldset>
         <button type="button" class="wx-main mt-3 w-full" :disabled="busy || !picked[key(l)]" @click="ask(l)">{{ picked[key(l)] ? `Ask ${names(askWho(l))}` : 'Pick one to ask' }}</button>
-        <p v-if="askWho(l).length > 1" class="mt-1 text-center text-[0.8125rem]">Both have to say yes, before anything is held or charged.</p>
+        <p v-if="askWho(l).length > 1" class="mt-1 text-center text-[0.8125rem]">{{ askWho(l).length > 2 ? 'They all' : 'Both' }} have to say yes, before anything is held or charged.</p>
       </div>
       <p v-if="problem" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
     </section>
@@ -227,7 +227,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
 <style scoped>
 .wx { padding: 0.875rem 1rem; border: 2px solid var(--ds-warning); border-radius: 20px; background: var(--ds-surface-tint); color: var(--ds-ink); }
 .wx-label { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; color: var(--ds-warning); }
-.wx-main { min-height: 52px; border-radius: 999px; background: var(--theme-accent, var(--ds-primary)); color: var(--theme-accent-ink, #fff); font-weight: 800; }
+.wx-main { min-height: 52px; padding: 0.5rem 1rem; border-radius: 999px; background: var(--theme-accent, var(--ds-primary)); color: var(--theme-accent-ink, #fff); font-weight: 800; }
 .wx-main:disabled { opacity: 0.6; }
 .wx-quiet { min-height: 44px; padding: 0 1rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: #fff; font-weight: 700; }
 .wx-link { min-height: 44px; padding: 0 0.25rem; font-size: 0.875rem; font-weight: 700; text-decoration: underline; }

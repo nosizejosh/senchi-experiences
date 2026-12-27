@@ -22,6 +22,8 @@ interface OrgRow {
 }
 
 const toast = useToast()
+/** An approval adds an organiser to their list */
+const organisersSeen = ref(0)
 const { data: orgs, refresh, pending } = await useFetch<OrgRow[]>('/api/admin/organizations', { default: () => [] })
 
 const fmt = (d?: string | null) => d ? new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
@@ -96,7 +98,10 @@ async function toggle(o: OrgRow, kind: 'isHost' | 'isPartner') {
         description="Partners asking to list their own stays and packages. Approve or decline below."
       />
 
-      <AdminOrgApplications @decided="() => refresh()" />
+      <AdminOrgApplications @decided="() => { refresh(); organisersSeen++ }" />
+
+      <!-- Tour organisers (#892, D415): approved here, neither host nor partner -->
+      <AdminOrganisers :key="organisersSeen" />
 
       <UCard>
         <template #header>

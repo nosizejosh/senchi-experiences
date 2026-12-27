@@ -84,7 +84,7 @@ export async function hostDay(organizationId: string, user: { id: string }, canR
   }
   return {
     user: user.id, at: now.toISOString(), today, keepDays: rules.phoneDays, unseenMinutes: rules.unseenMinutes, canRefund,
-    items: items.map((r): HostItem => ({ id: r.i.id, unit: r.unit, who: firstName(r.who), label: forPeople(r.i.label, r.i.priceBasis, r.i.people), date: r.i.onDate, time: r.i.startTime, status: r.i.status as ItemStatus, statusAt: r.i.statusAt?.toISOString() ?? null, paidAt: r.paidAt!.toISOString(), paid: r.i.amountPesewas, note: r.note, owed: r.i.status === 'cant' && !r.i.refundId && !r.onCredit, cantReason: r.i.cantReason as CantReason | null, onCredit: r.onCredit, movedAt: r.i.movedAt?.toISOString() ?? null, byGuest: !!r.i.guestCancelledAt, stayMoved: !!r.i.stayMovedAt })),
+    items: items.map((r): HostItem => ({ id: r.i.id, unit: r.unit, who: firstName(r.who), label: forPeople(r.i), date: r.i.onDate, time: r.i.startTime, status: r.i.status as ItemStatus, statusAt: r.i.statusAt?.toISOString() ?? null, paidAt: r.paidAt!.toISOString(), paid: r.i.amountPesewas, note: r.note, owed: r.i.status === 'cant' && !r.i.refundId && !r.onCredit, cantReason: r.i.cantReason as CantReason | null, onCredit: r.onCredit, movedAt: r.i.movedAt?.toISOString() ?? null, byGuest: !!r.i.guestCancelledAt, stayMoved: !!r.i.stayMovedAt })),
     stays, stops
   }
 }
@@ -384,7 +384,7 @@ export async function todayOrders(organizationId: string, now = new Date()) {
     const due = `${r.i.onDate}T${r.i.startTime || '23:59'}:00.000Z`
     const late = owed || (r.i.status === 'new' && (r.i.movedAt ?? r.paidAt!).getTime() + unseenMinutes * 60_000 <= now.getTime()) || Date.parse(due) < now.getTime()
     const day = r.i.onDate === today ? 'today' : r.i.onDate === addDaysIso(today, 1) ? 'tomorrow' : r.i.onDate
-    return { code: r.code, item: r.i.id, owed, amountPesewas: r.i.amountPesewas, title: owed ? `Send ${cedis(r.i.amountPesewas)} back · ${r.unit}` : `${r.unit} · ${forPeople(r.i.label, r.i.priceBasis, r.i.people)}`, detail: owed ? `${r.i.label} ${r.i.guestCancelledAt ? 'was cancelled by the guest' : r.i.stayMovedAt ? 'came off when the stay moved' : 'can\'t be done'} · ${firstName(r.who)}` : `${firstName(r.who)} · ${day}${r.i.startTime ? ` ${r.i.startTime}` : ''} · ${STATE[r.i.status]}`, due, late }
+    return { code: r.code, item: r.i.id, owed, amountPesewas: r.i.amountPesewas, title: owed ? `Send ${cedis(r.i.amountPesewas)} back · ${r.unit}` : `${r.unit} · ${forPeople(r.i)}`, detail: owed ? `${r.i.label} ${r.i.guestCancelledAt ? 'was cancelled by the guest' : r.i.stayMovedAt ? 'came off when the stay moved' : 'can\'t be done'} · ${firstName(r.who)}` : `${firstName(r.who)} · ${day}${r.i.startTime ? ` ${r.i.startTime}` : ''} · ${STATE[r.i.status]}`, due, late }
   })
 }
 

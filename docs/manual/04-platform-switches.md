@@ -222,14 +222,16 @@ The day each occasion's plans start on is the occasion's own, in **System → Th
 | Go hunts | People one marshal looks after | 6 | 2 to 15 |
 | Go hunts | Ends before sunset by at least | 60 minutes | 30 to 180 minutes |
 | Go hunts | The longest a hunt runs | 3 hours | 1 to 6 hours |
-| People around | People around ([40](40-people-around.md)) | Off | On or off; the live site stays off until its chat and reports are built |
+| People around | People around ([40](40-people-around.md)) | Off | On or off; the live site also needs the lawyer's yes, below |
+| People around | The lawyer has said yes | Not yet | To the 18-and-over dialog, the chat and the privacy notice |
+| People around | Message guests | Yes | When someone asks for a seat at their table, and when they get a yes |
 | People around | Others can see a guest from | 3 days before | 0 to 14 days |
 | People around | Things a guest can be up for, at most | 3 | 1 to 5 |
 | People around | A number shows from this many people | 3 | 3 to 20 |
 | People around | Seats a guest can offer at a table, at most | 4 | 1 to 10 |
 | People around | Tables a guest can have open at once | 2 | 1 to 5 |
 | People around | Seats a guest can be waiting to hear about at once | 3 | 1 to 10 |
-| People around | Their name and tables are cleared after the trip by | 30 days | 7 to 90 days |
+| People around | Their name, tables and chats are cleared after the trip by | 30 days | 7 to 90 days |
 
 Times are chosen in quarter hours. A plan never starts sooner than three days from today, whatever the day.
 

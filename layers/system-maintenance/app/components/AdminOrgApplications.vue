@@ -6,7 +6,7 @@
  */
 import { APPLICATION_WORDS, APPROVAL_CHECKS, KIND_WORDS, BUSINESS_WORDS, LICENCE_WORDS, type ApplicationFields, type ApplicationStatus } from '../../../shared/shared/utils/orgApplication'
 
-interface Row extends ApplicationFields { id: string, name: string, slug: string, status: ApplicationStatus, signedUpAt: string, submittedAt: string | null, decisionNote: string | null, licenceFile: string | null }
+interface Row extends ApplicationFields { id: string, name: string, slug: string, status: ApplicationStatus, signedUpAt: string, submittedAt: string | null, decisionNote: string | null, licenceFile: string | null, photo: string | null, takes: string[] }
 
 const emit = defineEmits<{ decided: [] }>()
 const toast = useToast()
@@ -24,6 +24,8 @@ const busy = ref(false)
 const problem = ref('')
 // A guide, cook or maker works with a host 82Brands picks (#138)
 const isCreator = computed(() => deciding.value?.row.kind === 'creator')
+/** A tour organiser becomes neither host nor partner (#892, D415): approving opens their page */
+const isOrganiser = computed(() => deciding.value?.row.kind === 'organiser')
 const hostId = ref<string>()
 const partnerType = ref('other')
 const TYPE_ITEMS = [{ value: 'other', label: 'Something else: a guide, maker or storyteller' }, { value: 'cook', label: 'Cook' }, { value: 'driver', label: 'Driver' }]
@@ -45,7 +47,7 @@ async function decide() {
   problem.value = ''
   try {
     await $fetch(`/api/admin/organizations/${d.row.id}/application`, { method: 'POST', body: d.action === 'approve' ? { action: 'approve', readAt: d.row.submittedAt, checks: { ...checks }, ...(isCreator.value ? { hostId: hostId.value, partnerType: partnerType.value } : {}), ...(note.value.trim() ? { note: note.value.trim() } : {}) } : { action: d.action, readAt: d.row.submittedAt, note: note.value.trim() } })
-    toast.add({ title: d.action === 'approve' ? `${d.row.name} is now a ${d.row.kind === 'creator' ? 'partner' : 'host'}` : d.action === 'changes' ? `Sent back to ${d.row.name}` : `${d.row.name} declined`, description: 'Their owners and admins are emailed.', color: 'success' })
+    toast.add({ title: d.action === 'approve' ? d.row.kind === 'organiser' ? `${d.row.name}'s page is live` : `${d.row.name} is now a ${d.row.kind === 'creator' ? 'partner' : 'host'}` : d.action === 'changes' ? `Sent back to ${d.row.name}` : `${d.row.name} declined`, description: 'Their owners and admins are emailed.', color: 'success' })
     deciding.value = null
     await refresh()
     emit('decided')
@@ -95,7 +97,7 @@ async function remove() {
         Applications
       </h3>
       <p class="text-sm text-muted">
-        Businesses that signed themselves up. None can sell until you approve it.
+        Businesses and tour organisers that signed themselves up. None can sell or take people until you approve it.
       </p>
     </template>
     <p v-if="error" class="text-sm text-error">
@@ -106,6 +108,7 @@ async function remove() {
     </p>
     <ul v-else class="divide-y divide-default" aria-label="Applications to decide">
       <li v-for="a in waiting" :key="a.id" class="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
+        <img v-if="a.photo" :src="a.photo" :alt="`Photo of ${a.name}`" width="96" height="96" class="size-24 rounded-lg object-cover">
         <div>
           <p class="font-medium text-highlighted">
             {{ a.name }} <span class="font-mono text-xs text-muted">/{{ a.slug }}</span>
@@ -118,8 +121,9 @@ async function remove() {
           {{ a.about }}
         </p>
         <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
-          <dt class="text-muted">Sells</dt><dd>{{ KIND_WORDS[a.kind].label }}</dd>
-          <dt class="text-muted">Where</dt><dd>{{ a.area }}</dd>
+          <dt class="text-muted">{{ a.kind === 'organiser' ? 'Applies for' : 'Sells' }}</dt><dd>{{ KIND_WORDS[a.kind].label }}</dd>
+          <template v-if="a.kind === 'organiser'"><dt class="text-muted">Takes out</dt><dd>{{ organiserGroupWords(a.takes).join(', ') }}</dd></template>
+          <template v-if="a.area"><dt class="text-muted">Where</dt><dd>{{ a.area }}</dd></template>
           <dt class="text-muted">Business</dt><dd>{{ a.businessType ? BUSINESS_WORDS[a.businessType] : '' }}<template v-if="a.registrationNumber">, {{ a.registrationNumber }}</template></dd>
           <dt class="text-muted">Tourism licence</dt>
           <dd>{{ a.licence ? LICENCE_WORDS[a.licence] : '' }}<template v-if="a.licenceFileId">: <a :href="`/api/org/files/${a.licenceFileId}?slug=${a.slug}`" target="_blank" rel="noopener" class="font-medium text-primary underline">{{ a.licenceFile }}</a></template></dd>
@@ -146,12 +150,12 @@ async function remove() {
       </ul>
     </div>
 
-    <UModal :open="!!deciding" :title="deciding ? reopening ? 'Open it again?' : deciding.action === 'approve' && isCreator ? 'Make them a partner?' : TITLE[deciding.action] : ''" :description="deciding?.row.name" @update:open="v => { if (!v) deciding = null }">
+    <UModal :open="!!deciding" :title="deciding ? reopening ? 'Open it again?' : deciding.action === 'approve' && isCreator ? 'Make them a partner?' : deciding.action === 'approve' && isOrganiser ? 'Let them organise trips?' : TITLE[deciding.action] : ''" :description="deciding?.row.name" @update:open="v => { if (!v) deciding = null }">
       <template #body>
         <div class="flex flex-col gap-4">
           <template v-if="deciding?.action === 'approve'">
             <p class="text-sm">
-              {{ isCreator ? 'They write experiences and send them to the host you choose. It reads each one and tries it before guests can book, and they\'re paid from its payout list.' : 'They can publish what they sell straight away. 82Brands takes their guests\' money and pays them for their own stays and experiences: from the payout list once it is on for them (System → Hosts\' payouts), by hand until then. Agree the terms before you approve.' }}
+              {{ isOrganiser ? 'Their page opens straight away, and they can open trips for anyone with the link to join. Every traveller pays their own share here. They become neither a host nor a partner, and see no net rates. Ring them and see their ID first: their page says you have.' : isCreator ? 'They write experiences and send them to the host you choose. It reads each one and tries it before guests can book, and they\'re paid from its payout list.' : 'They can publish what they sell straight away. 82Brands takes their guests\' money and pays them for their own stays and experiences: from the payout list once it is on for them (System → Hosts\' payouts), by hand until then. Agree the terms before you approve.' }}
             </p>
             <template v-if="isCreator">
               <UFormField label="The host they'll work with" name="host">
@@ -161,7 +165,7 @@ async function remove() {
                 <USelect v-model="partnerType" :items="TYPE_ITEMS" class="w-full" />
               </UFormField>
             </template>
-            <UCheckbox v-for="c in APPROVAL_CHECKS" :key="c.key" v-model="checks[c.key]" :name="`check-${c.key}`" :label="isCreator ? c.creator : c.host" />
+            <UCheckbox v-for="c in APPROVAL_CHECKS" :key="c.key" v-model="checks[c.key]" :name="`check-${c.key}`" :label="isOrganiser ? c.organiser : isCreator ? c.creator : c.host" />
           </template>
           <UFormField :label="deciding?.action === 'approve' ? 'A note to them (optional)' : deciding?.action === 'changes' ? 'What do you need from them?' : 'Why?'" name="decision-note" help="They read this in the back office and by email.">
             <UTextarea v-model="note" :rows="3" maxlength="1000" class="w-full" />

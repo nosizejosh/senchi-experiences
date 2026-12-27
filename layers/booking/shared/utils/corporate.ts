@@ -288,7 +288,7 @@ export function invoiceLines(i: { number: string, issuedOn: string, status: stri
     '',
     head,
     rule,
-    ...c.lines.map(l => `${l.date.padEnd(11)}${cut(l.label, 39)} ${cut(l.unitLabel ?? (l.units != null ? String(l.units) : ''), 12).trimEnd().padStart(12)} ${grouped(l.amountPesewas).padStart(14)}`),
+    ...c.lines.map(l => `${l.date.padEnd(11)}${cut(l.label, 39)} ${cut(l.unitLabel?.replace(/ for \d+ (person|people)$/, '') ?? (l.units != null ? String(l.units) : ''), 12).trimEnd().padStart(12)} ${grouped(l.amountPesewas).padStart(14)}`),
     rule,
     ...(c.discountPesewas ? [money('Before money off', c.totalPesewas + c.discountPesewas), money('Money off', -c.discountPesewas)] : []),
     money('Total', c.totalPesewas),

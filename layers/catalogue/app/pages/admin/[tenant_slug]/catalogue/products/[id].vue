@@ -49,7 +49,7 @@ const f = reactive({
   // The stay this one is part of (#274); 'none' because a select item can't be empty (Reka UI)
   partOf: 'none',
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
-  airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null, airportDropoff: false, dropoffLeadMinutes: null as number | null,
+  vehicle: 'car' as VehicleKind, ride: '', airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null, airportDropoff: false, dropoffLeadMinutes: null as number | null,
   needsLicence: false, rateInWriting: false, termsOnFile: false,
   requiredChecks: [] as string[]
 })
@@ -67,7 +67,7 @@ function load() {
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
     meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, deliversPhotos: !!p.deliversPhotos, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
-    airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null, airportDropoff: !!p.airportDropoff, dropoffLeadMinutes: p.dropoffLeadMinutes ?? null,
+    vehicle: VEHICLE_KINDS.find(k => k === p.vehicle) ?? 'car', ride: p.ride ?? '', airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null, airportDropoff: !!p.airportDropoff, dropoffLeadMinutes: p.dropoffLeadMinutes ?? null,
     needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile,
     requiredChecks: [...(p.requiredChecks ?? [])]
   })
@@ -298,7 +298,7 @@ async function save(extra: Record<string, unknown> = {}) {
         rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}), ...(scenesChanged.value ? { scenes: scenes.value } : {}),
         meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null, ...placeBody(),
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
-        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, airportDropoff: f.airportDropoff, bagsPerCar: f.airportPickup || f.airportDropoff ? f.bagsPerCar || null : null, childSeats: f.airportPickup || f.airportDropoff ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null, dropoffLeadMinutes: f.airportDropoff ? f.dropoffLeadMinutes : null } : { airportPickup: false, airportDropoff: false }),
+        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, airportDropoff: f.airportDropoff, bagsPerCar: f.airportPickup || f.airportDropoff ? f.bagsPerCar || null : null, childSeats: f.airportPickup || f.airportDropoff ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null, dropoffLeadMinutes: f.airportDropoff ? f.dropoffLeadMinutes : null, vehicle: f.vehicle, ride: f.ride.trim() || null } : { airportPickup: false, airportDropoff: false }),
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
         ...ratesBody(),
@@ -390,6 +390,7 @@ const KIND_ITEMS = [
   { label: 'Night\'s stay', value: 'stay_night' }, { label: 'Transfer', value: 'transfer' }, { label: 'Add-on', value: 'add_on' }
 ]
 const BASIS_ITEMS = [{ label: 'Per person', value: 'per_person' }, { label: 'Per group', value: 'group' }, { label: 'Per car', value: 'car' }, { label: 'Per night', value: 'night' }]
+const VEHICLE_ITEMS = VEHICLE_KINDS.map(k => ({ label: VEHICLES[k].name, value: k }))
 const SCENE_ITEMS = SCENE_SPREADS.map(s => ({ label: s.label, value: s.value }))
 const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request', value: 'on_request' }, { label: 'By quote', value: 'quote' }]
 </script>
@@ -450,12 +451,12 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
             <fieldset :disabled="!canEdit" class="space-y-4">
               <div class="grid gap-3 sm:grid-cols-3">
                 <UFormField v-if="!commission" label="Partner's net rate (GH₵)">
-                  <UInputNumber v-model="f.netRate" :min="0" :step="1" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
+                  <UInputNumber v-model="f.netRate" :min="0" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
                 </UFormField>
                 <UFormField v-else label="Partner's public price (GH₵)">
-                  <UInputNumber v-model="f.publicPrice" :min="0" :step="1" class="w-full" />
+                  <UInputNumber v-model="f.publicPrice" :min="0" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
                 </UFormField>
-                <UFormField v-if="!commission" label="Markup (%)">
+                <UFormField v-if="!commission" label="Markup (%)" help="Whole percents">
                   <UInputNumber v-model="f.markupPercent" :min="0" :max="300" class="w-full" />
                 </UFormField>
                 <div class="rounded-md bg-elevated p-3">
@@ -478,8 +479,8 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                   <p class="text-sm text-muted">The rate above is the weekday rate. Leave a rate empty and those nights cost the same as a weekday. New quotes and bookings follow a change; a booking keeps the price it was made at.</p>
                 </div>
                 <div class="grid gap-3 sm:grid-cols-3">
-                  <UFormField label="Weekend rate (GH₵)"><UInputNumber v-model="f.weekendRate" :min="0" :step="1" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="As weekday" class="w-full" /></UFormField>
-                  <UFormField label="Peak rate (GH₵)"><UInputNumber v-model="f.peakRate" :min="0" :step="1" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="As usual" class="w-full" /></UFormField>
+                  <UFormField label="Weekend rate (GH₵)"><UInputNumber v-model="f.weekendRate" :min="0" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="As weekday" class="w-full" /></UFormField>
+                  <UFormField label="Peak rate (GH₵)"><UInputNumber v-model="f.peakRate" :min="0" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="As usual" class="w-full" /></UFormField>
                   <UFormField label="Fewest nights at peak"><UInputNumber v-model="f.peakMinNights" :min="1" :max="30" placeholder="As usual" class="w-full" /></UFormField>
                 </div>
                 <p class="text-sm">
@@ -622,7 +623,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField v-if="data?.partnership" label="Photos" hint="The photographer's set in the group's album (#587)"><USwitch v-model="f.deliversPhotos" label="Delivers photos to the group's album" /></UFormField>
               </div>
               <div v-if="f.outdoors" class="grid gap-3 sm:grid-cols-2">
-                <UFormField label="Warn guests at rain of (mm in an hour)" hint="The partner's line; empty = not rain"><UInputNumber v-model="f.weatherRainMm" :min="0.1" :step="0.5" class="w-full" /></UFormField>
+                <UFormField label="Warn guests at rain of (mm in an hour)" hint="The partner's line; empty = not rain"><UInputNumber v-model="f.weatherRainMm" :min="0.1" :step="0.5" :step-snapping="false" class="w-full" /></UFormField>
                 <UFormField label="Warn guests at wind of (km/h)" hint="The partner's line; empty = not wind"><UInputNumber v-model="f.weatherWindKmh" :min="1" class="w-full" /></UFormField>
               </div>
               <div class="grid gap-3 grid-cols-2" :class="f.kind === 'stay_night' ? 'sm:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-5'">
@@ -632,6 +633,11 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField v-if="f.kind === 'stay_night'" label="Min nights" hint="Any arrival day"><UInputNumber v-model="f.minNights" :min="1" :max="30" class="w-full" /></UFormField>
                 <UFormField label="Notice (hours)"><UInputNumber v-model="f.noticeHours" :min="0" class="w-full" /></UFormField>
                 <UFormField label="Instant per day" hint="0 = no limit; past it, on request"><UInputNumber v-model="f.dailyInstantAllotment" :min="0" class="w-full" /></UFormField>
+              </div>
+              <!-- The same ride in several vehicles (#1012, D419): each is a product of its own, and the guest picks one -->
+              <div v-if="f.kind === 'transfer' && f.priceBasis === 'car'" class="grid gap-3 rounded-lg border border-default p-3 sm:grid-cols-2">
+                <UFormField label="Vehicle" help="Max guests is how many people one takes."><USelect v-model="f.vehicle" :items="VEHICLE_ITEMS" class="w-full" /></UFormField>
+                <UFormField label="Ride guests choose it for" hint="Optional" help="Give each vehicle for the same ride the same words here. In the planner and on the in-stay menu guests see one line and pick the vehicle."><UInput v-model="f.ride" :maxlength="60" placeholder="Ride back to Accra" class="w-full" /></UFormField>
               </div>
               <!-- Airport pick-ups (#540, D262): a car transfer that asks each arrival for its flight -->
               <div v-if="f.kind === 'transfer' && f.priceBasis === 'car'" class="space-y-3 rounded-lg border border-default p-3">
@@ -742,7 +748,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <template v-if="own.on">
                 <div v-for="(st, i) in own.steps" :key="i" class="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
                   <UFormField :label="i === 0 ? 'Days before, at least' : undefined"><UInputNumber v-model="st.minDaysBefore" :min="0" :max="90" class="w-full" /></UFormField>
-                  <UFormField :label="i === 0 ? 'Partner keeps (%)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="100" class="w-full" /></UFormField>
+                  <UFormField :label="i === 0 ? 'Partner keeps (whole %)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="100" class="w-full" /></UFormField>
                   <UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" aria-label="Remove step" :disabled="own.steps.length < 2" @click="own.steps.splice(i, 1)" />
                 </div>
                 <UButton v-if="own.steps.length < 6" size="sm" variant="outline" icon="i-lucide-plus" @click="own.steps.push({ minDaysBefore: 1, partnerKeepsPercent: 50 })">Add a step</UButton>

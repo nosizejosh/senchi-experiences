@@ -32,6 +32,7 @@ export default defineNuxtConfig({
     './layers/memories',
     './layers/trails',
     './layers/around',
+    './layers/organisers',
     './layers/concierge',
     './layers/messaging',
     './layers/manual',

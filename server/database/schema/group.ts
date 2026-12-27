@@ -20,6 +20,7 @@
 import { boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
+import { organization } from './organization'
 
 /** A stop as the planner keeps it (`SavedPlan` in usePlanStore) */
 export interface GroupPlanStop {
@@ -93,10 +94,28 @@ export const groupPlan = pgTable('group_plan', {
   budget: jsonb('budget').$type<GroupBudget>(),
   /** The album's limits as they were when its first photo or clip came (#662, D276); null until then, or for an album filled before, which reads as the defaults */
   memoryRules: jsonb('memory_rules').$type<Record<string, number | string>>(),
+  /**
+   * A tour organiser's trip, open to join by link (#892, D416). `openedAt` is
+   * set the first time and never cleared: from then on someone who hasn't
+   * joined is never shown who has. `openNow` is the organiser's own switch.
+   */
+  organiserId: uuid('organiser_id').references(() => organization.id, { onDelete: 'set null' }),
+  openedAt: timestamp('opened_at', { withTimezone: true }),
+  /** The member who opened it: their key and the organiser's sign-in together change it or read a number; when they leave it takes nobody new */
+  openedBy: uuid('opened_by'),
+  openNow: boolean('open_now').notNull().default(false),
+  /** People the list can name while it is a trip to join */
+  openPlaces: integer('open_places'),
+  /** The last day to join, Ghana time */
+  openUntil: date('open_until'),
+  /** Shown on their page; off, only people with the link find it */
+  openListed: boolean('open_listed').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   index('group_plan_ends_on_idx').on(t.endsOn),
+  index('group_plan_organiser_idx').on(t.organiserId, t.onDate),
+  check('group_plan_open_check', sql`not ${t.openNow} or (${t.openedAt} is not null and ${t.openPlaces} between 1 and 200 and ${t.openUntil} is not null and ${t.surprise} is null)`),
   check('group_plan_surprise_code_check', sql`(${t.surprise} is null) = (${t.surpriseCode} is null)`)
 ])
 
@@ -116,6 +135,8 @@ export const groupMember = pgTable('group_member', {
   /** true when the number answered an SMS code (D161) */
   phoneChecked: boolean('phone_checked').notNull().default(false),
   role: text('role').notNull().default('member'),
+  /** They let the tour organiser of this trip have their number (#892, D417); false until they tick it */
+  sharePhone: boolean('share_phone').notNull().default(false),
   /** sha256 of the member's token, which only their phone holds */
   tokenHash: text('token_hash').unique(),
   /** Their own flights in and home (#644, D298): seen by them and the organisers only; null once they leave or are forgotten */

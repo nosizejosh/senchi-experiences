@@ -21,6 +21,8 @@ const fill = (a: ApplicationFields) => {
   for (const k of KEYS) Object.assign(form, { [k]: a[k] ?? (['businessType', 'licence', 'licenceFileId'].includes(k) ? undefined : '') })
 }
 if (data.value) fill(data.value)
+// A tour organiser's form is their page (#892)
+if (data.value?.kind === 'organiser') await navigateTo('/organise', { external: true, replace: true })
 
 const editable = computed(() => !!data.value?.canEdit && canEditApplication(data.value.status))
 const w = computed(() => applicationWords(editable.value ? form.kind : data.value?.kind ?? 'host', data.value?.status ?? 'draft'))
@@ -123,6 +125,9 @@ async function send() {
           <fieldset :disabled="!editable" class="flex flex-col gap-5">
             <UFormField label="What will you sell?" name="kind">
               <URadioGroup v-model="form.kind" :disabled="!editable" :items="[{ value: 'host', label: KIND_WORDS.host.label, description: KIND_WORDS.host.text }, { value: 'creator', label: KIND_WORDS.creator.label, description: KIND_WORDS.creator.text }]" />
+              <p class="mt-2 text-sm text-muted">
+                Bringing the people, not the experience? <NuxtLink to="/organise" external class="font-medium text-primary underline">Organise group trips</NuxtLink> instead.
+              </p>
             </UFormField>
             <UFormField :label="form.kind === 'creator' ? 'What do you guide, cook or make?' : 'What would you like to sell?'" name="about" :help="`At least ${ABOUT_MIN} characters. What guests do, how many at a time, and how long you've done it.`" :error="problem('about')">
               <UTextarea v-model="form.about" :rows="5" :maxlength="MAX.about" class="w-full" />

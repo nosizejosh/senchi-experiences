@@ -42,7 +42,8 @@ const days = (n: number) => n === 0 ? 'The day it starts' : n === 1 ? '1 day bef
         <p v-if="labels.length" class="mt-1 font-bold">{{ labels.join(', ') }}</p>
       </div>
       <p class="mt-3 text-sm"><b>Never shown:</b> where you are staying, the town, who you are with, your surname, number, email or photo.</p>
-      <p class="mt-1.5 text-sm"><b>You can stop any time.</b> You disappear at once, and your tables close.</p>
+      <p class="mt-1.5 text-sm"><b>You can stop any time.</b> You disappear at once, and your tables and chats close.</p>
+      <p v-if="view.rules.tell" class="mt-1.5 text-sm"><b>I'll message you</b> on the number or email you booked with, when someone asks for a seat at your table and when you get a yes.</p>
     </section>
 
     <form class="mt-6" novalidate @submit.prevent="ask">

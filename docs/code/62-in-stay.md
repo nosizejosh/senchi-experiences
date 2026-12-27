@@ -1,6 +1,6 @@
 # 62 In-stay ordering and the host app (#66)
 
-A card in each flat opens a menu; a paid order becomes lines on the stay's booking; the host taps it along, with or without signal. Decisions: D309 (cards, who may order, the menu), D310 (money), D311 (the host app), D312 (can't do it), D336 (on a company's credit), D337 (gift cards), D338 (guests move and cancel), D366 (a stay moves with its orders). For hosts: `docs/manual/37-in-stay-ordering.md`.
+A card in each flat opens a menu; a paid order becomes lines on the stay's booking; the host taps it along, with or without signal. Decisions: D309 (cards, who may order, the menu), D310 (money), D311 (the host app), D312 (can't do it), D336 (on a company's credit), D337 (gift cards), D338 (guests move and cancel), D366 (a stay moves with its orders), D419 (the guest says how many). For hosts: `docs/manual/37-in-stay-ordering.md`.
 
 ## Files
 
@@ -25,6 +25,10 @@ A card in each flat opens a menu; a paid order becomes lines on the stay's booki
 ## An order
 
 `awaiting_payment` → `paid`, or `ended` (`unpaid`, `full`, `replaced`, `booking_ended`). Only an `unpaid` one can still be kept when its payment lands late. Its holds hang from the stay's own line (`hold.booking_line_id`) with `stay_order_item_id` set, until its items have lines of their own.
+
+**How many people (#1012, D419):** `asksPeople()` says whether the guest gives the number, `needFor()` how many cars or groups it takes; never `booking.guests`, except for one price whoever comes, where the number isn't shown. `stay_order_item.people` is what they said, and `unit_label` keeps it for a car or a group's thing (`saidLabel()`: "2 cars for 5 people"), which `forPeople()` reads back.
+
+**A ride in several vehicles (D419):** products of one host with the same `product.ride` (`rideKey()`, `layers/catalogue/shared/utils/vehicles.ts`) are one line on `/in/<code>` (`rowsOf()`), and picking a vehicle picks its product (`choose()`, `lowestFor()`), so the order's request and the server's sum are as for any product. `product.vehicle` gives the words ("2 minibuses"); how many one takes is `max_guests`. Only the in-stay menu reads either.
 
 `settleCharge()` marks the payment paid on Paystack's record, then calls `settleOrderPayment()`, which books the places, writes the lines and raises `total_pesewas` and `in_stay_pesewas` together. When it can't keep the order it changes nothing, and `orderPaymentRefund()` gives the payment back in full. The trip's balance, checkout, reminders, weather changes, company invoices and the group's split use `tripMoney()` and `tripTotal()` (`shared/utils/payments.ts`), which leave orders out. **Anything new that adds up a booking's money or lists its lines must decide whether orders belong in it.**
 
