@@ -468,3 +468,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | On occasion pages the card's border ran straight across each notch, from the day the page was built; the planner's pass had notches and the booking and group passes had none | No shared ticket: four files each drew their own, and the design system described only a filled ticket on a tint, so an outlined one was improvised from a bordered card and two half-clipped circles | One component, `DsTicket`, whose notch is a real hole and whose outline goes round it; every pass gets notches | `tests/unit/themes/ticket.test.ts`: no other file hangs a circle on an edge, half-clips one or draws a dashed stub edge |
 | The smoke test failed on every pull request after the ticket fix merged (#1079) | A smoke step grepped the occasion page for `class="ticket"`; the shared component renders `class="ds-ticket ticket"`. The change's own search covered `scripts/` and `tests/`, not `.github/workflows/` | The step greps for the new markup | When markup or a class changes, search `.github/` too, and run the smoke step that reads that page |
+
+## A box changed the amount as it was left (27 Dec 2026, #1069)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| A quote typed as 1,235 became 1,240, a net rate of 120.50 became 121 and a refund of GH₵176.01 became 176, with nothing said | `UInputNumber` rounds what is typed to its `step` when the box is left, counting from `min`, and the step is 1 when none is given. The step was meant for the + and − buttons | `:step-snapping="false"` on every amount, rate and stepped box: the buttons keep their step, and `min` and `max` still hold. Where only steps are allowed, the page says so and the server refuses | `vue-traps.test.ts` reads every page's boxes; `price-change-check.mjs` types into a rate and a quote as a person does, since `fill()` with a round number never showed it |

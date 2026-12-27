@@ -123,6 +123,11 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 
 **Expected:** Its Company card offers no **Name one**.
 
+### C5. The price you type stays · 3 min · backoffice
+**Steps:** On a new Team day-out request for 20 people (test 0 again; no company), type **2500** for the transfer, **6000** for the day pass and **7345.50** for the cruise, pressing Tab after each. Don't save. Then press **+** once beside the cruise.
+
+**Expected:** The boxes read 2,500, 6,000 and **7,345.5**, never 7,350. The total is **GH₵15,845.50** and the deposit **GH₵7,922.75**. **+** adds 10: 7,355.5.
+
 ## D. Invoices
 
 ### D1. None before a price · 2 min · backoffice
