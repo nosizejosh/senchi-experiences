@@ -64,7 +64,7 @@ async function save() {
       kept = true
     }
     if (newOwner.value) await $fetch(`/api/admin/rulebook/${props.id}/owner`, { method: 'PUT', body: { owner: owner.value, reason: reason.value, basedOn: one.value.owner!.updatedAt } })
-    toast.add({ title: `${props.id === 'rulebook' ? 'Raising a level' : props.id} saved`, description: changes.value.length ? one.value.applies : 'It is theirs from now on.', color: 'success' })
+    toast.add({ title: `${props.id === 'rulebook' ? 'How the rules work' : props.id} saved`, description: changes.value.length ? one.value.applies : 'It is theirs from now on.', color: 'success' })
     reason.value = ''
     await refresh()
     emit('saved')
@@ -87,7 +87,7 @@ async function save() {
 </script>
 
 <template>
-  <USlideover :open="true" :title="one?.title ?? id" :description="one?.rule?.measures ?? 'A rule acts by itself only after its owner has accepted what it suggested, unchanged, this many times.'" :ui="{ content: 'max-w-xl' }" @update:open="(v: boolean) => { if (!v) emit('close') }">
+  <USlideover :open="true" :title="one?.title ?? id" :description="one?.rule?.measures ?? 'What a rule needs before it acts by itself, and how far back a late change is counted.'" :ui="{ content: 'max-w-xl' }" @update:open="(v: boolean) => { if (!v) emit('close') }">
     <template #body>
       <p v-if="error" class="text-sm text-error">This rule didn't load: {{ error.statusMessage ?? error.message }}</p>
       <p v-else-if="!one" class="text-sm text-muted">Loading…</p>

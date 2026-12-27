@@ -109,7 +109,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [68 People around: who has it, what one guest is given of another, tables, the chat, reports, forgetting](code/68-people-around.md)
 - [69 Traceability: the one event log, what an event may hold, the ids it is pulled by](code/69-traceability.md)
 - [70 Tour organisers: the account, a trip open to join, what a stranger is given, numbers by a tick](code/70-organisers.md)
-- [71 The rulebook: business limits as numbered rules, reading one, adding one, levels and owners](code/71-rulebook.md)
+- [71 The rulebook: business limits as numbered rules, reading one, adding one, levels and owners, and the measures worked out for them](code/71-rulebook.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
 

@@ -1,6 +1,6 @@
 # 71 The rulebook: business limits as numbered rules
 
-Decision D430 (#1086, epic #1085). Every limit the business runs on is a rule with a number, R1 onward, in `layers/rules/shared/utils/rulebook.ts`. People change it in System → Rules; pages, jobs and AI desks read it by its id. It builds on the settings pattern in [55](55-business-rules.md).
+Decisions D430 (#1086) and D431 (#1087), epic #1085. Every limit the business runs on is a rule with a number, R1 onward, in `layers/rules/shared/utils/rulebook.ts`. People change it in System → Rules; pages, jobs and AI desks read it by its id. It builds on the settings pattern in [55](55-business-rules.md).
 
 ## Read a limit
 
@@ -21,13 +21,15 @@ Never write the number, and never copy it into a setting of your own. A limit th
 - **`built`** says what the code does today and where. Add to it when a rule starts to be enforced; `whole: true` only when that is all of it. The page's label comes from it (`rulebookState()`), so it never says something is stopped when it isn't. **`except`** says what gets past a rule that is otherwise built (R17).
 - **`notSet`** marks a limit the plan names without a figure: 0 is shown as "Not set" on the page and in the history, and is null to code.
 
+- **`waits`** names the issue a rule's measure waits for. Take it off when its function starts to answer: the label goes from Pending to Measured, and a test fails when the two disagree.
+
 ## How it is kept
 
 | What | Stored as | Changed by |
 | --- | --- | --- |
 | A rule's limits and levels | `rules.r5` | `PUT /api/admin/rulebook/R5` |
 | Its owner | `rules.r5-owner` | `PUT /api/admin/rulebook/R5/owner` |
-| Responses accepted unchanged before level 2 (20) | `rules.rulebook` | `PUT /api/admin/rulebook/rulebook` |
+| How the rules work: responses accepted unchanged before level 2 (20), days the measures are worked out again each night (35) | `rules.rulebook` | `PUT /api/admin/rulebook/rulebook` |
 
 - All go through `saveRules()`: a sys-admin with two-step sign-in, a reason, the bounds, the version read (409), `setting_change`, and the event log. `GET /api/admin/rulebook` lists the rules; `GET /api/admin/rulebook/:id` gives one with its history.
 - **The keys are lower case** (`rules.r5`), or the event log keeps no id and a change wouldn't say which rule it was.
@@ -41,45 +43,68 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 
 | Rule | Name | Measure | Limits | Checked | Meant for | Today |
 | --- | --- | --- | --- | --- | --- | --- |
-| R1 | What we keep of what guests spend | `kept_share_30d` | Keep at least: 20% (5% to 60%); Never under: 18% (1% to 60%) | Every day | 1, 3 | Pending a measure |
+| R1 | What we keep of what guests spend | `kept_share_30d` | Keep at least: 20% (5% to 60%); Never under: 18% (1% to 60%) | Every day | 1, 3 | Measured |
 | R2 | Fixed costs against what we keep | `fixed_cost_share_quarter` | At most, in 2028: 70% (20% to 200%); At most, from 2029: 55% (20% to 200%) | Every month | 1 | Pending a measure |
 | R3 | Cash in reserve | `cash_reserve` | Keep at least: 2 months (1 month to 12 months); …and of last month's guest spend: 10% (0% to 100%); Ads pause under: 1 month (1 month to 12 months) | Every week | 1, 2 | Pending a measure |
-| R4 | How close sales are to VAT | `vat_turnover_12m` | VAT registration at: GH₵750,000 (GH₵100,000 to GH₵10,000,000); Warn at: 60% (10% to 95%); Warn again at: 80% (10% to 100%) | Every week | 1 | Pending a measure |
-| R5 | Refunds | `refund_share_60d` | At most, overall: 1.50% (0.10% to 20.00%); At most, for one partner: 5% (1% to 50%) | Every day | 2 | Pending a measure |
+| R4 | How close sales are to VAT | `vat_turnover_12m` | VAT registration at: GH₵750,000 (GH₵100,000 to GH₵10,000,000); Warn at: 60% (10% to 95%); Warn again at: 80% (10% to 100%) | Every week | 1 | Measured |
+| R5 | Refunds | `refund_share_60d` | At most, overall: 1.50% (0.10% to 20.00%); At most, for one partner: 5% (1% to 50%) | Every day | 2 | Measured |
 | R6 | Companies that owe us | `company_overdue` | No invoice unpaid more than: 14 days (1 day to 90 days) | Every day | 2 | Partly built |
-| R7 | Leaning on one company | `company_concentration_12m` | One company, at most: 20% (5% to 100%) | Every month | 1 | Pending a measure |
+| R7 | Leaning on one company | `company_concentration_12m` | One company, at most: 20% (5% to 100%) | Every month | 1 | Measured |
 | R8 | What a booking costs to win | `cost_to_win` | At most, of what a booking leaves us: 25% (5% to 100%); A breach after: 7 days (1 day to 60 days); A day out, until we can measure it: GH₵155 (GH₵0 to GH₵20,000); A weekend: GH₵200 (GH₵0 to GH₵20,000); A group trip: GH₵304 (GH₵0 to GH₵20,000); A company day: GH₵848 (GH₵0 to GH₵20,000); A hunt: GH₵575 (GH₵0 to GH₵20,000) | Every day | 2 | Pending a measure |
 | R9 | No ads before ratings | `ads_need_ratings` | Ratings a product needs first: 5 (1 to 50) | Each time, when a campaign starts | block | Not enforced yet |
 | R10 | What offer codes give away | `codes_budget` | Budget a month: Not set (Not set to GH₵100,000) | Each time, when a code is used | block | Partly built |
-| R11 | Guests and companies who come back | `repeat_rate_12m` | Guests, at least: 25% (1% to 100%); Companies, at least: 50% (1% to 100%) | Every month | 1, 3 | Pending a measure |
-| R12 | Groups that bring the next organiser | `group_loop_6m` | New organisers for every 10 group trips, at least: 3 (1 to 50) | Every month | 1 | Pending a measure |
+| R11 | Guests and companies who come back | `repeat_rate_12m` | Guests, at least: 25% (1% to 100%); Companies, at least: 50% (1% to 100%) | Every month | 1, 3 | Measured |
+| R12 | Groups that bring the next organiser | `group_loop_6m` | New organisers for every 10 group trips, at least: 3 (1 to 50) | Every month | 1 | Measured |
 | R13 | Every lead has a next step | `lead_next_step_age` | At most: 7 days (1 day to 60 days) | Every day | 3 | Pending a measure |
 | R14 | Quotes go out in a day | `quote_turnaround` | Tell the owner at: 20 hours (1 hour to 96 hours) | Every hour | 1 | Partly built |
-| R15 | Enough quotes out | `quote_coverage` | Quotes out, at least this many times the target: 3 (1 to 10); Company days wanted a month: Not set (Not set to 100) | Every week | 2, 3 | Pending a measure |
-| R16 | Leaning on one partner | `partner_concentration_90d` | One partner, at most: 40% (10% to 100%) | Every week | 2 | Pending a measure |
+| R15 | Enough quotes out | `quote_coverage` | Quotes out, at least this many times the target: 3 (1 to 10); Company days wanted a month: Not set (Not set to 100) | Every week | 2, 3 | Measured |
+| R16 | Leaning on one partner | `partner_concentration_90d` | One partner, at most: 40% (10% to 100%) | Every week | 2 | Measured |
 | R17 | Nothing on sale untried | `product_on_sale` | none: yes or no | As it happens, whenever a product is published or booked | block | Blocked in code |
 | R18 | Partners answer, and mostly yes | `partner_answers` | Said yes to, at least: 90% (10% to 100%) | Every day | 2 | Partly built |
-| R19 | What guests rate a stop | `stop_rating_last10` | Ratings the average is of: 10 (5 to 50); Average, at least (in tenths: 45 is 4.5 stars): 45 (30 to 50); Suggest a pause under (in tenths: 40 is 4.0 stars): 40 (20 to 50); One or two stars read within: 24 hours (1 hour to 96 hours) | Each time, when a rating comes in | 3, 2 | Pending a measure |
-| R20 | Partners paid on time | `partner_paid_days` | At most: 7 days (1 day to 60 days) | Every week | 1 | Pending a measure |
-| R21 | Work for every partner | `bookings_per_partner` | A month, at least: 2 (1 to 50) | Every month | 1 | Pending a measure |
+| R19 | What guests rate a stop | `stop_rating_last10` | Ratings the average is of: 10 (5 to 50); Average, at least (in tenths: 45 is 4.5 stars): 45 (30 to 50); Suggest a pause under (in tenths: 40 is 4.0 stars): 40 (20 to 50); One or two stars read within: 24 hours (1 hour to 96 hours) | Each time, when a rating comes in | 3, 2 | Measured |
+| R20 | Partners paid on time | `partner_paid_days` | At most: 7 days (1 day to 60 days) | Every week | 1 | Measured |
+| R21 | Work for every partner | `bookings_per_partner` | A month, at least: 2 (1 to 50) | Every month | 1 | Measured |
 | R22 | What it costs to try one | `cost_per_tested_experience` | Each, at most: GH₵400 (GH₵50 to GH₵10,000); Packs right first time, at least: 90% (10% to 100%) | Every month | 1 | Pending a measure |
 | R23 | Something to do in every open area | `atlas_coverage` | Found, at least: 3 (1 to 50); Bookable, at least: 1 (1 to 50) | Every week | 2 | Pending a measure |
 | R24 | Tips get an answer | `tip_verdict_days` | At most: 7 days (1 day to 60 days) | Every day | 2 | Pending a measure |
 | R25 | Tips worth paying for | `tip_bad_share` | Wrong or made up, at most: 15% (1% to 100%); Rewards for one spotter a month, at most: Not set (Not set to GH₵20,000) | Each time, when a tip is judged | 2 | Pending a measure |
-| R26 | Every stop confirmed the day before | `stops_confirmed_by` | All confirmed by: 18:00 (12:00 to 22:00); Call the owner at: 20:00 (12:00 to 23:00) | Every day, at the time to confirm by | 2 | Pending a measure |
+| R26 | Every stop confirmed the day before | `stops_confirmed_by` | All confirmed by: 18:00 (12:00 to 22:00); Call the owner at: 20:00 (12:00 to 23:00) | Every day, at the time to confirm by | 2 | Measured |
 | R27 | Drivers' details on the morning | `driver_details_by` | With the guest by: 08:00 (05:00 to 12:00); Checked at: 07:30 (05:00 to 12:00) | Every day, at the time set | 2 | Pending a measure |
 | R28 | Someone answers when it goes wrong | `incident_first_response` | Within: 15 minutes (1 minute to 120 minutes) | As it happens | 2, 3 | Pending a measure |
 | R29 | Ask how it was, and answer | `review_reply`, `review_asked` | A review answered within: 48 hours (1 hour to 168 hours) | Every day | 2, 3 | Partly built |
-| R30 | Gates to the next stage | `gates` | G1: paid bookings: 40 (1 to 10,000); G1: company days: 4 (0 to 1,000); G1: ratings: 20 (0 to 10,000); G1: kept of guest spend: 20% (1% to 60%); G2: months above break-even: 3 months (1 month to 24 months); G2: partners tried in person: 25 (1 to 1,000); G2: company accounts: 12 (0 to 1,000); G3: sales a month: GH₵400,000 (GH₵10,000 to GH₵100,000,000); G3: run without the owner for: 30 days (1 day to 365 days) | Every week | 0 | Pending a measure |
-| R31 | When to stop and think again | `stop_rules` | First stop date: 30 Sept 2027; …with fewer paid bookings than: 40 (1 to 10,000); …or fewer company days than: 4 (0 to 1,000); Second stop date: 30 Jun 2028; Any quarter keeping under: 18% (1% to 60%); …or with cash for fewer months than: 1 month (1 month to 12 months) | Every week | 1 | Pending a measure |
+| R30 | Gates to the next stage | `gates` | G1: paid bookings: 40 (1 to 10,000); G1: company days: 4 (0 to 1,000); G1: ratings: 20 (0 to 10,000); G1: kept of guest spend: 20% (1% to 60%); G2: months above break-even: 3 months (1 month to 24 months); G2: partners tried in person: 25 (1 to 1,000); G2: company accounts: 12 (0 to 1,000); G3: sales a month: GH₵400,000 (GH₵10,000 to GH₵100,000,000); G3: run without the owner for: 30 days (1 day to 365 days) | Every week | 0 | Measured |
+| R31 | When to stop and think again | `stop_rules` | First stop date: 30 Sept 2027; …with fewer paid bookings than: 40 (1 to 10,000); …or fewer company days than: 4 (0 to 1,000); Second stop date: 30 Jun 2028; Any quarter keeping under: 18% (1% to 60%); …or with cash for fewer months than: 1 month (1 month to 12 months) | Every week | 1 | Measured |
 | R32 | What AI may spend | `ai_spend` | Any other desk, a month: Not set (Not set to GH₵20,000) | As it happens | 2 | Partly built |
 | R33 | AI passes its tests first | `ai_tests` | Passes, at least: 95% (80% to 100%) | Each time, when a prompt or a model changes | block | Not enforced yet |
 | R34 | AI uses only its own tools | `agent_actions` | none: yes or no | As it happens | block | Partly built |
 | R35 | Personal data stays in | `personal_data` | none: yes or no | Each time, on every send | block | Partly built |
-| R36 | Leaning on one channel | `channel_dependency` | One outside channel, at most: 30% (5% to 100%); Direct, at least: 60% (0% to 100%) | Every week | 1 | Pending a measure |
+| R36 | Leaning on one channel | `channel_dependency` | One outside channel, at most: 30% (5% to 100%); Direct, at least: 60% (0% to 100%) | Every week | 1 | Measured |
 | R37 | Fixes finished on time | `capa_clocks` | Contained within: 24 hours (1 hour to 168 hours); Cause found within: 7 days (1 day to 60 days); Closed within: 30 days (1 day to 180 days); Checked again at: 60 days (1 day to 365 days); Late at once, at most: 5 (0 to 100) | Every day | 1 | Pending a measure |
 | R38 | Risks looked at, papers renewed | `risk_review` | Every risk reviewed in the last: 35 days (7 days to 365 days); Say so before one lapses by: 30 days (1 day to 180 days) | Every day | 1 | Pending a measure |
 
+## The measures (D431)
+
+One function for each measure in `layers/rules/server/measures/work.ts`, listed in `MEASURES`. Each answers for a day with its parts, and its comment says exactly what it counts. The jobs keep the answers in `rule_measure`: one row for each organisation, measure, day and part.
+
+| What | How |
+| --- | --- |
+| **Whose** | 82Brands' rows are the whole platform's. `hosts: true` works one out for each host too (what is kept, refunds) |
+| **Over dates** | Worked out at 04:17 Accra time to the end of the day before, and again for the 35 days before that. The same question gives the same answer whenever it is asked |
+| **As of now** (`now: true`) | R6, R14, R17, R26 and R32: read each hour for today. A past day of these is what was read then, and can't be worked out again |
+| **`part`** | `''` is the whole (the largest, or the fewest, where each has its own); else `partner:<id>`, `company:<id>`, `product:<id>`, `channel:<source>`, or a word (`guests`, `direct`, `g1_kept`) |
+| **`value`, `unit`** | A whole number. `bp` is hundredths of a percent, `hundredths` of a star, a trip or a month |
+| **`top`, `bottom`** | What a share is of, so a person can check it against Reports |
+| **`why`** | Set exactly when there is no value (a database check): a word from `WHY_NOT` in `layers/rules/shared/measures/sums.ts` |
+
+- **Money is Reports' (D370).** `moneyFor()` dates each figure as `monthlyTotals()` does and puts it through the same `totalsRows()`, month by month and host by host. Change how one dates or counts something and change the other: `measures-check.mjs` compares them over a seeded month, before and after a late refund.
+- **A margin is Home's** (`bookingMarginPesewas()`), for R7, which needs one booking's.
+- **Never return 0 for "can't say".** `share()` gives `no()` with a reason when there is nothing to take a share of.
+- **No guest is in it.** A guest who came back is counted inside the database query as a number; no phone or email leaves it, and a check reads every row for one.
+- **To read it:** `GET /api/admin/measures` (the latest of each), `GET /api/admin/measures/:measure?from&to&host` (its days). `POST /api/admin/measures {from, to}` works days out again, for a correction older than the night looks back. Sys-admins only; RLS is on with no policy.
+- **Short names stay out of `shared/utils`.** `sums.ts` and `measures/` are imported by path, since Nuxt would give `share` and `is` to every file.
+
+**What some of them don't see.** R11 knows a guest by phone, else by email, so one who used each once is two people. R12 counts only plans whose people are still kept (60 days after the trip by default). R14's time to send is to the latest quote sent. R16 and R20 start when a stop is on a payout, the Monday after. Until a host is paid from the payout list (D328), all of its own stays' money is in Kept, as in Reports, so R1 reads high for as long as that is so.
+
 ## Checks
 
-`tests/unit/rules/rulebook.test.ts`; `scripts/rulebook-check.mjs` on the running server (who may read and change, bounds, level 2 refused, owners, history, a limit kept when its owner leaves).
+`tests/unit/rules/rulebook.test.ts`, `measures.test.ts`; `scripts/measures-check.mjs` on the running server (the figures by hand and against Reports, late refunds, reruns, reasons, both jobs); `scripts/rulebook-check.mjs` on the running server (who may read and change, bounds, level 2 refused, owners, history, a limit kept when its owner leaves).

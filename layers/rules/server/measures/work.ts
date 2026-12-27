@@ -1,0 +1,400 @@
+import { sql } from 'drizzle-orm'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { addDays } from '../../../catalogue/shared/utils/stayDates'
+import { checkBlockers } from '../../../catalogue/shared/utils/trust'
+import { keptChecks } from '../../../catalogue/server/utils/partnerChecks'
+import { daysBetween } from '../../../booking/shared/utils/payouts'
+import { creditOwed } from '../../../booking/server/utils/credit'
+import { unsentSql } from '../../../booking/server/utils/changesOwedBack'
+import { isQuiet } from '../../../themes/shared/utils/occasions'
+import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
+import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
+import { getConciergeSettings } from '../../../concierge/server/utils/conciergeService'
+import { ruleLimits } from '../utils/rulebook'
+import { is, lastDays, lastMonths, lastQuarter, monthOf, monthSoFar, no, refundsByPartner, share, sharesOf, wholeMonths, type Dates, type Worked } from '../../shared/measures/sums'
+import { bookingsMoney, inDates, marginsOf, moneyFor, paidBookings, type Money, type PaidBooking } from './money'
+
+/**
+ * One function for each measure the rules name (#1087, D431). Each answers
+ * for a day: its parts, each with a value or why there is none. Nothing here
+ * reads a clock but the ones of how things stand (`when: 'now'`), which can
+ * only be asked about today; the rest give the same answer whenever they are
+ * asked, so a late refund puts earlier days right when they are worked out
+ * again.
+ */
+export interface Ask {
+  day: string
+  /** One host's own, or null for the whole platform */
+  org: string | null
+  money: (d: Dates) => Promise<Money>
+  /** Every booking with money in by the end of `day` */
+  paid: () => Promise<PaidBooking[]>
+}
+/** Asks the database once for what several measures share on one day */
+export function askFor(day: string, org: string | null): Ask {
+  const kept = new Map<string, Promise<unknown>>()
+  const once = <T>(key: string, f: () => Promise<T>) => (kept.get(key) ?? kept.set(key, f()).get(key)!) as Promise<T>
+  return { day, org, money: d => once(`${d.from} ${d.to}`, () => moneyFor(org, d)), paid: () => once('paid', () => paidBookings(day)) }
+}
+
+const rowsOf = async <T>(q: ReturnType<typeof sql>) => (await getAdminDB().execute(q)).rows as T[]
+const count = async (q: ReturnType<typeof sql>) => Number((await rowsOf<{ n: string | number }>(q))[0]?.n ?? 0)
+/** A line that stands, on a booking that does */
+const STANDS = sql`l.status in ('held', 'quoted', 'accepted', 'requested') and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`
+const PARTNER = sql`nullif(l.supplier_organization_id, l.organization_id)`
+
+// ---------------------------------------------------------------- money
+
+/** R1: Reports' Kept over what guests spent (takings less refunds), 30 days */
+export async function keptShare30d(a: Ask): Promise<Worked[]> {
+  const m = await a.money(lastDays(a.day, 30))
+  return [share('', m.keptPesewas, m.spentPesewas, 'no_sales')]
+}
+/** R2: the last three whole months' fixed costs over what was kept in them */
+export async function fixedCostShareQuarter(_: Ask): Promise<Worked[]> {
+  return [no('', 'bp', 'needs_costs')]
+}
+/** R3: months of fixed costs in hand, after the share of last month's guest spend set aside */
+export async function cashReserve(_: Ask): Promise<Worked[]> {
+  return [no('', 'hundredths', 'needs_cash')]
+}
+/** R4: twelve months of sales without the taxes in them: on the whole guest price, and on what is left once partners and hosts are paid */
+export async function vatTurnover12m(a: Ask): Promise<Worked[]> {
+  const m = await a.money(lastMonths(a.day, 12))
+  const sales = m.spentPesewas - m.taxesPesewas
+  return [is('guest_price', 'pesewas', sales), is('margin', 'pesewas', sales - m.partnersOwedPesewas - m.hostOwedPesewas)]
+}
+/** R5: refunds over takings, 60 days: all of them, and each partner's stops' (`refundsByPartner()`) */
+export async function refundShare60d(a: Ask): Promise<Worked[]> {
+  const dates = lastDays(a.day, 60)
+  const m = await a.money(dates)
+  const each = refundsByPartner(await bookingsMoney(a.org, dates))
+  return [share('', m.refundsPesewas, m.takingsPesewas, 'no_sales'), ...[...each].map(([id, x]) => share(`partner:${id}`, x.refundedPesewas, x.takenPesewas, 'no_sales'))]
+}
+
+// ---------------------------------------------------------------- companies and quotes
+
+/** R6, now: the days each company is past its due day on a booking on credit, and what it owes over its limit */
+export async function companyOverdue(a: Ask): Promise<Worked[]> {
+  const companies = await rowsOf<{ id: string, credit_limit: number | null, late: string | null }>(sql`
+    select c.id, c.credit_limit_pesewas as credit_limit, (
+      select min(b.credit_due_on)::text from booking b where b.corporate_account_id = c.id and b.on_credit_at is not null and b.credit_due_on < ${a.day}::date
+        and (b.status not in ('cancelled', 'refunded', 'expired') or b.cancel_charge_pesewas > 0)
+        and coalesce(case when b.status in ('cancelled', 'refunded', 'expired') then b.cancel_charge_pesewas else b.total_pesewas end, 0) >
+          coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status in ('processed', 'pending')), 0)) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null), 0)
+          + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)
+          - ${unsentSql(sql`b.id`)}) as late
+    from corporate_account c where c.credit_limit_pesewas is not null or exists (select 1 from booking b where b.corporate_account_id = c.id and b.on_credit_at is not null)`)
+  if (!companies.length) return [no('', 'days', 'no_companies')]
+  const late = companies.map(c => ({ id: c.id, days: c.late ? daysBetween(c.late, a.day) : 0 }))
+  const used: Worked[] = []
+  for (const c of companies) used.push(share(`used:${c.id}`, (await creditOwed(getAdminDB(), c.id)).owedPesewas, Number(c.credit_limit ?? 0), 'no_companies'))
+  return [is('', 'days', Math.max(...late.map(c => c.days))), ...late.map(c => is(`company:${c.id}`, 'days', c.days)), ...used]
+}
+/** R7: each company's share of 82Brands' margin on the bookings first paid in the 12 months, by Home's sum */
+export async function companyConcentration12m(a: Ask): Promise<Worked[]> {
+  const dates = lastMonths(a.day, 12)
+  const mine = (await a.paid()).filter(b => inDates(b.day, dates))
+  const margin = await marginsOf(mine.map(b => b.id))
+  const each = new Map<string, number>()
+  for (const b of mine) if (b.companyId) each.set(b.companyId, (each.get(b.companyId) ?? 0) + (margin.get(b.id) ?? 0))
+  return sharesOf('company', each, [...margin.values()].reduce((n, x) => n + x, 0), 'no_sales')
+}
+/** R13: leads aren't in the app yet */
+export async function leadNextStepAge(_: Ask): Promise<Worked[]> {
+  return [no('', 'days', 'not_built')]
+}
+/** R14, now: hours the longest quote request has waited (0: none waits), and how long those sent in the last 30 days took on average */
+export async function quoteTurnaround(a: Ask): Promise<Worked[]> {
+  const { from, to } = lastDays(a.day, 30)
+  const [r] = await rowsOf<{ waiting: string | null, took: string | null }>(sql`
+    select (select extract(epoch from now() - min(created_at)) / 3600 from booking where status = 'requested') as waiting,
+      (select avg(extract(epoch from quoted_at - created_at)) / 3600 from booking where (quoted_at at time zone 'UTC')::date between ${from}::date and ${to}::date) as took`)
+  return [is('waiting', 'hours', Math.floor(Number(r!.waiting ?? 0))), r!.took == null ? no('sent', 'hours', 'no_quotes') : is('sent', 'hours', Math.round(Number(r!.took)))]
+}
+/** R15: companies' quotes sent this month so far. What it is measured against is the rule's own target */
+export async function quoteCoverage(a: Ask): Promise<Worked[]> {
+  const { from, to } = monthSoFar(a.day)
+  return [is('', 'count', await count(sql`select count(*) as n from booking where corporate_account_id is not null and (quoted_at at time zone 'UTC')::date between ${from}::date and ${to}::date`))]
+}
+
+// ---------------------------------------------------------------- winning and keeping guests
+
+/** R8: what each channel spent for each booking it won, by kind of trip */
+export async function costToWin(_: Ask): Promise<Worked[]> {
+  return [no('', 'pesewas', 'needs_spend')]
+}
+/** R9: ratings each product on sale has from guests who went, and the fewest */
+export async function adsNeedRatings(a: Ask): Promise<Worked[]> {
+  const rows = await rowsOf<{ id: string, n: string }>(sql`
+    select p.id, count(r.id) as n from product p left join trip_rating r on r.product_id = p.id and r.left_out_at is null and (r.created_at at time zone 'UTC')::date <= ${a.day}::date
+    where p.status = 'published' group by p.id`)
+  if (!rows.length) return [no('', 'count', 'nothing_on_sale')]
+  return [is('', 'count', Math.min(...rows.map(r => Number(r.n)))), ...rows.map(r => is(`product:${r.id}`, 'count', Number(r.n)))]
+}
+/** R10: what offer codes took off bookings made this month so far, those let go of aside */
+export async function codesBudget(a: Ask): Promise<Worked[]> {
+  const { from, to } = monthSoFar(a.day)
+  return [is('', 'pesewas', await count(sql`select coalesce(sum(discount_pesewas), 0) as n from booking where promo_code is not null and status <> 'expired' and (created_at at time zone 'UTC')::date between ${from}::date and ${to}::date`))]
+}
+/** R11: of the guests (by phone, else email) and of the companies who first paid for a booking in the 12 months, the share who did so twice or more */
+export async function repeatRate12m(a: Ask): Promise<Worked[]> {
+  const dates = lastMonths(a.day, 12)
+  const mine = (await a.paid()).filter(b => inDates(b.day, dates))
+  const again = (part: string, who: Array<string | number | null>) => {
+    const times = new Map<string | number, number>()
+    for (const w of who) if (w != null) times.set(w, (times.get(w) ?? 0) + 1)
+    return share(part, [...times.values()].filter(n => n > 1).length, times.size, 'no_guests')
+  }
+  return [again('guests', mine.filter(b => !b.companyId).map(b => b.person)), again('companies', mine.map(b => b.companyId))]
+}
+/**
+ * R12: for every hundred group trips in six months, the people who went and
+ * then started a plan of their own (0.3 a trip is 30). A plan's people are
+ * forgotten some weeks after it (System → Guests and data), so only trips
+ * whose people are still known count, on both sides.
+ */
+export async function groupLoop6m(a: Ask): Promise<Worked[]> {
+  const dates = lastMonths(a.day, 6)
+  const trips = [...new Set((await a.paid()).filter(b => b.groupId && inDates(b.onDate, dates)).map(b => b.groupId!))]
+  if (!trips.length) return [no('', 'hundredths', 'no_trips')]
+  const [r] = await rowsOf<{ trips: string, started: string }>(sql`
+    with known as (select g.id, g.on_date from group_plan g where g.id in (${sql.join(trips.map(t => sql`${t}::uuid`), sql`, `)}) and g.forgotten_at is null),
+      went as (select m.phone, min(k.on_date) as on_date from known k join group_member m on m.group_id = k.id where m.role = 'member' and m.phone is not null and m.left_at is null group by m.phone)
+    select (select count(*) from known) as trips, count(*) as started from went w
+    where exists (select 1 from group_member o join group_plan g on g.id = o.group_id where o.role = 'organiser' and o.phone = w.phone and (g.created_at at time zone 'UTC')::date between w.on_date and ${a.day}::date)
+      and not exists (select 1 from group_member o join group_plan g on g.id = o.group_id where o.role = 'organiser' and o.phone = w.phone and (g.created_at at time zone 'UTC')::date < w.on_date)`)
+  const [known, started] = [Number(r!.trips), Number(r!.started)]
+  return [known ? { part: '', unit: 'hundredths', value: Math.round(started * 100 / known), top: started, bottom: known } : no('', 'hundredths', 'no_trips')]
+}
+/** R36: each outside channel's share of the bookings first paid in 90 days, and direct */
+export async function channelDependency(a: Ask): Promise<Worked[]> {
+  const mine = (await a.paid()).filter(b => inDates(b.day, lastDays(a.day, 90)))
+  const each = new Map<string, number>()
+  for (const b of mine) if (b.channel) each.set(b.channel, (each.get(b.channel) ?? 0) + 1)
+  return [...sharesOf('channel', each, mine.length, 'no_sales'), share('direct', mine.filter(b => !b.channel).length, mine.length, 'no_sales')]
+}
+
+// ---------------------------------------------------------------- partners
+
+/** R16: each partner's share of what partners are owed for stops in 90 days, as Reports counts it once a stop is on a payout */
+export async function partnerConcentration90d(a: Ask): Promise<Worked[]> {
+  const { from, to } = lastDays(a.day, 90)
+  const rows = await rowsOf<{ id: string, n: string }>(sql`
+    select p.partner_organization_id as id, sum(i.amount_pesewas) as n from payout_item i join payout p on p.id = i.payout_id
+    where i.gross_pesewas is null and i.on_date between ${from}::date and ${to}::date group by 1`)
+  return sharesOf('partner', new Map(rows.map(r => [r.id, Number(r.n)])), rows.reduce((n, r) => n + Number(r.n), 0), 'no_stops')
+}
+/** R17, now: products on sale that weren't tried in person or lack a paper in date; the code should leave none */
+export async function productOnSale(a: Ask): Promise<Worked[]> {
+  const rows = await rowsOf<{ id: string, host: string, partner: string | null, tested: string | null, needs_licence: boolean, required: string[] }>(sql`
+    select id, organization_id as host, nullif(supplier_organization_id, organization_id) as partner, tested_on::text as tested, needs_licence, required_checks as required from product where status = 'published'`)
+  if (!rows.length) return [no('', 'count', 'nothing_on_sale')]
+  let short = 0
+  for (const [host, mine] of Map.groupBy(rows, r => r.host)) {
+    const checks = await keptChecks(host, mine.flatMap(r => r.partner ? [r.partner] : []))
+    short += mine.filter(r => !r.tested || (r.partner && checkBlockers({ needsLicence: r.needs_licence, requiredChecks: r.required }, checks.get(r.partner) ?? [], a.day).length)).length
+  }
+  return [{ ...is('', 'count', short), top: short, bottom: rows.length }]
+}
+/** R18: of the asks whose time to answer ended in 90 days, the share each partner said yes to, and the share answered in time */
+export async function partnerAnswers(a: Ask): Promise<Worked[]> {
+  const { from, to } = lastDays(a.day, 90)
+  const rows = await rowsOf<{ id: string, asked: string, yes: string, late: string }>(sql`
+    select ${PARTNER} as id, count(*) as asked, count(*) filter (where l.answered_at is not null and l.decline_reason is null) as yes, count(*) filter (where l.decline_reason = 'timeout') as late
+    from booking_line l where ${PARTNER} is not null and l.asked and (l.partner_due_at at time zone 'UTC')::date between ${from}::date and ${to}::date and (l.answered_at is not null or l.decline_reason is not null) group by 1`)
+  const sum = (k: 'asked' | 'yes' | 'late') => rows.reduce((n, r) => n + Number(r[k]), 0)
+  return [share('', sum('yes'), sum('asked'), 'no_asks'), share('in_time', sum('asked') - sum('late'), sum('asked'), 'no_asks'), ...rows.map(r => share(`partner:${r.id}`, Number(r.yes), Number(r.asked), 'no_asks'))]
+}
+/** R19: the average of each product's latest ratings (R19 says how many), and the lowest. When one or two stars were read isn't kept */
+export async function stopRatingLast10(a: Ask): Promise<Worked[]> {
+  const last = Number((await ruleLimits('R19')).last)
+  const rows = await rowsOf<{ id: string, avg: string, n: string }>(sql`
+    select product_id as id, avg(stars) as avg, count(*) as n from (
+      select product_id, stars, row_number() over (partition by product_id order by created_at desc, id desc) as at from trip_rating where left_out_at is null and (created_at at time zone 'UTC')::date <= ${a.day}::date
+    ) x where at <= ${last} group by 1`)
+  const each = rows.map((r): Worked => ({ part: `product:${r.id}`, unit: 'hundredths', value: Math.round(Number(r.avg) * 100), bottom: Number(r.n) }))
+  return [each.length ? { ...each.reduce((x, y) => y.value! < x.value! ? y : x), part: '' } : no('', 'hundredths', 'no_ratings'), ...each, no('triage', 'hours', 'not_kept')]
+}
+/** R20: the longest any partner waited for a stop's money: paid in the last 30 days, or still unpaid at the end of the day */
+export async function partnerPaidDays(a: Ask): Promise<Worked[]> {
+  const { from } = lastDays(a.day, 30)
+  const rows = await rowsOf<{ id: string, days: number }>(sql`
+    select p.partner_organization_id as id, max(least((p.paid_at at time zone 'UTC')::date, ${a.day}::date) - i.on_date)::int as days from payout_item i join payout p on p.id = i.payout_id
+    where i.gross_pesewas is null and i.amount_pesewas > 0 and i.on_date <= ${a.day}::date and (p.paid_at is null or (p.paid_at at time zone 'UTC')::date >= ${from}::date) group by 1`)
+  if (!rows.length) return [no('', 'days', 'no_stops')]
+  return [is('', 'days', Math.max(...rows.map(r => Number(r.days)))), ...rows.map(r => is(`partner:${r.id}`, 'days', Number(r.days)))]
+}
+/** R21: bookings each active partner had a stop on in the last whole month, 0 included, and the fewest */
+export async function bookingsPerPartner(a: Ask): Promise<Worked[]> {
+  const { from, to } = wholeMonths(a.day, 1)
+  const rows = await rowsOf<{ id: string, n: string }>(sql`
+    select s.partner_organization_id as id, (select count(distinct l.booking_id) from booking_line l join booking b on b.id = l.booking_id where l.supplier_organization_id = s.partner_organization_id and l.on_date between ${from}::date and ${to}::date and ${STANDS}) as n
+    from partnership s where s.status = 'active' and s.created_at < ${from}::date and s.partner_organization_id <> s.host_organization_id group by 1`)
+  if (!rows.length) return [no('', 'count', 'no_stops')]
+  return [is('', 'count', Math.min(...rows.map(r => Number(r.n)))), ...rows.map(r => is(`partner:${r.id}`, 'count', Number(r.n)))]
+}
+/** R22: scouts and their packs aren't in the app yet */
+export async function costPerTestedExperience(_: Ask): Promise<Worked[]> {
+  return [no('', 'pesewas', 'not_built'), no('first_time', 'bp', 'not_built')]
+}
+
+// ---------------------------------------------------------------- the atlas (not built yet)
+
+/** R23 */
+export async function atlasCoverage(_: Ask): Promise<Worked[]> {
+  return [no('', 'count', 'not_built')]
+}
+/** R24 */
+export async function tipVerdictDays(_: Ask): Promise<Worked[]> {
+  return [no('', 'days', 'not_built')]
+}
+/** R25 */
+export async function tipBadShare(_: Ask): Promise<Worked[]> {
+  return [no('', 'bp', 'not_built')]
+}
+
+// ---------------------------------------------------------------- trip days
+
+/** R26, now: tomorrow's stops by partners still waiting for a yes, of all of them */
+export async function stopsConfirmedBy(a: Ask): Promise<Worked[]> {
+  const [r] = await rowsOf<{ stops: string, waiting: string }>(sql`
+    select count(*) as stops, count(*) filter (where l.status = 'requested') as waiting from booking_line l join booking b on b.id = l.booking_id
+    where ${PARTNER} is not null and l.on_date = ${addDays(a.day, 1)}::date and ${STANDS}`)
+  return [{ ...is('', 'count', Number(r!.waiting)), top: Number(r!.waiting), bottom: Number(r!.stops) }]
+}
+/** R27: a driver's name, phone and car aren't kept */
+export async function driverDetailsBy(_: Ask): Promise<Worked[]> {
+  return [no('', 'count', 'not_kept')]
+}
+/** R28: incidents aren't in the app yet */
+export async function incidentFirstResponse(_: Ask): Promise<Worked[]> {
+  return [no('', 'hours', 'not_built')]
+}
+/** R29's ask: of the trips whose day to ask came in the last 30 days, quiet occasions aside, the share that got How was it? */
+export async function reviewAsked(a: Ask): Promise<Worked[]> {
+  const { reviewDays } = await rulesNow(MESSAGE_RULES)
+  const { from, to } = lastDays(addDays(a.day, -Number(reviewDays)), 30)
+  const rows = await rowsOf<{ theme: string, asked: boolean }>(sql`
+    select b.theme_slug as theme, exists (select 1 from message_log m where m.kind = 'review_request' and m.booking_id = b.id and m.status in ('sent', 'delivered', 'read')) as asked
+    from booking b where b.status in ('confirmed', 'balance_due', 'paid', 'completed')
+      and exists (select 1 from booking_line r where r.booking_id = b.id and r.product_id is not null and r.stay_order_id is null and r.status not in ('cancelled', 'declined'))
+      and greatest(b.on_date + coalesce(b.nights, 0), (select max(l.on_date) from booking_line l where l.booking_id = b.id and l.status not in ('cancelled', 'declined'))) between ${from}::date and ${to}::date`)
+  const mine = rows.filter(r => !isQuiet(r.theme))
+  return [share('', mine.filter(r => r.asked).length, mine.length, 'no_trips')]
+}
+/** R29's reply: replies to reviews aren't in the app yet */
+export async function reviewReply(_: Ask): Promise<Worked[]> {
+  return [no('', 'hours', 'not_built')]
+}
+
+// ---------------------------------------------------------------- gates and stop rules
+
+/** Bookings with money in that stand, and the company days among them that are over, to the end of the day */
+async function soFar(a: Ask) {
+  const paid = await a.paid()
+  return { bookings: paid.length, companyDays: paid.filter(b => b.companyId && b.onDate <= a.day).length }
+}
+/** R30: how far each gate's own numbers have come */
+export async function gates(a: Ask): Promise<Worked[]> {
+  const [far, [kept], sales, ratings, partners, companies] = await Promise.all([
+    soFar(a), keptShare30d(a), a.money(wholeMonths(a.day, 1)),
+    count(sql`select count(*) as n from trip_rating where left_out_at is null and (created_at at time zone 'UTC')::date <= ${a.day}::date`),
+    count(sql`select count(distinct supplier_organization_id) as n from product where tested_on <= ${a.day}::date and supplier_organization_id <> organization_id and status <> 'draft'`),
+    count(sql`select count(*) as n from corporate_account where active and (created_at at time zone 'UTC')::date <= ${a.day}::date`)
+  ])
+  return [
+    is('g1_bookings', 'count', far.bookings), is('g1_company_days', 'count', far.companyDays), is('g1_ratings', 'count', ratings), { ...kept!, part: 'g1_kept' },
+    no('g2_months', 'count', 'needs_costs'), is('g2_partners', 'count', partners), is('g2_companies', 'count', companies),
+    is('g3_sales', 'pesewas', sales.spentPesewas), no('g3_days_without_owner', 'days', 'not_kept'), no('break_even_sales', 'pesewas', 'needs_costs')
+  ]
+}
+/** R31: what its dates and lines are held against */
+export async function stopRules(a: Ask): Promise<Worked[]> {
+  const [far, quarter] = await Promise.all([soFar(a), a.money(lastQuarter(a.day))])
+  return [
+    is('bookings', 'count', far.bookings), is('company_days', 'count', far.companyDays), no('months_above_break_even', 'count', 'needs_costs'),
+    share('quarter_kept', quarter.keptPesewas, quarter.spentPesewas, 'no_sales'), no('reserve', 'hundredths', 'needs_cash')
+  ]
+}
+
+// ---------------------------------------------------------------- AI and personal data
+
+/** R32, now: what each AI desk's models cost this month, at System → Concierge's rate for the dollar */
+export async function aiSpend(a: Ask): Promise<Worked[]> {
+  const { settings } = await getConciergeSettings()
+  const spent = async (t: ReturnType<typeof sql>) => microUsdToPesewas(await count(sql`select coalesce(sum(cost_micro_usd), 0) as n from ${t} where month = ${`${monthOf(a.day)}-01`}::date`), settings)
+  return [is('concierge', 'pesewas', await spent(sql`concierge_spend`)), is('ask_help', 'pesewas', await spent(sql`help_spend`))]
+}
+/** R33: a desk's test runs aren't kept yet */
+export async function aiTests(_: Ask): Promise<Worked[]> {
+  return [no('', 'bp', 'not_built')]
+}
+/** R34: refused calls aren't counted yet */
+export async function agentActions(_: Ask): Promise<Worked[]> {
+  return [no('', 'count', 'not_built')]
+}
+/** R35: nothing to count: the details are out before a model sees them */
+export async function personalData(_: Ask): Promise<Worked[]> {
+  return [no('', 'count', 'a_block')]
+}
+
+// ---------------------------------------------------------------- risks and fixes (not built yet)
+
+/** R37 */
+export async function capaClocks(_: Ask): Promise<Worked[]> {
+  return [no('', 'count', 'not_built')]
+}
+/** R38 */
+export async function riskReview(_: Ask): Promise<Worked[]> {
+  return [no('', 'days', 'not_built')]
+}
+
+/**
+ * Every measure by its name in the rulebook. `now`: how things stand, so only
+ * today can be asked about and it is read each hour; the rest are over dates,
+ * worked out each night to the day before. `hosts`: worked out for each host
+ * too, from its own bookings.
+ */
+export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now?: true, hosts?: true }> = {
+  kept_share_30d: { work: keptShare30d, hosts: true },
+  fixed_cost_share_quarter: { work: fixedCostShareQuarter },
+  cash_reserve: { work: cashReserve },
+  vat_turnover_12m: { work: vatTurnover12m },
+  refund_share_60d: { work: refundShare60d, hosts: true },
+  company_overdue: { work: companyOverdue, now: true },
+  company_concentration_12m: { work: companyConcentration12m },
+  cost_to_win: { work: costToWin },
+  ads_need_ratings: { work: adsNeedRatings },
+  codes_budget: { work: codesBudget },
+  repeat_rate_12m: { work: repeatRate12m },
+  group_loop_6m: { work: groupLoop6m },
+  lead_next_step_age: { work: leadNextStepAge },
+  quote_turnaround: { work: quoteTurnaround, now: true },
+  quote_coverage: { work: quoteCoverage },
+  partner_concentration_90d: { work: partnerConcentration90d },
+  product_on_sale: { work: productOnSale, now: true },
+  partner_answers: { work: partnerAnswers },
+  stop_rating_last10: { work: stopRatingLast10 },
+  partner_paid_days: { work: partnerPaidDays },
+  bookings_per_partner: { work: bookingsPerPartner },
+  cost_per_tested_experience: { work: costPerTestedExperience },
+  atlas_coverage: { work: atlasCoverage },
+  tip_verdict_days: { work: tipVerdictDays },
+  tip_bad_share: { work: tipBadShare },
+  stops_confirmed_by: { work: stopsConfirmedBy, now: true },
+  driver_details_by: { work: driverDetailsBy },
+  incident_first_response: { work: incidentFirstResponse },
+  review_asked: { work: reviewAsked },
+  review_reply: { work: reviewReply },
+  gates: { work: gates },
+  stop_rules: { work: stopRules },
+  ai_spend: { work: aiSpend, now: true },
+  ai_tests: { work: aiTests },
+  agent_actions: { work: agentActions },
+  personal_data: { work: personalData },
+  channel_dependency: { work: channelDependency },
+  capa_clocks: { work: capaClocks },
+  risk_review: { work: riskReview }
+}
