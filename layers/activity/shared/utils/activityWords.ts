@@ -89,7 +89,7 @@ export function activityWords(action: string, statusWords: Record<string, { labe
 }
 
 /** Detail keys in words; flags and internal fields left out */
-const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', kind: 'what', channel: 'by', result: 'result', outcome: null, totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by', code: null, line: null, item: null, change: null, order: null, group: null, verified: 'Paystack took', notice: 'its notice said', partnersPesewas: 'to partners', amountPesewas: null }
+const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', kind: 'what', channel: 'by', result: 'result', outcome: null, totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by', code: null, line: null, item: null, change: null, order: null, group: null, verified: 'Paystack took', notice: 'its notice said', partnersPesewas: 'to partners', priceOffPesewas: 'refund off the price', amountPesewas: null }
 const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no', admin: 'by staff', late_payment: 'paid too late', overpaid: 'paid twice' }
 
 /** An event's details in a line: amounts in cedis, statuses in staff's words. The amount itself stands on its own (`timelineAmount()`) */

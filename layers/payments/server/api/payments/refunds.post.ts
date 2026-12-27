@@ -4,8 +4,9 @@ import { moneyAttention, payment } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { BookingError } from '../../../../booking/server/utils/submitBooking'
 import { refundPayment } from '../../../../booking/server/utils/refundPayment'
-import { MIN_REFUND_PESEWAS } from '../../../../booking/shared/utils/refundRules'
+import { MIN_REFUND_PESEWAS, REFUND_RULES } from '../../../../booking/shared/utils/refundRules'
 import { tellAttention } from '../../../../booking/server/utils/attention'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { refundOnce, RefundUnclear, verifyTransaction, type RefundOutcome } from '../../utils/paystack'
 import { requireMoneyAdmin } from '../../utils/requireSysAdmin'
@@ -27,7 +28,9 @@ const bodySchema = z.object({
   // Paystack accepts letters, digits, - . = _ only; reject early with a clear message
   reference: z.string().trim().min(1).max(80).regex(/^[A-Za-z0-9._=-]+$/, 'Reference can only contain letters, numbers, - . = and _'),
   /** Optional partial refund in pesewas; omit for a full refund. */
-  amountPesewas: z.number().int().positive().optional()
+  amountPesewas: z.number().int().positive().optional(),
+  /** What it is for (#1062, D395); left out, as System → Bookings says. A console test charge has no booking, so it says nothing there */
+  madeFor: z.enum(['goodwill', 'cheaper_day']).optional()
 })
 
 const mayHaveGone = () => createError({ statusCode: 502, statusMessage: 'No clear answer', message: 'Paystack didn\'t answer clearly, so the refund may have gone. Look for it in Paystack; don\'t send it again. It is in card 8.' })
@@ -49,7 +52,7 @@ export default defineEventHandler(async (event) => {
   const [own] = await getAdminDB().select({ id: payment.id }).from(payment).where(eq(payment.reference, body.reference)).limit(1)
   if (own) {
     try {
-      const r = await refundPayment(own.id, { amountPesewas: body.amountPesewas, reason: 'admin', userId: user.id, byHand: true })
+      const r = await refundPayment(own.id, { amountPesewas: body.amountPesewas, reason: 'admin', userId: user.id, byHand: true, madeFor: body.madeFor ?? (await rulesNow(REFUND_RULES)).byHand })
       return { reference: body.reference, id: r.paystackRefundId, amount: r.amountPesewas, currency: 'GHS', status: r.status }
     }
     catch (err) {

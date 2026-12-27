@@ -109,11 +109,12 @@ A day's price on the site and in the API says its own host's group size; the API
 
 A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Raise a bound only when a company asks for more: credit is 82Brands' own money until the company pays, and raising the bound grants nothing by itself; you still set each company's terms. On long credit, the invoice's pay link works until 60 days after the due day (System → Guests and data sets the 60). The company page's hints and refusals say the numbers in force. The last setting applies to bookings cancelled from then on ([31 Credit](31-companies-and-invoices.md#credit)): agree the invoice's words and taxes with Finance and the accountant before the app sends one.
 
-**Small refunds** (#981, D390), last on the page. Paystack sends no refund under GH₵1.
+**Refunds** (#981, #1062), last on the page.
 
 | Setting | Default | Choices |
 | --- | --- | --- |
-| A refund under GH₵1 | Rounded up to GH₵1, and it goes by itself | rounded up, or listed in System → Payments, card 8, for a person to pay by mobile money |
+| A refund made by hand starts as ([3 Refund](03-payments-console.md#3-refund)) | A goodwill: never asked for again | a goodwill, or for a cheaper day |
+| A refund under GH₵1, which Paystack doesn't send | Rounded up to GH₵1, and it goes by itself | rounded up, or listed in System → Payments, card 8, for a person to pay by mobile money |
 
 Refunds that start after the change follow it.
 
