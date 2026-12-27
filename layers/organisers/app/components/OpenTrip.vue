@@ -63,7 +63,7 @@ useDockSpace(dock, { guess: '7rem' })
           <p class="text-sm font-bold">{{ tripDayLong(view.date) }}{{ view.nights ? `, ${view.nights} ${view.nights === 1 ? 'night' : 'nights'}` : '' }} · {{ who }} organises</p>
           <h1 id="ot-h" class="mt-1 font-heading text-[2rem] font-extrabold leading-[1.1] tracking-[-0.02em]">{{ title }}</h1>
           <dl class="facts">
-            <div><dt>{{ o.price.toConfirm.length ? 'A person, so far' : o.price.hostPrices ? 'A person, about' : 'A person' }}</dt><dd>{{ price }}</dd></div>
+            <div><dt>{{ o.price.perPersonPesewas == null ? 'A person' : o.price.toConfirm.length ? 'A person, so far' : o.price.hostPrices ? 'A person, about' : 'A person' }}</dt><dd>{{ price }}</dd></div>
             <div><dt>Places</dt><dd>{{ o.left }} of {{ o.places }} left</dd></div>
             <div><dt>Join by</dt><dd>{{ tripDayStub(o.until) }}</dd></div>
           </dl>
@@ -75,6 +75,8 @@ useDockSpace(dock, { guess: '7rem' })
         <template v-else><b>That's the whole {{ days.length > 1 ? 'trip' : 'day' }}.</b></template>
         {{ priceNote }}
       </p>
+
+      <p v-else class="mt-4 text-base">The price is still being worked out. You'll see all of it before anyone pays.</p>
 
       <section class="mt-6" aria-labelledby="ot-day">
         <h2 id="ot-day" class="font-heading text-[1.375rem] font-extrabold">{{ days.length > 1 ? 'The days' : 'The day' }}</h2>
