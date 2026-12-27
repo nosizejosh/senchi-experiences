@@ -105,14 +105,16 @@ A day's price on the site and in the API says its own host's group size; the API
 | Credit's longest terms, after the trip | 60 days | 7 to 120 days |
 | A credit limit from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵10,000; up to GH₵1,000 to GH₵10,000,000 |
 | When a booking on credit is cancelled (#632, D287) | Finance invoices the charge and pays transfers back by hand | by hand, or the app invoices the charge and lists what to pay back by bank |
+| On one settled by hand, the tick that puts the partners' and host's shares of a charge paid by bank on the payout list starts (#921, D394) | On | on, or off |
 
 A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Raise a bound only when a company asks for more: credit is 82Brands' own money until the company pays, and raising the bound grants nothing by itself; you still set each company's terms. On long credit, the invoice's pay link works until 60 days after the due day (System → Guests and data sets the 60). The company page's hints and refusals say the numbers in force. The last setting applies to bookings cancelled from then on ([31 Credit](31-companies-and-invoices.md#credit)): agree the invoice's words and taxes with Finance and the accountant before the app sends one.
 
-**Small refunds** (#981, D390), last on the page. Paystack sends no refund under GH₵1.
+**Refunds** (#981, #1062), last on the page.
 
 | Setting | Default | Choices |
 | --- | --- | --- |
-| A refund under GH₵1 | Rounded up to GH₵1, and it goes by itself | rounded up, or listed in System → Payments, card 8, for a person to pay by mobile money |
+| A refund made by hand starts as ([3 Refund](03-payments-console.md#3-refund)) | A goodwill: never asked for again | a goodwill, or for a cheaper day |
+| A refund under GH₵1, which Paystack doesn't send | Rounded up to GH₵1, and it goes by itself | rounded up, or listed in System → Payments, card 8, for a person to pay by mobile money |
 
 Refunds that start after the change follow it.
 
@@ -219,14 +221,16 @@ The day each occasion's plans start on is the occasion's own, in **System → Th
 | Go hunts | People one marshal looks after | 6 | 2 to 15 |
 | Go hunts | Ends before sunset by at least | 60 minutes | 30 to 180 minutes |
 | Go hunts | The longest a hunt runs | 3 hours | 1 to 6 hours |
-| People around | People around ([40](40-people-around.md)) | Off | On or off; the live site stays off until its chat and reports are built |
+| People around | People around ([40](40-people-around.md)) | Off | On or off; the live site also needs the lawyer's yes, below |
+| People around | The lawyer has said yes | Not yet | To the 18-and-over dialog, the chat and the privacy notice |
+| People around | Message guests | Yes | When someone asks for a seat at their table, and when they get a yes |
 | People around | Others can see a guest from | 3 days before | 0 to 14 days |
 | People around | Things a guest can be up for, at most | 3 | 1 to 5 |
 | People around | A number shows from this many people | 3 | 3 to 20 |
 | People around | Seats a guest can offer at a table, at most | 4 | 1 to 10 |
 | People around | Tables a guest can have open at once | 2 | 1 to 5 |
 | People around | Seats a guest can be waiting to hear about at once | 3 | 1 to 10 |
-| People around | Their name and tables are cleared after the trip by | 30 days | 7 to 90 days |
+| People around | Their name, tables and chats are cleared after the trip by | 30 days | 7 to 90 days |
 
 Times are chosen in quarter hours. A plan never starts sooner than three days from today, whatever the day.
 

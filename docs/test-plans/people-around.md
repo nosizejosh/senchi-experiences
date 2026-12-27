@@ -1,6 +1,6 @@
 # Senchi test plan: People around
 
-Tests for guests meeting guests on a trip (#935, D384, D387). Expected results were worked out by running the code: `tests/unit/around/around.test.ts`, `scripts/around-check.mjs` and `scripts/around-flow-check.mjs` against the production build (26 Dec 2026). Run them on staging: the live site keeps it off. B to D need the pages of two booked trips, so two phones, or a phone and a private window. Report failures by number (B2, C3).
+Tests for guests meeting guests on a trip (#935, #982, D384, D387, D409, D410). Expected results were worked out by running the code: `tests/unit/around/`, `scripts/around-check.mjs` and `scripts/around-flow-check.mjs` against the production build (26 Dec 2026). Run them on staging: the live site keeps it off. B to E need the pages of two booked trips, so two phones, or a phone and a private window. Report failures by number (B2, C3).
 
 ## 0. Test data
 
@@ -38,7 +38,7 @@ Tests for guests meeting guests on a trip (#935, D384, D387). Expected results w
 **Steps:**
 1. On Esi's booking page tap **Group**, then **People around**.
 
-**Expected:** "Meet people on your trip" and a card with **Esi**, "Here for: lake day-out", the trip's days and "somewhere in the Eastern Region". No surname, no town, no place to stay.
+**Expected:** "Meet people on your trip" and a card with **Esi**, "Here for: lake day-out", the trip's days and "somewhere in the Eastern Region". No surname, no town, no place to stay. Below it, "I'll message you on the number or email you booked with, when someone asks for a seat at your table and when you get a yes."
 
 ### B2. Not without picking · 1 min · guest
 **Steps:**
@@ -117,3 +117,67 @@ Tests for guests meeting guests on a trip (#935, D384, D387). Expected results w
 1. Book and pay a **Funeral weekend** and open its booking page, **Group**.
 
 **Expected:** no **People around**.
+
+## E. The chat after a yes (#982)
+
+Esi and Dela again, with a table of Esi's and a yes to Dela, as in C1 to C3 (turn both on again first). Do these in order: E5 ends it.
+
+### E1. Say hello · 2 min · guest
+**Steps:**
+1. On Dela's page tap **Write to Esi**. Send "Hi! First time up there?"
+2. Open Esi's booking, **Group**, and tap the People around card. Tap **Write to Dela** and answer.
+
+**Expected:** 1: Esi's name with her days, the walk with its day and time, and "This chat stays here and closes when the table does, or either of your trips ends." The message shows on the right, and the box is empty. 2: the card says "1 new message in People around". The answer is on Dela's screen within 10 seconds, with no reload.
+
+### E2. No numbers · 2 min · guest
+**Steps:**
+1. As Dela send each of these: "Call me on 024 555 0199", "zero two four five five five zero one nine nine", "dela at gmail dot com", "wa.me/233245550199", "See you at 07:30, there are 4 of us".
+
+**Expected:** in the first two "[number left out]", then "[email left out]" and "[link left out]", each with "I left … out of that message. Numbers, emails and links stay out of this chat." The last goes as it is. Esi sees the same.
+
+### E3. No signal · 2 min · guest
+**Steps:**
+1. As Dela turn on aeroplane mode, write "On my way" and send it. Turn the signal back on and send again.
+
+**Expected:** "That didn't reach me. Check your signal and try again.", with the words still in the box. Then it goes, once.
+
+### E4. Someone else's chat · 1 min · guest
+**Steps:**
+1. Copy the address of Dela's chat and change the last letter or number.
+
+**Expected:** a page that says it wasn't found.
+
+### E5. Report · 3 min · guest
+**Steps:**
+1. As Dela tap **Report** under one of Esi's messages. Tap **Report and block** with nothing chosen, then choose **They asked for money** and tap it again.
+2. Look at Esi's page, and at the chat on her phone.
+
+**Expected:** 1: "Choose what happened, or just block." Then "Esi can't see you or write to you. A person here reads this chat next. Esi is hidden from everyone until they have." The box is gone; what was said is still there. 2: Esi's page says "People around is paused for you, and nobody can see you, while a person here looks at something." It doesn't say that she was reported. Her chat is closed.
+
+## F. The reports (#982)
+
+### F1. Read it · 4 min · sysadmin
+**Steps:**
+1. After E5 open **System → People around**. Tap **Read the chat**. Choose **Let others see them again**, write "Nothing in it" and save.
+2. Look at Esi's page and at Dela's.
+
+**Expected:** 1: "They asked for money", about Esi, from Dela, with both booking codes and none of what they wrote. Opened, the chat has the reported message marked, and no phone number anywhere. It moves to **Read**. System → Audit Log has `around.report_read` and `around.report_settled`, with no names. 2: Esi has People around back. Dela doesn't see her table, and her chat still says Esi can't see her.
+
+### F2. Kept off · 4 min · sysadmin
+**Steps:**
+1. As Esi open her closed chat with Dela and tap **Report**, then **Something else**. In **System → People around** choose **Keep them off People around**. Look at Dela's page.
+2. Open it again under **Read** and let others see her again.
+
+**Expected:** 1: "A person here has taken you off People around, and nobody can see you." with a way to ask a person. 2: her page is back.
+
+### F3. The live site's second lock · 1 min · sysadmin
+**Steps:**
+1. In **System → Planner**, **People around**, read **The lawyer has said yes**.
+
+**Expected:** "Not yet". It says the live site stays off until then, and that the test site doesn't wait for it.
+
+### F4. The two messages · 5 min · sysadmin
+**Steps:**
+1. With Esi's and Dela's numbers on the staging allowlist, open a table as Esi, ask as Dela, and say yes as Esi.
+
+**Expected:** Esi gets "Someone would like a seat at your table", Dela gets "You have a seat at a table": by text, or WhatsApp once it is on and Meta has approved `around_news`. Neither has a name, a place or a time. The link opens People around.

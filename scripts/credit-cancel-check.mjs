@@ -199,6 +199,81 @@ try {
   await admin('POST', `${B}/transfers/${wrong.id}/reverse`, { reason: 'Recorded on the wrong booking' })
   s = await view(hand.code)
   check(r.status === 200 && allBack === 'refunded' && s.status === 'cancelled' && s.credit.byHand.backPesewas === HALF, `all of it paid back: refunded; that entry reversed: cancelled again, with the money in (${allBack}, ${s.status})`)
+  console.log('== the partners\' and host\'s shares of a charge paid by bank (#921)')
+  const stopsOf = async code => (await db.query(`SELECT i.amount_pesewas AS n, p.code, p.status FROM payout_item i JOIN payout p ON p.id = i.payout_id JOIN booking_line l ON l.id = i.booking_line_id JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [code])).rows
+  const build = () => admin('POST', '/api/host/senchi/payouts/build')
+  const shares = (code, on, who = admin) => who('POST', `${B}/bookings/${code}/charge-shares`, { on })
+  const withShares = (code, amountPesewas, reference, on) => admin('POST', `${B}/bookings/${code}/transfers`, { amountPesewas, receivedOn: inDays(0), reference, seen: true, shares: on })
+  const sh = await onCredit()
+  await cancel(sh.code)
+  s = await view(sh.code)
+  let sc = s.credit.byHand?.shares
+  check(sc?.listed === false && sc.startsOn === true && sc.partners.length === 1 && sc.partners[0].amountPesewas === 350_000 && !sc.payouts.length, `the card shows the partner's GH₵3,500 beside a tick that starts on (${JSON.stringify(sc)})`)
+  r = await shares(sh.code, true)
+  check(r.status === 409 && /Record the charge first/.test(r.text), `nothing in by bank yet, so nothing to share (${r.status})`)
+  await transfer(sh.code, HALF, 'GCB CHG 921')
+  await build()
+  check((await stopsOf(sh.code)).length === 0 && (await view(sh.code)).credit.byHand.shares.listed === false, 'recorded without the tick: no share joins the list, as for every charge recorded before')
+  r = await shares(sh.code, true, owner)
+  await twoStep(false)
+  const noStep = await shares(sh.code, true)
+  await twoStep(true)
+  check(r.status === 403 && noStep.status === 403 && /two-step/i.test(noStep.text), `only a sys-admin with two-step sign-in puts them on (${r.status}, ${noStep.status})`)
+  r = await shares(sh.code, true)
+  const offAgain = await shares(sh.code, false)
+  await build()
+  check(r.status === 200 && offAgain.status === 200 && (await stopsOf(sh.code)).length === 0, `put on, and taken off before the list was built: nothing joins (${r.status}, ${offAgain.status})`)
+  const owedWas = (await totals(inDays(10).slice(0, 7))).partnersOwedPesewas ?? 0
+  await Promise.all([shares(sh.code, true), shares(sh.code, true)])
+  await Promise.all([build(), build()])
+  let on = await stopsOf(sh.code)
+  const owedNow = (await totals(inDays(10).slice(0, 7))).partnersOwedPesewas ?? 0
+  check(on.length === 1 && on[0].n === 350_000 && owedNow - owedWas === 350_000, `on the list once, GH₵3,500, and in the month's Partners owed (${JSON.stringify(on)}, ${owedNow - owedWas})`)
+  sc = (await view(sh.code)).credit.byHand.shares
+  check(sc.listed && sc.payouts[0]?.code === on[0]?.code && sc.payouts[0].open && sc.partners.length === 0, `the card names the payout (${JSON.stringify(sc)})`)
+  const tick = await onCredit()
+  await cancel(tick.code)
+  r = await withShares(tick.code, HALF, 'GCB CHG 922', true)
+  sc = (await view(tick.code)).credit.byHand.shares
+  await payback(tick.code, { amountPesewas: HALF, reference: 'GCB OUT 922' })
+  await build()
+  check(r.status === 200 && sc.listed === true && (await stopsOf(tick.code)).length === 0 && (await view(tick.code)).credit.byHand?.shares?.listed === false, `with the tick it is on the list; all of it paid back, nothing joins and it is asked again (${r.status}, ${sc.listed})`)
+  // The money was in before the cancellation, so there is no transfer left to tick
+  const paidFirst = await onCredit()
+  await transfer(paidFirst.code, HALF, 'GCB IN 923')
+  r = await shares(paidFirst.code, true)
+  await cancel(paidFirst.code)
+  const put = await shares(paidFirst.code, true)
+  await build()
+  on = await stopsOf(paidFirst.code)
+  check(r.status === 409 && put.status === 200 && on.length === 1 && on[0].n === 350_000, `in before the cancellation: refused while the trip stands, then put on by itself (${r.status}, ${put.status}, ${on.length})`)
+  // Both are on the partner's one payout. A tick that was wrong comes off it, and the other booking's stop stays
+  const poOf = async code => (await db.query('SELECT amount_pesewas AS n, status, (SELECT count(*)::int FROM payout_item i WHERE i.payout_id = p.id) AS items FROM payout p WHERE code = $1', [code])).rows[0]
+  const poWas = await poOf(on[0].code)
+  r = await shares(sh.code, false)
+  let poNow = await poOf(on[0].code)
+  check(r.status === 200 && (await stopsOf(sh.code)).length === 0 && poWas.n - poNow.n === 350_000 && poWas.items - poNow.items === 1 && (await stopsOf(paidFirst.code)).length === 1, `a wrong tick comes off the payout before it is paid, and nothing else does (${r.status}, ${poWas.n} → ${poNow.n})`)
+  // The first part's shares were paid by hand, so the second part doesn't ask to list them again
+  check((await view(sh.code)).credit.byHand.shares.startsOn === false, 'once some of the charge is in, the tick starts off: whoever recorded it has answered')
+  // The money it was listed for never came: the transfer is reversed, by itself off the payout too
+  const wasIn = (await view(paidFirst.code)).credit.transfers.find(t => t.reference === 'GCB IN 923')
+  r = await admin('POST', `${B}/transfers/${wasIn.id}/reverse`, { reason: 'Recorded on the wrong booking' })
+  poNow = await poOf(on[0].code)
+  check(r.status === 200 && (await stopsOf(paidFirst.code)).length === 0 && poWas.n - poNow.n === 700_000, `its transfer reversed after the list was built: the share comes off too (${r.status}, ${poNow.n})`)
+  // Everything had gone back, so it is refunded; a charge that comes after all still offers the tick
+  await db.query(`UPDATE booking SET status = 'refunded' WHERE code = $1`, [paidFirst.code])
+  sc = (await view(paidFirst.code)).credit.byHand.shares
+  r = await withShares(paidFirst.code, 500_000, 'GCB CHG 924', true)
+  await build()
+  on = await stopsOf(paidFirst.code)
+  check(sc.partners[0]?.amountPesewas === 350_000 && sc.startsOn && r.status === 200 && on.length === 1, `a refunded one offers it too when a charge comes (${JSON.stringify(sc.partners)}, ${on.length})`)
+  // Paid: it can't come off, and the card says so
+  await db.query(`UPDATE payout SET status = 'paid', method = 'manual', reference = 'MM 921', paid_at = now() WHERE code = $1`, [on[0].code])
+  r = await shares(paidFirst.code, false)
+  check(r.status === 409 && r.text.includes(on[0].code) && /sent or paid/.test(r.text) && (await view(paidFirst.code)).credit.byHand.shares.payouts[0].open === false && (await stopsOf(paidFirst.code)).length === 1, `once paid it can't (${r.status} ${r.json?.statusMessage})`)
+  const audits = async code => (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 AND action LIKE 'booking.charge_shares%' ORDER BY created_at`, [code])).rows.map(x => x.action.split('_').pop()).join()
+  check(await audits(sh.code) === 'listed,off,listed,off' && await audits(tick.code) === 'listed,off' && await audits(paidFirst.code) === 'listed,off,listed', `each change once in the history, the ones nobody asked for too (${await audits(tick.code)})`)
+
   // A partner's no there: the notice names the transfer Finance has to pay back, never "Nothing had been paid" (#847)
   const q = await onCredit()
   await transfer(q.code, 300_000, 'GCB IN 847')
@@ -214,8 +289,9 @@ try {
   const later = (await db.query('SELECT kind, detail FROM money_attention WHERE booking_code = $1 AND status = $2', [q.code, 'open'])).rows
   check(later.length === 1 && later[0].kind === 'partner_declined' && /GH₵3000\.00 had come by bank transfer/.test(later[0].detail), `and when a stop kept it from Josh, the sweep says it (${later.map(x => x.kind)})`)
 
-  await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.companies', '{"cancelCharge": "invoice"}', now()) ON CONFLICT (key) DO UPDATE SET value = platform_setting.value || '{"cancelCharge": "invoice"}'`)
+  await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.companies', '{"cancelCharge": "invoice", "bankShares": "off"}', now()) ON CONFLICT (key) DO UPDATE SET value = platform_setting.value || '{"cancelCharge": "invoice", "bankShares": "off"}'`)
   await sleep(16_000)
+  check((await view(hand.code)).credit.byHand?.shares?.startsOn === false, 'System → Bookings can have the tick start off (#921)')
 
   console.log('== nothing paid: the charge is invoiced')
   const a = await onCredit()

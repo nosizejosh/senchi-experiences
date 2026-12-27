@@ -589,6 +589,30 @@ try {
       const asked = (await payShare(M.code, M.tokens[0])).json
       await paid(asked.reference, asked.amountPesewas)
       check(r.status === 200 && asked.amountPesewas === 6_000 && (await bookingRow(codeM)).status === 'paid', `an order that came off pays for nothing either (${r.status}, ${asked.amountPesewas}, ${(await bookingRow(codeM)).status})`)
+
+      console.log('== refunded to one of them for a cheaper day (#1062)')
+      const theirs = (await db.query(`SELECT p.reference FROM payment p JOIN booking_payer y ON y.id = p.payer_id JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND y.number = 2 AND p.status = 'success' AND p.amount_pesewas >= 3000 ORDER BY p.amount_pesewas DESC LIMIT 1`, [codeM])).rows[0].reference
+      const shareOf = async n => (await db.query('SELECT share_pesewas AS s FROM booking_payer y JOIN booking b ON b.id = y.booking_id WHERE b.code = $1 AND y.number = $2', [codeM, n])).rows[0].s
+      const shareWas = await shareOf(2)
+      const givenBack = await call('POST', '/api/payments/refunds', { reference: theirs, amountPesewas: 3_000, madeFor: 'cheaper_day' })
+      await priceNow(PRICE + 5_500)
+      r = await move(codeM, 37)
+      check(givenBack.status === 200 && r.status === 200 && r.json.priceOffPesewas === 3_000 && r.json.leftPesewas === 0 && shareWas - await shareOf(2) === 3_000 && (await nows()) === '0,0,0' && (await bookingRow(codeM)).status === 'paid', `GH₵30 cheaper: it comes off the share it was refunded to, and nobody is asked for anything (${givenBack.status}, ${r.status} ${r.json?.statusMessage ?? ''}, ${await nows()})`)
+      await priceNow(PRICE + 6_500)
+      r = await move(codeM, 38)
+      check(r.status === 200 && r.json.leftPesewas === 3_000 && (await nows()) === '3000,0,0', `back at the first price: GH₵30 is asked for, of the organiser (${r.status}, ${await nows()})`)
+      r = await payShare(M.code, M.tokens[0])
+      await paid(r.json.reference, r.json.amountPesewas)
+      // The same for the organiser's own share: the group's page asks what checkout does
+      const hers = (await db.query(`SELECT p.reference FROM payment p JOIN booking_payer y ON y.id = p.payer_id JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND y.number = 1 AND p.status = 'success' AND p.stay_order_id IS NULL AND p.amount_pesewas >= 3000 ORDER BY p.amount_pesewas DESC LIMIT 1`, [codeM])).rows[0].reference
+      await call('POST', '/api/payments/refunds', { reference: hers, amountPesewas: 3_000, madeFor: 'cheaper_day' })
+      await priceNow(PRICE + 5_500)
+      const cheaper = await move(codeM, 39)
+      await priceNow(PRICE + 6_500)
+      r = await move(codeM, 40)
+      const herPage = (await view(M.code, M.tokens[0])).booking
+      const charge = (await payShare(M.code, M.tokens[0])).json
+      check(cheaper.json?.leftPesewas === 0 && r.json?.leftPesewas === 3_000 && (await nows()) === '3000,0,0' && charge.amountPesewas === 3_000 && herPage.paidPesewas === herPage.totalPesewas - 3_000, `refunded to the organiser: her page, checkout and the back office all ask GH₵30 (${await nows()}, ${charge.amountPesewas}, ${r.json?.leftPesewas}; ${herPage.paidPesewas} of ${herPage.totalPesewas} in)`)
     }
     finally {
       await setRule(was, 'Split check: put back')

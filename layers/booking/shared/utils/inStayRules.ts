@@ -40,7 +40,7 @@ export const IN_STAY_RULES: RuleGroup<InStayRules> = {
   fields: [
     { key: 'payMinutes', kind: 'number', label: 'Time to pay for an order', help: 'Its places are held this long. Paystack\'s checkout must fit inside it, and no longer than a checkout link is reused (30 minutes).', unit: 'minutes', min: 10, max: 30 },
     { key: 'unseenMinutes', kind: 'number', label: 'An order nobody has seen is late after', help: 'The guest is told to ask a person, and it turns red on Today.', unit: 'minutes', min: 5, max: 120 },
-    { key: 'maxPeople', kind: 'number', label: 'The most people one thing can be ordered for', unit: 'count', min: 1, max: 50 },
+    { key: 'maxPeople', kind: 'number', label: 'The most people one thing can be ordered for', help: 'A ride takes as many as its biggest vehicle, when that is more.', unit: 'count', min: 1, max: 50 },
     { key: 'checkoutHour', kind: 'number', label: 'On the last day, meals and extras up to', help: 'Transfers and outings that day are offered at any hour.', unit: 'clock', min: 8, max: 18 },
     { key: 'creditMaxPesewas', kind: 'number', label: 'On a stay a company pays for on credit, orders go on its invoice up to', help: 'In all, for the stay, and never past the company\'s own credit limit. 0: guests there can\'t order.', unit: 'pesewas', min: 0, max: 10_000_000 },
     { key: 'guestChanges', kind: 'choice', label: 'Guests moving or cancelling their own order', help: 'Never once it is on its way, nor a partner\'s thing the partner would keep money for. An order keeps the rule it was placed under.', options: [{ value: 'on', label: 'They can' }, { value: 'off', label: 'They ask a person' }] },

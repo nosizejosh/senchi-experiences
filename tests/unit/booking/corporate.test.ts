@@ -138,6 +138,9 @@ describe('invoices (D224)', () => {
     const lines = invoiceLines({ number: 'INV-2027-0001', issuedOn: '2027-02-13', status: 'issued', content }, { state: 'part', receivedPesewas: 350000, leftPesewas: 350000 }, 'https://example.com/booking/SNCH-7KQ2MD?token=x')
     const text = lines.join('\n')
     expect(text).toContain('Invoice INV-2027-0001')
+    // An order from the flat keeps who it is for on its line (#1012, D419); the column has room for the cars
+    const car = invoiceLines({ number: 'INV-2027-0002', issuedOn: '2027-02-13', status: 'issued', content: { ...content, lines: [{ ...content.lines[0]!, label: 'Car back to Accra', units: 2, unitLabel: '2 cars for 5 people' }] } }, { state: 'part', receivedPesewas: 0, leftPesewas: 350000 }, 'https://example.com')
+    expect(car.find(l => l.includes('Car back to Accra'))).toMatch(/ 2 cars +3,000\.00$/)
     expect(text).toContain('From: 82Brands, TIN C0012345678')
     expect(text).toContain('To:   Acme Ghana Ltd, TIN C0098765432')
     expect(text).toContain('      Accra')

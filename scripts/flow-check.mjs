@@ -192,6 +192,8 @@ try {
       const np = await no.newPage()
       await np.goto(`${base}/`, { waitUntil: 'networkidle' })
       await np.locator('.near-chip').click()
+      // The browser answers whether it is blocked a moment after the sheet opens (#994)
+      await np.locator('dialog.near-sheet .n-hint', { hasText: 'Location is blocked' }).waitFor({ timeout: 5000 }).catch(() => {})
       const hintBefore = (await np.locator('dialog.near-sheet .n-hint').innerText().catch(() => '')).trim()
       await np.locator('dialog.near-sheet').getByRole('button', { name: 'Near me' }).click()
       const alert = await np.locator('dialog.near-sheet [role=alert]').innerText({ timeout: 12_000 }).catch(() => '')
@@ -516,6 +518,58 @@ try {
     await p.getByRole('button', { name: 'Remove: Travelling with 1 child' }).click({ timeout: 4000 }).catch(() => {})
     const again = await offered
     expect(!!again?.options.some(o => o.key === 'senchi-f2'), 'Planner: with the wish for the child taken off, F2 is offered again')
+    // Children said in the planner's own words are counted, and leave out the same stays (#957, D408): in the talk bar, to Tell me and in the chat
+    const people = () => p.locator('.stub-value').nth(1).innerText()
+    const wanted = () => p.locator('button[aria-label^="Remove: "]').evaluateAll(els => els.map(e => e.getAttribute('aria-label').slice(8)))
+    await p.goto(`${base}/plan/stay-at-senchi?stay=senchi-f2&${at}`, { waitUntil: 'networkidle' })
+    const asks = p.waitForResponse(r => /\/api\/stays\/suggest\?/.test(r.url()) && /children=2/.test(r.url()), { timeout: 8000 }).then(r => r.json(), () => null)
+    await p.locator('#plan-talk').fill('2 adults and 2 children')
+    await p.locator('#plan-talk').press('Enter')
+    const heard = await asks
+    await p.waitForFunction(() => /for adults only/.test(document.querySelector('.dock')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
+    expect(await people() === '4' && (await wanted()).join() === 'Travelling with 2 children', `Planner: "2 adults and 2 children" in the talk bar is 4 people, 2 of them children (${await people()}; ${(await wanted()).join()})`)
+    expect(heard?.options.length > 0 && !heard.options.some(o => adults.includes(o.key)) && !/F2|F3/.test(await p.locator('main').innerText().then(t => t.replace(/F2[^.]*is for adults only[^.]*\./, ''))), `Planner: and F2 gives way to a stay that takes them (${heard?.options.map(o => o.key).join()})`)
+    await p.locator('#plan-talk').fill('make it 6 people')
+    await p.locator('#plan-talk').press('Enter')
+    await p.waitForFunction(() => /4 adults, 2 children/.test(document.querySelector('.dock')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
+    expect(await people() === '6' && /Done: 4 adults, 2 children/.test(await p.locator('.dock').innerText()), 'Planner: a new number of people keeps the children, and says who I counted')
+    const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    const c = await fresh.newPage()
+    c.on('pageerror', e => errors.push(e.message))
+    await c.goto(`${base}/plan/lake-day-out?chat=1&said=${encodeURIComponent('a boat day for 2 adults and 3 kids')}`, { waitUntil: 'networkidle' })
+    expect(await c.locator('.stub-value').nth(1).innerText() === '5' && await c.getByText('Got it: 2 adults, 3 children.').count() > 0 && await c.getByText('How many of you?').count() === 0, 'Tell me: children in the words are counted and said, and how many isn\'t asked again')
+    await fresh.close()
+    // The same words on a day already started: its two people, and the children once (the fresh review of #957)
+    const begun = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    const s2 = await begun.newPage()
+    await s2.goto(`${base}/privacy`, { waitUntil: 'networkidle' })
+    await s2.evaluate(d => new Promise((done, fail) => {
+      const r = indexedDB.open('senchi-planner', 1)
+      r.onupgradeneeded = () => r.result.createObjectStore('plans')
+      r.onerror = fail
+      r.onsuccess = () => {
+        const t = r.result.transaction('plans', 'readwrite')
+        t.objectStore('plans').put({ theme: 'lake-day-out', date: d, guests: 2, stops: [{ product: 'afrikiko-riverside-lunch', label: 'Riverside lunch' }], savedAt: new Date().toISOString() }, 'lake-day-out')
+        t.oncomplete = done
+      }
+    }), days(40))
+    await s2.goto(`${base}/plan/lake-day-out?chat=1&said=${encodeURIComponent('a boat day with three kids')}`, { waitUntil: 'networkidle' })
+    await s2.getByText('This is the day you already started').first().waitFor({ timeout: 8000 }).catch(() => {})
+    expect(await s2.locator('.stub-value').nth(1).innerText() === '5' && await s2.getByText(/and 2 adults, 3 children/).count() > 0, `Tell me: children said on a day already started join its two people (${await s2.locator('.stub-value').nth(1).innerText()})`)
+    await begun.close()
+    const late = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    const l = await late.newPage()
+    l.on('pageerror', e => errors.push(e.message))
+    await l.goto(`${base}/plan/lake-day-out?chat=1&said=${encodeURIComponent('a boat day on 13 March')}`, { waitUntil: 'networkidle' })
+    const says = async (t, answer) => {
+      await l.locator('#plan-talk').fill(t)
+      await l.locator('#plan-talk').press('Enter')
+      return await l.getByText(answer).first().waitFor({ timeout: 8000 }).then(() => 1, () => 0)
+    }
+    const again2 = await says('three kids', 'And how many of you in all?')
+    await says('5 of us', /What should the day have\?|Anything to add\?/)
+    expect(again2 === 1 && !/family room/i.test(await l.locator('main').innerText()) && await l.locator('.stub-value').nth(1).innerText() === '5' && await l.getByText('What should the day have?').or(l.getByText('Anything to add?')).count() > 0, 'Planner\'s chat: children alone don\'t answer how many; the number that follows is everyone')
+    await late.close()
     // Planned together, what they asked the host for goes with the plan (#868, D377): sent as the plan is shared (answered here; group-check proves the server)
     let shared = null
     await p.route(/\/api\/groups\/codes$/, r => r.fulfill({ json: { sent: false, why: 'not_ghana' } }))
