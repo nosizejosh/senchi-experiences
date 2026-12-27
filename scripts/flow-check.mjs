@@ -889,7 +889,7 @@ try {
   expect(lost.name !== '' && album.name !== '' && lost.tag === '' && album.tag === '', `no line on a page that can't say whose trip it is: an error, an album not opened yet (got ${JSON.stringify([lost.tag, album.tag])})`)
   const read = (await (await page.request.get(`${base}/funeral-weekend`)).text()).replace(/<(script|style)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ')
   expect(read.includes('Funeral weekend') && !(wantFun && read.includes(wantFun)), 'and Funeral weekend\'s text never says the other line')
-  for (const width of [320, 360, 380, 390, 412, 430, 768, 1024]) {
+  for (const width of [320, 360, 380, 390, 412, 480, 768, 1024]) {
     await page.setViewportSize({ width, height: 800 })
     const [small, smallQuiet] = [await logo('/'), await logo('/funeral-weekend')]
     const room = await page.evaluate(() => {

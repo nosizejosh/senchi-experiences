@@ -43,10 +43,10 @@ const { small } = BRAND_MARK
 .wm-name { min-width: 0; }
 /* clip, not hidden: a long name is cut at the side, and the tails of p and y still show below */
 .wm-line { display: block; white-space: nowrap; overflow-x: clip; text-overflow: ellipsis; }
-/* The line, beside the name after two dots: the first in the dot's colour, the second in the pin's */
-.wm-tag { flex: none; display: flex; align-items: center; gap: 0.5em; font-size: 0.75em; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; color: var(--ds-lagoon-deep); --dot: var(--ds-primary); }
-.wm-tag::before { content: ''; width: 0.36em; height: 1.2em; background: radial-gradient(circle closest-side, var(--dot) 92%, transparent) top / 100% 0.36em no-repeat, radial-gradient(circle closest-side, currentcolor 92%, transparent) bottom / 100% 0.36em no-repeat; }
-.wm-tag::after { content: attr(data-line); }
+/* The line, beside the name after two dots: the first in the dot's colour, the second in the pin's. Where words are too long for the room, the line gives way, never the name */
+.wm-tag { flex: 0 1000 auto; min-width: 0; display: flex; align-items: center; gap: 0.5em; font-size: 0.75em; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; color: var(--ds-lagoon-deep); --dot: var(--ds-primary); }
+.wm-tag::before { content: ''; flex: none; width: 0.36em; height: 1.2em; background: radial-gradient(circle closest-side, var(--dot) 92%, transparent) top / 100% 0.36em no-repeat, radial-gradient(circle closest-side, currentcolor 92%, transparent) bottom / 100% 0.36em no-repeat; }
+.wm-tag::after { content: attr(data-line); min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
 .wm-tag[data-line=""] { display: none; }
 :global(html[data-motion="still"] .wordmark .wm-tag) { display: flex; color: var(--ds-ink-muted); --dot: currentcolor; }
 :global(html[data-motion="still"] .wordmark .wm-tag::after) { content: attr(data-quiet-line); }
