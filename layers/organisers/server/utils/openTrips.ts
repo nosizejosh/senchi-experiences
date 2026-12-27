@@ -1,0 +1,244 @@
+import { and, asc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
+import { groupMember, groupPlan, groupTraveller, theme } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { bump, linkedBooking, planStops, type GroupRow, type MemberRow } from '../../../groups/server/utils/groupData'
+import { GROUP_RULES } from '../../../groups/shared/utils/groupRules'
+import { cleanFirstName } from '../../../groups/shared/utils/groupPlan'
+import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
+import { closesOn, openProblem, openState, placesProblem, type OpenState } from '../../shared/utils/organisers'
+import { ORGANISER_RULES, type OrganiserRules } from '../../shared/utils/organiserRules'
+import { isLive, organiserById, organisersOn, photoAddress, type OrganiserRow } from './organiserData'
+
+/**
+ * A trip open to join (#892, D416): a shared plan an approved organiser has
+ * opened, with places and a last day. Everything a stranger is given about it
+ * is `strangerTrip()`, built field by field: the day, the price a person, the
+ * places left and the organiser's name. Never who is going, a comment, a
+ * vote, a note or where to meet.
+ */
+type Db = ReturnType<typeof getAdminDB>
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+const today = () => new Date().toISOString().slice(0, 10)
+const refuse = (statusCode: number, statusMessage: string, data?: unknown) => createError({ statusCode, statusMessage, data })
+
+const CLOSED_WORDS: Record<Exclude<OpenState, 'open'>, string> = {
+  full: 'Every place is taken. If someone drops out, their place opens here again.',
+  closed: 'Joining has closed, so the group is set.',
+  booked: 'The trip is booked, so the group is set.',
+  paused: 'Nobody new can join this trip just now.'
+}
+
+const namedOn = (db: Db | Tx, groupId: string) => db.$count(groupTraveller, and(eq(groupTraveller.groupId, groupId), isNull(groupTraveller.removedAt)))
+
+/** Where joining stands, read in the caller's transaction once it holds the plan's lock. `live` is asked before it */
+async function stateOf(db: Db | Tx, g: Pick<GroupRow, 'id' | 'openNow' | 'openPlaces' | 'openUntil' | 'onDate'>, live: boolean) {
+  const named = await namedOn(db, g.id)
+  const state = openState({ live, now: g.openNow, places: g.openPlaces, until: g.openUntil, named, booked: await linkedBooking(db, g.id), firstDay: g.onDate }, today())
+  return { state, named, left: Math.max(0, (g.openPlaces ?? 0) - named) }
+}
+
+/** The organiser of a plan, and whether they're live now */
+async function organiserOfPlan(g: Pick<GroupRow, 'organiserId'>): Promise<{ organiser: OrganiserRow | null, live: boolean }> {
+  const organiser = g.organiserId ? await organiserById(g.organiserId) : null
+  return { organiser, live: !!organiser && isLive(organiser, await organisersOn()) }
+}
+
+/* ----- What it costs a person ----- */
+
+export interface OpenPrice { perPersonPesewas: number | null, /** Stops still being priced: the figure is what the rest comes to */ toConfirm: string[] }
+const prices = new Map<string, { at: number, price: Promise<OpenPrice> }>()
+/** Prices are worked out once a minute for a plan as it stands: an organiser's page shows several, and anyone may load it */
+const PRICE_KEPT_MS = 60_000
+export function openPrice(g: Pick<GroupRow, 'id' | 'version' | 'plan'>): Promise<OpenPrice> {
+  const key = `${g.id}:${g.version}`
+  const had = prices.get(key)
+  if (had && Date.now() - had.at < PRICE_KEPT_MS) return had.price
+  if (prices.size > 500) prices.clear()
+  const price = priceNow(g)
+  prices.set(key, { at: Date.now(), price })
+  return price
+}
+async function priceNow(g: Pick<GroupRow, 'id' | 'plan'>): Promise<OpenPrice> {
+  try {
+    const p = g.plan
+    const parsed = planRequest.parse({ theme: p.theme, date: p.date, guests: p.guests, ...(p.nights ? { nights: p.nights } : {}), stops: p.stops.map(s => (s.day || s.guests) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s.product) })
+    const { quote } = await planDay(parsed, { groupPlanId: g.id })
+    const open = quote.lines.filter(l => l.amountPesewas == null).map(l => p.stops.find(s => s.product === l.product)?.label ?? 'One stop')
+    // Rounded up, so nobody is told less than their share
+    return { perPersonPesewas: quote.perPersonPesewas ?? (quote.pricedTotalPesewas ? Math.ceil(quote.pricedTotalPesewas / p.guests) : null), toConfirm: open }
+  }
+  catch {
+    return { perPersonPesewas: null, toConfirm: [] }
+  }
+}
+
+/* ----- Views ----- */
+
+export interface OpenTripView {
+  state: OpenState
+  places: number
+  left: number
+  until: string
+  organiser: { name: string, slug: string | null, photo: string | null } | null
+  /** Places one person can take, themselves included */
+  placesEach: number
+  price: OpenPrice
+  /** For someone in it: whether the organiser has their number (D417) */
+  sharing: boolean | null
+}
+/** The part of an opened plan about joining, for a stranger and a member alike; null for a plan never opened */
+export async function openViewOf(g: GroupRow, me: MemberRow | null): Promise<OpenTripView | null> {
+  if (!g.openedAt) return null
+  const { organiser, live } = await organiserOfPlan(g)
+  const [s, rules, price] = await Promise.all([stateOf(getAdminDB(), g, live), rulesNow(ORGANISER_RULES), openPrice(g)])
+  return {
+    state: s.state,
+    places: g.openPlaces ?? 0,
+    left: s.left,
+    until: g.openUntil && g.openUntil < g.onDate ? g.openUntil : g.onDate,
+    // Paused: the page behind the link is closed, and their photo with it
+    organiser: organiser ? { name: organiser.name, slug: live ? organiser.slug : null, photo: live ? photoAddress(organiser) : null } : null,
+    placesEach: rules.placesEach,
+    price,
+    sharing: me ? me.sharePhone : null
+  }
+}
+
+/** What someone who hasn't joined is given of an opened plan: its day without where to meet, and nothing about anyone going */
+export async function strangerTrip(g: GroupRow) {
+  const [[t], stops] = await Promise.all([
+    getAdminDB().select({ name: theme.name, tokens: theme.tokens }).from(theme).where(eq(theme.slug, g.themeSlug)).limit(1),
+    planStops(g.plan, g.id)
+  ])
+  return {
+    theme: g.themeSlug,
+    occasion: t?.name ?? 'A trip',
+    tokens: (t?.tokens ?? null) as unknown,
+    name: g.plan.name ?? null,
+    date: g.onDate,
+    nights: g.plan.nights ?? null,
+    stops: stops.map(s => ({ product: s.product, time: s.time, label: s.label, date: s.date, day: s.day, transfer: s.transfer, place: null, amountPesewas: null, unitPricePesewas: null, units: null, unitLabel: null, availability: null, startTimes: [], fullTimes: [] }))
+  }
+}
+
+export interface OrganiserTrip { code: string, title: string, stops: string, date: string, nights: number | null, tokens: unknown, theme: string, places: number, taken: number, left: number, until: string, state: OpenState, listed: boolean, price: OpenPrice }
+/** An organiser's trips from today on. For their page: only the listed ones people can still ask about (open or full); for themselves, all they opened */
+export async function organiserTrips(o: OrganiserRow, forThem: boolean): Promise<OrganiserTrip[]> {
+  const db = getAdminDB()
+  const live = isLive(o, await organisersOn())
+  const rows = await db.select({ g: groupPlan, occasion: theme.name, tokens: theme.tokens }).from(groupPlan).leftJoin(theme, eq(theme.slug, groupPlan.themeSlug))
+    .where(and(eq(groupPlan.organiserId, o.id), isNotNull(groupPlan.openedAt), isNull(groupPlan.forgottenAt), gte(groupPlan.endsOn, today()), forThem ? undefined : and(eq(groupPlan.openListed, true), eq(groupPlan.openNow, true))))
+    .orderBy(asc(groupPlan.onDate)).limit(50)
+  const all = await Promise.all(rows.map(async ({ g, occasion, tokens }): Promise<OrganiserTrip> => {
+    const [s, price] = await Promise.all([stateOf(db, g, live), openPrice(g)])
+    return {
+      code: g.code, theme: g.themeSlug, tokens, title: g.plan.name || occasion || 'A trip',
+      stops: g.plan.stops.filter(x => !/transfer|bus|pick-?up|airport/i.test(x.label)).map(x => x.label).slice(0, 3).join(', ') || g.plan.stops.map(x => x.label).slice(0, 2).join(', '),
+      date: g.onDate, nights: g.plan.nights ?? null, places: g.openPlaces ?? 0, taken: s.named, left: s.left, until: g.openUntil && g.openUntil < g.onDate ? g.openUntil : g.onDate, state: s.state, listed: g.openListed, price
+    }
+  }))
+  return forThem ? all : all.filter(t => t.state === 'open' || t.state === 'full')
+}
+
+/* ----- Joining ----- */
+
+export interface JoinParty { names: string[], sharePhone: boolean }
+/** Who comes with them, from the join request: first names only */
+export function partyOf(body: unknown, rules: OrganiserRules): JoinParty {
+  const b = (body ?? {}) as { with?: unknown, sharePhone?: unknown }
+  const raw = Array.isArray(b.with) ? b.with : []
+  if (raw.length + 1 > rules.placesEach) throw refuse(400, rules.placesEach === 1 ? 'Each person takes their own place on this trip.' : `One person can take up to ${rules.placesEach} places. Ask the others to join themselves.`)
+  const names = raw.map(cleanFirstName)
+  if (names.some(n => !n)) throw refuse(400, 'Give the first name of everyone with you (up to 30 letters).')
+  return { names: names as string[], sharePhone: b.sharePhone === true }
+}
+
+/** Before anything is spent (a code, a lock): is there room for them? `live` is what the locked check needs, read outside it */
+export async function mayJoin(g: GroupRow, people: number): Promise<{ live: boolean }> {
+  const { live } = await organiserOfPlan(g)
+  await checkRoom(getAdminDB(), g, live, people)
+  return { live }
+}
+/** 409, with why, unless `people` more fit now. Under the plan's lock it is the last word */
+export async function checkRoom(db: Db | Tx, g: Pick<GroupRow, 'id' | 'openNow' | 'openPlaces' | 'openUntil' | 'onDate'>, live: boolean, people: number) {
+  const s = await stateOf(db, g, live)
+  if (s.state !== 'open') throw refuse(409, CLOSED_WORDS[s.state], { open: s.state, left: s.left })
+  const short = placesProblem(people, s.left)
+  if (short) throw refuse(409, short, { open: 'open', left: s.left })
+}
+/** The plan's row as `checkRoom` reads it, once the caller has locked it */
+export async function lockedTrip(tx: Tx, groupId: string) {
+  const [g] = await tx.select({ id: groupPlan.id, openedAt: groupPlan.openedAt, organiserId: groupPlan.organiserId, openNow: groupPlan.openNow, openPlaces: groupPlan.openPlaces, openUntil: groupPlan.openUntil, onDate: groupPlan.onDate }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
+  return g ?? null
+}
+/** Someone already in adds a name, or puts themselves back: as joining, unless they organise it, who may until its places are full */
+export async function mayAdd(g: GroupRow, me: MemberRow): Promise<((tx: Tx, mineSoFar: number) => Promise<void>) | null> {
+  if (!g.openedAt) return null
+  const [{ live }, rules] = await Promise.all([organiserOfPlan(g), rulesNow(ORGANISER_RULES)])
+  return async (tx, mineSoFar) => {
+    const now = await lockedTrip(tx, g.id)
+    if (!now) return
+    if (me.role === 'organiser') {
+      if (now.openNow && now.openPlaces && await namedOn(tx, g.id) >= now.openPlaces) throw refuse(409, `All ${now.openPlaces} places are taken. Give the trip more places first.`)
+      return
+    }
+    await checkRoom(tx, now, live, 1)
+    if (mineSoFar >= rules.placesEach) throw refuse(409, `One person can take up to ${rules.placesEach} places. Ask the others to join themselves.`)
+  }
+}
+
+/* ----- The organiser's own controls ----- */
+
+/** The plan behind a code, for the organiser who opened it, or who is about to: then the plan's own token must say they organise it */
+export function ownsTrip(g: GroupRow, org: OrganiserRow, me: MemberRow | null): boolean {
+  return g.organiserId ? g.organiserId === org.id : me?.role === 'organiser'
+}
+
+export async function tripSettings(g: GroupRow) {
+  const [rules, group, named, booked] = await Promise.all([rulesNow(ORGANISER_RULES), rulesNow(GROUP_RULES), namedOn(getAdminDB(), g.id), linkedBooking(getAdminDB(), g.id)])
+  const max = Math.min(rules.groupMax, group.rosterMax, group.membersMax)
+  return {
+    now: g.openNow, opened: !!g.openedAt, listed: g.openListed, named, max, booked,
+    places: g.openPlaces ?? Math.min(max, Math.max(g.plan.guests, named)),
+    until: g.openUntil ?? closesOn(g.onDate, rules.closeDaysBefore, today()),
+    firstDay: g.onDate, today: today(), surprise: !!g.surprise
+  }
+}
+
+/** Opens a trip to join, changes its places or last day, or closes it. The names already on it always keep their place */
+export async function setTrip(g: GroupRow, org: OrganiserRow, userId: string, want: { open: boolean, places: number, until: string, listed: boolean }) {
+  const s = await tripSettings(g)
+  const rules = await rulesNow(ORGANISER_RULES)
+  await getAdminDB().transaction(async (tx) => {
+    // One at a time for an organiser, so two trips opened at once can't both be the last allowed
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`organiser-trips:${org.id}`}))`)
+    const [now] = await tx.select().from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+    if (!now || now.forgottenAt || (now.organiserId && now.organiserId !== org.id)) throw refuse(404, 'This plan isn\'t here any more')
+    if (!want.open) {
+      await tx.update(groupPlan).set({ openNow: false, openListed: want.listed }).where(eq(groupPlan.id, g.id))
+      return
+    }
+    if (now.surprise) throw refuse(409, 'A surprise can\'t be open to join. Turn the surprise off first.')
+    if (await linkedBooking(tx, g.id)) throw refuse(409, 'It\'s booked, or being booked, so the group is set.')
+    const problem = openProblem(want, { named: await namedOn(tx, g.id), firstDay: now.onDate, max: s.max }, today())
+    if (problem) throw refuse(400, problem)
+    const others = await tx.$count(groupPlan, and(eq(groupPlan.organiserId, org.id), eq(groupPlan.openNow, true), gte(groupPlan.onDate, today()), sql`${groupPlan.id} <> ${g.id}`))
+    if (others >= rules.tripsOpen) throw refuse(409, `You have ${others} trips open, the most you can. Close one first.`)
+    await tx.update(groupPlan).set({ organiserId: org.id, openedAt: now.openedAt ?? new Date(), openNow: true, openPlaces: want.places, openUntil: want.until, openListed: want.listed }).where(eq(groupPlan.id, g.id))
+    await bump(tx as unknown as Db, g.id)
+  })
+  await logAuditEvent({ userId, category: 'organization', action: want.open ? (g.openNow ? 'organiser.trip_changed' : 'organiser.trip_opened') : 'organiser.trip_closed', targetType: 'group_plan', targetId: g.id, status: 'success', details: JSON.stringify(want.open ? { places: want.places, until: want.until, listed: want.listed } : {}) })
+}
+
+/** The numbers travellers chose to share with this organiser (D417), until some days after the trip. Audited with a count, never the numbers */
+export async function sharedNumbers(g: GroupRow, org: OrganiserRow, userId: string) {
+  const { numbersDays } = await rulesNow(ORGANISER_RULES)
+  if (g.organiserId !== org.id) throw refuse(404, 'This plan isn\'t here any more')
+  if (Date.parse(`${today()}T00:00:00Z`) > Date.parse(`${g.endsOn}T00:00:00Z`) + numbersDays * 86_400_000) throw refuse(410, 'The trip is over, so I\'ve put the numbers away.')
+  const rows = await getAdminDB().select({ firstName: groupMember.firstName, phone: groupMember.phone }).from(groupMember)
+    .where(and(eq(groupMember.groupId, g.id), eq(groupMember.sharePhone, true), isNull(groupMember.leftAt), isNotNull(groupMember.phone), inArray(groupMember.role, ['member', 'organiser']))).orderBy(asc(groupMember.firstName))
+  await logAuditEvent({ userId, category: 'organization', action: 'organiser.numbers_read', targetType: 'group_plan', targetId: g.id, status: 'success', details: JSON.stringify({ count: rows.length }) })
+  return rows
+}

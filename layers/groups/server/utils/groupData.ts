@@ -27,6 +27,7 @@ import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, 
 import { applyRoster, partsByChoices, plannedOf, plannerView, GUESTS_MAX, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
 import { dropHuntPlayers, forgetHunts, huntOnPlan } from '../../../trails/server/utils/huntPeople'
+import { openViewOf, strangerTrip, type OpenTripView } from '../../../organisers/server/utils/openTrips'
 import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
 
 /**
@@ -267,28 +268,29 @@ export function keepPlanned(prev: GroupPlanBody, next: GroupPlanBody): GroupPlan
  * nobody; then nothing changes.
  */
 export async function changeRoster(groupId: string, change: (tx: Tx, people: TravellerRow[]) => Promise<void>, opts: { keepPlaceIfStuck?: boolean } = {}) {
-  const db = getAdminDB()
-  await db.transaction(async (tx) => {
-    const [g] = await tx.select({ plan: groupPlan.plan }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
-    if (!g) throw notFound()
-    const before = await rosterOf(tx, groupId)
-    await change(tx, before)
-    const after = await rosterOf(tx, groupId)
-    const guests = sizeAfter(g.plan.guests, before.length, after.length)
-    // System → Groups and split payment's limit stops adding (#662, D276); a list already longer keeps its names and can still be edited
-    if (after.length > before.length) {
-      const { rosterMax } = await rulesNow(GROUP_RULES)
-      if (after.length > rosterMax) throw rosterError(`The list is full: a plan can name ${rosterMax} people.`)
-    }
-    if (after.length > guests) throw rosterError(`The list is full: a plan can name ${GUESTS_MAX} people.`)
-    const stays = await staysAmong(tx, g.plan.stops.map(s => s.product))
-    let next = applyRoster({ ...g.plan, guests }, after, stays)
-    // Taking someone off who was the last on a stop: their place stays in the group, unnamed, as when a member leaves
-    if ('error' in next && opts.keepPlaceIfStuck && guests < g.plan.guests) next = applyRoster(g.plan, after, stays)
-    if ('error' in next) throw rosterError(next.error)
-    if (JSON.stringify(next.plan) !== JSON.stringify(g.plan)) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))
-    await bump(tx as unknown as Db, groupId)
-  })
+  await getAdminDB().transaction(tx => changeRosterIn(tx, groupId, change, opts))
+}
+/** The same inside a caller's transaction: joining an open trip takes its places as it joins (#892, D416) */
+export async function changeRosterIn(tx: Tx, groupId: string, change: (tx: Tx, people: TravellerRow[]) => Promise<void>, opts: { keepPlaceIfStuck?: boolean } = {}) {
+  const [g] = await tx.select({ plan: groupPlan.plan }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
+  if (!g) throw notFound()
+  const before = await rosterOf(tx, groupId)
+  await change(tx, before)
+  const after = await rosterOf(tx, groupId)
+  const guests = sizeAfter(g.plan.guests, before.length, after.length)
+  // System → Groups and split payment's limit stops adding (#662, D276); a list already longer keeps its names and can still be edited
+  if (after.length > before.length) {
+    const { rosterMax } = await rulesNow(GROUP_RULES)
+    if (after.length > rosterMax) throw rosterError(`The list is full: a plan can name ${rosterMax} people.`)
+  }
+  if (after.length > guests) throw rosterError(`The list is full: a plan can name ${GUESTS_MAX} people.`)
+  const stays = await staysAmong(tx, g.plan.stops.map(s => s.product))
+  let next = applyRoster({ ...g.plan, guests }, after, stays)
+  // Taking someone off who was the last on a stop: their place stays in the group, unnamed, as when a member leaves
+  if ('error' in next && opts.keepPlaceIfStuck && guests < g.plan.guests) next = applyRoster(g.plan, after, stays)
+  if ('error' in next) throw rosterError(next.error)
+  if (JSON.stringify(next.plan) !== JSON.stringify(g.plan)) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))
+  await bump(tx as unknown as Db, groupId)
 }
 
 /** Who may change a person's choices, note or place on the list: themselves, whoever put them on, or an organiser */
@@ -414,6 +416,8 @@ export interface GroupView {
   } | null
   /** The group's hunt (#934), for members: its page is /hunt/<code> */
   hunt: Awaited<ReturnType<typeof huntOnPlan>>
+  /** A tour organiser's trip, open to join by link or once so (#892, D416). To someone who hasn't joined, the rest of this answer holds the day and nothing about anyone going */
+  open: OpenTripView | null
   /** A surprise plan asked for without a member's token: nothing of the plan is in this answer */
   locked: boolean
 }
@@ -544,6 +548,8 @@ export async function planStops(plan: GroupPlanBody, groupId?: string, day?: Boo
 export async function groupView(g: GroupRow, me: MemberRow | null): Promise<GroupView> {
   // A surprise plan shows nothing of itself to someone who hasn't joined: the guest of honour may have the link (D180)
   if (g.surprise && !me) return lockedView(g)
+  // A trip ever opened to join is read by strangers: they get its day, never who is going, what they say or where to meet (D416)
+  if (g.openedAt && !me) return { ...lockedView(g), ...await strangerTrip(g), open: await openViewOf(g, null), locked: false }
   const db = getAdminDB()
   const plan = g.plan
   const [[t], members, questions, comments, suggestions, roster, stays] = await Promise.all([
@@ -684,6 +690,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     surprise: g.surprise ? { ...g.surprise, openBefore: g.surprise.openBefore ?? GROUP_RULES.defaults.surpriseOpenBeforeMinutes, link: me?.role === 'organiser' ? g.surpriseCode : null, hasPhone: !!g.surprisePhoneKey } : null,
     surpriseOpensBefore: (await rulesNow(GROUP_RULES)).surpriseOpenBeforeMinutes,
     hunt: me ? await huntOnPlan(g.id) : null,
+    open: await openViewOf(g, me),
     locked: false
   }
 }
@@ -728,6 +735,7 @@ function lockedView(g: GroupRow): GroupView {
     surpriseOpensBefore: 0,
     flights: null,
     hunt: null,
+    open: null,
     locked: true
   }
 }
@@ -763,7 +771,7 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
   for (const g of old) {
     await db.transaction(async (tx) => {
       await forgetHunts(tx, g.id)
-      const m = await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null, flights: null }).where(eq(groupMember.groupId, g.id)).returning({ id: groupMember.id })
+      const m = await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null, flights: null, sharePhone: false }).where(eq(groupMember.groupId, g.id)).returning({ id: groupMember.id })
       members += m.length
       await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(eq(groupComment.groupId, g.id))
       // The list too (D176): names, choices and notes go; the stops stay
@@ -786,20 +794,24 @@ export const wishesWithout = (members: string[]) => sql`(select jsonb_agg(w) fro
  * and off the list of who's coming (D176). People they put on the list stay.
  * The plan's row is locked so two organisers leaving at once can't both
  * miss the hand-over: the last organiser hands over to the member who
- * joined first (D160).
+ * joined first (D160). On a trip that was open to join (#892, D416) the
+ * others came by a public link, so nobody is handed it: it stops taking
+ * people instead.
  */
 export async function leaveGroup(groupId: string, memberId: string) {
   const db = getAdminDB()
   await db.transaction(async (tx) => {
-    const [g] = await tx.select({ plan: groupPlan.plan }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
+    const [g] = await tx.select({ plan: groupPlan.plan, openedAt: groupPlan.openedAt }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
     const [me] = await tx.select({ role: groupMember.role }).from(groupMember).where(eq(groupMember.id, memberId))
     // Off the list too (D176): forgotten like the member, and the group one smaller; if that would leave a
     // stop with nobody on it, their place stays in the group unnamed instead, so leaving never fails
     const before = await rosterOf(tx, groupId)
-    const mine = before.find(r => r.memberId === memberId)
-    if (mine && g) {
-      await tx.update(groupTraveller).set({ removedAt: new Date(), firstName: 'Guest', note: null, skips: [] }).where(eq(groupTraveller.id, mine.id))
-      const after = before.filter(r => r.id !== mine.id)
+    // On an open trip the people they brought came with them, so their places open again too (#892); not once it is booked
+    const brought = !!g?.openedAt && !(await linkedBooking(tx, groupId))
+    const mine = before.filter(r => r.memberId === memberId || (brought && r.addedBy === memberId && !r.memberId)).map(r => r.id)
+    if (mine.length && g) {
+      await tx.update(groupTraveller).set({ removedAt: new Date(), firstName: 'Guest', note: null, skips: [] }).where(inArray(groupTraveller.id, mine))
+      const after = before.filter(r => !mine.includes(r.id))
       const stays = await staysAmong(tx, g.plan.stops.map(s => s.product))
       const smaller = sizeAfter(g.plan.guests, before.length, after.length)
       let next = applyRoster({ ...g.plan, guests: smaller }, after, stays)
@@ -807,14 +819,15 @@ export async function leaveGroup(groupId: string, memberId: string) {
       if ('plan' in next) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))
     }
     await dropHuntPlayers(tx, [memberId])
-    await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, flights: null, role: 'member' }).where(eq(groupMember.id, memberId))
+    await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, flights: null, role: 'member', sharePhone: false }).where(eq(groupMember.id, memberId))
     // Their comments go with them (#603, D260): once their number is gone nobody could find, copy or forget those words on request
     await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(and(eq(groupComment.memberId, memberId), isNull(groupComment.deletedAt)))
     // And what they asked the host for (#868): they aren't coming; a booking already made keeps its note
     await tx.update(groupPlan).set({ wishes: wishesWithout([memberId]) }).where(and(eq(groupPlan.id, groupId), isNotNull(groupPlan.wishes)))
     if (me?.role === 'organiser') {
       const left = await tx.$count(groupMember, and(eq(groupMember.groupId, groupId), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
-      if (!left) {
+      if (!left && g?.openedAt) await tx.update(groupPlan).set({ openNow: false }).where(eq(groupPlan.id, groupId))
+      else if (!left) {
         const [next] = await tx.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, groupId), isNull(groupMember.leftAt))).orderBy(asc(groupMember.createdAt)).limit(1)
         if (next) await tx.update(groupMember).set({ role: 'organiser' }).where(eq(groupMember.id, next.id))
       }

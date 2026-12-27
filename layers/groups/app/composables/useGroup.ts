@@ -42,7 +42,7 @@ export function useGroupApi(code: string) {
     /** My share's checkout: the server works out the amount */
     /** My share, or my part of a weather change (#642) */
     pay: (change?: string) => $fetch<{ authorizationUrl: string, amountPesewas: number }>(`/api/groups/${code}/pay`, { method: 'POST', headers: headers(), body: change ? { change } : {} }),
-    join: (body: { firstName: string, phone: string, code?: string }) => $fetch<{ token: string, memberId: string }>(`/api/groups/${code}/join`, { method: 'POST', body })
+    join: (body: { firstName: string, phone: string, code?: string, back?: boolean }) => $fetch<{ token: string, memberId: string }>(`/api/groups/${code}/join`, { method: 'POST', body })
   }
 }
 

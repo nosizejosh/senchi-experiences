@@ -15,7 +15,7 @@ import { isSystemAdmin } from './isSystemAdmin'
 import { logAuditEvent } from './auditLogger'
 
 export type OrgKindFlags = { isHost?: boolean, isPartner?: boolean }
-export type JoinedAs = 'platform' | 'host' | 'partner'
+export type JoinedAs = 'platform' | 'host' | 'partner' | 'organiser'
 export type JoinedVia = 'bootstrap' | 'platform' | 'self_signup'
 
 /** Set kind flags, stamping host_since / partner_since the first time, and audit it. `db`: a transaction it must stand or fall with */

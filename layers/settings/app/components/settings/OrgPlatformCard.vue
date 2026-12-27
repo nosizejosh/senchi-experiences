@@ -8,7 +8,7 @@ const toast = useToast()
 const asking = ref(false)
 const note = ref('')
 
-const kindLabel: Record<string, string> = { platform: 'Platform (82Brands)', host: 'Host', partner: 'Partner' }
+const kindLabel: Record<string, string> = { platform: 'Platform (82Brands)', host: 'Host', partner: 'Partner', organiser: 'Tour organiser' }
 const viaLabel: Record<string, string> = {
   bootstrap: 'set up with the platform',
   platform: 'added by 82Brands',

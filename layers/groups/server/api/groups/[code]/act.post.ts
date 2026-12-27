@@ -13,6 +13,7 @@ import { dropOnLeave } from '../../../../../booking/server/utils/splitPayment'
 import { endSurpriseInAlbum } from '../../../../../memories/server/utils/memoryHonour'
 import { arrivalMissing, cleanArrival } from '../../../../../catalogue/shared/utils/pickup'
 import { PICKUP_RULES } from '../../../../../catalogue/shared/utils/plannerRules'
+import { mayAdd } from '../../../../../organisers/server/utils/openTrips'
 import { bookedDay, bump, changeRoster, checkPlan, endsOn, flightDay, groupPhone, keepPlanned, leaveGroup, linkedBooking, loadGroup, mayEdit, memberOf, newGroupCode, notFound, phoneKey, staysAmong, withRoster } from '../../../utils/groupData'
 
 const SLUG = z.string().regex(/^[a-z0-9-]{2,80}$/)
@@ -23,6 +24,8 @@ const action = z.discriminatedUnion('do', [
   z.object({ do: z.literal('uncomment'), comment: ID }),
   z.object({ do: z.literal('suggest'), product: SLUG }),
   z.object({ do: z.literal('leave') }),
+  // Whether this trip's tour organiser may have my number (#892, D417)
+  z.object({ do: z.literal('share'), on: z.boolean() }),
   z.object({ do: z.literal('ask'), stop: SLUG, kind: z.enum(['time', 'swap', 'keep']), times: z.array(z.string().max(5)).max(4).optional(), products: z.array(SLUG).max(3).optional(), closesAt: z.string().max(40).optional() }),
   z.object({ do: z.literal('settle'), question: ID, option: z.string().max(90) }),
   z.object({ do: z.literal('withdraw'), question: ID }),
@@ -102,6 +105,9 @@ async function newWishes(tx: Parameters<typeof linkedBooking>[0], groupId: strin
  * - once the trip is booked (#753, D340) nothing changes the plan: `ask`,
  *   `settle`, adding a suggestion, `plan` and `wishes` are 409; the wishes from
  *   the moment a booking has taken them, held or paid (#868).
+ * - on a trip a tour organiser opened (#892, D416): `share`, whether they may
+ *   have my number; adding a name or myself follows its places and last day;
+ *   its last organiser hands over before leaving, and it can't be a surprise.
  * Every change goes through the quote engine's checks when it touches the
  * plan, bumps the group's version and answers { ok, version }. No token or a
  * left member: 401; a member asking for an organiser's move: 403.
@@ -171,7 +177,16 @@ export default defineEventHandler(async (event) => {
       await db.insert(groupSuggestion).values({ groupId: g.id, memberId: me.id, product: p.slug, label: p.name.slice(0, 80) })
       return await done()
     }
+    case 'share': {
+      if (!g.openedAt) throw conflict('Nobody on this plan sees numbers.')
+      await db.update(groupMember).set({ sharePhone: a.on }).where(eq(groupMember.id, me.id))
+      return await done()
+    }
     case 'leave': {
+      if (g.openedAt && me.role === 'organiser') {
+        const others = await db.select({ role: groupMember.role }).from(groupMember).where(and(eq(groupMember.groupId, g.id), ne(groupMember.id, me.id), isNull(groupMember.leftAt)))
+        if (others.length && !others.some(o => o.role === 'organiser')) throw conflict('People have joined your trip. Make someone else an organiser first, then you can leave.')
+      }
       // Someone leaving before paying their share drops out of the split: the others take it on (#101, D178)
       await dropOnLeave(g.id, me.id)
       // Never a plan with no organiser: leaveGroup hands over under a lock, and join.post makes the next joiner one
@@ -252,6 +267,7 @@ export default defineEventHandler(async (event) => {
       return await done()
     }
     case 'surprise': {
+      if (a.on && g.openedAt) throw conflict('This trip has been open to join, so it can\'t be a surprise.')
       if (!a.on) {
         // Off: the guest of honour's link stops working and their number is forgotten; in the album, their invites end (D258)
         await db.transaction(async (tx) => {
@@ -351,8 +367,10 @@ export default defineEventHandler(async (event) => {
       return await done()
     }
     case 'coming': {
+      const open = await mayAdd(g, me)
       await changeRoster(g.id, async (tx, people) => {
         if (people.some(p => p.memberId === me.id)) throw conflict('You\'re on the list already.')
+        await open?.(tx, people.filter(p => p.addedBy === me.id).length)
         const { rosterMax } = await rulesNow(GROUP_RULES)
         if (people.length >= rosterMax) throw conflict(`The list is full: a plan can name ${rosterMax} people.`)
         // The database keeps one place a member (group_traveller_one_per_member), also for two taps at once
@@ -364,7 +382,9 @@ export default defineEventHandler(async (event) => {
     case 'add': {
       const firstName = cleanFirstName(a.firstName)
       if (!firstName) throw bad('Give their first name (up to 30 letters).')
+      const open = await mayAdd(g, me)
       await changeRoster(g.id, async (tx, people) => {
+        await open?.(tx, people.filter(p => p.addedBy === me.id || p.memberId === me.id).length)
         const { rosterMax } = await rulesNow(GROUP_RULES)
         if (people.length >= rosterMax) throw conflict(`The list is full: a plan can name ${rosterMax} people.`)
         if (people.filter(p => p.addedBy === me.id && p.memberId !== me.id).length >= 20) throw conflict('You\'ve added 20 people. Ask them to join the plan themselves.')

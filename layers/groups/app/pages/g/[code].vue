@@ -11,7 +11,9 @@
  * group, with each person's choices and part of the price. The page looks for changes every 15
  * seconds while it's on screen. Not indexed; no cookies; first names only.
  * A surprise plan (#134, D180) shows nothing of itself until you join:
- * whoever opens the link might be the guest of honour.
+ * whoever opens the link might be the guest of honour. A trip a tour
+ * organiser opened to join (#892, D416) shows someone new its day and a way
+ * to take a place (OpenTrip), and nothing about anyone going.
  */
 import { groupError, stillOpen, useGroupApi, readGroupToken, type GroupStopView, type GroupView } from '../../composables/useGroup'
 
@@ -34,6 +36,8 @@ const longDay = (iso: string) => !iso ? '' : formatDate(new Date(`${iso}T00:00:0
 const shortDay = (iso: string) => !iso ? '' : formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const days = computed(() => [...new Set(view.value.stops.map(s => s.date))])
 const me = computed(() => view.value.me)
+/** Someone new on a trip open to join (#892): the server sends no names, and the page is OpenTrip */
+const openToMe = computed(() => !!view.value.open && !me.value)
 const organisers = computed(() => view.value.members.filter(m => m.organiser).map(m => m.firstName))
 const listWords = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? ''
 // Open by the server's word and the clock: a vote can close between two looks
@@ -97,7 +101,7 @@ onBeforeUnmount(() => {
 
 /** The footer ends above the bar at the bottom (#841) */
 const dock = ref<HTMLElement | null>(null)
-useDockSpace(dock, { guess: '12rem', on: () => !view.value.locked })
+useDockSpace(dock, { guess: '12rem', on: () => !view.value.locked && !openToMe.value })
 
 /* Sheets, each loaded only when opened */
 const joining = ref(false)
@@ -140,9 +144,19 @@ async function decide(id: string, add: boolean) {
   await refresh(true)
 }
 
+const openSettings = ref(false)
+/** An approved organiser's phone may open this plan for people to join; the server decides */
+const mayOpen = ref(false)
+onMounted(() => { mayOpen.value = readOrganiserMax() > 0 })
+async function openJoined() {
+  await refresh(true)
+  window.scrollTo({ top: 0 })
+}
+
 const inviteUrl = () => `${location.origin}/g/${code}?utm_source=whatsapp&utm_campaign=group-invite`
 const inviteText = computed(() => view.value.surprise
   ? `Help plan a surprise for ${view.value.surprise.forName}: see the day, vote and comment. Don't send this link to ${view.value.surprise.forName}.`
+  : view.value.open ? `${title.value}, ${longDay(view.value.date)}. See the day and take a place.`
   : view.value.locked ? 'Help plan this: join to see the day, vote and comment.' : `Help plan ${title.value}, ${longDay(view.value.date)}: see the day, vote and comment.`)
 /** A booking that still stands has the wishes already (#868): they can't be changed here */
 const wishesSent = computed(() => !!view.value.booked || (!!view.value.booking && !['cancelled', 'refunded', 'expired'].includes(view.value.booking.status)))
@@ -150,18 +164,20 @@ const plannerLink = computed(() => `${planPath(view.value.theme)}?g=${code}`)
 /** The album opens on the trip's first day, Ghana time (D240) */
 const albumOpen = computed(() => !view.value.locked && !!view.value.date && new Date(now.value).toISOString().slice(0, 10) >= view.value.date)
 
+const about = () => view.value.locked ? 'A plan shared with you. Join to see it.' : openToMe.value ? `${longDay(view.value.date)}, with ${view.value.open!.organiser?.name ?? 'your organiser'}. See the day and take a place.` : `The plan for ${longDay(view.value.date)}. Vote on the choices and comment.`
 useSeoMeta({
-  title: () => `${title.value}, planned together · ${appName}`,
-  ogTitle: () => `${title.value}: plan it together`,
-  description: () => view.value.locked ? 'A plan shared with you. Join to see it.' : `The plan for ${longDay(view.value.date)} at Senchi. Vote on the choices and comment.`,
-  ogDescription: () => view.value.locked ? 'A plan shared with you. Join to see it.' : `The plan for ${longDay(view.value.date)} at Senchi. Vote on the choices and comment.`,
+  title: () => openToMe.value ? `${title.value}, ${shortDay(view.value.date)} · ${appName}` : `${title.value}, planned together · ${appName}`,
+  ogTitle: () => openToMe.value ? `Come along: ${title.value}` : `${title.value}: plan it together`,
+  description: about,
+  ogDescription: about,
   robots: 'noindex, nofollow'
 })
 useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer' }] })
 </script>
 
 <template>
-  <div class="pb-6 font-sans">
+  <LazyOpenTrip v-if="openToMe" :view="view" :code="code" :ready="ready" @joined="openJoined" @changed="refresh(true)" />
+  <div v-else class="pb-6 font-sans">
     <div class="mx-auto max-w-xl px-4">
       <div class="flex min-h-[52px] items-center justify-between gap-2">
         <span class="text-sm font-bold text-theme-muted">{{ me ? `You're in as ${me.firstName}` : view.locked ? 'Planning together' : `Planning together · ${view.members.length} in` }}</span>
@@ -196,6 +212,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <span><span class="block font-extrabold">{{ view.hunt.title }}</span><span class="block text-sm">{{ view.hunt.state === 'soon' ? `Your hunt, ${shortDay(view.hunt.startsAt.slice(0, 10))} at ${view.hunt.startsAt.slice(11, 16)}. Pick your team.` : view.hunt.state === 'on' ? 'Your hunt is on.' : view.hunt.state === 'off' ? 'This hunt was called off. See why.' : 'See how your hunt ended.' }}</span></span>
         <span aria-hidden="true">→</span>
       </NuxtLink>
+      <LazyOpenTripIn v-if="me && view.open" :view="view" :code="code" class="mt-4" @changed="refresh(true)" @left="openJoined" @settings="openSettings = true" />
+      <button v-else-if="me?.organiser && mayOpen && !view.booked && !view.surprise" type="button" class="chip mr-2 mt-4" @click="openSettings = true">Let people join</button>
       <LazyGroupMoney v-if="view.booking" :view="view" :code="code" @changed="refresh(true)" />
       <div v-if="me && !view.myPlace" class="answer mt-4">
         <span><span class="block font-extrabold">Are you coming?</span><span class="block text-sm">Put yourself on the list so the group can count you.</span></span>
@@ -211,7 +229,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <p class="mt-0.5 text-sm">Don't send this page to {{ view.surprise.forName }}. {{ view.surprise.forName }} gets a link of their own{{ view.surprise.reveal === 'each' ? `, and each stop opens ${opensBefore === 0 ? 'as it starts' : `${opensBefore} minutes before it starts`}` : '' }}.</p>
         <button v-if="me?.organiser" type="button" class="chip mt-2" @click="surpriseOpen = true">{{ view.surprise.link ? `${view.surprise.forName}'s link and settings` : 'Settings' }}</button>
       </div>
-      <button v-else-if="me?.organiser" type="button" class="chip mt-4" @click="surpriseOpen = true">Make it a surprise</button>
+      <button v-else-if="me?.organiser && !view.open" type="button" class="chip mt-4" @click="surpriseOpen = true">Make it a surprise</button>
 
       <!-- The day against the sky -->
       <template v-for="d in days" :key="d">
@@ -296,6 +314,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     <LazyGroupSurpriseSheet v-if="surpriseOpen" :view="view" :code="code" @changed="refresh(true)" @close="surpriseOpen = false" />
     <LazyGroupRosterSheet v-if="roster" :view="view" :code="code" @changed="refresh(true)" @close="roster = false" />
     <LazyGroupFlightSheet v-if="flightsOpen && view.flights" :view="view" :code="code" @changed="refresh(true)" @close="flightsOpen = false" />
+    <LazyOpenTripSheet v-if="openSettings" :code="code" :title="title" @changed="refresh(true)" @close="openSettings = false" />
     <LazyGroupPeopleSheet v-if="people" :view="view" :code="code" :start="people" @changed="refresh(true)" @left="refresh(true)" @close="people = null" />
   </div>
 </template>

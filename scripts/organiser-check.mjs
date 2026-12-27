@@ -1,0 +1,448 @@
+#!/usr/bin/env node
+/**
+ * Tour organisers (#892, D415 to D418). Starts its own copy of the built
+ * server with sign-up open, on the same database, and:
+ *
+ * - off by default: no page, no applying, no opening a trip;
+ * - someone signs up, fills in their page and sends it; a name that passes for
+ *   the site, a link in the line, an unfinished page and an old agreement are
+ *   refused; their photo is nobody else's until approval;
+ * - 82Brands approves with two-step sign-in: neither host nor partner, every
+ *   back-office route still refuses them, name and photo are locked;
+ * - they open a shared plan with places and a last day; nobody else can;
+ * - someone with the link is given the day, never a name, a comment, a vote, a
+ *   number or where to meet;
+ * - places: eight people after the last two get two yeses; full, closed,
+ *   booked and paused each refuse with why; one person's most; leaving opens
+ *   every place they took; nobody who joins becomes the organiser;
+ * - numbers: only those ticked, only to that trip's organiser, put away after
+ *   the trip, counted and never written in the audit log;
+ * - a pause closes the page, the photo and joining at once, and people in keep
+ *   their plan;
+ * - on a phone: the organiser page, a ticket, taking two places and the way
+ *   back out, and the planner's larger groups; pages with no axe problems
+ *   (SHOTS=<folder> keeps pictures).
+ *
+ * Usage: node scripts/organiser-check.mjs http://localhost:3000
+ * Needs a production build, NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
+ * NUXT_SUPER_ADMIN_INITIAL_PASSWORD, Chrome (CHROME_PATH), the catalogue seeds
+ * and, for the SMS code, group-check's stand-in settings. SERVER_LOG adds its
+ * server's log to a file and looks through it. Removes what it made;
+ * KEEP_ORGANISER=1 leaves an organiser with an open trip and writes their
+ * pages to .organiser-page for Lighthouse. Refuses NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import pg from 'pg'
+import { chromium } from 'playwright-core'
+import sharp from 'sharp'
+import { checker, inDays, person as call0, waitFor, withTwoStep } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { signupServer } from './lib/signup-server.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const MAIN = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(MAIN)
+const { NUXT_PUBLIC_BRAND_NAME: brand, NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword, NUXT_SMS_API_BASE: smsBase } = process.env
+if (!brand || !url || !adminEmails || !adminPassword || !smsBase?.startsWith('http://localhost:')) {
+  console.error('NUXT_PUBLIC_BRAND_NAME, NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS, NUXT_SUPER_ADMIN_INITIAL_PASSWORD and NUXT_SMS_API_BASE (localhost) must be set')
+  process.exit(2)
+}
+const { check, failures } = checker()
+const KEEP = process.env.KEEP_ORGANISER === '1'
+const server = await signupServer({ main: MAIN, port: process.env.ORGANISER_CHECK_PORT ?? '3021' })
+const { H } = server
+/** Better-Auth trusts the app's own address; a plan's key goes in a header */
+const person = () => {
+  const p = call0(H)
+  return (m, path, body, ip, more) => p(m, path, body, ip, { origin: MAIN, ...more })
+}
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const q = (text, values) => db.query(text, values).then(r => r.rows)
+const one = (text, values) => q(text, values).then(r => r[0])
+const suffix = randomUUID().slice(0, 6).replace(/\d/g, 'x')
+const NAME = `Zz Kofi Check ${suffix}`
+const email = k => `organiser-${k}-${suffix}@example.com`
+const password = `Or-${suffix}-Passw0rd!`
+const MARK = 'secretgate'
+const PHONE = '0240000099'
+const PHONES = [PHONE, '233240000099', '447700900', '0240000892', '233240000892']
+let ip = 0
+const from = () => `10.${120 + (ip >> 8)}.0.${(ip++ & 255) || 1}`
+const made = { products: [], groups: [], orgs: [] }
+let was = null
+let adminId
+
+const sms = []
+const arkesel = createServer((req, res) => {
+  let body = ''
+  req.on('data', c => (body += c))
+  req.on('end', () => {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    sms.push(JSON.parse(body))
+    res.end(JSON.stringify({ status: 'success', data: [{ id: `ark-${sms.length}` }] }))
+  })
+})
+await new Promise((resolve, no) => arkesel.once('error', no).listen(Number(new URL(smsBase).port), resolve))
+const lastCode = () => (sms.at(-1)?.message.match(/^(\d{6}) /) ?? [])[1]
+/** Numbers outside Ghana join without a code (D161), so many people can join here */
+let foreign = 100000
+const guestPhone = () => `+447700${900000 + (foreign++ % 100000)}`
+
+const anon = person()
+const call = (m, path, body, token) => anon(m, path, body, from(), token ? { 'x-group-member': token } : {})
+const joinTrip = (code, body) => call('POST', `/api/groups/${code}/join`, { firstName: 'Efua', phone: guestPhone(), ...body })
+const act = (code, token, body) => call('POST', `/api/groups/${code}/act`, body, token)
+const signUp = (who, k) => who('POST', '/api/auth/sign-up/email', { name: `Organiser ${k} person`, email: email(k), password, companyName: `Check ${k} ${suffix}`, companySlug: `test-org-${k}-${suffix}` }, from())
+const signIn = (who, k) => who('POST', '/api/auth/sign-in/email', { email: email(k), password }, from())
+const answers = { name: NAME, line: 'Days out for old students and families visiting home.', takes: ['alumni', 'diaspora'], phone: '024 000 0892', licence: 'applied' }
+
+async function upload(jar, bytes, type = 'image/jpeg') {
+  const form = new FormData()
+  form.append('photo', new Blob([bytes], { type }), 'me.jpg')
+  // person() sends JSON only: the session cookie is read back from a sign-in of its own
+  const res = await fetch(`${H}/api/organiser/photo`, { method: 'POST', body: form, headers: { origin: MAIN, cookie: jar } })
+  return { status: res.status, json: await res.json().catch(() => null) }
+}
+async function cookieOf(k) {
+  const res = await fetch(`${H}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': MAIN, 'x-forwarded-for': from() }, body: JSON.stringify({ email: email(k), password }) })
+  return res.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
+}
+
+try {
+  await server.up()
+  const admin = person()
+  const adminEmail = adminEmails.split(',')[0].trim()
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword }, from())
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}: ${r.text.slice(0, 200)}`)
+  adminId = (await one(`SELECT id FROM "user" WHERE email = $1`, [adminEmail])).id
+  const RULES = '/api/admin/rules/organisers'
+  const save = patch => withTwoStep(db, adminEmail, async () => {
+    const now = (await admin('GET', RULES)).json
+    const x = await admin('PUT', RULES, { settings: { ...now.settings, ...patch }, reason: 'Organiser check', basedOn: now.updatedAt })
+    if (x.status !== 200) throw new Error(`${RULES} returned ${x.status} ${x.text.slice(0, 200)}`)
+  })
+  was = (await one(`SELECT value FROM platform_setting WHERE key = 'rules.organisers'`))?.value ?? null
+  // Something on sale to put in a day, with a meeting point nobody outside may read
+  const base = await one(`SELECT organization_id, supplier_organization_id, partnership_id FROM product WHERE slug = 'test-gorge-walk'`)
+  if (!base) throw new Error('test-gorge-walk is missing: run scripts/seed-catalogue.mjs first')
+  const WALK = `test-organiser-walk-${suffix}`
+  made.products.push((await one(`INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, notice_hours, lat, lng, meeting_point)
+    VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', 'Zz check organiser walk', 'per_person', 1000, 23500, 'instant', 'published', true, true, current_date, 24, 6.24, 0.095, $5) RETURNING id`, [base.organization_id, base.supplier_organization_id, base.partnership_id, WALK, `${MARK} by the bridge`])).id)
+  const DAY = inDays(30)
+  const newPlan = async (name, phone = guestPhone(), extra = {}) => {
+    const x = await call('POST', '/api/groups', { plan: { theme: 'lake-day-out', name, date: DAY, guests: 4, stops: [{ product: WALK, label: 'Organiser walk' }] }, firstName: 'Kofi', phone, ...extra })
+    if (x.status !== 201) throw new Error(`a plan returned ${x.status} ${x.text.slice(0, 200)}`)
+    made.groups.push(x.json.code)
+    return x.json
+  }
+
+  console.log('== off by default')
+  if (was) await save({ open: 'off' })
+  const owner = person()
+  r = await signUp(owner, 'a')
+  if (r.status !== 200) throw new Error(`sign-up returned ${r.status} ${r.text.slice(0, 200)}`)
+  await q(`UPDATE "user" SET email_verified = true WHERE email = $1`, [email('a')])
+  await signIn(owner, 'a')
+  // A setting an earlier check took away is still in the server's memory for some seconds
+  r = await waitFor(() => owner('GET', '/api/organiser/me'), x => x.json?.on === false, { ceilingMs: 20_000 })
+  check(r.json?.on === false && r.json.signedIn === true && r.json.page === null, `off: /organise says so (${r.text.slice(0, 120)})`)
+  check((await owner('PUT', '/api/organiser/me', answers)).status === 403, 'off: nobody can apply (403)')
+  check((await call('GET', RULES)).status === 401, 'the switch is 82Brands\' (401)')
+  await save({ open: 'on', closeDaysBefore: 7, placesEach: 3, groupMax: 40, tripsOpen: 2, numbersDays: 1 })
+
+  console.log('== applying')
+  r = await call('GET', '/api/organiser/me')
+  check(r.json?.on === true && r.json.signedIn === false && r.json.page === null, 'a stranger is told only that it is open')
+  for (const [m, p, b] of [['PUT', '/api/organiser/me', answers], ['POST', '/api/organiser/send', {}], ['GET', '/api/organiser/trips/abcdefghjkmn'], ['PUT', '/api/organiser/trips/abcdefghjkmn', {}], ['GET', '/api/organiser/trips/abcdefghjkmn/numbers'], ['GET', '/api/admin/organisers'], ['POST', `/api/admin/organisers/${randomUUID()}/pause`, { paused: true, reason: 'because of a check' }]]) {
+    r = await call(m, p, b)
+    check(r.status === 401, `signed out: ${m} ${p.replace(/[0-9a-f-]{36}/, ':id')} is 401 (${r.status})`)
+  }
+  for (const [patch, why] of [[{ name: `${brand} Tours` }, 'the site\'s own name'], [{ name: '82 Brands' }, 'the seller\'s name'], [{ name: 'Call 0244555019' }, 'a number in the name'], [{ line: 'Book on www.evil.example now please' }, 'a link in the line'], [{ line: 'Ring me on 024 455 5019 to pay less' }, 'a number in the line'], [{ phone: 'ring me' }, 'no phone number']]) {
+    r = await owner('PUT', '/api/organiser/me', { ...answers, ...patch })
+    check(r.status === 400, `${why} is refused (${r.status})`)
+  }
+  r = await owner('PUT', '/api/organiser/me', { ...answers, line: null, licence: null })
+  const slug = r.json?.slug
+  const org = await one(`SELECT o.*, a.kind, a.status FROM organization o JOIN org_application a ON a.organization_id = o.id WHERE o.slug = $1`, [slug])
+  made.orgs.push(org?.id)
+  check(r.status === 200 && r.json.missing.map(m => m.field).join() === 'photo,line,licence' && org?.kind === 'organiser' && org.joined_as === 'organiser' && !org.is_host && !org.is_partner, `the empty business becomes an organiser's page, saved as it goes (${r.text.slice(0, 160)})`)
+  check((await owner('POST', '/api/organiser/send', { agreed: r.json?.x })).status === 400, 'sent without the agreement: refused')
+  const AGREED = readFileSync('layers/organisers/shared/utils/organisers.ts', 'utf8').match(/ORGANISER_AGREEMENT = '([^']+)'/)[1]
+  r = await owner('POST', '/api/organiser/send', { agreed: AGREED })
+  check(r.status === 422 && r.json?.data?.missing?.[0]?.field === 'photo', `unfinished: refused with what is missing (${r.status})`)
+  r = await owner('PUT', '/api/org/application', { slug, kind: 'host', businessType: 'person', registrationNumber: null, about: 'x'.repeat(60), area: 'Accra', contactName: 'A', contactPhone: '0240000892', licence: 'none', licenceFileId: null })
+  check(r.status === 409, `the form for businesses can't turn it into a host's (${r.status})`)
+  r = await owner('POST', '/api/org/application/submit', { slug, declare: true })
+  check(r.status === 409 && (await one(`SELECT status FROM org_application WHERE organization_id = $1`, [org.id])).status === 'draft', `nor send it round the agreement (${r.status})`)
+  const jar = await cookieOf('a')
+  const face = await sharp({ create: { width: 900, height: 700, channels: 3, background: '#a86b3c' } }).jpeg().withExif({ IFD0: { Artist: 'secretexif' } }).toBuffer()
+  check((await upload(jar, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))).status === 415, 'a file that isn\'t a photo is refused')
+  check((await upload('', face)).status === 401, 'signed out: no upload')
+  r = await upload(jar, face)
+  const photo = r.json?.photo
+  check(r.status === 200 && /^\/api\/organiser-photo\//.test(photo ?? ''), `the photo is taken (${r.status})`)
+  const pic = await fetch(H + photo, { headers: { cookie: jar } })
+  const bytes = Buffer.from(await pic.arrayBuffer())
+  const meta = await sharp(bytes).metadata()
+  check(pic.status === 200 && meta.format === 'webp' && meta.width === 480 && meta.height === 480 && !bytes.includes('secretexif'), `kept as a square we drew, without its hidden data (${meta.format} ${meta.width})`)
+  check((await fetch(H + photo)).status === 404, 'nobody else can see it before approval (404)')
+  await owner('PUT', '/api/organiser/me', answers)
+  check((await owner('POST', '/api/organiser/send', { agreed: 'organiser-2020-01-01' })).status === 400, 'an old agreement is refused')
+  r = await owner('POST', '/api/organiser/send', { agreed: AGREED })
+  check(r.status === 200 && r.json.status === 'submitted' && (await one(`SELECT agreed_version FROM organiser_profile WHERE organization_id = $1`, [org.id])).agreed_version === AGREED, `sent, with the agreement kept (${r.status})`)
+  check((await owner('POST', '/api/organiser/send', { agreed: AGREED })).status === 409 && (await owner('PUT', '/api/organiser/me', answers)).status === 409 && (await upload(jar, face)).status === 409, 'while it is read nothing changes (409)')
+  check((await call('GET', `/api/organisers/${slug}`)).status === 404, 'not approved: no public page (404)')
+
+  console.log('== 82Brands approves')
+  const row = (await admin('GET', '/api/admin/organizations/applications')).json?.applications.find(a => a.id === org.id)
+  check(row?.kind === 'organiser' && row.photo === photo && row.takes.join() === 'alumni,diaspora', 'System shows the photo and who they take out')
+  check((await fetch(H + photo, { headers: { cookie: '' } })).status === 404, 'and still nobody else does')
+  const decide = body => withTwoStep(db, adminEmail, () => admin('POST', `/api/admin/organizations/${org.id}/application`, { readAt: row.submittedAt, ...body }))
+  check((await owner('POST', `/api/admin/organizations/${org.id}/application`, { action: 'approve', readAt: row.submittedAt, checks: { identity: true, licence: true, agreement: true } })).status === 403, 'they can\'t approve themselves (403)')
+  await owner('GET', '/api/organiser/me')
+  r = await decide({ action: 'approve', checks: { identity: true, licence: true, agreement: true } })
+  const now = await one(`SELECT is_host, is_partner, joined_as FROM organization WHERE id = $1`, [org.id])
+  check(r.status === 200 && !now.is_host && !now.is_partner && now.joined_as === 'organiser', `approved: neither host nor partner (${r.status} ${r.text.slice(0, 120)})`)
+  const codes = []
+  for (const [m, path, b] of [['GET', 'products'], ['POST', 'products', { partnershipId: null, name: 'Too soon', slug: 'too-soon', kind: 'experience', priceBasis: 'per_person' }], ['GET', 'bookings'], ['GET', 'partners'], ['GET', 'payouts'], ['GET', 'guests'], ['GET', 'home']]) codes.push((await owner(m, `/api/host/${slug}/${path}`, b)).status)
+  codes.push((await owner('GET', `/api/partner/${slug}/home`)).status, (await owner('GET', '/api/admin/organisers')).status)
+  check(codes.every(c => c === 404 || c === 403), `no back office: every host, partner and admin route refuses them (${codes.join(' ')})`)
+  await owner('POST', '/api/auth/organization/set-active', { organizationId: org.id })
+  r = await owner('POST', '/api/auth/organization/update', { organizationId: org.id, data: { name: 'Somebody Else' } })
+  check(r.status === 400 && (await one(`SELECT name FROM organization WHERE id = $1`, [org.id])).name === NAME, `their checked name is locked (${r.status})`)
+  check((await upload(jar, face)).status === 409, 'and so is the photo')
+  r = await owner('PUT', '/api/organiser/me', { ...answers, name: 'Somebody Else', phone: '0550000000', line: 'Lake days for old students, twice a month.' })
+  check(r.status === 200 && r.json.name === NAME && r.json.line.startsWith('Lake days') && (await one(`SELECT contact_phone p FROM org_application WHERE organization_id = $1`, [org.id])).p !== '+233550000000', 'their line can change, nothing else with it')
+  r = await call('GET', `/api/organisers/${slug}`)
+  check(r.status === 200 && r.json.name === NAME && r.json.trips.length === 0 && !PHONES.some(p => r.text.includes(p)) && !r.text.includes('@'), 'the page is public, with no number or email')
+  check((await fetch(H + photo)).status === 200, 'and the photo with it')
+
+  console.log('== opening a trip')
+  const plan = await newPlan('Old students\' lake day')
+  const trip = `/api/organiser/trips/${plan.code}`
+  const run = (m, path, body, token) => owner(m, path, body, undefined, token ? { 'x-group-member': token } : {})
+  r = await call('GET', `/api/groups/${plan.code}`)
+  check(r.json?.open === null && r.json.members.length === 1, 'an ordinary shared plan is as it was')
+  check((await run('GET', trip)).status === 404, 'without the plan\'s own key, they can\'t open someone\'s plan (404)')
+  r = await run('GET', trip, undefined, plan.token)
+  const until = (() => { const d = new Date(`${DAY}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10) })()
+  check(r.json?.places === 4 && r.json.until === until && r.json.max === 40 && r.json.listed === false && r.json.now === false, `it starts from the plan's size, seven days before, off their page (${r.text})`)
+  const set = (body, token) => run('PUT', trip, { open: true, places: 6, until, listed: true, ...body }, token)
+  for (const [b, why] of [[{ places: 41 }, 'more than the setting allows'], [{ until: inDays(-1) }, 'a last day gone by'], [{ until: inDays(31) }, 'a last day after the trip'], [{ places: 0 }, 'no places']]) check((await set(b, plan.token)).status === 400, `${why}: refused`)
+  r = await act(plan.code, plan.token, { do: 'comment', target: `stop:${WALK}`, body: 'secretcomment' })
+  r = await set({}, plan.token)
+  check(r.status === 200 && r.json.now === true && r.json.places === 6, `opened with 6 places (${r.status} ${r.text.slice(0, 160)})`)
+  check((await act(plan.code, plan.token, { do: 'surprise', on: true, forName: 'Ama', tease: 'x' })).status === 409, 'an open trip can\'t be a surprise')
+
+  console.log('== what someone with the link is given')
+  await act(plan.code, plan.token, { do: 'coming' })
+  r = await call('GET', `/api/groups/${plan.code}`)
+  const seen = r.json
+  check(r.status === 200 && seen.open.state === 'open' && seen.open.places === 6 && seen.open.left === 5 && seen.open.organiser.name === NAME && seen.open.price.perPersonPesewas === 23500, `the day, the places and the price (${JSON.stringify(seen?.open)})`)
+  check(!seen.members.length && !seen.roster.length && !seen.comments.length && !seen.questions.length && !seen.suggestions.length && seen.guests === 0 && seen.me === null && seen.booking === null, 'nobody\'s name, vote or comment')
+  check(!/secretcomment|"Kofi"/.test(r.text) && !r.text.includes(MARK), 'and not where to meet')
+  const pageHtml = await (await fetch(`${H}/g/${plan.code}`)).text()
+  check(!/secretcomment/.test(pageHtml) && !pageHtml.includes(MARK) && !pageHtml.includes('&quot;Kofi') && !pageHtml.includes('"Kofi"'), 'nor in the page itself')
+  r = await call('GET', `/api/organisers/${slug}`)
+  check(r.json?.trips.length === 1 && r.json.trips[0].left === 5 && r.json.trips[0].price.perPersonPesewas === 23500 && !/listed|Kofi"/.test(r.text) && !r.text.includes(MARK), 'their page lists it')
+  await set({ listed: false })
+  check((await call('GET', `/api/organisers/${slug}`)).json?.trips.length === 0, 'and doesn\'t once they take it off')
+  await set({ listed: true })
+
+  console.log('== joining')
+  check((await joinTrip(plan.code, { with: ['A', 'B', 'C'] })).status === 400, 'more than one person\'s most: refused')
+  check((await joinTrip(plan.code, { with: [''] })).status === 400, 'someone with no name: refused')
+  await call('POST', '/api/groups/codes', { phone: PHONE, group: plan.code })
+  check((await joinTrip(plan.code, { firstName: 'Efua', phone: PHONE, with: ['Kwame'], sharePhone: true, code: '000000' })).status === 403, 'a wrong code: refused')
+  r = await joinTrip(plan.code, { firstName: 'Efua', phone: PHONE, with: ['Kwame'], sharePhone: true, code: lastCode() })
+  const efua = r.json?.token
+  check(r.status === 200 && !!efua, `Efua takes two places with her code (${r.status} ${r.text.slice(0, 120)})`)
+  let v = (await call('GET', `/api/groups/${plan.code}`, undefined, efua)).json
+  check(v.me?.firstName === 'Efua' && !v.me.organiser && v.open.left === 3 && v.open.sharing === true && v.roster.map(x => x.firstName).join() === 'Kofi,Efua,Kwame' && v.stops[0].place.includes(MARK), 'she is in, sees the names now and where to meet, and organises nothing')
+  check((await act(plan.code, efua, { do: 'add', firstName: 'Third' })).status === 200 && (await act(plan.code, efua, { do: 'add', firstName: 'Fourth' })).status === 409, 'she can bring one more, then her most is reached')
+  // Two left: eight people at once
+  const rush = await Promise.all(Array.from({ length: 8 }, (_, i) => joinTrip(plan.code, { firstName: `Rush${'abcdefgh'[i]}` })))
+  const yes = rush.filter(x => x.status === 200)
+  const named = Number((await one(`SELECT count(*) n FROM group_traveller t JOIN group_plan g ON g.id = t.group_id WHERE g.code = $1 AND t.removed_at IS NULL`, [plan.code])).n)
+  check(yes.length === 2 && rush.filter(x => x.status === 409).length === 6 && named === 6, `eight people after the last two places: two get in (${yes.length} yes, ${named} of 6 named)`)
+  r = await joinTrip(plan.code, {})
+  check(r.status === 409 && r.json?.data?.open === 'full', `full says so (${r.json?.statusMessage})`)
+  check((await set({ places: 5 })).status === 400, 'places can\'t go below the people in')
+  check((await act(plan.code, plan.token, { do: 'add', firstName: 'Late' })).status === 409, 'nor the organiser past them')
+  // Efua on a new phone, while it is full
+  r = await joinTrip(plan.code, { firstName: 'Efua', phone: guestPhone(), back: true })
+  check(r.status === 409, `"I'm already in" from someone who isn't: refused (${r.json?.statusMessage})`)
+  await call('POST', '/api/groups/codes', { phone: PHONE, group: plan.code })
+  r = await joinTrip(plan.code, { firstName: 'Efua', phone: PHONE, back: true, code: lastCode() })
+  const efua2 = r.json?.token
+  check(r.status === 200 && (await call('GET', `/api/groups/${plan.code}`, undefined, efua)).json?.me === null && (await call('GET', `/api/groups/${plan.code}`, undefined, efua2)).json?.me?.firstName === 'Efua', 'Efua gets back in on another phone, and the old one stops working')
+  await act(plan.code, efua2, { do: 'leave' })
+  v = (await call('GET', `/api/groups/${plan.code}`)).json
+  check(v.open.state === 'open' && v.open.left === 3, `she leaves with the two she brought, and all three places open again (${v.open.left})`)
+  check((await one(`SELECT count(*) n FROM group_member WHERE first_name = 'Efua' OR phone LIKE '%240000099%'`)).n === '0', 'her name and number are forgotten')
+  r = await act(plan.code, plan.token, { do: 'leave' })
+  check(r.status === 409, `the organiser can't walk away from people who joined (${r.json?.statusMessage})`)
+
+  console.log('== numbers')
+  const ticked = await joinTrip(plan.code, { firstName: 'Yaw', phone: '+447700900555', sharePhone: true })
+  await joinTrip(plan.code, { firstName: 'Esi', phone: '+447700900556' })
+  r = await owner('GET', `${trip}/numbers`)
+  check(r.status === 200 && r.json.people.length === 1 && r.json.people[0].firstName === 'Yaw' && r.json.people[0].phone === '+447700900555', `the organiser reads only the ticked one (${r.json?.people?.length})`)
+  await act(plan.code, ticked.json.token, { do: 'share', on: false })
+  check((await owner('GET', `${trip}/numbers`)).json?.people.length === 0, 'unticked: gone at once')
+  await act(plan.code, ticked.json.token, { do: 'share', on: true })
+  for (const m of [ticked.json.token, plan.token]) check(!PHONES.some(p => JSON.stringify(m)?.includes(p)) && !/447700/.test((await call('GET', `/api/groups/${plan.code}`, undefined, m)).text), 'the plan\'s own page never shows a number')
+  // A second organiser
+  const other = person()
+  await signUp(other, 'b')
+  await q(`UPDATE "user" SET email_verified = true WHERE email = $1`, [email('b')])
+  await signIn(other, 'b')
+  r = await other('PUT', '/api/organiser/me', { ...answers, name: `${NAME} two` })
+  const orgB = await one(`SELECT id FROM organization WHERE slug = $1`, [r.json?.slug])
+  made.orgs.push(orgB.id)
+  check((await other('GET', trip)).status === 403, 'someone still applying can\'t open or read a trip (403)')
+  await q(`UPDATE org_application SET status = 'approved' WHERE organization_id = $1`, [orgB.id])
+  const theirs = [await other('GET', trip), await other('GET', `${trip}/numbers`), await other('PUT', trip, { open: false, places: 6, until, listed: true })].map(x => x.status)
+  check(theirs.every(s => s === 404), `another organiser can't see, read numbers of or change this trip (${theirs.join(' ')})`)
+  await q(`UPDATE group_plan SET ends_on = current_date - 2 WHERE code = $1`, [plan.code])
+  check((await owner('GET', `${trip}/numbers`)).status === 410, 'two days after the trip the numbers are put away (410)')
+  await q(`UPDATE group_plan SET ends_on = $2 WHERE code = $1`, [plan.code, DAY])
+
+  console.log('== closing')
+  await q(`UPDATE group_plan SET open_until = current_date - 1 WHERE code = $1`, [plan.code])
+  r = await joinTrip(plan.code, {})
+  check(r.status === 409 && r.json?.data?.open === 'closed', `past its last day: refused (${r.json?.statusMessage})`)
+  await set({})
+  const planId = (await one(`SELECT id FROM group_plan WHERE code = $1`, [plan.code])).id
+  const hold = (await one(`INSERT INTO booking (id, organization_id, code, theme_slug, on_date, guests, status, contact_name, contact_phone, group_plan_id, idempotency_key, request_hash, terms_accepted_at, terms_version)
+    SELECT gen_random_uuid(), $2, 'ZZORG' || upper(substr(md5(random()::text), 1, 4)), 'lake-day-out', $3, 4, 'requested', 'Zz check', '+233240000001', $1, gen_random_uuid(), 'x', now(), 'x' RETURNING id`, [planId, base.organization_id, DAY]).catch(e => ({ error: e.message })))
+  if (hold.error) check(false, `could not make a held booking: ${hold.error}`)
+  else {
+    r = await joinTrip(plan.code, {})
+    check(r.status === 409 && r.json?.data?.open === 'booked', `once it is booked or asked for: refused (${r.json?.statusMessage})`)
+    await q('DELETE FROM booking WHERE id = $1', [hold.id])
+  }
+  const second = await newPlan('Second trip')
+  const third = await newPlan('Third trip')
+  await run('PUT', `/api/organiser/trips/${second.code}`, { open: true, places: 4, until, listed: true }, second.token)
+  check((await run('PUT', `/api/organiser/trips/${third.code}`, { open: true, places: 4, until, listed: true }, third.token)).status === 409, 'no more trips open at once than the setting allows')
+
+  console.log('== a pause')
+  const pause = (paused, who = admin) => who('POST', `/api/admin/organisers/${org.id}/pause`, { paused, reason: 'A check pauses this page' })
+  await q(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
+  check((await pause(true, owner)).status === 403 && (await pause(true)).status === 403, 'needs a sys-admin with two-step sign-in (403)')
+  r = await withTwoStep(db, adminEmail, () => pause(true))
+  check(r.status === 200, `paused (${r.status} ${r.text.slice(0, 120)})`)
+  r = await call('GET', `/api/organisers/${slug}`)
+  check(r.text === '{"paused":true}', `their page names nobody (${r.text.slice(0, 80)})`)
+  check((await fetch(H + photo)).status === 404, 'and the photo is closed')
+  r = await joinTrip(plan.code, {})
+  check(r.status === 409 && r.json?.data?.open === 'paused' && (await call('GET', `/api/groups/${plan.code}`)).json.open.state === 'paused', 'nobody new joins')
+  check((await owner('GET', `${trip}/numbers`)).status === 403 && (await set({})).status === 403, 'they can\'t read numbers or change the trip')
+  check((await call('GET', `/api/groups/${plan.code}`, undefined, ticked.json.token)).json?.me?.firstName === 'Yaw', 'people already in keep their plan')
+  await withTwoStep(db, adminEmail, () => pause(false))
+  check((await call('GET', `/api/organisers/${slug}`)).json?.paused === false, 'opened again')
+
+  console.log('== on a phone')
+  await save({ tripsOpen: 10 })
+  await set({ places: 24 })
+  const shots = process.env.SHOTS
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome' })
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', extraHTTPHeaders: { 'x-forwarded-for': from() } })
+  const page = await ctx.newPage()
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  /** Pages and sheets slide in: a picture is taken once nothing moves */
+  const still = () => page.waitForFunction(() => !document.getAnimations().some(a => a.playState === 'running'))
+  const shot = n => shots ? page.screenshot({ path: `${shots}/${n}.png`, fullPage: true }) : null
+  await page.goto(`${H}/o/${slug}`, { waitUntil: 'networkidle' })
+  await shot('flow-1-page')
+  await page.locator('[data-trip]').first().click()
+  await page.getByRole('button', { name: 'Join', exact: true }).waitFor()
+  await page.waitForLoadState('networkidle')
+  await still()
+  await shot('flow-2-trip')
+  const opened = new URL(page.url()).pathname.split('/').pop()
+  await page.getByRole('button', { name: 'Join', exact: true }).click()
+  await page.getByRole('heading', { name: 'Are you coming?' }).waitFor()
+  await page.getByRole('button', { name: 'One more' }).click()
+  await shot('flow-3-coming')
+  await page.getByRole('button', { name: 'Take 2 places' }).click()
+  await page.getByRole('textbox', { name: 'Your first name' }).fill('Adwoa')
+  await page.getByRole('textbox', { name: 'Your phone number' }).fill('+447700900777')
+  await page.getByPlaceholder('Person 2').fill('Kojo')
+  check(!(await page.getByRole('checkbox').isChecked()), 'the tick for their number starts empty')
+  await shot('flow-4-who')
+  await page.getByRole('button', { name: 'Send me a code' }).click()
+  await page.getByRole('heading', { name: 'You\'re in, Adwoa' }).waitFor({ timeout: 15_000 }).catch(() => {})
+  await shot('flow-5-in')
+  const mine = await q(`SELECT t.first_name, m.share_phone FROM group_traveller t JOIN group_plan g ON g.id = t.group_id LEFT JOIN group_member m ON m.id = t.added_by WHERE g.code = $1 AND t.removed_at IS NULL AND m.first_name = 'Adwoa' ORDER BY 1`, [opened])
+  check(await page.getByRole('heading', { name: 'You\'re in, Adwoa' }).isVisible() && mine.map(x => x.first_name).join() === 'Adwoa,Kojo' && !mine[0].share_phone, `a page, a ticket, two places taken by tapping (${mine.map(x => x.first_name).join()})`)
+  await page.getByRole('button', { name: 'We can\'t make it' }).click()
+  await page.getByRole('button', { name: 'Yes, give them up' }).click()
+  await page.getByRole('button', { name: 'Join', exact: true }).waitFor({ timeout: 10_000 }).catch(() => {})
+  check(await page.getByRole('button', { name: 'Join', exact: true }).isVisible() && Number((await one(`SELECT count(*) n FROM group_traveller t JOIN group_plan g ON g.id = t.group_id WHERE g.code = $1 AND t.first_name IN ('Adwoa', 'Kojo') AND t.removed_at IS NULL`, [opened])).n) === 0, 'and given up again')
+  // The planner: the occasion's own largest group, then an approved organiser's
+  const largest = async () => {
+    await page.goto(`${H}/plan/lake-day-out`, { waitUntil: 'networkidle' })
+    return page.evaluate(() => localStorage.getItem('senchi:organiser'))
+  }
+  check(await largest() === null, 'a guest\'s phone holds nothing of it')
+  await ctx.request.post(`${H}/api/auth/sign-in/email`, { data: { email: email('a'), password }, headers: { origin: MAIN } })
+  await page.goto(`${H}/organise`, { waitUntil: 'networkidle' })
+  await page.getByRole('heading', { name: 'Your trips' }).waitFor({ timeout: 10_000 }).catch(() => {})
+  await shot('flow-6-organise')
+  check(await page.getByText('Old students\' lake day').isVisible() && await page.evaluate(() => localStorage.getItem('senchi:organiser')) === '40', 'their own page lists their trips, and their phone may plan for 40')
+  // The organiser's sheet, on the phone the plan was made on
+  await page.evaluate(([c, t]) => localStorage.setItem(`senchi:group:${c}`, t), [third.code, third.token])
+  await page.goto(`${H}/g/${third.code}`, { waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'Let people join' }).click()
+  await page.getByRole('button', { name: 'Open it and send the link' }).waitFor()
+  await still()
+  await shot('flow-7-sheet')
+  await page.getByRole('button', { name: 'Open it and send the link' }).click()
+  await page.getByText('Open to join', { exact: true }).waitFor({ timeout: 10_000 }).catch(() => {})
+  await shot('flow-8-open')
+  check((await one(`SELECT open_now, open_listed FROM group_plan WHERE code = $1`, [third.code])).open_now === true && (await one(`SELECT open_listed FROM group_plan WHERE code = $1`, [third.code])).open_listed === false, 'and opens a trip from the plan, off their page unless they say')
+  check(!errors.length, `no errors in the page${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`)
+  await browser.close()
+
+  await server.look([[`/o/${slug}`, 'Come along', 'organiser'], [`/g/${plan.code}`, 'Where to meet shows once you join', 'trip'], ['/organise', 'Make an account', 'organise-out'], ['/organiser-agreement', 'What you do', 'agreement']], { check, hide: suffix, ip: from })
+  await server.look([['/organise', 'Your trips', 'organise-in']], { check, hide: suffix, ip: from, as: { email: email('a'), password } })
+  await server.look([['/admin/82brands/system/organizations', 'Tour organisers', 'system']], { check, hide: suffix, ip: from, as: { email: adminEmail, password: adminPassword } })
+
+  console.log('== kept out of the records')
+  const audit = await q(`SELECT action, details, target_id FROM audit_log WHERE action LIKE 'organiser.%' OR (action LIKE 'application.%' AND target_id = $1)`, [org.id])
+  check(audit.some(a => a.action === 'organiser.numbers_read' && JSON.parse(a.details).count === 1) && ['organiser.trip_opened', 'organiser.paused', 'organiser.unpaused', 'application.approved'].every(x => audit.some(a => a.action === x)), 'opening, pausing and every look at the numbers are in the audit log')
+  check(!PHONES.some(p => JSON.stringify(audit).includes(p)) && !/447700/.test(JSON.stringify(audit)), 'with no number in it')
+  if (process.env.SERVER_LOG) {
+    const log = readFileSync(process.env.SERVER_LOG, 'utf8')
+    check(!log.includes('447700900555') && !log.includes('240000892') && !log.split('\n').some(l => /\[(groups|organisers|org-email)\]/.test(l) && l.includes(plan.code)), 'nor in the server\'s log')
+  }
+  if (KEEP) writeFileSync('.organiser-page', `/o/${slug} /g/${plan.code}`)
+}
+catch (e) {
+  check(false, `stopped: ${e.stack?.split('\n').slice(0, 3).join(' ')}`)
+}
+finally {
+  if (!KEEP) {
+    if (made.groups.length) await q('DELETE FROM group_plan WHERE code = ANY($1)', [made.groups]).catch(e => console.log(`left a plan: ${e.message}`))
+    if (made.products.length) await q('DELETE FROM product WHERE id = ANY($1)', [made.products]).catch(e => console.log(`left a product: ${e.message}`))
+    await q(`DELETE FROM session WHERE user_id IN (SELECT id FROM "user" WHERE email LIKE $1)`, [`organiser-%-${suffix}@example.com`]).catch(() => {})
+    await q('DELETE FROM organization WHERE id = ANY($1)', [made.orgs.filter(Boolean)]).catch(e => console.log(`left an organisation: ${e.message}`))
+    await q(`DELETE FROM "user" WHERE email LIKE $1`, [`organiser-%-${suffix}@example.com`]).catch(e => console.log(`left a user: ${e.message}`))
+    if (was) await q(`UPDATE platform_setting SET value = $1 WHERE key = 'rules.organisers'`, [was])
+    else await q(`DELETE FROM platform_setting WHERE key = 'rules.organisers'`)
+  }
+  arkesel.close()
+  await server.stop()
+  await db.end()
+}
+console.log(failures.length ? `\n${failures.length} failed` : '\nTour organisers behave')
+process.exit(failures.length ? 1 : 0)
