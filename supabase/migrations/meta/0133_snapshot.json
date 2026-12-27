@@ -1,5 +1,5 @@
 {
-  "id": "32710d52-8420-4474-8827-6c958196b01e",
+  "id": "7dca7530-58c0-443f-9565-479d864bf640",
   "prevId": "dc625f8c-e18a-4db9-9564-0cebdfef2d06",
   "version": "7",
   "dialect": "postgresql",
@@ -17695,7 +17695,7 @@
         },
         "message_log_audience_check": {
           "name": "message_log_audience_check",
-          "value": "\"message_log\".\"audience\" in ('guest', 'partner')"
+          "value": "\"message_log\".\"audience\" in ('guest', 'partner', 'staff')"
         },
         "message_log_channel_check": {
           "name": "message_log_channel_check",

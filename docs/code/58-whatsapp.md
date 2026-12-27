@@ -87,7 +87,7 @@ The ask (`partner_ask`) has **Yes**, **No** and a link. A tap counts only from t
 
 ## Tables
 
-`message_log`, `whatsapp_chat`, `whatsapp_event`, `whatsapp_stop` (`server/database/schema/messaging.ts`, migrations 0095 and 0113): RLS on with no policies, so only the server reads them.
+`message_log`, `whatsapp_chat`, `whatsapp_event`, `whatsapp_stop` (`server/database/schema/messaging.ts`, migrations 0095, 0113 and 0125, which lets `message_log` keep the emails to the host's staff, `audience` `staff`, #949): RLS on with no policies, so only the server reads them.
 
 ## Checks
 

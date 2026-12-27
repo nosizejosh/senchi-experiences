@@ -10,6 +10,8 @@
  * - the company's price history and the audit log say what it was, what it is,
  *   who and why;
  * - the page asks for the reason only when prices or days change;
+ * - a draft on a card can't be priced by something else without the same, and
+ *   the company's price history says so (#920, D411);
  * - a quote starts a stop for part of the group at the card's price for those
  *   few (#915).
  *
@@ -47,6 +49,7 @@ const admin = person(H)
 const member = person(H)
 const productIds = []
 let accountId = null
+let otherId = null
 let fewId = null
 let fewCode = null
 let was = null
@@ -208,6 +211,85 @@ try {
     check(await picker.waitFor({ timeout: 3000 }).then(() => true, () => false), `${size}: after a product is picked the picker says Add a product again (#919)`)
     await ctx.close()
   }
+
+  console.log('== a draft on a card, priced by something else (#920, D411)')
+  await twoStep(true)
+  r = await admin('POST', '/api/host/senchi/products', { partnershipId: null, name: 'Card check bus', slug: `test-card-bus-${RUN}`, kind: 'transfer', priceBasis: 'group', bookingMode: 'quote' })
+  const bus = r.json?.id
+  productIds.push(bus)
+  const busAt = `/api/host/senchi/products/${bus}`
+  r = await admin('POST', `${at}/cards`, { validFrom: inDays(301), validTo: inDays(330), reason: 'The bus too', prices: [{ productId: bus, unitPricePesewas: 250_000 }] })
+  const busCard = r.json?.id
+  check(r.status === 200, `GH₵2,500 a group agreed for a draft with no price (${r.status} ${r.json?.statusMessage ?? ''})`)
+  const busNow = async () => (await admin('GET', busAt)).json
+  const cardSeen = (await page()).cards.find(c => c.id === busCard).updatedAt
+  const lines = (await page()).priceHistory.length
+  const version = (await busNow()).product.updatedAt
+  await twoStep(false)
+  for (const [body, want, label, on] of [
+    [{ priceBasis: 'per_person', seenAt: version, reason: 'By the seat now' }, 403, 'without two-step sign-in', false],
+    [{ priceBasis: 'per_person', reason: 'By the seat now' }, 400, 'without the version read', true],
+    [{ priceBasis: 'per_person', seenAt: version }, 400, 'without a reason', true]
+  ]) {
+    await twoStep(on)
+    r = await admin('PATCH', busAt, { agreedSeen: [busCard], ...body })
+    check(r.status === want && (await busNow()).product.priceBasis === 'group' && (await page()).priceHistory.length === lines, `a person instead of a group, ${label} → ${want}, and nothing changes (${r.status} ${r.json?.statusMessage ?? ''})`)
+  }
+  await twoStep(false)
+  r = await admin('PATCH', busAt, { description: 'Accra and back.', priceBasis: 'group' })
+  check(r.status === 200, `its words save as before (${r.status} ${r.json?.statusMessage ?? ''})`)
+  const version2 = (await busNow()).product.updatedAt
+  await twoStep(true)
+  r = await admin('PATCH', busAt, { priceBasis: 'per_person', seenAt: version2 })
+  check(r.status === 409 && /rate card that the page/.test(r.json?.statusMessage) && (await busNow()).product.priceBasis === 'group', `from a page that never showed the card → 409 (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await admin('PATCH', busAt, { priceBasis: 'per_person', seenAt: version2, reason: 'By the seat now', agreedSeen: [busCard] })
+  const said = (await page()).priceHistory[0]
+  check(r.status === 200 && said.reason === 'By the seat now' && said.card.validFrom === inDays(301) && JSON.stringify(said.changes) === JSON.stringify([{ label: 'Card check bus', before: 'GH₵2,500 a group', after: 'GH₵2,500 a person' }]), `with all three it saves, and the company's price history says so (${r.status} ${JSON.stringify(said)})`)
+  check((await busNow()).priceHistory[0]?.changes.some(c => c.label === 'Priced' && c.after === 'per person'), 'and the product\'s own')
+  r = await admin('PUT', `${at}/cards/${busCard}`, { validFrom: inDays(301), validTo: inDays(330), note: 'From an old page', seenAt: cardSeen, prices: [{ productId: bus, unitPricePesewas: 250_000 }] })
+  check(r.status === 409, `the card, from a page opened when it was a group → 409 (${r.status} ${r.json?.statusMessage ?? ''})`)
+  for (const [size, viewport] of [['laptop', { width: 1280, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+    await twoStep(false)
+    const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' })
+    const p = await ctx.newPage()
+    await p.request.post(`${H}/api/auth/sign-in/email`, { data: { email: adminEmail, password: adminPassword }, headers: { 'origin': H, 'x-forwarded-for': from() } })
+    await p.goto(`${H}/admin/senchi/catalogue/products/${bus}`, { waitUntil: 'networkidle' })
+    const why = p.locator('#price-reason')
+    const none = await why.count() === 0
+    await p.getByLabel('Priced', { exact: true }).click()
+    await p.getByRole('option', { name: 'car' }).click()
+    await why.waitFor({ timeout: 5000 })
+    check(none && await p.getByText(`Card Check ${RUN} Ltd: GH₵2,500 a person becomes GH₵2,500 a car`).isVisible(), `${size}: the page asks why once the unit changes, and says whose agreed price it is`)
+    if (process.env.SHOTS) {
+      await why.scrollIntoViewIfNeeded()
+      await p.screenshot({ path: `${process.env.SHOTS}/unit-on-a-card-${size}.png` })
+    }
+    await ctx.close()
+  }
+  // On sale, and on two companies' cards, one of them inactive: each company's history gets its line
+  await twoStep(true)
+  otherId = (await admin('POST', '/api/host/senchi/companies', { name: `Card Asleep ${RUN} Ltd` })).json?.id
+  const otherAt = `/api/host/senchi/companies/${otherId}`
+  const otherCard = (await admin('POST', `${otherAt}/cards`, { validFrom: inDays(0), validTo: inDays(100), reason: 'Agreed too', prices: [{ productId: bus, unitPricePesewas: 240_000 }] })).json?.id
+  await q('UPDATE corporate_account SET active = false WHERE id = $1', [otherId])
+  await q(`UPDATE product SET guest_price_pesewas = 30000, net_rate_pesewas = 25000, status = 'published', rate_is_estimate = false, rate_in_writing = true, terms_on_file = true, tested_on = current_date WHERE id = $1`, [bus])
+  const onBoth = await busNow()
+  check(onBoth.agreedPrices.length === 2, `the page is told both agreed prices (${onBoth.agreedPrices.map(x => x.company)})`)
+  r = await admin('PATCH', busAt, { priceBasis: 'group', markupPercent: onBoth.product.markupPercent, seenAt: onBoth.product.updatedAt, reason: 'The whole bus again', agreedSeen: [busCard, otherCard] })
+  const both2 = [(await page()).priceHistory[0], (await admin('GET', otherAt)).json.priceHistory[0]]
+  check(r.status === 200 && both2.every(x => x.reason === 'The whole bus again') && both2.map(x => x.changes[0].after).join() === 'GH₵2,500 a group,GH₵2,400 a group', `a product on sale: both companies' histories say so, an inactive one's too (${r.status} ${r.json?.statusMessage ?? ''} ${both2.map(x => x.changes[0]?.after)})`)
+
+  // Once the cards are over they price nothing, and the unit asks for nothing on a draft. A card brought back says what changed meanwhile
+  await twoStep(false)
+  await q(`UPDATE product SET guest_price_pesewas = NULL, net_rate_pesewas = NULL, status = 'draft' WHERE id = $1`, [bus])
+  await q('UPDATE rate_card SET valid_from = current_date - 30, valid_to = current_date - 1 WHERE id = ANY($1)', [[busCard, otherCard]])
+  r = await admin('PATCH', busAt, { priceBasis: 'per_person' })
+  check(r.status === 200 && (await busNow()).product.priceBasis === 'per_person', `under a card that is over, a draft's unit asks for nothing (${r.status} ${r.json?.statusMessage ?? ''})`)
+  await twoStep(true)
+  const over = (await admin('GET', otherAt)).json.cards[0]
+  r = await admin('PUT', `${otherAt}/cards/${otherCard}`, { validFrom: over.validFrom, validTo: inDays(50), seenAt: over.updatedAt, reason: 'Back for another month', prices: [{ productId: bus, unitPricePesewas: 240_000 }] })
+  const backAgain = (await admin('GET', otherAt)).json.priceHistory[0]
+  check(r.status === 200 && backAgain.changes.some(x => x.before === 'GH₵2,400 a group' && x.after === 'GH₵2,400 a person'), `a card brought back says its price is now for a person (${r.status} ${JSON.stringify(backAgain.changes)})`)
 }
 catch (err) {
   console.error(err)
@@ -221,12 +303,13 @@ finally {
     for (const table of ['booking_payer', 'hold', 'booking_line']) await clean(`DELETE FROM ${table} WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [fewCode])
     await clean('DELETE FROM booking WHERE code = $1', [fewCode])
   }
-  for (const id of [fewId, accountId].filter(Boolean)) {
+  for (const id of [fewId, otherId, accountId].filter(Boolean)) {
     await clean('DELETE FROM rate_card_price WHERE rate_card_id IN (SELECT id FROM rate_card WHERE account_id = $1)', [id])
     await clean('DELETE FROM rate_card WHERE account_id = $1', [id])
     await clean('DELETE FROM setting_change WHERE key = $1', [`company.prices@${id}`])
     await clean('DELETE FROM corporate_account WHERE id = $1', [id])
   }
+  await clean('DELETE FROM setting_change WHERE key = ANY($1)', [productIds.map(id => `product.price@${id}`)])
   await clean('DELETE FROM product WHERE id = ANY($1)', [productIds])
   for (const table of ['member', 'session', 'account']) await clean(`DELETE FROM ${table} WHERE user_id IN (SELECT id FROM "user" WHERE email = $1)`, [memberEmail])
   await clean('DELETE FROM "user" WHERE email = $1', [memberEmail])
