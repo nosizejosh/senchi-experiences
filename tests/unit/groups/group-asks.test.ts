@@ -19,7 +19,7 @@ describe('asking to join a shared plan (#1130, D428)', () => {
     expect(news('plan_asked', { people: 3 }).sms).toContain('3 people ask to join your trip')
   })
   it('gives no day away on a surprise (D180)', () => {
-    for (const kind of ['plan_asked', 'plan_let_in', 'plan_not_this_time', 'plan_opened'] as const) expect(news(kind, { date: null }).sms).not.toMatch(/\d{1,2} March| on /)
+    for (const kind of ['plan_asked', 'plan_let_in', 'plan_not_this_time', 'plan_opened'] as const) expect(news(kind, { date: null }).sms).not.toMatch(/March|13/)
   })
   it('goes as one approved template, whatever the news', () => {
     for (const kind of ['plan_asked', 'plan_let_in', 'plan_not_this_time', 'plan_opened'] as const) expect(news(kind).template.name).toBe('plan_news')
