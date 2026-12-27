@@ -1,6 +1,6 @@
 ## 2026-12-26 — D391: What is left to pay is one sum, checkout's own
 
-- **Decision (#918, #997, #998, #999; for Josh to check in the pull request):** the booking page, the back office, Today, reminders by push and WhatsApp, "Send their booking", receipts, the Change date box, invoices and checkout take what is left from one place (`whatIsLeft()`, `leftFor()` on the server).
+- **Decision (#918, #997, #998, #999; for Josh to check in the pull request):** the booking page, the back office, Today, reminders by push and WhatsApp, "Email their booking", receipts, the Change date box, invoices and checkout take what is left from one place (`whatIsLeft()`, `leftFor()` on the server).
   - **Paid the usual way:** the trip's price less what was paid for it, before refunds. Money given back as a goodwill was still paid, so nothing asks for it again: total GH₵526, GH₵263 paid, GH₵50 given back leaves GH₵263, everywhere.
   - **Not counted as paid:** a payment held to be sent back, one that was never the booking's (too late, or a second one), an in-stay order's, and what a cheaper weather change gave back. That last one came off the price: if the trip later costs more, the rise is owed in full (#998). Until it is sent, or if Paystack refuses it, it is still owed back.
   - **Any other refund staff make by hand is a goodwill.** That includes one made so that a cheaper day could be chosen: if the trip is later moved to a dearer day, that part isn't asked for again. The app can't tell the two apart.
