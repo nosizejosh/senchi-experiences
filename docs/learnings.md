@@ -444,6 +444,18 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | The production build didn't start ("Cannot access 'BookingError' before initialization") while every unit test passed | A new class in `refundPayment.ts` extended one from `submitBooking.ts`, and the two files import each other | No `extends` across them; the error is marked instead | Starting the production build locally; CI's smoke test starts it too |
 | The in-stay check said the guest's phone was in the host's list and the audit rows, once in CI | It looked for the last four digits anywhere, and about one random id in 5,000 has them | It skips ids, and prints what is around a match, so a real one names itself | CI on #986 |
 
+## One event log (26 Dec 2026, #990, #995)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A booking's history had none of its receipts or reminders, and no refund asked for | The audit log names a booking by its code in some places, its id in others and its payment's reference in a third; the history looked for the code | `trace()` reads the booking from whichever it is given and keeps its id on the event (D402) | Building #990; now `activity-check.mjs` has one of each |
+| Every payout's event had no payout, host or partner (before it was merged) | The rule against long numbers read PO-20261228-01 as a phone number, and the unit test asked about the action's name, never a real code | Each reference our code makes is allowed by its own shape, tested with a real one of each | The fresh review; now `activity.test.ts` and `activity-check.mjs` |
+| A bank reference typed as KOFI-MENSAH would have been kept as one of ours | It has the shape of a booking code | A code is kept only when it is in the database | The fresh review; now `activity.test.ts` |
+| Someone removed, or given another role, left no event through Better-Auth's hooks | Our own `/api/org` routes write the team themselves; accepting and declining go through Better-Auth, and leaving has no hook there | Each way in leaves the event | Reading the routes for #991; now `activity.test.ts` and `activity-check.mjs`, which declines and leaves by Better-Auth's routes |
+| A partner would have read a host person's name on its own event (before it was merged) | An email to the partner, sent while the host answered, is the partner's event by the host's person | A person is named only when they acted for the organisation reading | The fresh review; now `activity-check.mjs` |
+| With a screenful of lines, Activity stretched the window and its end couldn't be reached | `sr-only` words are `absolute`: with no `relative` parent inside the panel that scrolls, each hangs on the window instead | `relative` on each line | `ui-sweep.mjs` with 50 lines; with 8 it passed. The page is in its list now |
+| Activity answered 500 on any page with a partner's experience on it (before it was merged) | The query asked for a column `partner_listing` hasn't got. CI doesn't type-check, and no check had such a line | The name is read from its details | Tapping **Show older** by the test plan; now `activity-check.mjs` has a line for each kind of thing one can be about |
+
 ## Each screen had its own sum of what is left (26 Dec 2026, #918, #925, #997, #998)
 
 | Symptom | Cause | Fix | Caught by |

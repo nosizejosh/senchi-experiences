@@ -5,6 +5,7 @@
  * Requires owner or admin role.
  */
 
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { getAuthSession } from '../../utils/auth'
 import { useDB } from '../../utils/db'
 import { invitation, organization } from '../../database/schema'
@@ -134,6 +135,9 @@ export default defineEventHandler(async (event) => {
     })
   }
   
+  // Never the address: it is in the invitation itself
+  await trace({ action: 'team.invited', subject: { type: 'organization', id: activeOrgId }, userId: session.user.id, facts: { role } })
+
   return {
     success: true,
     data: newInvitation[0],
