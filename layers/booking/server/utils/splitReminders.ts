@@ -2,13 +2,13 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { booking, bookingPayer, groupMember, groupPlan, messageLog, payerReminder, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { notifyGuest, type Ledger } from '~~/server/utils/notify'
+import { MessageRetry, notifyGuest, type Ledger } from '~~/server/utils/notify'
 import { gsmText } from '~~/server/utils/sms'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { splitDue } from '../../shared/utils/split'
 import { tripMoney } from '../../shared/utils/payments'
 import { changesOwedBack } from './changesOwedBack'
-import { COLLECTING, nextNudge, nudgeAllowed, splitReminderMessage, roundDue, type ReminderRound } from '../../shared/utils/splitReminders'
+import { COLLECTING, nextNudge, nudgeAllowed, reminderGot, splitReminderMessage, roundDue, type ReminderGot, type ReminderRound } from '../../shared/utils/splitReminders'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
 import { getSplitSettings } from './splitSettings'
@@ -87,8 +87,8 @@ interface Context {
   organiserName: string | null
 }
 
-/** Sends one round to one payer: the log line, and whether a channel reached them (or the outbox held it, D88). Never throws: a refusal is kept on its ledger row and tried again on the next run */
-async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPesewas: number, deposit: boolean, from: string | null): Promise<{ line: string, reached: boolean }> {
+/** Sends one round to one payer: the log line, and what became of it. Never throws: a refusal is kept on its ledger row, and an automatic round is tried again on the next run */
+async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPesewas: number, deposit: boolean, from: string | null): Promise<{ line: string, got: ReminderGot }> {
   const s = receiptSettings()
   const { splitLastHours } = await rulesNow(REMINDER_RULES)
   const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
@@ -121,11 +121,9 @@ async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPe
       sms: () => smsMissing.length || !msg ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Reminder for ${ctx.b.code}` },
       whatsapp: () => msg ? template('split_reminder', [msg.whatsapp.trip, msg.whatsapp.amount, msg.whatsapp.by, msg.whatsapp.note], { link: ctx.groupCode }) : null
     }
-  }).catch((err: Error) => ({ summary: `reminder failed: ${String(err.message).slice(0, 80)}`, outcomes: null }))
-  // Unreachable only when every channel had no route or address, or WhatsApp refused the number and nothing stood in for it;
-  // a refusal of a text or email, or a send in progress, is retried, not "can't be texted"
-  const tried = r.outcomes ? Object.entries(r.outcomes).filter(([, o]) => o !== 'skipped') : null
-  return { line: `P${p.number} ${round}: ${r.summary}`, reached: !tried || !tried.every(([c, o]) => o === 'not_configured' || o === 'no_address' || (c === 'whatsapp' && o === 'failed')) }
+  }).catch((err: Error) => ({ summary: `reminder failed: ${String(err.message).slice(0, 80)}`, outcomes: err instanceof MessageRetry ? err.outcomes : null, again: true }))
+  // Our own trouble (the database): nothing went that a second try would repeat, since each channel's claim is in its ledger
+  return { line: `P${p.number} ${round}: ${r.summary}`, got: r.outcomes ? reminderGot(r.outcomes, 'again' in r) : 'refused' }
 }
 
 async function contextOf(db: Db, b: BookingRow): Promise<Context | null> {
@@ -186,7 +184,9 @@ export async function remindSplitPayers(now = new Date()): Promise<string[]> {
  * An organiser's Remind (#102, D218): payer `number`, or everyone with
  * something due now (`'all'`), gets a reminder now, from the organiser by
  * first name. Each payer at most once every six hours (409 with the time,
- * or skipped for `'all'`). Only while the shares are being collected.
+ * or skipped for `'all'`). One the provider refused isn't "sent": the
+ * organiser is told it didn't go and can try again at once (#928, D399).
+ * Only while the shares are being collected.
  * Audited with the payers' numbers, never a name.
  */
 export async function nudgePayers(groupId: string, who: number | 'all', by: { id: string, firstName: string }, now = new Date()) {
@@ -204,6 +204,7 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
   const sent: number[] = []
   const later: string[] = []
   const unreachable: string[] = []
+  const refused: string[] = []
   const lost = await undelivered(b.id)
   for (const p of targets) {
     const rows = await db.select({ round: payerReminder.round, channel: payerReminder.channel, createdAt: payerReminder.createdAt, status: payerReminder.status }).from(payerReminder).where(eq(payerReminder.payerId, p.id))
@@ -218,13 +219,15 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
     const round = `nudge:${nextNudge(rows.map(r => r.round))}` as ReminderRound
     const r = await sendOne(ctx, p, round, due.rows.find(r => r.id === p.id)!.nowPesewas, due.phase === 'deposit', by.firstName)
     console.log(`[split-reminders] ${b.code} ${r.line}`)
-    if (r.reached) sent.push(p.number)
-    else unreachable.push(p.name ?? 'Guest')
+    if (r.got === 'reached') sent.push(p.number)
+    else (r.got === 'refused' ? refused : unreachable).push(p.name ?? 'Guest')
   }
-  await logAuditEvent({ category: 'booking', action: 'booking.payers_reminded', targetType: 'booking', targetId: b.code, details: JSON.stringify({ payers: sent, skipped: later.length, unreachable: unreachable.length, by: by.id.slice(0, 8) }) })
+  await logAuditEvent({ category: 'booking', action: 'booking.payers_reminded', targetType: 'booking', targetId: b.code, details: JSON.stringify({ payers: sent, skipped: later.length, unreachable: unreachable.length, ...(refused.length ? { refused: refused.length } : {}), by: by.id.slice(0, 8) }) })
   // A number with no way to it (outside Ghana while WhatsApp is off, or not on it) and no email: say so rather than "sent"
   if (who !== 'all' && unreachable.length) throw new BookingError(409, `${unreachable[0]} couldn't be reached by message or email. Tell them yourself.`)
-  return { sent: sent.length, skipped: later.length, unreachable }
+  // No job sends an organiser's reminder later, so they are told, and nothing keeps them from trying again now (#928, D399)
+  if (who !== 'all' && refused.length) throw new BookingError(409, `The reminder to ${refused[0]} didn't go just now. Try again in a minute, or tell them yourself.`)
+  return { sent: sent.length, skipped: later.length, unreachable, refused }
 }
 
 /**

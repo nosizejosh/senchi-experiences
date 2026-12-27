@@ -4,6 +4,7 @@
  * Cancels a pending invitation. Requires invitation.cancel permission.
  */
 
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { useDB } from '../../../utils/db'
 import { invitation } from '../../../database/schema'
 import { eq, and } from 'drizzle-orm'
@@ -41,6 +42,8 @@ export default defineEventHandler(async (event) => {
     .update(invitation)
     .set({ status: 'cancelled' })
     .where(eq(invitation.id, invitationId))
+
+  await trace({ action: 'team.invitation_cancelled', subject: { type: 'organization', id: activeOrgId } })
 
   return { success: true, message: 'Invitation cancelled' }
 })

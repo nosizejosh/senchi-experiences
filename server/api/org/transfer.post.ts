@@ -5,6 +5,7 @@
  * Requires owner role.
  */
 
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { getAuthSession } from '../../utils/auth'
 import { useDB } from '../../utils/db'
 import { member, user } from '../../database/schema'
@@ -89,6 +90,9 @@ export default defineEventHandler(async (event) => {
     .set({ role: 'admin' })
     .where(eq(member.id, currentMember[0].id))
   
+  await trace({ action: 'team.role_changed', subject: { type: 'organization', id: activeOrgId }, userId: session.user.id, facts: { role: 'owner', roleBefore: targetMember[0]!.role, person: targetUser[0]!.id } })
+  await trace({ action: 'team.role_changed', subject: { type: 'organization', id: activeOrgId }, userId: session.user.id, facts: { role: 'admin', roleBefore: 'owner', person: session.user.id } })
+
   return {
     success: true,
     message: 'Ownership transferred successfully'

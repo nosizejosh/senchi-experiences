@@ -105,10 +105,15 @@ const note = ref('')
 const owing = computed(() => b.value.payers.filter(p => p.status === 'due' && !p.me && (p.nowPesewas ?? 0) > 0))
 async function remind(payer: number | 'all', name?: string) {
   note.value = ''
-  const r = await run(() => api.split({ do: 'remind', payer }) as Promise<{ sent: number, skipped: number, unreachable: string[] }>)
-  if (!r) return
+  const r = await run(() => api.split({ do: 'remind', payer }) as Promise<{ sent: number, skipped: number, unreachable: string[], refused: string[] }>)
+  if (!r) {
+    // Said where "Reminder sent" is: the card's own line for errors is below the fold on a phone (#928)
+    note.value = error.value ?? ''
+    error.value = null
+    return
+  }
   note.value = payer === 'all'
-    ? (r.sent ? `Reminder sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.` : 'Nobody was reminded.') + (r.skipped ? ` ${r.skipped} had one in the last ${hours(b.value.reminders.nudgeHours)}.` : '') + (r.unreachable.length ? ` I can't reach ${r.unreachable.join(' and ')}: tell them yourself.` : '')
+    ? (r.sent ? `Reminder sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.` : 'Nobody was reminded.') + (r.skipped ? ` ${r.skipped} had one in the last ${hours(b.value.reminders.nudgeHours)}.` : '') + (r.unreachable.length ? ` I can't reach ${r.unreachable.join(' and ')}: tell them yourself.` : '') + (r.refused.length ? ` The reminder to ${r.refused.join(' and ')} didn't go just now: try again in a minute.` : '')
     : `Reminder sent to ${name}.`
   emit('changed')
 }
