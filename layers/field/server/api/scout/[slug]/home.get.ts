@@ -8,5 +8,5 @@ export default defineEventHandler(async (event) => {
   const { user, org } = await requireScout(event)
   const me = { orgId: org.id, userId: user.id }
   const [areas, prospects, rules] = await Promise.all([areasOf(me), prospectsOf(me), rulesNow(SCOUT_RULES)])
-  return { user: user.id, at: new Date().toISOString(), areas, prospects, edgeMetres: rules.edgeMetres }
+  return { user: user.id, at: new Date().toISOString(), areas, prospects, edgeMetres: rules.edgeMetres, duplicateMetres: rules.duplicateMetres }
 })
