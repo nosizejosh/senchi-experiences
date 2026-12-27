@@ -41,7 +41,9 @@ const handoffs = [
   { what: 'a trip to rate and a rated page (.rating-pages, #742)', writes: /KEEP_RATINGS=1/, reads: /cat \.rating-pages/ },
   { what: 'a hunt\'s page and its players (.hunt-page, .hunt-keep, #934)', writes: /KEEP_HUNT=1/, reads: /cat \.hunt-page|hunt-flow-check\.mjs/ },
   { what: 'the trips of People around (.around-page, .around-keep, #935)', writes: /KEEP_AROUND=1/, reads: /\.around-page|around-flow-check\.mjs/ },
-  { what: 'the admin cookie jar (/tmp/cj)', writes: /-c \/tmp\/cj\s/, reads: /-b \/tmp\/cj\s/ }
+  { what: 'the admin cookie jar (/tmp/cj)', writes: /-c \/tmp\/cj\s/, reads: /-b \/tmp\/cj\s/ },
+  // Through the database, so no file names it: the gate opens one booking and the partner with trips (#471, #977)
+  { what: 'a booking and a partner\'s trip for the back office gate', writes: /KEEP_LIVE=1/, reads: /AXE_BACKOFFICE=1/ }
 ]
 
 describe('smoke groups (#572)', () => {
