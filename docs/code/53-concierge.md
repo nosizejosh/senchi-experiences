@@ -40,7 +40,7 @@ The concierge answers in the planner's talk bar when the planner can't do what t
 
 - `tests/unit/concierge/concierge.test.ts`: the scrubber, cedis, the instructions (I, English only, facts from tools, where Senchi is), the tools against the server's cases, the plan line, cost and the cap, the settings, the limits.
 - `tests/unit/concierge/models.test.ts`: each provider's request and answer against a stand-in `fetch`; refusals without the key; the turn loop.
-- `scripts/concierge-check.mjs` (smoke, guest group): a stand-in Anthropic API on port 4013 and the server with the concierge on: the engine's total in the reply, the plan change, no phone, email or code reaching the model or the stored conversation, a wrong token, ask a person, a provider failure, the counters, 20 messages, 5 a day, 10 a minute, the cap and its email stamp, System → Concierge signed out, two-step sign-in to change, an audited read.
+- `scripts/concierge-check.mjs` (smoke, browser group): a stand-in Anthropic API on port 4013 and the server with the concierge on: the engine's total in the reply, the plan change, no phone, email or code reaching the model or the stored conversation, a wrong token, ask a person, a provider failure, the counters, 20 messages, 5 a day, 10 a minute, the cap and its email stamp, System → Concierge signed out, two-step sign-in to change, an audited read.
 - The smoke test runs with the concierge on (no model listening except during its check), so axe, Lighthouse and the flow checks see the planner as guests will.
 - `scripts/concierge-model-test.mjs`: the blind model test (D252, `docs/concierge/model-test.md`), not part of CI.
 
