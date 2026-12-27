@@ -87,7 +87,7 @@ async function save() {
 </script>
 
 <template>
-  <USlideover :open="true" :title="one?.title ?? id" :description="one?.rule?.measures ?? 'What a rule needs before it acts by itself, and how far back a late change is counted.'" :ui="{ content: 'max-w-xl' }" @update:open="(v: boolean) => { if (!v) emit('close') }">
+  <USlideover :open="true" :title="one?.title ?? id" :description="one?.rule?.measures ?? 'What a rule needs before it acts by itself, how far back a late change is counted, and how long a cash balance is good for.'" :ui="{ content: 'max-w-xl' }" @update:open="(v: boolean) => { if (!v) emit('close') }">
     <template #body>
       <p v-if="error" class="text-sm text-error">This rule didn't load: {{ error.statusMessage ?? error.message }}</p>
       <p v-else-if="!one" class="text-sm text-muted">Loading…</p>

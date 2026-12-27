@@ -105,7 +105,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R2', area: 'money', name: 'Fixed costs against what we keep',
-    waits: '#1091',
     measure: 'fixed_cost_share_quarter', measures: 'The quarter\'s fixed costs, as a share of what 82Brands kept in it.',
     limits: [
       { key: 'max2028Percent', kind: 'number', label: 'At most, in 2028', help: 'There is no limit before 2028; the share is still worked out.', unit: 'percent', min: 20, max: 200 },
@@ -117,7 +116,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R3', area: 'money', name: 'Cash in reserve',
-    waits: '#1091',
     measure: 'cash_reserve', measures: 'Cash in the bank and at Paystack, in months of fixed costs, once a share of last month\'s guest spend is set aside.',
     limits: [
       { key: 'months', kind: 'number', label: 'Keep at least', help: 'Months of fixed costs.', unit: 'months', min: 1, max: 12 },
@@ -172,7 +170,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R8', area: 'winning', name: 'What a booking costs to win',
-    waits: '#1091',
     measure: 'cost_to_win', measures: 'Ad spend for each booking won, by channel and kind of product, against what that kind leaves us.',
     limits: [
       { key: 'maxPercent', kind: 'number', label: 'At most, of what a booking leaves us', unit: 'percent', min: 5, max: 100 },
@@ -526,17 +523,18 @@ export const businessRule = (id: string | undefined): BusinessRule | null => byI
 
 /** The most days one run of the measures works out again */
 export const AGAIN_MAX = 120
-/** How the rulebook itself works: what raising a rule to level 2 asks first (#1086), and how far back the measures are put right each night (#1087) */
+/** How the rulebook itself works: what raising a rule to level 2 asks first (#1086), how far back the measures are put right each night (#1087), and how long a balance counts (#1091) */
 export const RAISING_GROUP: RuleGroup = {
   key: 'rulebook',
   title: 'How the rules work',
-  intro: 'What a rule needs before it acts by itself, and how far back a late change is counted.',
+  intro: 'What a rule needs before it acts by itself, how far back a late change is counted, and how long a cash balance is good for.',
   applies: 'It applies to the next rule raised, one already at level 2 staying there, and from the next night\'s run.',
   fields: [
     { key: 'acceptedFirst', kind: 'number', label: 'Responses accepted unchanged before level 2', help: 'A rule acts by itself only after its owner has accepted what it suggested, as it was, this many times.', unit: 'count', min: 5, max: 200 },
-    { key: 'againDays', kind: 'number', label: 'Work the measures out again for the last', help: 'Each night, so a refund or a transfer entered late puts the days it touches right.', unit: 'days', min: 7, max: AGAIN_MAX }
+    { key: 'againDays', kind: 'number', label: 'Work the measures out again for the last', help: 'Each night, so a refund or a transfer entered late puts the days it touches right.', unit: 'days', min: 7, max: AGAIN_MAX },
+    { key: 'cashDays', kind: 'number', label: 'A cash balance counts for', help: 'After that the reserve (R3) waits for a new one.', unit: 'days', min: 1, max: 31 }
   ],
-  defaults: { acceptedFirst: 20, againDays: 35 }
+  defaults: { acceptedFirst: 20, againDays: 35, cashDays: 7 }
 }
 
 const levelField = (b: RuleBreach): NumberField => ({ key: b.key, kind: 'number', label: `Level: ${b.when.replace(/^[A-Z](?=[a-z ])/, c => c.toLowerCase())}`, unit: 'count', min: 0, max: 3 })
