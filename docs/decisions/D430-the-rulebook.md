@@ -1,0 +1,15 @@
+## 2026-12-27 — D430: The rulebook: every business limit is a numbered rule, a setting, read by its id
+
+- **Decision (#1086, epic #1085):** the business plan's limits are rules R1 to R38 in one registry, `layers/rules/shared/utils/rulebook.ts`, shown and changed in **System → Rules**. Each has a measure, its limits, how often it is checked, what is done about a breach, a level (0 watch, 1 suggest, 2 do then tell, 3 do with approval, or block) and an owner. The issue gives R1 to R35; R36 and R38 come from #1125 and R37 from #1126.
+  - **A rule is a settings group** on D267's pattern: `rules.R5`, saved by a sys-admin with two-step sign-in, a reason, its bounds and the version read, with its history, and applied from the next check on. **Its owner is a group of its own**, `rules.R5-owner`: a stored value that fails its check falls back whole, so an owner who stops being a sys-admin would otherwise take the rule's limits back to their defaults.
+  - **Josh owns all 38 to start** (27 Dec 2026): the owner is the platform's until someone is chosen, which is whoever has the first address in `NUXT_SUPER_ADMIN_EMAILS`. No name is in the code.
+  - **Every rule starts at level 1, the gates (R30) at 0** (Josh, 27 Dec 2026). The issue said both that a rule starts at 1 and that R5, R6, R13 and others are at 2 or 3. The seed's level is kept as the one the rule is **meant for**, and the page shows both.
+  - **Level 2 waits for 20 responses accepted unchanged**, itself a setting (5 to 200). The server refuses it before then. Nothing suggests a response until the playbooks (#1089), so no rule can reach 2 yet. Level 3 asks nothing first: a person approves each time.
+  - **A rule with two breaches has a level for each** where the seed gives two (R1's floor, R3's ads, R11, R15, R19, R28, R29). R11's 1 and 3 are read as guests and companies, in the seed's order.
+  - **A block has no level to choose and can't be switched off here** (D193). R17 is the only one the code enforces whole today. R9, R33 and R34 say **Not enforced yet**, so the page never claims a protection that isn't there.
+  - **A limit already kept somewhere stays there:** R18's time to answer (D271) and R32's concierge cap (D251) are shown on the rule and changed on their own pages. One number, one place.
+- **Left open by the plan, shown as "Not set":** R10's monthly codes budget, R15's company days wanted a month, R25's monthly reward cap, and R32's cap for desks other than the concierge. The seed names each limit and gives no figure.
+- **Chosen here, not in the issues:** R36 is checked weekly, R37 and R38 daily, and all three are meant for level 1. R12's 0.3 organisers a trip is kept as 3 for every 10 trips, and R19's stars in tenths, since a setting is a whole number.
+- **Its page is `docs/code/71-rulebook.md`, not the issue's 70:** 70 went to tour organisers (#892).
+- **Why:** the limits lived in documents and in people's heads, so an app, a person and an AI desk could each use a different one.
+- **Replaces:** nothing. Builds on D267, D193 and D88.

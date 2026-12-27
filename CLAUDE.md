@@ -68,6 +68,8 @@ If you need to know which env vars exist, read `.env.example`.
 
 **Business rules are settings with sensible defaults (D267, #650).** An amount, percentage, time window, limit or choice the business could want different is a setting (today's value as the default, bounds on the server, two-step sign-in, a reason, audited, applied forward), never a number in code; fixed guarantees that keep money, data or the law safe stay code (D193). List each in `docs/code/55-business-rules.md`.
 
+**A business limit is read from the rulebook by its id, never written as a number** (D430, `docs/code/71-rulebook.md`): `ruleLimits('R5')` on the server; `rulebook.test.ts` fails an id that isn't registered.
+
 **One-way doors** (money, messages, destructive migrations, deletes, publishing, auth, secrets) have hard blocks and Josh's review: `docs/code/35-one-way-doors.md` (D88; the docs guard labels them, `one-way-doors.test.ts` and the smoke test prove the blocks).
 
 ## Platform, tenants and partners (D24) — read before any schema work
@@ -110,6 +112,7 @@ nuxt.config.ts extends: [
   layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set
   layers/activity,       # the one event log, trace(), a booking's history (D402, docs/code/69)
   layers/messaging,      # WhatsApp: templates, notices, partners' Yes/No, chats (D299 to D302, docs/code/58); off unless its switch and settings are there
+  layers/rules,          # the rulebook: business limits as numbered rules R1…, System → Rules (D430, docs/code/71)
   layers/auth            # Better-Auth (must be last)
 ]
 ```

@@ -1,0 +1,72 @@
+# Senchi test plan: rules
+
+Tests for System → Rules (#1086, D430). Expected results were worked out by running the code: `scripts/rulebook-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
+
+## 0. Test data
+
+### 0. Sign in and turn on two-step sign-in · 5 min · sysadmin
+**Steps:**
+1. Sign in as a sys-admin and turn on two-step sign-in in **Settings → Security**.
+2. For B3 and B4, have a second sys-admin without it.
+
+## A. Reading the rules
+
+### A1. The list · 3 min · sysadmin
+**Steps:**
+1. Open **System → Rules**.
+2. Read the labels under **Money**.
+
+**Expected:** Nine subjects and 38 rules. R1 says **Keep at least: 20% · Never under: 18%**, **Pending a measure**, **Level 1** and **Level 1, meant for 3**. R5 says **At most, overall: 1.50%**. Each has your name, or the first admin's, as its owner.
+
+### A2. Find one · 2 min · sysadmin
+**Steps:**
+1. Type `R17`. Clear it and type `refunds`.
+2. Clear it and choose **Not enforced yet**.
+
+**Expected:** Only R17, **Blocked in code** and **Block**. Then the rules that speak of refunds, R5 among them. Then R9, R33 and R34 only.
+
+### A3. A limit kept elsewhere · 2 min · sysadmin
+**Steps:**
+1. Open R18 and tap the link under **Time to answer**.
+
+**Expected:** The time is the one on System → Bookings, 4 hours unless it was changed, and the link opens that page.
+
+### A4. On a phone · 2 min · sysadmin
+**Steps:**
+1. Open the page on a phone, then open R8.
+
+**Expected:** Nothing runs off the side. All seven limits can be read and changed, and the sheet closes with its cross.
+
+## B. Changing one
+
+### B1. A limit, with why · 3 min · sysadmin
+**Steps:**
+1. Open R7, set **One company, at most** to 25, write `Testing` under **Why** and press **Save**.
+2. Set it back to 20 the same way.
+
+**Expected:** Before saving it says **One company, at most: 20% → 25%**. After, the list says 25%. The history has both changes, yours, newest first, with why.
+
+### B2. What it refuses · 3 min · sysadmin
+**Steps:**
+1. Open R1, set **Keep at least** to 15 and save with a reason.
+2. Open R5's level and look at **2 · Do, then tell**.
+
+**Expected:** "The floor can't be above the least to keep.", and nothing is saved. Level 2 can't be picked, and below it says it opens after 20 responses accepted unchanged and this rule has 0.
+
+### B3. Without two-step sign-in · 2 min · sysadmin
+**Steps:**
+1. As a sys-admin without two-step sign-in, change R7 and save.
+
+**Expected:** "Two-step sign-in required", and R7 stays as it was.
+
+### B4. Another owner · 3 min · sysadmin
+**Steps:**
+1. Open R20, choose another sys-admin as **Owner**, say why and save. Give it back the same way.
+
+**Expected:** The list shows their name on R20 only. The history has both, by name.
+
+### B5. Two people at once · 3 min · sysadmin
+**Steps:**
+1. Open R7 in two tabs. Save 22 in the first, then 24 in the second.
+
+**Expected:** The second says someone saved R7 since you opened it. Opened again, it says 22. Set it back to 20.
