@@ -71,6 +71,7 @@ As the owner, the day after P1's trip.
 | `near-you.md` | Senchi test plan: near you | 35 |
 | `partner-logins.md` | Senchi test plan: partner logins | 38 |
 | `payouts.md` | Senchi test plan: payouts | 70 |
+| `scouts.md` | Senchi test plan: Scouts | 8 |
 | `planner.md` | Senchi test plan: the planner | 387 |
 | `reminders-offline.md` | Senchi test plan: reminders and offline | 49 |
 | `reports-guest-data.md` | Senchi test plan: reports and guest data | 46 |
