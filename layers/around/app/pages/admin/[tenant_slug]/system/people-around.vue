@@ -71,7 +71,7 @@ const lists = computed(() => [
       <div class="space-y-1">
         <h1 class="text-xl font-semibold text-highlighted">People around</h1>
         <p class="max-w-3xl text-sm text-muted">
-          Chats that guests have reported. Whoever is reported is hidden from everyone until one of you has read the chat and chosen what happens. Each opening is kept in Settings → Activity. Phone numbers, emails and links were never kept.
+          Chats that guests have reported. Whoever is reported is hidden from everyone until one of you has read the chat and chosen what happens. Each opening is kept on record, with who opened it. Phone numbers, emails and links were never kept.
         </p>
       </div>
       <UButton icon="i-lucide-refresh-cw" variant="ghost" :loading="pending" aria-label="Refresh" @click="refresh()" />

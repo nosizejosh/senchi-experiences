@@ -43,7 +43,7 @@ Guests on a trip who choose to can see what others in the region are up for, and
 
 For sys-admins: **System → People around**. You're told of each report as you are of money that needs attention.
 
-1. **Read the chat.** The message it is about is marked. Opening it is kept in 82Brands' **Settings → Activity**.
+1. **Read the chat.** The message it is about is marked. Each opening is kept on record, with who opened it.
 2. Choose **Let others see them again** or **Keep them off People around**, and say why in a few words, with no names. It needs two-step sign-in.
 
 Read them soon: until you do, someone may be hidden who did nothing. A second report by the same guest, after you let someone be seen again, hides nobody; it says so. **Keep them off** covers any trip they book with the same number or email, leaves their bookings alone, and can be put right later. If someone seems to be under 18, keep them off.

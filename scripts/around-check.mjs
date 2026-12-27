@@ -376,7 +376,7 @@ try {
   r = await admin('GET', `${REPORTS}/${reports[0].id}`)
   check(r.json.messages.length === 2 && r.json.messages[0].text === 'Hi! First time up there?' && r.json.messages[0].reported && r.json.messages[0].from === 'about' && !NUMBER.test(r.text), 'an admin reads the chat, with the message it is about marked')
   check((await q(`SELECT 1 FROM activity_event WHERE action = 'around.report_read' AND subject_id = $1::text AND actor_user_id IS NOT NULL`, [reports[0].id])).length === 1, 'and that they did is in the event log, with who')
-  // The host reads its bookings' events in Settings → Activity (#991)
+  // A host reads its own events in Settings → Activity (#991): never these
   const events = await q(`SELECT level, organization_id, booking_code, facts::text AS facts FROM activity_event WHERE subject_type = 'around_report' AND subject_id = $1::text`, [reports[0].id])
   check(events.length >= 2 && events.every(e => e.level === 'platform' && !e.organization_id && !e.booking_code) && !JSON.stringify(events).includes(kojo.code), `the event log has it for 82Brands alone, and not who reported (${events.length})`)
   check(!JSON.stringify((await third.look()).json.ups).includes('Ama'), 'read and not settled: still hidden')
