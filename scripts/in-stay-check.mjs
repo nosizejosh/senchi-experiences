@@ -36,7 +36,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, notify, person, refundNotice, runJob, sleep, waitFor } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, notify, person, refundNotice, runJob, sleep, waitFor, withoutIds } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -554,7 +554,7 @@ try {
     const wMenu = async () => (await guest('GET', `/api/in-stay/${B}/menu`, { pass: wPass })).json
     const wOrder = (list, t, o = {}) => guest('POST', `/api/in-stay/${B}/orders`, { pass: wPass, body: { items: list, idempotencyKey: o.key ?? randomUUID(), expectedTotalPesewas: t } })
     let w = await wMenu()
-    check(w.cant === null && w.onCompany?.roomPesewas === 100000 && w.giftCards === false && !/200000|2,000/.test(JSON.stringify(w.onCompany)), `the menu opens, with GH₵1,000 of room by default and nothing about the company's own credit (got ${JSON.stringify([w.cant, w.onCompany])})`)
+    check(w.cant === null && w.onCompany?.roomPesewas === 100000 && w.giftCards === false && !/200000|2,000/.test(withoutIds(JSON.stringify(w.onCompany))), `the menu opens, with GH₵1,000 of room by default and nothing about the company's own credit (got ${JSON.stringify([w.cant, w.onCompany])})`)
     const asks = paystack.state.inits.length
     const wKey = randomUUID()
     r = await wOrder([T2], 1); check(r.status === 409, `a price that isn't the server's → 409 (got ${r.status})`)

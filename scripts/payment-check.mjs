@@ -198,7 +198,7 @@ try {
   const lines = (await db.query(`SELECT l.status FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [b1.code])).rows
   check(lines.every(l => l.status === 'accepted'), 'its line is accepted')
   const stored = (await db.query(`SELECT data::text AS d FROM payment_event WHERE event_key = $1`, [`charge.success:${p1.id}`])).rows[0].d
-  check(!/payer@|249999999|4081/.test(stored), 'the stored notice has no customer email, phone or card')
+  check(!/payer@|249999999|"4081"/.test(stored), 'the stored notice has no customer email, phone or card')
   r = await admin('GET', `/api/bookings/${b1.code}?token=${encodeURIComponent(b1.token)}`)
   check(r.json?.paidPesewas === 24660 && r.json?.payments?.[0]?.status === 'success', 'the booking page shows GH₵246.60 paid')
 

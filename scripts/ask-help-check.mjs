@@ -22,7 +22,7 @@ import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, person } from './lib/money-test.mjs'
+import { checker, person, withoutIds } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -161,11 +161,11 @@ try {
   check(!!sent && sent.path === '/v1/messages' && sent.key === 'ci-concierge-dummy' && !('tools' in sent.body), `one call to the concierge's provider with its key, and no tools (got ${sent?.path})`)
   const message = String(sent?.body?.messages?.at(-1)?.content ?? '')
   check(message.includes('[1] Reporting a test, and a failure with evidence › Screenshots and recordings') && message.includes('Question: how do I add a screenshot'), 'the model got the section and the question')
-  check(!message.includes('555 0177') && !message.includes('0177') && message.includes('[number removed]'), 'the phone number was taken out before it went')
+  check(!withoutIds(message).includes('0177') && message.includes('[number removed]'), 'the phone number was taken out before it went')
   check(!/ask-tester-|Ask [0-9a-f]{6}|tester_id|user_id|example\.test/.test(sent?.raw ?? '') && !sent?.raw?.includes(testerId), 'nothing about the person reached the model: no name, email or id')
   check(!/Payments console|Platform switches|Audit log|NUXT_|82Brands\)/.test(message), 'no staff page or staff section reached the model for a tester')
   const stored = (await db.query(`SELECT question, outcome, sources, sections_sent, cost_micro_usd FROM help_question WHERE user_id = $1 ORDER BY asked_at DESC LIMIT 1`, [testerId])).rows[0]
-  check(stored?.outcome === 'answered' && !stored.question.includes('0177') && stored.sources.length === 1 && stored.sections_sent >= 1 && Number(stored.cost_micro_usd) > 0, `kept: the question without the number, answered, its section and cost (got ${JSON.stringify(stored)})`)
+  check(stored?.outcome === 'answered' && !withoutIds(stored.question).includes('0177') && stored.sources.length === 1 && stored.sections_sent >= 1 && Number(stored.cost_micro_usd) > 0, `kept: the question without the number, answered, its section and cost (got ${JSON.stringify(stored)})`)
 
   console.log('== not covered: from the model, a reply that cites nothing, and when search finds nothing')
   n = seen.length
@@ -210,7 +210,7 @@ try {
   const audit0 = Number((await db.query(`SELECT count(*) FROM audit_log WHERE action = 'help.questions_read'`)).rows[0].count)
   r = await admin('GET', '/api/admin/ask-help', undefined, '10.66.0.1')
   check(r.status === 200 && r.json?.status?.enabled === true && r.json.status.standIn === true && r.json.month?.state === 'over' && r.json.month.capPesewas === 10_000, `the figures: on, stand-in, over the default GH₵100 cap (got ${r.status} ${r.text.slice(0, 200)})`)
-  check(r.json?.questions?.some(q => q.question.includes('moon') && q.outcome === 'not_covered') && !r.text.includes('0177') && !r.text.includes('ci-concierge-dummy'), 'the unanswered questions are listed; no number, no key')
+  check(r.json?.questions?.some(q => q.question.includes('moon') && q.outcome === 'not_covered') && !withoutIds(r.text).includes('0177') && !r.text.includes('ci-concierge-dummy'), 'the unanswered questions are listed; no number, no key')
   const audit1 = Number((await db.query(`SELECT count(*) FROM audit_log WHERE action = 'help.questions_read'`)).rows[0].count)
   check(audit1 === audit0 + 1, 'opening the list is in the audit log')
   const adminEmail = adminEmails.split(',')[0].trim()

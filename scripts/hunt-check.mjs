@@ -24,7 +24,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, person, runJob, withTwoStep } from './lib/money-test.mjs'
+import { checker, person, runJob, withTwoStep, withoutIds } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -126,7 +126,7 @@ try {
   const word = i => cards[NAMES[i]]
   check(Object.keys(cards).length === 4 && Object.values(cards).every(w => /^[A-Z]+ [2-9]{2}$/.test(w)), 'four cards, each with a word and a number')
   const [audit] = await q(`SELECT details FROM audit_log WHERE action = 'hunt.opened' AND target_id = $1`, [id])
-  check(!!audit && !Object.values(cards).some(w => audit.details.includes(w)) && !/777/.test(audit.details), 'opening is audited, with no word and no number')
+  check(!!audit && !Object.values(cards).some(w => audit.details.includes(w)) && !/777/.test(withoutIds(audit.details)), 'opening is audited, with no word and no number')
 
   // The lobby
   r = { status: (await fetch(`${H}/api/hunts/${g.code}`)).status }

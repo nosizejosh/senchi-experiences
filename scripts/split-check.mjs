@@ -408,7 +408,7 @@ try {
   // Adjoa's first checkout was for her old share; her new one is for the new share; both go through
   const adjoa2 = (await payShare(B.code, B.tokens[4])).json?.reference
   check(adjoa2 !== adjoa1, `her share rose, so a new checkout (${adjoa1} then ${adjoa2})`)
-  await paid(adjoa1, PRICE)
+  const a1 = await paid(adjoa1, PRICE)
   const a2 = await paid(adjoa2, PRICE + 10_275)
   const partial = await waitFor(() => fake.state.refunds.find(x => x.transaction === a2.id), Boolean)
   check(partial?.amount === PRICE, `what she paid beyond her share goes back, though it's only part of the second payment (${partial?.amount})`)
@@ -435,7 +435,9 @@ try {
   boss.on('error', () => {})
   await boss.start()
   await runJob(db, boss, 'bookings.holds')
-  const refunded = await waitFor(() => fake.state.refunds.some(x => x.transaction === kojoPaid) && fake.state.refunds.filter(x => x.transaction === a2.id).length === 2, Boolean)
+  // All three, in whatever order they go: with Adjoa's first payment left out, its refund could still be on its way here and be counted as an extra one below (#927)
+  const askedFor = id => fake.state.refunds.filter(x => x.transaction === id).length
+  const refunded = await waitFor(() => askedFor(kojoPaid) === 1 && askedFor(a1.id) === 1 && askedFor(a2.id) === 2, Boolean)
   b = await bookingRow(codeB)
   const back = (await db.query("SELECT coalesce(sum(r.amount_pesewas), 0)::int AS n FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status <> 'failed'", [codeB])).rows[0].n
   const inB = (await db.query("SELECT coalesce(sum(p.amount_pesewas), 0)::int AS n FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success'", [codeB])).rows[0].n

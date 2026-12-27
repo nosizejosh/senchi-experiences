@@ -37,7 +37,7 @@ import { createServer } from 'node:http'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
-import { checker, inDays, person as call0, waitFor, withTwoStep } from './lib/money-test.mjs'
+import { checker, inDays, person as call0, waitFor, withTwoStep, withoutIds } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { signupServer } from './lib/signup-server.mjs'
 
@@ -303,7 +303,7 @@ try {
   await act(plan.code, ticked.json.token, { do: 'share', on: true })
   for (const m of [ticked.json.token, plan.token]) {
     const seenBy = (await call('GET', `/api/groups/${plan.code}`, undefined, m)).text
-    check(seenBy.includes('Yaw') && !PHONES.some(p => seenBy.includes(p)) && !/447700/.test(seenBy), 'the plan\'s own page never shows a number')
+    check(seenBy.includes('Yaw') && !PHONES.some(p => seenBy.includes(p)) && !/447700/.test(withoutIds(seenBy)), 'the plan\'s own page never shows a number')
   }
   check((await owner('GET', `${trip}/numbers`)).status === 404, 'signed in alone, without the plan\'s own key: nothing (404)')
   // A second organiser
@@ -486,7 +486,7 @@ try {
   const events = await q(`SELECT action, kind, facts, subject_id, actor_user_id FROM activity_event WHERE organization_id = $1 OR subject_id = $1::text`, [org.id])
   const audit = await q(`SELECT action, details FROM audit_log WHERE target_id = $1`, [org.id])
   check(events.some(e => e.action === 'organiser.numbers_read' && e.kind === 'access' && e.facts.phones === 1 && e.actor_user_id) && ['application.submitted', 'organiser.trip_opened', 'organiser.paused', 'organiser.unpaused', 'application.approved'].every(x => events.some(e => e.action === x)), `opening, pausing and every look at the numbers are in the event log (${[...new Set(events.map(e => e.action))].join(' ')})`)
-  check(!PHONES.some(p => JSON.stringify([events, audit]).includes(p)) && !/447700/.test(JSON.stringify([events, audit])), 'with no number in it')
+  check(!PHONES.some(p => JSON.stringify([events, audit]).includes(p)) && !/447700/.test(withoutIds(JSON.stringify([events, audit]))), 'with no number in it')
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
     check(!log.includes('447700900555') && !log.includes('240000892') && !log.split('\n').some(l => /\[(groups|organisers|org-email)\]/.test(l) && l.includes(plan.code)), 'nor in the server\'s log')

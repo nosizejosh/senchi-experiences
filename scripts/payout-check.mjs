@@ -31,7 +31,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, withoutIds } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { brandLead, siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 
@@ -285,7 +285,7 @@ try {
     row = (await db.query(`SELECT status, method, paid_at FROM payout WHERE id = $1`, [p2.id])).rows[0]
     check(r.status === 200 && row.status === 'paid' && row.method === 'paystack' && row.paid_at, `approved and paid (${r.status} ${row.status})`)
     const logged = JSON.stringify((await db.query(`SELECT details FROM audit_log WHERE target_id = (SELECT code FROM payout WHERE id = $1)`, [p2.id])).rows)
-    check(!logged.includes('123456') && !logged.includes('000000'), 'the code is in no audit entry')
+    check(!withoutIds(logged).includes('123456') && !withoutIds(logged).includes('000000'), 'the code is in no audit entry')
     let n = await notify(H, sk, 'transfer.success', { id: paystack.state.nextId, reference: (await db.query(`SELECT reference FROM payout WHERE id = $1`, [p2.id])).rows[0].reference, transfer_code: row.transfer_code, amount: p2.amount_pesewas, currency: 'GHS', status: 'success' })
     eventKeys.push(`transfer.success:${paystack.state.nextId}`)
     let ev = await handled(db, `transfer.success:${paystack.state.nextId++}`, 80)

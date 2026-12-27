@@ -29,7 +29,7 @@ import { readFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, sleep, withoutIds } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -389,7 +389,7 @@ try {
   const audit = (await db.query(`SELECT action, details FROM audit_log WHERE target_id = ANY($1) AND action LIKE 'channel.%'`, [Object.values(ids)])).rows
   check(audit.length >= 5 && !JSON.stringify(audit).includes(SECRET) && !JSON.stringify(audit).includes(channelBase), `${audit.length} changes audited, none with the link`)
   const kept = JSON.stringify((await db.query(`SELECT * FROM channel_night WHERE organization_id = $1`, [host.id])).rows)
-  check(!/4417|Reserved|CLOSED/.test(kept), 'a channel\'s words about its guests are never kept')
+  check(!/4417|Reserved|CLOSED/.test(withoutIds(kept)), 'a channel\'s words about its guests are never kept')
   if (process.env.SERVER_LOG) check(!readFileSync(process.env.SERVER_LOG, 'utf8').includes(SECRET), 'nor is the link in the server\'s log')
 }
 catch (err) {

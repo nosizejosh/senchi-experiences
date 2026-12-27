@@ -244,6 +244,9 @@ export async function runJob(db, boss, queue, data = {}, { ends = ['completed'],
   return state
 }
 
+/** A text with its random ids taken out, and any other random word given (an offer code): a few digits are found in one by chance (#981, #1054) */
+export const withoutIds = (text, ...words) => words.reduce((t, w) => t.replaceAll(w, '<id>'), String(text).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, '<id>'))
+
 export const inDays = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 
 /** Saves a product as its page does when the price changes (#710): the version just read, and a reason. The caller has two-step sign-in on */

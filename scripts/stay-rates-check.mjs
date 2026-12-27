@@ -19,7 +19,7 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { savePrice } from './lib/money-test.mjs'
+import { savePrice, withoutIds } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -146,9 +146,9 @@ try {
   console.log('== what a guest can read')
   r = await guest('GET', `/api/experiences/${LODGE}`)
   same([r.json?.priceFrom, r.json?.rates?.weekendPricePesewas, r.json?.rates?.peakPricePesewas], [true, 88000, 111500], 'the stay\'s page has each guest price')
-  check(!/60000|75000|95000|RatePesewas|netRate|markup/.test(r.text), 'and no partner rate')
+  check(!/60000|75000|95000|RatePesewas|netRate|markup/.test(withoutIds(r.text)), 'and no partner rate')
   r = await guest('GET', `/stays/${LODGE}`)
-  check(r.status === 200 && /What a night costs/.test(r.text) && /GH₵880/.test(r.text) && /GH₵1,115/.test(r.text) && /from GH₵704 a night/.test(r.text) && !/75000|95000/.test(r.text), `the page lists the rates (got ${r.status})`)
+  check(r.status === 200 && /What a night costs/.test(r.text) && /GH₵880/.test(r.text) && /GH₵1,115/.test(r.text) && /from GH₵704 a night/.test(r.text) && !/75000|95000/.test(withoutIds(r.text)), `the page lists the rates (got ${r.status})`)
   check(/"AggregateOffer"/.test(r.text) && /"lowPrice":"704.00","highPrice":"1115.00"/.test(r.text), 'search engines get the lowest and highest price')
 
   console.log('== a booking keeps its nights and its partner\'s pay')

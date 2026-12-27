@@ -499,3 +499,10 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | A quote typed as 1,235 became 1,240, a net rate of 120.50 became 121 and a refund of GH₵176.01 became 176, with nothing said | `UInputNumber` rounds what is typed to its `step` when the box is left, counting from `min`, and the step is 1 when none is given. The step was meant for the + and − buttons | `:step-snapping="false"` on amounts and stepped boxes, with two decimals shown so the box never reads finer than what is saved: the buttons keep their step, and `min` and `max` still hold. Where only steps, whole cedis or whole percents are kept, the box says so | `vue-traps.test.ts` reads every page's boxes; `price-change-check.mjs` types into a rate and a quote as a person does, since `fill()` with a round number never showed it |
+
+## Checks that counted, or read, more than their own (27 Dec 2026, #927, #1054)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| `split-check` said one refund too many was asked for, once in four runs. **No refund was ever sent twice** | At the deadline three payments go back, in whatever order Postgres reads them. The check waited for two of them; the third, still on its way, was counted as an extra | It waits for all three. Found by putting that payment last, slowing the stand-in and going back to the wait of 26 December: the same two lines, word for word | `split-check.mjs`; since #850 it also waits for the job to end |
+| `promo-check` found the guest's number in the audit log: it was `024` inside a random offer code | A few digits looked for in a text with random ids in it are found by chance | The whole number, or `withoutIds(text)`. Nine other checks had the same trap | `short-digits.test.ts` |
