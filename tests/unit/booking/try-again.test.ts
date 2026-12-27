@@ -53,14 +53,15 @@ it('one refused for a day says what to do in its own words, not a Paystack notic
 
 describe('callNow: when a person calls rather than wait for a day of tries (#949, D398)', () => {
   const at = (iso: string) => new Date(iso)
-  it('after an hour, when the stop\'s day begins before a day of tries is up', () => {
+  it('after an hour, not before, for tomorrow\'s stop, whatever the hour', () => {
     expect(callNow(at('2027-03-12T10:59:00Z'), '2027-03-13', now)).toBe(true)
     expect(callNow(at('2027-03-12T11:01:00Z'), '2027-03-13', now)).toBe(false)
+    // Asked just after midnight, a day of tries would end at 23:20 (CI found this one)
+    expect(callNow(at('2027-03-12T00:20:00Z'), '2027-03-13', at('2027-03-12T01:21:00Z'))).toBe(true)
   })
-  it('not while the day of tries ends first: that raises it by itself', () => {
-    expect(callNow(at('2027-03-12T01:00:00Z'), '2027-03-13', now)).toBe(false)
-    expect(callNow(at('2027-03-12T01:01:00Z'), '2027-03-13', now)).toBe(true)
-    expect(callNow(at('2027-03-12T10:00:00Z'), '2027-03-14', now)).toBe(false)
+  it('for the day after, only when a day of tries would leave less than 12 hours to call', () => {
+    expect(callNow(at('2027-03-12T13:01:00Z'), '2027-03-14', at('2027-03-12T15:00:00Z'))).toBe(true)
+    expect(callNow(at('2027-03-12T13:00:00Z'), '2027-03-14', at('2027-03-12T15:00:00Z'))).toBe(false)
   })
   it('nothing open, nothing to call about', () => {
     expect(callNow(openSince([row({ status: 'sent', since: 600 })]), '2027-03-13', now)).toBe(false)

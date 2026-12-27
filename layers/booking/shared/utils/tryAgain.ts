@@ -1,4 +1,4 @@
-import { CALL_AFTER_MINUTES, TRY_AGAIN_HOURS, TRY_AGAIN_MINUTES } from './weatherChange'
+import { CALL_AFTER_MINUTES, CALL_ROOM_HOURS, TRY_AGAIN_HOURS, TRY_AGAIN_MINUTES } from './weatherChange'
 
 /** One channel's row in `message_log`, as `messageState()` reads it */
 export interface MessageRow { channel: string, status: string, retry: boolean, cover: string | null, createdAt: Date, updatedAt: Date }
@@ -36,9 +36,10 @@ export const openSince = (rows: MessageRow[]): Date | null => {
 
 /**
  * Whether a person should call rather than wait for a day of tries (#949,
- * D398): the stop's day begins before that day is up, and it has been refused
- * for an hour. An ask about tomorrow's stop ends at midnight, so a day would
- * be too late. The tries go on meanwhile.
+ * D398): it has been refused for an hour, and a day of tries would end less
+ * than 12 hours before the stop's day, or after it. An ask about tomorrow's
+ * stop ends at midnight, whatever the hour it was asked, and by 23:00 there is
+ * nobody to ring. The tries go on meanwhile.
  */
 export const callNow = (since: Date | null, stopDay: string, now: Date): boolean =>
-  !!since && now.getTime() - since.getTime() >= CALL_AFTER_MINUTES * 60_000 && since.getTime() + TRY_AGAIN_HOURS * 3_600_000 > Date.parse(`${stopDay}T00:00:00Z`)
+  !!since && now.getTime() - since.getTime() >= CALL_AFTER_MINUTES * 60_000 && since.getTime() + (TRY_AGAIN_HOURS + CALL_ROOM_HOURS) * 3_600_000 > Date.parse(`${stopDay}T00:00:00Z`)

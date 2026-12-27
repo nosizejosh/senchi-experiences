@@ -71,7 +71,7 @@ export async function phoneOnce(t: LogTarget, send: () => Promise<{ channel: str
   return settled(await rowsOf(t, ['whatsapp', 'sms']), tried)
 }
 
-/** Whether a person should say it instead: a day of refusals, or an hour of them with the stop's day too close for a day's tries */
+/** Whether a person should say it instead: a day of refusals, or an hour of them with the stop's day too close to wait for that (`callNow()`) */
 export const needsCall = (x: Sent, stopDay: string) => !x.went && (x.state === 'gave_up' || (x.state === 'waiting' && callNow(x.since, stopDay, new Date())))
 
 /**

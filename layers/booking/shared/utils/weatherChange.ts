@@ -34,6 +34,8 @@ export const TRY_AGAIN_MINUTES = 10
 export const TRY_AGAIN_HOURS = 23
 /** With the stop's day too close for a day of tries, a person is asked to call after this many minutes of refusals (#949, D398) */
 export const CALL_AFTER_MINUTES = 60
+/** …too close: a day of tries would end with less than this left before the stop's day, no time to reach someone by day */
+export const CALL_ROOM_HOURS = 12
 
 /**
  * Why a stop can't be changed, in the guest's words; null when it can. The
