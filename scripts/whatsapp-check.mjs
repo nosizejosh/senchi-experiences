@@ -41,7 +41,7 @@ import { closeSync, openSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { checker, clockAt, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 
@@ -503,7 +503,9 @@ try {
 
   console.log('== the calendar\'s messages')
   await db.query(`UPDATE booking SET on_date = current_date + 2, created_at = now() - interval '20 days', balance_due_date = current_date, balance_pesewas = 40000, total_pesewas = deposit_pesewas + 40000 WHERE code = $1`, [b1.code])
-  await db.query(`UPDATE booking_line SET on_date = current_date + 1, start_time = to_char(now() at time zone 'UTC' - interval '20 minutes', 'HH24:MI') WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])
+  // In 23 hours and 40 minutes: inside the day a partner is told ahead, at any hour of the night (#1053)
+  const soon = clockAt((24 * 60 - 20) * 60_000)
+  await db.query(`UPDATE booking_line SET on_date = $2, start_time = $3 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code, soon.date, soon.time])
   // Two more trips that ended the same day: a funeral, and one with no stop anybody sells, so nothing to rate
   const quiet = await book(GUEST, [INSTANT], inDays(37), 'funeral-weekend')
   const nothing = await book(GUEST, [INSTANT], inDays(38))

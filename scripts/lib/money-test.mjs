@@ -244,6 +244,29 @@ export async function runJob(db, boss, queue, data = {}, { ends = ['completed'],
   return state
 }
 
+/**
+ * A moment as a day and a time in Ghana, `ms` from `now`. Take both from here: a day counted from
+ * today with a time counted from now are two clocks, and just after midnight they are a day apart (#1053).
+ */
+export function clockAt(ms, now = Date.now()) {
+  const t = new Date(now + ms).toISOString()
+  return { date: t.slice(0, 10), time: t.slice(11, 16) }
+}
+
+/** How long to wait so that `minutes` of work all falls on one day: nothing, or until just after midnight */
+export function untilClearOfMidnight(minutes, now = Date.now()) {
+  const left = 86_400_000 - now % 86_400_000
+  return left > minutes * 60_000 ? 0 : left + 2_000
+}
+
+/** For a check that works its dates out once: with fewer than `minutes` left of today, it starts tomorrow (#1051) */
+export async function clearOfMidnight(minutes) {
+  const ms = untilClearOfMidnight(minutes)
+  if (!ms) return
+  console.log(`     midnight is ${Math.ceil(ms / 1000)} s away: waiting for the new day`)
+  await sleep(ms)
+}
+
 export const inDays = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 
 /** Saves a product as its page does when the price changes (#710): the version just read, and a reason. The caller has two-step sign-in on */
