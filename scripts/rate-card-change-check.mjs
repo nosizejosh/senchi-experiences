@@ -22,7 +22,7 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
-import { checker, inDays, person } from './lib/money-test.mjs'
+import { checker, inDays, person, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -80,7 +80,7 @@ try {
   const at = `/api/host/senchi/companies/${accountId}`
   const page = async (who = admin) => (await who('GET', at)).json
   const stored = async () => (await page()).cards.map(c => ({ from: c.validFrom, to: c.validTo, note: c.note, prices: Object.fromEntries(c.prices.map(p => [p.name.split(' ').at(-1), p.unitPricePesewas])) }))
-  const card = (walkP, boatP, o = {}) => ({ validFrom: inDays(0), validTo: inDays(200), note: 'Agreed with HR', prices: [{ productId: walk, unitPricePesewas: walkP }, ...(boatP ? [{ productId: boat, unitPricePesewas: boatP }] : [])], ...o })
+  const card = (walkP, boatP, o = {}) => ({ validFrom: inDays(0), validTo: inDays(200), note: 'Agreed with HR', prices: [{ productId: walk, priceBasis: 'per_person', unitPricePesewas: walkP }, ...(boatP ? [{ productId: boat, priceBasis: 'per_person', unitPricePesewas: boatP }] : [])], ...o })
 
   console.log('== a new card: its prices reach the company\'s people at once')
   await twoStep(false)
@@ -160,7 +160,7 @@ try {
   const [cruise, pass] = ['dodi-island-cruise', 'resort-day-pass-lunch']
   fewId = (await admin('POST', '/api/host/senchi/companies', { name: `Card Few ${RUN} Ltd` })).json?.id
   const priced = (await admin('GET', `/api/host/senchi/companies/${fewId}`)).json.products.filter(p => [cruise, pass].includes(p.slug))
-  r = await admin('POST', `/api/host/senchi/companies/${fewId}/cards`, { validFrom: inDays(0), validTo: inDays(200), reason: 'For the few', prices: priced.map(p => ({ productId: p.id, unitPricePesewas: (p.floorPesewas ?? 0) + 10_000 })) })
+  r = await admin('POST', `/api/host/senchi/companies/${fewId}/cards`, { validFrom: inDays(0), validTo: inDays(200), reason: 'For the few', prices: priced.map(p => ({ productId: p.id, priceBasis: p.priceBasis, unitPricePesewas: (p.floorPesewas ?? 0) + 10_000 })) })
   check(r.status === 200, `a card for two of a team day-out's stops (${r.status} ${r.json?.statusMessage ?? ''})`)
   r = await admin('POST', '/api/bookings', { theme: 'team-day-out', date: inDays(40), guests: 20, stops: [{ product: cruise, guests: 8 }, { product: pass }], idempotencyKey: randomUUID(), contact: { name: 'Card Few', phone: '024 000 0091' }, acceptTerms: true }, from())
   fewCode = r.json?.code
@@ -218,7 +218,50 @@ try {
   const bus = r.json?.id
   productIds.push(bus)
   const busAt = `/api/host/senchi/products/${bus}`
-  r = await admin('POST', `${at}/cards`, { validFrom: inDays(301), validTo: inDays(330), reason: 'The bus too', prices: [{ productId: bus, unitPricePesewas: 250_000 }] })
+  const busCardOf = basis => ({ validFrom: inDays(301), validTo: inDays(330), reason: 'The bus too', prices: [{ productId: bus, ...(basis ? { priceBasis: basis } : {}), unitPricePesewas: 250_000 }] })
+  const onCards = async () => (await stored()).length
+  const cardsWere = await onCards()
+  r = await admin('POST', `${at}/cards`, busCardOf('per_person'))
+  check(r.status === 409 && /Card check bus is now priced for a group, not a person\./.test(r.json?.statusMessage) && await onCards() === cardsWere, `added from a page that still says a person → 409, and no card (#1003) (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await admin('POST', `${at}/cards`, busCardOf(null))
+  check(r.status === 400 && /Reload the page/.test(r.json?.statusMessage) && await onCards() === cardsWere, `with no unit, from a page opened before it was asked for → 400 (${r.status} ${r.json?.statusMessage ?? ''})`)
+  // The unit is being changed at that moment: the save waits for it, then refuses
+  const other = new pg.Client({ connectionString: url })
+  await other.connect()
+  await other.query('BEGIN')
+  await other.query(`UPDATE product SET price_basis = 'per_person' WHERE id = $1`, [bus])
+  const waiting = admin('POST', `${at}/cards`, busCardOf('group'))
+  const waits = await waitFor(async () => (await one(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%"product"%for share%'`)).n > 0, Boolean, { ceilingMs: 5000 })
+  await other.query('COMMIT')
+  await other.end()
+  r = await waiting
+  check(waits && r.status === 409 && /now priced for a person, not a group/.test(r.json?.statusMessage) && await onCards() === cardsWere, `added while the unit is being changed: it waits, then 409 (${waits}, ${r.status} ${r.json?.statusMessage ?? ''})`)
+  await q(`UPDATE product SET price_basis = 'group' WHERE id = $1`, [bus])
+  for (const [size, viewport] of [['laptop', { width: 1280, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+    const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' })
+    const p = await ctx.newPage()
+    await twoStep(false)
+    await p.request.post(`${H}/api/auth/sign-in/email`, { data: { email: adminEmail, password: adminPassword }, headers: { 'origin': H, 'x-forwarded-for': from() } })
+    await twoStep(true)
+    await p.goto(`${H}/admin/senchi/companies/${accountId}`, { waitUntil: 'networkidle' })
+    // Someone else changes what the draft is priced by, once the page is open: it is on no card, so nothing asks
+    r = await admin('PATCH', busAt, { priceBasis: 'per_person' })
+    await p.getByRole('button', { name: 'Add a card' }).click()
+    await p.getByLabel('First day').fill(inDays(301))
+    await p.getByLabel('Last day').fill(inDays(330))
+    await p.getByRole('dialog').getByText('Add a product').click()
+    await p.getByRole('option', { name: 'Card check bus' }).click()
+    await p.getByRole('spinbutton', { name: 'Card check bus' }).fill('2500')
+    const saysGroup = await p.getByRole('dialog').getByText(/^GH₵ a group/).count()
+    await p.locator('#card-reason').fill('The bus too')
+    await p.getByRole('button', { name: 'Save the card' }).click()
+    const told = await p.getByText('Card check bus is now priced for a person, not a group.').first().waitFor({ timeout: 8000 }).then(() => true, () => false)
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/unit-moved-${size}.png` })
+    check(r.status === 200 && saysGroup === 1 && told && await onCards() === cardsWere, `${size}: the page still says a group; Save says what changed, and nothing is saved (${saysGroup}, ${told}, ${await onCards() - cardsWere} cards)`)
+    await q(`UPDATE product SET price_basis = 'group' WHERE id = $1`, [bus])
+    await ctx.close()
+  }
+  r = await admin('POST', `${at}/cards`, busCardOf('group'))
   const busCard = r.json?.id
   check(r.status === 200, `GH₵2,500 a group agreed for a draft with no price (${r.status} ${r.json?.statusMessage ?? ''})`)
   const busNow = async () => (await admin('GET', busAt)).json
@@ -270,7 +313,7 @@ try {
   await twoStep(true)
   otherId = (await admin('POST', '/api/host/senchi/companies', { name: `Card Asleep ${RUN} Ltd` })).json?.id
   const otherAt = `/api/host/senchi/companies/${otherId}`
-  const otherCard = (await admin('POST', `${otherAt}/cards`, { validFrom: inDays(0), validTo: inDays(100), reason: 'Agreed too', prices: [{ productId: bus, unitPricePesewas: 240_000 }] })).json?.id
+  const otherCard = (await admin('POST', `${otherAt}/cards`, { validFrom: inDays(0), validTo: inDays(100), reason: 'Agreed too', prices: [{ productId: bus, priceBasis: (await busNow()).product.priceBasis, unitPricePesewas: 240_000 }] })).json?.id
   await q('UPDATE corporate_account SET active = false WHERE id = $1', [otherId])
   await q(`UPDATE product SET guest_price_pesewas = 30000, net_rate_pesewas = 25000, status = 'published', rate_is_estimate = false, rate_in_writing = true, terms_on_file = true, tested_on = current_date WHERE id = $1`, [bus])
   const onBoth = await busNow()

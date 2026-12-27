@@ -33,7 +33,7 @@ A rate card holds a price for each product the company agreed, per the product's
 - A product priced per car or per room night needs its seats a car or room set in the catalogue for the card to start its quote; without them you type that stop's price.
 - **Change** a card at any time. Quotes already sent keep their prices.
 - **Say why.** A new card, a new price, a product added or taken off, or new days asks for a few words on why, and needs your two-step sign-in on (**Settings → Security**). A new note doesn't.
-- **Price history**, under the cards, shows each change: when, who, why, and what it was before. So does a change of what a product is priced by (a person instead of a group), made in the Catalogue: the card's amount stays, and is now for that. If someone else changed the card while you had it open, yours isn't saved: reload the page and look again.
+- **Price history**, under the cards, shows each change: when, who, why, and what it was before. So does a change of what a product is priced by (a person instead of a group), made in the Catalogue: the card's amount stays, and is now for that. If someone else changed the card while you had it open, yours isn't saved: reload the page and look again. The same if someone changed what a product on it is priced by meanwhile (#1003).
 
 ## A booking for a company
 

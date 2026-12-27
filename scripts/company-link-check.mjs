@@ -92,7 +92,8 @@ try {
   const name = `Link Company ${suffix} Ltd`
   r = await admin('POST', `${B}/companies`, { name })
   accountId = r.json?.id
-  r = await withTwoStep(db, adminEmails.split(',')[0].trim(), () => admin('POST', `${B}/companies/${accountId}/cards`, { validFrom: inDays(0), validTo: inDays(200), reason: 'Company link check', prices: [0, 2, 3].map(i => ({ productId: productIds[i], unitPricePesewas: CARD })) }))
+  const basisOf = new Map((await db.query('SELECT id, price_basis FROM product WHERE id = ANY($1)', [productIds])).rows.map(p => [p.id, p.price_basis]))
+  r = await withTwoStep(db, adminEmails.split(',')[0].trim(), () => admin('POST', `${B}/companies/${accountId}/cards`, { validFrom: inDays(0), validTo: inDays(200), reason: 'Company link check', prices: [0, 2, 3].map(i => ({ productId: productIds[i], priceBasis: basisOf.get(productIds[i]), unitPricePesewas: CARD })) }))
   check(r.status === 200, `a card prices the cruise at GH₵300 a person (${r.status} ${r.json?.statusMessage ?? ''})`)
 
   console.log('== making a link')
