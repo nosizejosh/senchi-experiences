@@ -58,6 +58,9 @@ interface Candidate {
   partnerTerms: PartnerTier[] | null
 }
 
+/** The company has money in by bank on booking `b`, less what was paid back: with none, there is no charge to share (#921) */
+const bankedSql = sql`(select coalesce(sum(case bt.direction when 'out' then -bt.amount_pesewas else bt.amount_pesewas end), 0) from bank_transfer bt where bt.booking_id = b.id and bt.status = 'received') > 0`
+
 /**
  * Stops owed to a partner, not on any payout yet. A delivered stop: a
  * standing line of a confirmed, balance-due, paid or completed booking whose
@@ -66,7 +69,7 @@ interface Candidate {
  * instant stop, or one they said yes to, D84). Lines booked before #46 carry
  * no rate: today's product rate is used and flagged.
  */
-async function candidates(orgId: string | null, upTo: string): Promise<Candidate[]> {
+async function candidates(orgId: string | null, upTo: string, asIfListed: string | null = null): Promise<Candidate[]> {
   const r = await getAdminDB().execute(sql`
     select l.id as line_id, l.organization_id, l.supplier_organization_id as partner_id, b.code, l.label, l.on_date::text as on_date,
       coalesce(l.units, 0) as units, l.unit_net_pesewas, l.net_pesewas, l.partner_terms,
@@ -84,12 +87,15 @@ async function candidates(orgId: string | null, upTo: string): Promise<Candidate
       and l.supplier_organization_id <> l.organization_id
       and not exists (select 1 from payout_item i where i.booking_line_id = l.id)
       and (${orgId}::uuid is null or l.organization_id = ${orgId}::uuid)
+      and (${asIfListed}::uuid is null or l.booking_id = ${asIfListed}::uuid)
       and (
         (b.status in ('confirmed', 'balance_due', 'paid', 'completed') and l.status in ('held', 'accepted', 'quoted') and l.on_date <= ${upTo}::date)
         or (b.status = 'cancelled' and b.cancel_reason = 'guest'
           and l.status = 'cancelled' and l.decline_reason is null and (not l.asked or l.answered_at is not null) and l.amount_pesewas is not null
           -- On credit the charge is owed, not paid yet (#632, D287): 82Brands carries it, so the partner is owed its share as for any booking on credit (D254)
-          and (coalesce(b.cancel_charge_pesewas, 0) > 0 or exists (select 1 from payment pm where pm.booking_id = b.id and pm.status = 'success')))
+          and (coalesce(b.cancel_charge_pesewas, 0) > 0 or exists (select 1 from payment pm where pm.booking_id = b.id and pm.status = 'success')
+            -- Settled by hand, and Finance said so when it recorded the company's money (#921, D394); or asked about, before anyone has
+            or (b.charge_shares_at is not null and ${bankedSql}) or b.id = ${asIfListed}::uuid))
         -- Swapped out for an indoor stop because of the weather (#590, D261): its partner keeps what its terms keep, as a late cancellation
         or (b.status in ('confirmed', 'balance_due', 'paid', 'completed') and l.status = 'cancelled' and l.swapped_at is not null
           and l.decline_reason is null and (not l.asked or l.answered_at is not null) and l.amount_pesewas is not null)
@@ -120,6 +126,21 @@ async function candidates(orgId: string | null, upTo: string): Promise<Candidate
 export async function stopsWithoutRate(orgId: string, upTo = listWeek(accraDate()).upTo) {
   return (await candidates(orgId, upTo)).filter(c => c.unitNetPesewas == null)
     .map(c => ({ bookingCode: c.bookingCode, label: c.label, onDate: c.onDate, partnerId: c.partnerId }))
+}
+
+/** What each partner would be owed for a cancelled booking settled by hand, were its shares on the list (#921): stops not on a payout, by partner; null when one has no rate */
+export async function partnerSharesIf(bookingId: string): Promise<{ name: string, amountPesewas: number | null }[]> {
+  const found = await candidates(null, listWeek(accraDate()).upTo, bookingId)
+  if (!found.length) return []
+  const names = new Map((await getAdminDB().select({ id: organization.id, name: organization.name }).from(organization).where(inArray(organization.id, [...new Set(found.map(c => c.partnerId))]))).map(o => [o.id, o.name]))
+  const by = new Map<string, number | null>()
+  for (const c of found) {
+    const owed = owedFor(c.kind, c)
+    if (owed?.amountPesewas === 0) continue
+    const sofar = by.has(c.partnerId) ? by.get(c.partnerId)! : 0
+    by.set(c.partnerId, owed && sofar != null ? sofar + owed.amountPesewas : null)
+  }
+  return [...by].map(([id, amountPesewas]) => ({ name: names.get(id) ?? 'A partner', amountPesewas }))
 }
 
 /**

@@ -6,14 +6,16 @@ import { requireTwoStep } from '../../../../../utils/twoStep'
 import { recordTransfer, mustBeHosts } from '../../../../../utils/credit'
 import { corporateFail } from '../../../../../utils/corporateRoute'
 
-const body = z.object({ amountPesewas: z.number().int(), receivedOn: z.string().max(10), reference: z.string().max(60), seen: z.literal(true) })
+const body = z.object({ amountPesewas: z.number().int(), receivedOn: z.string().max(10), reference: z.string().max(60), seen: z.literal(true), shares: z.boolean().optional() })
 
 /**
  * POST /api/host/:slug/bookings/:code/transfers — records a bank transfer on
  * a booking on credit (#583, D254). A one-way door (marking money received
  * that Paystack can't verify, D23): only a sys-admin with two-step sign-in
  * who has seen it in 82Brands' account (`seen: true`). The amount can't be
- * more than is left; when the total is in, the booking is paid. Audited.
+ * more than is left; when the total is in, the booking is paid. On one Finance
+ * settles by hand, `shares: true` also puts the partners' and host's shares of
+ * the charge on the payout list (#921, D394); without it nothing joins. Audited.
  */
 export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event, { write: true })

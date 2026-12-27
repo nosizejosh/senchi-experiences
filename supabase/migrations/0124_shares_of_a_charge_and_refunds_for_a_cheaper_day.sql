@@ -1,0 +1,4 @@
+ALTER TABLE "booking" ADD COLUMN "charge_shares_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "payment_refund" ADD COLUMN "price_off_pesewas" integer;--> statement-breakpoint
+ALTER TABLE "booking" ADD CONSTRAINT "booking_charge_shares_check" CHECK ("booking"."charge_shares_at" is null or ("booking"."cancel_charge_pesewas" is null and "booking"."on_credit_at" is not null and "booking"."status" in ('cancelled', 'refunded')));--> statement-breakpoint
+ALTER TABLE "payment_refund" ADD CONSTRAINT "payment_refund_price_off_check" CHECK ("payment_refund"."price_off_pesewas" is null or ("payment_refund"."price_off_pesewas" between 0 and "payment_refund"."amount_pesewas" and "payment_refund"."reason" = 'admin'));

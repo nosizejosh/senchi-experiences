@@ -191,6 +191,11 @@ export const booking = pgTable('booking', {
    * due is then `credit_due_on`. Null while it stands, and when Finance settles the cancellation by hand
    */
   cancelChargePesewas: integer('cancel_charge_pesewas'),
+  /**
+   * Cancelled on credit and settled by hand (#921, D394): when Finance put the partners' and host's shares of the charge
+   * the company paid by bank on the payout list. Null until then, so nothing already paid by hand ever joins
+   */
+  chargeSharesAt: timestamp('charge_shares_at', { withTimezone: true }),
   /** The company's reminders about it (#633, D286): one before the due day, one after, each with what became of it; no address */
   creditReminders: jsonb('credit_reminders').$type<Partial<Record<'before' | 'after', { status: 'sending' | 'sent' | 'held' | 'failed' | 'not_sent', at: string, invoice?: string, why?: 'no_billing_email' | 'no_invoice' | 'out_of_date' | 'not_configured' }>>>(),
   /** The company this booking is for (#63, D223): its rate card starts the quote, and its invoices name it (D224) */
@@ -217,6 +222,7 @@ export const booking = pgTable('booking', {
   // Awaiting payment always has a total and a deadline
   index('booking_group_plan_idx').on(t.groupPlanId).where(sql`${t.groupPlanId} is not null`),
   check('booking_cancel_charge_check', sql`${t.cancelChargePesewas} is null or (${t.cancelChargePesewas} >= 0 and ${t.onCreditAt} is not null and ${t.status} in ('cancelled', 'refunded'))`),
+  check('booking_charge_shares_check', sql`${t.chargeSharesAt} is null or (${t.cancelChargePesewas} is null and ${t.onCreditAt} is not null and ${t.status} in ('cancelled', 'refunded'))`),
   check('booking_split_check', sql`${t.split} is null or ${t.split} in ('equal', 'choices', 'custom')`),
   foreignKey({
     name: 'booking_corporate_account_same_org_fk',
@@ -513,6 +519,11 @@ export const paymentRefund = pgTable('payment_refund', {
   reason: text('reason').notNull(),
   /** The weather change that lowered the payer's share by this much (#642, D288), so it no longer counts toward it; null for any other refund */
   weatherChangeId: uuid('weather_change_id'),
+  /**
+   * Made by hand so that a cheaper day can be chosen (#1062, D395): how much of it has come off the price so far, as the
+   * booking moved to cheaper days. Null for a goodwill, and for every other refund
+   */
+  priceOffPesewas: integer('price_off_pesewas'),
   /** pending | processed | failed */
   status: text('status').notNull().default('pending'),
   paystackRefundId: bigint('paystack_refund_id', { mode: 'number' }).unique(),
@@ -536,6 +547,7 @@ export const paymentRefund = pgTable('payment_refund', {
   index('payment_refund_payment_idx').on(t.paymentId),
   // Refunds per booking, for the guests list's money in (#424)
   index('payment_refund_booking_idx').on(t.bookingId),
+  check('payment_refund_price_off_check', sql`${t.priceOffPesewas} is null or (${t.priceOffPesewas} between 0 and ${t.amountPesewas} and ${t.reason} = 'admin')`),
   check('payment_refund_amount_check', sql`${t.amountPesewas} > 0`),
   check('payment_refund_status_check', sql`${t.status} in ('pending', 'processed', 'failed')`),
   check('payment_refund_reason_check', sql`${t.reason} in ('admin', 'late_payment', 'partner_declined', 'cancelled', 'overpaid')`)
