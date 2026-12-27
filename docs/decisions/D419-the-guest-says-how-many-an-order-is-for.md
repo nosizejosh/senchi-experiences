@@ -8,7 +8,8 @@
   - **The lowest price is picked until they pick.** Their own choice then stays as people are added, while there are enough of it; past that, the lowest price that fits is picked again. All the prices stay in view. (Claude's, for Josh to check.)
   - **Each vehicle is a product of its own,** with its own price, places, partner and max guests. The host marks it a car, big car, minibus or bus, and gives the vehicles for one ride the same ride name. So prices, places held, payouts and rate cards work as they did.
   - **With one vehicle, another of it is added** past what it takes, and the page says so with the price. Everyone is told: the guest at once and again on the order; the host and the partner in the order they are sent.
-  - **One vehicle can always be filled,** past the host's most for one thing: a bus for 30 takes 30.
+  - **Never moved to another day or time without their say.** A vehicle that keeps the day and time they had is picked before a cheaper one that doesn't run then. If none does, the page says so and asks them to choose again. A vehicle that sells out while the page is open is replaced the same way, with its price.
+  - **A ride can be for as many as its biggest vehicle takes,** past the host's most for one thing: with a bus for 30, two big cars for 11 are fine.
   - **The server does the sum** from that number: cars needed, price and places held (D39). It refuses more people than the host's rule for one thing (10 by default).
   - **The host and the guest read it:** "Car back to Accra for 5 people (2 cars)". A partner reads "Car back to Accra (2 cars for 5 people)", as the booking's line has it. A company's invoice has room for "2 cars" only.
 - **Why:** a booking's people aren't who is ordering. Two people in one flat, from a group of nine in two, were priced three cars, and their breakfast started at nine.

@@ -98,10 +98,8 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 **Expected:** 4 places a time: the third order is refused, says so, and asks you to choose a time. It never moves you to another time by itself.
 
 ### B8. A ride for five · 6 min · guest
-Before it, on staging: the seeds must have run since 27 Dec 2026, which gives the ride its big car (GH₵1,600), minibus (GH₵2,800) and bus (GH₵5,500). These are test prices.
-
 **Steps:**
-1. Tap plus on **Ride back to Accra**, then its plus four more times.
+1. Tap plus on **Ride back to Accra**, then its plus four more times. (If the menu has only **Car back to Accra**, the test site's products were last set up before 27 Dec 2026: stop and tell Josh.)
 2. Tap **2 cars**, then plus once more.
 3. Tap plus until it is for 9.
 4. Add **Celebration set-up**.
