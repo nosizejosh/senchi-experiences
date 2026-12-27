@@ -327,6 +327,14 @@ try {
     await q(`UPDATE booking SET on_credit_at = now() WHERE code = $1`, [b4.code])
     await build()
     check(!(await itemOf(b4)) && (await waits(b4)) === null, 'a cancellation settled with the company by hand never joins')
+    // …unless Finance put its shares on the list (#921): cut to what is in, and never waiting for more
+    await q(`UPDATE booking SET charge_shares_at = now() WHERE code = $1`, [b4.code])
+    await build()
+    const listed = await itemOf(b4)
+    check(listed?.kind === 'late_cancel' && listed.amount_pesewas === Math.floor(25000 * Math.min(1, kept / 50000)) && (await waits(b4)) === null, `with its shares put on the list the host's joins, cut to what is in (${listed?.amount_pesewas} with ${kept} in)`)
+    await q(`UPDATE booking SET charge_shares_at = NULL WHERE code = $1`, [b4.code])
+    await build()
+    check(!(await itemOf(b4)), 'and it comes off with them')
     // Its terms keep half of 500.00 and half of the partner's 500.00: the company owes 500.00
     const companyPaid = n => q(`UPDATE payment SET amount_pesewas = $2 WHERE id = (SELECT id FROM payment WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND status = 'success' LIMIT 1)`, [b4.code, n])
     await q(`UPDATE booking SET cancel_charge_pesewas = 50000 WHERE code = $1`, [b4.code])
