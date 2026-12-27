@@ -5,7 +5,8 @@ import { siteBrand } from '../../../../../../themes/shared/utils/siteBrand'
 import { AI_DESKS, AI_REFUSALS, isAiDesk } from '../../../../../shared/utils/aiDesks'
 import { scrubContact } from '../../../../../shared/utils/concierge'
 import { askDesk } from '../../../../utils/aiGateway'
-import { staffDeskExec, staffDeskTools } from '../../../../utils/deskTools'
+import { staffDeskTools } from '../../../../lib/deskToolDefs'
+import { staffDeskExec } from '../../../../utils/deskTools'
 import type { DeskPromptId } from '../../../../prompts/index'
 
 const body = z.object({ message: z.string().trim().min(1).max(1000) })

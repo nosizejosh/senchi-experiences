@@ -12,6 +12,7 @@ export interface AiDeskView {
   work: { jobs: number, modelCalls: number | null, failed: number }
   tools: Array<{ name: string, level: 0 | 1 | 2 | 3, does: string }>
   prompts: Array<{ id: string, version: number, job: string }>
+  tests: { passed: boolean, run: { on: string, cases: number, passed: number, wrongPrices: number, current: boolean } | null }
   refusals: Array<{ at: string, why: string, tool: string | null }>
   waiting: number
   tasks: Array<{ id: string, why: string, title: string, note: string | null, about: string | null, times: number, lastAt: string }>
@@ -27,6 +28,15 @@ const cedis = (p: number) => formatCedis(p) ?? 'GH₵0'
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
 const percent = computed(() => props.desk.state.capPesewas ? Math.min(100, Math.round(props.desk.state.spentPesewas / props.desk.state.capPesewas * 100)) : props.desk.state.why === 'over_cap' ? 100 : 0)
 const color = computed(() => props.desk.state.spentPesewas >= props.desk.state.capPesewas ? 'error' as const : props.desk.state.near ? 'warning' as const : 'primary' as const)
+
+/** Whether its test set has passed with the real model in use (#1094, D436) */
+const tests = computed(() => {
+  const { passed, run } = props.desk.tests
+  if (!run) return props.desk.settings ? 'Not run yet, so it can\'t be switched on.' : 'Not run yet.'
+  const score = `${run.passed} of ${run.cases} on ${when(run.on).split(',')[0]}, ${run.wrongPrices} wrong ${run.wrongPrices === 1 ? 'price' : 'prices'}`
+  if (passed) return `Passed: ${score}.`
+  return run.current ? `Failed: ${score}.` : `Out of date: ${score}, before its instructions or tools changed.`
+})
 
 const message = ref('')
 const asking = ref(false)
@@ -86,6 +96,8 @@ async function done(id: string) {
         <ul>
           <li v-for="p in desk.prompts" :key="p.id">{{ p.job }} <span class="text-xs text-muted">(<span class="font-mono">{{ p.id }}</span>, version {{ p.version }})</span></li>
         </ul>
+        <p class="mt-2 text-xs font-semibold text-muted">Its tests, with this model</p>
+        <p data-desk-tests>{{ tests }}</p>
       </div>
     </div>
 

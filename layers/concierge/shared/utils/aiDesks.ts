@@ -134,6 +134,7 @@ export const STAFF_DESK_IDS = AI_DESK_IDS.filter(d => AI_DESKS[d].runs === 'desk
 export const AI_REFUSALS = {
   switched_off: 'It is switched off.',
   no_key: 'There is no key for the AI provider.',
+  not_tested: 'Its tests haven\'t passed with this AI model yet.',
   over_cap: 'It has reached this month\'s cap.',
   not_its_prompt: 'It was given instructions that aren\'t its own.',
   not_its_tool: 'It asked for a tool that isn\'t on its list.',
@@ -143,6 +144,14 @@ export type AiRefusal = keyof typeof AI_REFUSALS
 
 /** The most tasks and refusals a desk's card shows, and how long a done task is kept */
 export const AI_DESK_KEEPS = { shown: 5, tasksShown: 20, refusalDays: 30, doneDays: 30, titleChars: 120, noteChars: 600 } as const
+
+/**
+ * What a desk's test set must reach with a real model before staff can switch
+ * it on, and before a change to a desk guests or Help rely on can merge
+ * (#1094, D436): this many in 100, and no wrong price at all
+ */
+export const AI_TEST_MARK = { percent: 95, wrongPrices: 0 } as const
+export const passesMark = (r: { cases: number, passed: number, wrongPrices: number }) => r.cases > 0 && r.passed * 100 >= r.cases * AI_TEST_MARK.percent && r.wrongPrices <= AI_TEST_MARK.wrongPrices
 
 export interface AiDeskCheck {
   desk: AiDeskId

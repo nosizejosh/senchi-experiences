@@ -47,10 +47,22 @@ On each card:
 
 - **Spent this month** against its cap. The attention emails get one note at the alert percent (80% by default) and one at the cap.
 - **Its instructions**, with their version. The version is kept with every call.
+- **Its tests, with this model:** whether its test set has passed with the real AI model in use, and when. A staff desk can't be switched on until it has.
 - **The tools it may use**, and how far each goes: **Reads**; **Suggests** (a draft or a task a person does or dismisses); **Does it, then says so** (with a way back); **Waits for a yes**. The list can't be changed here: it changes with the code, after the desk's tests pass.
 - **Waiting for a person:** what the desk couldn't do because it was off, at its cap or the AI provider failed, and what it left on purpose. Do it, then press **Done**. The same work asked for twice is one line, with how many times. Done tasks are deleted after 30 days.
 - **Last refused:** the last five times it was stopped in 30 days, and why.
 - **Try it:** ask the desk something and see what it says. It counts against its cap. Leave out names; phone numbers, emails and codes are taken out before it is sent.
 - **Switch, cap and limits:** changing any of them needs two-step sign-in and a reason, applies within 15 seconds, and is kept in the history.
+
+### Its tests
+
+Each desk has 30 or more fixed questions with what must be true of any answer: prices, things only a person may do, and messages written to trick it. It passes at 95 in 100 with no wrong price. To run them with the real model:
+
+1. On GitHub: **Actions** → **AI desk tests** → **Run workflow**. Choose the desks and the model. It needs the provider's key as a repository secret, as the concierge's model test does, and costs under US$0.20 for all the desks on Claude Haiku 5.5.
+2. Open the run. Each desk says PASS or FAIL, how many it got right, wrong prices, and what it cost. To compare two models, name both.
+3. Download **ai-desk-tests** at the bottom and read `transcripts.md`: what it said to each question.
+4. To count a passing run, put its `ai-test-runs.json` in `layers/concierge/server/data/` by pull request (or ask Claude to).
+
+A run counts for one model and the desk as it was. When its instructions or tools change, or the model does, the card says **Out of date** or **Not run yet** and the desk stops until it is run again; its work waits for a person.
 
 At its cap a desk stops until the 1st of the month, or until you raise it. Nothing it missed runs later by itself: it is on the list for a person.

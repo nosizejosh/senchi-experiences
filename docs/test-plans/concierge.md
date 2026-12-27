@@ -250,7 +250,8 @@ Back office → **System → AI desks**, on a laptop, with the model's key set (
 
 ### H3. Switch it on · 3 min · sysadmin
 **Steps:**
-1. On **Sales**, open **Switch, cap and limits**, set **The desk is** to On, press **Review and save**, type the reason "H3" and save.
+1. Do this only once **Its tests, with this model** on **Sales** says "Passed" (H8 is for before).
+2. On **Sales**, open **Switch, cap and limits**, set **The desk is** to On, press **Review and save**, type the reason "H3" and save.
 
 **Expected:** the review reads "The desk is: Off → On". After saving, the badge says **On** and **History (1)** has the change with your name and reason. Without two-step sign-in the save is refused and says so.
 
@@ -276,3 +277,10 @@ Back office → **System → AI desks**, on a laptop, with the model's key set (
 **Steps:** Set **Sales** back to Off with the reason "Back to off", and mark its tasks done.
 
 **Expected:** **Off** again, and the badge at the top of the page is gone when nothing waits.
+
+### H8. Not before its tests have passed · 3 min · sysadmin
+**Steps:**
+1. Before any real run is on file, look at **Its tests, with this model** on **Sales**.
+2. Open **Switch, cap and limits**, set **The desk is** to On, and save with the reason "H8".
+
+**Expected:** "Not run yet, so it can't be switched on." The save is refused: "The Sales desk can't be switched on. Its tests haven't passed with this AI model yet. Run its test set with the real model first (Help, AI and agents)." The badge stays **Off**.

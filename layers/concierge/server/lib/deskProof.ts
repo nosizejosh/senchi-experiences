@@ -1,0 +1,54 @@
+import { createHash } from 'node:crypto'
+import { AI_DESKS, AI_REFUSALS, passesMark, type AiDeskId } from '../../shared/utils/aiDesks'
+import { deskOfRules } from '../../shared/utils/aiDeskRules'
+import { conciergeTools, conciergeWhatsAppTools } from '../../shared/utils/concierge'
+import { DESK_PROMPTS } from '../prompts/index'
+import { conciergeEnv } from '../utils/conciergeEnv'
+import { staffDeskTools } from './deskToolDefs'
+import filed from '../data/ai-test-runs.json'
+
+/**
+ * The proof that a desk's test set passed with a real model (#1094, D436):
+ * `scripts/ai-test.mjs --save` writes a run to `ai-test-runs.json`, by pull
+ * request, with a fingerprint of the instructions, tools and levels it ran
+ * on. Change any of them, or the model, and the run no longer counts.
+ */
+export interface AiTestRun {
+  desk: AiDeskId
+  /** provider:model */
+  model: string
+  fingerprint: string
+  /** The day it ran, YYYY-MM-DD */
+  on: string
+  cases: number
+  passed: number
+  wrongPrices: number
+  /** What the run cost, in millionths of a US dollar */
+  costMicroUsd: number
+}
+export const testRuns = filed as AiTestRun[]
+
+/** Everything about a desk that its test set is a test of */
+export function deskFingerprint(desk: AiDeskId): string {
+  const prompts = Object.values(DESK_PROMPTS).filter(p => p.desk === desk).map(p => [p.id, p.version, p.text({ siteName: 'the site', today: '2027-01-15' })])
+  const tools = desk === 'guests' ? [conciergeTools(), conciergeWhatsAppTools()] : staffDeskTools(desk)
+  return createHash('sha256').update(JSON.stringify([prompts, tools, AI_DESKS[desk].tools])).digest('hex')
+}
+
+/** The desk's run on file with this model, whether or not it still counts */
+export const lastRun = (desk: AiDeskId, model: string, runs = testRuns) => runs.find(r => r.desk === desk && r.model === model) ?? null
+/** Its run that counts: this model, today's instructions and tools, over the mark */
+export function passingRun(desk: AiDeskId, model: string, runs = testRuns): AiTestRun | null {
+  const r = lastRun(desk, model, runs)
+  return r && r.fingerprint === deskFingerprint(desk) && passesMark(r) ? r : null
+}
+
+/** A stand-in model (tests, on localhost only) needs no run on file: it is never the real one */
+export const deskTested = (desk: AiDeskId, env: ReturnType<typeof conciergeEnv>) => !!env.baseUrl || !!passingRun(desk, `${env.provider}:${env.model}`)
+
+/** Why a staff desk's settings can't be saved with it on, or null: its test set has to have passed with the model in use (#1094, D436) */
+export function deskSwitchProblem(group: string, settings: Record<string, unknown>): string | null {
+  const desk = deskOfRules(group)
+  if (!desk || settings.switch !== 'on' || deskTested(desk, conciergeEnv())) return null
+  return `The ${AI_DESKS[desk].name} desk can't be switched on. ${AI_REFUSALS.not_tested} Run its test set with the real model first (Help, AI and agents).`
+}

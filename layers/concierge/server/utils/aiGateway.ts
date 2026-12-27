@@ -13,6 +13,7 @@ import { DESK_PROMPTS } from '../prompts/index'
 import { modelCall, TurnError, type TurnResult } from './conciergeModels'
 import { conciergeEnv } from './conciergeEnv'
 import { getConciergeSettings, monthSpend } from './conciergeSettings'
+import { deskTested } from '../lib/deskProof'
 import { deskProblem, runDeskWork, type DeskLimits, type DeskProblem, type DeskWork } from './deskCall'
 import { leaveTask } from './deskTasks'
 
@@ -27,7 +28,7 @@ import { leaveTask } from './deskTasks'
  * made anywhere else.
  */
 
-export interface DeskState { on: boolean, why: Extract<AiRefusal, 'switched_off' | 'no_key' | 'over_cap'> | null, spentPesewas: number, capPesewas: number, near: boolean }
+export interface DeskState { on: boolean, why: Extract<AiRefusal, 'switched_off' | 'no_key' | 'not_tested' | 'over_cap'> | null, spentPesewas: number, capPesewas: number, near: boolean }
 
 /**
  * The guests' desk and Help were built with their own switch, cap and
@@ -55,9 +56,9 @@ export async function deskMonth(desk: AiDeskId, month = conciergeMonth(new Date(
   return row ?? { desk, month, jobs: 0, modelCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, costMicroUsd: 0, failed: 0, alertedNearAt: null, alertedCapAt: null, updatedAt: new Date(0) }
 }
 
-const staffState = (rules: AiDeskRules, keySet: boolean, spentPesewas: number): DeskState => {
+const staffState = (rules: AiDeskRules, ready: { keySet: boolean, tested: boolean }, spentPesewas: number): DeskState => {
   const capPesewas = rules.capCedis * 100
-  const why = rules.switch !== 'on' ? 'switched_off' as const : !keySet ? 'no_key' as const : spentPesewas >= capPesewas ? 'over_cap' as const : null
+  const why = rules.switch !== 'on' ? 'switched_off' as const : !ready.keySet ? 'no_key' as const : !ready.tested ? 'not_tested' as const : spentPesewas >= capPesewas ? 'over_cap' as const : null
   return { on: !why, why, spentPesewas, capPesewas, near: spentPesewas >= capPesewas * rules.alertPercent / 100 }
 }
 
@@ -65,7 +66,8 @@ const staffState = (rules: AiDeskRules, keySet: boolean, spentPesewas: number): 
 export async function deskState(desk: AiDeskId): Promise<DeskState> {
   if (AI_DESKS[desk].runs === 'itself') return await itself.get(desk)?.() ?? { on: false, why: 'switched_off', spentPesewas: 0, capPesewas: 0, near: false }
   const [rules, month, r] = await Promise.all([rulesNow(AI_DESK_RULES[desk]!), deskMonth(desk), rates()])
-  return staffState(rules, conciergeEnv().keySet, microUsdToPesewas(month.costMicroUsd, r))
+  const env = conciergeEnv()
+  return staffState(rules, { keySet: env.keySet, tested: deskTested(desk, env) }, microUsdToPesewas(month.costMicroUsd, r))
 }
 
 export interface DeskAsk extends DeskWork {
@@ -149,7 +151,7 @@ async function count(desk: AiDeskId, rules: AiDeskRules, usage: TurnResult['usag
 
 /** At the alert percent and at the cap the attention emails (D83) get one note each a month, claimed first so it goes once, as the concierge's do (D251) */
 async function tellSpend(spend: typeof aiDeskSpend.$inferSelect, rules: AiDeskRules, r: ConciergeSettings) {
-  const s = staffState({ ...rules, switch: 'on' }, true, microUsdToPesewas(spend.costMicroUsd, r))
+  const s = staffState({ ...rules, switch: 'on' }, { keySet: true, tested: true }, microUsdToPesewas(spend.costMicroUsd, r))
   if (!s.near) return
   const over = s.why === 'over_cap'
   const config = useRuntimeConfig()
