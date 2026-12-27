@@ -109,6 +109,14 @@ describe('guests\' messages', () => {
     expect(own(guestNotice(n({ kind: 'balance_due', leftPesewas: 140000, balanceDueDate: '2027-02-06' })).template)[2]).toBe('today')
     expect(own(guestNotice(n({ kind: 'balance_due', leftPesewas: 140000, balanceDueDate: '2027-02-09' })).template)[2]).toBe('by Tue 9 Feb 2027')
   })
+  it('good news ends with the line under the name, a quiet occasion\'s own; anything else with the name alone (D420)', () => {
+    const brand = { name: 'Site', short: 'Site', tagline: 'Have fun', quietTagline: 'Be there' }
+    const last = (kind: GuestNotice['kind'], theme?: string) => guestNotice(n({ kind, brand, theme, waitingFor: 'partner', leftPesewas: 140000 })).text.split('\n').at(-1)
+    for (const kind of ['booking_confirmed', 'trip_reminder', 'trip_today'] as const) expect([last(kind, 'lake-day-out'), last(kind, 'funeral-weekend'), last(kind)], kind).toEqual(['Site: Have fun', 'Site: Be there', 'Site'])
+    for (const kind of ['booking_received', 'booking_cancelled', 'balance_due'] as const) expect(last(kind, 'lake-day-out'), kind).toBe('Site')
+    const opens = (slug: string) => openingMessage({ occasion: 'A day', slug, base: 'https://site.test', brand }).text.split('\n').at(-1)
+    expect([opens('lake-day-out'), opens('funeral-weekend')]).toEqual(['Site: Have fun', 'Site: Be there'])
+  })
   it('How was it? asks for stars on the booking\'s own page or a reply, by WhatsApp alone (#773, D372)', () => {
     const m = guestNotice(n({ kind: 'review_request' }))
     expect(m.sms).toBe('')

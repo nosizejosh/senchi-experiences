@@ -23,6 +23,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { AxeBuilder } from '@axe-core/playwright'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
@@ -872,15 +873,26 @@ try {
   await page.reload({ waitUntil: 'networkidle' })
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-light') && document.documentElement.hasAttribute('data-less-motion')), 'Data and motion: the choices are still there after a reload, drawn by the server')
   await ctx.clearCookies()
-  // The logo (#870, #917, D355, D385): with its pin, except on a quiet occasion, and never read out
+  // The logo (#870, #917, D355, D385): with its pin, except on a quiet occasion, and never read out. Its line
+  // (#1117, D420) shows at every size when set: a quiet occasion has its own, or none, never the other one
   const logo = async (path) => {
     await page.goto(`${base}${path}`, { waitUntil: 'domcontentloaded' })
     const link = page.locator('header [data-site-brand]')
-    return { loud: await link.locator('svg.wm-loud:visible').count(), quiet: await link.locator('svg.wm-quiet:visible').count(), name: (await link.locator('.wm-name').innerText()).replace(/\s+/g, ' ').trim(), says: (await link.ariaSnapshot()).match(/link "([^"]*)"/)?.[1] ?? '' }
+    return { loud: await link.locator('svg.wm-loud:visible').count(), quiet: await link.locator('svg.wm-quiet:visible').count(), name: (await link.locator('.wm-name').innerText()).replace(/\s+/g, ' ').trim(), tag: (await link.locator('.wm-tag:visible').allInnerTexts()).join('|').trim(), says: (await link.ariaSnapshot()).match(/link "([^"]*)"/)?.[1] ?? '' }
   }
   const [home, funeral] = [await logo('/'), await logo('/funeral-weekend')]
   expect(home.loud === 1 && home.quiet === 0 && funeral.loud === 0 && funeral.quiet === 1, `the logo is calm on Funeral weekend and only there (got ${JSON.stringify({ home, funeral })})`)
-  expect(home.name !== '' && home.says.startsWith(home.name) && funeral.says === home.says, `the logo's link is read as the name on it: the drawing says nothing ("${home.says}")`)
+  expect(home.name !== '' && home.says.startsWith(home.name) && funeral.says.startsWith(funeral.name), `the logo's link is read as the name on it: the drawing says nothing ("${home.says}")`)
+  const [wantFun, wantQuiet] = [siteBrand().tagline, siteBrand().quietTagline]
+  expect(home.tag === wantFun && funeral.tag === wantQuiet, `the line under the name: "${wantFun}", and on Funeral weekend "${wantQuiet}" (got ${JSON.stringify([home.tag, funeral.tag])})`)
+  await page.setViewportSize({ width: 360, height: 740 })
+  const [small, smallQuiet] = [await logo('/'), await logo('/funeral-weekend')]
+  const fits = await page.evaluate(() => {
+    const bar = document.querySelector('header').getBoundingClientRect(), name = document.querySelector('header .wordmark').getBoundingClientRect()
+    return name.top >= bar.top && name.bottom <= bar.bottom && document.documentElement.scrollWidth <= innerWidth
+  })
+  expect(small.tag === wantFun && smallQuiet.tag === wantQuiet && fits, `and on a phone, inside the header (got ${JSON.stringify([small.tag, smallQuiet.tag, fits])})`)
+  await page.setViewportSize({ width: 1280, height: 900 })
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
 }
 catch (e) {

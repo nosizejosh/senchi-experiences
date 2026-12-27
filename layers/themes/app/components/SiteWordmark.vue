@@ -5,13 +5,17 @@
  * brandMark.ts. The pin is the logo's exclamation, not part of the name, so the
  * mark is hidden from screen readers. On quiet occasions (html's data-motion is
  * "still", D95) the calm mark stands in: the G alone, one colour.
+ * The line under the name (#1117, D420) finishes its sentence, so "Go" is never
+ * read as "leave": one line for most pages, another on quiet occasions, each only
+ * when it is set. Both are in the page and the look picks one, as for the marks.
  * Its classes start with wm-: the header is on every guest page, so a plain name
  * such as `line` would be found by a page's own checks.
  */
 import { BRAND_MARK, MARK_BOX } from '../../shared/utils/brandMark'
 import { nameLines } from '../../shared/utils/siteBrand'
 
-const lines = nameLines(useSiteBrand().name)
+const { name, tagline, quietTagline } = useSiteBrand()
+const lines = nameLines(name)
 const { small, calm } = BRAND_MARK
 </script>
 
@@ -26,6 +30,8 @@ const { small, calm } = BRAND_MARK
     </svg>
     <span class="wm-name">
       <template v-for="(line, i) in lines" :key="i">{{ i ? ' ' : '' }}<span class="wm-line">{{ line }}</span></template>
+      <span v-if="tagline" class="wm-tag wm-loud">{{ ' ' }}{{ tagline }}</span>
+      <span v-if="quietTagline" class="wm-tag wm-quiet">{{ ' ' }}{{ quietTagline }}</span>
     </span>
   </span>
 </template>
@@ -38,7 +44,10 @@ const { small, calm } = BRAND_MARK
 .wm-name { min-width: 0; }
 /* clip, not hidden: a long name is cut at the side, and the tails of p and y still show below */
 .wm-line { display: block; white-space: nowrap; overflow-x: clip; text-overflow: ellipsis; }
-.wm-quiet { display: none; }
+/* The line under the name: 12px on a phone, so all three fit the header's 56 */
+.wm-tag { display: block; margin-top: 0.2em; font-size: 0.75em; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; overflow-x: clip; text-overflow: ellipsis; color: var(--ds-lagoon-deep); }
+.wm-tag.wm-quiet { color: var(--ds-ink-muted); }
+.wordmark .wm-quiet { display: none; }
 :global(html[data-motion="still"] .wordmark .wm-loud) { display: none; }
 :global(html[data-motion="still"] .wordmark .wm-quiet) { display: block; }
 @media (min-width: 768px) { .wordmark { font-size: 1.1875rem; } }

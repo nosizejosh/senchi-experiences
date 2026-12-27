@@ -14,6 +14,6 @@ export function openingMessage(a: { occasion: string, slug: string, base: string
     template: template('occasion_open', [a.occasion], { link: occasionAddress(a.slug) }),
     sms: `${brandLead(a.brand)}: you asked us to tell you. ${a.occasion} is open to book: ${link}`,
     subject: `${a.occasion} is open to book`,
-    text: [`You asked us to tell you when ${a.occasion} opens. It's open now: pick your day and see the price at once.`, '', link, '', 'This is the only message we\'ll send you about it.', brandSignOff(a.brand)].join('\n')
+    text: [`You asked us to tell you when ${a.occasion} opens. It's open now: pick your day and see the price at once.`, '', link, '', 'This is the only message we\'ll send you about it.', brandSignOff(a.brand, a.slug)].join('\n')
   }
 }
