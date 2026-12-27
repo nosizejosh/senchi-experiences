@@ -11,7 +11,8 @@ import { CorporateError } from './corporate'
 import { takePlaces } from './settleCharge'
 import { clearTransferBack, raiseTransferBack, settleStayOver } from './transferBack'
 import { transfersPesewas } from './transfers'
-import { chargeSharesOf } from './chargeShares'
+import { auditSharesOff, chargeSharesOf, clearShares } from './chargeShares'
+import { lockList } from './payoutList'
 import { changesUnsent, unsentSql } from './changesOwedBack'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
@@ -215,6 +216,8 @@ const backOwed = (b: typeof booking.$inferSelect, got: { paystack: number, trans
  */
 export async function recordPayback(orgId: string, code: string, t: { amountPesewas: number, sentOn: string, reference: string }, by: string) {
   const out = await getAdminDB().transaction(async (tx) => {
+    // It may take shares off the payout list (#921): the list's lock comes before the booking's
+    await lockList(tx)
     const [found] = (await tx.execute(sql`select id from booking where code = ${code} and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string }>
     if (!found) throw new CorporateError(404, 'Booking not found')
     const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
@@ -228,15 +231,16 @@ export async function recordPayback(orgId: string, code: string, t: { amountPese
     await tx.insert(bankTransfer).values({ organizationId: orgId, bookingId: b!.id, direction: 'out', amountPesewas: t.amountPesewas, receivedOn: t.sentOn, bankReference: t.reference.trim(), recordedBy: by })
     const refunded = b!.status === 'cancelled' && !b!.cancelChargePesewas && t.amountPesewas >= back && got.paystack <= 0
     // All of it went back: there is no charge to share any more (#921)
-    if (byHand && b!.chargeSharesAt && t.amountPesewas >= back) await tx.update(booking).set({ chargeSharesAt: null }).where(eq(booking.id, b!.id))
+    const shares = byHand && t.amountPesewas >= back ? await clearShares(tx, b!) : null
     if (refunded) await tx.update(booking).set({ status: 'refunded' }).where(eq(booking.id, b!.id))
-    return { leftPesewas: back - t.amountPesewas, refunded, byHand }
+    return { leftPesewas: back - t.amountPesewas, refunded, byHand, shares }
   })
   await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_paid_back', targetType: 'booking', targetId: code, details: JSON.stringify({ amountPesewas: t.amountPesewas, sentOn: t.sentOn, reference: t.reference.trim(), ...(out.byHand ? { byHand: true } : {}) }) })
+  await auditSharesOff(by, code, out.shares, 'All of the company\'s money was paid back')
   if (!out.leftPesewas) await clearTransferBack(code)
   await settleStayOver(code)
   if (out.refunded) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.refunded', targetType: 'booking', targetId: code, details: JSON.stringify({ from: 'cancelled', by: 'bank transfer paid back' }) })
-  return out
+  return { leftPesewas: out.leftPesewas, refunded: out.refunded, byHand: out.byHand }
 }
 
 /** Reverses a transfer recorded by mistake (D254): kept, marked reversed with the reason; a booking it had paid goes back to confirmed */
@@ -245,6 +249,7 @@ export async function reverseTransfer(orgId: string, id: string, reason: string,
   if (why.length < 3 || why.length > 300) throw new CorporateError(400, 'Say why it is reversed (3 to 300 characters).')
   const db = getAdminDB()
   const out = await db.transaction(async (tx) => {
+    await lockList(tx) // as in recordPayback() (#921)
     const [t] = await tx.select().from(bankTransfer).where(and(eq(bankTransfer.id, id), eq(bankTransfer.organizationId, orgId))).limit(1)
     if (!t) throw new CorporateError(404, 'Transfer not found')
     await tx.execute(sql`select id from booking where id = ${t.bookingId}::uuid for update`)
@@ -263,12 +268,13 @@ export async function reverseTransfer(orgId: string, id: string, reason: string,
       if (r.went && !r.waits) await tx.update(booking).set({ status: 'refunded' }).where(eq(booking.id, t.bookingId))
     }
     // The charge never came: its shares are asked about again with the next one (#921)
-    if (t.direction === 'in' && b!.chargeSharesAt && got.transfers <= 0) await tx.update(booking).set({ chargeSharesAt: null }).where(eq(booking.id, t.bookingId))
+    const shares = t.direction === 'in' && got.transfers <= 0 ? await clearShares(tx, b!) : null
     const back = b!.status === 'paid' && got.paystack + got.transfers < (b!.totalPesewas ?? 0)
     if (back) await tx.update(booking).set({ status: 'confirmed' }).where(eq(booking.id, t.bookingId))
-    return { code: b!.code, amountPesewas: t.amountPesewas, back, direction: t.direction }
+    return { code: b!.code, amountPesewas: t.amountPesewas, back, direction: t.direction, shares }
   })
   await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_reversed', targetType: 'booking', targetId: out.code, details: JSON.stringify({ amountPesewas: out.amountPesewas, reason: why, ...(out.direction === 'out' ? { paidBack: true } : {}) }) })
+  await auditSharesOff(by, out.code, out.shares, 'The transfer was reversed')
   if (out.back) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.confirmed', targetType: 'booking', targetId: out.code, details: JSON.stringify({ from: 'paid', by: 'transfer reversed' }) })
   return { status: 'reversed' as const }
 }

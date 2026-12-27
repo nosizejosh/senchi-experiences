@@ -10,7 +10,7 @@ import { fetchProblem, staffCedis } from '../../shared/utils/staff'
 import { PAID_WORDS, PO_RE, type InvoicePaid } from '../../shared/utils/corporate'
 
 interface Invoice { number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, lastSentAt?: string | null, sentCount?: number, lastSendResult?: 'sent' | 'held' | null, emailable?: boolean, share?: boolean, outOfDate?: boolean, sharePesewas?: number | null, paid: { state: InvoicePaid, leftPesewas: number } }
-interface ChargeShares { listed: boolean, startsOn: boolean, partners: Array<{ name: string, amountPesewas: number | null }>, hostPesewas: number, payouts: string[] }
+interface ChargeShares { listed: boolean, startsOn: boolean, partners: Array<{ name: string, amountPesewas: number | null }>, hostPesewas: number, payouts: Array<{ code: string, open: boolean }>, hostBefore: string[] }
 const props = defineProps<{
   slug: string
   code: string
@@ -296,11 +296,13 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
         </ul>
         <p v-if="credit.byHand" class="text-xs text-muted">Finance invoices any charge and pays transfers back outside the app. Record here what moved by bank, so the monthly totals are right.{{ credit.byHand.backPesewas ? ` ${company?.name ?? 'The company'} has ${staffCedis(credit.byHand.backPesewas)} in by bank.` : '' }}</p>
         <div v-if="shares?.listed || shares?.payouts.length" class="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span>{{ shares.payouts.length ? `Shares of the charge: on ${shares.payouts.join(' and ')}.` : 'The partners\' and host\'s shares join the payout list when it is next built.' }}</span>
-          <UButton v-if="canRecordTransfers && shares.listed && !shares.payouts.length" size="xs" color="neutral" variant="link" label="Take them off" :loading="busy" @click="setShares(false)" />
+          <span>{{ shares.payouts.length ? `Shares of the charge: on ${shares.payouts.map(p => p.open ? p.code : `${p.code} (sent or paid)`).join(' and ')}.` : 'The partners\' and host\'s shares join the payout list when it is next built.' }}</span>
+          <UButton v-if="canRecordTransfers && shares.listed && shares.payouts.every(p => p.open)" size="xs" color="neutral" variant="link" label="Take them off" :loading="busy" @click="setShares(false)" />
         </div>
-        <div v-else-if="hasShares && credit.byHand?.backPesewas" class="space-y-1 text-xs">
-          <p class="text-warning">The partners' and host's shares of the charge aren't on the payout list.</p>
+        <p v-if="shares?.hostBefore.length" class="text-xs text-warning">The host was paid on {{ shares.hostBefore.join(' and ') }} before all of this came in. If the charge is more than it was then, pay the host the rest by hand.</p>
+        <div v-if="hasShares && credit.byHand?.backPesewas" class="space-y-1 text-xs">
+          <p class="text-warning">These shares of the charge aren't on the payout list:</p>
+          <AdminChargeShares :shares="shares!" />
           <UButton v-if="canRecordTransfers" size="xs" color="neutral" variant="outline" label="Put the shares on the payout list" @click="sharesOpen = true" />
         </div>
         <p v-if="credit.backPesewas" class="font-medium text-warning">{{ staffCedis(credit.backPesewas) }} to pay back to {{ company?.name ?? 'the company' }} by bank.</p>
