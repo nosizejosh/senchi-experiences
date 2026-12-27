@@ -69,7 +69,8 @@ jobs:
           echo "Migration guard passed."
 
       - name: Answer again under "All checks passed" (#881), since this can run after the smoke test has
-        if: always() && github.event_name == 'pull_request' && github.event.pull_request.draft == false
+        # A draft too: it may have been marked ready since this started, and the script asks GitHub (D423)
+        if: always() && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

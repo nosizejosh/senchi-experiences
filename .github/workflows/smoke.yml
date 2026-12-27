@@ -8,9 +8,10 @@ name: Smoke test
 # restart (D22), that sign-up is by invitation only (D24), and the security
 # baseline: no data signed out, no secrets ever, System 404 for non-admins (D27).
 
-# Runs on pull requests that are ready for review (not drafts), and on releases to master; one that
-# changes only docs gets its status and nothing else (#881); not again when a pull request
-# merges into develop (D68). A newer push cancels the run it replaces.
+# Runs once per merge chain (D423), because a run bills about 130 minutes: on a ready pull request
+# labelled `smoke`, on release/* and hotfix/*, on releases to master, and at night on develop when it
+# has code no run has passed. Any other ready pull request gets its status from CI and the guards
+# (#881, scripts/merge-gate.mjs). A newer push cancels the run it replaces.
 # Draft and ready runs sit in different groups (#434): a draft push's run
 # always skips, and in the same group it cancelled the ready run started
 # a second earlier, so the smoke test silently never ran.
@@ -23,12 +24,16 @@ name: Smoke test
 on:
   pull_request:
     branches: [master, develop]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   push:
     branches: [master]
+  schedule:
+    # 02:23 in Ghana: well past midnight, and off the hour, when GitHub starts schedules late
+    - cron: '23 2 * * *'
 
 concurrency:
-  group: smoke-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
+  # Another label (one-way-door, bug) changes nothing here: its run is skipped, in a group of its own so it cancels nothing
+  group: smoke-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'schedule' && 'night' || (contains(fromJSON('["labeled", "unlabeled"]'), github.event.action) && github.event.label.name != 'smoke') && 'label' || github.event.pull_request.draft && 'draft' || 'ready' }}
   cancel-in-progress: true
 
 # The platform's name (D355), for the build (the manifest is made then) and the server. Not the
@@ -41,22 +46,33 @@ env:
 
 jobs:
   # The status a merge waits for, "All checks passed" (#881, docs/code/18-git-flow.md): pending from
-  # here, answered by the last job. A pull request that changes only docs skips everything between (D68).
-  # A draft gets no status, and the rule reads none as "not yet"
+  # here, answered by the last job. One that doesn't ask for the smoke test (D423), or changes only docs
+  # (D68), skips everything between. A draft gets no status, and the rule reads none as "not yet"
   gate:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (!contains(fromJSON('["labeled", "unlabeled"]'), github.event.action) || github.event.label.name == 'smoke'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
+      checks: read
       statuses: write
     outputs:
-      docs: ${{ steps.start.outputs.docs }}
+      smoke: ${{ steps.start.outputs.smoke || steps.night.outputs.smoke || github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # At night it looks back through develop's merges for the last code that passed
+          fetch-depth: ${{ github.event_name == 'schedule' && '0' || '1' }}
+      - id: night
+        name: Whether develop has code no smoke test has passed (D423)
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/merge-gate.mjs nightly
       - id: start
-        name: Say the checks have started, and whether only docs changed
+        name: Say the checks have started, and whether the smoke test runs
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,7 +85,7 @@ jobs:
   # One production build for every group, packed so its files arrive as they were made
   build:
     needs: gate
-    if: needs.gate.outputs.docs != 'true'
+    if: needs.gate.outputs.smoke == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The build reads this and the name above; the rest is read when the server starts
@@ -1875,3 +1891,24 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/merge-gate.mjs finish
+
+  # A red night on develop is nobody's pull request, so it opens a bug issue, or adds to the open one (D423)
+  morning:
+    needs: [gate, build, smoke]
+    if: always() && github.event_name == 'schedule' && needs.gate.outputs.smoke == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 20
+      - name: Open an issue if the night's run failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/merge-gate.mjs morning
