@@ -56,6 +56,8 @@ const WORDS = new Set([
   'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed', 'day_started', 'unpaid', 'found', 'none',
   // What becomes of someone reported in People around (#982)
   'back', 'off',
+  // Who can join a shared plan (#1130)
+  'link', 'ask',
   // What needed a person (server/database/schema/alerts.ts)
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])

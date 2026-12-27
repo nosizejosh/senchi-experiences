@@ -66,6 +66,7 @@ const ACTION: Record<string, string> = {
   'in_stay.menu_set': 'In-stay menu changed', 'in_stay.unit_set': 'Card for a flat changed', 'in_stay.code_changed': 'Card for a flat made again',
   'application.submitted': 'Application sent', 'application.approved': 'Application approved', 'application.changes': 'Changes asked for on the application', 'application.declined': 'Application declined',
   'organiser.trip_opened': 'Trip opened to join', 'organiser.trip_changed': 'Trip to join changed', 'organiser.trip_closed': 'Trip closed to new people', 'organiser.numbers_read': 'Travellers\' numbers read', 'organiser.paused': 'Organiser paused', 'organiser.unpaused': 'Organiser opened again', 'organiser.told': 'Organiser told',
+  'group.join_changed': 'Who can join a shared plan changed', 'group.let_in': 'Someone let in to a shared plan', 'group.not_this_time': 'Someone not let in to a shared plan', 'group.taken_out': 'Someone taken out of a shared plan', 'group.allowed_again': 'Someone may ask to join a shared plan again',
   'activity.exported': 'Activity downloaded',
   'note': 'Note'
 }

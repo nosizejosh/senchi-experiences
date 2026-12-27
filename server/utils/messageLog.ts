@@ -139,7 +139,7 @@ export async function sendToPhone (t: LogTarget, phone: string | null, template:
  * Where a message that wasn't delivered goes now: the guest's number on the
  * booking or their own share; a partner's business number, for its stop or a
  * change it was asked for; for one about no booking, the sign-up's number
- * unless forgotten since, or the team's.
+ * unless forgotten since, someone's on a shared plan or asking to join one, or the team's.
  */
 async function numberFor (row: { bookingId: string | null, lineId: string | null, audience: string | null, toHash: string | null, kind: string, subject: string }): Promise<string | null> {
   const db = getAdminDB()
@@ -148,6 +148,8 @@ async function numberFor (row: { bookingId: string | null, lineId: string | null
     ? attentionPhones()
     : ((row.kind === 'occasion_open'
         ? await db.execute(sql`select phone from interest_signup where id = ${id}::uuid and forgotten_at is null`)
+        : row.kind.startsWith('plan_')
+          ? await db.execute(sql`select phone from group_member where id::text = any(string_to_array(${row.subject}, ':')) and left_at is null union select phone from group_ask where id = ${id}::uuid`)
         : row.audience === 'partner'
           ? await db.execute(sql`select p.whatsapp_contact as phone from partner_profile p where p.organization_id in (
               select supplier_organization_id from booking_line where id = ${row.lineId}::uuid
