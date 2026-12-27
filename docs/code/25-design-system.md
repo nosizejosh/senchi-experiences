@@ -61,6 +61,17 @@ An organisation that is both host and partner is shown in back office mode.
 - Nothing smaller than the label style, 13 px; sentences at 16 px (#190). In guest mode `main.css` sets Tailwind's `--text-xs` to 13 px, so `text-xs` is safe there; the back office keeps 12 px for dense tables. Write scoped CSS sizes as `0.8125rem` or more.
 - Hosts don't re-brand guest pages until the paid host brand add-on is built (D38, #142).
 
+## Tickets and passes (#1072)
+
+Every ticket and pass is `<DsTicket>` (`layers/themes/app/components/DsTicket.vue`). No page draws its own notch or perforation; `tests/unit/themes/ticket.test.ts` fails one that does.
+
+- **The rule:** a ticket's edge is one unbroken outline that goes round each notch. Nothing (a border, a hairline, a shadow, a background) is drawn across a notch. The notch is a real hole, a CSS mask, so the ground behind shows through it.
+- **Forms:** `variant="outlined"` (a hairline on the page's own colour: occasion pages) or `"filled"` (a solid ticket on any ground: passes); `stub="start"` or `"end"`; `as` for the element (`li`, `section`). Slots: `stub`, the default, and `aside` (a photo after the details). With no `stub` slot there is no perforation and no notch.
+- **Look:** set on the ticket with `--tk-fill`, `--tk-line`, `--tk-edge`, `--tk-perf`, `--tk-stub`, `--tk-radius`, `--tk-notch`; the page keeps its own class (`.ticket`, `.pass`) for them and for the colour of the words.
+- **No JavaScript:** it works inside `hydrate-never` sections (#248).
+- **Limits:** the mask clips anything hanging outside the ticket, so focus rings sit inside it. Check a new use in Chrome at 1.5 and 2.625 pixels a point, and in Safari.
+- A dot that only looks like a notch to the test says so in its rule: `/* not a notch */`.
+
 ## Before showing Josh a mark or a picture
 
 No check can judge a drawing, so do these two things first (#870):
