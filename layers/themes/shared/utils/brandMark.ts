@@ -9,7 +9,9 @@
  * - `full`: from 40 pixels up.
  * - `small`: heavier, with a wider hole in the pin, for the header, the favicon
  *   and other small places.
- * - `calm`: the G alone, one colour. Quiet occasions (funerals), receipts and quotes.
+ *
+ * Quiet occasions (funerals), receipts and quotes have the same drawing in one
+ * colour, ink: the pin stays, because people still need the place (D420).
  */
 const n = (v: number) => String(Math.round(v * 10) / 10)
 
@@ -39,10 +41,9 @@ export interface BrandMark { letter: string, pin: string, dot: string }
 
 const draw = (l: Letter, p: Pin): BrandMark => ({ letter: letter(l), pin: pin(p), dot: circle(p.x, p.y, p.dot) })
 
-export const BRAND_MARK: Record<'full' | 'small' | 'calm', BrandMark> = {
+export const BRAND_MARK: Record<'full' | 'small', BrandMark> = {
   full: draw({ x: 216, y: 343, outer: 136, inner: 80, open: 13, bar: 228, thick: 54 }, { x: 328, y: 269, dot: 45, tip: 60, head: 182, round: 60, hole: 26, lean: 14 }),
-  small: draw({ x: 212, y: 343, outer: 138, inner: 74, open: 6, bar: 222, thick: 60 }, { x: 332, y: 263, dot: 52, tip: 72, head: 180, round: 62, hole: 29, lean: 14 }),
-  calm: { letter: letter({ x: 256, y: 256, outer: 168, inner: 99, open: 13, bar: 271, thick: 67 }), pin: '', dot: '' }
+  small: draw({ x: 212, y: 343, outer: 138, inner: 74, open: 6, bar: 222, thick: 60 }, { x: 332, y: 263, dot: 52, tip: 72, head: 180, round: 62, hole: 29, lean: 14 })
 }
 
 /** What to show of the 512 grid when the mark stands alone, without an icon's ground */

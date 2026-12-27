@@ -14,6 +14,8 @@ const staff = computed(() => import.meta.client && location.pathname.startsWith(
 // This page stands in for app.vue, which says the language on every other one (#937)
 const locale = useSiteLocale()
 useHead({ htmlAttrs: { lang: () => locale.value || 'en' } })
+// It may be a funeral's link that has ended
+useNoLine()
 useSeoMeta({ title: () => (notFound.value ? 'Page not found' : 'Something went wrong'), robots: 'noindex' })
 
 const home = () => clearError({ redirect: '/' })

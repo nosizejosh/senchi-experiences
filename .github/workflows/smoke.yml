@@ -36,8 +36,8 @@ concurrency:
 env:
   NUXT_PUBLIC_BRAND_NAME: Smoke Days Out
   NUXT_PUBLIC_BRAND_SHORT: SmokeDays
-  NUXT_PUBLIC_BRAND_TAGLINE: Have fun
-  NUXT_PUBLIC_BRAND_TAGLINE_QUIET: Be there
+  NUXT_PUBLIC_BRAND_TAGLINE: Smoke fun
+  NUXT_PUBLIC_BRAND_TAGLINE_QUIET: Smoke calm
 
 jobs:
   # The status a merge waits for, "All checks passed" (#881, docs/code/18-git-flow.md): pending from

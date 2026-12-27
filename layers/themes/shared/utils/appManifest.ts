@@ -46,7 +46,8 @@ export function appManifest(brand = siteBrand()) {
 
 /** The manifest with no start address: a browser then takes the page's own */
 export function pageManifest(brand = siteBrand()) {
-  const { start_url: _start, related_applications: _related, ...rest } = appManifest(brand)
+  // Without the line: it is read on a booking's page, which may be a funeral's (D420)
+  const { start_url: _start, related_applications: _related, ...rest } = appManifest({ ...brand, tagline: '' })
   return rest
 }
 

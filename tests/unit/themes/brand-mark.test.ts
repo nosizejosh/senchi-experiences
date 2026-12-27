@@ -21,8 +21,8 @@ describe('the logo', () => {
   it('the files are drawn from brandMark.ts and the tokens: run node scripts/brand-icons.mjs after a change', () => {
     for (const [name, svg] of Object.entries(files)) expect(read(`layers/themes/design/logo/${name}`).toString(), name).toBe(svg)
   })
-  it('the calm mark is the G alone, in one colour', () => {
-    expect(BRAND_MARK.calm.pin + BRAND_MARK.calm.dot).toBe('')
+  it('the calm mark is the same drawing, pin and all, in one colour (D420)', () => {
+    expect(files['mark-calm.svg'].replace(/#[0-9a-f]{6}/g, '')).toBe(files['mark.svg'].replace(/#[0-9a-f]{6}/g, ''))
     for (const f of ['mark-calm.svg', 'wordmark-calm.svg', 'wordmark-calm-line.svg'] as const) expect(new Set([...files[f].matchAll(/#[0-9a-f]{6}/g)].map(m => m[0])).size, f).toBe(1)
     for (const m of [BRAND_MARK.full, BRAND_MARK.small]) expect(m.letter && m.pin && m.dot).toBeTruthy()
   })

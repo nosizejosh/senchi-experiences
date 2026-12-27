@@ -873,25 +873,33 @@ try {
   await page.reload({ waitUntil: 'networkidle' })
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-light') && document.documentElement.hasAttribute('data-less-motion')), 'Data and motion: the choices are still there after a reload, drawn by the server')
   await ctx.clearCookies()
-  // The logo (#870, #917, D355, D385): with its pin, except on a quiet occasion, and never read out. Its line
+  // The logo (#870, #917, D355, D385): with its pin, all in ink on a quiet occasion, and never read out. Its line
   // (#1117, D420) shows at every size when set: a quiet occasion has its own, or none, never the other one
   const logo = async (path) => {
     await page.goto(`${base}${path}`, { waitUntil: 'domcontentloaded' })
     const link = page.locator('header [data-site-brand]')
-    return { loud: await link.locator('svg.wm-loud:visible').count(), quiet: await link.locator('svg.wm-quiet:visible').count(), name: (await link.locator('.wm-name').innerText()).replace(/\s+/g, ' ').trim(), tag: (await link.locator('.wm-tag:visible').allInnerTexts()).join('|').trim(), says: (await link.ariaSnapshot()).match(/link "([^"]*)"/)?.[1] ?? '' }
+    return { mark: await link.locator('svg.wm-mark path').evaluateAll(els => els.filter(e => e.getBoundingClientRect().width > 5).map(e => getComputedStyle(e).color)), ink: await link.locator('.wm-name').evaluate(e => getComputedStyle(e).color), name: (await link.locator('.wm-name').innerText()).replace(/\s+/g, ' ').trim(), tag: await link.locator('.wm-tag').evaluateAll(els => els.map(e => getComputedStyle(e).display === 'none' ? '' : getComputedStyle(e, '::after').content.replace(/^"|"$/g, '')).join('|')), says: (await link.ariaSnapshot()).match(/link "([^"]*)"/)?.[1] ?? '' }
   }
   const [home, funeral] = [await logo('/'), await logo('/funeral-weekend')]
-  expect(home.loud === 1 && home.quiet === 0 && funeral.loud === 0 && funeral.quiet === 1, `the logo is calm on Funeral weekend and only there (got ${JSON.stringify({ home, funeral })})`)
+  expect(home.mark.length === 2 && new Set([...home.mark, home.ink]).size === 3 && funeral.mark.length === 2 && funeral.mark.every(c => c === funeral.ink), `the logo has its pin and dot everywhere, all in ink on Funeral weekend and only there (got ${JSON.stringify({ home, funeral })})`)
   expect(home.name !== '' && home.says.startsWith(home.name) && funeral.says.startsWith(funeral.name), `the logo's link is read as the name on it: the drawing says nothing ("${home.says}")`)
   const [wantFun, wantQuiet] = [siteBrand().tagline, siteBrand().quietTagline]
-  expect(home.tag === wantFun && funeral.tag === wantQuiet, `the line under the name: "${wantFun}", and on Funeral weekend "${wantQuiet}" (got ${JSON.stringify([home.tag, funeral.tag])})`)
-  await page.setViewportSize({ width: 360, height: 740 })
-  const [small, smallQuiet] = [await logo('/'), await logo('/funeral-weekend')]
-  const fits = await page.evaluate(() => {
-    const bar = document.querySelector('header').getBoundingClientRect(), name = document.querySelector('header .wordmark').getBoundingClientRect()
-    return name.top >= bar.top && name.bottom <= bar.bottom && document.documentElement.scrollWidth <= innerWidth
-  })
-  expect(small.tag === wantFun && smallQuiet.tag === wantQuiet && fits, `and on a phone, inside the header (got ${JSON.stringify([small.tag, smallQuiet.tag, fits])})`)
+  expect(home.tag === wantFun && funeral.tag === wantQuiet, `the line beside the name: "${wantFun}", and on Funeral weekend "${wantQuiet}" (got ${JSON.stringify([home.tag, funeral.tag])})`)
+  const [lost, album] = [await logo('/no-such-page'), await logo('/g/abcdefghjkmn/memories')]
+  expect(lost.name !== '' && album.name !== '' && lost.tag === '' && album.tag === '', `no line on a page that can't say whose trip it is: an error, an album not opened yet (got ${JSON.stringify([lost.tag, album.tag])})`)
+  const read = (await (await page.request.get(`${base}/funeral-weekend`)).text()).replace(/<(script|style)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ')
+  expect(read.includes('Funeral weekend') && !(wantFun && read.includes(wantFun)), 'and Funeral weekend\'s text never says the other line')
+  for (const width of [320, 360, 380, 390, 412, 430, 768, 1024]) {
+    await page.setViewportSize({ width, height: 800 })
+    const [small, smallQuiet] = [await logo('/'), await logo('/funeral-weekend')]
+    const room = await page.evaluate(() => {
+      const box = s => document.querySelector(`header ${s}`).getBoundingClientRect()
+      const tag = box('.wm-tag'), name = box('.wm-name')
+      const next = Math.min(...[...document.querySelector('header').querySelectorAll('a, button')].filter(e => !e.closest('[data-site-brand]')).map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => r.left))
+      return { beside: tag.left >= name.right && tag.top >= name.top && tag.bottom <= name.bottom, clear: Math.round(next - tag.right), whole: [...document.querySelectorAll('header .wm-line')].every(e => e.scrollWidth <= e.clientWidth + 1), wide: document.documentElement.scrollWidth <= innerWidth }
+    })
+    expect(small.tag === wantFun && smallQuiet.tag === wantQuiet && (!wantFun || (room.beside && room.clear >= 2)) && room.whole && room.wide, `at ${width}px the line is beside the whole name and clear of the next button (got ${JSON.stringify([small.tag, smallQuiet.tag, room])})`)
+  }
   await page.setViewportSize({ width: 1280, height: 900 })
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
 }

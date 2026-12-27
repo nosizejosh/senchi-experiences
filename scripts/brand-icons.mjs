@@ -10,7 +10,7 @@
  * ember: node scripts/brand-icons.mjs (needs Chrome: CHROME_PATH, as axe-check).
  * The name's outlines are drawn once per name, in wordmark.svg and short.svg
  * (docs/code/25-design-system.md): the script keeps them, sets the mark beside
- * them and writes the other colours. The line under the name (#1117, D420) is the
+ * them and writes the other colours. The line beside the name (#1117, D420) is the
  * same: its outlines live in wordmark-line.svg and wordmark-calm-line.svg. tests/unit/themes/brand-mark.test.ts fails
  * when a file or an icon is out of date.
  */
@@ -30,7 +30,7 @@ const SUN = token('sun')
 const EMBER = token('primary')
 const INK = token('ink')
 
-/** The G and its pin in one colour, the dot in another; the calm mark is the G alone */
+/** The G and its pin in one colour, the dot in another; calm is the same in one colour */
 const draw = (m, main, dot) => `<path d="${m.letter}${m.pin}" fill="${main}"/>${m.dot ? `<path d="${m.dot}" fill="${dot}"/>` : ''}`
 const svg = (box, inner) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">${inner}</svg>\n`
 /** Android may crop to a circle four fifths across: the mark stays inside it (the test checks) */
@@ -59,21 +59,19 @@ const lockup = (name, m, tall, x, end, main, dot, words) => {
   return svg(`${x} 0 ${end - x} ${tall}`, `<g transform="translate(${at(x - bx * s)} ${at(-by * s)}) scale(${Math.round(s * 1e4) / 1e4})">${draw(m, main, dot)}</g><path d="${name}" fill="${words}"/>`)
 }
 const wordmark = (m, main, dot, words) => lockup(NAME, m, 420, 74, 1300, main, dot, words)
-/** The last path of a file: the line under the name, in outlines */
+/** The last path of a file: the line beside the name, in outlines */
 export const lineIn = (text, file) => {
   const paths = [...(text.split('</g>')[1] ?? '').matchAll(/<path d="([^"]+)" fill="#[0-9a-f]{6}"\/>/g)]
-  if (paths.length !== 2) throw new Error(`${file}: after the mark's </g> come two paths, the name and then the line under it (docs/code/25-design-system.md)`)
+  if (paths.length !== 2) throw new Error(`${file}: after the mark's </g> come two paths, the name and then the line beside it (docs/code/25-design-system.md)`)
   return paths[1][1]
 }
 const LINE = Object.fromEntries([['fun', 'wordmark-line.svg'], ['quiet', 'wordmark-calm-line.svg']].map(([k, f]) => [k, lineIn(readFileSync(join(root, 'layers/themes/design/logo', f), 'utf8'), f)]))
-/** The wordmark with the line under it: the same drawing, taller, with the mark in the middle of the three lines */
-const withLine = (line, m, main, dot, words, lineColour) => {
-  const [tall, more] = [420, 152]
-  return wordmark(m, main, dot, words)
-    .replace(/viewBox="([-\d.]+) 0 ([\d.]+) \d+"/, `viewBox="$1 0 $2 ${tall + more}"`)
-    .replace(/translate\(([-\d.]+) ([-\d.]+)\)/, (_, x, y) => `translate(${x} ${Math.round((Number(y) + more / 2) * 100) / 100})`)
-    .replace('</svg>', `<path d="${line}" fill="${lineColour}"/></svg>`)
-}
+/** Where each line ends */
+const [FUN_END, QUIET_END] = [2231, 2197]
+/** The wordmark, two dots, then the line beside the name: `end` is where the line ends, on the outlines' own grid */
+const withLine = (line, end, m, main, dot, words, lineColour) => wordmark(m, main, dot, words)
+  .replace(/viewBox="74 0 \d+ 420"/, `viewBox="74 0 ${end - 74} 420"`)
+  .replace('</svg>', `<circle cx="1366" cy="164" r="22" fill="${dot}"/><circle cx="1366" cy="250" r="22" fill="${lineColour}"/><path d="${line}" fill="${lineColour}"/></svg>`)
 const short = (main, dot, words) => lockup(SHORT, BRAND_MARK.small, 270, 64, 1380, main, dot, words)
 
 /** The SVG files, by name: the test compares them with what is committed */
@@ -81,20 +79,20 @@ export const files = {
   'wordmark.svg': wordmark(BRAND_MARK.full, LAGOON, EMBER, INK),
   'wordmark-on-colour.svg': wordmark(BRAND_MARK.full, '#ffffff', SUN, '#ffffff'),
   'wordmark-white.svg': wordmark(BRAND_MARK.full, '#ffffff', '#ffffff', '#ffffff'),
-  'wordmark-calm.svg': wordmark(BRAND_MARK.calm, INK, INK, INK),
-  'wordmark-line.svg': withLine(LINE.fun, BRAND_MARK.full, LAGOON, EMBER, INK, LAGOON),
-  'wordmark-line-on-colour.svg': withLine(LINE.fun, BRAND_MARK.full, '#ffffff', SUN, '#ffffff', '#ffffff'),
-  'wordmark-line-white.svg': withLine(LINE.fun, BRAND_MARK.full, '#ffffff', '#ffffff', '#ffffff', '#ffffff'),
-  'wordmark-calm-line.svg': withLine(LINE.quiet, BRAND_MARK.calm, INK, INK, INK, INK),
-  'wordmark-calm-line-white.svg': withLine(LINE.quiet, BRAND_MARK.calm, '#ffffff', '#ffffff', '#ffffff', '#ffffff'),
+  'wordmark-calm.svg': wordmark(BRAND_MARK.full, INK, INK, INK),
+  'wordmark-line.svg': withLine(LINE.fun, FUN_END, BRAND_MARK.full, LAGOON, EMBER, INK, LAGOON),
+  'wordmark-line-on-colour.svg': withLine(LINE.fun, FUN_END, BRAND_MARK.full, '#ffffff', SUN, '#ffffff', '#ffffff'),
+  'wordmark-line-white.svg': withLine(LINE.fun, FUN_END, BRAND_MARK.full, '#ffffff', '#ffffff', '#ffffff', '#ffffff'),
+  'wordmark-calm-line.svg': withLine(LINE.quiet, QUIET_END, BRAND_MARK.full, INK, INK, INK, INK),
+  'wordmark-calm-line-white.svg': withLine(LINE.quiet, QUIET_END, BRAND_MARK.full, '#ffffff', '#ffffff', '#ffffff', '#ffffff'),
   'short.svg': short(LAGOON, EMBER, INK),
   'short-on-colour.svg': short('#ffffff', SUN, '#ffffff'),
   'mark.svg': svg(MARK_BOX, draw(BRAND_MARK.full, LAGOON, EMBER)),
   'mark-on-colour.svg': svg(MARK_BOX, draw(BRAND_MARK.full, '#ffffff', SUN)),
   'mark-white.svg': svg(MARK_BOX, draw(BRAND_MARK.full, '#ffffff', '#ffffff')),
   'mark-small.svg': svg(MARK_BOX, draw(BRAND_MARK.small, LAGOON, EMBER)),
-  'mark-calm.svg': svg(MARK_BOX, draw(BRAND_MARK.calm, INK, INK)),
-  'mark-calm-white.svg': svg(MARK_BOX, draw(BRAND_MARK.calm, '#ffffff', '#ffffff')),
+  'mark-calm.svg': svg(MARK_BOX, draw(BRAND_MARK.full, INK, INK)),
+  'mark-calm-white.svg': svg(MARK_BOX, draw(BRAND_MARK.full, '#ffffff', '#ffffff')),
   'icon.svg': icon(BRAND_MARK.full, ICON_SCALE, 112)
 }
 

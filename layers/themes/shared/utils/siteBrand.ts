@@ -20,7 +20,7 @@ export interface BrandNames {
   name: string
   /** The short form, or the name when there is none */
   short: string
-  /** The line under the name, "Have fun" (#1117, D420); empty when there is none, and then nothing is shown. Ask taglineFor(), never this */
+  /** The line beside the name, "Have fun" (#1117, D420); empty when there is none, and then nothing is shown. Ask taglineFor(), never this */
   tagline: string
   /** Its line on quiet occasions, "Be there"; with none, a quiet occasion shows no line, never the other one */
   quietTagline?: string

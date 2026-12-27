@@ -91,6 +91,8 @@ describe('the manifests', () => {
   })
   it('Apple\'s browsers get one with no start address, so the icon opens the page it was added from; nobody else does', () => {
     expect(pageManifest(brand)).not.toHaveProperty('start_url')
+    // A booking may be a funeral's: its manifest never says the line (D420)
+    expect([appManifest({ ...brand!, tagline: 'Have fun' }).description, pageManifest({ ...brand!, tagline: 'Have fun' }).description].map(d => d.includes('Have fun'))).toEqual([true, false])
     expect(pageManifest(brand)).toMatchObject({ id: '/', name: 'Harbour Days Out', display: 'standalone' })
     expect([IPHONE, IPAD, INSTAGRAM].map(appStartsEmpty)).toEqual([true, true, true])
     expect([ANDROID, MAC_CHROME, WINDOWS].map(appStartsEmpty)).toEqual([false, false, false])

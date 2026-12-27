@@ -59,7 +59,7 @@ export interface GuestNotice {
   code: string
   link: string
   occasion: string
-  /** Its slug, for the line under the name on good news (D420) */
+  /** Its slug, for the line beside the name on good news (D420) */
   theme?: string
   /** The trip's first day, YYYY-MM-DD */
   date: string

@@ -36,6 +36,7 @@ const checking = ref(false)
 /* The occasion's look, once we know whose stay it is */
 const look = ref<{ slug: string, tokens: ThemeTokens | null } | null>(null)
 useThemeSkin(look)
+useNoLine(() => !look.value)
 
 /* ---- this phone's pass, and what it was choosing ---- */
 const PASS = `senchi:stay:${code}`

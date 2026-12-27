@@ -7,7 +7,7 @@
  * On a host's own pages with the brand add-on on, its logo stands where the
  * site's name does, over a small Booked through mark (#142, D304).
  */
-// The platform's own name (D355); its line sits under it in SiteWordmark (D420)
+// The platform's own name (D355); its line sits beside it in SiteWordmark (D420)
 const { short: shortName } = useSiteBrand()
 const year = new Date().getFullYear()
 const seller = useRuntimeConfig().public.sellerName as string
