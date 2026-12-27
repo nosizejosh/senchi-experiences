@@ -151,29 +151,33 @@ function whenWords(i: MenuItem) {
   return `${dayName(first.date)}, ${hours}.${i.noticeHours ? ` Order ${i.noticeHours} ${i.noticeHours === 1 ? 'hour' : 'hours'} ahead.` : ''}${that.length === 1 && first.left < 6 && first.time ? ` ${first.left} left.` : ''}`
 }
 const groups = computed(() => MENU_GROUPS.map(g => ({ key: g, title: MENU_TITLE[g], items: (menu.value?.items ?? []).filter(i => i.group === g) })).filter(g => g.items.length))
-const amountOf = (i: MenuItem, p: Pick) => (i.perPerson ? i.unitPricePesewas * p.people : i.unitPricePesewas) * p.days.length
+/** Places it takes for that many: people, or the cars or groups they need */
+const needOf = (i: MenuItem, people: number) => i.asks ? needFor(people, i.seats) : 1
+const amountOf = (i: MenuItem, p: Pick) => i.unitPricePesewas * needOf(i, p.people) * p.days.length
 /** The most people any one time still has room for */
-function mostPeople(i: MenuItem) { return i.perPerson ? Math.min(i.maxPeople, Math.max(0, ...i.times.map(t => t.left))) : Infinity }
+function mostPeople(i: MenuItem) { return i.asks ? Math.min(i.maxPeople, Math.max(0, ...i.times.map(t => t.left)) * (i.seats ?? 1)) : Infinity }
 /** The times with room for them on every day they chose */
 function timesFor(i: MenuItem, p: Pick) {
-  const ok = (d: string, time: string) => i.times.some(t => t.date === d && t.time === time && (!i.perPerson || t.left >= p.people))
+  const ok = (d: string, time: string) => i.times.some(t => t.date === d && t.time === time && t.left >= needOf(i, p.people))
   return [...new Set(i.times.map(t => t.time))].filter(time => p.days.every(d => ok(d, time))).sort()
 }
-const namePick = (i: MenuItem, p: Pick) => `${forPeople(i.name, i.perPerson ? 'per_person' : '', p.people)}${p.days.length > 1 ? `, ${p.days.length} days` : ''}`
+const unitsWords = (i: MenuItem, people: number) => { const n = needOf(i, people); const one = i.basis === 'car' ? 'car' : 'group'; return `${n} ${n === 1 ? one : `${one}s`}` }
+const namePick = (i: MenuItem, p: Pick) => `${forPeople({ label: i.name, priceBasis: i.basis, people: p.people, unitLabel: i.seats ? saidLabel(unitsWords(i, p.people), p.people) : '' })}${p.days.length > 1 ? `, ${p.days.length} days` : ''}`
 const toChoose = computed(() => chosen.value.filter(c => c.p.time === null))
 const chosen = computed(() => (menu.value?.items ?? []).filter(i => picks.value[i.product]).map(i => ({ i, p: picks.value[i.product]!, amount: amountOf(i, picks.value[i.product]!) })))
 const total = computed(() => chosen.value.reduce((n, c) => n + c.amount, 0))
 const summary = computed(() => chosen.value.map(c => namePick(c.i, c.p)).join(', '))
 
 function add(i: MenuItem) {
-  const people = i.perPerson ? Math.min(Math.max(menu.value!.guests, i.minPeople), mostPeople(i)) : menu.value!.guests
-  const t = i.times.find(x => !i.perPerson || x.left >= people) ?? i.times[0]!
+  // One, or the fewest it's for: how many is theirs to say, never worked out from who is staying (#1012, D419)
+  const people = i.asks ? i.minPeople : menu.value!.guests
+  const t = i.times.find(x => x.left >= needOf(i, people)) ?? i.times[0]!
   picks.value = { ...picks.value, [i.product]: { people, days: [t.date], time: t.time } }
 }
 function change(i: MenuItem, by: number) {
   const p = picks.value[i.product]!
   const people = p.people + by
-  if (!i.perPerson || people < i.minPeople) { const { [i.product]: _off, ...rest } = picks.value; picks.value = rest }
+  if (!i.asks || people < i.minPeople) { const { [i.product]: _off, ...rest } = picks.value; picks.value = rest }
   else if (people <= mostPeople(i)) set(i, { ...p, people })
 }
 /** Keeps their time while it still has room; otherwise they choose again */
@@ -364,12 +368,13 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
               <p v-if="i.line" class="hint line-clamp-2">{{ i.line }}</p>
               <p class="hint">{{ whenWords(i) }}</p>
               <p class="mt-1 text-sm font-bold">{{ money(i.unitPricePesewas) }} {{ i.unitWords }}</p>
+              <p v-if="i.seats && picks[i.product]" class="hint">{{ unitsWords(i, picks[i.product]!.people) }}, {{ money(i.unitPricePesewas * needOf(i, picks[i.product]!.people)) }}</p>
             </div>
             <template v-if="i.times.length && !menu.cant">
               <div v-if="picks[i.product]" class="qty" role="group" :aria-label="i.name">
-                <button type="button" :aria-label="!i.perPerson || picks[i.product]!.people <= i.minPeople ? `Take ${i.name} off` : 'One fewer'" @click="change(i, -1)">−</button>
-                <span aria-live="polite">{{ i.perPerson ? picks[i.product]!.people : 1 }}</span>
-                <button v-if="i.perPerson" type="button" aria-label="One more" :disabled="picks[i.product]!.people >= mostPeople(i)" @click="change(i, 1)">+</button>
+                <button type="button" :aria-label="!i.asks || picks[i.product]!.people <= i.minPeople ? `Take ${i.name} off` : 'One person fewer'" @click="change(i, -1)">−</button>
+                <span aria-live="polite">{{ i.asks ? picks[i.product]!.people : 1 }}<small v-if="i.asks">{{ picks[i.product]!.people === 1 ? 'person' : 'people' }}</small></span>
+                <button v-if="i.asks" type="button" aria-label="One more person" :disabled="picks[i.product]!.people >= mostPeople(i)" @click="change(i, 1)">+</button>
               </div>
               <button v-else type="button" class="add" :aria-label="`Add ${i.name}`" @click="add(i)">+</button>
             </template>
@@ -442,7 +447,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 .qty { display: flex; flex: none; align-items: center; height: 2.75rem; border: 2px solid var(--theme-accent); border-radius: 999px; font-weight: 800; }
 .qty button { width: 2.625rem; height: 2.5rem; font-size: 1.25rem; color: var(--theme-accent); }
 .qty button:disabled { opacity: 0.4; }
-.qty span { min-width: 1.25rem; text-align: center; }
+.qty span { min-width: 1.25rem; text-align: center; line-height: 1.1; }
+.qty small { display: block; font-size: 0.6875rem; font-weight: 600; }
 .qty span:last-child { padding-right: 0.875rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.375rem; }
 .chip { position: relative; display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: var(--ds-surface-raised); font-size: 0.875rem; font-weight: 700; color: var(--ds-ink); cursor: pointer; }

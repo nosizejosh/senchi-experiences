@@ -32,7 +32,7 @@ export interface OrdersMove {
   /** Come off, and go back in full */
   off: Item[]
 }
-const words = (i: Item) => forPeople(i.label, i.priceBasis, i.people)
+const words = (i: Item) => forPeople(i)
 
 /** A booking's paid things, as they are now */
 const paidItems = (db: Db | Tx, bookingId: string) => db.select({ i: stayOrderItem, unitProduct: stayUnit.productId }).from(stayOrderItem)
