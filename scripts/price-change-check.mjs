@@ -152,7 +152,8 @@ try {
     await page.keyboard.press('Control+A')
     await page.keyboard.type(text)
     await box.blur()
-    await page.waitForTimeout(300)
+    // What the box does as it is left is drawn by the next frame
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
   }
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
   for (const [size, viewport] of [['laptop', { width: 1280, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
@@ -168,8 +169,8 @@ try {
     const before = (await now()).net
     const rate = page.getByLabel('Partner\'s net rate')
     // Typed as a person does: the box rounded what was typed to its step, a whole cedi here (#1069)
-    await typeInto(page, rate, String(before / 100 + 10.5))
-    check(Number((await rate.inputValue()).replace(/,/g, '')) === before / 100 + 10.5, `${size}: the rate stays as typed (${await rate.inputValue()})`)
+    await typeInto(page, rate, String(before / 100 + 10.25))
+    check(Number((await rate.inputValue()).replace(/,/g, '')) === before / 100 + 10.25, `${size}: the rate stays as typed (${await rate.inputValue()})`)
     await why.waitFor({ timeout: 5000 })
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByText('Say why the price changes').first().waitFor({ timeout: 5000 })
@@ -182,13 +183,15 @@ try {
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByText(/Price history \(/).waitFor({ timeout: 10_000 })
     await why.waitFor({ state: 'detached', timeout: 10_000 })
-    check((await now()).net === before + 1050, `${size}: with one it saves (${(await now()).net})`)
+    check((await now()).net === before + 1025, `${size}: with one it saves (${(await now()).net})`)
     await page.getByText(/Price history \(/).click()
     check(await page.getByText('“Asked for on the page”').count() > 0, `${size}: and its price history shows it`)
     await page.goto(`${H}/admin/senchi/bookings/${toQuote}`, { waitUntil: 'networkidle' })
     const box = page.locator('input[id^="price-"]').first()
     await typeInto(page, box, '1235.5')
     check(await box.inputValue() === '1,235.5', `${size}: a quote's price stays as typed, not the nearest 10 (${await box.inputValue()})`)
+    for (const i of [1, 2]) await typeInto(page, page.locator('input[id^="price-"]').nth(i), '100')
+    check(await page.getByText('GH₵1,435.50').count() > 0, `${size}: and the quote's total counts it to the pesewa`)
     if (process.env.SHOTS) {
       await box.scrollIntoViewIfNeeded()
       await page.screenshot({ path: `${process.env.SHOTS}/quote-as-typed-${size}.png` })

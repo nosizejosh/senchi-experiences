@@ -40,21 +40,25 @@ function checkboxesSharingAField(source: string): number[] {
  * Lines with a number box that would change an amount as it is left (#1069):
  * UInputNumber rounds what is typed to its step (1 when none is given), so an
  * amount, a rate or anything with a step of its own says `:step-snapping="false"`.
- * A count (guests, days) has neither, and stays whole.
+ * A count (guests, days) has neither, and stays whole; a percent kept whole
+ * says "whole" beside it.
  */
 function roundsWhatIsTyped(source: string): number[] {
   const template = parse(source).descriptor.template?.content
   if (!template) return []
   const found: number[] = []
-  const walk = (node: Node, field: string) => {
+  const walk = (node: Node, field: string, words = '') => {
     const text = (tag: string, names: RegExp) => node.type === 1 && node.tag === tag ? (node.props ?? []).map(p => (p as unknown as { loc: { source: string } }).loc.source).filter(p => names.test(p)) : []
     const label = node.type === 1 && node.tag === 'UFormField' ? text('UFormField', /^:?label=/).join() : field
+    const said = node.type === 1 && node.tag === 'UFormField' ? text('UFormField', /./).join() : words
     if (node.type === 1 && node.tag === 'UInputNumber') {
       const props = text('UInputNumber', /./)
       const amount = /GH₵/.test(label) || props.some(p => /^:?placeholder=.*GH₵/.test(p) || /^v-model=.*(cedis|amount|price|rate)\b/i.test(p))
-      if ((amount || props.some(p => /^:?step=/.test(p))) && !props.includes(':step-snapping="false"')) found.push(node.loc.start.line)
+      // A whole percent is rounded too, so its words say so
+      const percent = /%/.test(label) && !/whole/i.test(said)
+      if ((amount || percent || props.some(p => /^:?step=/.test(p))) && !props.includes(':step-snapping="false"')) found.push(node.loc.start.line)
     }
-    for (const child of node.children ?? []) walk(child, label)
+    for (const child of node.children ?? []) walk(child, label, said)
   }
   walk(parseTemplate(template) as unknown as Node, '')
   return found
@@ -103,6 +107,8 @@ describe('traps in pages (#764)', () => {
     expect(box('v-model="n" :min="0"', 'Smallest (GH₵)')).toEqual([1])
     expect(box('v-model="lightCedis" :min="0"')).toEqual([1])
     expect(box('v-model="n" :min="0" :step="10" :step-snapping="false"', 'Smallest (GH₵)')).toEqual([])
+    expect(box('v-model="n" :min="0"', 'Commission (%)')).toEqual([1])
+    expect(box('v-model="n" :min="0"', 'Commission (whole %)')).toEqual([])
     expect(box('v-model="form.guests" :min="1"', 'Guests')).toEqual([])
     expect(FILES.flatMap(f => roundsWhatIsTyped(readFileSync(f, 'utf8')).map(line => `${relative(ROOT, f)} template line ${line}`))).toEqual([])
   })

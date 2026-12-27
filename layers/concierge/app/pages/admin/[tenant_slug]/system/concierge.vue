@@ -34,6 +34,7 @@ const monthName = computed(() => data.value ? new Date(`${data.value.month.month
 const draft = ref<ConciergeSettings | null>(null)
 watch(() => data.value?.settings, (s) => { if (s) draft.value = { ...s } }, { immediate: true })
 const KEYS: Array<keyof ConciergeSettings> = ['capCedis', 'alertPercent', 'inputUsdPerMillion', 'cachedUsdPerMillion', 'outputUsdPerMillion', 'whatsappUsdPerMessage', 'usdToCedis']
+const WHOLE: Array<keyof ConciergeSettings> = ['capCedis', 'alertPercent']
 const STEP: Record<keyof ConciergeSettings, number> = { capCedis: 50, alertPercent: 5, inputUsdPerMillion: 0.01, cachedUsdPerMillion: 0.01, outputUsdPerMillion: 0.01, whatsappUsdPerMessage: 0.001, usdToCedis: 0.01 }
 const changes = computed(() => data.value && draft.value ? KEYS.filter(k => draft.value![k] !== data.value!.settings[k]).map(k => ({ k, before: data.value!.settings[k], after: draft.value![k] })) : [])
 const reviewing = ref(false)
@@ -122,8 +123,8 @@ async function read(id: string) {
         <h2 id="concierge-budget" class="text-sm font-semibold text-highlighted">Budget and rates</h2>
         <p class="max-w-3xl text-sm text-muted">At {{ draft.alertPercent }}% of the cap the attention emails get one note; at the cap, guests get the planner without the chat until the 1st. The rates are the model's prices: change them with the model.</p>
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <UFormField v-for="k in KEYS" :key="k" :label="data.labels[k]">
-            <UInputNumber v-model="draft[k]" :min="0" :step="STEP[k]" :step-snapping="false" class="w-full" />
+          <UFormField v-for="k in KEYS" :key="k" :label="data.labels[k]" :help="WHOLE.includes(k) ? 'Whole numbers' : undefined">
+            <UInputNumber v-model="draft[k]" :min="0" :step="STEP[k]" :step-snapping="false" :format-options="{ maximumFractionDigits: 6 }" class="w-full" />
           </UFormField>
         </div>
         <div class="flex flex-wrap items-center gap-2">

@@ -230,7 +230,7 @@ async function loadEvents() {
       </template>
       <div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Amount (GH₵)">
-          <UInputNumber v-model="checkout.amount" :min="1" :step="1" :step-snapping="false" class="w-full" />
+          <UInputNumber v-model="checkout.amount" :min="1" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
         </UFormField>
         <UFormField label="Email on the receipt">
           <UInput v-model="checkout.email" type="email" class="w-full" />
@@ -269,7 +269,7 @@ async function loadEvents() {
           <UInput v-model="refund.reference" placeholder="e.g. TEST-MX1QXZ5A-1" class="w-full font-mono" />
         </UFormField>
         <UFormField label="Amount (GH₵)" help="Leave empty for a full refund">
-          <UInputNumber v-model="refund.amount" :min="0.01" :step="0.5" :step-snapping="false" class="w-full" />
+          <UInputNumber v-model="refund.amount" :min="0.01" :step="0.5" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
         </UFormField>
         <UFormField label="What it is for" name="madeFor" help="It matters only if the trip later costs more. Refund on a row below uses it too." class="sm:col-span-2">
           <URadioGroup v-model="refund.madeFor" :items="REFUND_FOR" @update:model-value="picked = true" />
@@ -300,7 +300,7 @@ async function loadEvents() {
           <UInput v-model="payout.phone" placeholder="0551234987" class="w-full" />
         </UFormField>
         <UFormField label="Amount (GH₵)">
-          <UInputNumber v-model="payout.amount" :min="1" :step="1" :step-snapping="false" class="w-full" />
+          <UInputNumber v-model="payout.amount" :min="1" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
         </UFormField>
       </div>
       <p v-if="payoutResult" class="mt-3 text-sm">

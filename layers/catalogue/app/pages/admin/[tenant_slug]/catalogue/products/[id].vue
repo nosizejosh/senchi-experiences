@@ -453,9 +453,9 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                   <UInputNumber v-model="f.netRate" :min="0" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
                 </UFormField>
                 <UFormField v-else label="Partner's public price (GH₵)">
-                  <UInputNumber v-model="f.publicPrice" :min="0" :step="1" :step-snapping="false" class="w-full" />
+                  <UInputNumber v-model="f.publicPrice" :min="0" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
                 </UFormField>
-                <UFormField v-if="!commission" label="Markup (%)">
+                <UFormField v-if="!commission" label="Markup (%)" help="Whole percents">
                   <UInputNumber v-model="f.markupPercent" :min="0" :max="300" class="w-full" />
                 </UFormField>
                 <div class="rounded-md bg-elevated p-3">
@@ -742,7 +742,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <template v-if="own.on">
                 <div v-for="(st, i) in own.steps" :key="i" class="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
                   <UFormField :label="i === 0 ? 'Days before, at least' : undefined"><UInputNumber v-model="st.minDaysBefore" :min="0" :max="90" class="w-full" /></UFormField>
-                  <UFormField :label="i === 0 ? 'Partner keeps (%)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="100" class="w-full" /></UFormField>
+                  <UFormField :label="i === 0 ? 'Partner keeps (whole %)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="100" class="w-full" /></UFormField>
                   <UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" aria-label="Remove step" :disabled="own.steps.length < 2" @click="own.steps.splice(i, 1)" />
                 </div>
                 <UButton v-if="own.steps.length < 6" size="sm" variant="outline" icon="i-lucide-plus" @click="own.steps.push({ minDaysBefore: 1, partnerKeepsPercent: 50 })">Add a step</UButton>

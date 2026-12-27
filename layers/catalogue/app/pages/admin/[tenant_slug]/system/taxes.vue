@@ -95,7 +95,7 @@ async function save() {
         <legend class="px-1 text-sm font-semibold">{{ draft.lines[k].label }}</legend>
         <USwitch v-model="draft.lines[k].on" :label="`Charge ${draft.lines[k].label}`" />
         <div class="grid grid-cols-2 gap-3">
-          <UFormField label="Rate (%)"><UInputNumber v-model="rate[k].value" :min="0" :max="50" :step="0.25" :step-snapping="false" /></UFormField>
+          <UFormField label="Rate (%)"><UInputNumber v-model="rate[k].value" :min="0" :max="50" :step="0.25" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
           <UFormField label="Name on bills"><UInput v-model="draft.lines[k].label" maxlength="40" /></UFormField>
         </div>
         <UFormField label="On these items"><UCheckboxGroup v-model="draft.lines[k].kinds" :items="kindItems" orientation="horizontal" class="flex-wrap" /></UFormField>
@@ -123,12 +123,12 @@ async function save() {
         <legend class="px-1 text-sm font-semibold">Withholding tax on payouts</legend>
         <USwitch v-model="draft.withholding.on" label="Withhold on partner, host and affiliate payouts" />
         <div class="grid grid-cols-2 gap-3">
-          <UFormField label="Services (%)"><UInputNumber v-model="wht.services.value" :min="0" :max="30" :step="0.5" :step-snapping="false" /></UFormField>
-          <UFormField label="Goods (%)"><UInputNumber v-model="wht.goods.value" :min="0" :max="30" :step="0.5" :step-snapping="false" /></UFormField>
-          <UFormField label="Works (%)"><UInputNumber v-model="wht.works.value" :min="0" :max="30" :step="0.5" :step-snapping="false" /></UFormField>
-          <UFormField label="Individuals (%)"><UInputNumber v-model="wht.individuals.value" :min="0" :max="30" :step="0.5" :step-snapping="false" /></UFormField>
+          <UFormField label="Services (%)"><UInputNumber v-model="wht.services.value" :min="0" :max="30" :step="0.5" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+          <UFormField label="Goods (%)"><UInputNumber v-model="wht.goods.value" :min="0" :max="30" :step="0.5" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+          <UFormField label="Works (%)"><UInputNumber v-model="wht.works.value" :min="0" :max="30" :step="0.5" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+          <UFormField label="Individuals (%)"><UInputNumber v-model="wht.individuals.value" :min="0" :max="30" :step="0.5" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
         </div>
-        <UFormField label="From a year's payments above (GH₵)"><UInputNumber v-model="threshold" :min="0" :step="500" :step-snapping="false" /></UFormField>
+        <UFormField label="From a year's payments above (GH₵)" help="Whole cedis"><UInputNumber v-model="threshold" :min="0" :step="500" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
       </fieldset>
     </div>
 
