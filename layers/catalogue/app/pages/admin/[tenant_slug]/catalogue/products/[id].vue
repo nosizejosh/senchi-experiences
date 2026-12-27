@@ -637,7 +637,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <!-- The same ride in several vehicles (#1012, D419): each is a product of its own, and the guest picks one -->
               <div v-if="f.kind === 'transfer' && f.priceBasis === 'car'" class="grid gap-3 rounded-lg border border-default p-3 sm:grid-cols-2">
                 <UFormField label="Vehicle" help="Max guests is how many people one takes."><USelect v-model="f.vehicle" :items="VEHICLE_ITEMS" class="w-full" /></UFormField>
-                <UFormField label="Ride guests choose it for" hint="Optional" help="Give each vehicle for the same ride the same words here. On the in-stay menu guests see one line and pick the vehicle."><UInput v-model="f.ride" :maxlength="60" placeholder="Ride back to Accra" class="w-full" /></UFormField>
+                <UFormField label="Ride guests choose it for" hint="Optional" help="Give each vehicle for the same ride the same words here. In the planner and on the in-stay menu guests see one line and pick the vehicle."><UInput v-model="f.ride" :maxlength="60" placeholder="Ride back to Accra" class="w-full" /></UFormField>
               </div>
               <!-- Airport pick-ups (#540, D262): a car transfer that asks each arrival for its flight -->
               <div v-if="f.kind === 'transfer' && f.priceBasis === 'car'" class="space-y-3 rounded-lg border border-default p-3">
