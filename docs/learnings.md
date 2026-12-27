@@ -425,6 +425,14 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | On an iPhone, the planner's own manifest came second and was ignored when the guest tapped through the site; opened fresh, it was right | A page's `useHead` puts its tags after the ones already there once the site is running, and a browser reads the first manifest | Both have the key `manifest`, so one takes the other's place | `keep-on-phone-check.mjs` comes to the planner by a tap (#980); a check that only opens pages by address can't see it |
 | A browser check passed or failed by luck | `page.waitForFunction()` with an async test doesn't wait: the promise counts as a yes | `waitFor(() => page.evaluate(async …), ok => ok)` | `fixed-waits.test.ts` fails an async one in `scripts/` (#980) |
 
+## Kept apart by the wrong thing (26 Dec 2026, #982)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Someone kept off People around could come back by booking with their email alone, or by asking to be forgotten | One person was known by "phone, else email", read from the booking each time. Good enough to count people, not to keep somebody away | A ban or a block keeps keyed hashes of both, on its own row (`keysOf()`), as WhatsApp's STOP does | Both fresh reviews; now `around-check.mjs` |
+| One guest could keep another hidden for ever by reporting again each time an admin let them back | Only a waiting report was unique | One more after theirs came to nothing is read, and hides nobody (`hides`) | The fresh review; now `around-check.mjs` |
+| `.around-page`, with a signed link in it, was in the repository though `.gitignore` names it | A file already tracked isn't ignored | Taken out of the repository | The fresh review |
+
 ## Money owed that nobody was told about (26 Dec 2026, #847, #778)
 
 | Symptom | Cause | Fix | Caught by |

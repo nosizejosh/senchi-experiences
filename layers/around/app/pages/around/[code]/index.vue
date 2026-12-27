@@ -21,7 +21,10 @@ const v = computed(() => view.value!)
 
 const NOT_HERE: Record<string, string> = {
   off: 'People around is off for now. Your trip and your plans are just as they were. Nobody can see you.',
-  over: 'This trip is over, so nobody can see you any more.'
+  over: 'This trip is over, so nobody can see you any more.',
+  // Never that somebody reported them: with one chat, that would say who
+  hidden: 'People around is paused for you, and nobody can see you, while a person here looks at something. Your trip and your plans are just as they were.',
+  kept_off: 'A person here has taken you off People around, and nobody can see you. Your trip and your plans are just as they were. If you think that\'s wrong, Ask a person at the top of this page.'
 }
 const picked = ref<string>(v.value.me.ups[0] ?? v.value.ups[0]!.key)
 /* Turned on just now: open on the first thing they picked */
@@ -60,11 +63,13 @@ const upFor = computed(() => v.value.ups.filter(u => v.value.me.ups.includes(u.k
       <h1 id="ar-top" tabindex="-1" class="mt-1 font-heading text-3xl leading-tight outline-none">People around</h1>
       <p class="note mt-4" role="status">{{ NOT_HERE[v.why] ?? 'People around isn\'t on this trip. Nobody can see you.' }}</p>
       <button v-if="v.mine && v.why !== 'over'" type="button" class="quiet mt-2" :disabled="busy" @click="go({ do: 'off' })">Turn it off for this trip, whatever changes</button>
+      <AroundChats :chats="v.chats" :code="code" :token="token" />
     </template>
 
     <template v-else-if="!v.on">
       <h1 id="ar-top" tabindex="-1" class="mt-1 font-heading text-3xl leading-tight outline-none">Meet people on your trip</h1>
       <AroundOff :view="v" :busy="busy" @act="go" />
+      <AroundChats :chats="v.chats" :code="code" :token="token" />
     </template>
 
     <template v-else>
@@ -91,6 +96,8 @@ const upFor = computed(() => v.value.ups.filter(u => v.value.me.ups.includes(u.k
           </template>
         </ul>
       </section>
+
+      <AroundChats :chats="v.chats" :code="code" :token="token" />
 
       <section v-if="v.myAsks.length" class="mt-6" aria-labelledby="ar-asked">
         <h2 id="ar-asked" tabindex="-1" class="outline-none text-xl font-extrabold">Where you asked</h2>
@@ -146,6 +153,8 @@ const upFor = computed(() => v.value.ups.filter(u => v.value.me.ups.includes(u.k
         <ul class="list-disc space-y-1.5 pb-3 pl-5">
           <li>There is no list of people to look through. Others see a first name, what the trip is for, its days and the region.</li>
           <li>You book and pay for your own place. Never send anyone money.</li>
+          <li>After a yes you can write to each other here. Numbers, emails and links are taken out.</li>
+          <li>Block or report from any message. They're hidden from everyone until a person here has read the chat, and aren't told who said so.</li>
           <li>In danger now? Call <a href="tel:112" class="font-bold underline">112</a>, Ghana's emergency number.</li>
         </ul>
       </details>

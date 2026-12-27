@@ -883,6 +883,13 @@
       "when": 1798382296581,
       "tag": "0128_vehicles_for_a_ride",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1798396012249,
+      "tag": "0129_people_around_chat",
+      "breakpoints": true
     }
   ]
 }

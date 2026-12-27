@@ -116,7 +116,7 @@
   },
   "people-around": {
     "name": "Senchi test plan: People around",
-    "numbers": ["0", "A1", "A2", "A3", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "C5", "D1", "D2", "D3", "C6"],
+    "numbers": ["0", "A1", "A2", "A3", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "C5", "D1", "D2", "D3", "C6", "E1", "E2", "E3", "E4", "E5", "F1", "F2", "F3", "F4"],
     "retired": []
   },
   "planner": {

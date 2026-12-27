@@ -94,18 +94,17 @@ describe('what is never open by accident', () => {
     expect(AROUND_RULES.defaults.open).toBe('off')
     expect(AROUND_HOST_RULES).toMatchObject({ hostOwned: true, defaults: { offered: 'on' } })
   })
-  it('stays off on the live site until chat, block and report are built', () => {
-    const src = readFileSync('layers/around/server/utils/aroundData.ts', 'utf8')
-    expect(src).toMatch(/const REPORTS_BUILT = false/)
-    expect(src).toMatch(/rules\.open === 'on' && \(REPORTS_BUILT \|\| !live\)/)
+  it('stays off on the live site until the switch is on and the lawyer has said yes (D409)', () => {
+    const src = readFileSync('layers/around/server/utils/aroundPeople.ts', 'utf8')
+    expect(src).toMatch(/rules\.open === 'on' && \(rules\.lawyer === 'yes' \|\| !live\)/)
     // …and where the site's own name for itself is missing
     expect(src).toMatch(/siteEnv\(env\) === 'production' \|\| env\.RAILWAY_GIT_BRANCH === 'master'/)
     expect(siteEnv({ RAILWAY_ENVIRONMENT_ID: 'x', NUXT_SITE_ENV: 'production', RAILWAY_GIT_BRANCH: 'master' })).toBe('production')
   })
   it('new words in the dialog need a new version', () => expect([ADULT_VERSION, ADULT_WORDS]).toEqual(['2026-12-26', 'I\'m 18 or over, and this is my booking.']))
   it('what one guest is given of another is built field by field', () => {
-    const src = readFileSync('layers/around/server/utils/aroundData.ts', 'utf8')
-    const [seen, card] = [src.slice(src.indexOf('const seenAs'), src.indexOf('/** Someone with it on')), src.slice(src.indexOf('const card ='), src.indexOf('/** What a guest sees'))]
+    const [people, src] = ['aroundPeople', 'aroundData'].map(f => readFileSync(`layers/around/server/utils/${f}.ts`, 'utf8')) as [string, string]
+    const [seen, card] = [people.slice(people.indexOf('const seenAs'), people.indexOf('/** Someone with it on')), src.slice(src.indexOf('const card ='), src.indexOf('/** What a guest sees'))]
     for (const part of [seen, card]) {
       expect(part.length).toBeGreaterThan(80)
       expect(part).not.toMatch(/\.\.\.|contactName|\bcode\b|slug|meetingPoint|\blat\b|bookingId/)

@@ -32,7 +32,7 @@ interface View {
   /** When the app is offered (System → Planner, #980) */
   keep: KeepRules
   /** People around (#935): offered on this trip, and how many wait for an answer; null when it isn't */
-  around?: { on: boolean, waiting: number } | null
+  around?: { on: boolean, waiting: number, unread: number, chats: boolean } | null
   status: string
   theme: string
   /** Booked from a surprise plan (#134, D180) */
@@ -565,8 +565,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         </div>
         <!-- People around (#935, D387): the way in, only where it's offered -->
         <NuxtLink v-if="v.around" :to="{ path: `/around/${v.code}`, query: { token } }" class="card mt-3 block text-sm">
-          <b class="block text-base">{{ v.around.waiting ? `${v.around.waiting === 1 ? 'Someone wants' : `${v.around.waiting} people want`} to join your table` : 'People around' }}</b>
-          <span class="underline">{{ v.around.waiting ? 'Say yes, or not this time' : v.around.on ? 'See what others are up for' : 'Meet others on a trip nearby. It\'s off until you turn it on.' }}</span>
+          <b class="block text-base">{{ v.around.waiting ? `${v.around.waiting === 1 ? 'Someone wants' : `${v.around.waiting} people want`} to join your table` : v.around.unread ? `${v.around.unread} new ${v.around.unread === 1 ? 'message' : 'messages'} in People around` : 'People around' }}</b>
+          <span class="underline">{{ v.around.waiting ? 'Say yes, or not this time' : v.around.unread ? 'Read and answer' : v.around.on ? 'See what others are up for' : v.around.chats ? 'Your chats, closed now' : 'Meet others on a trip nearby. It\'s off until you turn it on.' }}</span>
         </NuxtLink>
         <LazyReferralShare v-if="v.referral" hydrate-on-visible :referral="v.referral" class="mt-3" />
       </section>
