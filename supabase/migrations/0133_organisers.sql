@@ -16,6 +16,7 @@ CREATE TABLE "organiser_profile" (
 ALTER TABLE "group_member" ADD COLUMN "share_phone" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "group_plan" ADD COLUMN "organiser_id" uuid;--> statement-breakpoint
 ALTER TABLE "group_plan" ADD COLUMN "opened_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "group_plan" ADD COLUMN "opened_by" uuid;--> statement-breakpoint
 ALTER TABLE "group_plan" ADD COLUMN "open_now" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "group_plan" ADD COLUMN "open_places" integer;--> statement-breakpoint
 ALTER TABLE "group_plan" ADD COLUMN "open_until" date;--> statement-breakpoint

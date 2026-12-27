@@ -71,7 +71,7 @@ async function leave() {
             <button v-if="me?.organiser && !m.organiser" type="button" class="g-chip" :disabled="busy" @click="run({ do: 'organiser', member: m.id })">Make organiser</button>
           </li>
         </ul>
-        <p class="mt-3 text-[0.8125rem] text-ds-ink-muted">Organisers settle questions, change the plan and book. The group sees first names only; nobody sees anyone's number.</p>
+        <p class="mt-3 text-[0.8125rem] text-ds-ink-muted">Organisers settle questions, change the plan and book. The group sees first names only; {{ view.open ? 'nobody sees your number, but for the tour organiser if you ticked that they may' : 'nobody sees anyone\'s number' }}.</p>
       </template>
 
       <template v-else>
@@ -92,7 +92,7 @@ async function leave() {
       <template v-if="me && start !== 'suggest'">
         <button v-if="!confirmLeave" type="button" class="mt-5 text-sm font-semibold underline" @click="confirmLeave = true">Leave this plan</button>
         <div v-else class="mt-5 rounded-ds-m border border-[var(--ds-line-strong)] p-3">
-          <p class="text-sm">I'll take your name, your number, your comments and the wishes you wrote off this plan.<template v-if="me.organiser && view.members.filter(m => m.organiser).length === 1"> You're the only organiser, so the person who joined first takes over.</template></p>
+          <p class="text-sm">I'll take your name, your number, your comments and the wishes you wrote off this plan.<template v-if="me.organiser && view.members.filter(m => m.organiser).length === 1"> {{ view.open ? 'You\'re the only organiser: make someone else one first.' : 'You\'re the only organiser, so the person who joined first takes over.' }}</template></p>
           <div class="mt-2 flex gap-2"><button type="button" class="g-chip" :disabled="busy" @click="leave">Leave</button><button type="button" class="g-chip" @click="confirmLeave = false">Stay</button></div>
         </div>
       </template>

@@ -13,6 +13,7 @@ import { dropOnLeave } from '../../../../../booking/server/utils/splitPayment'
 import { endSurpriseInAlbum } from '../../../../../memories/server/utils/memoryHonour'
 import { arrivalMissing, cleanArrival } from '../../../../../catalogue/shared/utils/pickup'
 import { PICKUP_RULES } from '../../../../../catalogue/shared/utils/plannerRules'
+import { movedUntil } from '../../../../../organisers/shared/utils/organisers'
 import { mayAdd } from '../../../../../organisers/server/utils/openTrips'
 import { bookedDay, bump, changeRoster, checkPlan, endsOn, flightDay, groupPhone, keepPlanned, leaveGroup, linkedBooking, loadGroup, mayEdit, memberOf, newGroupCode, notFound, phoneKey, staysAmong, withRoster } from '../../../utils/groupData'
 
@@ -325,9 +326,11 @@ export default defineEventHandler(async (event) => {
       const plan = await checkPlan(a.plan, g.plan.date)
       await db.transaction(async (tx) => {
         // The list decides the headcounts once people are on it (D176): the planner's are replaced by theirs
-        const [row] = await tx.select({ wishes: groupPlan.wishes }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+        const [row] = await tx.select({ wishes: groupPlan.wishes, openNow: groupPlan.openNow, openUntil: groupPlan.openUntil }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
         const counted = await withRoster(tx, g.id, plan)
-        const [moved] = await tx.update(groupPlan).set({ ...(a.wishes === undefined ? {} : { wishes: await newWishes(tx, g.id, a.wishes, row?.wishes ?? null, me.id) }), plan: counted, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
+        // A trip open to join (#892): its places are the group's size, and its last day keeps its distance when the day moves
+        const open = { ...(row?.openNow ? { openPlaces: counted.guests } : {}), ...(row?.openUntil && plan.date !== g.onDate ? { openUntil: movedUntil(row.openUntil, g.onDate, plan.date, new Date().toISOString().slice(0, 10)) } : {}) }
+        const [moved] = await tx.update(groupPlan).set({ ...(a.wishes === undefined ? {} : { wishes: await newWishes(tx, g.id, a.wishes, row?.wishes ?? null, me.id) }), ...open, plan: counted, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
         if (!moved) throw conflict('Someone changed the group\'s plan while you were working on it. Open it again to see their changes.')
         // Questions about stops that are no longer in the plan are withdrawn
         const gone = g.plan.stops.map(s => s.product).filter(p => !plan.stops.some(s => s.product === p))

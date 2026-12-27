@@ -31,7 +31,7 @@
  * KEEP_ORGANISER=1 leaves an organiser with an open trip and writes their
  * pages to .organiser-page for Lighthouse. Refuses NODE_ENV=production.
  */
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
@@ -234,13 +234,15 @@ try {
   r = await run('GET', trip, undefined, plan.token)
   const until = (() => { const d = new Date(`${DAY}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10) })()
   check(r.json?.places === 4 && r.json.until === until && r.json.max === 40 && r.json.listed === false && r.json.now === false, `it starts from the plan's size, seven days before, off their page (${r.text})`)
-  const set = (body, token) => run('PUT', trip, { open: true, places: 6, until, listed: true, ...body }, token)
+  const set = (body, token = plan.token) => run('PUT', trip, { open: true, places: 6, until, listed: true, ...body }, token)
   for (const [b, why] of [[{ places: 41 }, 'more than the setting allows'], [{ until: inDays(-1) }, 'a last day gone by'], [{ until: inDays(31) }, 'a last day after the trip'], [{ places: 0 }, 'no places']]) check((await set(b, plan.token)).status === 400, `${why}: refused`)
   r = await act(plan.code, plan.token, { do: 'comment', target: `stop:${WALK}`, body: 'secretcomment' })
   r = await set({}, plan.token)
   check(r.status === 200 && r.json.now === true && r.json.places === 6, `opened with 6 places (${r.status} ${r.text.slice(0, 160)})`)
   check((await act(plan.code, plan.token, { do: 'surprise', on: true, forName: 'Ama', tease: 'x' })).status === 409, 'an open trip can\'t be a surprise')
 
+  const size = async () => (await one(`SELECT plan->>'guests' n, open_places p, open_until::text u, plan_rev r FROM group_plan WHERE code = $1`, [plan.code]))
+  check((await size()).n === '6', 'the plan is now for the six places, so the price is the one that group would book at')
   console.log('== what someone with the link is given')
   await act(plan.code, plan.token, { do: 'coming' })
   r = await call('GET', `/api/groups/${plan.code}`)
@@ -286,6 +288,7 @@ try {
   await act(plan.code, efua2, { do: 'leave' })
   v = (await call('GET', `/api/groups/${plan.code}`)).json
   check(v.open.state === 'open' && v.open.left === 3, `she leaves with the two she brought, and all three places open again (${v.open.left})`)
+  check((await size()).n === '6', 'and the trip doesn\'t shrink')
   check((await one(`SELECT count(*) n FROM group_member m JOIN group_plan g ON g.id = m.group_id WHERE g.code = $1 AND (m.first_name = 'Efua' OR m.phone LIKE '%240000099%')`, [plan.code])).n === '0', 'her name and number are forgotten')
   r = await act(plan.code, plan.token, { do: 'leave' })
   check(r.status === 409, `the organiser can't walk away from people who joined (${r.json?.statusMessage})`)
@@ -293,12 +296,16 @@ try {
   console.log('== numbers')
   const ticked = await joinTrip(plan.code, { firstName: 'Yaw', phone: '+447700900555', sharePhone: true })
   await joinTrip(plan.code, { firstName: 'Esi', phone: '+447700900556' })
-  r = await owner('GET', `${trip}/numbers`)
+  r = await run('GET', `${trip}/numbers`, undefined, plan.token)
   check(r.status === 200 && r.json.people.length === 1 && r.json.people[0].firstName === 'Yaw' && r.json.people[0].phone === '+447700900555', `the organiser reads only the ticked one (${r.json?.people?.length})`)
   await act(plan.code, ticked.json.token, { do: 'share', on: false })
-  check((await owner('GET', `${trip}/numbers`)).json?.people.length === 0, 'unticked: gone at once')
+  check((await run('GET', `${trip}/numbers`, undefined, plan.token)).json?.people.length === 0, 'unticked: gone at once')
   await act(plan.code, ticked.json.token, { do: 'share', on: true })
-  for (const m of [ticked.json.token, plan.token]) check(!PHONES.some(p => JSON.stringify(m)?.includes(p)) && !/447700/.test((await call('GET', `/api/groups/${plan.code}`, undefined, m)).text), 'the plan\'s own page never shows a number')
+  for (const m of [ticked.json.token, plan.token]) {
+    const seenBy = (await call('GET', `/api/groups/${plan.code}`, undefined, m)).text
+    check(seenBy.includes('Yaw') && !PHONES.some(p => seenBy.includes(p)) && !/447700/.test(seenBy), 'the plan\'s own page never shows a number')
+  }
+  check((await owner('GET', `${trip}/numbers`)).status === 404, 'signed in alone, without the plan\'s own key: nothing (404)')
   // A second organiser
   const other = person()
   await signUp(other, 'b')
@@ -309,17 +316,48 @@ try {
   made.orgs.push(orgB.id)
   check((await other('GET', trip)).status === 403, 'someone still applying can\'t open or read a trip (403)')
   await q(`UPDATE org_application SET status = 'approved' WHERE organization_id = $1`, [orgB.id])
-  const theirs = [await other('GET', trip), await other('GET', `${trip}/numbers`), await other('PUT', trip, { open: false, places: 6, until, listed: true })].map(x => x.status)
+  const as = (m, path, b) => other(m, path, b, undefined, { 'x-group-member': ticked.json.token })
+  const theirs = [await as('GET', trip), await as('GET', `${trip}/numbers`), await as('PUT', trip, { open: false, places: 6, until, listed: true })].map(x => x.status)
   check(theirs.every(s => s === 404), `another organiser can't see, read numbers of or change this trip (${theirs.join(' ')})`)
   await q(`UPDATE group_plan SET ends_on = current_date - 2 WHERE code = $1`, [plan.code])
-  check((await owner('GET', `${trip}/numbers`)).status === 410, 'two days after the trip the numbers are put away (410)')
+  check((await run('GET', `${trip}/numbers`, undefined, plan.token)).status === 410, 'two days after the trip the numbers are put away (410)')
   await q(`UPDATE group_plan SET ends_on = $2 WHERE code = $1`, [plan.code, DAY])
+
+  console.log('== someone already in who joins again')
+  await call('POST', '/api/groups/codes', { phone: '0240000099', group: plan.code })
+  await set({ places: 12 })
+  r = await joinTrip(plan.code, { firstName: 'Adjoa', phone: PHONE, sharePhone: true, code: lastCode() })
+  await q(`DELETE FROM group_join_code`)
+  const again = async (body) => {
+    // Three codes an hour a number: the one just used, made fresh
+    const phoneHash = createHmac('sha256', process.env.NUXT_BETTER_AUTH_SECRET).update('group-phone:+233240000099').digest('hex')
+    const codeHash = createHmac('sha256', process.env.NUXT_BETTER_AUTH_SECRET).update('group-code:+233240000099:123456').digest('hex')
+    await q(`INSERT INTO group_join_code (id, phone_hash, code_hash, expires_at) VALUES (gen_random_uuid(), $1, $2, now() + interval '5 minutes')`, [phoneHash, codeHash])
+    return joinTrip(plan.code, { firstName: 'Adjoa', phone: PHONE, code: '123456', ...body })
+  }
+  const hers = async () => (await q(`SELECT t.first_name FROM group_traveller t JOIN group_member m ON m.id = t.added_by JOIN group_plan g ON g.id = t.group_id WHERE g.code = $1 AND m.first_name = 'Adjoa' AND t.removed_at IS NULL ORDER BY t.created_at, 1`, [plan.code])).map(x => x.first_name).join()
+  r = await again({ with: ['Kwame'] })
+  check(r.status === 200 && await hers() === 'Adjoa,Kwame' && !(await one(`SELECT share_phone s FROM group_member WHERE first_name = 'Adjoa' AND left_at IS NULL AND phone = '+233240000099'`)).s, `her friend is added and the empty tick is kept (${r.status} ${await hers()})`)
+  r = await again({ with: ['Kwame'] })
+  check(r.status === 200 && await hers() === 'Adjoa,Kwame', 'sent twice, he is added once')
+  check((await again({ with: ['Ama', 'Abena'] })).status === 409 && await hers() === 'Adjoa,Kwame', 'and never past one person\'s most')
+
+  console.log('== the day moves')
+  const v0 = (await call('GET', `/api/groups/${plan.code}`, undefined, plan.token)).json
+  r = await act(plan.code, plan.token, { do: 'plan', version: v0.planRev, plan: { ...v0.plannerPlan, date: inDays(40), guests: 12 } })
+  check(r.status === 200 && (await size()).u === inDays(33), `the last day to join keeps its seven days (${r.status} ${(await size()).u})`)
+  await act(plan.code, plan.token, { do: 'plan', version: (await call('GET', `/api/groups/${plan.code}`, undefined, plan.token)).json.planRev, plan: { ...v0.plannerPlan, guests: 12 } })
 
   console.log('== closing')
   await q(`UPDATE group_plan SET open_until = current_date - 1 WHERE code = $1`, [plan.code])
   r = await joinTrip(plan.code, {})
   check(r.status === 409 && r.json?.data?.open === 'closed', `past its last day: refused (${r.json?.statusMessage})`)
-  await set({})
+  check((await call('GET', `/api/groups/${plan.code}?since=${(await call('GET', `/api/groups/${plan.code}`)).json.version}&o=open`)).json?.same !== true, 'an open page hears of it, though nothing in the plan changed')
+  await set({ places: 12 })
+  await set({ open: false, places: 12 })
+  const inNow = (await one(`SELECT count(*) n FROM group_traveller t JOIN group_plan g ON g.id = t.group_id WHERE g.code = $1 AND t.removed_at IS NULL`, [plan.code])).n
+  check((await size()).n === inNow, `closed: the group is the ${inNow} who are in`)
+  await set({ places: 12 })
   const planId = (await one(`SELECT id FROM group_plan WHERE code = $1`, [plan.code])).id
   const hold = (await one(`INSERT INTO booking (id, organization_id, code, theme_slug, on_date, guests, status, contact_name, contact_phone, group_plan_id, idempotency_key, request_hash, terms_accepted_at, terms_version)
     SELECT gen_random_uuid(), $2, 'ZZORG' || upper(substr(md5(random()::text), 1, 4)), 'lake-day-out', $3, 4, 'requested', 'Zz check', '+233240000001', $1, gen_random_uuid(), 'x', now(), 'x' RETURNING id`, [planId, base.organization_id, DAY]).catch(e => ({ error: e.message })))
@@ -345,14 +383,28 @@ try {
   check((await fetch(H + photo)).status === 404, 'and the photo is closed')
   r = await joinTrip(plan.code, {})
   check(r.status === 409 && r.json?.data?.open === 'paused' && (await call('GET', `/api/groups/${plan.code}`)).json.open.state === 'paused', 'nobody new joins')
-  check((await owner('GET', `${trip}/numbers`)).status === 403 && (await set({})).status === 403, 'they can\'t read numbers or change the trip')
+  check((await run('GET', `${trip}/numbers`, undefined, plan.token)).status === 403 && (await set({ places: 12 })).status === 403 && (await act(plan.code, plan.token, { do: 'add', firstName: 'Late' })).status === 409, 'they can\'t add anyone, read numbers or change the trip')
   check((await call('GET', `/api/groups/${plan.code}`, undefined, ticked.json.token)).json?.me?.firstName === 'Yaw', 'people already in keep their plan')
   await withTwoStep(db, adminEmail, () => pause(false))
   check((await call('GET', `/api/organisers/${slug}`)).json?.paused === false, 'opened again')
 
-  console.log('== on a phone')
+  console.log('== handing over')
+  const gone = await newPlan('Handed over')
   await save({ tripsOpen: 10 })
+  const set2 = b => run('PUT', `/api/organiser/trips/${gone.code}`, { open: true, places: 8, until, listed: true, ...b }, gone.token)
+  await set2({})
+  await act(gone.code, gone.token, { do: 'add', firstName: 'Written' })
+  const heir = await joinTrip(gone.code, { firstName: 'Heir', sharePhone: true })
+  await act(gone.code, gone.token, { do: 'organiser', member: heir.json.memberId })
+  await act(gone.code, gone.token, { do: 'leave' })
+  const left = (await call('GET', `/api/groups/${gone.code}`, undefined, heir.json.token)).json
+  check(left.roster.map(x => x.firstName).join() === 'Written,Heir' && left.open.state === 'closed' && left.open.runs === false, `whoever opened it leaves: the people they wrote down stay, and it takes nobody new (${left.roster.map(x => x.firstName).join()} ${left.open.state})`)
+  check((await set2({})).status === 404 && (await run('GET', `/api/organiser/trips/${gone.code}/numbers`, undefined, gone.token)).status === 404, 'and they can\'t open it again or read a number')
+
+  console.log('== on a phone')
   await set({ places: 24 })
+  r = await call('GET', `/api/groups/${plan.code}`)
+  check(r.json.open.price.people === 24 && r.json.open.price.hostPrices === true, 'over the host\'s own quote size, the trip says the host confirms the price')
   const shots = process.env.SHOTS
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome' })
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', extraHTTPHeaders: { 'x-forwarded-for': from() } })
@@ -410,6 +462,8 @@ try {
   check(await planned(), 'a shared plan of 24 opens as 24 in the planner, where a lake day stops at 10')
   await shot('flow-9-planner')
   await page.evaluate(() => localStorage.setItem('senchi:organiser', '40'))
+  await page.goto(`${H}/plan/lake-day-out?guests=24&with=${WALK}`, { waitUntil: 'networkidle' })
+  check(await page.getByText('24', { exact: true }).first().waitFor({ timeout: 10_000 }).then(() => true, () => false), 'and a link for 24 opens as 24 on an organiser\'s phone (D418)')
   // The organiser's sheet, on the phone the plan was made on
   await page.evaluate(([c, t]) => localStorage.setItem(`senchi:group:${c}`, t), [third.code, third.token])
   await page.goto(`${H}/g/${third.code}`, { waitUntil: 'networkidle' })

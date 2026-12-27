@@ -68,7 +68,7 @@ const totalWords = computed(() => {
 async function refresh(full = false) {
   now.value = Date.now()
   try {
-    const r = await api.get(full ? undefined : view.value.version, { stamp: view.value.booking?.stamp, check: checking })
+    const r = await api.get(full ? undefined : view.value.version, { stamp: view.value.booking?.stamp, check: checking, open: view.value.open?.state })
     if ('same' in r) return
     const known = new Set(view.value.questions.map(q => q.id))
     view.value = r
@@ -167,7 +167,7 @@ const albumOpen = computed(() => !view.value.locked && !!view.value.date && new 
 const about = () => view.value.locked ? 'A plan shared with you. Join to see it.' : openToMe.value ? `${longDay(view.value.date)}, with ${view.value.open!.organiser?.name ?? 'your organiser'}. See the day and take a place.` : `The plan for ${longDay(view.value.date)}. Vote on the choices and comment.`
 useSeoMeta({
   title: () => openToMe.value ? `${title.value}, ${shortDay(view.value.date)} · ${appName}` : `${title.value}, planned together · ${appName}`,
-  ogTitle: () => openToMe.value ? `Come along: ${title.value}` : `${title.value}: plan it together`,
+  ogTitle: () => openToMe.value ? (isQuiet(view.value.theme) ? title.value : `Come along: ${title.value}`) : `${title.value}: plan it together`,
   description: about,
   ogDescription: about,
   robots: 'noindex, nofollow'
@@ -314,7 +314,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     <LazyGroupSurpriseSheet v-if="surpriseOpen" :view="view" :code="code" @changed="refresh(true)" @close="surpriseOpen = false" />
     <LazyGroupRosterSheet v-if="roster" :view="view" :code="code" @changed="refresh(true)" @close="roster = false" />
     <LazyGroupFlightSheet v-if="flightsOpen && view.flights" :view="view" :code="code" @changed="refresh(true)" @close="flightsOpen = false" />
-    <LazyOpenTripSheet v-if="openSettings" :code="code" :title="title" @changed="refresh(true)" @close="openSettings = false" />
+    <LazyOpenTripSheet v-if="openSettings" :code="code" :version="view.version" :title="title" @changed="refresh(true)" @close="openSettings = false" />
     <LazyGroupPeopleSheet v-if="people" :view="view" :code="code" :start="people" @changed="refresh(true)" @left="refresh(true)" @close="people = null" />
   </div>
 </template>

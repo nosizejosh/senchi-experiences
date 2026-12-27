@@ -35,7 +35,7 @@ export function useGroupApi(code: string) {
     return t ? { [GROUP_MEMBER_HEADER]: t } : {}
   }
   return {
-    get: (since?: number, opts: { stamp?: string, check?: boolean } = {}) => $fetch<GroupView | { same: true, version: number }>(`/api/groups/${code}`, { headers: headers(), query: { ...(since ? { since } : {}), ...(opts.stamp ? { m: opts.stamp } : {}), ...(opts.check ? { check: 1 } : {}) } }),
+    get: (since?: number, opts: { stamp?: string, check?: boolean, open?: string } = {}) => $fetch<GroupView | { same: true, version: number }>(`/api/groups/${code}`, { headers: headers(), query: { ...(since ? { since } : {}), ...(opts.stamp ? { m: opts.stamp } : {}), ...(opts.open ? { o: opts.open } : {}), ...(opts.check ? { check: 1 } : {}) } }),
     act: (body: Record<string, unknown>) => $fetch<{ ok: true, version?: number }>(`/api/groups/${code}/act`, { method: 'POST', headers: headers(), body }),
     /** Split payment (#101): organisers preview, start, cover and take out; a payer takes themselves out */
     split: (body: Record<string, unknown>) => $fetch<Record<string, unknown>>(`/api/groups/${code}/split`, { method: 'POST', headers: headers(), body }),

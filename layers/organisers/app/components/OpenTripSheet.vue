@@ -7,7 +7,7 @@
  */
 import { groupError, readGroupToken } from '../../../groups/app/composables/useGroup'
 
-const props = defineProps<{ code: string, title: string }>()
+const props = defineProps<{ code: string, title: string, /** The plan's version: a tick taken back moves it, and the numbers shown are read again */ version: number }>()
 const emit = defineEmits<{ changed: [], close: [] }>()
 
 interface Settings { now: boolean, opened: boolean, listed: boolean, named: number, max: number, booked: boolean, places: number, until: string, firstDay: string, today: string, surprise: boolean }
@@ -73,6 +73,7 @@ async function send() {
     useGuestToast().add({ title: 'It\'s open. Use Invite at the top to send the link.' })
   }
 }
+watch(() => props.version, () => { if (people.value) showNumbers() })
 async function showNumbers() {
   busy.value = true
   problem.value = null
@@ -95,7 +96,7 @@ async function showNumbers() {
       <p v-if="!s && !problem" class="py-6 text-sm">One moment…</p>
       <p v-if="s?.booked" class="py-3 text-base">It's booked, or being booked, so the group is set.</p>
       <form v-else-if="s" id="os-form" @submit.prevent="save">
-        <label class="line"><span><b>Open to join</b><span class="sub">Anyone with the link can take a place</span></span><input v-model="open" type="checkbox" role="switch"></label>
+        <label class="line"><span><b>Open to join</b><span class="sub">{{ s.now && !open && s.named ? `Closed, the group becomes the ${s.named} who ${s.named === 1 ? 'is' : 'are'} in` : 'Anyone with the link can take a place' }}</span></span><input v-model="open" type="checkbox" role="switch"></label>
         <template v-if="open">
           <div class="line">
             <span id="os-p"><b>Places</b><span class="sub">{{ s.named ? `${s.named} ${s.named === 1 ? 'is' : 'are'} in, so no fewer than ${least}` : `Up to ${s.max}` }}</span></span>
@@ -107,7 +108,7 @@ async function showNumbers() {
           </div>
           <label class="line"><span><b>Last day to join</b><span class="sub">It also closes when you book</span></span><input v-model="until" type="date" class="day" :min="s.today" :max="s.firstDay" required></label>
           <label class="line"><span><b>Show it on my page</b><span class="sub">{{ listed ? 'Anyone who opens your page sees it' : 'Off, only people you send the link to find it' }}</span></span><input v-model="listed" type="checkbox" role="switch"></label>
-          <p class="mt-3 rounded-ds-l bg-ds-surface-tint p-3 text-sm"><b>Before they join, people see</b> the day, the price a person, the places left and your name. Never who else is going, or where to meet.</p>
+          <p class="mt-3 rounded-ds-l bg-ds-surface-tint p-3 text-sm"><b>Before they join, people see</b> the day, the price a person with every place taken, the places left and your name. Never who else is going, or where to meet.</p>
         </template>
       </form>
 

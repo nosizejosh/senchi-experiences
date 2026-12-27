@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { busSeats, closesOn, openProblem, openState, ORGANISER_GROUPS, organiserLine, organiserMissing, organiserSlug, placesProblem, wheelSide, type OpenFacts } from '../../../layers/organisers/shared/utils/organisers'
+import { busSeats, closesOn, movedUntil, openProblem, openState, ORGANISER_GROUPS, organiserLine, organiserMissing, organiserSlug, placesProblem, wheelSide, type OpenFacts } from '../../../layers/organisers/shared/utils/organisers'
 import { ORGANISER_RULES } from '../../../layers/organisers/shared/utils/organiserRules'
 import { applicationWords, APPROVAL_CHECKS, KIND_WORDS } from '../../../layers/shared/shared/utils/orgApplication'
 import { RESERVED_SLUGS } from '../../../server/utils/orgSlug'
@@ -50,6 +50,10 @@ describe('opening a trip', () => {
     expect(closesOn('2027-03-03', 7, TODAY)).toBe(TODAY)
     expect(closesOn(TODAY, 7, TODAY)).toBe(TODAY)
     expect(closesOn('2027-03-13', 0, TODAY)).toBe('2027-03-13')
+  })
+  it('keeps its distance when the trip\'s day moves', () => {
+    expect(movedUntil('2027-03-06', '2027-03-13', '2027-03-20', TODAY)).toBe('2027-03-13')
+    expect(movedUntil('2027-03-06', '2027-03-13', '2027-03-04', TODAY)).toBe(TODAY)
   })
   it('says how many places are left when a party is too big', () => {
     expect(placesProblem(2, 2)).toBeNull()

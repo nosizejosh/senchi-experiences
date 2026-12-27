@@ -34,10 +34,12 @@ What an organiser does, all from their phone at `/organise`:
 
 1. **Plan a day** in the planner, then **Plan it together** to make a shared plan.
 2. On the plan, **Let people join**: the places, the last day to join, and whether it shows on their page. **Open it and send the link.**
-3. When the group is set, **Change or book**. Each person then pays their own share ([17 Bookings](17-bookings.md)). A group over the host's quote size is priced by the host first.
+3. When the group is set, close it if places are left: the group then becomes the people who are in. Then **Change or book**. Each person then pays their own share ([17 Bookings](17-bookings.md)). A group over the host's quote size is priced by the host first.
 
 **Places, last day and numbers** on the plan changes any of it, and shows the numbers of people who ticked that the organiser may have theirs.
 
 ## Join a trip
+
+The price is worked out with every place taken, and the page says it can be more with fewer.
 
 A guest opens the organiser's page or a trip's link, sees the day, the price a person and the places left, and taps **Join**: how many are coming, their first names, and a code to their phone. Nothing is paid then. First names of the others and where to meet show once they're in. **We can't make it** gives the places back.

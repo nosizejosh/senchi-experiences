@@ -8,14 +8,14 @@ Tests for people who bring their own group (#892, D415 to D418). Expected result
 **Steps:**
 1. In **System → Groups and split payment**, **Tour organisers**, choose **On** with a reason. Self sign-up must be on for new organisers (`NUXT_TENANT_SIGNUP_ENABLED`).
 2. Do B1 to B3 yourself with the name `Kofi Test`, then approve it (A2).
-3. Signed in as Kofi, plan `/plan/lake-day-out` for a Saturday about five weeks away, 12 people, keep **Guided gorge walk**, and **Plan it together** as `Kofi`. On the plan tap **Let people join**, set **4** places and **Show it on my page** on, then **Open it and send the link**.
+3. Signed in as Kofi, plan `/plan/lake-day-out` for a Saturday about five weeks away, 4 people, keep **Guided gorge walk**, and **Plan it together** as `Kofi`. On the plan tap **Let people join**, set **4** places and **Show it on my page** on, then **Open it and send the link**.
 4. Give testers Kofi's page (`/o/kofi-test`) and the trip's link.
 
 ## A. 82Brands
 
 ### A1. Off is nowhere · 2 min · sysadmin
 **Steps:**
-1. Choose **Off** with a reason. After 15 seconds open `/o/kofi-test`, the trip's link and `/organise`. Choose **On** again.
+1. Choose **Off** with a reason. After 15 seconds open `/o/kofi-test`, the trip's link and `/organise` in a private window. Choose **On** again.
 
 **Expected:** `/o/kofi-test`: "Page not found". The trip: "Nobody new can join just now". `/organise`: "Organisers aren't open yet. Come back soon."
 
@@ -114,7 +114,9 @@ Tests for people who bring their own group (#892, D415 to D418). Expected result
 1. Signed in as an approved organiser, open `/organise` once, then plan a day for 24 people.
 2. **Plan it together**, then **Let people join**. Try **3** places after someone has joined with 4 people.
 
-**Expected:** 1: the planner goes up to 40, where a guest's stops at 10. 2: places can't go below the people who are in.
+3. Turn **Open to join** off and save.
+
+**Expected:** 1: the planner goes up to 40, where a guest's stops at 10. 2: places can't go below the people who are in; the plan's group size is the places. 3: the plan now says 4 people, the ones who are in.
 
 ### E2. Your trips · 2 min · guest
 **Steps:**

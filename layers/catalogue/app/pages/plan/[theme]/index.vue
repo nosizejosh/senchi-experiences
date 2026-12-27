@@ -351,6 +351,8 @@ const groupPlanBody = () => ({ theme: slug.value, name: ownName.value ?? undefin
 const groupStarted = (r: { code: string }) => navigateTo(`/g/${r.code}`)
 
 onMounted(async () => {
+  // An organiser's own link (#892, D418): the page was drawn with the occasion's largest group
+  if (linkOpen && link?.guests && link.guests > guests.value) setGuests(link.guests)
   offline.value = !navigator.onLine
   window.addEventListener('offline', wentOffline)
   window.addEventListener('online', backOnline)

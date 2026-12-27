@@ -49,7 +49,8 @@ const leave = () => act({ do: 'leave' }, () => {
   <section v-if="me.organiser" class="in" aria-label="People joining">
     <p class="text-lg font-extrabold">{{ o.state === 'open' ? 'Open to join' : o.state === 'full' ? 'Full' : o.state === 'booked' ? 'Booked, so closed to new people' : o.state === 'paused' ? 'Paused: nobody new can join' : 'Closed to new people' }}</p>
     <p class="mt-0.5 text-sm">{{ o.places - o.left }} of {{ o.places }} in{{ o.state === 'open' ? ` · join by ${tripDayShort(o.until)}` : '' }}</p>
-    <button type="button" class="chip mt-3" @click="emit('settings')">Places, last day and numbers</button>
+    <p v-if="o.runs && o.state === 'open' && o.left" class="mt-1 text-sm">Ready to book before it's full? Close it first: the group then becomes the {{ o.places - o.left }} who are in.</p>
+    <button v-if="o.runs" type="button" class="chip mt-3" @click="emit('settings')">Places, last day and numbers</button>
   </section>
   <section v-else class="in" aria-labelledby="oi-h">
     <h2 id="oi-h" class="text-lg font-extrabold">{{ mine ? `You're in, ${me.firstName}` : `${me.firstName}, you've joined the plan` }}</h2>
@@ -61,7 +62,7 @@ const leave = () => act({ do: 'leave' }, () => {
     </label>
     <button v-if="!leaving" type="button" class="chip mt-3" @click="leaving = true">We can't make it</button>
     <div v-else class="mt-3" role="group" aria-label="Give up your places?">
-      <p class="text-sm font-bold">Give up your places? {{ view.booked || view.booking ? 'Anything you\'ve paid follows the booking\'s terms.' : 'They open for someone else, and I forget your number.' }}</p>
+      <p class="text-sm font-bold">{{ view.booked || view.booking ? `Give up your place? Anything you've paid follows the booking's terms.${brought.length ? ` ${list(brought)} stay on the trip: tell ${who} if they aren't coming either.` : ''}` : 'Give up your places? They open for someone else, and I forget your number.' }}</p>
       <div class="mt-2 flex flex-wrap gap-2">
         <button type="button" class="chip" :disabled="busy" @click="leave">Yes, give them up</button>
         <button type="button" class="chip" :disabled="busy" @click="leaving = false">Keep them</button>

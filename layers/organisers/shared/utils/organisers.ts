@@ -88,6 +88,12 @@ export function closesOn(firstDay: string, daysBefore: number, today: string): s
   return day < today ? (today < firstDay ? today : firstDay) : day
 }
 
+/** A last day to join keeps its distance when the trip moves: never past, never after the trip */
+export function movedUntil(until: string, from: string, to: string, today: string): string {
+  const days = Math.round((Date.parse(`${from}T00:00:00Z`) - Date.parse(`${until}T00:00:00Z`)) / 86_400_000)
+  return closesOn(to, Math.max(0, days), today)
+}
+
 /** Why a trip can't be opened with these, or null */
 export function openProblem(o: { places: number, until: string }, f: { named: number, firstDay: string, max: number }, today: string): string | null {
   if (!Number.isInteger(o.places) || o.places < Math.max(1, f.named)) return f.named > 1 ? `${f.named} people are in already, so it needs at least ${f.named} places.` : 'Give it at least 1 place.'

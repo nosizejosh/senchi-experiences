@@ -1,5 +1,5 @@
 {
-  "id": "e218561d-f601-4e99-8119-fca24e7f233e",
+  "id": "32710d52-8420-4474-8827-6c958196b01e",
   "prevId": "dc625f8c-e18a-4db9-9564-0cebdfef2d06",
   "version": "7",
   "dialect": "postgresql",
@@ -12732,6 +12732,12 @@
         "opened_at": {
           "name": "opened_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened_by": {
+          "name": "opened_by",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },

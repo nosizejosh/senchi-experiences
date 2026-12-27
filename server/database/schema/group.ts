@@ -101,6 +101,8 @@ export const groupPlan = pgTable('group_plan', {
    */
   organiserId: uuid('organiser_id').references(() => organization.id, { onDelete: 'set null' }),
   openedAt: timestamp('opened_at', { withTimezone: true }),
+  /** The member who opened it: their key and the organiser's sign-in together change it or read a number; when they leave it takes nobody new */
+  openedBy: uuid('opened_by'),
   openNow: boolean('open_now').notNull().default(false),
   /** People the list can name while it is a trip to join */
   openPlaces: integer('open_places'),

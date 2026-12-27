@@ -10,6 +10,9 @@ import { ORGANISER_RULES } from '../../../../../organisers/shared/utils/organise
 import { checkRoom, lockedTrip, mayJoin, partyOf } from '../../../../../organisers/server/utils/openTrips'
 import { huntJoined } from '../../../../../trails/server/utils/huntPeople'
 
+/** Tries an hour from one address to join a trip a tour organiser opened: a church or a school shares one (its codes: codes.post.ts) */
+const OPEN_JOINS_AN_ADDRESS = 60
+
 /** A surprise plan from its first day (D258) */
 const SURPRISE_STARTED = 'The day has started, so this surprise takes no one new. If you are on the trip, ask an organiser to add you by name.'
 
@@ -21,7 +24,8 @@ const SURPRISE_STARTED = 'The day has started, so this surprise takes no one new
  * token stops working: with the switch off, whoever types a member's number
  * takes their place, which is why the code is on by default. Someone who left
  * joins again as someone new. A plan with no organiser left makes the next
- * joiner one. 20 an hour per address; as many people in a plan as System → Groups and
+ * joiner one. 20 an hour per address
+ * (60 for a trip open to join); as many people in a plan as System → Groups and
  * split payment allows (200 by default, #748). The
  * guest of honour's number can't join a surprise plan that names it (403,
  * worded as a wrong code), and on a surprise plan an unchecked number never
@@ -37,12 +41,13 @@ const SURPRISE_STARTED = 'The day has started, so this surprise takes no one new
  * Answers { token, memberId }.
  */
 export default defineEventHandler(async (event) => {
-  if (!allowRequest(`group-join:${clientIp(event)}`, 20, 3_600_000)) {
-    throw createError({ statusCode: 429, statusMessage: 'Too many tries from here. Try again in an hour.' })
-  }
+  if (!allowRequest(`group-join-try:${clientIp(event)}`, 60, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
   const code = String(getRouterParam(event, 'code') ?? '')
   if (!GROUP_CODE.test(code)) throw notFound()
   const g = await loadGroup(code)
+  if (!(g.openedAt ? allowRequest(`group-join-open:${clientIp(event)}`, OPEN_JOINS_AN_ADDRESS, 3_600_000) : allowRequest(`group-join:${clientIp(event)}`, 20, 3_600_000))) {
+    throw createError({ statusCode: 429, statusMessage: 'Too many tries from here. Try again in an hour.' })
+  }
   const body = await readBody(event).catch(() => null)
   // The guest of honour's number can't join a surprise plan that names it (D180): told what a wrong code is told, before any code is used up
   const asked = groupPhone((body as { phone?: unknown } | null)?.phone)
@@ -50,7 +55,9 @@ export default defineEventHandler(async (event) => {
   // A trip open to join: is there room, asked before their code is used up, and answered the same whether or not the number is in it.
   // `back`: someone already in, on another phone; only their code says whether they are
   const back = (body as { back?: unknown } | null)?.back === true
-  const party = g.openedAt ? partyOf(body, await rulesNow(ORGANISER_RULES)) : null
+  const rules = g.openedAt ? await rulesNow(ORGANISER_RULES) : null
+  const placesEach = rules?.placesEach ?? 0
+  const party = rules ? partyOf(body, rules) : null
   const live = party && !back ? (await mayJoin(g, party.names.length + 1)).live : false
   const who = await checkJoiner(body)
   const token = newMemberToken()
@@ -67,7 +74,19 @@ export default defineEventHandler(async (event) => {
       // While the code is on, a number that can't be checked (outside Ghana) can't take over the member it already is
       // and with the code off, nobody takes over a member of a surprise plan: the guest of honour knows their friends' numbers (D180); nor of a trip strangers can join (#892)
       if ((joinCodeOn() || locked?.surprise || locked?.openedAt) && !who.checked) throw createError({ statusCode: 409, statusMessage: 'That number is already in this plan on another phone.' })
-      await tx.update(groupMember).set({ firstName: who.firstName, tokenHash: hashToken(token), phoneChecked: who.checked }).where(eq(groupMember.id, had.id))
+      // Someone already in who came through Join: the tick is what they just said, and the people they named come too, once each
+      await tx.update(groupMember).set({ firstName: who.firstName, tokenHash: hashToken(token), phoneChecked: who.checked, ...(party && !back ? { sharePhone: party.sharePhone } : {}) }).where(eq(groupMember.id, had.id))
+      const trip = party && !back && party.names.length ? await lockedTrip(tx, g.id) : null
+      if (trip) {
+        const theirs = await tx.select({ firstName: groupTraveller.firstName }).from(groupTraveller).where(and(eq(groupTraveller.groupId, g.id), eq(groupTraveller.addedBy, had.id), isNull(groupTraveller.removedAt)))
+        const more = party!.names.filter(n => !theirs.some(t => t.firstName.toLowerCase() === n.toLowerCase()))
+        if (theirs.length + more.length > placesEach) throw createError({ statusCode: 409, statusMessage: `One person can take up to ${placesEach} places, and you have ${theirs.length} already.` })
+        if (more.length) {
+          await checkRoom(tx, trip, live, more.length)
+          await changeRosterIn(tx, g.id, async (t) => { await t.insert(groupTraveller).values(more.map(firstName => ({ groupId: g.id, addedBy: had.id, firstName }))) })
+          return had.id
+        }
+      }
       await bump(tx as never, g.id)
       return had.id
     }

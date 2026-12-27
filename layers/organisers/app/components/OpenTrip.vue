@@ -19,6 +19,8 @@ const onWater = computed(() => props.view.stops.some(s => /cruise|boat|kayak|can
 const price = computed(() => o.value.price.perPersonPesewas == null ? 'To confirm' : formatCedis(o.value.price.perPersonPesewas))
 /** Where to meet is the one thing the day leaves out: said once, at the bus or the first stop */
 const firstPlace = computed(() => Math.max(0, props.view.stops.findIndex(s => s.transfer)))
+/** The figure is for every place taken: a shared boat or bus costs each more with fewer on it */
+const priceNote = computed(() => `It's worked out with ${o.value.price.people === 1 ? '1 person' : `all ${o.value.price.people} people`} coming, so it can be more with fewer.${o.value.price.hostPrices ? ' The host confirms the price for a group this size.' : ''} You'll see the final price before anyone pays.`)
 const joining = ref(false)
 const back = ref(false)
 const shareUrl = () => `${location.origin}/g/${props.code}?utm_source=whatsapp&utm_campaign=open-trip`
@@ -61,16 +63,17 @@ useDockSpace(dock, { guess: '7rem' })
           <p class="text-sm font-bold">{{ tripDayLong(view.date) }}{{ view.nights ? `, ${view.nights} ${view.nights === 1 ? 'night' : 'nights'}` : '' }} · {{ who }} organises</p>
           <h1 id="ot-h" class="mt-1 font-heading text-[2rem] font-extrabold leading-[1.1] tracking-[-0.02em]">{{ title }}</h1>
           <dl class="facts">
-            <div><dt>{{ o.price.toConfirm.length ? 'A person, so far' : 'A person' }}</dt><dd>{{ price }}</dd></div>
+            <div><dt>{{ o.price.toConfirm.length ? 'A person, so far' : o.price.hostPrices ? 'A person, about' : 'A person' }}</dt><dd>{{ price }}</dd></div>
             <div><dt>Places</dt><dd>{{ o.left }} of {{ o.places }} left</dd></div>
-            <div><dt>Join by</dt><dd>{{ tripDayShort(o.until) }}</dd></div>
+            <div><dt>Join by</dt><dd>{{ tripDayStub(o.until) }}</dd></div>
           </dl>
         </div>
       </article>
 
       <p v-if="o.price.perPersonPesewas != null" class="mt-4 text-base">
-        <template v-if="o.price.toConfirm.length"><b>That's what is priced so far.</b> Still to come: {{ o.price.toConfirm.join(', ').toLowerCase() }}. You'll see the whole price before anyone pays.</template>
-        <template v-else><b>That's the whole day.</b> It can move a little with how many come. You'll see the final price before anyone pays.</template>
+        <template v-if="o.price.toConfirm.length"><b>That's what is priced so far.</b> Still to come: {{ o.price.toConfirm.join(', ').toLowerCase() }}.</template>
+        <template v-else><b>That's the whole {{ days.length > 1 ? 'trip' : 'day' }}.</b></template>
+        {{ priceNote }}
       </p>
 
       <section class="mt-6" aria-labelledby="ot-day">
@@ -87,6 +90,7 @@ useDockSpace(dock, { guess: '7rem' })
       </section>
 
       <OrganiserHow :name="who" class="mt-8" />
+      <button v-if="o.state === 'open'" type="button" class="mt-4 min-h-[44px] text-sm font-bold underline" :disabled="!ready" @click="back = true">Already in? Open your plan here</button>
     </div>
 
     <div ref="dock" class="dock">

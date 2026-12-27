@@ -13,18 +13,19 @@ Someone approved to run group trips has a public page and shared plans open to j
 | Route | Who |
 |---|---|
 | `GET`, `PUT /api/organiser/me`, `POST …/photo`, `POST …/send` | the signed-in person, their own only |
-| `GET`, `PUT /api/organiser/trips/:code`, `GET …/numbers` | the live organiser who runs the trip; the first time, with the plan's organiser token too; otherwise 404 |
+| `GET`, `PUT /api/organiser/trips/:code`, `GET …/numbers` | the live organiser, with the plan's own key of the member who opened it (`group_plan.opened_by`; before that, of one who organises it); otherwise 404 |
 | `GET /api/organisers/:slug` | anyone; `{ paused: true }` alone while paused |
 | `GET /api/admin/organisers`, `POST …/:id/pause` | sys-admins |
 
 ## A trip open to join
 
 - On `group_plan`: `organiser_id`, `opened_at` (set once, never cleared), `open_now`, `open_places`, `open_until`, `open_listed`. On `group_member`: `share_phone`.
+- **Size:** `setTrip()` sets the plan's group to the places on opening and to the people in on closing; while open, `changeRosterIn()` and `leaveGroup()` never shrink it. The planner's save sets the places, and moves the last day with the trip's.
 - `openState()` (shared, pure) says open, full, closed, booked or paused. `checkRoom()` asks it again under the plan's row lock, where joining takes its places (`changeRosterIn()`).
 - **A stranger's view:** `groupView()` answers anyone without a member's token with `lockedView()` plus `strangerTrip()`, once `opened_at` is set. Add a field there only if a stranger may read it; `tests/unit/organisers/organisers.test.ts` and `scripts/organiser-check.mjs` guard it.
 - `POST /api/groups/:code/join` takes `with` (first names) and `sharePhone`. Room is asked before the code is used up, and answered the same whether or not the number is in the trip; `back: true` is someone already in, on another phone, and only their code says whether they are.
 - With `NUXT_GROUP_JOIN_CODE=false`, or a number outside Ghana, nobody can take over a member of an opened trip.
-- Codes: 40 an hour per address and 120 per trip, because a church or a school shares one connection; 3 an hour per number as before.
+- Codes: 40 an hour per address and 120 per trip, joins 60 an hour per address, because a church or a school shares one connection; 3 an hour per number as before.
 - Prices on tickets are kept for a minute for a plan as it stands (`openPrice()`).
 
 ## Pages
@@ -33,9 +34,11 @@ Someone approved to run group trips has a public page and shared plans open to j
 
 ## Before it goes live
 
-The lawyer reads the organiser agreement and the privacy notice's paragraph. New words in the agreement need a new `ORGANISER_AGREEMENT`.
+The lawyer reads the organiser agreement and the privacy notice's paragraph, and #1071 is built. New words in the agreement need a new `ORGANISER_AGREEMENT`.
 
 ## Known limits
+
+- An approved organiser can be paused but not removed: `removeApplicant()` refuses anyone taken on. It must be possible before the switch goes on (#1071).
 
 - A number outside Ghana joins unchecked (D161). Someone who types another person's foreign number is told if it is in the trip.
 - An organiser can take a person off the list, but not out of the plan (#1065).

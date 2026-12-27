@@ -43,7 +43,7 @@ useHead({ titleTemplate: null })
     <h2 class="font-heading text-xl">Pausing and stopping</h2>
     <ul class="list-disc space-y-1 pl-6">
       <li>We can pause your page at any time, and we tell you why. Nobody new can join while it is paused. People already in keep their plans and anything they've paid.</li>
-      <li>You can stop at any time: close your trips, then ask us to remove your page.</li>
+      <li>You can stop at any time: close your trips, then tell us and we close your page.</li>
     </ul>
     <p>What we keep about you is in the <NuxtLink to="/privacy" class="font-semibold underline underline-offset-2">privacy notice</NuxtLink>.</p>
   </article>

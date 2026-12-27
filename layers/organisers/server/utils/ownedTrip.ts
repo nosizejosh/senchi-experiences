@@ -13,6 +13,7 @@ export async function ownedTrip(event: H3Event) {
   const code = String(getRouterParam(event, 'code') ?? '')
   if (!GROUP_CODE.test(code)) throw notFound()
   const g = await loadGroup(code)
-  if (!ownsTrip(g, org, await memberOf(event, g.id))) throw notFound()
-  return { g, org, user }
+  const me = await memberOf(event, g.id)
+  if (!me || !ownsTrip(g, org, me)) throw notFound()
+  return { g, org, user, me }
 }
