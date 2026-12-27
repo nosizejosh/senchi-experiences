@@ -94,7 +94,7 @@ async function save() {
       <div v-else class="space-y-6" :data-rule-open="id">
         <dl v-if="one.rule" class="space-y-3 text-sm">
           <div><dt class="font-medium text-highlighted">Checked</dt><dd class="text-muted">{{ one.rule.checked }}</dd></div>
-          <div><dt class="font-medium text-highlighted">{{ one.states[one.rule.state]!.label }}</dt><dd class="text-muted" data-rule-state>{{ one.states[one.rule.state]!.says }}<template v-if="one.rule.except"> {{ one.rule.except }}</template></dd></div>
+          <div><dt class="font-medium text-highlighted">{{ one.states[one.rule.state]!.label }}</dt><dd class="text-muted" data-rule-state>{{ [one.states[one.rule.state]!.says, one.rule.except].filter(Boolean).join(' ') }}</dd></div>
           <div><dt class="font-medium text-highlighted">{{ one.rule.state === 'blocked' ? 'What it stops' : 'What is meant to happen when it is crossed' }}</dt><dd class="text-muted">{{ one.rule.response }}</dd></div>
           <div v-if="one.rule.built.length">
             <dt class="font-medium text-highlighted">What the app does today</dt>
