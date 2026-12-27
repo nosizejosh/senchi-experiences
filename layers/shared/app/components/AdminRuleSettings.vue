@@ -101,10 +101,10 @@ async function usePlatform() {
           <span class="text-sm text-muted">{{ unitLabel(f) }}</span>
         </div>
         <div v-else class="flex items-center gap-2">
-          <UInputNumber v-model="numbers[f.key]!.value" :min="f.min" :max="f.max" :step="f.step ?? 1" :disabled="!canEdit" />
+          <UInputNumber v-model="numbers[f.key]!.value" :min="f.min" :max="f.max" :step="f.step ?? 1" :step-snapping="false" :disabled="!canEdit" />
           <span class="text-sm text-muted">{{ unitLabel(f) }}</span>
         </div>
-        <p class="mt-1 text-xs text-muted">{{ defaultWord }} {{ ruleValueWords(f, current.defaults[f.key]) }}<template v-if="f.kind === 'number'"> · {{ ruleValueWords(f, f.min) }} to {{ ruleValueWords(f, f.max) }}</template></p>
+        <p class="mt-1 text-xs text-muted">{{ defaultWord }} {{ ruleValueWords(f, current.defaults[f.key]) }}<template v-if="f.kind === 'number'"> · {{ ruleValueWords(f, f.min) }} to {{ ruleValueWords(f, f.max) }}{{ f.step && f.step > 1 && f.unit !== 'time' ? `, in steps of ${ruleValueWords(f, f.step)}` : '' }}</template></p>
       </UFormField>
     </div>
     <div v-if="canEdit" class="flex flex-wrap items-center gap-2">

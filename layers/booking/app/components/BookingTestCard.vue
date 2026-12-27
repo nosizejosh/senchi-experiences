@@ -277,7 +277,7 @@ const canPay = computed(() => !!result.value && ['awaiting_payment', 'quoted', '
         </p>
         <div class="grid gap-2 sm:grid-cols-2">
           <UFormField v-for="l in result.lines" :key="l.product" :label="`${l.label} (GH₵)`">
-            <UInputNumber v-model="quoteForm.prices[l.product]" :min="0" :step="10" class="w-full" />
+            <UInputNumber v-model="quoteForm.prices[l.product]" :min="0" :step="10" :step-snapping="false" class="w-full" />
           </UFormField>
           <UFormField label="Valid until">
             <UInput v-model="quoteForm.validUntil" type="date" class="w-full" />

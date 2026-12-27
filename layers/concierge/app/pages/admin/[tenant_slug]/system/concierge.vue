@@ -123,7 +123,7 @@ async function read(id: string) {
         <p class="max-w-3xl text-sm text-muted">At {{ draft.alertPercent }}% of the cap the attention emails get one note; at the cap, guests get the planner without the chat until the 1st. The rates are the model's prices: change them with the model.</p>
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <UFormField v-for="k in KEYS" :key="k" :label="data.labels[k]">
-            <UInputNumber v-model="draft[k]" :min="0" :step="STEP[k]" class="w-full" />
+            <UInputNumber v-model="draft[k]" :min="0" :step="STEP[k]" :step-snapping="false" class="w-full" />
           </UFormField>
         </div>
         <div class="flex flex-wrap items-center gap-2">

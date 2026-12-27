@@ -143,6 +143,17 @@ try {
 
   console.log('== the page')
   await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT gen_random_uuid(), $1, $2, 'owner', now() WHERE NOT EXISTS (SELECT 1 FROM member WHERE organization_id = $1 AND user_id = $2)`, [host.id, me.id])
+  r = await admin('POST', '/api/bookings', { idempotencyKey: randomUUID(), theme: 'team-day-out', date: inDays(45), guests: 20, contact: { name: 'Quote box guest', email: `quote-box-${RUN}@example.com` }, acceptTerms: true }, from())
+  const toQuote = r.json?.code
+  if (toQuote) codes.push(toQuote)
+  check(r.status === 201, `a team day-out to quote (${r.status} ${r.json?.statusMessage ?? ''})`)
+  const typeInto = async (page, box, text) => {
+    await box.click()
+    await page.keyboard.press('Control+A')
+    await page.keyboard.type(text)
+    await box.blur()
+    await page.waitForTimeout(300)
+  }
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
   for (const [size, viewport] of [['laptop', { width: 1280, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
     // Signed in by a new session: the admin's own two-step sign-in is only marked on, with no app behind it
@@ -156,8 +167,9 @@ try {
     check(await why.count() === 0, `${size}: no reason is asked until the price changes`)
     const before = (await now()).net
     const rate = page.getByLabel('Partner\'s net rate')
-    await rate.fill(String(before / 100 + 10))
-    await rate.blur()
+    // Typed as a person does: the box rounded what was typed to its step, a whole cedi here (#1069)
+    await typeInto(page, rate, String(before / 100 + 10.5))
+    check(Number((await rate.inputValue()).replace(/,/g, '')) === before / 100 + 10.5, `${size}: the rate stays as typed (${await rate.inputValue()})`)
     await why.waitFor({ timeout: 5000 })
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByText('Say why the price changes').first().waitFor({ timeout: 5000 })
@@ -170,9 +182,17 @@ try {
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByText(/Price history \(/).waitFor({ timeout: 10_000 })
     await why.waitFor({ state: 'detached', timeout: 10_000 })
-    check((await now()).net === before + 1000, `${size}: with one it saves (${(await now()).net})`)
+    check((await now()).net === before + 1050, `${size}: with one it saves (${(await now()).net})`)
     await page.getByText(/Price history \(/).click()
     check(await page.getByText('“Asked for on the page”').count() > 0, `${size}: and its price history shows it`)
+    await page.goto(`${H}/admin/senchi/bookings/${toQuote}`, { waitUntil: 'networkidle' })
+    const box = page.locator('input[id^="price-"]').first()
+    await typeInto(page, box, '1235.5')
+    check(await box.inputValue() === '1,235.5', `${size}: a quote's price stays as typed, not the nearest 10 (${await box.inputValue()})`)
+    if (process.env.SHOTS) {
+      await box.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `${process.env.SHOTS}/quote-as-typed-${size}.png` })
+    }
     await ctx.close()
   }
 }

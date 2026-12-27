@@ -150,7 +150,7 @@ const items = (o: Record<string, string>) => Object.entries(o).map(([value, labe
             </UFormField>
             <div class="grid gap-5 sm:grid-cols-2">
               <UFormField label="How many hours does it take?" name="hours" :error="problem('durationMinutes')">
-                <UInputNumber v-model="f.hours" :min="0.25" :max="336" :step="0.25" :disabled="!editable" class="w-full" />
+                <UInputNumber v-model="f.hours" :min="0.25" :max="336" :step="0.25" :step-snapping="false" :disabled="!editable" class="w-full" />
               </UFormField>
               <UFormField label="Hours' notice you need" name="notice">
                 <UInputNumber v-model="f.noticeHours" :min="0" :max="MAX.noticeHours" :disabled="!editable" class="w-full" />
