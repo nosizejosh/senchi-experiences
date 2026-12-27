@@ -5,7 +5,8 @@ name: Migration guard
 # policies. Dropping (a constraint too, D173), renaming or retyping breaks the code still running
 # (CLAUDE.md rule 6). For a deliberate exception, Josh adds the label
 # `destructive-migration-approved` after a plan for the data is agreed. It also
-# fails a new journal entry whose `when` isn't later than the base branch's (#770, D345).
+# fails a new journal entry whose `when` isn't later than the base branch's (#770, D345),
+# whose number isn't above the entry before it, or whose snapshot wasn't made on it (#1133).
 
 on:
   pull_request:
@@ -35,7 +36,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: A new journal entry must be later than every entry on the base branch (#770, D345)
+      - name: A new journal entry follows the base branch's latest, in time, number and parent (#770, D345, #1133)
         # drizzle runs only migrations whose `when` is later than the last one a database ran, so one
         # merged after a later-made one is skipped on staging and production with no error. CI migrates
         # an empty database, where every one runs. Compared with the base branch as it is now

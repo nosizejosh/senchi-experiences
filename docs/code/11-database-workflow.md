@@ -75,21 +75,18 @@ npm run db:migrate
 
 Sometimes you need to write SQL that Drizzle can't generate (RLS policies, custom functions, etc.):
 
-1. Create SQL file: `supabase/migrations/XXXX_descriptive_name.sql`
-2. **Manually add entry** to `supabase/migrations/meta/_journal.json`:
-   ```json
-   {
-     "idx": 1,
-     "version": "7",
-     "when": 1765971600000,
-     "tag": "XXXX_descriptive_name",
-     "breakpoints": true
-   }
-   ```
-3. Run `npm run db:migrate` - applies to database
+1. `npm run db:generate -- --custom --name descriptive_name`: an empty SQL file, its journal entry and its snapshot. Never add the entry by hand: without a snapshot the next migration is made on the wrong parent, and the migration guard fails it (#1133).
+2. Write the SQL in the file.
+3. `npm run db:migrate`: applies it.
 
-> **Note:** Manual journal entries are only needed for hand-written SQL files.
-> `npm run db:generate` automatically updates the journal for schema-based migrations.
+### Numbers follow the merge order (#1133)
+
+A migration's number is a count, not a name. drizzle-kit makes the next migration from the **highest-numbered** snapshot file, while databases run migrations by the journal's `when`; when the two orders differ, a migration can make another's tables a second time. So before the merge order is given, the Site chain:
+
+1. gives each branch's migration its number in merge order: `node scripts/migration-renumber.mjs 0133_organisers 130`. It renames the SQL and the snapshot, rewrites the journal, and lists the files that still say the old number;
+2. makes each one again on the branch below it: delete its SQL, snapshot and journal entry, run `npm run db:generate`, and put back what was written by hand (RLS, grants).
+
+The migration guard (`scripts/migration-journal-guard.mjs`) fails a new entry whose `when` isn't later than the base branch's latest (D345), whose number isn't above the entry before it, or whose snapshot wasn't made on that entry's. Code never says a migration's number: a check that runs one reads it by name, `migrationSql('ask_help_rules')` from `scripts/lib/migration.mjs`.
 
 ---
 

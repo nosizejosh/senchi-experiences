@@ -5,10 +5,13 @@
  * such a statement copies nothing and so proves nothing. From 0082 on, a
  * check script or unit test must name the migration's file and run it on
  * data shaped as production's (0082 is run by scripts/ask-help-check.mjs).
+ * New ones are named without their number, which the chain may change (#1133):
+ * `migrationSql('paid_again_after_a_goodwill')` from scripts/lib/migration.mjs.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { migrationSql } from '../../../scripts/lib/migration.mjs'
 
 const root = join(__dirname, '../../..')
 const migrations = readdirSync(join(root, 'supabase/migrations')).filter(f => /^\d{4}_.*\.sql$/.test(f) && Number(f.slice(0, 4)) >= 82)
@@ -26,7 +29,11 @@ describe('a data migration is run by a check (#685)', () => {
   it('each one from 0082 on is named by a check script or unit test', () => {
     const unchecked = migrations
       .filter(f => movesData(readFileSync(join(root, 'supabase/migrations', f), 'utf8')))
-      .filter(f => !checks.some(text => text.includes(f)))
-    expect(unchecked, 'run the migration\'s SQL in a check on data shaped as production\'s (see scripts/ask-help-check.mjs), then name its file there').toEqual([])
+      .filter(f => !checks.some(text => text.includes(f) || text.includes(`migrationSql('${f.slice(5, -4)}')`)))
+    expect(unchecked, 'run the migration\'s SQL in a check on data shaped as production\'s (see scripts/ask-help-check.mjs), then name it there with migrationSql()').toEqual([])
+  })
+  it('is found by its name, whatever its number, and an unknown name says so', () => {
+    expect(migrationSql('ask_help_rules')).toBe(readFileSync(join(root, 'supabase/migrations/0082_ask_help_rules.sql'), 'utf8'))
+    expect(() => migrationSql('no_such_migration')).toThrow('no_such_migration')
   })
 })
