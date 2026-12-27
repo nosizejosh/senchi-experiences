@@ -141,7 +141,7 @@ async function namesFor(org: ActivityOrg, rows: Named[]) {
   const db = getAdminDB()
   const uuids = (type: string) => [...new Set(rows.filter(r => r.subjectType === type && isActivityId(r.subjectId)).map(r => r.subjectId!))]
   const products = [...new Set(rows.flatMap(r => [r.subjectType === 'product' ? r.subjectId : null, r.facts?.product, r.facts?.swap]).filter((v): v is string => typeof v === 'string'))]
-  const orgs = [...new Set([...rows.flatMap(r => [r.supplierId, r.organizationId]).filter((v): v is string => !!v), ...uuids('organization')])]
+  const orgs = [...new Set([...rows.flatMap(r => [r.supplierId, r.organizationId]).filter((v): v is string => !!v), ...uuids('organization'), ...rows.map(r => r.facts?.partner).filter(isActivityId)])]
   const people = [...new Set(rows.map(r => r.facts?.person).filter(isActivityId))]
   const ids = (q: string[], run: (v: string[]) => PromiseLike<Array<{ id: string, name: string }>>) => q.length ? run(q) : Promise.resolve([])
   const [prod, businesses, deals, listings, companies, persons, platform, hosts] = await Promise.all([
@@ -171,6 +171,8 @@ async function namesFor(org: ActivityOrg, rows: Named[]) {
         ['partnership', 'partner_listing', 'corporate_account'].includes(e.subjectType ?? '') || (e.subjectType === 'organization' && e.subjectId !== org.id) ? byId.get(e.subjectId ?? '') : null,
         // A person in the team, on this organisation's own events alone
         own ? byId.get(String(e.facts?.person ?? '')) : null,
+        // Whose statement, on the host's own
+        own ? byId.get(String(e.facts?.partner ?? '')) : null,
         // Whose stop it is, for the host; which host it is, for a partner with several
         own ? byId.get(e.supplierId ?? '') : hosts > 1 ? byId.get(e.organizationId ?? '') : null
       ]
