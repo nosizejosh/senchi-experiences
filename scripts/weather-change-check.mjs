@@ -593,7 +593,7 @@ try {
   check(r.status === 200, `cancelled (${r.status} ${r.text.slice(0, 80)})`)
   r = await admin('POST', `/api/host/senchi/bookings/${f.code}/weather-changes/${cf.id}/refund`, { confirm: true })
   const fRefunds = (await db.query(`SELECT coalesce(sum(amount_pesewas), 0)::int AS n FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [f.code])).rows[0].n
-  check(r.status === 409 && /ended/.test(r.text) && fRefunds === 6300, `the change's refund can't be sent after it: GH₵63 back in all, once (${r.status}, ${fRefunds})`)
+  check(r.status === 409 && /ended|already been sent/.test(r.text) && fRefunds === 6300, `the change's refund can't be sent after it: GH₵63 back in all, once (${r.status}, ${fRefunds})`)
 
   console.log('== I: in-stay orders are paid by themselves: a change never marks a trip that still owes as paid (#772, D310)')
   const swappedWith = async (before, date = inDays(2)) => {

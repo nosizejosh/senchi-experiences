@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { booking, bookingLine, giftCard, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
-import { bookingMoney, parseReference, paymentNet, towardTotal } from '../../shared/utils/payments'
+import { FIRST_PAYMENT } from '../../shared/utils/guestBooking'
+import { bookingMoney, nextCharge, parseReference, paymentNet, towardTotal } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { referralFor } from './referrals'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
@@ -10,7 +11,8 @@ import { issuedInvoiceNumber } from './corporate'
 import { changesForBooking } from './weatherChanges'
 import { bookingInStay } from './inStayOrders'
 import { splitDueNow } from './splitPayment'
-import { owedBackPesewas } from './changesOwedBack'
+import { leftFor } from './owed'
+import { changesGaveBack, changesUnsent, owedBackPesewas } from './changesOwedBack'
 import { transfersPesewas } from './transfers'
 
 /**
@@ -37,10 +39,12 @@ export async function bookingView(id: string) {
     const t = await transfersPesewas(db, id)
     money.paidPesewas += t
     // Money on its way back is owed again at once, so Pay says what checkout charges (#844, D342)
-    money.netPesewas += t - money.refundPendingPesewas
+    // …and so has what a cheaper weather change owes back, sent or not (#925)
+    money.netPesewas += t - money.refundPendingPesewas - await changesUnsent(db, id)
   }
   // Paid in shares: what a cheaper weather change still owes back isn't the booking's, so it never hides what someone still owes (#642, D288)
   if (b.split) money.netPesewas -= await owedBackPesewas(db, id)
+  const left = (await leftFor(db, b)).leftPesewas
   // Gift cards taxed at their sale (#568, D215): the part of the booking they paid already carried its taxes
   const cardIds = [...new Set(payments.map(p => p.giftCardId).filter((x): x is string => !!x))]
   const taxedCards = new Set(cardIds.length ? (await db.select({ id: giftCard.id }).from(giftCard).where(and(inArray(giftCard.id, cardIds), sql`${giftCard.taxBreakdown} is not null`))).map(c => c.id) : [])
@@ -139,6 +143,10 @@ export async function bookingView(id: string) {
     refundedPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).sentBack, 0),
     onItsWayPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).onItsWay, 0),
     ...(b.status === 'refunded' ? { netPesewas: 0 } : {}),
+    /** What is left to pay, as checkout will ask for it (#918, D391): the one sum, for every screen and message. Null while it has no price */
+    leftPesewas: left,
+    /** Before its first payment, what checkout charges now: the deposit, or what is left of it (#918). Null when it isn't waiting for one */
+    firstPaymentPesewas: !b.split && !b.onCreditAt && FIRST_PAYMENT.has(b.status) ? nextCharge(b, { id: '', number: 1, sharePesewas: null }, payments, refunds, await changesGaveBack(db, id))?.amountPesewas ?? 0 : null,
     onCredit: !!b.onCreditAt,
     /** A split booking (#101): what its booker, payer 1, owes now, as checkout will charge them (#600). Null when not split */
     splitDuePesewas: b.split ? await splitDueNow(db, b, 1, payments, refunds) : null,
@@ -168,7 +176,7 @@ export async function bookingView(id: string) {
     /** A company's invoice in force (#63, D224): its number; the page offers the PDF with the same token. Null for everyone else */
     invoice: b.corporateAccountId ? await issuedInvoiceNumber(b.id) : null,
     /** Cancelled on credit (#632, D287): the charge the company owes, what's left of it and by when; null for everyone else */
-    cancelCharge: b.status === 'cancelled' && b.cancelChargePesewas ? { chargePesewas: b.cancelChargePesewas, leftPesewas: Math.max(0, b.cancelChargePesewas - money.netPesewas), dueOn: b.creditDueOn } : null,
+    cancelCharge: b.status === 'cancelled' && b.cancelChargePesewas ? { chargePesewas: b.cancelChargePesewas, leftPesewas: left ?? 0, dueOn: b.creditDueOn } : null,
     createdAt: b.createdAt
   }
 }
