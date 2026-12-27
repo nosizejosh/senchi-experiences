@@ -155,6 +155,11 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | `START_PLACES` | `layers/catalogue/shared/utils/nearYou.ts` | the places a guest can start from, with their positions: data, changed by pull request with the /near pages (D275) |
 | `PHOTO_LONG_EDGE`, `SMALL_EDGE`, `SMALL_MAX_BYTES`, `QUEUE_MAX_DAYS`, `MEMORY_POLL_MS`, `GROUP_POLL_MS`, `CRC_TABLE`, `ZIP_PART_BYTES` | `layers/memories/shared/utils/memories.ts`, `layers/groups/shared/utils/groupPlan.ts`, `layers/memories/server/utils/zip.ts` | image sizes, offline queue, polling, downloads |
 | `NO_LIMIT`, `RANK` | `layers/booking/server/utils/inStayOrders.ts`, `layers/booking/shared/utils/inStay.ts` | places on a thing with no schedule (it holds none); the order of an item's steps |
+| `MOST_ENTRIES` (500) | `layers/activity/server/utils/bookingTimeline.ts` | the newest entries a booking's history shows; more than any booking has had (technical, #990) |
+| `ACTIVITY_PAGE` (50), `ACTIVITY_CSV_MOST` (10,000) | `layers/activity/server/utils/activityFeed.ts` | lines on one page of Settings → Activity; the most one download holds, more being refused, never cut (technical, #991) |
+| `ACTIVITY_WHO`, `ACTIVITY_KINDS` | `layers/activity/shared/utils/activityPage.ts`, `activity.ts` | the filters: names, not numbers |
+| `LATE_MS`, `SAME_TIME_MS` | `layers/activity/server/utils/trace.ts`, `layers/activity/shared/utils/activityWords.ts` | the event log's own timing (section 5) |
+| `TESTS` | `layers/activity/shared/utils/activity.ts` | how long a code kept in the event log may be: part of what keeps words out of it (fixed guarantee, D402) |
 
 ## 5. Spans of time written inline
 
@@ -208,3 +213,5 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | `layers/messaging/server/utils/whatsappEvents.ts` | 1 | a notice not handled in a minute is queued again (technical) |
 | `layers/messaging/server/utils/whatsappChats.ts` | 2 | the setting's hours in milliseconds (unit); an email never sent after a crash is sent two minutes later (technical) |
 | `server/utils/messageLog.ts` | 3 | `STUCK_MS`; a refused covering text is tried again after 5 minutes, then less often; its words go after two days (technical) |
+| `layers/activity/server/utils/trace.ts` | 1 | `LATE_MS`: a payment written to the log more than 5 minutes after it was paid is given its own time (technical, #990) |
+| `layers/activity/shared/utils/activityWords.ts` | 1 | `SAME_TIME_MS`: a message's own row within 2 minutes of the line about it is the same telling (technical, #990) |

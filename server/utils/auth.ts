@@ -10,6 +10,7 @@ import { checkProfileUpdate } from './profileUpdate'
 import { v7 as uuidv7 } from 'uuid'
 import * as schema from '../database/schema'
 import { logAuditEvent } from './auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 import { afterEmailChanged, beforeChangeEmail, beforeVerifyEmail, emailChangeOf, sendChangeLink } from './changeEmail'
 import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
@@ -351,6 +352,11 @@ export const createBetterAuth = () => betterAuth({
           })
         }
       } else {
+        // Leaving a team has no hook of its own in Better-Auth: it answers with the membership that ended
+        if (ctx.path === '/organization/leave' && returned) {
+          const m = returned as { userId: string, organizationId: string, role: string }
+          await trace({ action: 'team.left', subject: { type: 'organization', id: m.organizationId }, userId: m.userId, facts: { role: m.role, person: m.userId } })
+        }
         if (['/sign-in/email', '/sign-up/email', '/forget-password', '/reset-password', '/change-email'].includes(ctx.path)) {
           let userId: string | undefined
           if (['/sign-in/email', '/sign-up/email'].includes(ctx.path)) {
@@ -425,6 +431,26 @@ export const createBetterAuth = () => betterAuth({
         beforeCreateInvitation: async ({ organization: org }) => {
           const { isApplying } = await import('./orgApplications')
           if (await isApplying(org.id)) throw new APIError('FORBIDDEN', { message: 'You can invite people once 82Brands approves your business.' })
+        },
+        // Who joined, left or changed role in a business's own Activity (#991, D403): by id, never the address invited
+        afterCreateInvitation: async ({ invitation, organization: org, inviter }) => {
+          await trace({ action: 'team.invited', subject: { type: 'organization', id: org.id }, userId: inviter.id, facts: { role: invitation.role } })
+        },
+        afterAcceptInvitation: async ({ member: m, organization: org, user }) => {
+          await trace({ action: 'team.joined', subject: { type: 'organization', id: org.id }, userId: user.id, facts: { role: m.role, person: user.id } })
+        },
+        // Better-Auth's own page for an invitation answers here; who said no is nobody's in the team, so no one is named
+        afterRejectInvitation: async ({ organization: org }) => {
+          await trace({ action: 'team.invitation_declined', subject: { type: 'organization', id: org.id }, actor: { kind: 'system' } })
+        },
+        afterCancelInvitation: async ({ organization: org, cancelledBy }) => {
+          await trace({ action: 'team.invitation_cancelled', subject: { type: 'organization', id: org.id }, userId: cancelledBy.id })
+        },
+        afterRemoveMember: async ({ member: m, organization: org }) => {
+          await trace({ action: 'team.left', subject: { type: 'organization', id: org.id }, facts: { role: m.role, person: m.userId } })
+        },
+        afterUpdateMemberRole: async ({ member: m, previousRole, organization: org }) => {
+          await trace({ action: 'team.role_changed', subject: { type: 'organization', id: org.id }, facts: { role: m.role, roleBefore: previousRole, person: m.userId } })
         },
         afterCreateOrganization: async ({ organization: org, user: creator }) => {
           // A business a person makes for itself is no host until its application is approved (#68, D291)
