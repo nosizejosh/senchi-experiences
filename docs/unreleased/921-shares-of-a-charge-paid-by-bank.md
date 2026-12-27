@@ -1,0 +1,2 @@
+**Bookings on credit that Finance settles by hand**
+- When you record a company's bank transfer for a cancellation charge, a tick puts the partners' and host's shares of it on the payout list, and the card shows what each is owed. The tick starts on; System → Bookings, Companies and credit, can have it start off. For money that was in already, the Company card has a button. Charges recorded before this stay off the list until you put them there (#921, D394). Plan: companies and invoices, J12 and J13 (new).

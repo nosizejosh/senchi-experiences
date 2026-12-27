@@ -1,0 +1,13 @@
+## 2026-12-27 — D394: The partners' and host's shares of a charge paid by bank join the payout list when Finance says so
+
+- **Decision (#921, Josh, 27 Dec):** when a booking on credit was cancelled by its guest and Finance settles it by hand (D287's default), whoever records the company's bank transfer (D369) can tick **Put the partners' and host's shares on the payout list**. The card shows what each partner is owed, and the most the host can be. The tick only lists them: a person still pays from the list.
+- **How the tick starts is a setting (D267):** System → Bookings → Companies and credit, **on** by default, or off. On, because a forgotten tick leaves partners unpaid and Kept too high, while a wrong one is seen on the payout list before anyone pays.
+- **Nothing older joins.** No tick was made on a charge recorded before this, so its shares stay off the list, where Finance may already have paid them by hand. A sys-admin can put them on from the card (**Put the shares on the payout list**). The same button serves money that was in before the cancellation, when there is no transfer left to record. It needs money in by bank.
+- **Said once, for the whole booking** (`booking.charge_shares_at`), not per transfer, so a charge paid in two parts lists each stop once.
+- **What each is owed:** a partner, what its own terms keep, as for any late cancellation (D9). The host's own stops, only when 82Brands pays that host from the list (D328): what the terms keep, cut in proportion when Finance agreed less. It never waits for the rest, as nobody but Finance knows what was agreed, so record all of the charge before paying it.
+- **Taking them off:** until a stop is on a payout. After that the answer names the payout; if it was paid by hand, mark that payout paid with the reference. When all the company's money goes back, or its transfer is reversed, the shares that haven't joined come off by themselves.
+- **When the booking also had a card or mobile money payment,** its partners' stops join by themselves, as before. The tick is then only about the host's.
+- **Fixed guarantees (D193):** a stop is on one payout only; only a sys-admin with two-step sign-in ticks or unticks, and each change is in the booking's history.
+- **Why a tick and not a start date:** only Finance knows whether it has paid those partners. A date would guess, and pay some twice near the changeover.
+- **Replaces:** in D369, "One thing Finance still takes off Kept by hand"; in D328, that a company's cancellation settled by hand never joins.
+- Migration 0124 (adds columns only). It also adds `payment_refund.price_off_pesewas`, for #1062 (D395).
