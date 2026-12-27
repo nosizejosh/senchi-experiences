@@ -87,7 +87,7 @@ System → **Hosts' payouts** lists every host with what it is owed, how many st
 - **Off:** its stops come off the list and nothing can be paid from it. For 82Brands' own hosts, or one you pay another way.
 - Off and on again starts from that day. Pay by hand what was owed before.
 - If payouts are ever switched off for everyone, set a host to **Off** before you pay it by hand. The page names any still on. Otherwise its stops join again, and its subscription is charged for that time, when payouts are back.
-- A company's cancelled booking that you settled with it by hand never joins: pay the host's share by hand too.
+- A company's cancelled booking that you settled with it by hand joins only when its shares are put on the list ([31 Companies](31-companies-and-invoices.md)). Otherwise pay the host's share by hand too.
 
 **What 82Brands charges a host** is the other card, for every host or for one: a commission (0 to 30%) or a subscription a month. Both are 0 until you set them.
 

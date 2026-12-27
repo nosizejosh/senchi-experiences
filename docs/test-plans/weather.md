@@ -269,6 +269,24 @@ Partners with a login answer on their Home; for a partner with no login, or Senc
 
 **Expected:** 3: it applies at once, at the same price. 4: the booking is still **Paid**; the page has no **Left to pay**, and the back office says **Left to pay** GH₵0.00. 5: both work; with two-step sign-in on, exactly what was paid for it goes back.
 
+### F9. A swap says how many it is for · 6 min · backoffice
+**Steps:**
+1. Book the cruise as W3, for 4 people, and wait for its warning (section 0, test 01). On its booking page pick **Swap for Test cooking class** and ask.
+2. As Senchi's owner, open the booking and read its **Weather changes** card. Tap **No** on Senchi Retreat's row.
+3. In Catalogue set the class's **Priced** to **Per group**, ask for the swap again, and read the card. Put **Per person** back.
+
+**Expected:** 2: "<cruise> swapped for Test cooking class for 4 people, <day> <time>". 3: "… for 1 group (4 people), <day> <time>". The guest's own card says "Test cooking class, <day> <time>", with no number.
+
+### F10. One more night in two flats · 20 min · sysadmin
+**Steps:**
+1. Signed in as an 82Brands sys-admin, open `/plan/anniversary-or-birthday` and tap **+** until Who is **9**. Tap **Stay the night**, take the other stops off and add the cruise on the last day, at its later departure. Pick a day 2 to 4 days ahead when F1 and F2 are free, that night and the next. Book it and pay in full.
+2. Set the cruise's wind line to `1`, wait for the next hour's run, then set it to `200` (section 0, test 01, steps 3 and 4).
+3. On the booking page read the next-day choice, and ask for it.
+4. As Senchi's owner, open the booking, read the **Weather changes** card and say **Yes** on each row.
+5. As the guest, pay.
+
+**Expected:** 3: "F1, the big flat and F2, a flat for two: one more night each, <weekday>", at one night in both, with the button **Ask <partner> and Senchi Retreat**: Senchi once, for both flats. 4: "… with one more night at F1, the big flat and F2, a flat for two", then **Held: the guest pays**. 5: the trip is a night longer, with "F1, the big flat · one more night" and "F2, a flat for two · one more night" on the booking. Had F2 been taken that night, step 3 would offer no next day.
+
 ## G. Paying, the deadline and money back (#590, D261)
 
 ### G1. Held for you · 3 min · guest

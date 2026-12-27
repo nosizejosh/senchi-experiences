@@ -677,6 +677,8 @@
         "noticeHours": 12,
         "minGuests": 1,
         "maxGuests": 4,
+        "vehicle": "car",
+        "ride": "Ride back to Accra",
         "rules": [
           {
             "daysOfWeek": [
@@ -696,6 +698,114 @@
               "16:00"
             ],
             "capacityPerSlot": 2
+          }
+        ]
+      },
+      {
+        "slug": "in-flat-big-car-to-accra",
+        "kind": "transfer",
+        "name": "Big car back to Accra",
+        "description": "A car for up to 6, at the time you choose.",
+        "priceBasis": "car",
+        "netRatePesewas": 156800,
+        "markupPercent": 0,
+        "guestPricePesewas": 160000,
+        "noticeHours": 12,
+        "minGuests": 1,
+        "maxGuests": 6,
+        "vehicle": "big_car",
+        "ride": "Ride back to Accra",
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "08:00",
+              "10:00",
+              "12:00",
+              "14:00",
+              "16:00"
+            ],
+            "capacityPerSlot": 2
+          }
+        ]
+      },
+      {
+        "slug": "in-flat-minibus-to-accra",
+        "kind": "transfer",
+        "name": "Minibus back to Accra",
+        "description": "A minibus for up to 14, at the time you choose.",
+        "priceBasis": "car",
+        "netRatePesewas": 274400,
+        "markupPercent": 0,
+        "guestPricePesewas": 280000,
+        "noticeHours": 12,
+        "minGuests": 1,
+        "maxGuests": 14,
+        "vehicle": "minibus",
+        "ride": "Ride back to Accra",
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "08:00",
+              "10:00",
+              "12:00",
+              "14:00",
+              "16:00"
+            ],
+            "capacityPerSlot": 1
+          }
+        ]
+      },
+      {
+        "slug": "in-flat-bus-to-accra",
+        "kind": "transfer",
+        "name": "Bus back to Accra",
+        "description": "A bus for up to 30, at the time you choose.",
+        "priceBasis": "car",
+        "netRatePesewas": 539000,
+        "markupPercent": 0,
+        "guestPricePesewas": 550000,
+        "noticeHours": 12,
+        "minGuests": 1,
+        "maxGuests": 30,
+        "vehicle": "bus",
+        "ride": "Ride back to Accra",
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "08:00",
+              "10:00",
+              "12:00",
+              "14:00",
+              "16:00"
+            ],
+            "capacityPerSlot": 1
           }
         ]
       }

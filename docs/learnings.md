@@ -468,8 +468,15 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | Cancelling kept GH₵50 of a refused order's GH₵200 | All payments were one sum against the terms, though the order's money was never the trip's | Owed back already is set aside first, by payment (D392) | `cancel-check.mjs` (#924) |
 | A group moved to a dearer day owed money nobody was asked for | The total changed and the shares didn't: two records of the same amount, saved in two places | `sharesAfterMove()` in the same save (D393) | `split-check.mjs` (#965) |
 
+## A check that would have failed from a date (26 Dec 2026, #914)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A new smoke check would have failed on every pull request from 8 Feb 2027, three weeks before launch | It used a test lodge from the seeds, which stop adding test products on their `stockUntil`, and CI seeds an empty database each time | It uses a partner that stays, with products of its own that it removes | The fresh review; the older checks that name test products are #1014 |
+| Two suppliers of one change would have shared one record and one email key, so the second would never have been told | Messages and what was told were kept by role, and a role had only ever had one supplier | `supplierKey()` gives each its own, and the first keeps the old one | `weather-shares-check.mjs` reads both keys (#914) |
 ## A ticket's edge ran across its cutout (27 Dec 2026, #1072)
 
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | On occasion pages the card's border ran straight across each notch, from the day the page was built; the planner's pass had notches and the booking and group passes had none | No shared ticket: four files each drew their own, and the design system described only a filled ticket on a tint, so an outlined one was improvised from a bordered card and two half-clipped circles | One component, `DsTicket`, whose notch is a real hole and whose outline goes round it; every pass gets notches | `tests/unit/themes/ticket.test.ts`: no other file hangs a circle on an edge, half-clips one or draws a dashed stub edge |
+| The smoke test failed on every pull request after the ticket fix merged (#1079) | A smoke step grepped the occasion page for `class="ticket"`; the shared component renders `class="ds-ticket ticket"`. The change's own search covered `scripts/` and `tests/`, not `.github/workflows/` | The step greps for the new markup | When markup or a class changes, search `.github/` too, and run the smoke step that reads that page |

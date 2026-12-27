@@ -113,8 +113,27 @@ export function clampTap(at: string, notBefore: Date, now: Date): Date {
   return new Date(Math.min(Math.max(t, notBefore.getTime()), now.getTime()))
 }
 
-/** "for 2", "for 1"; a car or a set-up isn't for a number of people */
-export const forPeople = (label: string, basis: string, people: number) => basis === 'per_person' ? `${label} for ${people}` : label
+/**
+ * Whether the guest says how many people a thing is for (#1012, D419): one
+ * priced a person, and a car or a group's thing that takes only so many. One
+ * price whoever comes (a cake) has nothing to ask.
+ */
+export const asksPeople = (p: { priceBasis: string, maxGuests: number | null }) => p.priceBasis === 'per_person' || ((p.priceBasis === 'car' || p.priceBasis === 'group') && !!p.maxGuests)
+/** How many cars or groups that many people take, or the people themselves where `seats` is null */
+export const needFor = (people: number, seats: number | null) => seats ? Math.ceil(people / seats) : people
+/** "1 minibus", "2 cars" */
+export const countOf = (n: number, unit: { one: string, many: string }) => `${n} ${n === 1 ? unit.one : unit.many}`
+const peopleWords = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
+/** What an order keeps beside a car or a group's thing: "2 cars for 5 people", on the bill too */
+export const saidLabel = (unitLabel: string, people: number) => `${unitLabel} for ${peopleWords(people)}`
+/** "for 2"; "for 5 people (2 cars)" where the guest said how many; a cake, or a car ordered before they were asked, as it is */
+export function forPeople(i: { label: string, priceBasis: string, people: number, unitLabel?: string }): string {
+  if (i.priceBasis === 'per_person') return `${i.label} for ${i.people}`
+  const said = ` for ${peopleWords(i.people)}`
+  if (!i.unitLabel?.endsWith(said)) return i.label
+  const taken = i.unitLabel.slice(0, -said.length)
+  return `${i.label}${said}${taken.startsWith('1 ') ? '' : ` (${taken})`}`
+}
 
 /** The last four digits of a phone, however it was written; null for one too short to have them */
 export function lastFour(phone: string | null | undefined): string | null {

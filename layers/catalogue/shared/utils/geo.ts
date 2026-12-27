@@ -68,6 +68,9 @@ export interface GeoExperience {
   pickup?: { bagsPerCar: number, childSeats: number | null, /** minutes from landing to the car leaving */ waitMinutes: number } | null
   /** An airport drop-off for the flight home (#644, D298); null for anything else */
   dropoff?: { bagsPerCar: number, childSeats: number | null, /** minutes at the airport before the flight */ leadMinutes: number } | null
+  /** The same for each vehicle of one ride (#1083, D419); null for anything else */
+  ride?: string | null
+  vehicle?: string | null
 }
 
 export interface GeoPartner {
