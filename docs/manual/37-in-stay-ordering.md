@@ -42,7 +42,7 @@ When the stay is on a company's credit, the guest pays nothing: the order goes o
 Open `/host/<your organisation>` on your phone, or **Host app** on the In-stay ordering page, and add it to the home screen. Everyone in the team can use it.
 
 - **New** orders are on top. Tap **I've seen it**, then **On its way**, then **Done**. The guest sees each tap with its time.
-- **Next**, **Tomorrow**, **Later** and **Done today** follow, with guests arriving and leaving: **They're in**, **They've left**.
+- **Next**, **Tomorrow**, **Later** and **Done today** follow, with guests arriving and leaving: **They're in**, **They've left**. When a group shares two flats, each flat says how many of them it is for (everyone, if you changed the flats on their quote); so does a stop only some of them do.
 - **Tell me about new orders** sends a notification for each one, even with the app closed. On an iPhone, add it to the home screen first.
 
 If nobody taps **I've seen it** in time, the order turns red on Home, the owners and admins get an email, and the guest is told to ask a person.

@@ -14,7 +14,8 @@
  *   until Paystack's own record agrees; then its lines, total, in-stay part and places are.
  * - Late, twice and wrong: an order paid after its time and without a place is refunded in full;
  *   a second payment goes back; the trip's own late notice never refunds the trip's money.
- * - The host: signed out 401, another host 403; Today for the phone has no contact or code; taps
+ * - The host: signed out 401, another host 403; Today for the phone has no contact or code, and
+ *   says how many of a group each flat and stop is for (#915); taps
  *   count once, out of order they never go back, one after a refusal is too late, someone else's
  *   are refused.
  * - Can't do it: a member's no takes it off and leaves the money owed; an owner without two-step
@@ -163,8 +164,8 @@ try {
     r = await staff[role]('POST', '/api/auth/sign-in/email', { email, password }, from())
     if (r.status !== 200) throw new Error(`sign-in as ${role} returned ${r.status}`)
   }
-  const book = async (stop, date, name = GUEST) => {
-    let x = await admin('POST', '/api/bookings', { theme: 'romantic-weekend', date, nights: 2, guests: 2, stops: [stop], idempotencyKey: randomUUID(), contact: { name, phone: PHONE }, acceptTerms: true }, from())
+  const book = async (stops, date, name = GUEST, guests = 2) => {
+    let x = await admin('POST', '/api/bookings', { theme: 'romantic-weekend', date, nights: 2, guests, stops: [stops].flat(), idempotencyKey: randomUUID(), contact: { name, phone: PHONE }, acceptTerms: true }, from())
     if (x.status !== 201) throw new Error(`booking returned ${x.status}: ${x.text.slice(0, 200)}`)
     const b = x.json
     made.codes.push(b.code)
@@ -321,6 +322,20 @@ try {
   check(!JSON.stringify(d).includes(stay.code) && !tells(JSON.stringify(d)), `no booking code, phone or surname goes to the phone (${tells(JSON.stringify(d)) ?? 'none'})`)
   const st = d.stays.find(x => x.unit === `A${suffix}`)
   check(st?.from === today && st.until === plus(2) && st.arriveTime === '14:00' && st.arrivedAt === null, `the stay arrives today at 14:00 (got ${JSON.stringify(st)})`)
+  // Five people in two flats, two of them in a car: each says its own few (#915). Not beside a kept stay, whose browser check reads the same Today
+  if (!keep) {
+    const F = { big: `check-five-big-${suffix}`, small: `check-five-small-${suffix}`, car: `check-five-car-${suffix}`, walk: `check-five-walk-${suffix}`, pickup: `check-five-pickup-${suffix}` }
+    await unit(await product(F.big, { kind: 'stay_night', name: 'Five big flat', basis: 'night', price: 10000, max: 4, times: ['14:00'], places: 1 }), `Big ${suffix}`)
+    await unit(await product(F.small, { kind: 'stay_night', name: 'Five small flat', basis: 'night', price: 10000, max: 2, times: ['14:00'], places: 1 }), `Small ${suffix}`)
+    await product(F.car, { kind: 'transfer', name: 'Five car', basis: 'car', price: 10000, max: 4 })
+    await product(F.walk, { kind: 'experience', name: 'Five walk', basis: 'group', price: 10000, max: 10 })
+    const pickup = await product(F.pickup, { kind: 'transfer', name: 'Five pick-up', basis: 'car', price: 10000, max: 4 })
+    await db.query(`UPDATE product SET airport_pickup = true WHERE id = $1`, [pickup])
+    await book([{ product: F.big, guests: 3 }, { product: F.small, guests: 2 }, { product: F.car, day: 1, guests: 2 }, { product: F.walk, day: 1 }, { product: F.pickup, arrivals: [{ flight: 'KQ508', at: '12:30', day: 1, people: 4, childSeats: 0, bags: 2 }] }], today, 'Five Together', 5)
+    const seenBy = await day(staff.member)
+    const theirs = [...seenBy.stays, ...seenBy.stops].filter(x => x.who === 'Five').map(x => `${x.label ?? x.unit}: ${x.guests}`.replace(` ${suffix}`, '')).sort().join(', ')
+    check(theirs === 'Big: 3, Five car: 2, Five pick-up: 4, Five walk: 5, Small: 2', `each flat and stop says how many of the five it is for (${theirs})`)
+  }
   const tap = (who, taps, user = who.id) => who('POST', `${HD}/taps`, { user, taps })
   const cakeId = item('Check cake').id
   const bfId = item('Check breakfast for 2').id

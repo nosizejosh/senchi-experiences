@@ -4,8 +4,8 @@
  * design system and stay light until someone picks Dark, even on a device set
  * to dark; Dark uses the design system's dark tokens, survives a reload and
  * never reaches a guest page. The user menu offers Appearance and no Theme
- * colours. Used by the smoke test; add back-office checks a page fetch can't
- * see here.
+ * colours. Home's cards keep big figures and changes inside them (#940). Used
+ * by the smoke test; add back-office checks a page fetch can't see here.
  *
  *   NUXT_SUPER_ADMIN_EMAILS=… NUXT_SUPER_ADMIN_INITIAL_PASSWORD=… node scripts/backoffice-check.mjs [base-url]
  *
@@ -29,6 +29,49 @@ const hydrated = page => page.waitForFunction(() => document.querySelector('#__n
 const tokens = JSON.parse(readFileSync(new URL('../layers/themes/design/tokens.json', import.meta.url), 'utf8'))
 const hex = s => s && s.toLowerCase()
 const tokenFor = name => tokens.color.tokens.find(t => t.name === name).dark.backoffice
+
+/**
+ * Home's cards with big figures and changes of three and four figures (#940): on a
+ * phone and a laptop every word and badge stays inside its own card. The server's
+ * answer is the real one with these figures put in, asked for by changing Daily to Weekly.
+ */
+async function homeCards(ctx) {
+  const BIG = { bookings: { value: 1240, change: -100 }, guests: { value: 10240, change: 1033 }, collected: { pesewas: 123_456_700, change: 1250 }, margin: { pesewas: 145_000, change: 625 }, payoutsDue: { count: 12, pesewas: 98_765_400 } }
+  for (const [org, width, cards] of [['82brands', 1280, 5], ['82brands', 390, 5], ['senchi', 1280, 4], ['senchi', 390, 4]]) {
+    const page = await ctx.newPage()
+    await page.setViewportSize({ width, height: 844 })
+    await page.route(/\/api\/(admin\/platform|host\/senchi)\/home\?.*period=weekly/, async (r) => {
+      const res = await r.fetch()
+      const json = await res.json()
+      for (const k of Object.keys(BIG)) if (json[k]) json[k] = { ...json[k], ...BIG[k] }
+      await r.fulfill({ response: res, json })
+    })
+    await page.goto(`${base}/admin/${org}`, { waitUntil: 'networkidle' })
+    await page.getByRole('combobox').filter({ hasText: 'Daily' }).click()
+    await page.getByRole('option', { name: /weekly/i }).click()
+    const shown = await page.getByText('GH₵1,234,567', { exact: true }).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)
+    const { n, spilled } = await page.evaluate(() => {
+      const found = [...document.querySelectorAll('[data-slot=root][class*="first:rounded-l-lg"]')]
+      const spilled = []
+      for (const card of found) {
+        const c = card.getBoundingClientRect()
+        const inner = c.right - Number.parseFloat(getComputedStyle(card.querySelector('[data-slot=container]') ?? card).paddingRight)
+        // The words themselves, not their boxes: a paragraph's box can be right while its text runs on
+        const walk = document.createTreeWalker(card, NodeFilter.SHOW_TEXT)
+        for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+          if (!t.textContent.trim()) continue
+          const range = document.createRange()
+          range.selectNodeContents(t)
+          for (const b of range.getClientRects()) if (b.width > 0 && b.right > inner + 1) spilled.push(`"${t.textContent.trim().slice(0, 24)}" by ${Math.round(b.right - inner)} px`)
+        }
+      }
+      return { n: found.length, spilled: [...new Set(spilled)] }
+    })
+    expect(shown && n === cards && !spilled.length, `Home's cards for ${org} at ${width} px keep their figures and changes inside (${n} cards; ${spilled.join(', ') || 'nothing over'}${shown ? '' : '; the figures never showed'})`)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home-${org}-${width}.png` })
+    await page.close()
+  }
+}
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
 try {
@@ -118,6 +161,7 @@ try {
       const top = await page.evaluate(() => document.getElementById('cancelling')?.getBoundingClientRect().top ?? null)
       expect(page.url().endsWith('/help/bookings#cancelling') && top !== null && top >= 0 && top < 400, `Help search: the result opens Bookings at Cancelling (${page.url()}, section at ${top} px)`)
     }
+    if (scheme === 'light') await homeCards(ctx)
     await ctx.close()
   }
   expect(tokens && typeof tokens === 'object', 'read the design tokens')
