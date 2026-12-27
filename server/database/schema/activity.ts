@@ -78,6 +78,23 @@ export const activityEvent = pgTable('activity_event', {
 ])
 
 /**
+ * The words staff typed beside an event, and what went wrong in a provider's
+ * words (#1036, D426): why a refund was given, why the log was downloaded.
+ * They can hold a guest's name, so they are never in the log: this table can
+ * be changed, forgetting a guest clears its bookings' rows, and a row goes
+ * with its event. 82Brands and, on a booking's own page, its host read them.
+ */
+export const eventWords = pgTable('activity_words', {
+  /** The event they are about. No foreign key, as the log has none (D330) */
+  eventId: uuid('event_id').primaryKey(),
+  bookingId: uuid('booking_id'),
+  reason: text('reason'),
+  error: text('error')
+}, t => [
+  index('activity_words_booking_idx').on(t.bookingId).where(sql`${t.bookingId} is not null`)
+])
+
+/**
  * One row a day for each class of event (#1035, D425): how many there were
  * and one hash over all of them, so a row changed, added or taken out later
  * shows. A trigger keeps the day, the count and the hash as first written;
