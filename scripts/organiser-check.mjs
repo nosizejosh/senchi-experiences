@@ -229,6 +229,7 @@ try {
   const run = (m, path, body, token) => owner(m, path, body, undefined, token ? { 'x-group-member': token } : {})
   r = await call('GET', `/api/groups/${plan.code}`)
   check(r.json?.open === null && r.json.members.length === 1, 'an ordinary shared plan is as it was')
+  check(/content="The plan for [^"]*\. Vote on/.test(await (await fetch(`${H}/g/${plan.code}`)).text()), 'and its link names no place (#1063)')
   check((await run('GET', trip)).status === 404, 'without the plan\'s own key, they can\'t open someone\'s plan (404)')
   r = await run('GET', trip, undefined, plan.token)
   const until = (() => { const d = new Date(`${DAY}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10) })()
@@ -399,6 +400,16 @@ try {
   await page.getByRole('heading', { name: 'Your trips' }).waitFor({ timeout: 10_000 }).catch(() => {})
   await shot('flow-6-organise')
   check(await page.getByText('Old students\' lake day').isVisible() && await page.evaluate(() => localStorage.getItem('senchi:organiser')) === '40', 'their own page lists their trips, and their phone may plan for 40')
+  // A plan bigger than the occasion's largest group, on a phone that never opened /organise (#1064), then the organiser's own (D418)
+  const big = await newPlan('A bus of 24', guestPhone(), { plan: { theme: 'lake-day-out', name: 'A bus of 24', date: DAY, guests: 24, stops: [{ product: WALK, label: 'Organiser walk' }] } })
+  const planned = async () => {
+    await page.evaluate(([c, t]) => { localStorage.setItem(`senchi:group:${c}`, t); localStorage.removeItem('senchi:organiser') }, [big.code, big.token])
+    await page.goto(`${H}/plan/lake-day-out?g=${big.code}`, { waitUntil: 'networkidle' })
+    return page.getByText(/\b24 (people|of you)\b|for 24\b/).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)
+  }
+  check(await planned(), 'a shared plan of 24 opens as 24 in the planner, where a lake day stops at 10')
+  await shot('flow-9-planner')
+  await page.evaluate(() => localStorage.setItem('senchi:organiser', '40'))
   // The organiser's sheet, on the phone the plan was made on
   await page.evaluate(([c, t]) => localStorage.setItem(`senchi:group:${c}`, t), [third.code, third.token])
   await page.goto(`${H}/g/${third.code}`, { waitUntil: 'networkidle' })
@@ -407,7 +418,7 @@ try {
   await still()
   await shot('flow-7-sheet')
   await page.getByRole('button', { name: 'Open it and send the link' }).click()
-  await page.getByText('Open to join', { exact: true }).waitFor({ timeout: 10_000 }).catch(() => {})
+  await page.getByRole('button', { name: 'Places, last day and numbers' }).waitFor({ timeout: 15_000 }).catch(() => {})
   await shot('flow-8-open')
   check((await one(`SELECT open_now, open_listed FROM group_plan WHERE code = $1`, [third.code])).open_now === true && (await one(`SELECT open_listed FROM group_plan WHERE code = $1`, [third.code])).open_listed === false, 'and opens a trip from the plan, off their page unless they say')
   check(!errors.length, `no errors in the page${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`)
