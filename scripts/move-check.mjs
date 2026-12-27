@@ -289,7 +289,7 @@ try {
   r = asked && await admin('POST', `/api/host/senchi/bookings/${rain.code}/weather-changes/${asked.id}/answer`, { answer: 'yes', supplier: host })
   check(r?.status === 200 && await shareOf(rain.code) === '2,2', `swapped: the new stop is for the same 2 (${r?.status} ${r?.json?.status}; ${await shareOf(rain.code)})`)
 
-  // The next day after rain, for a few of the group; and one more night isn't added at one of two flats
+  // The next day after rain, for a few of the group; and one more night at both of their flats
   const showers = `${SLUG}-showers`
   const showersId = await perCar(showers, 'per_person', 8)
   await db.query(`UPDATE product SET outdoors = true, lat = 6.31, lng = 0.07, duration_minutes = 60, weather_rain_mm = 2, weather_wind_kmh = 30 WHERE id = $1`, [showersId])
@@ -305,7 +305,7 @@ try {
   let wet = await nextDay(1)
   check(wet?.nextDay?.addedPesewas === 40000 && wet.nextDay.differencePesewas === 0, `the next day for 2 of the 8 costs what it did (${JSON.stringify(wet?.nextDay ?? wet?.nextDayWhy)})`)
   wet = await nextDay(2)
-  check(wet?.nextDay === null && /more than one place to stay/.test(wet.nextDayWhy), `one more night isn't offered at one of two flats, and says why (${wet?.nextDayWhy})`)
+  check(wet?.nextDay?.extraNight && wet.nextDay.severalStays && wet.nextDay.differencePesewas === 60000, `on the last day, one more night at both flats, two rooms and one (#914; ${JSON.stringify(wet?.nextDay ?? wet?.nextDayWhy)})`)
   // Staff take a flat off a quote: the share left isn't the whole group's, and the booking still moves
   r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 12, nights: 1, stops: [{ product: `${SLUG}-flat-a`, guests: 7 }, { product: `${SLUG}-flat-b`, guests: 5 }] })
   const fewer = r.json
@@ -386,6 +386,14 @@ try {
   const spare = `${SLUG}-spare`
   await perCar(spare, 'night', 2, flat)
   const both = await stayLonger([lodgeSlug, spare])
+  // Since #914 both get it: this one is made as it was before, with the spare's extra night taken off again
+  check((await paidLines(both.code)).length === 4, `both stays have the extra night (${(await paidLines(both.code)).join(' | ')})`)
+  const extra = (await db.query(`SELECT l.id, l.amount_pesewas AS amount, b.id AS booking, h.id AS hold, h.slot_id AS slot FROM booking_line l JOIN booking b ON b.id = l.booking_id JOIN hold h ON h.booking_line_id = l.id WHERE b.code = $1 AND l.product_slug = $2 AND l.day = 2`, [both.code, spare])).rows[0]
+  await db.query(`UPDATE slot SET booked = booked - 1 WHERE id = $1`, [extra.slot])
+  await db.query(`DELETE FROM hold WHERE id = $1`, [extra.hold])
+  await db.query(`DELETE FROM booking_line WHERE id = $1`, [extra.id])
+  await db.query(`UPDATE booking SET total_pesewas = total_pesewas - $2 WHERE id = $1`, [extra.booking, extra.amount])
+  await db.query(`UPDATE payment SET amount_pesewas = amount_pesewas - $2 WHERE booking_id = $1 AND weather_change_id IS NOT NULL`, [extra.booking, extra.amount])
   r = await move(both, { date: inDays(tue + 49), reason: 'Guest asked', partnersAgreed: true })
   const three = await paidLines(both.code)
   check(r.status === 200 && same(three.map(x => x.replace(/, partner.*/, '')), ['day 0: 1 room × 2 nights, 2 held, 120000', 'day 0: 1 room × 2 nights, 2 held, 40000', 'day 2: 1 room × 1 night, 1 held, 60000']) && (await view(both)).totalPesewas === 260000, `the other stay stays two nights, held and priced (${r.status} ${r.json?.message ?? ''}; ${three.join(' | ')}; ${(await view(both)).totalPesewas})`)

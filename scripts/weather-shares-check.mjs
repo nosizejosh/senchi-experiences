@@ -17,16 +17,22 @@
  * - an in-stay order beside the shares is no part of them (#776);
  * - members see whose parts are in, not the others' amounts; a stranger and a
  *   member with no part can't pay one; everyone with a part is told once, by
- *   the outbox, with no contact in the audit log.
+ *   the outbox, with no contact in the audit log;
+ * - a group in two flats gets one more night at both or at neither: priced,
+ *   asked of each supplier for its own flat, held, paid and booked together,
+ *   each flat for its own few (#914, D413);
+ * - whoever is asked for a swap reads how many it is for (#900, D412).
  *
  * Usage: NODE_ENV=test node scripts/weather-shares-check.mjs http://localhost:3000
- * Needs the environment of split-check.mjs. Removes what it made.
+ * Needs the environment of split-check.mjs, plus NUXT_WEATHER_API_BASE (a port on
+ * localhost) and NUXT_WEATHER_USER_AGENT on the server. Removes what it made.
  */
 import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, fakePaystack, handled, inDays, notify, paidOrder, sleep, waitFor } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, paidOrder, person, sleep, waitFor } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -34,9 +40,9 @@ if (process.env.NODE_ENV === 'production') {
 }
 const H = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(H)
-const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
-if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
-  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword, NUXT_WEATHER_API_BASE: wxBase } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword || !wxBase?.startsWith('http://localhost')) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS, NUXT_SUPER_ADMIN_INITIAL_PASSWORD and NUXT_WEATHER_API_BASE (localhost) must be set')
   process.exit(2)
 }
 
@@ -57,9 +63,18 @@ const codes = new Set()
 const groups = new Set()
 const productIds = []
 const eventKeys = []
+const userIds = []
 let ip = 0
 let twoStepWas = null
 let rulesWere
+
+// The stand-in forecast: dry every day, so the next day is always better
+const met = createServer((req, res) => {
+  const hours = Array.from({ length: 14 * 24 }, (_, n) => ({ time: `${inDays(Math.floor(n / 24))}T${String(n % 24).padStart(2, '0')}:00:00Z`, data: { instant: { details: { wind_speed: 2, air_temperature: 29 } }, next_1_hours: { details: { precipitation_amount: 0 } } } }))
+  res.writeHead(200, { 'content-type': 'application/json', 'expires': new Date(Date.now() + 1000).toUTCString() })
+  res.end(JSON.stringify({ properties: { timeseries: hours } }))
+})
+await new Promise(ok => met.listen(Number(new URL(wxBase).port), ok))
 
 const jar = new Map()
 async function call(method, path, body, token, signedIn = true) {
@@ -386,6 +401,121 @@ try {
   check(r.status === 200 && plan.refundPesewas === 3150 && back.length === 1 && back[0].number === 1 && back[0].amount === 3150, `cancelled before it was sent: Ama's GH₵31.50 goes back to her, and nobody else's share of it (${plan.refundPesewas}, ${JSON.stringify(back)})`)
   const told = await one(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = ANY($1) AND (details LIKE '%7700900%' OR details LIKE '%Kofi%')`, [[...codes]])
   check(told.n === 0, 'no name or number in the history')
+
+  console.log('== a group in two flats: one more night at both, or at neither (#914, D413)')
+  const lodge = await one(`SELECT p.id, p.partner_organization_id AS partner, o.name FROM partnership p JOIN organization o ON o.id = p.partner_organization_id WHERE p.host_organization_id = $1 AND o.slug = 'launch-lodge'`, [host]) // not a test lodge: those go on their stockUntil (#625)
+  const make = async (slug, kind, name, basis, price, max, by, places, outdoors = false) => {
+    const { id } = await one(`
+      INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, max_guests, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, lat, lng, outdoors, weather_rain_mm, weather_wind_kmh)
+      VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'instant', 'published', true, true, current_date, 60, 6.9113, 0.9127, $11, 2, 30) RETURNING id`,
+    [host, by?.partner ?? host, by?.id ?? null, `test-wxs-${slug}-${RUN}`, kind, name, basis, by ? Math.round(price * 0.7) : null, price, max, outdoors])
+    productIds.push(id)
+    await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{14:00}', $3, current_date)`, [host, id, places])
+    return id
+  }
+  await make('flat', 'stay_night', 'Wx big flat', 'night', 60000, 4, null, 1)
+  const cabin = await make('cabin', 'stay_night', 'Wx cabin', 'night', 40000, 2, lodge, 2)
+  await make('boat', 'experience', 'Wx boat', 'per_person', 10000, 20, deal, 20, true)
+  const [FLAT, CABIN, BOAT, TABLE] = ['flat', 'cabin', 'boat', 'table'].map(x => `test-wxs-${x}-${RUN}`)
+  /** Five of them: three in Senchi's flat, two in the lodge's cabin; the boat on the last day, over its line */
+  const five = async (boatFor = {}) => {
+    const x = (await call('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(5), guests: 5, nights: 2, stops: [{ product: FLAT, guests: 3 }, { product: CABIN, guests: 2 }, { product: BOAT, day: 2, ...boatFor }], times: { [BOAT]: '14:00' }, idempotencyKey: randomUUID(), contact: { name: 'Weather flats guest', phone: PHONES[0] }, acceptTerms: true })).json
+    if (!x?.code) throw new Error(`not booked: ${JSON.stringify(x).slice(0, 200)}`)
+    codes.add(x.code)
+    for (let i = 0; i < 2 && (await booking(x.code)).status !== 'paid'; i++) {
+      const p = (await call('POST', `/api/bookings/${x.code}/pay`, { token: x.token })).json
+      await paid(p.reference, p.amountPesewas)
+    }
+    await db.query(`UPDATE booking_line l SET weather = jsonb_build_object('checkedAt', now(), 'rainMm', 4.2, 'windKmh', 36, 'tempC', 29, 'over', true, 'better', null, 'options', '[]'::jsonb, 'askable', true) FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [x.code, BOAT])
+    return x
+  }
+  const choices = x => call('GET', `/api/bookings/${x.code}/weather-change?token=${encodeURIComponent(x.token)}&product=${BOAT}&day=2`).then(y => y.json)
+  const askFor = (x, choice) => call('POST', `/api/bookings/${x.code}/weather-change`, { token: x.token, product: BOAT, day: 2, ...choice })
+  const says = (x, supplier, answer = 'yes', ch) => call('POST', `/api/host/senchi/bookings/${x.code}/weather-changes/${ch.id}/answer`, { answer, supplier })
+  const nightsHeld = async (x, status) => (await db.query(`SELECT l.product_slug AS p, h.quantity AS q FROM hold h JOIN slot t ON t.id = h.slot_id JOIN booking_line l ON l.id = h.booking_line_id JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND h.status = $2 AND t.on_date = $3 AND l.price_basis = 'night' ORDER BY 1 DESC`, [x.code, status, inDays(7)])).rows.map(y => `${y.p === FLAT ? 'flat' : 'cabin'} ${y.q}`).join()
+  // The lodge's owner, who answers on their own Home
+  const ownerEmail = `wxs-owner-${RUN}@example.com`
+  const ownerPassword = `Wx-${RUN}-Passw0rd!`
+  await call('POST', '/api/auth/admin/create-user', { email: ownerEmail, password: ownerPassword, name: 'Lodge owner', role: 'user' })
+  const ownerId = (await one(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [ownerEmail])).id
+  userIds.push(ownerId)
+  await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, 'owner', now())`, [lodge.partner, ownerId])
+  const owner = person(H)
+  await owner('POST', '/api/auth/sign-in/email', { email: ownerEmail, password: ownerPassword }, '10.32.0.1')
+  const home = async () => (await owner('GET', '/api/partner/launch-lodge/home', undefined, '10.32.0.1')).json?.changes ?? []
+
+  const n = await five()
+  const N_TOTAL = 2 * 60000 + 2 * 40000 + 5 * 10000
+  check((await booking(n.code)).total === N_TOTAL, `five people, two flats, two nights, and a boat: GH₵2,500 (${(await booking(n.code)).total})`)
+  // The cabins fill for the night after: nobody gets it, and the guest reads which one is full
+  await choices(n) // makes that night's slots
+  await db.query('UPDATE slot SET capacity = 0 WHERE product_id = $1 AND on_date = $2', [cabin, inDays(7)])
+  o = await choices(n)
+  check(o?.nextDay === null && o.nextDayWhy === 'Wx cabin has no room for one more night.', `room at one of the two: not offered, naming the full one (${o?.nextDayWhy ?? JSON.stringify(o?.nextDay)})`)
+  await db.query('UPDATE slot SET capacity = 2 WHERE product_id = $1 AND on_date = $2', [cabin, inDays(7)])
+  o = await choices(n)
+  check(o?.nextDay?.severalStays && o.nextDay.stayLabel === 'Wx big flat and Wx cabin' && o.nextDay.differencePesewas === 100000 && o.nextDay.suppliers.join() === `Dodi World,Senchi Retreat,${lodge.name}`, `room at both: offered at both nights' price, GH₵1,000 more (${JSON.stringify(o?.nextDay ?? o?.nextDayWhy)})`)
+  r = await askFor(n, { kind: 'next_day' })
+  c = await change(n.code)
+  check(r.status === 200 && c.suppliers.map(x => x.role).join() === 'stop,stay,stay', `the boat's partner and each flat's supplier are asked (${r.status} ${JSON.stringify(c?.suppliers?.map(x => `${x.role} ${x.name}`))})`)
+  const staffWords = async x => (await call('GET', `/api/host/senchi/bookings/${x.code}`)).json?.staffWeatherChanges?.[0]?.words ?? ''
+  check(/with one more night at Wx big flat and Wx cabin$/.test(await staffWords(n)), `staff read both flats (${await staffWords(n)})`)
+  let mine = await home()
+  check(mine.length === 1 && /with one more night at Wx cabin$/.test(mine[0].words) && !/big flat/.test(mine[0].words), `the lodge reads its own cabin only (${mine[0]?.words})`)
+  await minuteJob()
+  const askLog = (await one(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'partner.change_told' ORDER BY created_at LIMIT 1`, [n.code]))?.details ?? ''
+  check(/"stay staff email (held|sent|not_configured)"/.test(askLog) && new RegExp(`"stay:${lodge.partner} email (held|sent|not_configured)"`).test(askLog), `both stays are told, each under a key of its own (${askLog})`)
+  // Each on record by itself before it goes (#949, D398): one row for the role would leave the lodge untold
+  const rows = (await db.query(`SELECT subject FROM message_log WHERE kind = 'change_ask' AND subject LIKE $1 ORDER BY subject`, [`${c.id}:%`])).rows.map(x => x.subject.slice(c.id.length + 1)).join()
+  check(rows === `stay,stay:${lodge.partner},stop`, `and each ask has a record of its own (${rows})`)
+  // The lodge says no on its own Home: nothing is held anywhere
+  r = await owner('POST', `/api/partner/launch-lodge/weather-changes/${c.id}`, { answer: 'no' }, '10.32.0.1')
+  check(r.status === 200 && (await change(n.code)).status === 'declined' && await nightsHeld(n, 'active') === '', `the lodge says no: nothing changes, nothing is held (${r.status} ${(await change(n.code)).status})`)
+  // One asked before #914 kept the first stay alone: the last yes ends it, rather than leave the cabin's two with no bed
+  await askFor(n, { kind: 'next_day' })
+  c = await change(n.code)
+  await db.query(`UPDATE weather_change SET priced = (priced - 'nights') || jsonb_build_object('stay', priced->'nights'->0->'price') WHERE id = $1`, [c.id])
+  for (const supplier of [deal.partner, host, lodge.partner]) await says(n, supplier, 'yes', c)
+  c = await change(n.code)
+  check(c.status === 'ended' && c.pay_pesewas === 0 && await nightsHeld(n, 'active') === '' && (await booking(n.code)).total === N_TOTAL, `asked before this, for one of the two: ended, nothing held or charged (${c.status} ${c.ended_reason})`)
+  // Asked again, and all three say yes
+  await askFor(n, { kind: 'next_day' })
+  c = await change(n.code)
+  await says(n, deal.partner, 'yes', c)
+  await says(n, host, 'yes', c)
+  check((await change(n.code)).status === 'asked' && await nightsHeld(n, 'active') === '', 'two yeses of three: still waiting, nothing held')
+  r = await owner('POST', `/api/partner/launch-lodge/weather-changes/${c.id}`, { answer: 'yes' }, '10.32.0.1')
+  c = await change(n.code)
+  check(c.status === 'held' && c.pay_pesewas === 100000 && await nightsHeld(n, 'active') === 'flat 1,cabin 1', `the last yes holds both nights (${r.status} ${c.status} ${c.pay_pesewas}, ${await nightsHeld(n, 'active')})`)
+  r = await call('POST', `/api/bookings/${n.code}/weather-change/pay`, { token: n.token, change: c.id })
+  await paid(r.json.reference, r.json.amountPesewas)
+  b = await one('SELECT status, total_pesewas AS total, nights FROM booking WHERE code = $1', [n.code])
+  const added = (await db.query(`SELECT l.label, l.guests, l.day, l.amount_pesewas AS amount, l.unit_net_pesewas AS net FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND l.price_basis = 'night' AND l.day = 2 ORDER BY l.sort_order`, [n.code])).rows
+  check(r.json.amountPesewas === 100000 && b.status === 'paid' && b.nights === 3 && b.total === N_TOTAL + 100000 && await nightsHeld(n, 'converted') === 'flat 1,cabin 1', `paid: three nights, both booked, GH₵3,500 (${JSON.stringify(b)}, ${await nightsHeld(n, 'converted')})`)
+  check(added.map(x => `${x.label}: ${x.guests}, ${x.amount}, ${x.net}`).join(' | ') === 'Wx big flat · one more night: 3, 60000, null | Wx cabin · one more night: 2, 40000, 28000' , `each flat has its own line, for its own few, at its supplier's rate (${added.map(x => `${x.label}: ${x.guests}, ${x.amount}, ${x.net}`).join(' | ')})`)
+  await minuteJob()
+  const outcome = Object.keys((await change(n.code)).told).filter(k => k.startsWith('supplier:applied')).sort().join()
+  check(outcome === `supplier:applied:stay,supplier:applied:stay:${lodge.partner},supplier:applied:stop`, `each supplier hears it is confirmed, both stays by themselves (${outcome})`)
+  // Staff move the whole stay after it: both flats, all three nights, still for their own few
+  r = await call('POST', `/api/host/senchi/bookings/${n.code}/move`, { date: inDays(20), reason: 'Weather flats check', partnersAgreed: true })
+  check(r.status === 200 && r.json.totalPesewas === N_TOTAL + 100000, `and the stay still moves to another day at the same price (${r.status} ${r.json?.totalPesewas ?? r.json?.message})`)
+
+  console.log('== whoever is asked for a swap reads how many it is for (#900, D412)')
+  await make('table', 'meal', 'Wx lunch table', 'group', 26000, 8, lodge, 3)
+  const two = await five({ guests: 2 })
+  for (const [swap, words] of [[TABLE, 'for 1 group (2 people)'], [SWAP, 'for 2 people']]) {
+    r = await askFor(two, { kind: 'swap', swap })
+    c = await change(two.code)
+    const what = await staffWords(two)
+    check(r.status === 200 && what.includes(` ${words}, `), `asked for two of the five: "${words}" (${r.status} ${what || r.text.slice(0, 160)})`)
+    if (swap === TABLE) {
+      mine = await home()
+      check(mine.length === 1 && mine[0].words.includes(` ${words}, `), `on the lodge's own Home too (${mine[0]?.words})`)
+    }
+    const guestReads = (await call('GET', `/api/bookings/${two.code}?token=${encodeURIComponent(two.token)}`)).text
+    check(!guestReads.includes('"swapFor"') && !guestReads.includes(words), 'and the guest isn\'t told their own number')
+    await says(two, c.suppliers[0].organizationId, 'no', c)
+  }
 }
 catch (err) {
   check(false, `crashed: ${err.stack ?? err}`)
@@ -407,8 +537,11 @@ finally {
     for (const t of ['slot', 'schedule_rule']) await db.query(`DELETE FROM ${t} WHERE product_id = $1`, [id]).catch(() => {})
     await db.query('DELETE FROM product WHERE id = $1', [id]).catch(() => {})
   }
+  for (const t of ['member', 'session', 'account']) await db.query(`DELETE FROM ${t} WHERE user_id = ANY($1)`, [userIds]).catch(() => {})
+  await db.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds]).catch(() => {})
   if (eventKeys.length) await db.query('DELETE FROM payment_event WHERE event_key = ANY($1)', [eventKeys])
   await db.end()
+  met.close()
   fake.close()
 }
 
