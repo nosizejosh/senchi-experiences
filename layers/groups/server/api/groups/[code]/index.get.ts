@@ -4,6 +4,7 @@ import { and, desc, eq } from 'drizzle-orm'
 import { payment } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { groupView, loadGroup, memberOf, moneyStamp, notFound } from '../../../utils/groupData'
+import { openStamp } from '../../../../../organisers/server/utils/openTrips'
 import { payerFor, splitView } from '../../../../../booking/server/utils/splitPayment'
 import { queueVerify } from '../../../../../booking/server/utils/paymentJobs'
 
@@ -15,7 +16,8 @@ import { queueVerify } from '../../../../../booking/server/utils/paymentJobs'
  * member's token in `x-group-member` it also says who "me" is and my votes.
  * `?since=<version>` answers { same: true } when nothing has changed (for a
  * member, also `m`, the stamp of the group's booking and its shares, #101),
- * so an open page can look every 15 seconds cheaply. `check=1` (back from
+ * so an open page can look every 15 seconds cheaply (`o`, on a trip that was
+ * open to join, how joining stood). `check=1` (back from
  * Paystack) asks the server to verify the member's open share. 240 a minute
  * per address.
  * Not indexed; nothing cached.
@@ -42,7 +44,8 @@ export default defineEventHandler(async (event) => {
   if (Number.isInteger(since) && since === g.version) {
     // Money moves without the plan changing: a member's page also compares the booking's stamp
     const stamp = me ? moneyStamp(await splitView(g.id, me.id)) : ''
-    if (String(getQuery(event).m ?? '') === stamp) return { same: true, version: g.version }
+    // Nor does a trip open to join closing on its last day, or its organiser being paused (#892)
+    if (String(getQuery(event).m ?? '') === stamp && (!g.openedAt || String(getQuery(event).o ?? '') === await openStamp(g))) return { same: true, version: g.version }
   }
   return await groupView(g, me)
 })

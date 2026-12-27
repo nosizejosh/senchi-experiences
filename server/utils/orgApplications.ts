@@ -1,7 +1,7 @@
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne, or, sql } from 'drizzle-orm'
 import { isBrowserOnlyAddress, ORG_LOGO_WORDS, orgLogoKey } from '../../layers/files/shared/utils/orgLogo'
 import { v7 as uuidv7 } from 'uuid'
-import { file, member, organization, orgApplication, partnerProfile, partnership } from '../database/schema'
+import { file, member, organiserProfile, organization, orgApplication, partnerProfile, partnership } from '../database/schema'
 import { D9_SCALE } from '../database/schema/organization'
 import { applicationProblems, APPLICATION_WORDS, applicationWords, APPROVAL_CHECKS, canEditApplication, type ApplicationFields, type ApplicationKind, type ApplicationStatus, type ApprovalCheck } from '../../layers/shared/shared/utils/orgApplication'
 import { normalisePhone } from '../../layers/themes/shared/utils/contact'
@@ -19,7 +19,8 @@ import { businessNameProblem } from './plainText'
  * admins fill in an application, 82Brands reviews it in System →
  * Organisations, and only an approval makes it a host (`setOrgKinds()`), which
  * is what every host route checks. A guide, cook or maker (#138, D292) becomes
- * a partner of the host 82Brands chooses. Fails closed: any other state has no access.
+ * a partner of the host 82Brands chooses. A tour organiser (#892, D415) becomes neither: its form and
+ * page are layers/organisers, its review is here. Fails closed: any other state has no access.
  */
 type Db = ReturnType<typeof getAdminDB>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
@@ -56,6 +57,12 @@ export async function isApplying(orgId: string): Promise<boolean> {
   return !o || !(o.isPlatform || o.isHost || o.isPartner)
 }
 
+/** A tour organiser 82Brands approved (#892): neither host nor partner, so `isApplying` counts it, and it invites nobody and hosts no logo */
+async function isApprovedOrganiser(orgId: string): Promise<boolean> {
+  const a = await applicationOf(orgId)
+  return a?.kind === 'organiser' && a.status === 'approved'
+}
+
 /** The longest logo address an organisation keeps */
 const LOGO_MAX = 500
 
@@ -65,6 +72,8 @@ export async function orgChangeProblem(orgId: string, change: { name?: unknown, 
   const name = change.name != null && change.name !== now?.name
   const slug = change.slug != null && change.slug !== now?.slug
   if ((name || slug) && (await applicationOf(orgId))?.status === 'submitted') return 'You can change its name and address once 82Brands has answered your application.'
+  // An organiser's name is the one checked against their ID, and their address is on links people hold (D415)
+  if ((name || slug) && await isApprovedOrganiser(orgId)) return 'Your name and address are on your page and the links you\'ve sent. Ask a person to change them.'
   if (change.metadata != null) return 'That can\'t be set here.'
   if (change.logo && (typeof change.logo !== 'string' || change.logo.length > LOGO_MAX)) return 'That logo address is too long.'
   // A new browser-only address is a logo nobody else could see (#751); one already stored doesn't block a rename
@@ -113,7 +122,7 @@ export async function saveApplication(orgId: string, fields: ApplicationFields) 
       ...fields,
       registrationNumber: fields.businessType === 'registered' ? fields.registrationNumber : null,
       licenceFileId: fields.licence === 'have' ? fields.licenceFileId : null
-    }).where(and(eq(orgApplication.organizationId, orgId), inArray(orgApplication.status, ['draft', 'changes']))).returning()
+    }).where(and(eq(orgApplication.organizationId, orgId), ne(orgApplication.kind, 'organiser'), inArray(orgApplication.status, ['draft', 'changes']))).returning()
     // It hasn't joined as anything yet: what it joins as follows the application until 82Brands approves it, then never changes (D25)
     if (a) await tx.update(organization).set({ joinedAs: a.kind === 'creator' ? 'partner' : 'host' }).where(eq(organization.id, orgId))
     return a
@@ -125,13 +134,14 @@ export async function saveApplication(orgId: string, fields: ApplicationFields) 
 async function notEditable(orgId: string) {
   const a = await applicationOf(orgId)
   if (!a) return fail(404, 'This organisation has no application')
+  if (a.kind === 'organiser') return fail(409, 'This is an organiser\'s application. Open it at /organise.')
   return canEditApplication(a.status as ApplicationStatus) ? fail(409, 'The application changed. Open it again.') : fail(409, `This application can't be changed now: ${APPLICATION_WORDS[a.status as ApplicationStatus].label.toLowerCase()}.`)
 }
 
 export async function submitApplication(org: { id: string, name: string, slug: string | null }, userId: string) {
   const row = await getAdminDB().transaction(async (tx) => {
     const [a] = await tx.select().from(orgApplication).where(eq(orgApplication.organizationId, org.id)).for('update').limit(1)
-    if (!a || !canEditApplication(a.status as ApplicationStatus)) return null
+    if (!a || a.kind === 'organiser' || !canEditApplication(a.status as ApplicationStatus)) return null
     const problems = applicationProblems(a as ApplicationFields)
     if (problems.length) throw fail(422, 'Your application isn\'t finished', { problems })
     const [done] = await tx.update(orgApplication).set({ status: 'submitted', submittedAt: new Date(), submittedBy: userId }).where(eq(orgApplication.id, a.id)).returning()
@@ -145,17 +155,18 @@ export async function submitApplication(org: { id: string, name: string, slug: s
 
 /** Applications to read, the longest-waiting first, then the ones sent back or still being written; with who to talk to */
 export async function applicationsToReview() {
-  const rows = await getAdminDB().select({ a: orgApplication, name: organization.name, slug: organization.slug, createdAt: organization.createdAt, licenceFile: file.originalName })
+  const rows = await getAdminDB().select({ a: orgApplication, name: organization.name, slug: organization.slug, createdAt: organization.createdAt, licenceFile: file.originalName, photoId: organiserProfile.photoId, takes: organiserProfile.takes })
     .from(orgApplication).innerJoin(organization, eq(organization.id, orgApplication.organizationId))
     .leftJoin(file, eq(file.id, orgApplication.licenceFileId))
+    .leftJoin(organiserProfile, eq(organiserProfile.organizationId, orgApplication.organizationId))
     .where(inArray(orgApplication.status, ['submitted', 'changes', 'draft', 'declined']))
     .orderBy(sql`case ${orgApplication.status} when 'submitted' then 0 when 'changes' then 1 when 'draft' then 2 else 3 end`, orgApplication.submittedAt, desc(organization.createdAt)).limit(200)
-  return rows.map(r => ({ id: r.a.organizationId, name: r.name, slug: r.slug, signedUpAt: r.createdAt.toISOString(), licenceFile: r.licenceFile, ...applicationView(r.a) }))
+  return rows.map(r => ({ id: r.a.organizationId, name: r.name, slug: r.slug, signedUpAt: r.createdAt.toISOString(), licenceFile: r.licenceFile, /** An organiser's photo and who they take out (#892) */ photo: r.photoId ? `/api/organiser-photo/${r.a.organizationId}/${r.photoId}` : null, takes: r.takes ?? [], ...applicationView(r.a) }))
 }
 
 export type Decision = { action: 'approve', checks: Record<ApprovalCheck, true>, note?: string, hostId?: string, partnerType?: string } | { action: 'changes' | 'decline', note: string }
 
-/** 82Brands' decision on the application it read (`readAt`: when that one was sent); an approval makes it a host, or a partner of the host chosen */
+/** 82Brands' decision on the application it read (`readAt`: when that one was sent); an approval makes it a host, a partner of the host chosen, or an organiser, who is neither (D415) */
 export async function decideApplication(orgId: string, d: Decision, readAt: string | null, by: string) {
   const status: ApplicationStatus = d.action === 'approve' ? 'approved' : d.action === 'changes' ? 'changes' : 'declined'
   const db = getAdminDB()
@@ -180,6 +191,8 @@ export async function decideApplication(orgId: string, d: Decision, readAt: stri
       await tx.insert(partnerProfile).values({ organizationId: orgId, partnerType: d.partnerType ?? 'other', status: 'active', whatsappContact }).onConflictDoNothing({ target: partnerProfile.organizationId })
       await tx.insert(partnership).values({ id: uuidv7(), hostOrganizationId: through.id, partnerOrganizationId: orgId, cancellationScale: D9_SCALE, ratesAreEstimates: false }).onConflictDoNothing({ target: [partnership.hostOrganizationId, partnership.partnerOrganizationId] })
     }
+    // An organiser stays neither: being approved is what opens their page, and no host route answers them
+    if (kind === 'organiser') return r
     await setOrgKinds(orgId, through ? { isPartner: true } : { isHost: true }, by, 'application approved', tx)
     return r
   })
@@ -190,6 +203,6 @@ export async function decideApplication(orgId: string, d: Decision, readAt: stri
   }
   await logAuditEvent({ userId: by, category: 'organization', action: `application.${status}`, targetType: 'organization', targetId: orgId, status: 'success', details: JSON.stringify({ kind: row.kind, ...(d.action === 'approve' ? { checked: APPROVAL_CHECKS.map(c => c.key), ...(through ? { host: through.id } : {}) } : {}) }) })
   const w = applicationWords(kind, status)
-  await emailAboutOrg(await ownersAndAdmins(orgId), `${org.name}: ${w.title}`, [w.text, ...(row.decisionNote ? ['', 'Our note:', row.decisionNote] : []), '', `{base}/admin/${org.slug}`], { orgId, action: 'application.owner_told' })
+  await emailAboutOrg(await ownersAndAdmins(orgId), `${org.name}: ${w.title}`, [w.text, ...(row.decisionNote ? ['', 'Our note:', row.decisionNote] : []), '', kind === 'organiser' ? '{base}/organise' : `{base}/admin/${org.slug}`], { orgId, action: 'application.owner_told' })
   return { status }
 }

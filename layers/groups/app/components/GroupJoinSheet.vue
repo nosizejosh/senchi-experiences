@@ -8,7 +8,8 @@
 import { groupError, keepGroupToken, sendGroupCode, useGroupApi } from '../composables/useGroup'
 
 const props = defineProps<{
-  mode: 'join' | 'start'
+  /** `back`: someone already in a trip that takes nobody new, on another phone (#892) */
+  mode: 'join' | 'start' | 'back'
   /** The group's code (join) */
   code?: string
   /** What the text calls the trip */
@@ -46,7 +47,7 @@ async function finish(code?: string) {
       emit('done', r)
     }
     else {
-      const r = await useGroupApi(props.code!).join(body)
+      const r = await useGroupApi(props.code!).join(props.mode === 'back' ? { ...body, back: true } : body)
       keepGroupToken(props.code!, r.token)
       emit('done', { code: props.code!, token: r.token })
     }
@@ -91,15 +92,16 @@ async function next() {
 <template>
   <dialog ref="dlg" class="g-sheet" aria-labelledby="g-join-h" @close="emit('close')" @click.self="dlg?.close()">
     <form class="p-5" @submit.prevent="step === 'who' ? next() : finish(smsCode.trim())">
-      <h2 id="g-join-h" class="font-heading text-xl font-extrabold">{{ mode === 'start' ? 'Plan it together' : 'Join to vote and comment' }}</h2>
+      <h2 id="g-join-h" class="font-heading text-xl font-extrabold">{{ mode === 'start' ? 'Plan it together' : mode === 'back' ? 'Open your plan here' : 'Join to vote and comment' }}</h2>
       <p class="mt-1 text-sm text-ds-ink-muted">
         <template v-if="mode === 'start'">I'll keep this plan online so your group can see it, vote and comment. You stay an organiser, and you can add more.</template>
+        <template v-else-if="mode === 'back'">Give the name and number you joined with.</template>
         <template v-else>{{ invitedBy ? `${invitedBy} invited you. ` : '' }}Anyone with the link can read the plan. To take part, tell me who you are.</template>
       </p>
       <template v-if="step === 'who'">
         <label class="g-field mt-4">First name<input v-model="firstName" name="given-name" autocomplete="given-name" maxlength="30" required></label>
         <label class="g-field mt-3">Phone number<input v-model="phone" type="tel" name="tel" autocomplete="tel" inputmode="tel" placeholder="024 555 0199" required></label>
-        <p class="mt-3 text-[0.8125rem] text-ds-ink-muted">The group sees your first name only. Nobody sees your number; I use it only to send you a code, and you can leave any time.</p>
+        <p v-if="mode !== 'back'" class="mt-3 text-[0.8125rem] text-ds-ink-muted">The group sees your first name only. Nobody sees your number; I use it only to send you a code, and you can leave any time.</p>
       </template>
       <template v-else>
         <p class="mt-4 text-sm">{{ byWhatsApp ? `I've sent a 6-digit code to ${phone}. Look in WhatsApp first, then your texts. Nothing after a minute? Send a new code and it comes by text.` : `I've texted a 6-digit code to ${phone}.` }}</p>
@@ -107,7 +109,7 @@ async function next() {
         <button type="button" class="mt-2 text-sm font-semibold underline" :disabled="busy" @click="step = 'who'; smsCode = ''">Change the number, or send a new code</button>
       </template>
       <p v-if="error" class="mt-3 text-sm font-semibold text-ds-danger" role="alert">{{ error }}</p>
-      <button type="submit" class="g-btn mt-4 w-full" :disabled="busy">{{ busy ? 'One moment…' : step === 'code' ? (mode === 'start' ? 'Share the plan' : 'Join') : 'Next' }}</button>
+      <button type="submit" class="g-btn mt-4 w-full" :disabled="busy">{{ busy ? 'One moment…' : step === 'code' ? (mode === 'start' ? 'Share the plan' : mode === 'back' ? 'Open my plan' : 'Join') : 'Next' }}</button>
       <button type="button" class="mt-3 w-full text-sm font-semibold text-ds-ink-muted underline" @click="dlg?.close()">Not now</button>
     </form>
   </dialog>

@@ -108,12 +108,12 @@ async function matches(key: Key) {
   // Shared trip plans they joined (#515, D231): members give a phone only. Never the plan's link code
   const plans = 'phone' in key
     ? (await db.execute(sql`
-        select m.id, gp.theme_slug as theme, gp.on_date::text as date, gp.ends_on::text as "endsOn", m.first_name as "firstName", m.role, m.created_at as "joinedAt", m.flights,
+        select m.id, gp.theme_slug as theme, gp.on_date::text as date, gp.ends_on::text as "endsOn", m.first_name as "firstName", m.role, m.created_at as "joinedAt", m.flights, m.share_phone as "sharePhone",
           (select coalesce(jsonb_agg(w->>'text'), '[]'::jsonb) from jsonb_array_elements(coalesce(gp.wishes, '[]'::jsonb)) w where w->>'by' = m.id::text) as wishes,
           (select count(*)::int from group_comment c where c.member_id = m.id and c.deleted_at is null) as comments
         from group_member m join group_plan gp on gp.id = m.group_id
         where m.phone = ${key.phone} and gp.forgotten_at is null
-        order by m.created_at limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, role: string, joinedAt: string, flights: MemberFlights | null, wishes: string[], comments: number }>
+        order by m.created_at limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, role: string, joinedAt: string, flights: MemberFlights | null, sharePhone: boolean, wishes: string[], comments: number }>
     : []
   // Surprises for them (#604, D266): the organisers gave their number, kept only as a keyed hash (D180). Never the codes or the friends
   const surprises = 'phone' in key
@@ -158,7 +158,7 @@ export async function findGuest(q: string) {
   return {
     bookings: m.bookings.map(({ id: _id, payerIds: _p, refundPending: _r, lastDay: _l, ...b }) => b),
     signups: m.signups.map(({ id: _id, ...s }) => s),
-    plans: m.plans.map(({ id: _id, endsOn: _e, wishes: _w, flights, ...p }) => ({ ...p, flights: flights ? Object.keys(flights).length : 0 })),
+    plans: m.plans.map(({ id: _id, endsOn: _e, wishes: _w, sharePhone: _s, flights, ...p }) => ({ ...p, flights: flights ? Object.keys(flights).length : 0 })),
     surprises: m.surprises.map(({ id: _id, endsOn: _e, tease: _t, wear: _w, clues: _c, ...p }) => p),
     alsoUsed: m.alsoUsed,
     fields: FORGOTTEN_FIELDS
@@ -269,6 +269,8 @@ export async function exportGuest(q: string, by: string) {
       date: p.date,
       firstName: p.firstName,
       role: p.role,
+      // They let the tour organiser have their number (#892, D417)
+      organiserMayHaveMyNumber: p.sharePhone,
       joinedAt: p.joinedAt,
       // Their own flights in and home (#644, D298)
       flights: p.flights ?? null,

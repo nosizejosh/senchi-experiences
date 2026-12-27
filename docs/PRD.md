@@ -359,6 +359,7 @@ Goal: features Airbnb Experiences doesn't offer in our markets, built in order o
 | Share the AR moment | Record the AR view as a short clip and send it to friends | Phase 2: built 24 Dec 2026 (D307) | M | #129 |
 | Go hunts | A treasure hunt on foot for one group's teams: a card's word is a find, with a Hunt view and a Leaderboard | Slice 1 built 26 Dec 2026: 82Brands opens each one, for invited groups at Senchi Retreat first (D383, D386, `docs/code/67-go-hunts.md`). Next: rounds, then open to join with a price | M | #890 |
 | People around | Guests on a trip nearby who choose to can see what others are up for and join an open table; never a list of people | Slices 1 and 2 built 26 Dec 2026, off (D384, D387, D388, D409, D410, `docs/code/68-people-around.md`): tables, and a chat after a yes with block and report. It can't go live before the lawyer's word | M | #891 |
+| Tour organisers | People who bring their own group: approved like a business, a public page, and trips anyone with the link can join; each traveller pays their own share | Slice 1 built 27 Dec 2026, off (D415 to D418, `docs/code/70-organisers.md`). It can't go live before the lawyer has read the agreement. The share and their earnings page: #992 | M | #892 |
 | VR previews | Look around a venue or route in 360 degrees on a phone or headset before booking | Phase 2: built 24 Dec 2026, waiting for real 360 photos (D308) | S–M | #137 |
 | Guides and creators | Local guides publish their own experiences and AR treasures and get paid | Phase 3 | L | #138 |
 

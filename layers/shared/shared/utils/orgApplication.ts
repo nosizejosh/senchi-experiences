@@ -5,8 +5,8 @@
  */
 export type ApplicationStatus = 'draft' | 'submitted' | 'changes' | 'approved' | 'declined'
 
-/** A host runs its own place and guests; a creator (#138, D292) guides, cooks or makes, and sells through a host as its partner */
-export type ApplicationKind = 'host' | 'creator'
+/** A host runs its own place and guests; a creator (#138, D292) guides, cooks or makes, and sells through a host as its partner; an organiser (#892, D415) runs group trips and becomes neither. Organisers fill in their own form, at /organise */
+export type ApplicationKind = 'host' | 'creator' | 'organiser'
 
 export interface ApplicationFields {
   kind: ApplicationKind
@@ -63,11 +63,21 @@ const CREATOR_WORDS: Partial<typeof APPLICATION_WORDS> = {
   draft: { ...APPLICATION_WORDS.draft, title: 'Tell us about what you do', text: 'Fill in your application and send it. 82Brands reads every one before anyone can sell.' },
   approved: { label: 'Approved', title: 'You\'re a partner', text: 'Open Your experiences, write your first one and send it to your host.', color: 'success' }
 }
-export const applicationWords = (kind: ApplicationKind, status: ApplicationStatus) => (kind === 'creator' ? CREATOR_WORDS[status] : undefined) ?? APPLICATION_WORDS[status]
+
+/** The same, for a tour organiser (#892): in emails and System; their own page has its own words */
+const ORGANISER_WORDS: Partial<typeof APPLICATION_WORDS> = {
+  draft: { ...APPLICATION_WORDS.draft, title: 'Finish your organiser page', text: 'Fill in your page and send it. A person reads every one before anyone else sees it.' },
+  submitted: { ...APPLICATION_WORDS.submitted, title: 'A person is reading your page', text: 'Someone will ring you, then you\'ll get an email with the answer.' },
+  changes: { ...APPLICATION_WORDS.changes, text: 'Read the note, change your page and send it again.' },
+  approved: { label: 'Approved', title: 'Your page is live', text: 'Plan a day, share it with Plan it together, then open it for people to join.', color: 'success' },
+  declined: { ...APPLICATION_WORDS.declined, text: 'The note says why. Write to us if something has changed: we can open it again.' }
+}
+export const applicationWords = (kind: ApplicationKind, status: ApplicationStatus) => (kind === 'creator' ? CREATOR_WORDS[status] : kind === 'organiser' ? ORGANISER_WORDS[status] : undefined) ?? APPLICATION_WORDS[status]
 
 export const KIND_WORDS = {
   host: { label: 'My own place or business', text: 'I run it and look after my own guests: a stay, a farm, a boat company.' },
-  creator: { label: 'What I guide, cook or make', text: 'A host sells it with their stays and trips, and I\'m paid for each one.' }
+  creator: { label: 'What I guide, cook or make', text: 'A host sells it with their stays and trips, and I\'m paid for each one.' },
+  organiser: { label: 'Group trips I organise', text: 'I bring the group; each person pays their own share on the site.' }
 } as const
 
 export const LICENCE_WORDS = { have: 'Has one', applied: 'Applied, waiting', none: 'None' } as const
@@ -75,8 +85,8 @@ export const BUSINESS_WORDS = { person: 'A person, not registered', registered: 
 
 /** What 82Brands confirms before it approves; every one is needed, and each is kept in the audit log */
 export const APPROVAL_CHECKS = [
-  { key: 'identity', host: 'I spoke to the contact and know who runs this business', creator: 'I spoke to them and saw their ID' },
-  { key: 'licence', host: 'It holds the licences it needs for what it wants to sell, or needs none', creator: 'They hold the licences they need for what they want to sell, or need none' },
-  { key: 'agreement', host: 'It has signed our agreement, which says how and when we pay it', creator: 'They\'ve signed our partner agreement' }
+  { key: 'identity', host: 'I spoke to the contact and know who runs this business', creator: 'I spoke to them and saw their ID', organiser: 'I spoke to them and saw their ID' },
+  { key: 'licence', host: 'It holds the licences it needs for what it wants to sell, or needs none', creator: 'They hold the licences they need for what they want to sell, or need none', organiser: 'They hold the licence they need to run group trips, or need none' },
+  { key: 'agreement', host: 'It has signed our agreement, which says how and when we pay it', creator: 'They\'ve signed our partner agreement', organiser: 'They\'ve signed our organiser agreement' }
 ] as const
 export type ApprovalCheck = typeof APPROVAL_CHECKS[number]['key']

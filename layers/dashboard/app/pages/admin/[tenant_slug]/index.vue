@@ -43,6 +43,8 @@ const isHost = computed(() => profile.value ? profile.value.isHost : !!figures.v
 const partnerOnly = computed(() => !!profile.value?.isPartner && !profile.value.isHost && !profile.value.isPlatform)
 // A business that signed itself up and isn't approved yet (#68, D291)
 const applying = computed(() => !!profile.value?.application && profile.value.application.status !== 'approved' && !profile.value.isHost)
+// A tour organiser has no back office (#892, D415): their page and trips are at /organise
+watch(() => profile.value?.application?.kind, (kind) => { if (kind === 'organiser') navigateTo('/organise', { external: true, replace: true }) }, { immediate: true })
 const figuresError = computed(() => homeError.value && homeError.value.statusCode !== 404 ? homeError.value : null)
 </script>
 
@@ -110,7 +112,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
         <HomeFirstSteps v-if="profile?.application" :slug="String(tenantSlug)" partner />
         <PartnerHome :slug="String(tenantSlug)" />
       </template>
-      <HomeApplication v-else-if="applying" :slug="String(tenantSlug)" :status="profile!.application!.status" :kind="profile!.application!.kind" />
+      <HomeApplication v-else-if="applying && profile!.application!.kind !== 'organiser'" :slug="String(tenantSlug)" :status="profile!.application!.status" :kind="profile!.application!.kind === 'creator' ? 'creator' : 'host'" />
       <UCard v-else>
         <p class="text-sm text-muted">
           {{ isPlatform ? "82Brands' figures across all hosts show here for sys-admins." : "Bookings, guests and money show here in a host organisation. Use the menu for this organisation's pages." }}

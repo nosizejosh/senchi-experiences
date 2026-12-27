@@ -138,7 +138,8 @@ const earliestIso = () => earliest.value
 /** Days from today to it, as the When tiles count */
 const earliestIn = () => Math.round((Date.parse(earliest.value) - Date.parse(today.value)) / 86_400_000)
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
-const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
+/** The occasion's own largest; more on an approved organiser's phone (D418), and never less than the group's plan has */
+const { largest: maxGuests, make: makeRoom } = useLargestGroup(() => t.value.groupSize?.max ?? 50)
 /* Each occasion starts on its own day (#167), set in System → Themes (#679) */
 // The day I'd suggest, never one before the first that can be booked: nobody chose it, so there's nothing to say about it (#863)
 const suggestedDay = defaultStartDate(t.value.startDay, todayIso())
@@ -371,6 +372,8 @@ const groupPlanBody = () => ({ theme: slug.value, name: ownName.value ?? undefin
 const groupStarted = (r: { code: string }) => navigateTo(`/g/${r.code}`)
 
 onMounted(async () => {
+  // An organiser's own link (#892, D418): the page was drawn with the occasion's largest group
+  if (linkOpen && link?.guests && link.guests > guests.value) setGuests(link.guests)
   offline.value = !navigator.onLine
   window.addEventListener('offline', wentOffline)
   window.addEventListener('online', backOnline)
@@ -381,6 +384,7 @@ onMounted(async () => {
   const trip = fromApp ? pocket.read() : null
   if (trip?.to.startsWith('/booking/')) return location.replace(trip.to)
   const fromG = await fromGroup()
+  if (fromG) makeRoom(fromG.guests)
   const inPhone = fromApp && !fromG ? await store.load(storeKey.value) : null
   const later = !!inPhone && inPhone.date >= todayIso()
   if (later) {
