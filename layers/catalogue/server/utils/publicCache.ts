@@ -3,8 +3,7 @@
  * the sitemap and llms.txt (10 minutes) and the occasion pages (5 minutes).
  * A back office change clears those caches at once, so the next page load,
  * a fresh visit or a manual refresh, shows it (#177). Each instance keeps
- * its own cache unless NUXT_REDIS_URL is set; with one instance on Railway
- * that is the only one.
+ * its own cache, in memory; with one instance on Railway that is the only one.
  */
 const PREFIXES = [
   'cache:nitro:functions:geo-records',
@@ -14,7 +13,17 @@ const PREFIXES = [
   'cache:nitro:handlers:themes-list'
 ]
 
+/**
+ * Part of the key everything below is kept under, and one higher after each
+ * clear. A page being made while it clears finishes afterwards: it is then
+ * kept under the number it started with, where nobody looks again (#906).
+ */
+let version = 0
+export const publicVersion = () => `v${version}`
+
+/** Clears what guests see, whatever changed: a product, a partner, a setting or an occasion just published */
 export async function clearPublicCaches(): Promise<void> {
+  version++
   const storage = useStorage()
   for (const prefix of PREFIXES) {
     try {
@@ -22,7 +31,7 @@ export async function clearPublicCaches(): Promise<void> {
       await Promise.all(keys.map(k => storage.removeItem(k)))
     }
     catch {
-      // A cache that can't be cleared only means a few minutes of old data
+      // What stays is under an older number, so nobody is given it
     }
   }
 }
