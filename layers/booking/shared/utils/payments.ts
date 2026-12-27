@@ -31,6 +31,10 @@ export interface RefundRow {
   reason?: string
   /** A weather change lowered the payer's share by this much (#642, D288): see `ownedAmounts` */
   weatherChangeId?: string | null
+  /** Made by hand for a cheaper day (#1062, D395): how much of it has come off the price so far; null for a goodwill and any other */
+  priceOffPesewas?: number | null
+  /** …and the trip's price it comes off below */
+  priceOffFromPesewas?: number | null
 }
 
 /**
@@ -125,14 +129,39 @@ export function ownedPayments<T extends { id: string, amountPesewas: number, ref
  * only part of a payment (their share rose between two checkouts, D178), and
  * that part was never their share's. A weather change that lowered their share
  * takes its refund off too, sent or not (#642, D288): the share it paid is gone.
+ * So does what came off the price of a refund made for a cheaper day (#1062).
  */
 export function ownedAmounts<T extends { id: string, amountPesewas: number, refundHeldAt?: Date | string | null }>(payments: T[], refunds: RefundRow[]): T[] {
-  const back = (p: T) => refunds.filter(r => r.paymentId === p.id && (neverOwned(r) || !!r.weatherChangeId)).reduce((n, r) => n + r.amountPesewas, 0)
+  const back = (p: T) => refunds.filter(r => r.paymentId === p.id).reduce((n, r) => n + (neverOwned(r) || r.weatherChangeId ? r.amountPesewas : offThePrice(r)), 0)
   return payments.filter(p => !p.refundHeldAt).map(p => ({ ...p, amountPesewas: Math.max(0, p.amountPesewas - back(p)) })).filter(p => p.amountPesewas > 0)
 }
 
 /** A refund (sent, or on its way) of money that never belonged to the booking */
 export const neverOwned = (r: RefundRow) => NEVER_OWNED.has(r.reason ?? '') && (r.status === 'processed' || r.status === 'pending')
+
+/** What has come off the price of a refund made for a cheaper day (#1062, D395): no longer part of what was paid. Nothing while Paystack has refused it: that money never went */
+const offThePrice = (r: RefundRow) => r.status === 'processed' || r.status === 'pending' ? r.priceOffPesewas ?? 0 : 0
+
+/** The price a new refund for a cheaper day comes off below (#1062): what the trip costs now, less what earlier ones still wait to take */
+export const priceOffFrom = (tripPesewas: number, earlier: RefundRow[]) =>
+  Math.max(0, tripPesewas - earlier.filter(r => r.priceOffPesewas != null && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas - r.priceOffPesewas!, 0))
+
+/**
+ * A booking moves from a trip price to a lower one (#1062, D395): what refunds
+ * made for that now have off the price, the oldest first. Each comes off only
+ * below the price it was made at, so a wrong date put right takes nothing, and
+ * together never more than the price fell: a guest is never asked for more
+ * than before the move.
+ */
+export function takeOffPrice<R extends RefundRow & { id: string }>(refunds: R[], wasPesewas: number, nowPesewas: number): { id: string, paymentId: string, priceOffPesewas: number, tookPesewas: number }[] {
+  let fall = Math.max(0, wasPesewas - nowPesewas)
+  return refunds.filter(r => r.priceOffPesewas != null && r.status !== 'failed').flatMap((r) => {
+    const off = r.priceOffPesewas!
+    const tookPesewas = Math.max(0, Math.min(fall, r.amountPesewas - off, (r.priceOffFromPesewas ?? 0) - off - nowPesewas))
+    fall -= tookPesewas
+    return tookPesewas > 0 ? [{ id: r.id, paymentId: r.paymentId, priceOffPesewas: off + tookPesewas, tookPesewas }] : []
+  })
+}
 
 /** Payments not given back whole, whatever the reason: one that has is nobody's to send back again (#997) */
 export const notGivenBack = <T extends { id: string, amountPesewas: number }>(payments: T[], refunds: RefundRow[]): T[] =>
@@ -143,11 +172,13 @@ export const notGivenBack = <T extends { id: string, amountPesewas: number }>(pa
  * before refunds, so a goodwill isn't asked for again, and without money that
  * was never the booking's (`ownedPayments()`), in-stay orders', and what
  * cheaper weather changes gave back, sent or not (`changesBackPesewas`): that
- * came off the price, so a later rise in it is owed in full.
+ * came off the price, so a later rise in it is owed in full. So did what a
+ * refund made for a cheaper day took off (#1062, D395).
  */
 export function paidForTrip(payments: PaymentRow[], refunds: RefundRow[], changesBackPesewas = 0): number {
   const trip = tripMoney(payments, refunds)
-  const paid = ownedPayments(trip.payments, trip.refunds).filter(p => p.status === 'success').reduce((n, p) => n + p.amountPesewas, 0)
+  const owned = ownedPayments(trip.payments, trip.refunds).filter(p => p.status === 'success')
+  const paid = owned.reduce((n, p) => n + p.amountPesewas, 0) - trip.refunds.filter(r => owned.some(p => p.id === r.paymentId)).reduce((n, r) => n + offThePrice(r), 0)
   return Math.max(0, paid - changesBackPesewas)
 }
 
@@ -178,7 +209,8 @@ export function nextCharge(
   }
   const paid = paidForTrip(allPayments, allRefunds, changesBackPesewas)
   if (paid >= b.totalPesewas) return null
-  if (paid === 0) return b.depositPesewas >= b.totalPesewas ? { amountPesewas: b.totalPesewas, purpose: 'full' } : { amountPesewas: b.depositPesewas, purpose: 'deposit' }
+  // A confirmed booking whose deposit all went back for a cheaper day (#1062) owes its balance, as its page says
+  if (paid === 0 && FIRST_PAYMENT.has(b.status)) return b.depositPesewas >= b.totalPesewas ? { amountPesewas: b.totalPesewas, purpose: 'full' } : { amountPesewas: b.depositPesewas, purpose: 'deposit' }
   // A gift card paid part of the deposit (#62, D170): the rest of the deposit, not the whole balance.
   // Only on a first payment (the same statuses the booking page uses, FIRST_PAYMENT): once it is confirmed, the deposit has done its job, and a move to a dearer
   // day (which recomputes the deposit from the new total) asks for the balance, never a top-up (#567)

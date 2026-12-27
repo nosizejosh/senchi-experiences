@@ -58,6 +58,9 @@ interface Candidate {
   partnerTerms: PartnerTier[] | null
 }
 
+/** The company has money in by bank on booking `b`, less what was paid back: with none, there is no charge to share (#921) */
+const bankedSql = sql`(select coalesce(sum(case bt.direction when 'out' then -bt.amount_pesewas else bt.amount_pesewas end), 0) from bank_transfer bt where bt.booking_id = b.id and bt.status = 'received') > 0`
+
 /**
  * Stops owed to a partner, not on any payout yet. A delivered stop: a
  * standing line of a confirmed, balance-due, paid or completed booking whose
@@ -66,11 +69,11 @@ interface Candidate {
  * instant stop, or one they said yes to, D84). Lines booked before #46 carry
  * no rate: today's product rate is used and flagged.
  */
-async function candidates(orgId: string | null, upTo: string): Promise<Candidate[]> {
+async function candidates(orgId: string | null, upTo: string, asIfListed: string | null = null): Promise<Candidate[]> {
   const r = await getAdminDB().execute(sql`
     select l.id as line_id, l.organization_id, l.supplier_organization_id as partner_id, b.code, l.label, l.on_date::text as on_date,
       coalesce(l.units, 0) as units, l.unit_net_pesewas, l.net_pesewas, l.partner_terms,
-      case when b.status = 'cancelled' or l.swapped_at is not null then 'late_cancel' else 'delivered' end as kind,
+      case when b.status in ('cancelled', 'refunded') or l.swapped_at is not null then 'late_cancel' else 'delivered' end as kind,
       to_char(coalesce(l.swapped_at, b.cancelled_at) at time zone 'UTC', 'YYYY-MM-DD') as cancelled_on,
       case when coalesce(pa.rate_basis, 'net_rate') = 'commission'
         then p.guest_price_pesewas - round(p.guest_price_pesewas * coalesce(p.commission_percent, pa.commission_percent, 0) / 100.0)
@@ -84,12 +87,15 @@ async function candidates(orgId: string | null, upTo: string): Promise<Candidate
       and l.supplier_organization_id <> l.organization_id
       and not exists (select 1 from payout_item i where i.booking_line_id = l.id)
       and (${orgId}::uuid is null or l.organization_id = ${orgId}::uuid)
+      and (${asIfListed}::uuid is null or l.booking_id = ${asIfListed}::uuid)
       and (
         (b.status in ('confirmed', 'balance_due', 'paid', 'completed') and l.status in ('held', 'accepted', 'quoted') and l.on_date <= ${upTo}::date)
-        or (b.status = 'cancelled' and b.cancel_reason = 'guest'
+        or ((b.status = 'cancelled' or (b.status = 'refunded' and b.id = ${asIfListed}::uuid)) and b.cancel_reason = 'guest'
           and l.status = 'cancelled' and l.decline_reason is null and (not l.asked or l.answered_at is not null) and l.amount_pesewas is not null
           -- On credit the charge is owed, not paid yet (#632, D287): 82Brands carries it, so the partner is owed its share as for any booking on credit (D254)
-          and (coalesce(b.cancel_charge_pesewas, 0) > 0 or exists (select 1 from payment pm where pm.booking_id = b.id and pm.status = 'success')))
+          and (coalesce(b.cancel_charge_pesewas, 0) > 0 or exists (select 1 from payment pm where pm.booking_id = b.id and pm.status = 'success')
+            -- Settled by hand, and Finance said so when it recorded the company's money (#921, D394); or asked about, before anyone has
+            or (b.charge_shares_at is not null and ${bankedSql}) or b.id = ${asIfListed}::uuid))
         -- Swapped out for an indoor stop because of the weather (#590, D261): its partner keeps what its terms keep, as a late cancellation
         or (b.status in ('confirmed', 'balance_due', 'paid', 'completed') and l.status = 'cancelled' and l.swapped_at is not null
           and l.decline_reason is null and (not l.asked or l.answered_at is not null) and l.amount_pesewas is not null)
@@ -122,6 +128,70 @@ export async function stopsWithoutRate(orgId: string, upTo = listWeek(accraDate(
     .map(c => ({ bookingCode: c.bookingCode, label: c.label, onDate: c.onDate, partnerId: c.partnerId }))
 }
 
+/** What each partner would be owed for a cancelled booking settled by hand, were its shares on the list (#921): stops not on a payout, by partner; null when one has no rate */
+export async function partnerSharesIf(bookingId: string): Promise<{ name: string, amountPesewas: number | null }[]> {
+  const found = await candidates(null, listWeek(accraDate()).upTo, bookingId)
+  if (!found.length) return []
+  const names = new Map((await getAdminDB().select({ id: organization.id, name: organization.name }).from(organization).where(inArray(organization.id, [...new Set(found.map(c => c.partnerId))]))).map(o => [o.id, o.name]))
+  const by = new Map<string, number | null>()
+  for (const c of found) {
+    const owed = owedFor(c.kind, c)
+    if (owed?.amountPesewas === 0) continue
+    const sofar = by.has(c.partnerId) ? by.get(c.partnerId)! : 0
+    by.set(c.partnerId, owed && sofar != null ? sofar + owed.amountPesewas : null)
+  }
+  return [...by].map(([id, amountPesewas]) => ({ name: names.get(id) ?? 'A partner', amountPesewas }))
+}
+
+/** The list's lock: a build, and anything that takes stops off it, one at a time. Before any booking's, as a build takes none */
+export const lockList = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
+
+export interface ListedShare { itemId: string, payoutId: string, code: string, /** Still to pay, so it can come off */ open: boolean, /** The host's own stop, sent or paid before more of the charge came in */ hostBefore: boolean }
+/**
+ * The stops a charge settled by hand has on payouts (#921, D394): never a
+ * partner's that joined because the guest also paid by card or mobile money,
+ * nor one swapped out for the weather.
+ */
+export async function listedShares(db: Pick<Tx, 'execute'>, bookingId: string): Promise<ListedShare[]> {
+  const rows = (await db.execute(sql`
+    select i.id, i.payout_id, p.code, p.status, l.supplier_organization_id = l.organization_id
+        and exists (select 1 from bank_transfer t where t.booking_id = l.booking_id and t.direction = 'in' and t.status = 'received' and t.recorded_at > p.paid_at) as host_before
+    from payout_item i join payout p on p.id = i.payout_id join booking_line l on l.id = i.booking_line_id
+    where l.booking_id = ${bookingId}::uuid and i.kind = 'late_cancel' and l.swapped_at is null
+      and (l.supplier_organization_id = l.organization_id or not exists (select 1 from payment pm where pm.booking_id = l.booking_id and pm.status = 'success'))
+    order by p.code`)).rows as Array<{ id: string, payout_id: string, code: string, status: string, host_before: boolean | null }>
+  return rows.map(r => ({ itemId: r.id, payoutId: r.payout_id, code: r.code, open: ['owed', 'failed'].includes(r.status), hostBefore: !!r.host_before }))
+}
+
+/**
+ * Takes those stops off every payout still to pay, and works out again what is
+ * left of each: its tax, what the partner had at checkout and a host's
+ * subscription. One sent or paid stays as it is. Under the list's lock
+ * (`lockList()`). Says which payouts it left.
+ */
+export async function takeSharesOff(tx: Tx, bookingId: string): Promise<{ off: string[], left: string[] }> {
+  await tx.execute(sql`select id from payout where id in (select i.payout_id from payout_item i join booking_line l on l.id = i.booking_line_id where l.booking_id = ${bookingId}::uuid) order by id for update`)
+  const shares = await listedShares(tx, bookingId)
+  const open = shares.filter(s => s.open)
+  if (open.length) {
+    await tx.delete(payoutItem).where(inArray(payoutItem.id, open.map(s => s.itemId)))
+    const wht = (await getTaxSettings()).settings.withholding
+    for (const id of new Set(open.map(s => s.payoutId))) {
+      await tx.delete(hostChargeTake).where(eq(hostChargeTake.payoutId, id))
+      await retotal(tx, id)
+      await withholdOn(tx, id, wht)
+      await creditPayout(tx, id)
+      await takeSubscription(tx, id)
+    }
+  }
+  const codes = (list: ListedShare[]) => [...new Set(list.map(s => s.code))]
+  return { off: codes(open), left: codes(shares.filter(s => !s.open)) }
+}
+
+/** What a payout comes to once stops came off it: a failed one's tax follows its new amount, an owed one's is worked out again by the caller */
+const retotal = (tx: Tx, payoutId: string) => tx.execute(sql`update payout set split_pesewas = 0, charge_pesewas = 0, amount_pesewas = t.n, withheld_pesewas = floor(t.n::numeric * wht_rate_bp / 10000)::int
+      from (select coalesce(sum(amount_pesewas), 0)::int as n from payout_item where payout_id = ${payoutId}::uuid) t where payout.id = ${payoutId}::uuid`)
+
 /**
  * Builds the list (the Monday job, or "Build the list now"): each owed stop
  * joins its partner's open payout, or a new one for this week. One build at
@@ -131,7 +201,7 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
   const { weekOf, upTo } = listWeek(opts.today ?? accraDate())
   const db = getAdminDB()
   return await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
+    await lockList(tx)
     // Withholding tax (#549, D216): worked out on what's due each time the list is built, until the payout is paid
     const wht = (await getTaxSettings()).settings.withholding
     const found = await candidates(opts.orgId ?? null, upTo)
@@ -238,8 +308,7 @@ async function addHostStops(tx: Tx, o: { orgId: string | null, upTo: string, wee
     // The months it took are owed again: worked out below, or by the next payout when this one failed (#731)
     await tx.delete(hostChargeTake).where(eq(hostChargeTake.payoutId, p.id))
     // What was withheld from a failed one follows its new amount; an owed one is worked out again below
-    await tx.execute(sql`update payout set split_pesewas = 0, charge_pesewas = 0, amount_pesewas = t.n, withheld_pesewas = floor(t.n::numeric * wht_rate_bp / 10000)::int
-      from (select coalesce(sum(amount_pesewas), 0)::int as n from payout_item where payout_id = ${p.id}::uuid) t where payout.id = ${p.id}::uuid`)
+    await retotal(tx, p.id)
   }
   const byHost = new Map<string, typeof owed>()
   for (const s of now.values()) byHost.set(s.organizationId, [...(byHost.get(s.organizationId) ?? []), s])

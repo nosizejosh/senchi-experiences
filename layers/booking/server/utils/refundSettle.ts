@@ -9,6 +9,7 @@ import { sentPesewas } from '../../shared/utils/refundRules'
 import { statusAfterRefund } from '../../shared/utils/settle'
 import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
+import { leftFor } from './owed'
 import { receivedFor, transfersPesewas } from './transfers'
 
 type Db = ReturnType<typeof getAdminDB>
@@ -29,6 +30,23 @@ export async function matchCreditPaid(tx: Tx, bookingId: string, reason: string)
   const left = owedInAll(b) - await receivedFor(tx, b.id)
   const to = b.status === 'paid' ? (left > 0 ? 'confirmed' : null) : left <= 0 && reason !== 'late_payment' ? 'paid' : null
   if (!to) return null
+  await tx.update(booking).set({ status: to }).where(eq(booking.id, b.id))
+  return { code: b.code, from: b.status, to }
+}
+
+/**
+ * …and one paid the usual way, when some of a refund made for a cheaper day is
+ * off its price (#1062, D395): that money counts as paid again when Paystack
+ * refuses the refund, and is owed once it is sent again. Any other refund
+ * leaves the status alone (D391).
+ */
+export async function matchPaid(tx: Tx, bookingId: string, r: { reason: string, priceOffPesewas: number | null }): ReturnType<typeof matchCreditPaid> {
+  const [b] = await tx.select().from(booking).where(eq(booking.id, bookingId)).limit(1)
+  if (b?.onCreditAt) return matchCreditPaid(tx, bookingId, r.reason)
+  if (!b || !r.priceOffPesewas || !['paid', 'confirmed', 'balance_due'].includes(b.status)) return null
+  const { leftPesewas } = await leftFor(tx, { ...b, status: 'confirmed' })
+  if (leftPesewas == null || (b.status === 'paid') === (leftPesewas === 0)) return null
+  const to = leftPesewas === 0 ? 'paid' as const : 'confirmed' as const
   await tx.update(booking).set({ status: to }).where(eq(booking.id, b.id))
   return { code: b.code, from: b.status, to }
 }
@@ -67,7 +85,7 @@ export async function settleRefundRow(refundId: string, status: 'processed' | 'f
     const nothingLeft = payments.every(p => paymentNet(p, refunds).refundable <= 0)
     const next = statusAfterRefund(b!.status, nothingLeft ? { ...money, netPesewas: Math.min(0, money.netPesewas) } : money, !!b!.cancelChargePesewas || (!!b!.onCreditAt && await transfersPesewas(tx, b!.id) > 0))
     if (next !== b!.status) await tx.update(booking).set({ status: next }).where(eq(booking.id, b!.id))
-    const credit = await matchCreditPaid(tx, b!.id, r.reason)
+    const credit = await matchPaid(tx, b!.id, r)
     return { code: b!.code, from: b!.status, to: credit?.to ?? next }
   })
   if (!out) return 'already settled'

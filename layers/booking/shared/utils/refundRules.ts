@@ -1,5 +1,6 @@
 /**
- * A refund smaller than Paystack will send (#981, D390). Paystack refuses any
+ * Refunds as settings: what a refund made by hand is for (#1062, D395), below,
+ * and one smaller than Paystack will send (#981, D390). Paystack refuses any
  * refund under GH₵1 ("Cannot refund less than GHS1"), so one that works out
  * smaller is rounded up to GH₵1, or left for a person: System → Bookings.
  * What was added is kept beside the amount owed (`payment_refund.
@@ -15,15 +16,25 @@ export interface RefundRules {
   [k: string]: number | string
   /** A refund that works out under GH₵1: rounded up so it can go, or left for a person to pay */
   small: 'round_up' | 'by_hand'
+  /** A refund a sys-admin makes by hand (#1062, D395): what the form starts on, and what one sent without saying is */
+  byHand: RefundFor
 }
 
-export const REFUND_DEFAULTS: RefundRules = { small: 'round_up' }
+/** A goodwill is never asked for again; one for a cheaper day comes off the price as the booking moves to it */
+export type RefundFor = 'goodwill' | 'cheaper_day'
+export const REFUND_FOR: { value: RefundFor, label: string }[] = [
+  { value: 'goodwill', label: 'A goodwill: never asked for again' },
+  { value: 'cheaper_day', label: 'For a cheaper day: it comes off the price when the booking moves to one' }
+]
+
+export const REFUND_DEFAULTS: RefundRules = { small: 'round_up', byHand: 'goodwill' }
 
 export const REFUND_RULES: RuleGroup<RefundRules> = {
   key: 'refunds',
-  title: 'Small refunds',
-  intro: 'Paystack sends no refund under GH₵1. What happens when one works out smaller, after a cancellation or a cheaper weather change for example.',
+  title: 'Refunds',
+  intro: 'What a refund made by hand in System → Payments is for, and what happens when one works out under GH₵1, which Paystack never sends: after a cancellation or a cheaper weather change, for example.',
   fields: [
+    { key: 'byHand', kind: 'choice', label: 'A refund made by hand starts as', help: 'Whoever makes it can change it. It matters if the trip later costs more: a goodwill is still never asked for again, and what came off for a cheaper day is. On a company\'s credit every refund is owed again either way.', options: REFUND_FOR },
     { key: 'small', kind: 'choice', label: 'A refund under GH₵1', help: 'Rounding up costs 82Brands less than GH₵1 each time, and nobody is asked for it back. Either way, when less than GH₵1 of the payment is left, it is listed in System → Payments, card 8, to pay by mobile money.', options: [{ value: 'round_up', label: 'Rounded up to GH₵1, and it goes by itself' }, { value: 'by_hand', label: 'Listed for a person to pay by mobile money' }] }
   ],
   defaults: REFUND_DEFAULTS,
