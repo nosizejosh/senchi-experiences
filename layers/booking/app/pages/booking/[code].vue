@@ -405,20 +405,22 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <!-- No signal (#52): the page comes from the phone; say how old it may be, and catch up when the signal is back -->
       <OfflineNote text="No signal. This is your trip as it was when you last opened this page; payments and changes show when you're back online." @back="catchUp" />
       <!-- The pass: what, when, who, and what's left -->
-      <section class="pass" :aria-label="`Booking ${v.code}`">
+      <DsTicket as="section" variant="filled" stub="end" class="pass" :aria-label="`Booking ${v.code}`">
         <LazyBookedMoment v-if="celebrating" :mood="mood" :occasion="v.theme" @done="celebrating = false" />
         <div class="pass-main">
           <p class="text-[0.8125rem] font-semibold">{{ checking ? 'Checking your payment…' : words.headline }} · {{ v.code }}</p>
           <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight">{{ title }}</h1>
           <p v-if="daysTo && !['cancelled', 'refunded', 'expired'].includes(v.status)" class="mt-2 text-base font-extrabold">{{ daysTo }}</p>
         </div>
-        <div class="pass-stub">
-          <p><span class="stub-label">When</span><b>{{ day(v.date) }}</b><span v-if="v.nights" class="block text-xs">{{ v.nights === 1 ? '1 night' : `${v.nights} nights` }}</span></p>
-          <p><span class="stub-label">Who</span><b>{{ v.guests === 1 ? '1 person' : `${v.guests} people` }}</b></p>
-          <p v-if="left && (v.paidPesewas || v.cancelCharge)"><span class="stub-label">Left to pay</span><b>{{ cedis(left) }}</b></p>
-          <p v-else-if="v.totalPesewas != null"><span class="stub-label">Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
-        </div>
-      </section>
+        <template #stub>
+          <div class="pass-stub">
+            <p><span class="stub-label">When</span><b>{{ day(v.date) }}</b><span v-if="v.nights" class="block text-xs">{{ v.nights === 1 ? '1 night' : `${v.nights} nights` }}</span></p>
+            <p><span class="stub-label">Who</span><b>{{ v.guests === 1 ? '1 person' : `${v.guests} people` }}</b></p>
+            <p v-if="left && (v.paidPesewas || v.cancelCharge)"><span class="stub-label">Left to pay</span><b>{{ cedis(left) }}</b></p>
+            <p v-else-if="v.totalPesewas != null"><span class="stub-label">Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
+          </div>
+        </template>
+      </DsTicket>
       <!-- Booked from a surprise plan (#134, D180) -->
       <p v-if="v.surprise" class="surprise-note mt-3">A surprise: keep this page, its messages and its calendar entry to yourself. The partners know not to contact the person it's for, and it has no link to share with them.</p>
 
@@ -582,9 +584,10 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 
 <style scoped>
 .hub { max-width: 36rem; padding-top: 1.25rem; }
-.pass { position: relative; display: flex; overflow: hidden; border-radius: var(--ds-radius-xl); background: var(--theme-accent); color: var(--theme-accent-ink); }
-.pass-main { flex: 1; min-width: 0; padding: 1rem 1rem 1.125rem; }
-.pass-stub { width: 7.5rem; flex: none; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem 0.75rem; border-left: 2px dashed currentColor; font-size: 0.8125rem; }
+/* The pass itself, its notches and perforation: DsTicket (#1072) */
+.pass { --tk-fill: var(--theme-accent); --tk-perf: currentColor; --tk-stub: 7.5rem; --tk-radius: var(--ds-radius-xl); --tk-notch: 9px; color: var(--theme-accent-ink); }
+.pass-main { padding: 1rem 1rem 1.125rem; }
+.pass-stub { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem 0.75rem; font-size: 0.8125rem; }
 .stub-label { display: block; font-size: 0.6875rem; }
 .next { padding: 1rem; border: 2px solid var(--theme-accent); border-radius: var(--ds-radius-l); background: var(--ds-surface-raised); color: var(--ds-ink); }
 .next-label { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
