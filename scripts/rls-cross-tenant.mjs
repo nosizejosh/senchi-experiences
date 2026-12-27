@@ -394,6 +394,28 @@ try {
       check(n === counts[i], `${table}: ${names[i]} sees ${counts[i]} (got ${n})`)
     }
   }
+  // The event log (#990, #991, D403): a host its own, a partner its own and those it is named on, 82Brands' own events nobody
+  const events = [
+    ['tenant', 'booking', A, null, 'booking.submitted'], ['tenant', 'partner', A, P, 'booking.line_accepted'], ['tenant', 'booking', B, null, 'booking.submitted'], ['tenant', 'team', P, null, 'team.joined'],
+    ['platform', 'money', A, null, 'payment.reconciliation_failed'], ['platform', 'money', A, P, 'payment.reconciliation_failed'], ['platform', 'system', null, null, 'auth.sign-in.email']
+  ]
+  for (const [level, kind, org, supplier, action] of events) await client.query(`INSERT INTO activity_event (id, level, kind, organization_id, supplier_organization_id, actor_kind, action) VALUES ($1, $2, $3, $4, $5, 'system', $6)`, [id(), level, kind, org, supplier, action])
+  for (const [user, who, n] of [[uA, 'host A', 2], [uB, 'host B', 1], [uP, 'partner P', 2], [uNone, 'no organisation', 0]]) {
+    const got = await visible('activity_event', user)
+    check(got === n, `activity_event: ${who} sees ${n} (got ${got})`)
+  }
+  const signedOut = await visible('activity_event', null)
+  check(signedOut === 0 || String(signedOut).startsWith('error: permission denied'), `activity_event: signed out sees nothing (got ${signedOut})`)
+  for (const [what, sql] of [['who it was by id', 'SELECT actor_user_id FROM activity_event'], ['a payment reference', 'SELECT payment_reference FROM activity_event'], ['what it was about, by id', 'SELECT subject_id FROM activity_event'], ['its facts', 'SELECT facts FROM activity_event'], ['a change\'s values', 'SELECT change FROM activity_event'], ['a change to one', `UPDATE activity_event SET action = 'x'`], ['a new one', `INSERT INTO activity_event (id, level, kind, organization_id, actor_kind, action) VALUES ('${id()}', 'tenant', 'booking', '${A}', 'guest', 'x')`], ['a delete', 'DELETE FROM activity_event']]) {
+    await client.query('SAVEPOINT ev')
+    await client.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [uA])
+    await client.query('SET LOCAL ROLE authenticated')
+    let said = 'allowed'
+    try { await client.query(sql) }
+    catch (e) { said = e.message }
+    await client.query('ROLLBACK TO SAVEPOINT ev')
+    check(/permission denied/.test(said), `activity_event: ${what} is refused (${said})`)
+  }
   check(await visible('interest_signup', null) === 0, 'interest_signup: signed out sees nothing')
   check(await visible('product', null) === 0 || String(await visible('product', null)).startsWith('error'), 'product: signed out sees nothing')
   check((await visible('theme', null)) >= 1, 'theme: signed out can read themes')

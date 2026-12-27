@@ -181,7 +181,7 @@ export async function closePartnerDates(partner: Partner, productId: string, ran
   })
   if (!closed.length) throw fail(409, 'Already closed.')
   await liveNow(productId)
-  await logAuditEvent({ userId, category: 'catalogue', action: 'schedule.partner_closed', targetType: 'product', targetId: productId, status: 'success', details: JSON.stringify({ partner: partner.id, dates: closed }) })
+  await logAuditEvent({ userId, category: 'catalogue', action: 'schedule.partner_closed', targetType: 'product', targetId: productId, status: 'success', details: JSON.stringify({ partner: partner.id, dates: closed, ...(closed.length > 1 ? { from: closed[0], to: closed.at(-1) } : { date: closed[0] }) }) })
   const kept = (await bookedOf(productId, range)).filter(b => closed.includes(b.date))
   const paying = (await payingOn(productId, today)).some(b => closed.includes(b.date))
   const words = closed.length === 1 ? closed[0]! : `${closed[0]} to ${closed.at(-1)}`
