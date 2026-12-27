@@ -185,16 +185,18 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       </div>
 
       <!-- The pass -->
-      <div class="pass">
-        <div class="flex-1 p-4">
+      <DsTicket variant="filled" stub="end" class="pass">
+        <div class="p-4">
           <p class="text-xs font-semibold" :class="{ 'opacity-90': !view.locked }">Planning together<template v-if="organisers.length"> · {{ listWords(organisers) }} organise{{ organisers.length === 1 ? 's' : '' }}</template></p>
           <h1 class="mt-0.5 font-heading text-[1.5rem] font-extrabold leading-tight tracking-[-0.02em]">{{ title }}</h1>
         </div>
-        <div v-if="!view.locked" class="stub">
-          <span><small>When</small><b>{{ shortDay(view.date) }}</b></span>
-          <span><small>Who</small><b>{{ view.guests }} {{ view.guests === 1 ? 'person' : 'people' }}</b></span>
-        </div>
-      </div>
+        <template v-if="!view.locked" #stub>
+          <div class="stub">
+            <span><small>When</small><b>{{ shortDay(view.date) }}</b></span>
+            <span><small>Who</small><b>{{ view.guests }} {{ view.guests === 1 ? 'person' : 'people' }}</b></span>
+          </div>
+        </template>
+      </DsTicket>
 
       <OfflineNote text="No signal. This is the plan as it was when you last opened it." class="mt-3" />
 
@@ -320,8 +322,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 </template>
 
 <style scoped>
-.pass { display: flex; overflow: hidden; border-radius: 22px; background: var(--theme-accent); color: var(--theme-accent-ink); }
-.stub { display: flex; width: 7.5rem; flex: none; flex-direction: column; gap: 0.375rem; padding: 0.75rem; border-left: 2px dashed color-mix(in srgb, currentColor 45%, transparent); font-size: 0.875rem; }
+/* The pass itself, its notches and perforation: DsTicket (#1072) */
+.pass { --tk-fill: var(--theme-accent); --tk-perf: color-mix(in srgb, currentColor 45%, transparent); --tk-stub: 7.5rem; --tk-radius: 22px; --tk-notch: 9px; color: var(--theme-accent-ink); }
+.stub { display: flex; flex-direction: column; gap: 0.375rem; padding: 0.75rem; font-size: 0.875rem; }
 .stub small { display: block; font-size: 0.6875rem; opacity: 0.88; }
 .join { padding: 1rem; border: 2px solid var(--theme-accent); border-radius: 20px; }
 .answer { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 56px; padding: 0.75rem 1rem; border-radius: 18px; background: var(--ds-surface-tint); color: var(--ds-ink); text-align: left; }
