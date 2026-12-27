@@ -15,7 +15,13 @@ Decisions D441 and D442 (#1102). The layer is `layers/field/`; its tables are in
 | `rls.is_org_member()`, `rls.user_org_ids()`, `rls.is_member_of_partners_host()` | every row-level policy |
 | `server/middleware/1.org-context.ts` | back-office pages: a scout is sent to `/scout/<organisation>` |
 
-**A new route needs nothing** if it uses one of the guards. A query that joins `member` to decide who may read something adds `onTheTeam`. Never compare a role with `!== null`.
+Better-Auth compares ids as Postgres does, which reads capitals, braces and missing dashes as the same id, so `refusedByTeamGate()` refuses an id that isn't written as we write them.
+
+**Who becomes a scout:** only a sys-admin's invitation to the platform organisation (`beforeCreateInvitation`), and never by a change of role or a transfer. One invited again starts on no area (`clearScoutAreas()`).
+
+**Before rolling back** to a release older than this one, remove every scout in System → Scouts: the code before it lets any member of an organisation read.
+
+**A new route needs nothing** if it uses one of the guards. A query that joins `member` to decide who may read something adds `onTheTeam`; `scouts.test.ts` fails one that doesn't. Never compare a role with `!== null`.
 
 ## A scout's own routes
 
@@ -29,7 +35,7 @@ Decisions D441 and D442 (#1102). The layer is `layers/field/`; its tables are in
 | `GET`, `PATCH /api/scout/:slug/prospects/:id` | reads or changes one; `version` is the copy it was made on |
 | `POST /api/scout/:slug/prospects/:id/visits` | logs a visit; `id` is the phone's |
 
-Every query in `prospects.ts` is by organisation **and** scout, so another scout's id is a 404. Refusals carry `data.reason`: `duplicate`, `outside`, `area_closed`, `changed` (with `now`), `day`, `check`, `id`. The phone decides what to show by it.
+Every query in `prospects.ts` is by organisation **and** scout, so another scout's id is a 404. A pin put right keeps its area while it is still in it, closed or not; the status is worked out from all the visits in the order they were made; a change sent twice isn't a conflict. **Settings are read before the transaction**, never in it: with a cold cache that needs a second connection, and the pool has five. Refusals carry `data.reason`: `duplicate`, `outside`, `area_closed`, `changed` (with `now`), `day`, `check`, `id`. The phone decides what to show by it.
 
 Sys-admins: `/api/admin/scouts` (areas, people, prospects) through `scoutOffice.ts`.
 

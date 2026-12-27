@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -15,7 +16,7 @@ const north = (m: number) => ({ lat: SENCHI.lat + m / 111_195, lng: SENCHI.lng }
 describe('the scout role', () => {
   it('may do nothing but its own prospects', () => {
     for (const [resource, actions] of Object.entries(statement)) {
-      for (const action of actions) expect(roleMay('scout', resource as keyof typeof statement, action), `${resource}.${action}`).toBe(resource === 'prospect' && action !== 'readAll')
+      for (const action of actions) expect(roleMay('scout', resource as keyof typeof statement, action), `${resource}.${action}`).toBe(resource === 'prospect')
     }
   })
   it('isn\'t the team, nor is a role nobody has defined; with a team role as well, it is', () => {
@@ -28,6 +29,23 @@ describe('the scout role', () => {
   it('the database keeps the same list of team roles', () => {
     const sql = readFileSync(join(root, 'supabase/migrations/0145_scouts.sql'), 'utf8')
     expect(sql).toContain(`ARRAY[${TEAM_ROLES.map(r => `'${r}'`).join(', ')}]`)
+  })
+  it('every server file that reads the team says who counts as it, or is here with why it needn\'t', () => {
+    const SAYS_WHY: Record<string, string> = {
+      'layers/activity/server/utils/activityFeed.ts': 'names the people in the Who filter, for a reader already let in',
+      'layers/booking/server/utils/inStayOrders.ts': 'owners and admins only', 'layers/booking/server/utils/partnerPortal.ts': 'owners and admins only', 'layers/booking/server/utils/payoutDetails.ts': 'owners and admins only',
+      'layers/booking/server/utils/weatherChanges.ts': 'owners and admins only', 'layers/booking/server/utils/weatherPlans.ts': 'owners and admins only', 'layers/catalogue/server/utils/checkReminders.ts': 'owners only',
+      'layers/messaging/server/utils/whatsappChats.ts': 'owners and admins only', 'layers/organisers/server/utils/organiserData.ts': 'owners only', 'server/utils/orgApplications.ts': 'owners only', 'server/utils/orgEmail.ts': 'owners and admins only',
+      'layers/field/server/utils/scoutAccess.ts': 'the scouts\' own door', 'layers/field/server/utils/scoutOffice.ts': 'lists the scouts, for sys-admins', 'layers/field/server/api/admin/scouts/people/index.post.ts': 'is this person in already, for sys-admins',
+      'server/api/admin/organizations/index.get.ts': 'counts, for sys-admins', 'server/api/org/invitations/[id]/accept.post.ts': 'is this person in already', 'server/api/org/members/[memberId].delete.ts': 'owners and admins remove someone',
+      'server/api/org/members/[memberId].patch.ts': 'refuses a scout by isTeamRole', 'server/utils/orgKinds.ts': 'memberRole(), judged by requireOrgAccess()', 'server/utils/requirePermission.ts': 'judged by the role\'s own permissions',
+      'server/utils/removeApplicant.ts': 'removes a person with their business', 'server/utils/removeUser.ts': 'removes a person'
+    }
+    const files = execFileSync('git', ['ls-files', 'server', 'layers'], { cwd: root, encoding: 'utf8' }).split('\n').filter(f => /(^|\/)server\/.*\.ts$/.test(f) && !f.includes('/database/'))
+    const readers = files.filter(f => /(?:from|[a-z]+Join)\(member\b|\b(?:from|join) member\b/.test(readFileSync(join(root, f), 'utf8')))
+    expect(readers.length).toBeGreaterThan(20)
+    expect(readers.filter(f => !readFileSync(join(root, f), 'utf8').includes('onTheTeam') && !SAYS_WHY[f]), 'a query on member that decides who may read adds onTheTeam (docs/code/74-scouts.md)').toEqual([])
+    expect(Object.keys(SAYS_WHY).filter(f => !readers.includes(f)), 'no longer reads it').toEqual([])
   })
   it('an organisation call is about the one it names, else the active one', () => {
     expect(orgsNamed({ query: { organizationSlug: 'x' } }, 'active')).toEqual({ ids: [], slugs: ['x'] })

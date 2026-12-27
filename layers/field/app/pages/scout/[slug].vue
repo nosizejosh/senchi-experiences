@@ -21,7 +21,6 @@ onMounted(async () => {
     state.value = status === 401 ? 'signed-out' : status === 403 ? 'not-yours' : 'offline'
   }
 })
-const areaName = (id: string) => home.value?.areas.find(a => a.id === id)?.name ?? ''
 useSeoMeta({ title: 'Scout', robots: 'noindex, nofollow' })
 useHead({ titleTemplate: null })
 </script>
@@ -42,7 +41,7 @@ useHead({ titleTemplate: null })
       <section class="card">
         <h2>Your prospects</h2>
         <p v-if="!home.prospects.length" class="sub">None yet.</p>
-        <ul v-else><li v-for="p in home.prospects" :key="p.id"><b>{{ p.name }}</b><span class="sub"> · {{ PROSPECT_CATEGORIES[p.category] }} · {{ areaName(p.areaId) }} · {{ PROSPECT_STATUSES[p.status] }}</span></li></ul>
+        <ul v-else><li v-for="p in home.prospects" :key="p.id"><b>{{ p.name }}</b><span class="sub"> · {{ PROSPECT_CATEGORIES[p.category] }} · {{ p.area }} · {{ PROSPECT_STATUSES[p.status] }}</span></li></ul>
       </section>
     </template>
   </main>

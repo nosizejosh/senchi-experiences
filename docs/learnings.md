@@ -257,6 +257,13 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | Closing a date told the host "Nobody had booked" when a group's paid quote was on it (#745, found by the fresh review) | What was booked was read from `slot.booked`; a paid quote takes no places except for nights | Read what is booked from `booking_line`, never from the slots; filter by date before any limit | `partner-photos-days-check.mjs` |
 | A departure more than 120 days ahead stayed on sale after its times changed (#745, found by the fresh review) | Slots are made and compared 120 days ahead, but a booking further on makes its own | `syncSlots()` also brings the slots past that day into step, adding none | `partner-photos-days-check.mjs` |
 
+## Scouts (#1102)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A scout read the whole team, emails included, by writing the organisation's id in capitals (found by the fresh review) | The gate compared ids as text; Better-Auth asks Postgres, which reads capitals, braces and missing dashes as the same uuid | An id not written as we write them is refused | `scout-check.mjs` |
+| One phone sending ten prospects at once held the site up for 10 seconds and lost most of them (found by the fresh review) | The settings were read inside the transaction. With a cold cache that takes a second connection, and the others, waiting for the scout's lock, held all five | Read settings before a transaction opens | `scout-check.mjs` holds the first one up |
+
 ## The Test Lab and the in-app manual
 
 | Symptom | Cause | Fix | Caught by |

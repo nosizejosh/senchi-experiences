@@ -4,33 +4,34 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { isScoutRole, isTeamRole } from '~~/server/utils/permissions'
 import { trace } from '../../../activity/server/utils/trace'
 import { fieldsChanged } from '../../../activity/shared/utils/activity'
-import { AREA_LIMITS, isPin, type ProspectCategory, type ProspectStatus } from '../../shared/utils/scouts'
+import { AREA_LIMITS, isPin, type ProspectCategory, type ProspectStatus, type ProspectVisit, type VisitOutcome } from '../../shared/utils/scouts'
 import { platformOrg } from './scoutAccess'
 
 /** System → Scouts (#1102, D441, D442): the areas, who scouts them, who is invited, and every prospect. Sys-admins only: the routes check */
 export interface OfficeArea { id: string, name: string, lat: number, lng: number, radiusMetres: number, open: boolean, scouts: string[], prospects: number }
 export interface OfficeScout { id: string, name: string, email: string, prospects: number, lastVisit: string | null }
-export interface OfficeProspect { id: string, name: string, category: ProspectCategory, area: string, scout: string | null, status: ProspectStatus, contactName: string | null, contactPhone: string | null, visits: number, lat: number, lng: number, foundAt: string }
+export interface OfficeProspect { id: string, name: string, category: ProspectCategory, area: string, scout: string | null, status: ProspectStatus, contactName: string | null, contactPhone: string | null, note: string | null, visits: ProspectVisit[], lat: number, lng: number, foundAt: string }
 
 const PROSPECTS_SHOWN = 200
 
 export async function scoutOffice() {
   const org = await platformOrg()
   const db = getAdminDB()
-  const [areas, links, members, invited, counts, visits, prospects] = await Promise.all([
+  const [areas, links, members, invited, counts, lastVisits, prospects] = await Promise.all([
     db.select().from(fieldArea).where(eq(fieldArea.organizationId, org.id)).orderBy(asc(fieldArea.name)),
     db.select({ areaId: fieldAreaScout.areaId, userId: fieldAreaScout.userId }).from(fieldAreaScout).where(eq(fieldAreaScout.organizationId, org.id)),
     db.select({ id: user.id, name: user.name, email: user.email, role: member.role }).from(member).innerJoin(user, eq(user.id, member.userId)).where(eq(member.organizationId, org.id)).orderBy(asc(user.name)),
     db.select({ id: invitation.id, email: invitation.email, role: invitation.role, expiresAt: invitation.expiresAt }).from(invitation).where(and(eq(invitation.organizationId, org.id), eq(invitation.status, 'pending'), gt(invitation.expiresAt, new Date()))),
     db.select({ areaId: fieldProspect.areaId, scoutId: fieldProspect.scoutId, n: sql<number>`count(*)::int` }).from(fieldProspect).where(eq(fieldProspect.organizationId, org.id)).groupBy(fieldProspect.areaId, fieldProspect.scoutId),
-    db.select({ prospectId: fieldVisit.prospectId, scoutId: fieldVisit.scoutId, n: sql<number>`count(*)::int`, last: sql<string>`max(${fieldVisit.visitedAt})` }).from(fieldVisit).where(eq(fieldVisit.organizationId, org.id)).groupBy(fieldVisit.prospectId, fieldVisit.scoutId),
+    db.select({ scoutId: fieldVisit.scoutId, last: sql<string>`max(${fieldVisit.visitedAt})` }).from(fieldVisit).where(eq(fieldVisit.organizationId, org.id)).groupBy(fieldVisit.scoutId),
     db.select({ p: fieldProspect, area: fieldArea.name, scout: user.name }).from(fieldProspect).innerJoin(fieldArea, eq(fieldArea.id, fieldProspect.areaId)).leftJoin(user, eq(user.id, fieldProspect.scoutId))
       .where(eq(fieldProspect.organizationId, org.id)).orderBy(desc(fieldProspect.createdAt), desc(fieldProspect.id)).limit(PROSPECTS_SHOWN)
   ])
+  const visits = prospects.length ? await db.select().from(fieldVisit).where(inArray(fieldVisit.prospectId, prospects.map(x => x.p.id))).orderBy(desc(fieldVisit.visitedAt), desc(fieldVisit.id)) : []
   const total = (keep: (c: typeof counts[number]) => boolean) => counts.filter(keep).reduce((n, c) => n + c.n, 0)
   const scouts: OfficeScout[] = members.filter(m => isScoutRole(m.role)).map((m) => {
-    const last = visits.filter(v => v.scoutId === m.id).map(v => new Date(v.last).toISOString()).sort().at(-1) ?? null
-    return { id: m.id, name: m.name, email: m.email, prospects: total(c => c.scoutId === m.id), lastVisit: last }
+    const last = lastVisits.find(v => v.scoutId === m.id)?.last
+    return { id: m.id, name: m.name, email: m.email, prospects: total(c => c.scoutId === m.id), lastVisit: last ? new Date(last).toISOString() : null }
   })
   const known = new Set(scouts.map(s => s.id))
   return {
@@ -38,8 +39,8 @@ export async function scoutOffice() {
     scouts,
     invited: invited.filter(i => isScoutRole(i.role)).map(i => ({ id: i.id, email: i.email, until: i.expiresAt.toISOString() })),
     prospects: prospects.map(({ p, area, scout }): OfficeProspect => ({
-      id: p.id, name: p.name, category: p.category as ProspectCategory, area, scout, status: p.status as ProspectStatus, contactName: p.contactName, contactPhone: p.contactPhone,
-      visits: visits.filter(v => v.prospectId === p.id).reduce((n, v) => n + v.n, 0), lat: p.lat, lng: p.lng, foundAt: p.foundAt.toISOString()
+      id: p.id, name: p.name, category: p.category as ProspectCategory, area, scout, status: p.status as ProspectStatus, contactName: p.contactName, contactPhone: p.contactPhone, note: p.note,
+      visits: visits.filter(v => v.prospectId === p.id).map(v => ({ id: v.id, outcome: v.outcome as VisitOutcome, note: v.note, visitedAt: v.visitedAt.toISOString() })), lat: p.lat, lng: p.lng, foundAt: p.foundAt.toISOString()
     })),
     prospectsInAll: total(() => true)
   }

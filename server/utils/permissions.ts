@@ -45,7 +45,7 @@ export const statement = {
   team: ['invite', 'remove', 'updateRole'],
 
   // Businesses scouts find in the field, and their packs (#1102, D441)
-  prospect: ['create', 'read', 'update', 'readAll']
+  prospect: ['create', 'read', 'update']
 } as const
 
 /**
@@ -69,8 +69,7 @@ export const owner = ac.newRole({
   settings: ['read', 'update'],
   auditLog: ['read'],
   apiKey: ['create', 'read', 'delete'],
-  team: ['invite', 'remove', 'updateRole'],
-  prospect: ['read', 'readAll']
+  team: ['invite', 'remove', 'updateRole']
 })
 
 // Admin: Full control except billing and some org settings
@@ -82,8 +81,7 @@ export const admin = ac.newRole({
   settings: ['read', 'update'],
   auditLog: ['read'],
   apiKey: ['create', 'read', 'delete'],
-  team: ['invite', 'remove', 'updateRole'],
-  prospect: ['read', 'readAll']
+  team: ['invite', 'remove', 'updateRole']
 })
 
 // Member: Can create and manage own resources
