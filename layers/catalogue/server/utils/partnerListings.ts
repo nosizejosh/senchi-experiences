@@ -9,6 +9,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { ghanaToday } from '../../../booking/shared/utils/cancel'
 import { feeRate, PAYSTACK_RULES } from '../../../booking/shared/utils/termsFeesRules'
+import { PERCENT_RULES } from '../../shared/utils/percentRules'
 import { requireTwoStep } from '../../../booking/server/utils/twoStep'
 import { pricesToExplain } from '../../shared/utils/priceChange'
 import { keepPriceChange } from './priceHistory'
@@ -208,6 +209,8 @@ export async function deleteListing(partnerId: string, id: string) {
 export async function hostListings(hostId: string) {
   const db = getAdminDB()
   const fee = feeRate(await rulesNow(PAYSTACK_RULES))
+  // What guests would pay for a new one, at the markup it will start with (#1084)
+  const { markupStart } = await rulesNow(PERCENT_RULES)
   const rows = await db.select({ l: partnerListing, partner: organization.name, rateBasis: partnership.rateBasis, p: product })
     .from(partnerListing).innerJoin(organization, eq(organization.id, partnerListing.partnerOrganizationId))
     .innerJoin(partnership, eq(partnership.id, partnerListing.partnershipId)).leftJoin(product, eq(product.id, partnerListing.productId))
@@ -229,15 +232,13 @@ export async function hostListings(hostId: string) {
       photos: d.photos ?? [],
       photosNow: p?.photos ?? [],
       // A change that leaves the price alone leaves what guests pay alone too (D327)
-      guestPricePesewas: p && l.kind === 'change' && !changes.some(c => c.key === 'pricePesewas') ? p.guestPricePesewas : guest(d.pricePesewas, p?.markupPercent ?? DEFAULT_MARKUP),
+      guestPricePesewas: p && l.kind === 'change' && !changes.some(c => c.key === 'pricePesewas') ? p.guestPricePesewas : guest(d.pricePesewas, p?.markupPercent ?? markupStart),
       guestPriceNow: p?.guestPricePesewas ?? null,
       priceBasis: d.priceBasis
     }
   })
 }
 
-/** Our markup on a new partner product until the host sets another: the column's own default */
-const DEFAULT_MARKUP = 15
 
 /** `needsLicence`, for a new one: the host says whether it is on water or a guided tour (D7). `reason` and `guestPriceSeen` (what the host read that guests would pay), for a change that moves the price (#710) */
 export type ListingDecision = { readAt: string } & ({ action: 'accept', needsLicence?: boolean, note?: string, reason?: string, guestPriceSeen?: number | null } | { action: 'changes' | 'decline', note: string })
@@ -250,6 +251,7 @@ export type ListingDecision = { readAt: string } & ({ action: 'accept', needsLic
 export async function decideListing(host: { id: string, slug: string | null, name: string }, id: string, d: ListingDecision, by: string) {
   const db = getAdminDB()
   const fee = feeRate(await rulesNow(PAYSTACK_RULES))
+  const { markupStart } = await rulesNow(PERCENT_RULES)
   const status: ListingStatus = d.action === 'accept' ? 'accepted' : d.action === 'changes' ? 'changes' : 'declined'
   // The partner's checks on file, as every save of a product looks at them (D166, D281)
   const [who] = await db.select({ id: partnerListing.partnerOrganizationId }).from(partnerListing).where(and(eq(partnerListing.id, id), eq(partnerListing.organizationId, host.id))).limit(1)
@@ -273,7 +275,7 @@ export async function decideListing(host: { id: string, slug: string | null, nam
       if (l.kind === 'new') {
         if (d.needsLicence === undefined) throw fail(400, 'Say whether it\'s on water or a guided tour')
         isNew = true
-        const made = await createFrom(tx, host.id, l, x, deal.rateBasis, d.needsLicence, fee)
+        const made = await createFrom(tx, host.id, l, x, deal.rateBasis, d.needsLicence, fee, markupStart)
         productId = made.id
         wrote = { fields: ['new'], guestPricePesewas: made.guestPricePesewas }
       }
@@ -300,7 +302,7 @@ export async function decideListing(host: { id: string, slug: string | null, nam
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
 /** A draft product from a new listing: sold on request, so the partner answers each booking, with its days as the schedule */
-async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetails, rateBasis: string, needsLicence: boolean, fee: number) {
+async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetails, rateBasis: string, needsLicence: boolean, fee: number, markupStart: number) {
   // Guests open /experiences/<address> whoever the host is, so no other product may have it; two answers at once can't take the same one
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('listing-slug'))`)
   const taken = (await tx.select({ slug: product.slug }).from(product)).map(p => p.slug)
@@ -308,7 +310,7 @@ async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetai
   const [p] = await tx.insert(product).values({
     organizationId: hostId, supplierOrganizationId: l.partnerOrganizationId, partnershipId: l.partnershipId,
     slug: listingSlug(x.name, taken), name: x.name, kind: x.kind, priceBasis: x.priceBasis, bookingMode: 'on_request', description: x.description,
-    ...price, markupPercent: DEFAULT_MARKUP, guestPricePesewas: guestPricePesewas({ rateBasis, ...price, markupPercent: DEFAULT_MARKUP }, fee),
+    ...price, markupPercent: markupStart, guestPricePesewas: guestPricePesewas({ rateBasis, ...price, markupPercent: markupStart }, fee),
     rateIsEstimate: false, rateInWriting: true, included: x.included, excluded: x.excluded, meetingPoint: x.meetingPoint,
     durationMinutes: x.durationMinutes, minGuests: x.minGuests, maxGuests: x.maxGuests, noticeHours: x.noticeHours, outdoors: x.outdoors, ...(x.photos?.length ? { photos: x.photos } : {}),
     // On water or a guided tour: insurance and a licence on file before it can go on sale (D7), as the product page starts them

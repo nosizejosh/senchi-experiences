@@ -999,3 +999,28 @@ Use a test account that isn't in `NUXT_SUPER_ADMIN_EMAILS`, with a password, and
 **Steps:** Signed in as Josh, ask to change the email, with the right password.
 
 **Expected:** "Not sent: Your email is one the server knows its administrators by. In Railway, take it out of NUXT_SUPER_ADMIN_EMAILS; change it here; then add the new one there."
+
+## U. Percents agreed with partners (#1084)
+
+As a sys-admin in **System → Bookings**, then as Senchi Retreat's owner in Catalogue.
+
+### U1. The card and its bounds · 4 min · sysadmin
+**Steps:**
+1. Open **System → Bookings** and find **Percents agreed with partners**.
+2. Set **A partner's commission, … up to** to 15 and **Our markup on a partner's net rate, from** to 20, and save with a reason.
+3. Set **A new product's markup starts at** to 25 as well, and save.
+
+**Expected:** 1: a commission from 0% up to 100%, a markup from 0% up to 300%, a new product's at 15%, and a partner keeps at most 100%. 2: "A new product's markup must be between the least and the most.", and nothing is saved. 3: saved, and History shows the three changes
+
+### U2. On a partner and a product · 5 min · backoffice
+**Steps:**
+1. With U1's bounds set, wait 15 seconds. In Catalogue open a partner paid by commission and read the line under **Commission (%)**. Type 40 and leave the box.
+2. Open a product whose markup is 15% and read the line under **Markup (%)**. Change only its description and save.
+3. Add a new product and open it.
+
+**Expected:** 1: "Whole percents, 0 to 15"; 40 becomes 15, or stays at what was agreed when that is more. 2: "Whole percents, 20 to 300"; the markup is still 15 and it saves. 3: its markup is 25
+
+### U3. Put it back · 1 min · sysadmin
+**Steps:** Set the card back to its defaults and save.
+
+**Expected:** Saved; the lines under the boxes say 0 to 100 and 0 to 300 again

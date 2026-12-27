@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import { partnership, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { PERCENT_RULES, percentProblem } from '../../../../../shared/utils/percentRules'
 import { agreedPrices, keepUnitChange, lockCardCompanies } from '../../../../../../booking/server/utils/rateCards'
 import { requireTwoStep } from '../../../../../../booking/server/utils/twoStep'
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
@@ -38,7 +39,7 @@ const body = z.object({
   showPlaces: z.boolean().optional(),
   netRatePesewas: money.optional(),
   publicPricePesewas: money.optional(),
-  markupPercent: z.number().int().min(0).max(300).optional(),
+  markupPercent: z.number().min(0).max(300).optional(),
   rateIsEstimate: z.boolean().optional(),
   included: lines.optional(),
   excluded: lines.optional(),
@@ -93,7 +94,7 @@ const body = z.object({
   licenceOnFile: z.boolean().optional(),
   tested: z.boolean().optional(),
   /** The partner's own cancellation terms from Schedule A (D62): what the partner keeps by days before; null for the booking's terms */
-  partnerCancellation: z.array(z.object({ minDaysBefore: z.number().int().min(0).max(90), partnerKeepsPercent: z.number().int().min(0).max(100) })).min(1).max(6).nullable().optional(),
+  partnerCancellation: z.array(z.object({ minDaysBefore: z.number().int().min(0).max(90), partnerKeepsPercent: z.number().min(0).max(100) })).min(1).max(6).nullable().optional(),
   /** Stays: who it suits (#208, D263); checked by cleanStayFit below */
   stayFit: z.object({
     suits: z.array(z.string().max(80)).max(40).optional(),
@@ -139,6 +140,11 @@ export default defineEventHandler(async (event) => {
   if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
   const stale = () => createError({ statusCode: 409, statusMessage: 'This changed since you opened it. Reload the page, then make your change again.' })
   if (seenAt && p.updatedAt.toISOString() !== new Date(seenAt).toISOString()) throw stale()
+  // Whole percents inside System → Bookings' bounds (#1084); one already kept is left alone
+  const percents = await rulesNow(PERCENT_RULES)
+  const keptPercents = ((p.partnerCancellation ?? []) as Array<{ partnerKeepsPercent: number }>).map(t => t.partnerKeepsPercent)
+  const wrong = percentProblem('markup', input.markupPercent, percents, [p.markupPercent]) ?? input.partnerCancellation?.map(t => percentProblem('keeps', t.partnerKeepsPercent, percents, keptPercents)).find(Boolean)
+  if (wrong) throw createError({ statusCode: 422, statusMessage: wrong })
   // Links, and the partner's own uploads already on it (#744): any other address of ours is refused
   if (photos) {
     const checked = cleanPhotos(photos, (p.photos ?? []).map(x => x.src))

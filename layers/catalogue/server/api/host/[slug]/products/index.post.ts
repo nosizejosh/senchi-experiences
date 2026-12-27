@@ -3,6 +3,8 @@ import { and, eq } from 'drizzle-orm'
 import { partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { PERCENT_RULES } from '../../../../../shared/utils/percentRules'
 
 /**
  * POST /api/host/:slug/products — a new draft product (#28), supplied by a
@@ -44,7 +46,8 @@ export default defineEventHandler(async (event) => {
     name: input.name,
     kind: input.kind,
     priceBasis: input.priceBasis,
-    bookingMode: input.bookingMode
+    bookingMode: input.bookingMode,
+    markupPercent: (await rulesNow(PERCENT_RULES)).markupStart
   }).returning({ id: product.id })
 
   await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'product.create', targetType: 'product', targetId: row!.id, status: 'success', details: JSON.stringify({ host: org.slug, slug: input.slug }) })

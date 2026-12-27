@@ -10,7 +10,10 @@
  *   llms-full.txt and Help say the new launch terms, with a new terms
  *   version; a booking keeps the launch terms it was made under;
  * - a new fee reaches a product's price preview and its price when saved;
- *   the payouts page and the test console read the transfer cap.
+ *   the payouts page and the test console read the transfer cap;
+ * - the percents agreed with partners (#1084): part of a percent is refused in
+ *   words, so is one outside System → Bookings' bounds, and what was agreed
+ *   before them stays through other changes.
  *
  * Usage: NODE_ENV=test node scripts/terms-fees-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
@@ -43,6 +46,8 @@ const adminEmail = adminEmails.split(',')[0].trim()
 const STOP = `test-terms-boat-${randomUUID().slice(0, 6)}`
 const codes = new Set()
 let productId = null
+let draftId = null
+let deal = null
 let twoStepWas = null
 const was = {}
 /** The rules are kept 15 seconds in each process (D268) */
@@ -134,6 +139,39 @@ try {
   check(r.status === 200 && r.json?.transferCapPesewas === 50_000, `the payouts page reads the cap (${r.json?.transferCapPesewas})`)
   r = await admin('POST', '/api/payments/payouts', { partnerName: 'Terms check', phone: '0240000081', network: 'MTN', amountPesewas: 50_100, reason: 'Terms check', seed: 'terms-check' })
   check(r.status === 400 && /At most 500 cedis/.test(r.text), `the test console refuses a payout above it (${r.status})`)
+
+  console.log('== percents agreed with partners (#1084)')
+  const PC = (await admin('GET', '/api/admin/rules/partner-percents')).json
+  was['partner-percents'] = PC?.settings
+  check(JSON.stringify(PC?.defaults) === JSON.stringify({ commissionLeast: 0, commissionMost: 100, markupLeast: 0, markupMost: 300, markupStart: 15, keepsMost: 100 }), `the defaults are as built (${JSON.stringify(PC?.defaults)})`)
+  deal = (await db.query(`SELECT p.id, p.commission_percent AS commission, p.cancellation_scale AS scale FROM partnership p JOIN organization o ON o.id = p.partner_organization_id WHERE p.host_organization_id = $1 AND o.slug = 'dodi-world'`, [host])).rows[0]
+  const dealAt = `/api/host/senchi/partners/${deal.id}`
+  const dealNow = async () => (await admin('GET', dealAt)).json
+  const markupNow = async () => (await admin('GET', at)).json.product.markupPercent
+  r = await admin('PATCH', dealAt, { agreement: { commissionPercent: 12.5 } })
+  check(r.status === 422 && r.json?.statusMessage === 'A commission is a whole percent, so 12.5% can\'t be kept. Use 12% or 13%.' && (await dealNow()).agreement.commissionPercent === deal.commission, `a commission of 12.5% is refused in words, not made 13% (${r.status} ${r.json?.statusMessage})`)
+  r = await admin('PATCH', at, { markupPercent: 12.5, seenAt: (await admin('GET', at)).json.product.updatedAt, reason: 'Terms check' })
+  check(r.status === 422 && /A markup is a whole percent/.test(r.json?.statusMessage) && await markupNow() === 15, `a markup of 12.5% the same (${r.status} ${r.json?.statusMessage})`)
+  r = await admin('PATCH', dealAt, { agreement: { cancellationScale: [{ minDaysBefore: 3, partnerKeepsPercent: 33.3 }, { minDaysBefore: 0, partnerKeepsPercent: 100 }] } })
+  check(r.status === 422 && /What a partner keeps is a whole percent/.test(r.json?.statusMessage), `what a partner keeps, 33.3%, the same (${r.status} ${r.json?.statusMessage})`)
+  r = await admin('PATCH', dealAt, { agreement: { commissionPercent: 20 } })
+  check(r.status === 200, `20% saves (${r.status})`)
+  r = await put('partner-percents', { ...PC.settings, markupLeast: 20 })
+  check(r.status === 422 && /between the least and the most/.test(r.json?.statusMessage), `a least markup above what a new product starts with → 422 (${r.status} ${r.json?.statusMessage})`)
+  r = await put('partner-percents', { commissionLeast: 5, commissionMost: 15, markupLeast: 20, markupMost: 60, markupStart: 25, keepsMost: 50 })
+  check(r.status === 200, `new bounds save (${r.status} ${r.json?.statusMessage ?? ''})`)
+  await settle()
+  r = await admin('PATCH', dealAt, { agreement: { commissionPercent: 16 } })
+  check(r.status === 422 && r.json?.statusMessage === 'A commission is from 5% to 15% (System → Bookings).', `a commission above them is refused with the bounds (${r.status} ${r.json?.statusMessage})`)
+  r = await admin('PATCH', dealAt, { agreement: { commissionPercent: 20, cancellationScale: deal.scale, guestDataDays: 30 } })
+  check(r.status === 200, `what was agreed before stays, saved again with the rest: 20%, and a partner keeping ${Math.max(...deal.scale.map(t => t.partnerKeepsPercent))}% (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await savePrice(admin, at, { netRatePesewas: 31_000, markupPercent: 15 })
+  check(r.status === 200 && await markupNow() === 15, `a product at 15% takes a new rate with its markup as it is (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await savePrice(admin, at, { markupPercent: 19 })
+  check(r.status === 422 && /from 20% to 60%/.test(r.json?.statusMessage) && await markupNow() === 15, `but not a new one below them (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await admin('POST', '/api/host/senchi/products', { partnershipId: null, name: 'Terms check draft', slug: `${STOP}-new`, kind: 'experience', priceBasis: 'per_person' })
+  draftId = r.json?.id
+  check((await admin('GET', `/api/host/senchi/products/${draftId}`)).json?.product.markupPercent === 25, 'a new product starts at the markup set')
 }
 catch (err) {
   console.error(err)
@@ -151,6 +189,8 @@ finally {
   if (twoStepWas !== null) await db.query(`UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1`, [adminEmail, twoStepWas])
   const ids = [...codes]
   if (ids.length) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
+  if (deal) await db.query('UPDATE partnership SET commission_percent = $2, cancellation_scale = $3 WHERE id = $1', [deal.id, deal.commission, JSON.stringify(deal.scale)])
+  if (draftId) await db.query('DELETE FROM product WHERE id = $1', [draftId])
   if (productId) {
     await db.query(`DELETE FROM hold WHERE slot_id IN (SELECT id FROM slot WHERE product_id = $1)`, [productId])
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
