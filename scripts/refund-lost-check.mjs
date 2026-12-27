@@ -31,6 +31,10 @@
  * raises what a stop kept from Josh: a refused refund, a company's transfer to
  * pay back, an item never sent (#847).
  *
+ * A refund made by hand for a cheaper day (#1062, D395): nothing is asked for
+ * until the booking moves, then the rise if it later costs more; a goodwill
+ * never, and the setting says which one it is when nobody does.
+ *
  * And money given back as a goodwill (#918, D391): the booking page, the back
  * office, Today, "Email their booking", the receipt and checkout ask for the same
  * amount; paid and completed owe nothing; a second payment still goes back; a
@@ -631,6 +635,51 @@ try {
     await back(wDeposit.reference, wDeposit.amountPesewas)
     const wPage = await pageOf(w)
     check((await viewOf(w)).leftPesewas === balance && wPage.includes('Left to pay') && !/everything is paid/i.test(wPage), 'a deposit given back whole: the page still says the balance is left')
+
+    console.log('== a refund made by hand for a cheaper day (#1062, D395)')
+    const priceBy = n => db.query('UPDATE product SET guest_price_pesewas = guest_price_pesewas + $2 WHERE slug = $1', [SLUG, n])
+    const moveTo = (y, day) => admin('POST', `/api/host/senchi/bookings/${y.code}/move`, { date: inDays(day), reason: 'Lost refund check' })
+    const made = async code => (await db.query('SELECT r.amount_pesewas AS n, r.price_off_pesewas AS off, r.status FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 ORDER BY r.created_at, r.id', [code])).rows
+    const paidUp = async (day) => {
+      const y = await book([SLUG], 2, inDays(day))
+      const one = await checkout(y)
+      await paid(one)
+      await paid(await checkout(y))
+      return { ...y, ref: one.reference }
+    }
+    const day = await paidUp(52)
+    const good = await paidUp(62)
+    const r1 = await admin('POST', '/api/payments/refunds', { reference: day.ref, amountPesewas: 4000, madeFor: 'cheaper_day' })
+    const r2 = await admin('POST', '/api/payments/refunds', { reference: good.ref, amountPesewas: 4000, madeFor: 'goodwill' })
+    let before = [(await viewOf(day)).leftPesewas, (await viewOf(good)).leftPesewas]
+    check(r1.status === 200 && r2.status === 200 && before.join() === '0,0' && (await made(day.code))[0].off === 0 && (await made(good.code))[0].off === null, `GH₵40 back on each: nothing is asked for before the day changes (${before}; ${r1.status}, ${r2.status})`)
+    await priceBy(-1500)
+    const dayBox = await admin('GET', `/api/host/senchi/bookings/${day.code}/move?date=${inDays(53)}`)
+    let moved = [await moveTo(day, 53), await moveTo(good, 63)]
+    check(dayBox.json?.priceOffPesewas === 3000 && dayBox.json.leftPesewas === 0 && moved.every(m => m.status === 200 && m.json.leftPesewas === 0 && m.json.status === 'paid') && (await made(day.code))[0].off === 3000, `moved to a day GH₵30 cheaper: the box says GH₵30 of it comes off the price, and both are paid (${moved.map(m => `${m.status} ${m.json?.leftPesewas}`)}; ${dayBox.json?.priceOffPesewas})`)
+    await priceBy(-1500)
+    moved = [await moveTo(day, 54), await moveTo(good, 64)]
+    check(moved[0].json?.message === moved[1].json?.message && (await made(day.code))[0].off === (moved[0].status === 200 ? 4000 : 3000), `cheaper again than what is in: both are answered alike (${moved.map(m => m.status)})`)
+    await priceBy(3000)
+    moved = [await moveTo(day, 55), await moveTo(good, 65)]
+    before = [(await viewOf(day)).leftPesewas, (await viewOf(good)).leftPesewas]
+    asks = await asksFor(day)
+    check(moved[0].json?.leftPesewas === 3000 && moved[0].json.status === 'confirmed' && moved[1].json?.leftPesewas === 0 && before.join() === '3000,0' && asks.json?.amountPesewas === 3000, `back at the first price: GH₵30 is asked for on the one, nothing on the goodwill (${before}; checkout ${asks.json?.amountPesewas ?? asks.status})`)
+    // Paystack refuses it after all: that money never went, so nothing is owed for it; sent again, whatever is picked, it is that refund
+    await db.query(`UPDATE payment_refund SET status = 'failed' WHERE price_off_pesewas IS NOT NULL AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [day.code])
+    const refused = (await viewOf(day)).leftPesewas
+    const resent = await admin('POST', '/api/payments/refunds', { reference: day.ref, amountPesewas: 4000, madeFor: 'goodwill' })
+    const rowsNow = await made(day.code)
+    check(refused === 0 && resent.status === 200 && rowsNow.map(x => x.off).join() === '0,3000' && (await viewOf(day)).leftPesewas === 3000, `refused by Paystack: nothing asked for it; sent again: GH₵30 once more (${refused}, ${rowsNow.map(x => `${x.status} ${x.off}`)}, ${(await viewOf(day)).leftPesewas})`)
+    const setting = (await admin('GET', '/api/admin/rules/refunds')).json
+    const saved = await admin('PUT', '/api/admin/rules/refunds', { settings: { ...setting.settings, byHand: 'cheaper_day' }, reason: 'Lost refund check', basedOn: setting.updatedAt })
+    try {
+      await refund(good.ref, 1000)
+      check(setting.settings.byHand === 'goodwill' && saved.status === 200 && (await made(good.code)).at(-1).off === 0, `the setting says what one is when nobody does: a goodwill by default, now for a cheaper day (${setting.settings.byHand}, ${saved.status})`)
+    }
+    finally { await db.query(`DELETE FROM platform_setting WHERE key = 'rules.refunds'`) }
+    const wrong = await admin('POST', '/api/payments/refunds', { reference: good.ref, amountPesewas: 1000, madeFor: 'other' })
+    check(wrong.status === 400, `anything else is refused (${wrong.status})`)
   }
 }
 catch (err) {
