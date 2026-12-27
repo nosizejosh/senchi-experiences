@@ -44,6 +44,7 @@ The concierge answers in the planner's talk bar when the planner can't do what t
 - `tests/unit/concierge/models.test.ts`: each provider's request and answer against a stand-in `fetch`; refusals without the key; the turn loop.
 - `scripts/concierge-check.mjs` (smoke, browser group): a stand-in Anthropic API on port 4013 and the server with the concierge on: the engine's total in the reply, the plan change, no phone, email or code reaching the model or the stored conversation, a wrong token, ask a person, a provider failure, the counters, 20 messages, 5 a day, 10 a minute, the cap and its email stamp, System → Concierge signed out, two-step sign-in to change, an audited read.
 - The smoke test runs with the concierge on (no model listening except during its check), so axe, Lighthouse and the flow checks see the planner as guests will.
+- `tests/ai/`: the desk's test set, planner and WhatsApp (#1094, D436, [72](72-ai-gateway.md)). A change to its instructions, tools or default model needs a passing real run on file.
 - `scripts/concierge-model-test.mjs`: the blind model test (D252, `docs/concierge/model-test.md`), not part of CI.
 
 ## Ask Help (#666, D269)
@@ -56,6 +57,6 @@ Help's "Ask how to do something" uses this provider, key, model, stand-in and th
 
 ## Not yet
 
-- The blind model test on the WhatsApp instructions (#716, D302), before `NUXT_CONCIERGE_WHATSAPP_ENABLED`.
+- A real run of the desk's test set (D436), and the blind model test on the WhatsApp instructions (#716, D302), before `NUXT_CONCIERGE_WHATSAPP_ENABLED`.
 - Ghanaian languages (D236).
 - Turning it on: after the model test, the DPC registration and the lawyer's answer (D239, D250).
