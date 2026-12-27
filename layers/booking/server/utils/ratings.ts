@@ -28,7 +28,7 @@ export async function ratingsOf(bookingId: string) {
     rulesNow(RATING_RULES),
     rulesNow(MESSAGE_RULES)
   ])
-  const window = ratingWindow({ status: b.status, lastDay: lastDayOf(b, lines.map(l => l.onDate)), today: new Date().toISOString().slice(0, 10), ask: ask.reviews === 'on', askDays: ask.reviewDays, openDays: rules.openDays })
+  const window = ratingWindow({ status: b.status, lastDay: lastDayOf(b, lines.map(l => l.onDate)), today: new Date().toISOString().slice(0, 10), ask: ask.reviews === 'on', askDays: ask.reviewDays, openDays: rules.openDays, askedDays: rules.askedDays })
   const given = window.open ? await db.select().from(tripRating).where(eq(tripRating.bookingId, bookingId)) : []
   // A pick-up's flights are one stop to rate, and so is a stop taken twice
   const stops = [...new Map(lines.filter(l => l.productId).map(l => [l.productId!, l])).values()]
