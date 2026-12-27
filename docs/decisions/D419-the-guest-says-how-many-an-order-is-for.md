@@ -15,4 +15,4 @@
 - **Why:** a booking's people aren't who is ordering. Two people in one flat, from a group of nine in two, were priced three cars, and their breakfast started at nine.
 - **Replaces:** in the build of D309 and D310, that a car or a group's thing was for everyone on the booking, and that a price a person started at everyone on it.
 - **Not here:** the planner's transfers and airport pick-ups still have one size of car each (#1083).
-- Migration 0131 adds `product.vehicle` and `product.ride`, both empty for every product there is. No new setting. An order made before this keeps its number and its words.
+- Migration 0128 adds `product.vehicle` and `product.ride`, both empty for every product there is. No new setting. An order made before this keeps its number and its words.
