@@ -1238,7 +1238,7 @@ export interface WeatherChangeSupplier {
 }
 
 /** Something the guest is told about a weather change, once per channel (`told`, keyed by `key`) */
-export interface WeatherChangeEvent { key: string, kind: 'asked' | 'answer' | 'declined' | 'held' | 'applied' | 'ended' | 'refund_sent', at: string, supplier?: string, answer?: 'yes' | 'no' }
+export interface WeatherChangeEvent { key: string, kind: 'asked' | 'answer' | 'declined' | 'held' | 'applied' | 'ended' | 'refund_sent', at: string, /** ended because another stop's change had added its night (#901, D397); `ended_reason` is then full */ why?: 'night_added', supplier?: string, answer?: 'yes' | 'no' }
 
 /**
  * One payer's part of a dearer change on a booking paid in shares (#642,
