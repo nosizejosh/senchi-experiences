@@ -1,6 +1,6 @@
 # 69 Traceability: the one event log
 
-Decisions D402 and D403 (#989, #990, #991). Everything that happens leaves one row in `activity_event`, written by `trace()`. Hosts and partners read their own in Settings → Activity, 82Brands reads all of it, and a booking's **History** is drawn from it. The starter's audit log ([04](04-audit-logging.md)) runs beside it until its callers have moved (#989, slice 5).
+Decisions D402, D403 and D425 (#989, #990, #991, #1035). Everything that happens leaves one row in `activity_event`, written by `trace()`. Hosts and partners read their own in Settings → Activity, 82Brands reads all of it, and a booking's **History** is drawn from it. The starter's audit log ([04](04-audit-logging.md)) runs beside it until its callers have moved (#989, slice 5).
 
 ## Write an event
 
@@ -36,12 +36,13 @@ await trace({
 | Column | What |
 | --- | --- |
 | `level` | `tenant` or `platform`. A tenant's row always has an organisation (a database check) |
-| `kind` | booking, money, partner, message, product, settings, team, access, system: the filter, and what will decide how long it is kept (slice 3). From the action, `activityKind()` |
+| `kind` | booking, money, partner, message, product, settings, team, access, system: the filter, and how long it is kept (`activityClass()`). From the action, `activityKind()`; one that says an amount goes under money, or on the list in `activity-log.test.ts` |
 | `organization_id` | the host of the booking or product, else the organisation the event is about |
 | `supplier_organization_id` | the partner, only for the actions in `PARTNER_SEES`; then `factsForPartner()` takes off every amount but a payout's |
 | `actor_kind`, `actor_user_id`, `actor_organization_id`, `actor_ref` | user, partner, guest, agent, job or system; the person's id; the organisation whose route they used; the job or way in |
 | `subject_type`, `subject_id` | what it is about. No id for a contact, an email or a guest, even hashed |
 | `booking_id`, `booking_code`, `payment_reference`, `request_id`, `job_run_id`, `webhook_event_id` | the keys a story is pulled by. `webhook_event_id` is `payment_event.id` |
+| `written_at` | when it was written, by the database's clock: the trigger sets it. `at` can be earlier |
 | `audit_id` | the audit row `logAuditEvent()` wrote beside it |
 
 To pull a story in Supabase: `select at, action, actor_kind, facts from activity_event where booking_code = 'SNCH-7KQ2MD' order by at`; or by `payment_reference`, `request_id` or `job_run_id`.
@@ -67,12 +68,23 @@ To pull a story in Supabase: `select at, action, actor_kind, facts from activity
 - **Pages** go by the last row itself (`after=<id>`), not its time, which JavaScript cuts to the millisecond.
 - **A new kind of event** needs words in `activityWords.ts` (and in `TO_PARTNER` when a partner reads it), and a new kind of subject a name in `namesFor()`.
 
+## Kept as it was written
+
+- **The trigger** `activity_event_kept` (migration 0132) refuses every update and delete. A delete passes only when the transaction has set `activity.retention` **and** the row is past the law's floor. `activity_digest_kept` does the same for the seals. `one-way-doors.test.ts` allows the word in `activityLog.ts` alone.
+- **In a check script,** clear up with `SET session_replication_role = replica` on your own connection, then `DEFAULT` (only a test database's superuser can): `activity-check.mjs` has `unguarded()`. Leaving the rows is fine too.
+- **The night's work** is `lookAfterLog()`, queue `activity.log`, 02:40: `digestDays()` seals each day that is over, `checkDigests()` checks the last 31 days and 200 older parts of days, `clearOldEvents()` takes out what is past its time, a class of a day at a time, in the transaction that has just checked it.
+- **The hash** is over each row as sorted JSON without its empty columns. **A column added with a value on old rows breaks every seal:** add it empty, or seal again in the same migration and say so in its decision.
+- **Alerts:** `raiseActivityAlert()` keeps one by its key; `tellActivityAlerts()` sends it, through the outbox.
+
+## Who looked
+
+`LOOKS` in `layers/activity/server/utils/looks.ts` lists the addresses, and `traceLook()` writes the event after a 200 has gone. **A new staff route that shows a guest's phone or email, or sends a file, gets a line there** (the test finds the second kind by itself). A route that knows more than its address says (whose chat, how many numbers) writes its own event and says so in the test's `OWN`.
+
 ## Checks
 
-`tests/unit/activity/activity.test.ts`; `scripts/activity-check.mjs` (a booking booked, paid, answered, messaged, cancelled and forgotten, with every row read for personal data; the log refusing every insert while a booking is made); `scripts/rls-cross-tenant.mjs` (each organisation reads its own rows and columns, and writes none); `scripts/api-cross-tenant.mjs` (another organisation's activity, as a page and a file).
+`tests/unit/activity/`; `scripts/activity-check.mjs` (a booking booked, paid, answered, messaged, cancelled and forgotten, with every row read for personal data; the log refusing every insert while a booking is made); `scripts/rls-cross-tenant.mjs` (each organisation reads its own rows and columns, and writes none); `scripts/api-cross-tenant.mjs` (another organisation's activity, as a page and a file).
 
 ## Still to come (#989)
 
-- **Slice 3:** append-only by the database, the daily digest, how long each kind is kept, who looked.
 - **Slice 4:** System → Activity, the API, alerts.
 - **Slice 5:** the callers of `logAuditEvent()` and the direct inserts into `audit_log` move over.

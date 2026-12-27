@@ -1,6 +1,6 @@
 # Senchi test plan: activity
 
-Tests for what happened and who did it (#989, D402, D403). Expected results were worked out by running the code: `scripts/activity-check.mjs` and `tests/unit/activity/activity.test.ts` against the production build (26 Dec 2026). Run them on staging. Report failures by number (A2).
+Tests for what happened and who did it (#989, D402, D403, D425). Expected results were worked out by running the code: `scripts/activity-check.mjs` and `tests/unit/activity/activity.test.ts` against the production build (26 Dec 2026). Run them on staging. Report failures by number (A2).
 
 ## 0. Test data
 
@@ -17,7 +17,7 @@ Tests for what happened and who did it (#989, D402, D403). Expected results were
 **Steps:**
 1. Open the booking from **Bookings** and find **History**.
 
-**Expected:** Days as headings, the newest first, and in each the newest line first. From the bottom up: **Booked**, **Checkout opened** by the guest with the deposit's amount, **Payment received** with the same amount, **Now: Waiting on a partner**, **Partner asked**, **Partner said yes** and **Confirmed**, then **Sent to the guest** by the person who sent it. **Receipt for a payment** is there too, just after the payment. While messages aren't live, a receipt says **Held, not sent**.
+**Expected:** Days as headings, the newest first, and in each the newest line first. From the bottom up: **Booked**, **Checkout opened** by the guest with the deposit's amount, **Payment received** with the same amount, **Now: Waiting on a partner**, **Partner asked**, **Partner said yes** and **Confirmed**, then **Sent to the guest** by the person who sent it. Once someone opens the page, **Guest's details opened** by them is there too, once an hour at most. **Receipt for a payment** is there too, just after the payment. While messages aren't live, a receipt says **Held, not sent**.
 
 ### A2. Who did it · 2 min · backoffice
 **Steps:**
@@ -128,3 +128,39 @@ Tests for what happened and who did it (#989, D402, D403). Expected results were
 1. Still as the partner, change your business's part of the page's address to the host's (`/admin/senchi/settings/activity`).
 
 **Expected:** None of the host's activity is shown.
+
+## D. Who looked, and the log itself
+
+### D1. Opening a guest's details · 4 min · backoffice
+**Steps:**
+1. As an owner or admin of the host, open the booking from section 0, go back, and open it again.
+2. Open **Guests**. Then **Settings → Activity** and tap **Who looked**.
+
+**Expected:** **Guest's details opened** once, by you, with the booking's code, and **List of guests read** once. The booking's own **History** has **Guest's details opened** too. No guest's name or number is on any line.
+
+### D2. A download is always a line · 4 min · backoffice
+**Steps:**
+1. In **Payouts** download a partner's statement twice. In **Reports** press **CSV**.
+2. Open **Settings → Activity** and tap **Who looked**.
+
+**Expected:** **Statement downloaded** twice, with the partner's name and the month, and **Report downloaded** once with the first and last month. Reading Reports without downloading leaves no line.
+
+### D3. A partner's own file · 3 min · backoffice
+**Steps:**
+1. As a partner's owner, open a file under **Files**. Then open **Settings → Activity** and tap **Who looked**.
+
+**Expected:** **File opened** by your name. The file's name isn't there. The host doesn't see it in its own activity.
+
+### D4. The log is as it was written · 3 min · sysadmin
+**Steps:**
+1. Open **System → Activity**.
+2. Press **Check every day now**.
+
+**Expected:** **Yes.** with how many events, from which day to yesterday, and when it was last checked. On the first day after the release it says **No day has been sealed yet**. The button says **Every day is as it was written** and the time changes.
+
+### D5. How long it is kept · 5 min · sysadmin
+**Steps:**
+1. On the same page, under **How long activity is kept**, type `60` for Money and leave the field.
+2. Type `96`, press **Review and save**, give the reason `Test` and save. Put `84` back the same way.
+
+**Expected:** 60 becomes 72, the least there is. The review says 84 months → 96 months, and that what is there keeps its period. **History** then has both saves with your reason. Without two-step sign-in, saving is refused.
