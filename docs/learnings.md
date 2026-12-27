@@ -205,6 +205,7 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | A publish or price change took up to 10 minutes to show, even on a fresh page load (#177) | Lists, sitemaps and occasion pages are cached for speed (10 and 5 minutes) | Every back office write clears those caches (`clearPublicCaches`); only direct database edits still wait | Local check: unpublish, then the list at once |
 | A weekends-only stay showed as free from Saturday to Monday on the Stays door (#205) | `GET /api/stays` checked availability on the arrival date only | Every night of the stay is checked; the worst night wins | Smoke test (the test chalet is free Saturday for 1 night, not for 2) |
 | The studio (sleeps one) said "Full on Sat 12 Dec. Try other dates." to a couple on the Stays door (#210) | Too small and fully booked were one state: the quote engine needs two of a one-unit stay, so it's full on every date | `GET /api/stays` says `tooSmall` when all a stay's rooms together sleep fewer than the group, and the card says "Sleeps one, so it can't take 2 of you." | Smoke test (the studio for 2 is too small, F2 isn't); found writing test plan R from the code's outputs |
+| Booking the same trip again after its hold ran out gave back the expired booking (#958) | The phone sends the key it kept for the same trip, and nothing asked whether that key's booking still stood | A key whose booking has ended is replaced and sent once more (D396) | `booking-check.mjs` books in the Book sheet, lets the real sweep expire it, and books the same again |
 | The same schedule rule could be added twice (#178) | No check on existing rules | One rule per weekday for overlapping dates, refused with the reason in the form and by the API | Unit test; smoke test (a repeat gets 409) |
 | "Run by Senchi Retreat" on a stay page linked to /partners/senchi, a 404 (#750) | Every product linked its supplier, and a host that runs its own product is the supplier but has no partner page. The same address was in the sitemap, llms.txt, JSON-LD and the public API | `ownProduct` (supplier is the seller) on every public payload; those names aren't links, and machine-readable addresses point at the site | `own-product-link.test.ts`; smoke lines that no page, sitemap or API answer names `/partners/senchi` |
 
@@ -212,7 +213,7 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
-| After publishing, `lake-day-out`'s page still showed the old words (smoke on #504) | The page became a cached function (#493); a function's cache key is stored as given (`lake-day-out.json`) while a handler's has `\W` stripped (`lakedayout`), and the clear looked for the stripped form. A local check on `graduation` (no hyphen) passed | `clearThemeCaches()` matches the function's key as given (D174) | The smoke test's "the cache was cleared" line; test cache clearing on a slug with a hyphen |
+| After publishing, `lake-day-out`'s page still showed the old words (smoke on #504) | The page became a cached function (#493); a function's cache key is stored as given (`lake-day-out.json`) while a handler's has `\W` stripped (`lakedayout`), and the clear looked for the stripped form. A local check on `graduation` (no hyphen) passed | The clear matches the function's key as given (D174); `clearPublicCaches()` does it since #906 | The smoke test's "the cache was cleared" line; test cache clearing on a slug with a hyphen |
 | A guest component named `ProductQuestions` skipped the Nuxt UI checks (#393) | `guest-weight.test.ts` knew back-office components by name prefix | Also fail when a skipped component is used by a guest file | `guest-weight.test.ts` "skips no component a guest file uses" |
 | A local Lighthouse run passed without testing the changed product pages (#386) | `lighthouserc.cjs` adds a stay and an experience only through `LHCI_EXTRA`, which only the smoke test sets | Name them locally (`docs/code/30-quality-gates.md`) | Smoke test (sets `LHCI_EXTRA`) |
 | Near you's first card touched the screen edge on phones and laptops (#180) | `snap-start` aligns cards to the scroll area's edge, ignoring its padding | Scroll padding equal to the side padding (`scroll-px-4`) | Browser check of the card's left edge against its heading |
@@ -339,6 +340,12 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 
 A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()` for one of the server's jobs), with a ceiling that fails with what was there. `tests/unit/platform/fixed-waits.test.ts` fails a script whose fixed waits rise above `scripts/lib/fixed-waits.json` (#850). A fixed sleep is right only where nothing can be observed (the server keeps its rules 15 s, and a sign-in's rate-limit window).
 
+## A check that met its own dates (27 Dec 2026, #1050)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The partner days check failed on a button's colour, on some runs only, in pull requests that touch nothing near it | It closed "today + 41 days", which on a Sunday, Monday or Tuesday was a date it had already had the host close. The page said "Already closed."; the check read the host's row as its own, and axe measured the button still under the pointer | Every date counts from the same Saturday, and the row must be the partner's | Reading the page's answers in a local run; on a date that is taken, the check now fails at the close |
+
 ## A floor written into the pages and not the server (25 Dec 2026, #858)
 
 | Symptom | Cause | Fix | Caught by |
@@ -380,6 +387,7 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | "Let's plan your a stay at Senchi. Which day?" | The occasion's name starts with "A" and went into the sentence whole, as "A stay by the Volta" always had | `occasionNoun()` and `anOccasion()` | Reading the planner after the rename |
 | `/constructor` answered 500, not 404, and the smoke test found an unhandled error in the server log | `defineCachedFunction` keeps its calls in flight in a plain object keyed by `getKey()`'s value; for the slug `constructor` it found `Object.prototype.constructor` there, "awaited" it and read a value that wasn't one. Any address a visitor types that is an Object property name (`constructor`, `toString`, `__proto__`) did the same | The key is prefixed (`slug-…`); a `getKey` that returns a request value raw is the same bug waiting | The smoke test's own `check $H/constructor` line, red on the first run |
 | Publishing an occasion no longer reached guests for 5 minutes, and every ready pull request failed the smoke test's admin group (#898) | The prefix above changed the key the page is kept under; `clearThemeCaches()` still looked for the old one. The merge chain's checks at the tip didn't include the admin smoke lines | The page's name and key are one constant, `THEME_PAGE` in `themeCache.ts`, that both use. Changing a cache's key means finding what clears it | The smoke test's `the cache was cleared` line; now `theme-cache.test.ts` too, without a build |
+| A guest's request that was making an occasion's page while it was published could put the old page back for 5 minutes (#906, found by #898's fresh review) | Clearing a cache takes away what is kept; it can't stop a call in flight from keeping its answer afterwards, and Nitro gives that same call to anyone who asks meanwhile | `publicVersion()` is part of the key, one higher after each clear, so the late answer is kept where nobody looks. One function clears for every change, `clearPublicCaches()`; a new public cache gets `getKey` with it and its name in `PREFIXES` | `theme-cache.test.ts` runs Nitro's own cache code with a page held half made |
 
 ## A page at its second address (26 Dec 2026, #863, #950)
 
@@ -427,3 +435,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | A PowerShell block pasted line by line ran as one broken line | The paste lost its line breaks, and `Read-Host` would have taken the next line as its answer | One line, with `;` between the steps, run in PowerShell before it is given to Josh | Josh |
 | The production build didn't start ("Cannot access 'BookingError' before initialization") while every unit test passed | A new class in `refundPayment.ts` extended one from `submitBooking.ts`, and the two files import each other | No `extends` across them; the error is marked instead | Starting the production build locally; CI's smoke test starts it too |
 | The in-stay check said the guest's phone was in the host's list and the audit rows, once in CI | It looked for the last four digits anywhere, and about one random id in 5,000 has them | It skips ids, and prints what is around a match, so a real one names itself | CI on #986 |
+
+## Each screen had its own sum of what is left (26 Dec 2026, #918, #925, #997, #998)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| After a goodwill refund the page, Today, texts and receipts asked for money checkout wouldn't take, and a second payment was kept | Nine places worked out "left" themselves, most from payments net of refunds; only checkout knew which refunds are owed again | One sum, `whatIsLeft()`; a view gives `leftPesewas`, and nothing subtracts `netPesewas` from a total | `refund-lost-check.mjs` compares every place with checkout after a goodwill |
+| Money going back covered a new order on credit | It had been promised, not sent, and only sent refunds were taken off | What is owed back has left from the moment it is owed (`changesUnsent()`) | `credit-check.mjs` |
+| Cancelling kept GH₵50 of a refused order's GH₵200 | All payments were one sum against the terms, though the order's money was never the trip's | Owed back already is set aside first, by payment (D392) | `cancel-check.mjs` (#924) |
+| A group moved to a dearer day owed money nobody was asked for | The total changed and the shares didn't: two records of the same amount, saved in two places | `sharesAfterMove()` in the same save (D393) | `split-check.mjs` (#965) |

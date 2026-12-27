@@ -24,13 +24,23 @@ describe('what a product\'s page may show', () => {
 })
 
 describe('when a trip can be rated', () => {
-  const o = { status: 'paid', lastDay: '2027-03-06', today: '2027-03-07', ask: true, askDays: 1, openDays: 30 }
+  const o = { status: 'paid', lastDay: '2027-03-06', today: '2027-03-07', ask: true, askDays: 1, openDays: 30, askedDays: 7 }
   it('opens the day How was it? asks, and closes after the days System says', () => {
     expect(ratingWindow(o)).toEqual({ open: true, until: '2027-04-05' })
     expect(ratingWindow({ ...o, today: '2027-03-06' }).open).toBe(false)
     expect(ratingWindow({ ...o, askDays: 2 }).open).toBe(false)
     expect(ratingWindow({ ...o, today: '2027-04-05' }).open).toBe(true)
     expect(ratingWindow({ ...o, today: '2027-04-06' }).open).toBe(false)
+  })
+  it('stays open some days after How was it? goes, whatever the two settings say (#904)', () => {
+    // Asked a week after the trip, and rating closes a week after it: the message's button would find nothing the next morning
+    const late = { ...o, askDays: 7, openDays: 7 }
+    expect(ratingWindow({ ...late, today: '2027-03-13' })).toEqual({ open: true, until: '2027-03-20' })
+    expect(ratingWindow({ ...late, today: '2027-03-20' }).open).toBe(true)
+    expect(ratingWindow({ ...late, today: '2027-03-21' }).open).toBe(false)
+    // Every pair System lets anyone save leaves at least three days
+    const [open, asked] = ['openDays', 'askedDays'].map(k => RATING_RULES.fields.find(f => f.key === k) as { min: number })
+    for (let askDays = 1; askDays <= 7; askDays++) expect(ratingWindow({ ...o, askDays, openDays: open!.min, askedDays: asked!.min }).until >= `2027-03-${String(9 + askDays).padStart(2, '0')}`, `${askDays}`).toBe(true)
   })
   it('never opens for a trip that didn\'t go ahead, or with How was it? off', () => {
     for (const status of ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'cancelled', 'refunded', 'expired']) expect(ratingWindow({ ...o, status }).open, status).toBe(false)

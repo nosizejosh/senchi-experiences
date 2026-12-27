@@ -11,6 +11,7 @@ import { CorporateError } from './corporate'
 import { takePlaces } from './settleCharge'
 import { clearTransferBack, raiseTransferBack, settleStayOver } from './transferBack'
 import { transfersPesewas } from './transfers'
+import { changesUnsent, unsentSql } from './changesOwedBack'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
 import { companyReminderDue, companyReminderWords } from '../../shared/utils/companyReminder'
@@ -50,20 +51,23 @@ async function gotFor(db: Db | Tx, bookingId: string) {
   ])
   // Refunds on their way have left the booking already
   const m = bookingMoney(payments, refunds)
-  return { paystack: m.netPesewas - m.refundPendingPesewas, transfers: await transfersPesewas(db, bookingId), anyPaid: payments.some(p => p.status === 'success') }
+  // …and so has what a cheaper weather change owes back, before anyone has sent it (#925)
+  return { paystack: m.netPesewas - m.refundPendingPesewas - await changesUnsent(db, bookingId), transfers: await transfersPesewas(db, bookingId), anyPaid: payments.some(p => p.status === 'success') }
 }
 
 /**
  * What a company's bookings on credit still owe, and whether one is overdue
  * (past its day with money left). Bookings that ended owe nothing, except a
  * cancellation charge the app invoiced (#632, D287). Money on its way back,
- * or held to be sent back, has left the booking, as in `gotFor()` (#791, D342).
+ * or held to be sent back, has left the booking, as in `gotFor()` (#791, D342),
+ * a cheaper weather change's refund nobody has sent yet included (#925).
  */
 export async function creditOwed(db: Db | Tx, accountId: string, exceptBookingId: string | null = null) {
   const r = await db.execute(sql`
     select case when b.status in ('cancelled', 'refunded', 'expired') then b.cancel_charge_pesewas else b.total_pesewas end as total_pesewas, b.credit_due_on::text as due,
       coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status in ('processed', 'pending')), 0)) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null), 0)
-      + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0) as got
+      + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)
+      - ${unsentSql(sql`b.id`)} as got
     from booking b
     where b.corporate_account_id = ${accountId}::uuid and b.on_credit_at is not null
       and (b.status not in ('cancelled', 'refunded', 'expired') or b.cancel_charge_pesewas > 0) ${exceptBookingId ? sql`and b.id <> ${exceptBookingId}::uuid` : sql``}`)

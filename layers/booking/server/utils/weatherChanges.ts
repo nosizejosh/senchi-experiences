@@ -58,7 +58,7 @@ import { lockSlotsAndKin, nightSlot, placesFit } from './staySpace'
 import { departuresWithRoom, ensureSlots, forecastHours, groupLooksAgain, dueAgain, takeAgain } from './weatherPlans'
 import { CHECKOUT_REUSE_MINUTES } from './startCheckout'
 import { settleStayOver } from './transferBack'
-import { transfersPesewas } from './transfers'
+import { leftFor } from './owed'
 import { brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 type Db = ReturnType<typeof getAdminDB>
@@ -554,7 +554,7 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   const shares = b.split ? await moveShares(tx, b, c, total) : null
   const owedBack = shares ? shares.backs.reduce((n, x) => n + x.amountPesewas, 0) : c.differencePesewas < 0 ? Math.min(-c.differencePesewas, Math.max(0, paid - tripAfter)) : 0
   const split = splitPayment(tripAfter, { date: b.onDate, depositPercent: b.policy?.depositPercent ?? 100, balanceDaysBefore: b.policy?.balanceDaysBefore ?? null, today: today(now) })
-  const status = statusAfterChange({ status: b.status, sharesIn: shares ? shares.paidInFull : null, paidPesewas: paid + (b.onCreditAt ? await transfersPesewas(tx, b.id) : 0), owedBackPesewas: owedBack, totalPesewas: total, inStayPesewas: b.inStayPesewas }) as typeof b.status
+  const status = statusAfterChange({ status: b.status, sharesIn: shares ? shares.paidInFull : null, paidPesewas: (await leftFor(tx, b)).towardPesewas - b.inStayPesewas, owedBackPesewas: owedBack, totalPesewas: total, inStayPesewas: b.inStayPesewas }) as typeof b.status
   await tx.update(booking).set({ totalPesewas: total, depositPesewas: split.depositPesewas, balancePesewas: split.balancePesewas, balanceDueDate: split.balanceDueDate, nights, status }).where(eq(booking.id, b.id))
   await refreshBookingTaxes(tx, b.id)
   await tx.update(weatherChange).set({ status: 'applied', appliedAt: now, endedReason: null, totalAfterPesewas: tripAfter, backPesewas: owedBack, backs: shares?.backs ?? null, appliedPaymentId: opts.paymentId ?? null, events: addEvent(event('applied')) }).where(eq(weatherChange.id, c.id))
@@ -889,7 +889,7 @@ export async function sendChangeRefund(code: string, changeId: string, hostId: s
     if (shares.reduce((n, s) => n + s.amountPesewas, 0) < c.backPesewas) throw new BookingError(409, 'There isn\'t that much left to refund on this booking\'s payments.')
     const prepared: Array<{ reference: string, amount: number, p: PreparedRefund }> = []
     for (const s of shares) prepared.push({ reference: s.reference, amount: s.amountPesewas, p: await prepareRefund(tx, s.id, { amountPesewas: s.amountPesewas, reason: 'admin', userId: by.userId }) })
-    if (c.backs) await tx.update(paymentRefund).set({ weatherChangeId: c.id }).where(inArray(paymentRefund.id, prepared.map(x => x.p.refundId)))
+    await tx.update(paymentRefund).set({ weatherChangeId: c.id }).where(inArray(paymentRefund.id, prepared.map(x => x.p.refundId)))
     await tx.update(weatherChange).set({ refundSentAt: new Date(), refundSentBy: by.userId, events: addEvent(event('refund_sent')) }).where(eq(weatherChange.id, c.id))
     return { prepared, amount: c.backPesewas }
   })
