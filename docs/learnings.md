@@ -481,6 +481,7 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
 | A new smoke check would have failed on every pull request from 8 Feb 2027, three weeks before launch | It used a test lodge from the seeds, which stop adding test products on their `stockUntil`, and CI seeds an empty database each time | It uses a partner that stays, with products of its own that it removes | The fresh review; the older checks that name test products are #1014 |
+| The older checks would have failed that day too: seven of the seven tried, with the clock at 9 February | The same end date | The smoke test seeds with `--for-checks`, which ignores the end dates; staging's still end (#1014) | `check-seeds.test.ts`. A database, a server and the checks at any date: libfaketime over Postgres and Node |
 | Two suppliers of one change would have shared one record and one email key, so the second would never have been told | Messages and what was told were kept by role, and a role had only ever had one supplier | `supplierKey()` gives each its own, and the first keeps the old one | `weather-shares-check.mjs` reads both keys (#914) |
 ## A ticket's edge ran across its cutout (27 Dec 2026, #1072)
 

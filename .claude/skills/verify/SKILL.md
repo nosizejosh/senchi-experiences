@@ -20,7 +20,7 @@ for r in anon authenticated service_role; do PGPASSWORD=postgres psql -h localho
 Put the `env:` block of the `smoke` job in `.github/workflows/smoke.yml` in a file as `export` lines and source it in each shell (it has test values only; never use or print a real `.env`). Then:
 
 ```bash
-npm run db:migrate && node scripts/seed-catalogue.mjs
+npm run db:migrate && node scripts/seed-catalogue.mjs --for-checks
 npm run build
 NODE_ENV=production nohup node .output/server/index.mjs > server.log 2>&1 &
 for i in $(seq 1 30); do curl -sf localhost:3000/api/health && break; sleep 2; done

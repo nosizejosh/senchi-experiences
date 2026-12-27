@@ -77,6 +77,8 @@ Never point it at Supabase production: it refuses `NODE_ENV=production`, and alt
 
 `scripts/seed-catalogue.mjs` loads three files in one transaction. It runs after every migration on `develop` (`migrate.yml`) and twice in the smoke test, where the second run must create nothing.
 
+**For the checks:** `node scripts/seed-catalogue.mjs --for-checks` loads the test data below past its end dates (#1014). The smoke test and a local database made like it use it, because a dozen check scripts need the test lodges, pick-ups and walk. Staging (`migrate.yml`) never does, so its test data still ends on the day given, and production refuses it. So `seeds/test-stays.json` stays in the repository after go-live: the checks read it, production doesn't.
+
 | File | What | How it loads |
 | --- | --- | --- |
 | `seeds/themes.json` | The 10 themes (#20, `code/19-themes-seed.md`) | Upserted by slug: **the repository wins**. Change wording in the file, not the database |
