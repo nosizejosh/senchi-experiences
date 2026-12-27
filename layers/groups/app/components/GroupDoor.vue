@@ -16,12 +16,12 @@ const busy = ref<string | null>(null)
 const said = ref('')
 const heading = ref<HTMLElement | null>(null)
 
-async function answer(a: { id: string, firstName: string }, yes: boolean) {
+async function answer(a: { id: string, firstName: string, told: boolean }, yes: boolean) {
   if (busy.value) return
   busy.value = a.id
   try {
     await api.act({ do: yes ? 'letin' : 'notnow', ask: a.id })
-    said.value = yes ? `${a.firstName} is in. I've told them.` : `Not this time for ${a.firstName}. I've told them.`
+    said.value = `${yes ? `${a.firstName} is in.` : `Not this time for ${a.firstName}.`} ${a.told ? 'I\'ll message them.' : 'I can\'t message their number, but their page says so.'}`
   }
   catch (e) {
     said.value = ''

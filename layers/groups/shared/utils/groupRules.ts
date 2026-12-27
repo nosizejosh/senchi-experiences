@@ -22,6 +22,8 @@ export interface GroupRules {
   asksEach: number
   /** Requests this close together go to the organisers as one message */
   asksGapMinutes: number
+  /** At least this long between two messages to a plan's organisers about people asking (#1130) */
+  asksApartMinutes: number
   /** Days a no, or someone taken out, keeps its first name and line; the block itself lasts as long as the plan */
   asksKeptDays: number
 }
@@ -38,7 +40,8 @@ export const GROUP_RULES: RuleGroup<GroupRules> = {
     { key: 'asksWaiting', kind: 'number', label: 'People who may wait to be let in to one plan', help: 'After that, the page asks people to come back later.', unit: 'count', min: 5, max: 200 },
     { key: 'asksEach', kind: 'number', label: 'Plans one phone number may be waiting on at once', unit: 'count', min: 1, max: 20 },
     { key: 'asksGapMinutes', kind: 'number', label: 'Requests this close together go as one message', help: 'The organisers are messaged this long after the first one. The plan\'s page shows each at once.', unit: 'minutes', min: 1, max: 120 },
+    { key: 'asksApartMinutes', kind: 'number', label: 'The organisers are messaged about requests at most once in', help: 'Requests in between wait for the next message. The plan\'s page shows each at once.', unit: 'minutes', min: 5, max: 1440 },
     { key: 'asksKeptDays', kind: 'number', label: 'A no keeps the person\'s first name for', help: 'So an organiser can change their mind. After that the plan still remembers the no, but not who it was.', unit: 'days', min: 1, max: 60 }
   ],
-  defaults: { membersMax: 200, rosterMax: 200, surpriseOpenBeforeMinutes: 30, joinBy: 'link', asksWaiting: 30, asksEach: 5, asksGapMinutes: 5, asksKeptDays: 14 }
+  defaults: { membersMax: 200, rosterMax: 200, surpriseOpenBeforeMinutes: 30, joinBy: 'link', asksWaiting: 30, asksEach: 5, asksGapMinutes: 5, asksApartMinutes: 60, asksKeptDays: 14 }
 }

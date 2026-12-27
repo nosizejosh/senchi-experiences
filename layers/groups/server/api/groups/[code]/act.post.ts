@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, sql, ne } from 'drizzle-orm'
-import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, type GroupWish, type MemberFlight } from '~~/server/database/schema'
+import { groupAsk, groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, type GroupWish, type MemberFlight } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
@@ -335,6 +335,8 @@ export default defineEventHandler(async (event) => {
             const [inPlan] = await tx.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, g.id), eq(groupMember.phone, phone), isNull(groupMember.leftAt))).limit(1)
             if (inPlan) throw conflict('That number is already in this plan, so they can see it. Ask them to leave it first.')
             key = phoneKey(phone)
+            // They asked to join before it was their surprise (#1130): the request goes, so nobody lets them in
+            await tx.delete(groupAsk).where(and(eq(groupAsk.groupId, g.id), eq(groupAsk.phoneKey, key), eq(groupAsk.state, 'waiting')))
           }
         }
         await tx.update(groupPlan).set({ surprise: next, surpriseCode: row?.surpriseCode ?? newGroupCode(), surprisePhoneKey: key }).where(eq(groupPlan.id, g.id))

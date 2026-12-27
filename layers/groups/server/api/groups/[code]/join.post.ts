@@ -8,7 +8,7 @@ import { GROUP_RULES } from '../../../../shared/utils/groupRules'
 import { bump, changeRosterIn, checkJoiner, groupPhone, hashToken, joinCodeOn, loadGroup, newMemberToken, notFound, phoneKey, isGuestOfHonour, WRONG_CODE } from '../../../utils/groupData'
 import { ORGANISER_RULES } from '../../../../../organisers/shared/utils/organiserRules'
 import { checkRoom, lockedTrip, mayJoin, partyOf } from '../../../../../organisers/server/utils/openTrips'
-import { askOver, asksFirst, keptOut, NOT_FOR_YOU, SURPRISE_STARTED } from '../../../utils/groupAsks'
+import { askOver, asksFirst, keptOut, NOT_FOR_YOU, NOT_FROM_HERE, SURPRISE_STARTED } from '../../../utils/groupAsks'
 import { huntJoined } from '../../../../../trails/server/utils/huntPeople'
 
 /** Tries an hour from one address to join a trip a tour organiser opened: a church or a school shares one (its codes: codes.post.ts) */
@@ -76,7 +76,7 @@ export default defineEventHandler(async (event) => {
     if (had) {
       // While the code is on, a number that can't be checked (outside Ghana) can't take over the member it already is
       // and with the code off, nobody takes over a member of a surprise plan: the guest of honour knows their friends' numbers (D180); nor of a trip strangers can join (#892) or ask to (#1130)
-      if ((joinCodeOn() || locked?.surprise || locked?.openedAt || locked?.joinBy === 'ask') && !who.checked) throw createError({ statusCode: 409, statusMessage: 'That number is already in this plan on another phone.' })
+      if ((joinCodeOn() || locked?.surprise || locked?.openedAt || locked?.joinBy === 'ask') && !who.checked) throw createError({ statusCode: 409, statusMessage: locked?.joinBy === 'ask' ? NOT_FROM_HERE : 'That number is already in this plan on another phone.' })
       // Someone already in who came through Join: the tick is what they just said, and the people they named come too, once each
       await tx.update(groupMember).set({ firstName: who.firstName, tokenHash: hashToken(token), phoneChecked: who.checked, ...(party && !back ? { sharePhone: party.sharePhone } : {}) }).where(eq(groupMember.id, had.id))
       const trip = party && !back && party.names.length ? await lockedTrip(tx, g.id) : null
@@ -93,9 +93,9 @@ export default defineEventHandler(async (event) => {
       await bump(tx as never, g.id)
       return had.id
     }
-    if (locked && asksFirst(locked)) throw createError({ statusCode: 409, statusMessage: back ? 'That number isn\'t in this plan.' : 'Ask to join this plan: its organisers let each person in. Reload the page.' })
+    if (locked && asksFirst(locked)) throw createError({ statusCode: 409, statusMessage: back ? (who.checked ? 'That number isn\'t in this plan.' : NOT_FROM_HERE) : 'Ask to join this plan: its organisers let each person in. Reload the page.' })
     // Said no to, or taken out (#1065): told only once their code showed the number is theirs
-    if (await keptOut(tx, g.id, who.phone)) throw createError({ statusCode: 403, statusMessage: NOT_FOR_YOU })
+    if (await keptOut(tx, g.id, who.phone)) throw createError({ statusCode: 403, statusMessage: who.checked ? NOT_FOR_YOU : NOT_FROM_HERE })
     // A surprise takes no one new from its first day (D258): whoever holds the link then (the guest of honour, sent to the album,
     // or someone they forward it to) must not join and see the rest of the day. Members already in can still join on another phone
     if (locked?.surprise && new Date().toISOString().slice(0, 10) >= g.onDate) throw createError({ statusCode: 403, statusMessage: SURPRISE_STARTED })

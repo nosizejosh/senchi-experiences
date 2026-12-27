@@ -12,6 +12,7 @@ import { retentionEras } from './retentionPeriods'
 import { FORGET_WORDS, ratingsOfBookings } from './ratings'
 import { albumItemsAdded, forgetAlbumPeople, honourItemsAdded } from '../../../memories/server/utils/memoryForget'
 import { groupPhone, phoneKey, wishesWithout } from '../../../groups/server/utils/groupData'
+import { NAME_GONE } from '../../../groups/server/utils/groupAsks'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
 import { reportWaitingOn } from '../../../around/server/utils/aroundChat'
 import { aroundOfBookings, forgetAround } from '../../../around/server/utils/aroundForget'
@@ -406,7 +407,7 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
     if (m.asks.length) {
       const kept = m.asks.filter(a => a.state !== 'waiting' && a.state !== 'opened' && a.endsOn >= now.toISOString().slice(0, 10)).map(a => a.id)
       const gone = m.asks.filter(a => !kept.includes(a.id)).map(a => a.id)
-      if (kept.length) await tx.update(groupAsk).set({ firstName: 'Guest', note: null, phone: null, tokenHash: null }).where(inArray(groupAsk.id, kept))
+      if (kept.length) await tx.update(groupAsk).set({ firstName: NAME_GONE, note: null, phone: null, tokenHash: null }).where(inArray(groupAsk.id, kept))
       if (gone.length) await tx.delete(groupAsk).where(inArray(groupAsk.id, gone))
     }
     // Audited in the same transaction: no guest is forgotten without its entry

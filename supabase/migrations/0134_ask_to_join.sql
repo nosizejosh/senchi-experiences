@@ -14,7 +14,7 @@ CREATE TABLE "group_ask" (
 	CONSTRAINT "group_ask_token_hash_unique" UNIQUE("token_hash"),
 	CONSTRAINT "group_ask_group_phone_unique" UNIQUE("group_id","phone_key"),
 	CONSTRAINT "group_ask_state_check" CHECK ("group_ask"."state" in ('waiting', 'opened', 'declined', 'taken_out')),
-	CONSTRAINT "group_ask_first_name_check" CHECK (char_length("group_ask"."first_name") between 1 and 30),
+	CONSTRAINT "group_ask_first_name_check" CHECK (char_length("group_ask"."first_name") <= 30 and ("group_ask"."first_name" <> '' or "group_ask"."state" in ('declined', 'taken_out'))),
 	CONSTRAINT "group_ask_note_check" CHECK ("group_ask"."note" is null or char_length("group_ask"."note") <= 200)
 );
 --> statement-breakpoint

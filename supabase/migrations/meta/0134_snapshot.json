@@ -12478,7 +12478,7 @@
         },
         "group_ask_first_name_check": {
           "name": "group_ask_first_name_check",
-          "value": "char_length(\"group_ask\".\"first_name\") between 1 and 30"
+          "value": "char_length(\"group_ask\".\"first_name\") <= 30 and (\"group_ask\".\"first_name\" <> '' or \"group_ask\".\"state\" in ('declined', 'taken_out'))"
         },
         "group_ask_note_check": {
           "name": "group_ask_note_check",

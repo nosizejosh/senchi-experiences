@@ -545,6 +545,10 @@ try {
     check((await act(code, efua, { do: 'comment', target: `stop:${priced}`, body: 'hello' })).status === 401, 'waiting isn\'t being in: nothing she does counts (401)')
     r = await askFor(code, { firstName: 'Zzthief', phone: '+44 7700 900502' })
     check(r.status === 409, `a number nobody checked can't take over a request (${r.status})`)
+    const unsaid = r.json?.statusMessage
+    r = await askFor(code, { firstName: 'Zzthief', phone: '+44 7700 900500' })
+    const ins = [r, await join(code, { firstName: 'Zzthief', phone: '+44 7700 900500', back: true }), await join(code, { firstName: 'Zzthief', phone: '+44 7700 900599', back: true })]
+    check(!!unsaid && ins.every(x => x.status === 409 && x.json?.statusMessage === unsaid), `nor learn whether a number is in the plan, waiting or neither (${ins.map(x => x.status)})`)
     r = await call('GET', `/api/groups/${code}`, undefined, org)
     v = r.json
     check(v.door?.waiting.map(w => `${w.firstName}:${w.note ?? ''}`).join('|') === 'Zzefua:Ama\'s cousin, from the choir|Zzyaw:' && noPhone(r.text) && !/7700 ?9005/.test(r.text), `organisers see who asks and their line, never a number (${JSON.stringify(v.door?.waiting?.map(w => w.firstName))})`)
@@ -557,6 +561,12 @@ try {
     await waitFor(async () => heard('2 people ask to join'), n => n > 0, { ceilingMs: 60_000 })
     const word = sms.find(m => m.message.includes('2 people ask to join'))?.message ?? ''
     check(heard('2 people ask to join') === 1 && !/Zz|choir/.test(word) && word.includes(`/g/${code}`), `the organiser is sent one text for the two, naming nobody (${word})`)
+    // Asked again after that message: the next one waits its hour
+    await db.query('UPDATE group_ask SET told_at = NULL WHERE group_id = $1', [id])
+    await db.query("INSERT INTO pgboss.job (name, data, policy, singleton_key) SELECT 'groups.asks', jsonb_build_object('group', $1::text), 'short', $1::text ON CONFLICT DO NOTHING", [id])
+    await waitFor(async () => (await db.query("SELECT count(*)::int n FROM pgboss.job WHERE name = 'groups.asks' AND data->>'group' = $1 AND state = 'created' AND start_after > now() + interval '50 minutes'", [id])).rows[0].n, n => n === 1, { ceilingMs: 60_000 })
+    const later = (await db.query("SELECT count(*)::int n FROM pgboss.job WHERE name = 'groups.asks' AND data->>'group' = $1 AND state = 'created' AND start_after > now() + interval '50 minutes'", [id])).rows[0].n
+    check(later === 1 && heard('ask to join') + heard('asks to join') === 1, `the next word to the organiser waits an hour (${later})`)
     await db.query("UPDATE group_member SET phone = '+447700900500' WHERE group_id = $1 AND role = 'organiser'", [id])
 
     const ids = Object.fromEntries((await call('GET', `/api/groups/${code}`, undefined, org)).json.door.waiting.map(w => [w.firstName, w.id]))
@@ -571,7 +581,7 @@ try {
     v = (await call('GET', `/api/groups/${code}`, undefined, yaw)).json
     check(r.status === 200 && nobody(v) && v.ask.mine?.state === 'declined', 'not this time: his page says so, and shows nobody')
     r = await askFor(code, { firstName: 'Zzyaw again', phone: '+44 7700 900502' })
-    check(r.status === 403, `that number can't ask again (${r.status} ${r.json?.statusMessage})`)
+    check(r.status === 409 && r.json?.statusMessage === unsaid, `that number can't ask again (${r.status} ${r.json?.statusMessage})`)
     await act(code, org, { do: 'door', by: 'link' })
     r = await join(code, { firstName: 'Zzyaw', phone: '+44 7700 900502' })
     check(r.status === 403, `nor join once anyone with the link can (${r.status})`)
@@ -623,6 +633,22 @@ try {
     check((await db.query("SELECT count(*)::int n FROM group_ask WHERE group_id = $1 AND first_name = 'Zzesi'", [id])).rows[0].n === 0, 'after which nothing of the request is kept')
     await act(code, org, { do: 'door', by: 'ask' })
 
+    // A name is only a name: "Guest" is seen and answered like anyone
+    r = await askFor(code, { firstName: 'Guest', phone: '+44 7700 900506' })
+    v = (await call('GET', `/api/groups/${code}`, undefined, org)).json
+    const guest = v.door?.waiting.find(w => w.firstName === 'Guest')
+    check(r.status === 200 && guest?.told === false, 'someone who writes Guest as their name is on the list, with word that I can\'t message them')
+    if (guest) await act(code, org, { do: 'notnow', ask: guest.id })
+    // Asked first, and then it became their surprise: the request goes, and an answer given at that moment lets nobody in
+    r = await askFor(code, { firstName: 'Zzhonour', phone: '+44 7700 900505' })
+    const honour = (await db.query("SELECT * FROM group_ask WHERE group_id = $1 AND first_name = 'Zzhonour'", [id])).rows[0]
+    await act(code, org, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', phone: '+44 7700 900505' })
+    const dropped = (await db.query('SELECT count(*)::int n FROM group_ask WHERE id = $1', [honour.id])).rows[0].n === 0
+    await db.query('INSERT INTO group_ask (id, group_id, state, first_name, phone, phone_key, token_hash) VALUES ($1, $2, \'waiting\', $3, $4, $5, $6) ON CONFLICT DO NOTHING', [honour.id, id, 'Zzhonour', honour.phone, honour.phone_key, honour.token_hash])
+    const letHim = await act(code, org, { do: 'letin', ask: honour.id })
+    check(dropped && letHim.status === 409 && (await db.query("SELECT count(*)::int n FROM group_member WHERE group_id = $1 AND first_name = 'Zzhonour'", [id])).rows[0].n === 0, `a surprise's guest of honour who had asked is dropped, and can't be let in (${letHim.status} ${letHim.json?.statusMessage ?? ''})`)
+    await db.query('DELETE FROM group_ask WHERE id = $1', [honour.id])
+
     // A surprise: nothing of the day, and the guest of honour's number is told what a wrong code is told
     await act(code, org, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', phone: '+44 7700 900505' })
     r = await call('GET', `/api/groups/${code}`)
@@ -637,7 +663,7 @@ try {
     await boss.start()
     await runJob(db, boss, 'groups.forget')
     const left = (await db.query('SELECT first_name, note, phone, token_hash, phone_key FROM group_ask WHERE group_id = $1', [id])).rows
-    check(left.length === 1 && left[0].first_name === 'Guest' && !left[0].note && !left[0].phone && !!left[0].phone_key, `some days on, the block has no name on it (${left.map(x => x.first_name).join()})`)
+    check(left.length === 2 && left[0].first_name === '' && !left[0].note && !left[0].phone && !!left[0].phone_key, `some days on, the block has no name on it (${left.map(x => x.first_name).join()})`)
     await db.query('UPDATE group_plan SET ends_on = current_date - 61 WHERE id = $1', [id])
     await runJob(db, boss, 'groups.forget')
     await boss.stop({ graceful: false })

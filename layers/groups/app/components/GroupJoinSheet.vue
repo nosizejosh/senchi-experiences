@@ -127,7 +127,7 @@ async function next() {
         </div>
         <label v-if="mode === 'ask'" class="g-field mt-3"><span>So {{ invitedBy || 'they' }} {{ invitedBy ? 'knows' : 'know' }} who you are <span class="font-normal">(if you like)</span></span><input v-model="note" name="note" maxlength="200" autocomplete="off"></label>
         <p v-if="mode === 'ask'" class="mt-3 text-[0.8125rem] text-ds-ink-muted">The organisers see your first name and this line. Nobody sees your number; I use it to send you a code, and to tell you their answer.</p>
-        <p v-else-if="mode !== 'back'" class="mt-3 text-[0.8125rem] text-ds-ink-muted">The group sees your first name only. Nobody sees your number; I use it only to send you a code, and you can leave any time.</p>
+        <p v-else-if="mode !== 'back'" class="mt-3 text-[0.8125rem] text-ds-ink-muted">The group sees your first name only. Nobody sees your number; I use it to send you a code and, if you organise, word of people asking to join. You can leave any time.</p>
       </template>
       <template v-else>
         <p class="mt-4 text-sm">{{ byWhatsApp ? `I've sent a 6-digit code to ${phone}. Look in WhatsApp first, then your texts. Nothing after a minute? Send a new code and it comes by text.` : `I've texted a 6-digit code to ${phone}.` }}</p>

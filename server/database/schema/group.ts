@@ -194,7 +194,7 @@ export const groupAsk = pgTable('group_ask', {
   unique('group_ask_group_phone_unique').on(t.groupId, t.phoneKey),
   index('group_ask_phone_idx').on(t.phoneKey),
   check('group_ask_state_check', sql`${t.state} in ('waiting', 'opened', 'declined', 'taken_out')`),
-  check('group_ask_first_name_check', sql`char_length(${t.firstName}) between 1 and 30`),
+  check('group_ask_first_name_check', sql`char_length(${t.firstName}) <= 30 and (${t.firstName} <> '' or ${t.state} in ('declined', 'taken_out'))`),
   check('group_ask_note_check', sql`${t.note} is null or char_length(${t.note}) <= 200`)
 ])
 

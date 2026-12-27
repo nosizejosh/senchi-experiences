@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, isNotNull, isNull, lt, ne } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, ne, or } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { groupAsk, groupMember, groupPlan } from '~~/server/database/schema'
+import { groupAsk, groupMember, groupPlan, messageLog } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { usePgBoss } from '~~/server/plugins/pgboss'
 import type { LogTarget } from '~~/server/utils/messageLog'
@@ -30,8 +30,14 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 export type AskRow = typeof groupAsk.$inferSelect
 const refuse = (statusCode: number, statusMessage: string, data?: unknown) => createError({ statusCode, statusMessage, data })
 
-/** Said only to whoever showed the number is theirs, and the same whether an organiser said no or took them out */
+/** Said only once a code showed the number is theirs, and the same whether an organiser said no or took them out */
 export const NOT_FOR_YOU = 'The organisers have closed this plan to you. If that looks wrong, ask them.'
+/**
+ * For a number no code was sent to (outside Ghana, or with codes off): one
+ * answer whether it is in the plan, waiting or was told no, so typing
+ * somebody's number doesn't say which
+ */
+export const NOT_FROM_HERE = 'I can\'t check that number from here. If you\'ve opened or asked to join this plan before, use that phone, or ask an organiser to help.'
 /** A surprise plan from its first day (D258) */
 export const SURPRISE_STARTED = 'The day has started, so this surprise takes no one new. If you are on the trip, ask an organiser to add you by name.'
 export const surpriseStarted = (g: Pick<GroupRow, 'surprise' | 'onDate'>) => !!g.surprise && new Date().toISOString().slice(0, 10) >= g.onDate
@@ -46,6 +52,9 @@ export async function askOf(event: H3Event, groupId: string): Promise<AskRow | n
   const [a] = await getAdminDB().select().from(groupAsk).where(and(eq(groupAsk.groupId, groupId), eq(groupAsk.tokenHash, hashToken(token)))).limit(1)
   return a ?? null
 }
+
+/** A no whose name is forgotten. Nobody can type it, as they could "Guest" */
+export const NAME_GONE = ''
 
 /** An organiser said no to this number, or took it out. Under the plan's lock */
 export async function keptOut(tx: Tx, groupId: string, phone: string): Promise<boolean> {
@@ -89,16 +98,16 @@ export async function askViewOf(g: GroupRow, mine: AskRow | null): Promise<AskVi
 
 export interface DoorView {
   /** Waiting to be let in, first come first, with the line each wrote */
-  waiting: Array<{ id: string, firstName: string, note: string | null, at: string }>
+  waiting: Array<{ id: string, firstName: string, note: string | null, at: string, /** Word of the answer can reach their number */ told: boolean }>
   /** Said no to, or taken out, while their names are kept: an organiser can change their mind */
   out: Array<{ id: string, firstName: string, state: 'declined' | 'taken_out' }>
 }
 /** For organisers: who is asking, and who may not join */
 export async function doorOf(g: Pick<GroupRow, 'id'>): Promise<DoorView> {
-  const rows = await getAdminDB().select({ id: groupAsk.id, firstName: groupAsk.firstName, note: groupAsk.note, state: groupAsk.state, at: groupAsk.createdAt }).from(groupAsk)
-    .where(and(eq(groupAsk.groupId, g.id), ne(groupAsk.firstName, 'Guest'))).orderBy(asc(groupAsk.createdAt)).limit(400)
+  const rows = await getAdminDB().select({ id: groupAsk.id, firstName: groupAsk.firstName, note: groupAsk.note, state: groupAsk.state, at: groupAsk.createdAt, phone: groupAsk.phone }).from(groupAsk)
+    .where(and(eq(groupAsk.groupId, g.id), ne(groupAsk.firstName, NAME_GONE))).orderBy(asc(groupAsk.createdAt)).limit(400)
   return {
-    waiting: rows.filter(r => r.state === 'waiting').map(r => ({ id: r.id, firstName: r.firstName, note: r.note, at: r.at.toISOString() })),
+    waiting: rows.filter(r => r.state === 'waiting').map(r => ({ id: r.id, firstName: r.firstName, note: r.note, at: r.at.toISOString(), told: reachable(r.phone) })),
     out: rows.flatMap(r => r.state === 'declined' || r.state === 'taken_out' ? [{ id: r.id, firstName: r.firstName, state: r.state }] : [])
   }
 }
@@ -127,22 +136,25 @@ export async function askToJoin(g: GroupRow, who: { firstName: string, phone: st
     if (isGuestOfHonour(now, key)) throw refuse(403, WRONG_CODE)
     const [had] = await tx.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, g.id), eq(groupMember.phone, who.phone), isNull(groupMember.leftAt))).limit(1)
     if (had) {
-      if (!who.checked) throw refuse(409, 'That number is already in this plan on another phone.')
+      if (!who.checked) throw refuse(409, NOT_FROM_HERE)
       await tx.update(groupMember).set({ firstName: who.firstName, tokenHash: hashToken(token), phoneChecked: true }).where(eq(groupMember.id, had.id))
       await bump(tx as never, g.id)
       return { in: true, first: false }
     }
     const [was] = await tx.select().from(groupAsk).where(and(eq(groupAsk.groupId, g.id), eq(groupAsk.phoneKey, key))).limit(1)
-    if (was && (was.state === 'declined' || was.state === 'taken_out')) throw refuse(403, NOT_FOR_YOU)
+    if (was && (was.state === 'declined' || was.state === 'taken_out')) throw who.checked ? refuse(403, NOT_FOR_YOU) : refuse(409, NOT_FROM_HERE)
     if (was?.state === 'waiting') {
       // Asked again from another phone, or to say it better: the same place in the line. A number nobody checked can't take over somebody's
-      if (!who.checked) throw refuse(409, 'That number has asked already. The answer comes to the phone it asked from.')
+      if (!who.checked) throw refuse(409, NOT_FROM_HERE)
       await tx.update(groupAsk).set({ firstName: who.firstName, note: who.note, tokenHash: hashToken(token) }).where(eq(groupAsk.id, was.id))
       await bump(tx as never, g.id)
       return { in: false, first: false }
     }
     await mayAsk(tx, now)
-    if (await tx.$count(groupAsk, and(eq(groupAsk.phoneKey, key), eq(groupAsk.state, 'waiting'))) >= asksEach) throw refuse(409, `You're waiting to hear about ${asksEach === 1 ? 'another plan' : `${asksEach} other plans`}. Wait for an answer, or take one back.`)
+    // A trip that is over answers nobody: its requests don't count
+    const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(groupAsk).innerJoin(groupPlan, eq(groupPlan.id, groupAsk.groupId))
+      .where(and(eq(groupAsk.phoneKey, key), eq(groupAsk.state, 'waiting'), gte(groupPlan.endsOn, new Date().toISOString().slice(0, 10))))
+    if (n >= asksEach) throw refuse(409, `You're waiting to hear about ${asksEach === 1 ? 'another plan' : `${asksEach} other plans`}. Wait for an answer, or take one back.`)
     // `opened` and not told yet, and now it is Ask to join again: a new request in its place
     if (was) await tx.delete(groupAsk).where(eq(groupAsk.id, was.id))
     await tx.insert(groupAsk).values({ groupId: g.id, firstName: who.firstName, note: who.note, phone: who.phone, phoneChecked: who.checked, phoneKey: key, tokenHash: hashToken(token) })
@@ -187,12 +199,14 @@ export async function letIn(g: GroupRow, askId: string) {
   // Read before the plan's row is locked, as joining does (#748)
   const { membersMax } = await rulesNow(GROUP_RULES)
   const member = await getAdminDB().transaction(async (tx) => {
-    await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
-    const [a] = await tx.select().from(groupAsk).where(and(eq(groupAsk.id, askId), eq(groupAsk.groupId, g.id), eq(groupAsk.state, 'waiting'))).limit(1)
-    if (!a?.phone) throw refuse(409, 'They took it back, or another organiser has answered.')
-    if (surpriseStarted(g)) throw refuse(409, SURPRISE_STARTED)
+    const [now] = await tx.select({ surprise: groupPlan.surprise, surprisePhoneKey: groupPlan.surprisePhoneKey, onDate: groupPlan.onDate }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+    // Taken with one statement: a request answered, taken back or forgotten at the same moment lets nobody in
+    const [a] = await tx.delete(groupAsk).where(and(eq(groupAsk.id, askId), eq(groupAsk.groupId, g.id), eq(groupAsk.state, 'waiting'))).returning()
+    if (!now || !a?.phone) throw refuse(409, 'They took it back, or another organiser has answered.')
+    // They asked before it was their surprise (D180)
+    if (isGuestOfHonour(now, a.phoneKey)) throw refuse(409, 'That\'s the number this surprise is for, so they can\'t be let in.')
+    if (surpriseStarted(now)) throw refuse(409, SURPRISE_STARTED)
     if (await tx.$count(groupMember, and(eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))) >= membersMax) throw refuse(409, `This plan is full: it takes ${membersMax} people.`)
-    await tx.delete(groupAsk).where(eq(groupAsk.id, a.id))
     const [m] = await tx.insert(groupMember).values({ groupId: g.id, firstName: a.firstName, phone: a.phone, phoneChecked: a.phoneChecked, tokenHash: a.tokenHash }).returning({ id: groupMember.id })
     await huntJoined(tx, g.id)
     return m!.id
@@ -251,12 +265,24 @@ async function tellOrganisersSoon(groupId: string): Promise<void> {
   }
 }
 
-/** The requests nobody has been told of go to each organiser as one message. Answers how many organisers are sent one */
+/**
+ * The requests nobody has been told of go to each organiser as one message,
+ * and the next no sooner than a while after it, or asking and taking it back
+ * over and over would text them each time. Answers how many organisers are sent one
+ */
 export async function tellOrganisers(groupId: string): Promise<number> {
   const db = getAdminDB()
+  const organisers = await db.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, groupId), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
+  if (!organisers.length) return 0
+  const apart = (await rulesNow(GROUP_RULES)).asksApartMinutes * 60_000
+  const [last] = await db.select({ at: messageLog.createdAt }).from(messageLog)
+    .where(and(eq(messageLog.kind, 'plan_asked'), gt(messageLog.createdAt, new Date(Date.now() - apart)), or(...organisers.map(o => like(messageLog.subject, `%:${o.id}`))))).orderBy(desc(messageLog.createdAt)).limit(1)
+  if (last) {
+    await (await usePgBoss()).send(GROUP_ASKS_QUEUE, { group: groupId }, { singletonKey: groupId, startAfter: Math.ceil((last.at.getTime() + apart - Date.now()) / 1000) + 1, retryLimit: 4, retryDelay: 60 })
+    return 0
+  }
   const fresh = await db.update(groupAsk).set({ toldAt: new Date() }).where(and(eq(groupAsk.groupId, groupId), eq(groupAsk.state, 'waiting'), isNull(groupAsk.toldAt))).returning({ id: groupAsk.id })
   if (!fresh.length) return 0
-  const organisers = await db.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, groupId), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
   const about = fresh.map(f => f.id).sort()[0]!
   for (const o of organisers) await tell({ kind: 'plan_asked', group: groupId, about, to: o.id })
   return organisers.length
@@ -314,8 +340,8 @@ export async function forgetOldAsks(now = new Date()): Promise<number> {
   const db = getAdminDB()
   const { asksKeptDays } = await rulesNow(GROUP_RULES)
   const before = (days: number) => new Date(now.getTime() - days * 86_400_000)
-  const names = await db.update(groupAsk).set({ firstName: 'Guest', note: null, phone: null, tokenHash: null })
-    .where(and(inArray(groupAsk.state, ['declined', 'taken_out']), ne(groupAsk.firstName, 'Guest'), lt(groupAsk.decidedAt, before(asksKeptDays)))).returning({ id: groupAsk.id })
+  const names = await db.update(groupAsk).set({ firstName: NAME_GONE, note: null, phone: null, tokenHash: null })
+    .where(and(inArray(groupAsk.state, ['declined', 'taken_out']), ne(groupAsk.firstName, NAME_GONE), lt(groupAsk.decidedAt, before(asksKeptDays)))).returning({ id: groupAsk.id })
   await db.update(groupAsk).set({ phone: null }).where(and(eq(groupAsk.state, 'declined'), isNotNull(groupAsk.phone), lt(groupAsk.decidedAt, before(1))))
   await db.delete(groupAsk).where(and(eq(groupAsk.state, 'opened'), lt(groupAsk.decidedAt, before(1))))
   return names.length
