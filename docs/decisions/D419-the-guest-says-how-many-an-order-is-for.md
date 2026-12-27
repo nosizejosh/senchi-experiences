@@ -4,9 +4,14 @@
   - **What asks:** anything whose price or number follows the people. That is a price a person (breakfast), a car, and a group's thing that takes only so many (a boat for up to 8).
   - **What doesn't:** one price whoever comes, such as a cake or a celebration set-up. There is nothing to work out, so nothing is asked.
   - **It starts at one** (or the fewest a price a person allows) and the guest adds the rest. Josh, 27 Dec 2026: everyone sees how many people, so that is fine.
-  - **Past what one car takes, another is added and the price changes, and everyone is told.** The guest reads it at once, "One car takes 4, so 5 people need 2 cars: GH₵240", and again on the order before paying. The host and the partner read it in the order they are sent.
+  - **They choose how they travel** (Josh, 27 Dec 2026: "there are 6 seater cars and more … they can opt for 2 cars with fewer people in each or they can opt for a bigger car or a mini bus or bus depending on number"). A ride is one line on the menu, "Ride back to Accra". Every vehicle the host has for it is listed, with what that many people come to: "2 cars, up to 3 in each GH₵2,400", "Big car, takes 6 GH₵1,600", "Minibus, takes 14 GH₵2,800". One without enough free says so.
+  - **The lowest price is picked until they pick.** Their own choice then stays as people are added, while there are enough of it; past that, the lowest price that fits is picked again. All the prices stay in view. (Claude's, for Josh to check.)
+  - **Each vehicle is a product of its own,** with its own price, places, partner and max guests. The host marks it a car, big car, minibus or bus, and gives the vehicles for one ride the same ride name. So prices, places held, payouts and rate cards work as they did.
+  - **With one vehicle, another of it is added** past what it takes, and the page says so with the price. Everyone is told: the guest at once and again on the order; the host and the partner in the order they are sent.
+  - **One vehicle can always be filled,** past the host's most for one thing: a bus for 30 takes 30.
   - **The server does the sum** from that number: cars needed, price and places held (D39). It refuses more people than the host's rule for one thing (10 by default).
   - **The host and the guest read it:** "Car back to Accra for 5 people (2 cars)". A partner reads "Car back to Accra (2 cars for 5 people)", as the booking's line has it. A company's invoice has room for "2 cars" only.
 - **Why:** a booking's people aren't who is ordering. Two people in one flat, from a group of nine in two, were priced three cars, and their breakfast started at nine.
 - **Replaces:** in the build of D309 and D310, that a car or a group's thing was for everyone on the booking, and that a price a person started at everyone on it.
-- No migration and no new setting. An order made before this keeps its number and its words.
+- **Not here:** the planner's transfers and airport pick-ups still have one size of car each (#1083).
+- Migration 0131 adds `product.vehicle` and `product.ride`, both empty for every product there is. No new setting. An order made before this keeps its number and its words.

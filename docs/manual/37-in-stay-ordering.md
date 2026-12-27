@@ -22,7 +22,16 @@ The times and limits are in **Settings → Booking rules → In-stay ordering**.
 
 They scan the card. The phone that booked can also open the menu from its booking page, under **In your flat**, with nothing to type. Any other phone types the booking code and the last four digits of the phone that booked, once. Only a guest staying in that flat that day, whose stay is paid in full or on a company's credit, can order.
 
-They put in how many people each thing is for: breakfast, a car, or a boat that takes only so many. It starts at one, whatever the booking says, and a car's price follows: once there are more people than one car takes, another is added, and the page says so with the new price ("One car takes 4, so 5 people need 2 cars"). You read it on the order: "Car back to Accra for 5 people (2 cars)". Something with one price whoever comes, such as a cake, doesn't ask.
+They put in how many people each thing is for: breakfast, a car, or a boat that takes only so many. It starts at one, whatever the booking says. You read it on the order: "Car back to Accra for 5 people (2 cars)". Something with one price whoever comes, such as a cake, doesn't ask.
+
+**Cars, minibuses and buses.** A ride can come in several vehicles, and the guest picks one. Five people might see "2 cars, up to 3 in each", "Big car, takes 6" and "Minibus, takes 14", each with its price. The lowest price is picked until they tap another. To set it up, in **Catalogue**:
+
+1. Make a product for each vehicle: kind **Transfer**, priced by the **car**, with its own price and schedule.
+2. Set **Max guests** to how many people one takes, and **Vehicle** to Car, Big car, Minibus or Bus.
+3. Give them all the same words in **Ride guests choose it for**, such as "Ride back to Accra".
+4. Put each on the menu in **In-stay**.
+
+With only one vehicle, more people than it takes means another of the same, and the page says so with the price.
 
 They pick, choose the days and a time, and pay by MoMo, card or a gift card that covers all of it. Nothing is ordered until it's paid. Then they see each step you tap: Paid, Seen, On its way, Done.
 
