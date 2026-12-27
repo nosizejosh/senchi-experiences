@@ -157,6 +157,61 @@ try {
   check(!errors.length, `no page errors (${errors[0] ?? ''})`)
   await c.close()
 
+  // From the keyboard, a pick keeps its place in the list
+  c = await open()
+  p = await c.newPage()
+  await p.goto(`${H}/plan/lake-day-out?with=${slugOf('car')}&guests=2`, { waitUntil: 'networkidle' })
+  await picks(p).locator('input:checked').focus()
+  await p.keyboard.press('ArrowDown')
+  await settled(p, /^Minibus, takes 14/)
+  const held = await p.evaluate(() => document.activeElement?.closest('label')?.innerText ?? document.activeElement?.tagName)
+  await p.waitForLoadState('networkidle')
+  check(/Minibus/.test(held) && /Minibus/.test(await p.evaluate(() => document.activeElement?.closest('label')?.innerText ?? '')), `arrow down picks the minibus and focus stays on it (got ${held})`)
+  // Said on top of a ride already planned: that ride changes, it isn't added twice
+  await p.fill('#plan-talk', 'add the AA lift car')
+  await p.press('#plan-talk', 'Enter')
+  check(await settled(p, /^Car, takes 4/) && await picks(p).count() === 1, `the ride said again in another vehicle is still one ride (${await picks(p).count()}, ${await on(p)})`)
+  await p.fill('#plan-talk', 'make it a bus')
+  await p.press('#plan-talk', 'Enter')
+  check(await settled(p, /^Bus, takes 22/) && await picks(p).count() === 1, `"make it a bus": the cheaper bus (got ${await on(p)})`)
+  await c.close()
+
+  // Two of them in one link: one ride
+  c = await open()
+  p = await c.newPage()
+  await p.goto(`${H}/plan/lake-day-out?with=${slugOf('car')},${slugOf('mini')}&guests=2`, { waitUntil: 'networkidle' })
+  check(await settled(p, /^Car, takes 4 GH₵200$/) && await picks(p).count() === 1, `a link with two vehicles of one ride opens with one (${await picks(p).count()})`)
+  await c.close()
+
+  // The vehicle they chose doesn't run that day: the lowest that does, and it says so
+  await db.query(`INSERT INTO schedule_exception (id, organization_id, product_id, on_date, closed) VALUES (gen_random_uuid(), $1, $2, $3, true)`, [host, ids.mini, DATE])
+  c = await open()
+  p = await c.newPage()
+  await p.goto(`${H}/plan/lake-day-out?with=${slugOf('mini')}&guests=3&date=${DATE}`, { waitUntil: 'networkidle' })
+  check(await settled(p, /^Car, takes 4 GH₵200$/) && /Changed to AA lift: car\. AA lift: minibus: not running that day\./.test(await p.locator('body').innerText()), `a chosen minibus closed that day gives way to the car, and says so (got ${await on(p)})`)
+  await c.close()
+
+  // The flight home: the cheaper big car can't make a dawn flight, which only the phone knows
+  c = await open()
+  p = await c.newPage()
+  await p.goto(`${H}/plan/lake-day-out?with=${slugOf('home')}&guests=2`, { waitUntil: 'networkidle' })
+  await picks(p).locator('label', { hasText: 'Big car' }).click()
+  await settled(p, /^Big car, takes 6 GH₵110$/)
+  const leaves = p.locator('.pick-wrap').getByLabel('Leaves, Ghana time')
+  await leaves.fill('06:30')
+  await leaves.blur()
+  check(await settled(p, /^Car, takes 4 GH₵120$/) && /Big car, takes 6 Can't make that flight/.test(await words(p)), `a 06:30 flight home: the car, since the big car can't make it (got ${await words(p)}; on: ${await on(p)})`)
+  await c.close()
+
+  // Children's seats: as many as the ride's best vehicle has, and the stop moves to one that has them
+  c = await open()
+  p = await c.newPage()
+  await p.goto(`${H}/plan/lake-day-out?with=${slugOf('air')}&guests=3`, { waitUntil: 'networkidle' })
+  await settled(p, /^Car, takes 4 GH₵100$/)
+  for (let i = 0; i < 2; i++) await p.getByRole('button', { name: "More: children's seats" }).click()
+  check(await settled(p, /^Big car, takes 6 GH₵130$/) && /Car, takes 4 Not enough children's seats/.test(await words(p)), `two children's seats: the big car, which has them (got ${await words(p)}; on: ${await on(p)})`)
+  await c.close()
+
   // Sent a link with a car in it: that vehicle, however many come
   c = await open()
   p = await c.newPage()

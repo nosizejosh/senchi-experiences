@@ -70,6 +70,7 @@ export interface GeoExperience {
   dropoff?: { bagsPerCar: number, childSeats: number | null, /** minutes at the airport before the flight */ leadMinutes: number } | null
   /** The same for each vehicle of one ride (#1083, D419); null for anything else */
   ride?: string | null
+  vehicle?: string | null
 }
 
 export interface GeoPartner {
