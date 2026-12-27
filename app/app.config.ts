@@ -14,7 +14,8 @@ export default defineAppConfig({
       // way: darker in light mode, lighter in dark. `tests/unit/themes/design-system.test.ts` keeps one for each
       // solid colour the back office uses
       compoundVariants: [
-        { color: 'primary', variant: 'solid', class: 'hover:bg-(--ds-primary-hover) active:bg-(--ds-primary-hover)' },
+        // --ui-primary-hover is primary-hover, except in a theme preview, where the button is the occasion's colour (backoffice.css)
+        { color: 'primary', variant: 'solid', class: 'hover:bg-(--ui-primary-hover) active:bg-(--ui-primary-hover)' },
         { color: 'error', variant: 'solid', class: 'hover:bg-(--ds-danger-hover) active:bg-(--ds-danger-hover)' },
         { color: 'success', variant: 'solid', class: 'hover:bg-(--ds-success-hover) active:bg-(--ds-success-hover)' },
         { color: 'warning', variant: 'solid', class: 'hover:bg-(--ds-warning-hover) active:bg-(--ds-warning-hover)' }

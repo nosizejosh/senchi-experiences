@@ -173,8 +173,19 @@ describe('solid buttons with the pointer on them (#1059, D422)', () => {
   it('each solid colour hovers and presses to its own token', () => {
     for (const [ui, name] of Object.entries(SOLID)) {
       expect(tok(`${name}-hover`), `${name}-hover`).toBeTruthy()
-      expect(config, `app.config.ts: ${ui}`).toContain(`{ color: '${ui}', variant: 'solid', class: 'hover:bg-(--ds-${name}-hover) active:bg-(--ds-${name}-hover)' }`)
+      // Primary goes through --ui-primary-hover, so that a theme preview can keep the occasion's colour
+      const to = ui === 'primary' ? '--ui-primary-hover' : `--ds-${name}-hover`
+      expect(config, `app.config.ts: ${ui}`).toContain(`{ color: '${ui}', variant: 'solid', class: 'hover:bg-(${to}) active:bg-(${to})' }`)
     }
+    const css = readFileSync(join(__dirname, '../../../app/assets/css/backoffice.css'), 'utf8')
+    expect(css).toMatch(/:root\s*\{\s*--ui-primary-hover:\s*var\(--ds-primary-hover\);\s*\}/)
+  })
+
+  it('a theme preview\'s button keeps the occasion\'s colour under the pointer: its label may be dark, and darker would hide it', () => {
+    const css = readFileSync(join(__dirname, '../../../app/assets/css/backoffice.css'), 'utf8')
+    expect(css).toMatch(/\.theme-scope\s*\{\s*--ui-primary-hover:\s*var\(--ui-primary\);\s*\}/)
+    // Why not 12% darker there too: dark ink on a bright accent loses contrast as the accent darkens
+    expect(contrastRatio('#222222', mix('#F2B33D', '#000000', 0.88))).toBeLessThan(contrastRatio('#222222', '#F2B33D'))
   })
 
   it('the hover colour is further from the label than the colour at rest: darker in light mode, lighter in dark', () => {
