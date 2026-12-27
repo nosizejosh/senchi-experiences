@@ -104,7 +104,7 @@ export default defineEventHandler(async (event) => {
     .set({ status: 'accepted' })
     .where(eq(invitation.id, invitationId))
   
-  await trace({ action: 'team.joined', subject: { type: 'organization', id: inv.organizationId }, userId: session.user.id, facts: { role: inv.role, person: session.user.id } })
+  await trace({ action: 'team.joined', subject: { type: 'organization', id: inv!.organizationId }, userId: session.user.id, facts: { role: inv!.role, person: session.user.id } })
 
   return {
     success: true,

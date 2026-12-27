@@ -105,7 +105,7 @@ export default defineEventHandler(async (event) => {
     .delete(member)
     .where(eq(member.id, memberId))
   
-  await trace({ action: 'team.left', subject: { type: 'organization', id: activeOrgId }, userId: session.user.id, facts: { role: targetMember[0].role, person: targetMember[0].userId } })
+  await trace({ action: 'team.left', subject: { type: 'organization', id: activeOrgId }, userId: session.user.id, facts: { role: targetMember[0]!.role, person: targetMember[0]!.userId } })
 
   return {
     success: true,

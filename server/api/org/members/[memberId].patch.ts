@@ -94,7 +94,7 @@ export default defineEventHandler(async (event) => {
     .set({ role })
     .where(eq(member.id, memberId))
   
-  await trace({ action: 'team.role_changed', subject: { type: 'organization', id: activeOrgId }, userId: session.user.id, facts: { role, roleBefore: targetMember[0].role, person: targetMember[0].userId } })
+  await trace({ action: 'team.role_changed', subject: { type: 'organization', id: activeOrgId }, userId: session.user.id, facts: { role, roleBefore: targetMember[0]!.role, person: targetMember[0]!.userId } })
 
   return {
     success: true,

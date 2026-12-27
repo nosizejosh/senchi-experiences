@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
     .set({ status: 'declined' })
     .where(eq(invitation.id, invitationId))
   
-  await trace({ action: 'team.invitation_declined', subject: { type: 'organization', id: inv.organizationId }, actor: { kind: 'system' } })
+  await trace({ action: 'team.invitation_declined', subject: { type: 'organization', id: inv!.organizationId }, actor: { kind: 'system' } })
 
   return {
     success: true,
