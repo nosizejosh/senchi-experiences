@@ -3,7 +3,7 @@ import { theme, themeDraft, themeVersion } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { blockersFor, loadTheme, requireThemeAdmin } from '../../../../utils/themeAdmin'
-import { clearThemeCaches } from '../../../../utils/themeCache'
+import { clearPublicCaches } from '../../../../../../catalogue/server/utils/publicCache'
 import { rowToRecord, themeChanges, themeProblems, themeRecordSchema, withStartDay } from '../../../../../shared/utils/themeRules'
 
 /**
@@ -72,7 +72,7 @@ export default defineEventHandler(async (event) => {
     if ((e as { code?: string, cause?: { code?: string } }).code === '23505' || (e as { cause?: { code?: string } }).cause?.code === '23505') throw stale()
     throw e
   }
-  await clearThemeCaches(slug)
+  await clearPublicCaches()
   await logAuditEvent({
     userId: user.id, category: 'catalogue', action: 'theme.publish', targetType: 'theme', targetId: row.id, status: 'success',
     details: JSON.stringify({ slug, version, changes })
