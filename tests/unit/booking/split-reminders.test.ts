@@ -74,6 +74,8 @@ describe('splitReminderMessage', () => {
     expect(splitReminderMessage({ ...base, round: 'last' }).sms).toContain('3 hours left: your share, GHS 450.00, for the trip on Sat 9 Jan (SNCH-104) is due by 14:00 Sat 2 Jan.')
     expect(splitReminderMessage({ ...base, round: 'start', deposit: true }).sms).toContain('Your deposit is GHS 450.00')
     expect(splitReminderMessage({ ...base, round: 'balance7' }).sms).toContain('the rest of your share for the trip on Sat 9 Jan (SNCH-104), GHS 450.00, is due by 2 Jan 2027.')
+    // Moved to a day so close that there is no balance date (#965): by the trip's day, never "by ."
+    expect(splitReminderMessage({ ...base, round: 'nudge:1', balance: true, balanceDueDate: null }).sms).toContain('for the trip on Sat 9 Jan (SNCH-104) by 9 Jan 2027.')
     expect(splitReminderMessage({ ...base, round: 'nudge:1' }).sms).toContain('Ama asks you to pay your share, GHS 450.00, for the trip on Sat 9 Jan (SNCH-104) by 14:00 Sat 2 Jan.')
     // Once a deposit split is confirmed, an organiser's reminder is for the rest, by the balance date, never the past deadline
     expect(splitReminderMessage({ ...base, round: 'nudge:2', balance: true }).sms).toContain('Ama asks you to pay the rest of your share, GHS 450.00, for the trip on Sat 9 Jan (SNCH-104) by 2 Jan 2027.')
