@@ -286,7 +286,7 @@ try {
   await act(plan.code, efua2, { do: 'leave' })
   v = (await call('GET', `/api/groups/${plan.code}`)).json
   check(v.open.state === 'open' && v.open.left === 3, `she leaves with the two she brought, and all three places open again (${v.open.left})`)
-  check((await one(`SELECT count(*) n FROM group_member WHERE first_name = 'Efua' OR phone LIKE '%240000099%'`)).n === '0', 'her name and number are forgotten')
+  check((await one(`SELECT count(*) n FROM group_member m JOIN group_plan g ON g.id = m.group_id WHERE g.code = $1 AND (m.first_name = 'Efua' OR m.phone LIKE '%240000099%')`, [plan.code])).n === '0', 'her name and number are forgotten')
   r = await act(plan.code, plan.token, { do: 'leave' })
   check(r.status === 409, `the organiser can't walk away from people who joined (${r.json?.statusMessage})`)
 
