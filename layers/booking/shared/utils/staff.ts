@@ -41,8 +41,8 @@ export interface TodayBooking {
   guests: number
   contactName: string
   totalPesewas: number | null
-  /** Paid less refunded */
-  netPesewas: number
+  /** Left to pay, as checkout asks for it (`whatIsLeft()`, #918) */
+  leftPesewas: number
   balanceDueDate: string | null
   holdExpiresAt: string | Date | null
   quoteValidUntil: string | null
@@ -117,7 +117,7 @@ export function todayLists(bookings: TodayBooking[], now: Date, rules: TodayRule
       out.quotesOut.push({ code: b.code, title: `${b.themeName} · ${staffCedis(b.totalPesewas)}`, detail: `${who} · ${b.quoteValidUntil === today ? 'last day to pay is today' : b.quoteValidUntil < today ? `past its last day (${b.quoteValidUntil}); it's being let go` : `pay by ${b.quoteValidUntil}`}`, due: b.quoteValidUntil, late: b.quoteValidUntil <= today })
     }
     if ((b.status === 'confirmed' || b.status === 'balance_due') && b.balanceDueDate && b.totalPesewas != null) {
-      const left = b.totalPesewas - b.netPesewas
+      const left = b.leftPesewas
       if (left > 0 && b.balanceDueDate <= plusDays(today, rules.balanceAheadDays)) {
         const late = b.balanceDueDate < today
         out.balances.push({ code: b.code, title: `${staffCedis(left)} left`, detail: `${who} · ${late ? `was due ${b.balanceDueDate}` : `due ${b.balanceDueDate}`}`, due: b.balanceDueDate, late })

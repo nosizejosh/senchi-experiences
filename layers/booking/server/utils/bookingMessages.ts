@@ -1,18 +1,16 @@
 import { and, eq, gt, like, sql } from 'drizzle-orm'
-import { auditLog, booking, payment, paymentRefund, theme } from '~~/server/database/schema'
+import { auditLog, booking, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { resendInstance } from '~~/server/utils/drivers'
 import { safeSubject } from '~~/server/utils/outbox'
 import { gsmText, sendSms } from '~~/server/utils/sms'
-import { bookingMoney } from '../../shared/utils/payments'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { bookingMessage, bookingSms, messageKindFor, type BookingMessageKind } from '../../shared/utils/bookingMessage'
-import { owedBackPesewas } from './changesOwedBack'
 import { bookingToken, linkDay } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 import { bookingView } from './bookingView'
-import { receivedFor } from './transfers'
+import { leftFor } from './owed'
 import { BookingError } from './submitBooking'
 import { sendTemplate } from '~~/server/utils/messageLog'
 import { reached } from '~~/server/utils/notify'
@@ -47,11 +45,8 @@ export async function sendBookingMessage(organizationId: string, code: string, k
   if (missing.length) throw new BookingError(503, `Messages aren't set up: ${missing.join(', ')} not set.`)
 
   const view = (await bookingView(b.id))!
+  const owed = await leftFor(db, b)
   const [named] = await db.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
-  const [payments, refunds] = await Promise.all([
-    db.select().from(payment).where(eq(payment.bookingId, b.id)),
-    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
-  ])
   const input = {
     kind,
     brand: s.brand,
@@ -69,8 +64,9 @@ export async function sendBookingMessage(organizationId: string, code: string, k
     balanceDueDate: b.balanceDueDate,
     quoteValidUntil: b.quoteValidUntil,
     quoteNote: b.quoteNote,
-    // On credit, bank transfers count and money on its way back is owed again: what the link asks for (#844, D342)
-    netPaidPesewas: b.onCreditAt ? await receivedFor(db, b.id) : bookingMoney(payments, refunds).netPesewas - await owedBackPesewas(db, b.id)
+    // What the link asks for (#918, D391)
+    leftPesewas: owed.leftPesewas ?? 0,
+    towardPesewas: owed.towardPesewas
   }
 
   // One send at a time per booking and kind: two taps or two tabs wait here, and the second finds the first in the history

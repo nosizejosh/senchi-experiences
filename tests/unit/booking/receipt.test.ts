@@ -4,7 +4,7 @@ import { cedis, ghanaDate, receiptMessage, receiptSettings, type ReceiptInput } 
 const base: ReceiptInput = {
   kind: 'payment', brand: { name: 'Site Name', short: 'Site Name', tagline: '' }, sellerName: 'Seller Ltd, Accra', link: 'https://site.test/booking/SNCH-7KQ2MD?token=t',
   code: 'SNCH-7KQ2MD', tripDate: '2027-03-10', amountPesewas: 34740, reference: 'SNCH-7KQ2MD-1', at: '2026-12-15T09:30:00Z',
-  channel: 'mobile_money', paidPesewas: 34740, refundedPesewas: 0, totalPesewas: 115800, balanceDueDate: '2027-03-03'
+  channel: 'mobile_money', paidPesewas: 34740, refundedPesewas: 0, towardPesewas: 34740, leftPesewas: 81060, totalPesewas: 115800, balanceDueDate: '2027-03-03'
 }
 
 describe('receipts (#41, D101)', () => {
@@ -35,7 +35,7 @@ describe('receipts (#41, D101)', () => {
   })
 
   it('paid in full: nothing still to pay', () => {
-    const m = receiptMessage({ ...base, amountPesewas: 81060, paidPesewas: 115800 })
+    const m = receiptMessage({ ...base, amountPesewas: 81060, paidPesewas: 115800, towardPesewas: 115800, leftPesewas: 0 })
     expect(m.text).toContain('Paid so far: GH₵1,158.00 of GH₵1,158.00')
     expect(m.text).not.toContain('Still to pay')
   })
@@ -49,8 +49,9 @@ describe('receipts (#41, D101)', () => {
     expect(over).not.toContain('Paid so far')
   })
 
-  it('what is still to pay counts refunds already made', () => {
-    expect(receiptMessage({ ...base, paidPesewas: 50000, refundedPesewas: 10000 }).text).toContain('Paid so far: GH₵400.00 of GH₵1,158.00\nStill to pay: GH₵758.00 by 3 Mar 2027')
+  it('what is still to pay is what checkout asks for, whatever was given back (#918)', () => {
+    expect(receiptMessage({ ...base, paidPesewas: 115800, refundedPesewas: 10000, towardPesewas: 115800, leftPesewas: 0 }).text).toContain('Paid so far: GH₵1,158.00 of GH₵1,158.00')
+    expect(receiptMessage({ ...base, paidPesewas: 115800, refundedPesewas: 10000, towardPesewas: 115800, leftPesewas: 0 }).text).not.toContain('Still to pay')
   })
 
   it('a payment by a card taxed at its sale says so (#568)', () => {
@@ -84,7 +85,7 @@ describe('receipts (#41, D101)', () => {
 })
 
 describe('receipts itemise taxes (#549, D215)', () => {
-  const deposit = { ...base, amountPesewas: 15000, paidPesewas: 15000, totalPesewas: 50000 }
+  const deposit = { ...base, amountPesewas: 15000, paidPesewas: 15000, towardPesewas: 15000, leftPesewas: 35000, totalPesewas: 50000 }
   const taxes = { lines: [{ label: 'VAT', rateBp: 1500, amountPesewas: 6198 }, { label: 'NHIL', rateBp: 250, amountPesewas: 1033 }, { label: 'GETFund levy', rateBp: 250, amountPesewas: 1033 }, { label: 'Tourism levy', rateBp: 100, amountPesewas: 413 }], more: false }
 
   it('each tax in the total, with its rate, and the seller\'s TIN while VAT is charged', () => {
