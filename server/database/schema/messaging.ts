@@ -31,7 +31,7 @@ export const messageLog = pgTable('message_log', {
   bookingId: uuid('booking_id'),
   /** The stop a partner's message is about */
   lineId: uuid('line_id').references(() => bookingLine.id, { onDelete: 'cascade' }),
-  audience: text('audience').$type<'guest' | 'partner'>(),
+  audience: text('audience').$type<'guest' | 'partner' | 'staff'>(),
   kind: text('kind').notNull(),
   /** What it is about, unique for its kind: a payment's id, a trip's date */
   subject: text('subject').notNull(),
@@ -62,7 +62,7 @@ export const messageLog = pgTable('message_log', {
   index('message_log_cover_idx').on(t.updatedAt).where(sql`${t.coverText} is not null`),
   foreignKey({ name: 'message_log_booking_same_org_fk', columns: [t.bookingId, t.organizationId], foreignColumns: [booking.id, booking.organizationId] }).onDelete('cascade'),
   check('message_log_about_check', sql`(${t.bookingId} is null) = (${t.audience} is null)`),
-  check('message_log_audience_check', sql`${t.audience} in ('guest', 'partner')`),
+  check('message_log_audience_check', sql`${t.audience} in ('guest', 'partner', 'staff')`),
   check('message_log_channel_check', sql`${t.channel} in ('whatsapp', 'sms', 'email')`),
   check('message_log_status_check', sql`${t.status} in ('sending', 'sent', 'delivered', 'read', 'unclear', 'held', 'failed', 'no_address', 'not_configured')`)
 ])

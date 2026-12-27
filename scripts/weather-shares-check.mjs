@@ -469,6 +469,9 @@ try {
   await minuteJob()
   const askLog = (await one(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'partner.change_told' ORDER BY created_at LIMIT 1`, [n.code]))?.details ?? ''
   check(/"stay staff email (held|sent|not_configured)"/.test(askLog) && new RegExp(`"stay:${lodge.partner} email (held|sent|not_configured)"`).test(askLog), `both stays are told, each under a key of its own (${askLog})`)
+  // Each on record by itself before it goes (#949, D398): one row for the role would leave the lodge untold
+  const rows = (await db.query(`SELECT subject FROM message_log WHERE kind = 'change_ask' AND subject LIKE $1 ORDER BY subject`, [`${c.id}:%`])).rows.map(x => x.subject.slice(c.id.length + 1)).join()
+  check(rows === `stay,stay:${lodge.partner},stop`, `and each ask has a record of its own (${rows})`)
   // The lodge says no on its own Home: nothing is held anywhere
   r = await owner('POST', `/api/partner/launch-lodge/weather-changes/${c.id}`, { answer: 'no' }, '10.32.0.1')
   check(r.status === 200 && (await change(n.code)).status === 'declined' && await nightsHeld(n, 'active') === '', `the lodge says no: nothing changes, nothing is held (${r.status} ${(await change(n.code)).status})`)
