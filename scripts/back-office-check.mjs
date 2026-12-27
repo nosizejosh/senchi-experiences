@@ -180,7 +180,9 @@ try {
   const d = r.json
   check(r.status === 200 && d.contact?.email === `yaw-${RUN}@example.com` && d.contact.name === `Yaw Balance ${RUN}` && d.themeName === 'Anniversary or birthday', `the guest's contact and the occasion (got ${r.status})`)
   check(d.lines?.[0]?.supplier === 'Senchi Retreat' && d.payments?.[0]?.status === 'success' && d.paidPesewas === d.payments[0].amountPesewas, 'its stops with who supplies them, the payment and the money')
-  check(d.history?.map(h => h.action).join() === 'booking.submitted,payment.checkout_started,booking.confirmed', `its history (${d.history?.map(h => h.action).join(' → ')})`)
+  // Its receipts are in it too, whenever their job has run (#990)
+  const story = d.history?.filter(h => h.kind !== 'message').map(h => h.action)
+  check(story?.join() === 'booking.submitted,payment.checkout_started,payment.received,booking.confirmed', `its history (${story?.join(' → ')})`)
   check(d.canEdit === true && d.guestLink?.includes(`/booking/${balance.code}?token=`) && d.whatsapp === null, 'owners get the guest link; no WhatsApp without a phone')
   r = await admin('GET', d.guestLink.replace(/^https?:\/\/[^/]+/, '').replace('/booking/', '/api/bookings/'))
   check(r.status === 200 && r.json?.code === balance.code, `the link opens the guest's booking (got ${r.status})`)

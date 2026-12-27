@@ -80,13 +80,14 @@ export async function saveRules<T extends RuleValues>(g: RuleGroup<T>, input: un
   const reason = checkReason(opts.reason)
   const host = g.hostOwned ? opts.host ?? null : null
   const key = rulesKey(g, host)
+  let was: T | undefined
   const out = await getAdminDB().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`platform_setting:${key}`}))`)
     const [row] = await tx.select().from(platformSetting).where(eq(platformSetting.key, key)).limit(1)
     if ((row ? row.updatedAt.toISOString() : null) !== opts.basedOn) throw createError({ statusCode: 409, statusMessage: `Someone saved ${titleInSentence(g)} since you opened them. Open them again to see their change.` })
     // A host's first own rules change from the platform's, which it followed until now
     const [platform] = host && !row ? await tx.select().from(platformSetting).where(eq(platformSetting.key, rulesKey(g))).limit(1) : []
-    const before = rulesFrom(g, row?.value ?? platform?.value)
+    const before = was = rulesFrom(g, row?.value ?? platform?.value)
     const changes = rulesDiff(g, before, next)
     if (!changes.length && (row || !host)) throw createError({ statusCode: 400, statusMessage: 'Nothing changed.' })
     const now = new Date()
@@ -96,7 +97,7 @@ export async function saveRules<T extends RuleValues>(g: RuleGroup<T>, input: un
     return { changes, updatedAt: now.toISOString() }
   })
   clearKey(key)
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'rules.settings_changed', targetType: 'platform_setting', targetId: key, details: JSON.stringify({ reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }) })
+  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'rules.settings_changed', targetType: 'platform_setting', targetId: key, details: JSON.stringify({ reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }), change: valuesOf(out.changes, was, next) })
   return { ok: true, settings: next, ...out }
 }
 
@@ -108,22 +109,26 @@ export async function clearHostRules<T extends RuleValues>(g: RuleGroup<T>, host
   if (!g.hostOwned) throw createError({ statusCode: 404, statusMessage: 'No such rules' })
   const reason = checkReason(opts.reason)
   const key = rulesKey(g, host)
+  let was: T | undefined
   const out = await getAdminDB().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`platform_setting:${key}`}))`)
     const [row] = await tx.select().from(platformSetting).where(eq(platformSetting.key, key)).limit(1)
     if (!row) throw createError({ statusCode: 400, statusMessage: 'These already follow the platform\'s.' })
     if (row.updatedAt.toISOString() !== opts.basedOn) throw createError({ statusCode: 409, statusMessage: `Someone saved ${titleInSentence(g)} since you opened them. Open them again to see their change.` })
     const [platform] = await tx.select().from(platformSetting).where(eq(platformSetting.key, rulesKey(g))).limit(1)
-    const before = rulesFrom(g, row.value)
+    const before = was = rulesFrom(g, row.value)
     const after = rulesFrom(g, platform?.value)
     await tx.delete(platformSetting).where(eq(platformSetting.key, key))
     await tx.insert(settingChange).values({ key, before, after: { ...after, cleared: true }, reason, changedBy: opts.userId })
     return { changes: rulesDiff(g, before, after), settings: after }
   })
   clearKey(key)
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'rules.host_settings_cleared', targetType: 'platform_setting', targetId: key, details: JSON.stringify({ reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }) })
+  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'rules.host_settings_cleared', targetType: 'platform_setting', targetId: key, details: JSON.stringify({ reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }), change: valuesOf(out.changes, was, out.settings) })
   return { ok: true, ...out }
 }
+
+/** The values themselves for the event log (#990), which keeps numbers and choices, not their words on the page */
+const valuesOf = (changes: Array<{ field: string }>, before: RuleValues | undefined, after: RuleValues) => changes.map(c => ({ field: c.field, before: before?.[c.field], after: after[c.field] }))
 
 function checkReason(raw: string) {
   const reason = raw.trim()

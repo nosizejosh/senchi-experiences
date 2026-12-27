@@ -543,6 +543,20 @@ try {
 
   console.log(`== host B's owner and Senchi Retreat's organisation`)
   r = await b.call('GET', '/api/org/profile?slug=senchi'); check(r.status === 403, `GET Senchi's profile → 403 (got ${r.status})`)
+  // Its activity (#991, D403): refused as a page and as a file, and none of it under host B's own address, as a host or as a partner
+  const eventId = randomUUID()
+  await q(`INSERT INTO activity_event (id, level, kind, organization_id, supplier_organization_id, actor_kind, action, booking_code) VALUES ($1, 'tenant', 'booking', $2, $3, 'guest', 'booking.submitted', $4)`, [eventId, senchi.id, sPartner, made.bookingCode])
+  for (const org of ['senchi', sPartnerOrg.slug]) for (const extra of ['', '&format=csv']) {
+    r = await b.call('GET', `/api/org/activity?slug=${org}${extra}`); check(r.status === 403 && !r.text.includes(made.bookingCode), `GET ${org === 'senchi' ? 'Senchi' : 'Senchi\'s partner'}'s activity${extra} → 403 (got ${r.status})`)
+  }
+  for (const [set, as] of [['is_host = true, is_partner = false', 'a host'], ['is_host = true, is_partner = true', 'both'], ['is_host = false, is_partner = true', 'a partner']]) {
+    await q(`UPDATE organization SET ${set} WHERE id = $1`, [made.orgId])
+    for (const extra of ['', `&q=${made.bookingCode}`, `&after=${eventId}`, '&format=csv']) {
+      r = await b.call('GET', `/api/org/activity?slug=${bSlug}${extra}`); check(r.status === 200 && !r.text.includes(made.bookingCode) && !r.text.includes(eventId), `host B's own activity as ${as}${extra.replace(made.bookingCode, ':code').replace(eventId, ':id')} holds none of Senchi's (got ${r.status})`)
+    }
+  }
+  await q(`UPDATE organization SET is_host = true, is_partner = false WHERE id = $1`, [made.orgId])
+  await q('DELETE FROM activity_event WHERE id = $1', [eventId])
   // Applications (#68, D291): another business's is refused before anything is said about it, and only 82Brands decides
   const noFields = { kind: 'host', businessType: null, registrationNumber: null, about: 'Taken over', area: null, contactName: null, contactPhone: null, licence: null, licenceFileId: null }
   r = await b.call('GET', '/api/org/application?slug=senchi'); check(r.status === 403, `GET Senchi's application → 403 (got ${r.status})`)

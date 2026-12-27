@@ -194,7 +194,7 @@ export async function recordTransfer(orgId: string, code: string, t: { amountPes
     return { id: row!.id, leftPesewas: Math.max(0, left - t.amountPesewas), paid, from: b!.status, back, shares }
   })
   await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_recorded', targetType: 'booking', targetId: code, details: JSON.stringify({ amountPesewas: t.amountPesewas, receivedOn: t.receivedOn, reference: t.reference.trim() }) })
-  if (out.shares) await logAuditEvent({ userId: by, category: 'payment', action: 'booking.charge_shares_listed', targetType: 'booking', targetId: code, details: JSON.stringify({ with: 'transfer' }) })
+  if (out.shares) await logAuditEvent({ userId: by, category: 'payment', action: 'booking.charge_shares_listed', targetType: 'booking', targetId: code, details: '{}' })
   if (out.back) await raiseTransferBack(code, out.back)
   if (out.paid) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.paid', targetType: 'booking', targetId: code, details: JSON.stringify({ from: out.from, by: 'bank transfer' }) })
   return out
