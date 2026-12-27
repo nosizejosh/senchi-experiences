@@ -130,6 +130,11 @@ try {
     await product(`check-eggs-${suffix}`, { kind: 'meal', name: 'Check eggs', basis: 'per_person', price: 15000, inStay: 'only', times: ['08:30', '09:30'], places: 8 })
     await product(`check-dinner-${suffix}`, { kind: 'meal', name: 'Check dinner', basis: 'per_person', price: 25000, inStay: 'only', times: ['23:45'], places: 8 })
     await product(`check-ride-${suffix}`, { kind: 'transfer', name: 'Check ride', basis: 'car', price: 12000, max: 4, inStay: 'also', times: ['23:45'], places: 3 })
+    // One ride in three vehicles (#1012, D419)
+    for (const [slug, name, vehicle, max, price, places] of [['cars', 'Check car', 'car', 4, 12000, 3], ['big', 'Check big car', 'big_car', 6, 16000, 1], ['mini', 'Check minibus', 'minibus', 14, 28000, 1]]) {
+      const id = await product(`check-${slug}-${suffix}`, { kind: 'transfer', name, basis: 'car', price, max, inStay: 'also', times: ['23:45'], places })
+      await db.query('UPDATE product SET vehicle = $2, ride = $3 WHERE id = $1', [id, vehicle, 'Check trip'])
+    }
   }
   const unit = async (p, label) => { const code = cardCode(); await db.query(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, $3, $4)`, [host, p, label, code]); return code }
   const A = await unit(flatA, `A${suffix}`)
@@ -208,7 +213,7 @@ try {
   console.log('== the menu')
   const menu = async (p = pass) => (await guest('GET', `/api/in-stay/${A}/menu`, { pass: p })).json
   let m = await menu()
-  const mine = m.items.filter(i => i.product.endsWith(suffix) && !/eggs|dinner|boat|ride/.test(i.product))
+  const mine = m.items.filter(i => i.product.endsWith(suffix) && !/eggs|dinner|boat|ride|cars|big|mini/.test(i.product))
   const bf = m.items.find(i => i.product === S.breakfast)
   check(mine.map(i => i.product).sort().join() === [S.breakfast, S.cake].sort().join(), `the instant things marked for it, not one that asks first (got ${mine.map(i => i.product).join()})`)
   check(m.firstName === 'Abena' && !tells(JSON.stringify(m)) && !/net/i.test(JSON.stringify(m)), `first name only; no phone, surname or partner rate (${tells(JSON.stringify(m)) ?? 'none'})`)
@@ -363,6 +368,23 @@ try {
     check(r.status === 200 && k.people === 5 && k.units === 2 && k.held === 2 && k.unit_label === '2 cars for 5 people', `for five: two cars, priced and held (got ${r.status} ${JSON.stringify(k)})`)
     await paid(r.json.reference, 24000)
     r = await orderRide(5, 24000); check(r.status === 409, `five more, with one car left → 409 (got ${r.status} ${r.json?.statusMessage})`)
+    // The same ride in other vehicles: the host says so on the product, and the menu tells them apart (#1012, D419)
+    const HP = id => `/api/host/senchi/products/${id}`
+    const mini = await product(`check-mini-${suffix}`, { kind: 'transfer', name: 'Check minibus', basis: 'car', price: 28000, max: 14, inStay: 'also', times: ['10:00'], places: 2 })
+    r = await admin('PATCH', HP(ride), { ride: ' Check  trip ' }, from()); check(r.status === 200, `the host names the ride (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+    r = await admin('PATCH', HP(mini), { vehicle: 'minibus', ride: 'Check trip' }, from()); check(r.status === 200, `and the vehicle (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+    r = await admin('PATCH', HP(mini), { vehicle: 'rocket' }, from()); check(r.status === 400, `not one there isn't → 400 (got ${r.status})`)
+    r = await admin('PATCH', HP(mini), { maxGuests: null }, from()); check(r.status === 400 && /how many people the vehicle takes/.test(r.json?.statusMessage), `nor one that doesn't say how many it takes → 400 (got ${r.status} ${r.json?.statusMessage})`)
+    r = await admin('PATCH', HP(cake), { vehicle: 'bus', ride: 'Check trip' }, from())
+    const cakeNow = await one('SELECT vehicle, ride FROM product WHERE id = $1', [cake]); check(r.status === 200 && cakeNow.vehicle === null && cakeNow.ride === null, `a cake is no vehicle (got ${r.status} ${JSON.stringify(cakeNow)})`)
+    const trip = (await guest('GET', `/api/in-stay/${small}/menu`, { pass: theirPass })).json.items.filter(i => i.ride)
+    const inTrip = trip.filter(i => i.product.endsWith(suffix)).map(i => `${i.ride}: ${i.unit.one}, takes ${i.seats}, up to ${i.maxPeople}`).sort().join(' | ')
+    check(inTrip === 'Check trip: car, takes 4, up to 10 | Check trip: minibus, takes 14, up to 14', `one ride, two vehicles, and a minibus can be filled past the host's ten (got ${inTrip})`)
+    const orderMini = (people, total) => guest('POST', `/api/in-stay/${small}/orders`, { pass: theirPass, body: { items: [{ product: `check-mini-${suffix}`, date: plus(1), time: '10:00', people }], idempotencyKey: randomUUID(), expectedTotalPesewas: total } })
+    r = await orderMini(15, 56000); check(r.status === 400, `fifteen in minibuses for fourteen, past the most → 400 (got ${r.status})`)
+    r = await orderMini(12, 28000); check(r.status === 200, `twelve in one minibus, at its price (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+    const inMini = await one(`SELECT units, unit_label FROM stay_order_item WHERE product_id = $1 ORDER BY created_at DESC LIMIT 1`, [mini])
+    check(inMini?.units === 1 && inMini.unit_label === '1 minibus for 12 people', `and it says a minibus, not a car (got ${JSON.stringify(inMini)})`)
     const hostSees = (await day(staff.member)).items.find(i => i.label.startsWith('Check ride'))?.label
     check(hostSees === 'Check ride for 5 people (2 cars)', `the host reads who it's for (got ${hostSees})`)
     const onBill = await one(`SELECT l.units, l.unit_label FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND l.product_slug = $2`, [five, `check-ride-${suffix}`])

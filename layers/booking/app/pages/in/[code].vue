@@ -16,7 +16,7 @@ definePageMeta({ layout: 'guest', auth: false })
 
 interface Menu { unit: string, host: string, firstName: string, guests: number, today: string, until: string, theme: string, cant: string | null, onCompany: { roomPesewas: number } | null, giftCards: boolean, items: MenuItem[], orders: GuestOrder[] }
 /** One thing picked: for how many, on which days, at one time ('' any time; null once that time has gone, until they choose again) */
-interface Pick { people: number, days: string[], time: string | null }
+interface Pick { people: number, days: string[], time: string | null, /** They chose this vehicle themselves, so more people don't change it while it still fits (#1012, D419) */ own?: true }
 
 const route = useRoute()
 const code = String(route.params.code ?? '').toUpperCase()
@@ -144,14 +144,27 @@ const money = (p: number) => formatCedis(p) ?? ''
 const plus = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 const dayName = (iso: string) => iso === menu.value?.today ? 'Today' : iso === plus(menu.value?.today ?? iso, 1) ? 'Tomorrow' : formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', timeZone: 'UTC' })
 const WHY = { too_late: 'Too late to order for this stay.', full: 'Full for the rest of your stay.', closed: 'Not running during your stay.' }
-function whenWords(i: MenuItem) {
+function whenWords(i: MenuItem, left = true) {
   const first = i.times[0]
   if (!first) return WHY[i.why ?? 'closed']
   const that = i.times.filter(t => t.date === first.date)
   const hours = !first.time ? 'any time' : that.length > 1 ? `${that[0]!.time} to ${that.at(-1)!.time}` : first.time
-  return `${dayName(first.date)}, ${hours}.${i.noticeHours ? ` Order ${i.noticeHours} ${i.noticeHours === 1 ? 'hour' : 'hours'} ahead.` : ''}${that.length === 1 && first.left < 6 && first.time ? ` ${first.left} left.` : ''}`
+  return `${dayName(first.date)}, ${hours}.${i.noticeHours ? ` Order ${i.noticeHours} ${i.noticeHours === 1 ? 'hour' : 'hours'} ahead.` : ''}${left && that.length === 1 && first.left < 6 && first.time ? ` ${first.left} left.` : ''}`
 }
-const groups = computed(() => MENU_GROUPS.map(g => ({ key: g, title: MENU_TITLE[g], items: (menu.value?.items ?? []).filter(i => i.group === g) })).filter(g => g.items.length))
+/** The menu's lines: one a thing, and one a ride whatever its vehicles (#1012, D419) */
+interface Row { key: string, name: string, items: MenuItem[] }
+function rowsOf(items: MenuItem[]): Row[] {
+  const rows: Row[] = []
+  for (const i of items) {
+    const key = i.ride ? `ride:${rideKey(i.ride)}` : i.product
+    const row = rows.find(x => x.key === key)
+    if (row) row.items.push(i)
+    else rows.push({ key, name: i.ride ?? i.name, items: [i] })
+  }
+  // A ride with one vehicle is that vehicle
+  return rows.map(x => x.items.length === 1 ? { ...x, name: x.items[0]!.name } : { ...x, items: x.items.sort((a, b) => (a.seats ?? 0) - (b.seats ?? 0) || a.unitPricePesewas - b.unitPricePesewas) })
+}
+const groups = computed(() => MENU_GROUPS.map(g => ({ key: g, title: MENU_TITLE[g], rows: rowsOf((menu.value?.items ?? []).filter(i => i.group === g)) })).filter(g => g.rows.length))
 /** Places it takes for that many: people, or the cars or groups they need */
 const needOf = (i: MenuItem, people: number) => i.asks ? needFor(people, i.seats) : 1
 const amountOf = (i: MenuItem, p: Pick) => i.unitPricePesewas * needOf(i, p.people) * p.days.length
@@ -162,14 +175,42 @@ function timesFor(i: MenuItem, p: Pick) {
   const ok = (d: string, time: string) => i.times.some(t => t.date === d && t.time === time && t.left >= needOf(i, p.people))
   return [...new Set(i.times.map(t => t.time))].filter(time => p.days.every(d => ok(d, time))).sort()
 }
-const unitsWords = (i: MenuItem, people: number) => { const n = needOf(i, people); const one = i.basis === 'car' ? 'car' : 'group'; return `${n} ${n === 1 ? one : `${one}s`}` }
-/** Said plainly once they need another: it changes what they pay */
-const moreWords = (i: MenuItem, people: number) => needOf(i, people) > 1 ? `One ${i.basis === 'car' ? 'car' : 'group'} takes ${i.seats}, so ${people} people need ${unitsWords(i, people)}` : null
+const unitsWords = (i: MenuItem, people: number) => countOf(needOf(i, people), i.unit)
+/** Said plainly once one isn't enough: it changes what they pay. People share them out evenly */
+const eachWords = (i: MenuItem, people: number) => `${unitsWords(i, people)}, up to ${Math.ceil(people / needOf(i, people))} in each`
 const namePick = (i: MenuItem, p: Pick) => `${forPeople({ label: i.name, priceBasis: i.basis, people: p.people, unitLabel: i.seats ? saidLabel(unitsWords(i, p.people), p.people) : '' })}${p.days.length > 1 ? `, ${p.days.length} days` : ''}`
 const toChoose = computed(() => chosen.value.filter(c => c.p.time === null))
 const chosen = computed(() => (menu.value?.items ?? []).filter(i => picks.value[i.product]).map(i => ({ i, p: picks.value[i.product]!, amount: amountOf(i, picks.value[i.product]!) })))
 const total = computed(() => chosen.value.reduce((n, c) => n + c.amount, 0))
 const summary = computed(() => chosen.value.map(c => namePick(c.i, c.p)).join(', '))
+
+/* ---- a ride's vehicles (#1012, D419): all that fit are shown with their price; the lowest is picked until they pick ---- */
+const pickedIn = (r: Row) => r.items.find(i => picks.value[i.product]) ?? null
+const fits = (i: MenuItem, people: number) => people <= mostPeople(i)
+const mostIn = (r: Row) => Math.max(...r.items.map(mostPeople))
+const costOf = (i: MenuItem, people: number) => i.unitPricePesewas * needOf(i, people)
+const lowestFor = (r: Row, people: number) => r.items.filter(i => i.times.length && fits(i, people)).sort((a, b) => costOf(a, people) - costOf(b, people) || needOf(a, people) - needOf(b, people))[0]
+function choose(r: Row, i: MenuItem, people: number, own: boolean) {
+  const was = pickedIn(r)
+  if (!was) add(i)
+  const p = picks.value[(was ?? i).product]!
+  const { [(was ?? i).product]: _was, ...rest } = picks.value
+  picks.value = rest
+  // The days this one runs too; none of them, its first
+  const days = p.days.filter(d => i.times.some(t => t.date === d))
+  set(i, { days: days.length ? days : [i.times[0]!.date], time: p.time, people, ...(own ? { own: true as const } : {}) })
+}
+function changeRide(r: Row, by: number) {
+  const i = pickedIn(r)!
+  const p = picks.value[i.product]!
+  const people = p.people + by
+  if (people < 1) return change(i, by)
+  if (people > mostIn(r)) return
+  // Theirs stays while there are enough of it: they can see what the others come to
+  if (p.own && fits(i, people)) return choose(r, i, people, true)
+  const next = lowestFor(r, people)
+  if (next) choose(r, next, people, false)
+}
 
 function add(i: MenuItem) {
   // One, or the fewest it's for: how many is theirs to say, never worked out from who is staying (#1012, D419)
@@ -365,13 +406,14 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <template v-for="g in groups" :key="g.key">
         <h2 class="cap">{{ g.title }}</h2>
         <ul class="card py-1">
-          <li v-for="i in g.items" :key="i.product" class="item">
+          <template v-for="r in g.rows" :key="r.key">
+          <li v-for="i in r.items.length === 1 ? r.items : []" :key="i.product" class="item">
             <div class="min-w-0 flex-1">
               <h3 class="text-base font-bold leading-snug">{{ i.name }}<template v-if="i.by">, {{ i.by }}</template></h3>
               <p v-if="i.line" class="hint line-clamp-2">{{ i.line }}</p>
               <p class="hint">{{ whenWords(i) }}</p>
               <p class="mt-1 text-sm font-bold">{{ money(i.unitPricePesewas) }} {{ i.unitWords }}</p>
-              <p v-if="i.seats && picks[i.product]" role="status" :class="moreWords(i, picks[i.product]!.people) ? 'more' : 'hint'">{{ moreWords(i, picks[i.product]!.people) ? `${moreWords(i, picks[i.product]!.people)}: ` : `${unitsWords(i, picks[i.product]!.people)}, ` }}{{ money(i.unitPricePesewas * needOf(i, picks[i.product]!.people)) }}</p>
+              <p v-if="i.seats && picks[i.product]" role="status" :class="needOf(i, picks[i.product]!.people) > 1 ? 'more' : 'hint'">{{ needOf(i, picks[i.product]!.people) > 1 ? `For ${picks[i.product]!.people} people: ${eachWords(i, picks[i.product]!.people)}` : unitsWords(i, picks[i.product]!.people) }}, {{ money(costOf(i, picks[i.product]!.people)) }}</p>
             </div>
             <template v-if="i.times.length && !menu.cant">
               <div v-if="picks[i.product]" class="qty" role="group" :aria-label="i.name">
@@ -382,6 +424,31 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
               <button v-else type="button" class="add" :aria-label="`Add ${i.name}`" @click="add(i)">+</button>
             </template>
           </li>
+          <li v-if="r.items.length > 1" class="item is-ride">
+            <div class="min-w-0 flex-1">
+              <h3 class="text-base font-bold leading-snug">{{ r.name }}</h3>
+              <p class="hint">{{ whenWords(pickedIn(r) ?? r.items.find(i => i.times.length) ?? r.items[0]!, false) }}</p>
+              <p v-if="!pickedIn(r)" class="mt-1 text-sm font-bold">From {{ money(Math.min(...r.items.map(i => i.unitPricePesewas))) }}, for up to {{ Math.max(...r.items.map(i => i.seats ?? 0)) }} in one</p>
+              <p v-else class="mt-1 text-sm font-bold">How many people?</p>
+            </div>
+            <template v-if="r.items.some(i => i.times.length) && !menu.cant">
+              <div v-if="pickedIn(r)" class="qty" role="group" :aria-label="r.name">
+                <button type="button" :aria-label="picks[pickedIn(r)!.product]!.people <= 1 ? `Take ${r.name} off` : 'One person fewer'" @click="changeRide(r, -1)">−</button>
+                <span aria-live="polite">{{ picks[pickedIn(r)!.product]!.people }}<small>{{ picks[pickedIn(r)!.product]!.people === 1 ? 'person' : 'people' }}</small></span>
+                <button type="button" aria-label="One more person" :disabled="picks[pickedIn(r)!.product]!.people >= mostIn(r)" @click="changeRide(r, 1)">+</button>
+              </div>
+              <button v-else type="button" class="add" :aria-label="`Add ${r.name}`" @click="choose(r, lowestFor(r, 1)!, 1, false)">+</button>
+            </template>
+            <fieldset v-if="pickedIn(r)" class="rides"><legend class="hint">Choose how you travel</legend>
+              <label v-for="i in r.items" :key="i.product" class="ride" :class="{ 'is-on': picks[i.product], 'is-off': !i.times.length || !fits(i, picks[pickedIn(r)!.product]!.people) }">
+                <input type="radio" :name="`ride-${r.key}`" :checked="!!picks[i.product]" :disabled="!i.times.length || !fits(i, picks[pickedIn(r)!.product]!.people)" @change="choose(r, i, picks[pickedIn(r)!.product]!.people, true)">
+                <span class="min-w-0 flex-1"><b>{{ needOf(i, picks[pickedIn(r)!.product]!.people) > 1 ? eachWords(i, picks[pickedIn(r)!.product]!.people) : `${i.unit.one.charAt(0).toUpperCase()}${i.unit.one.slice(1)}, takes ${i.seats}` }}</b><span v-if="i.by" class="hint block">{{ i.by }}</span><span v-if="!i.times.length" class="hint block">{{ WHY[i.why ?? 'closed'] }}</span><span v-else-if="!fits(i, picks[pickedIn(r)!.product]!.people)" class="hint block">Not enough free for {{ picks[pickedIn(r)!.product]!.people }}</span></span>
+                <b>{{ money(costOf(i, picks[pickedIn(r)!.product]!.people)) }}</b>
+              </label>
+              <p role="status" class="sr-only">{{ namePick(pickedIn(r)!, picks[pickedIn(r)!.product]!) }}, {{ money(costOf(pickedIn(r)!, picks[pickedIn(r)!.product]!.people)) }}</p>
+            </fieldset>
+          </li>
+          </template>
         </ul>
       </template>
       <p v-if="!menu.items.length" class="card mt-4 text-sm">Nothing is on the menu just now. Ask a person if there's something you'd like.</p>
@@ -398,7 +465,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <div class="card mt-4">
         <section v-for="c in chosen" :key="c.i.product" class="osec" :aria-label="c.i.name">
           <p class="flex justify-between gap-3 text-base font-bold"><span>{{ namePick(c.i, c.p) }}</span><span>{{ money(c.amount) }}</span></p>
-          <p v-if="c.i.seats && moreWords(c.i, c.p.people)" class="hint">{{ moreWords(c.i, c.p.people) }}.</p>
+          <p v-if="c.i.seats && needOf(c.i, c.p.people) > 1" class="hint">{{ eachWords(c.i, c.p.people) }}.</p>
           <fieldset v-if="datesOf(c.i).length > 1" class="mt-2"><legend class="hint">Which days</legend>
             <div class="chips"><label v-for="d in datesOf(c.i)" :key="d" class="chip" :class="{ 'is-on': c.p.days.includes(d) }"><input type="checkbox" class="sr-only" :checked="c.p.days.includes(d)" :disabled="c.p.days.length === 1 && c.p.days[0] === d" @change="toggleDay(c.i, d)">{{ dayName(d) }}</label></div>
           </fieldset>
@@ -437,6 +504,13 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 .h1 { margin-top: 0.375rem; font-size: 1.75rem; font-weight: 800; line-height: 1.12; outline: none; }
 .lead { margin-top: 0.5rem; font-size: 0.9375rem; line-height: 1.45; color: var(--ds-ink-muted); }
 .more { margin-top: 0.375rem; padding: 0.375rem 0.625rem; border-radius: 0.625rem; background: var(--ds-surface-muted); font-size: 0.8125rem; font-weight: 700; line-height: 1.4; color: var(--ds-ink); }
+.item.is-ride { flex-wrap: wrap; }
+.rides { flex: 0 0 100%; min-width: 0; }
+.ride { display: flex; align-items: center; gap: 0.625rem; min-height: 2.75rem; margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--ds-line-strong); border-radius: 0.75rem; font-size: 0.875rem; color: var(--ds-ink); cursor: pointer; }
+.ride input { flex: none; width: 1.125rem; height: 1.125rem; accent-color: var(--theme-accent); }
+.ride.is-on { border: 2px solid var(--theme-accent); }
+.ride.is-off { border-style: dashed; color: var(--ds-ink-muted); cursor: default; }
+.ride:focus-within { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
 .hint { font-size: 0.8125rem; line-height: 1.4; color: var(--ds-ink-muted); }
 .cap { margin: 1.25rem 0 0.5rem; font-size: 0.875rem; font-weight: 800; color: var(--ds-ink); }
 .card { padding: 1rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); background: var(--theme-surface, var(--ds-surface-raised)); color: var(--ds-ink); }

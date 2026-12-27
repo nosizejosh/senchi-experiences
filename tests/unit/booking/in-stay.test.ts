@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { asksPeople, clampTap, forPeople, guestChange, guestItemWords, hostRows, isUnitCode, lastFour, menuGroup, needFor, nextTap, offeredTimes, onDay, saidLabel, stayWindow, stayingOn, tapItem, withTaps, type HostDay, type HostItem } from '../../../layers/booking/shared/utils/inStay'
+import { asksPeople, clampTap, countOf, forPeople, guestChange, guestItemWords, hostRows, isUnitCode, lastFour, menuGroup, needFor, nextTap, offeredTimes, onDay, saidLabel, stayWindow, stayingOn, tapItem, withTaps, type HostDay, type HostItem } from '../../../layers/booking/shared/utils/inStay'
 
 // #66, D309 to D312
 const line = (productId: string, onDate: string, status = 'accepted') => ({ productId, onDate, status })
@@ -172,6 +172,7 @@ describe('how many people a thing is for (#1012, D419)', () => {
     expect(forPeople({ ...car, people: 5, unitLabel: '2 cars for 5 people' })).toBe('Car back to Accra for 5 people (2 cars)')
     expect(forPeople({ ...car, people: 1, unitLabel: '1 car for 1 person' })).toBe('Car back to Accra for 1 person')
     expect(forPeople({ ...car, people: 41, unitLabel: '11 cars for 41 people' })).toBe('Car back to Accra for 41 people (11 cars)')
+    expect(forPeople({ ...car, label: 'Minibus back to Accra', people: 20, unitLabel: saidLabel(countOf(2, { one: 'minibus', many: 'minibuses' }), 20) })).toBe('Minibus back to Accra for 20 people (2 minibuses)')
     expect(forPeople({ ...car, people: 9, unitLabel: '3 cars' })).toBe('Car back to Accra')
     expect(forPeople({ label: 'Cake', priceBasis: 'group', people: 2, unitLabel: '1 group' })).toBe('Cake')
     expect(forPeople({ label: 'Breakfast', priceBasis: 'per_person', people: 2, unitLabel: '2 people' })).toBe('Breakfast for 2')
