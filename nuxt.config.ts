@@ -37,6 +37,7 @@ export default defineNuxtConfig({
     './layers/messaging',
     './layers/manual',
     './layers/activity',
+    './layers/rules',
     './layers/auth'
   ],
 
