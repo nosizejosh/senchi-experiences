@@ -22,7 +22,7 @@ The times and limits are in **Settings → Booking rules → In-stay ordering**.
 
 They scan the card. The phone that booked can also open the menu from its booking page, under **In your flat**, with nothing to type. Any other phone types the booking code and the last four digits of the phone that booked, once. Only a guest staying in that flat that day, whose stay is paid in full or on a company's credit, can order.
 
-They put in how many people each thing is for: breakfast, a car, or a boat that takes only so many. It starts at one, whatever the booking says, and a car's price follows: five people in cars for four is two cars. You read it on the order: "Car back to Accra for 5 people (2 cars)". Something with one price whoever comes, such as a cake, doesn't ask.
+They put in how many people each thing is for: breakfast, a car, or a boat that takes only so many. It starts at one, whatever the booking says, and a car's price follows: once there are more people than one car takes, another is added, and the page says so with the new price ("One car takes 4, so 5 people need 2 cars"). You read it on the order: "Car back to Accra for 5 people (2 cars)". Something with one price whoever comes, such as a cake, doesn't ask.
 
 They pick, choose the days and a time, and pay by MoMo, card or a gift card that covers all of it. Nothing is ordered until it's paid. Then they see each step you tap: Paid, Seen, On its way, Done.
 

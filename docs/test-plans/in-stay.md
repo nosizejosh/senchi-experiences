@@ -104,7 +104,7 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 3. Add **Celebration set-up**.
 4. Take everything but the car off, tap plus once so it is for 5 again, and pay GH₵2,400. Look at the host app, or Home.
 
-**Expected:** 1: it starts at "1 person" (1 car, GH₵1,200), whatever the booking says, and at "5 people" it says "2 cars, GH₵2,400". 2: "4 people", "1 car, GH₵1,200". 3: the set-up has no number of people to choose. 4: the host reads "Car back to Accra for 5 people (2 cars)".
+**Expected:** 1: it starts at "1 person" (1 car, GH₵1,200), whatever the booking says, and at "5 people" it says "One car takes 4, so 5 people need 2 cars: GH₵2,400". **See my order** says it again. 2: "4 people", "1 car, GH₵1,200". 3: the set-up has no number of people to choose. 4: the host reads "Car back to Accra for 5 people (2 cars)".
 
 ## C. What the guest sees next
 
