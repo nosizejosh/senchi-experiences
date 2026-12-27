@@ -383,6 +383,23 @@ Lake day, Sat 12 Dec, 2 people, the occasion's own day. Type each line in the bo
 
 **Expected:** Lunch 15:00, whether the box shows "3 p.m." or "three pm". If nothing changes, report exactly what the box showed.
 
+### D22. Children in your own words · 4 min · guest
+**Steps:** On a fresh `/plan/lake-day-out`, type each of these in the talk box and send it, one after the other:
+1. "2 adults and 2 children"
+2. "make it 6 people"
+3. "three kids and a cot"
+4. "no kids, and we don't need a cot"
+5. "a kids party for 8"
+
+**Expected:** Who and the Done line, and **Your wishes for your host** below the day:
+1. 4, "Done: 2 adults, 2 children." and "Travelling with 2 children"
+2. 6, "Done: 4 adults, 2 children."; the wish stays
+3. 7, "Done: 4 adults, 3 children and a cot." and "Travelling with 3 children", "A cot, please"
+4. 4, "Done: 4 people." and no wishes
+5. 8, "Done: somewhere lively, 8 people." and no wishes
+
+Then "three of us and a child" is 4 ("3 adults, 1 child"), "another child" 5, and "we need a child seat" changes nobody.
+
 ## E. Saving, coming back and losing signal
 
 Plans are kept on the phone only, never on our server.
@@ -2534,6 +2551,14 @@ Expected results come from `scripts/flow-check.mjs` on the seeded test stays. On
 **Steps:** Open `/plan/stay-at-senchi?stay=senchi-f2&guests=2&children=1` with a date a month away. Then take **Travelling with 1 child** off **Your wishes for your host**.
 
 **Expected:** "F2, a flat for two is for adults only, so I picked …", another stay, and tapping it offers neither F2 nor F3. With the wish gone they are offered again.
+
+### AT6. Children said to the planner · 4 min · guest
+**Steps:**
+1. Open `/plan/stay-at-senchi?stay=senchi-f2&guests=2` with a date a month away. In the talk box type "2 adults and 2 children".
+2. On the home page, in **Tell me**, type "a boat day for 2 adults and 3 kids" and tap **Lake day-out**, on a phone with no lake day-out started.
+3. In a new private window do the same with "a boat day on 13 March". When asked "How many of you?", type "three kids", then "5 of us".
+
+**Expected:** 1: 4 people, "Travelling with 2 children" in your wishes, and "F2, a flat for two is for adults only, so I picked …", another stay. 2: the planner says "Got it: 2 adults, 3 children.", shows 5 people and asks which day, never how many. 3: after "three kids", "Got it: 2 adults, 3 children." and "And how many of you in all?"; after "5 of us" it shows 5 and goes on to the next question.
 
 ## AU. Rooms put together when no one stay fits (#867, D376)
 

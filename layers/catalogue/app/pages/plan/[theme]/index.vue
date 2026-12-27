@@ -179,6 +179,18 @@ const wishes = ref<Array<{ at: string, text: string }>>([])
 const fromDoor = whoWishes(whoFrom(route.query, 99))
 /** Children coming, as the wishes say: stays for adults only aren't offered (#866, D375) */
 const children = computed(() => childrenIn(wishes.value.map(w => w.text)))
+/** Who was said to be coming (#957): everyone in the group, and the children and a cot among the wishes, as When and who does. Gives back how I say it, or null when nobody was named */
+function setWho(said: SaidWho): string | null {
+  if (!said.guests && !said.adults && said.children == null && !said.moreChildren && said.cot == null) return null
+  const w = whoAfter(whoOnPlan(guests.value, wishes.value.map(x => x.text)), said)
+  setGuests(w.guests)
+  // The number said goes to the host, whatever this day has room for
+  const next = wishesWithWho(wishes.value, w).slice(0, 10)
+  if (JSON.stringify(next) !== JSON.stringify(wishes.value)) wishes.value = next
+  const people = `${guests.value} ${guests.value === 1 ? 'person' : 'people'}`
+  if (guests.value !== w.guests) return `${people} (this day takes ${minGuests.value === maxGuests.value ? maxGuests.value : `${minGuests.value} to ${maxGuests.value}`})`
+  return w.children || w.cot ? whoWords({ adults: w.guests - w.children, children: w.children, cot: w.cot }) : people
+}
 /** The words from Tell me's sheet (#111, #827), read before the address is cleared */
 const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120).trim() : ''
 
@@ -399,13 +411,14 @@ onMounted(async () => {
     if (p.spend && SPENDS.some(x => x.key === p.spend)) spend.value = p.spend
     if (p.feel && FEELS.some(x => x.key === p.feel)) feel.value = p.feel
     if (typeof p.nights === 'number') setNights(p.nights)
-    if (Array.isArray(p.wishes)) wishes.value = p.wishes.filter(w => w && typeof w.text === 'string' && typeof w.at === 'string').slice(0, 10).map(w => ({ at: w.at.slice(0, 5), text: w.text.slice(0, 200) }))
+    // None saved: none, or the children Tell me's words put there as the page was made would be counted twice (#957)
+    wishes.value = (Array.isArray(p.wishes) ? p.wishes : []).filter(w => w && typeof w.text === 'string' && typeof w.at === 'string').slice(0, 10).map(w => ({ at: w.at.slice(0, 5), text: w.text.slice(0, 200) }))
     // A day kept on this phone that has closed since (#863), before anything is said about it
     const moved = dayGone()
     if (told) {
       if (told.date && told.date >= earliestIso() && told.date <= latestIso()) date.value = told.date
-      if (told.guests) setGuests(told.guests)
-      reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || told.guests ? `, now for ${niceDate.value} and ${guests.value} of you` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.${moved && !told.date ? ` ${moved}` : ''}`
+      const who = setWho(told)
+      reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || who ? `, now for ${niceDate.value} and ${who && children.value ? who : `${guests.value} of you`}` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.${moved && !told.date ? ` ${moved}` : ''}`
     }
   }
   dayGone()
@@ -1013,10 +1026,8 @@ function applyChange(text: string) {
     feel.value = sleepWish.feel
     parts.push(`somewhere ${sleepWish.feel}`)
   }
-  if (change.guests) {
-    setGuests(change.guests)
-    parts.push(guests.value === change.guests ? `${guests.value} people` : `${guests.value} people (this day takes ${minGuests.value} to ${maxGuests.value})`)
-  }
+  const who = setWho(change)
+  if (who) parts.push(who)
   if (change.date) {
     if (change.date < todayIso()) parts.push('not a past date')
     else if (change.date < earliestIso()) parts.push(`not that day, the first I can book is ${formatDate(new Date(`${earliestIso()}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}`)
@@ -1209,7 +1220,7 @@ function pickTile(i: number) {
   if (s === 'who') {
     const tile = groupTiles(minGuests.value, maxGuests.value)[i]!
     meSay(tile.label)
-    setGuests(tile.from)
+    setWho({ guests: tile.from })
     if (tile.from === tile.to) return nextQuestion('who')
     exact.value = { value: tile.from, min: tile.from, max: tile.to }
     buddySay('Exactly how many?')
@@ -1232,7 +1243,7 @@ function exactStep(d: number) {
   if (exact.value) exact.value = { ...exact.value, value: Math.min(Math.max(exact.value.value + d, exact.value.min), exact.value.max) }
 }
 function exactDone(n: number) {
-  setGuests(n)
+  setWho({ guests: n })
   exact.value = null
   meSay(`${guests.value} of us`)
   nextQuestion('who')
@@ -1250,20 +1261,21 @@ function chatText(text: string) {
     date.value = change.date
     got.push('when')
   }
-  if (change.guests) {
-    setGuests(change.guests)
-    got.push('who')
-  }
+  const who = setWho(change)
+  if (who && (change.guests || change.adults)) got.push('who')
   const added = addStops(heard(text).map(o => o.slug), text)
   if (s === 'what') {
-    ownName.value = dayName(text.replace(/\b(on|this|next)\s+\w+day\b.*$/i, '').replace(/,?\s*\b(for\s+)?\d+\s+(of us|people)\b.*$/i, '')) ?? ownName.value
+    ownName.value = dayName(text.replace(/\b(on|this|next)\s+\w+day\b.*$/i, '').replace(/,?\s*\b(for\s+)?(\d+|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(of us|people|adults?|children|kids)\b(?!('s|s')?\s+(birthday|party)).*$/i, '')) ?? ownName.value
     got.push('what')
   }
+  // Children and a cot don't show on the pass: I say what I caught
+  if (who && (change.children != null || change.moreChildren || change.cot != null)) buddySay(`Got it: ${who}.`)
   if (added) buddySay(`Done: ${added}.`)
   for (const g of got.filter(x => x !== s)) if (!answered.value.includes(g)) answered.value = [...answered.value, g]
   if (got.includes(s) || (s === 'feel' && added)) return nextQuestion(s)
   if (s === 'when') buddySay('Which day? Try "Saturday", "next Sunday" or "13 March", or tap one.')
-  else if (s === 'who') buddySay('How many? Try "6 of us", or tap one.')
+  else if (s === 'who') buddySay(who ? 'And how many of you in all?' : 'How many? Try "6 of us", or tap one.')
+  else if (who) buddySay(ask(s))
   else if (!added && !offline.value) void askConcierge(text, r => buddySay(r === cantDoReply() ? 'I can\'t book that yet. Tap one of these, or That\'s it to see your day.' : r))
   else if (!added) buddySay('I can\'t book that yet. Tap one of these, or That\'s it to see your day.')
 }
@@ -1285,10 +1297,9 @@ if (chatting.value) {
       date.value = change.date
       answered.value = [...answered.value, 'when']
     }
-    if (change.guests && steps.includes('who')) {
-      setGuests(change.guests)
-      answered.value = [...answered.value, 'who']
-    }
+    const who = setWho(change)
+    if (who && (change.guests || change.adults) && steps.includes('who')) answered.value = [...answered.value, 'who']
+    if (who && (change.children != null || change.moreChildren || change.cot != null)) buddySay(`Got it: ${who}.`)
     step.value = steps.find(x => !answered.value.includes(x)) ?? 'feel'
     buddySay(!isFor && step.value === 'when' ? chatQuestion('when', { own, occasion: occasionNoun(t.value.name), first: true }) : ask(step.value))
   }
