@@ -318,6 +318,20 @@ try {
   r = await partnerOwner.who('POST', `/api/partner/${PSLUG}/products/${productId}/closed`, { from: inDays(50), to: inDays(52) })
   const shut = got(await feed(partnerOwner.who, PSLUG, '&kind=product'), 'schedule.partner_closed')
   check(r.status === 200 && shut?.details.from === inDays(50) && shut.details.to === inDays(52), `which days were closed (${r.status}, ${JSON.stringify(shut?.details)})`)
+  // One event for each kind of thing a line can be about, by its real row: each is said by its name, and none stops the page
+  const listing = randomUUID()
+  const company = randomUUID()
+  await db.query(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis, submitted_at) VALUES ($1, $2, $3, $4, 'new', 'submitted', $5, 'net_rate', now())`, [listing, host.id, partnerId, pship, JSON.stringify({ name: 'Activity check walk' })])
+  await db.query(`INSERT INTO corporate_account (id, organization_id, name) VALUES ($1, $2, 'Activity check company')`, [company, host.id])
+  for (const [type, about, action, to] of [['partner_listing', listing, 'listing.submitted', partnerId], ['partnership', pship, 'partner.update', null], ['corporate_account', company, 'company.added', null], ['organization', partnerId, 'partner.create', null]]) {
+    await db.query(`INSERT INTO activity_event (id, level, kind, organization_id, supplier_organization_id, actor_kind, action, subject_type, subject_id) VALUES (gen_random_uuid(), 'tenant', 'partner', $1, $2, 'system', $3, $4, $5)`, [host.id, to, action, type, about])
+  }
+  const things = await feed(hostAdmin.who, 'senchi')
+  const mine = await feed(partnerOwner.who, PSLUG)
+  check(got(things, 'listing.submitted', 'Activity check walk') && got(mine, 'listing.submitted', 'Activity check walk') && got(things, 'partner.update', `Activity partner ${suffix}`) && got(things, 'partner.create', `Activity partner ${suffix}`) && got(things, 'company.added', 'Activity check company'), `a listing, a deal, a company and a partner, each by its name (${things?.lines?.slice(0, 4).map(l => l.about.join('+')).join('; ')})`)
+  await db.query('DELETE FROM activity_event WHERE subject_id = ANY($1)', [[listing, pship, company]])
+  await db.query('DELETE FROM partner_listing WHERE id = $1', [listing])
+  await db.query('DELETE FROM corporate_account WHERE id = $1', [company])
   r = await partnerOwner.who('GET', `/api/org/activity?slug=${PSLUG}&format=csv`)
   check(!/[0-9a-f]{8}-[0-9a-f]{4}-7?[0-9a-f]{3}/.test(r.text), 'no raw id in the file')
   await db.query('UPDATE organization SET is_host = true WHERE id = $1', [partnerId])

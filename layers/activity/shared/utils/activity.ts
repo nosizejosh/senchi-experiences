@@ -155,7 +155,7 @@ export function activityKind(action: string, category?: string): ActivityKind {
   if (action.startsWith('team.')) return 'team'
   if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.exported?$|\.contact_opened$/.test(action)) return 'access'
   if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|on_credit)|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
-  if (/^(?:partner|partner_check|listing)\.|^schedule\.partner_|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
+  if (/^(?:partner|partner_check|listing)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
   if (/^booking\.(?:message_sent|payers_reminded)$|^push_|^whatsapp\./.test(action)) return 'message'
   const by: Record<string, ActivityKind> = { booking: 'booking', payment: 'money', messages: 'message', email: 'message', catalogue: 'product', settings: 'settings', organization: 'team', user: 'team', user_admin: 'team', auth: 'team', guest_data: 'access' }
   return by[category ?? ''] ?? 'system'

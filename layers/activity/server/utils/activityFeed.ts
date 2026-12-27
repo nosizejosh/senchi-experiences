@@ -151,7 +151,7 @@ async function namesFor(org: ActivityOrg, rows: Named[]) {
       : [],
     ids(orgs, v => db.select({ id: organization.id, name: organization.name }).from(organization).where(inArray(organization.id, v))),
     ids(uuids('partnership'), v => db.select({ id: partnership.id, name: organization.name }).from(partnership).innerJoin(organization, eq(organization.id, partnership.partnerOrganizationId)).where(and(inArray(partnership.id, v), or(eq(partnership.hostOrganizationId, org.id), eq(partnership.partnerOrganizationId, org.id))))),
-    ids(uuids('partner_listing'), v => db.select({ id: partnerListing.id, name: partnerListing.name }).from(partnerListing).where(and(inArray(partnerListing.id, v), or(eq(partnerListing.organizationId, org.id), eq(partnerListing.partnerOrganizationId, org.id))))),
+    ids(uuids('partner_listing'), v => db.select({ id: partnerListing.id, name: sql<string>`coalesce(${partnerListing.details}->>'name', '')` }).from(partnerListing).where(and(inArray(partnerListing.id, v), or(eq(partnerListing.organizationId, org.id), eq(partnerListing.partnerOrganizationId, org.id))))),
     ids(uuids('corporate_account'), v => db.select({ id: corporateAccount.id, name: corporateAccount.name }).from(corporateAccount).where(and(inArray(corporateAccount.id, v), eq(corporateAccount.organizationId, org.id)))),
     ids(people, v => db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, v))),
     platformName(),
