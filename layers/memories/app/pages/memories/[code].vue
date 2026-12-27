@@ -24,7 +24,8 @@ const view = ref<AlbumView | null>(data.value && 'items' in data.value ? data.va
 type State = 'album' | 'checking' | 'stranger' | 'before' | 'ended'
 const state = ref<State>(view.value ? 'album' : 'checking')
 const opensOn = ref('')
-useThemeSkin(computed(() => view.value?.tokens ? { slug: view.value.theme, tokens: view.value.tokens as Partial<ThemeTokens> } : null))
+useThemeSkin(computed(() => view.value ? { slug: view.value.theme, tokens: view.value.tokens as Partial<ThemeTokens> | null } : null))
+useNoLine(() => !view.value)
 
 const api = useMemoriesApi(code)
 const day = (iso: string, o: Intl.DateTimeFormatOptions) => !iso ? '' : formatDate(new Date(`${iso}T00:00:00Z`), { ...o, timeZone: 'UTC' })

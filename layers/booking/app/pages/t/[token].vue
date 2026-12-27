@@ -19,7 +19,7 @@ const appName = useSiteBrand().name
 const { data, error } = await useFetch<Trip>(`/api/trips/${token}`, { key: `trip-${token}` })
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'Trip not found', fatal: true })
 const trip = computed(() => data.value!)
-useThemeSkin(computed(() => trip.value.tokens ? { slug: trip.value.theme, tokens: trip.value.tokens } : null))
+useThemeSkin(computed(() => ({ slug: trip.value.theme, tokens: trip.value.tokens })))
 // Light on data (#113): the occasion's colour instead of the cover photo
 const { light } = useGuestPrefs()
 

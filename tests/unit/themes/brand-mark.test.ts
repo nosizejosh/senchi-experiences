@@ -4,7 +4,7 @@ import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { BRAND_MARK } from '../../../layers/themes/shared/utils/brandMark'
 import { nameLines, siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
-import { files, icons, MASKABLE_SCALE, nameIn, tabIcon, TAB_SIZES } from '../../../scripts/brand-icons.mjs'
+import { files, icons, MASKABLE_SCALE, lineIn, nameIn, tabIcon, TAB_SIZES } from '../../../scripts/brand-icons.mjs'
 
 /** The logo has one drawing (#870, #917, D355, D385): the header, the icons and the files all come from brandMark.ts */
 const root = join(__dirname, '../../..')
@@ -21,13 +21,13 @@ describe('the logo', () => {
   it('the files are drawn from brandMark.ts and the tokens: run node scripts/brand-icons.mjs after a change', () => {
     for (const [name, svg] of Object.entries(files)) expect(read(`layers/themes/design/logo/${name}`).toString(), name).toBe(svg)
   })
-  it('the calm mark is the G alone, in one colour', () => {
-    expect(BRAND_MARK.calm.pin + BRAND_MARK.calm.dot).toBe('')
-    for (const f of ['mark-calm.svg', 'wordmark-calm.svg'] as const) expect(new Set([...files[f].matchAll(/#[0-9a-f]{6}/g)].map(m => m[0])).size, f).toBe(1)
+  it('the calm mark is the same drawing, pin and all, in one colour (D420)', () => {
+    expect(files['mark-calm.svg'].replace(/#[0-9a-f]{6}/g, '')).toBe(files['mark.svg'].replace(/#[0-9a-f]{6}/g, ''))
+    for (const f of ['mark-calm.svg', 'wordmark-calm.svg', 'wordmark-calm-line.svg'] as const) expect(new Set([...files[f].matchAll(/#[0-9a-f]{6}/g)].map(m => m[0])).size, f).toBe(1)
     for (const m of [BRAND_MARK.full, BRAND_MARK.small]) expect(m.letter && m.pin && m.dot).toBeTruthy()
   })
   it('the white files are white alone, for an occasion\'s accent', () => {
-    for (const f of ['mark-white.svg', 'wordmark-white.svg', 'mark-calm-white.svg'] as const) expect(new Set([...files[f].matchAll(/#[0-9a-f]{6}/g)].map(m => m[0])), f).toEqual(new Set(['#ffffff']))
+    for (const f of ['mark-white.svg', 'wordmark-white.svg', 'wordmark-line-white.svg', 'wordmark-calm-line-white.svg', 'mark-calm-white.svg'] as const) expect(new Set([...files[f].matchAll(/#[0-9a-f]{6}/g)].map(m => m[0])), f).toEqual(new Set(['#ffffff']))
   })
   it('a name drawn as more than one path is refused, not cut short', () => {
     const file = (rest: string) => `<svg><g><path d="M0 0" fill="#ffffff"/></g>${rest}</svg>\n`
@@ -40,6 +40,12 @@ describe('the logo', () => {
     const shapes = (f: keyof typeof files) => files[f].split('</g>')[1]!.match(/M/g)!.length
     for (const f of ['wordmark.svg', 'wordmark-on-colour.svg', 'wordmark-white.svg', 'wordmark-calm.svg'] as const) expect(shapes(f), f).toBe(16)
     for (const f of ['short.svg', 'short-on-colour.svg'] as const) expect(shapes(f), f).toBe(11)
+  })
+  it('the files with a line keep the name and its line, and the quiet one never says the other (D420)', () => {
+    const shapes = (f: keyof typeof files) => lineIn(files[f], f).match(/M/g)!.length
+    for (const f of ['wordmark-line.svg', 'wordmark-line-on-colour.svg', 'wordmark-line-white.svg'] as const) expect([shapes(f), lineIn(files[f], f)], f).toEqual([7, lineIn(files['wordmark-line.svg'], f)])
+    for (const f of ['wordmark-calm-line.svg', 'wordmark-calm-line-white.svg'] as const) expect(shapes(f), f).toBe(9)
+    expect(() => lineIn(files['wordmark.svg'], 'a')).toThrow('two paths')
   })
   it('every icon the manifest and the head ask for is there at its size, and is this drawing', async () => {
     expect(Object.keys(icons).sort()).toEqual(['apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'])
@@ -72,7 +78,8 @@ describe('the wordmark\'s two lines', () => {
   })
   it('the header draws the name from the settings', () => {
     const vue = read('layers/themes/app/components/SiteWordmark.vue').toString()
-    expect(vue).toContain('nameLines(useSiteBrand().name)')
+    expect(vue).toContain('} = useSiteBrand()')
+    expect(vue).toContain('nameLines(name)')
     expect(read('layers/themes/app/layouts/guest.vue').toString()).toContain('<SiteWordmark ')
   })
 })

@@ -17,7 +17,8 @@ const token = String(route.params.token ?? '')
 const appName = useSiteBrand().name
 const { data } = await useFetch<Invite>(`/api/album-invites/${token}`, { key: `album-invite-${token}`, retry: false })
 const invite = computed(() => data.value ?? null)
-useThemeSkin(computed(() => invite.value?.tokens ? { slug: invite.value.theme, tokens: invite.value.tokens as Partial<ThemeTokens> } : null))
+useThemeSkin(computed(() => invite.value ? { slug: invite.value.theme, tokens: invite.value.tokens as Partial<ThemeTokens> | null } : null))
+useNoLine(() => !invite.value)
 
 const busy = ref(false)
 const note = ref<string | null>(null)

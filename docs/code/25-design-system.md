@@ -21,16 +21,17 @@ The platform's design system (D36, https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8z
 
 | File | What |
 | --- | --- |
-| `layers/themes/shared/utils/brandMark.ts` | The one drawing: `full` (40 px and up), `small` (heavier, with a wider hole in the pin: the header and the favicon) and `calm` (the G alone, one colour) |
-| `layers/themes/app/components/SiteWordmark.vue` | The header's wordmark: the mark, and the name from `useSiteBrand()` as real text on two lines. The pin isn't part of the name, so assistive tech doesn't hear it. Quiet occasions (`data-motion="still"`) show the calm mark |
-| `layers/themes/design/logo/` | SVG files for print, social pages and partners: marks, the wordmark and the short form in outlines, each on white and on colour (`-on-colour`: white and sun); the mark and the wordmark also all white (`-white`, for an occasion's accent) and calm; the calm mark also in white |
+| `layers/themes/shared/utils/brandMark.ts` | The one drawing: `full` (40 px and up) and `small` (heavier, with a wider hole in the pin: the header and the favicon) |
+| `layers/themes/app/components/SiteWordmark.vue` | The header's wordmark: the mark, and the name from `useSiteBrand()` as real text on two lines. The pin isn't part of the name, so assistive tech doesn't hear it. The line beside it (D420) comes from the two tagline settings. Quiet occasions (`data-motion="still"`) show the mark all in ink, with its pin, and their own line, or none |
+| `layers/themes/design/logo/` | SVG files for print, social pages and partners: marks, the wordmark and the short form in outlines, each on white and on colour (`-on-colour`: white and sun); the mark and the wordmark also all white (`-white`, for an occasion's accent) and calm; the calm mark also in white. `wordmark-line*` and `wordmark-calm-line*` carry the line beside the name, "Have fun" and "Be there" (D420) |
 | `scripts/brand-icons.mjs` | Draws all of those, `public/icons/` and `public/favicon.ico` from `brandMark.ts` and the tokens. `tests/unit/themes/brand-mark.test.ts` fails when a file or an icon is out of date |
 
 - **Colours:** the G and the pin in `lagoon-deep`, the dot in guest `primary`, words in `ink`. On lagoon or a photo: the G, the pin and words white, the dot `sun`. On an occasion's accent: all white, the `-white` files. No other colours.
 - **Room:** keep the dot's width clear around the whole logo. Don't draw the mark under 16 px, or the wordmark under 15 px type.
-- **Calm version** for anything about a death, and for receipts, quotes and invoices.
+- **Calm version** (the same logo all in `ink`, its pin too, D420) for anything about a death, and for receipts, quotes and invoices.
+- **The logo never stands without its line** where no page explains it (social profiles, posters, video endings): use the `-line` files, so "Go" isn't read as "leave" (D420). The mark alone is for icons.
 - **In words, the name has no exclamation:** Show Up And Go. The pin is the logo's only one, so none follows "Go" beside it.
-- **A rename:** the header follows the settings by itself. The files hold the name in outlines: a designer draws it again in `wordmark.svg` and `short.svg`, as **one path** right after the mark's group, and sets where the name ends (`wordmark` and `short` in the script) and the test's count of shapes. The script then sets the mark beside it and writes the other colours. A new mark is new numbers in `brandMark.ts`.
+- **A rename:** the header follows the settings by itself. The files hold the name in outlines: a designer draws it again in `wordmark.svg` and `short.svg`, as **one path** right after the mark's group, and sets where the name ends (`wordmark` and `short` in the script) and the test's count of shapes. A new line is the same: the last path of `wordmark-line.svg` or `wordmark-calm-line.svg`. The script then sets the mark beside it and writes the other colours. A new mark is new numbers in `brandMark.ts`.
 
 ## Modes
 

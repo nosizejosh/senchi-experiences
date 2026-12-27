@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { brandLead, brandSignOff, brandSource, brandSubject, brandValues, calendarProgram, LABEL_MAX, siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
+import { brandLead, brandSignOff, brandSource, brandSubject, brandValues, calendarProgram, LABEL_MAX, siteBrand, taglineFor } from '../../../layers/themes/shared/utils/siteBrand'
 import { WHATSAPP_TEMPLATES } from '../../../layers/messaging/shared/utils/templates'
 
 /**
@@ -14,8 +14,8 @@ const HOME = 'layers/themes/shared/utils/siteBrand.ts'
 
 describe('siteBrand()', () => {
   it('reads the settings, and trims them', () => {
-    expect(siteBrand({ brandName: ' Big  Days Out ', brandShort: 'BigDays', brandUrl: 'https://big.test/', brandCampaignUrl: 'https://ad.test', brandTagline: 'All arranged', sellerName: 'Seller Ltd' }))
-      .toEqual({ name: 'Big Days Out', short: 'BigDays', label: 'BigDays', url: 'https://big.test', campaignUrl: 'https://ad.test', tagline: 'All arranged', seller: 'Seller Ltd' })
+    expect(siteBrand({ brandName: ' Big  Days Out ', brandShort: 'BigDays', brandUrl: 'https://big.test/', brandCampaignUrl: 'https://ad.test', brandTagline: 'All arranged', brandTaglineQuiet: ' Be  there ', sellerName: 'Seller Ltd' }))
+      .toEqual({ name: 'Big Days Out', short: 'BigDays', label: 'BigDays', url: 'https://big.test', campaignUrl: 'https://ad.test', tagline: 'All arranged', quietTagline: 'Be there', seller: 'Seller Ltd' })
   })
   it('with no short form, every short place reads the full name', () => {
     const b = siteBrand({ brandName: 'Harbour' })
@@ -37,7 +37,7 @@ describe('siteBrand()', () => {
     expect(siteBrand({ brandName: siteBrand({}).name }).short).toBe(siteBrand({}).name)
   })
   it('the tagline, the addresses and the seller are empty until set: nothing is made up', () => {
-    expect(siteBrand({})).toMatchObject({ url: '', campaignUrl: '', tagline: '', seller: '' })
+    expect(siteBrand({})).toMatchObject({ url: '', campaignUrl: '', tagline: '', quietTagline: '', seller: '' })
   })
   it('the retired app-name settings are the name for one release, and only without the new one', () => {
     const old = brandValues({ NUXT_APP_NAME: 'Old Name' })
@@ -48,9 +48,20 @@ describe('siteBrand()', () => {
     expect(brandSource(both)).toBe('set')
     expect(brandSource(brandValues({}))).toBe('missing')
   })
-  it('signs off with the tagline when there is one, leads a text with the short form, and names alerts', () => {
-    expect(brandSignOff({ name: 'Harbour', tagline: '' })).toBe('Harbour')
-    expect(brandSignOff({ name: 'Harbour', tagline: 'All arranged' })).toBe('Harbour: All arranged')
+  it('a quiet occasion has its own line, or none: never the other one (D420)', () => {
+    const both = { name: 'Harbour', tagline: 'Have fun', quietTagline: 'Be there' }
+    expect([taglineFor(both, 'lake-day-out'), taglineFor(both, 'funeral-weekend')]).toEqual(['Have fun', 'Be there'])
+    expect(taglineFor({ tagline: 'Have fun', quietTagline: '' }, 'funeral-weekend')).toBe('')
+    expect(taglineFor({ tagline: 'Have fun' }, 'funeral-weekend')).toBe('')
+    expect(brandSignOff({ name: 'Harbour', tagline: 'Have fun' }, 'funeral-weekend')).toBe('Harbour')
+    expect(brandSignOff(both, 'funeral-weekend')).toBe('Harbour: Be there')
+    // Reads its two settings by name
+    expect(siteBrand(brandValues({ NUXT_PUBLIC_BRAND_TAGLINE: 'Have fun', NUXT_PUBLIC_BRAND_TAGLINE_QUIET: 'Be there' }))).toMatchObject({ tagline: 'Have fun', quietTagline: 'Be there' })
+  })
+  it('signs off with the name, and its line only on good news, leads a text with the short form, and names alerts', () => {
+    expect(brandSignOff({ name: 'Harbour', tagline: '' }, 'lake-day-out')).toBe('Harbour')
+    expect(brandSignOff({ name: 'Harbour', tagline: 'All arranged' }, 'lake-day-out')).toBe('Harbour: All arranged')
+    for (const none of [undefined, null, '']) expect(brandSignOff({ name: 'Harbour', tagline: 'All arranged' }, none)).toBe('Harbour')
     // Too long for a text: whole words, never a cut one
     expect(brandLead({ short: 'Weekends Away Together Company Limited' })).toBe('Weekends Away Together Company')
     expect(brandLead({ short: 'Weekends Away Together Companions' })).toBe('Weekends Away Together')
@@ -101,7 +112,7 @@ describe('the name is written in one place only', () => {
   })
   it('nothing reads the settings around it', () => {
     const found = files.filter(f => f !== 'server/utils/runtimeConfig.ts' && f !== 'server/plugins/brand.ts')
-      .filter(f => /\b(public|config|pub)\??\.(appName|brand(Name|Short|Url|CampaignUrl|Tagline))\b|env\.NUXT_(PUBLIC_)?(APP_NAME|BRAND_\w+)/.test(readFileSync(join(root, f), 'utf8')))
+      .filter(f => /\b(public|config|pub)\??\.(appName|brand(Name|Short|Url|CampaignUrl|Tagline|TaglineQuiet))\b|env\.NUXT_(PUBLIC_)?(APP_NAME|BRAND_\w+)/.test(readFileSync(join(root, f), 'utf8')))
     expect(found).toEqual([])
   })
   it('WhatsApp\'s templates take the name as a value, and never write it', () => {

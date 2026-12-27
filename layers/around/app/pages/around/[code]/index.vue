@@ -18,6 +18,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 const { view, error, busy, act } = await useAround(code, token)
 if (error.value || !view.value) throw createError({ statusCode: 404, statusMessage: 'Booking not found', fatal: true })
 const v = computed(() => view.value!)
+// Not offered on this trip: it may be a funeral's (D420)
+useNoLine(() => !!v.value.why)
 
 const NOT_HERE: Record<string, string> = {
   off: 'People around is off for now. Your trip and your plans are just as they were. Nobody can see you.',

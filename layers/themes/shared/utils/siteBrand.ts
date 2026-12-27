@@ -13,13 +13,17 @@
  * Hosts (Senchi Retreat) are not the platform: their name is their own data.
  */
 
+import { isQuiet } from './occasions.ts'
+
 /** What a message needs: a text says `short`, an email signs off with the name */
 export interface BrandNames {
   name: string
   /** The short form, or the name when there is none */
   short: string
-  /** Growth's line under the name; empty when there is none, and then nothing is shown */
+  /** The line beside the name, "Have fun" (#1117, D420); empty when there is none, and then nothing is shown. Ask taglineFor(), never this */
   tagline: string
+  /** Its line on quiet occasions, "Be there"; with none, a quiet occasion shows no line, never the other one */
+  quietTagline?: string
 }
 
 export interface SiteBrand extends BrandNames {
@@ -40,6 +44,7 @@ export interface BrandValues {
   brandUrl?: string
   brandCampaignUrl?: string
   brandTagline?: string
+  brandTaglineQuiet?: string
   sellerName?: string
   /** Retired: NUXT_PUBLIC_APP_NAME and NUXT_APP_NAME, read as the name for one release when brandName isn't set */
   appName?: string
@@ -73,6 +78,7 @@ export function brandValues(env: Record<string, string | undefined> = process.en
     brandUrl: env.NUXT_PUBLIC_BRAND_URL,
     brandCampaignUrl: env.NUXT_PUBLIC_BRAND_CAMPAIGN_URL,
     brandTagline: env.NUXT_PUBLIC_BRAND_TAGLINE,
+    brandTaglineQuiet: env.NUXT_PUBLIC_BRAND_TAGLINE_QUIET,
     sellerName: env.NUXT_PUBLIC_SELLER_NAME,
     appName: env.NUXT_PUBLIC_APP_NAME || env.NUXT_APP_NAME
   }
@@ -89,6 +95,7 @@ export function siteBrand(values: BrandValues = brandValues()): SiteBrand {
     url: address(values.brandUrl),
     campaignUrl: address(values.brandCampaignUrl),
     tagline: text(values.brandTagline),
+    quietTagline: text(values.brandTaglineQuiet),
     seller: text(values.sellerName)
   }
 }
@@ -98,8 +105,18 @@ export function brandSource(values: BrandValues = brandValues()): 'set' | 'retir
   return text(values.brandName) ? 'set' : text(values.appName) ? 'retired' : 'missing'
 }
 
-/** An email's last line: the name, with the tagline beside it when there is one */
-export const brandSignOff = (brand: Pick<BrandNames, 'name' | 'tagline'>) => brand.tagline ? `${brand.name}: ${brand.tagline}` : brand.name
+/** The line for an occasion: a quiet one's own, or none */
+export const taglineFor = (brand: Pick<BrandNames, 'tagline' | 'quietTagline'>, occasion: string): string => isQuiet(occasion) ? brand.quietTagline ?? '' : brand.tagline
+
+/**
+ * An email's last line: the name. Only good news about a trip (it's booked, it's
+ * coming up) says which occasion it is for, and gets the line too (D420): "Have
+ * fun" under a refund, a bill or a cancellation would read as a joke.
+ */
+export function brandSignOff(brand: Pick<BrandNames, 'name' | 'tagline' | 'quietTagline'>, goodNewsFor?: string | null): string {
+  const line = goodNewsFor ? taglineFor(brand, goodNewsFor) : ''
+  return line ? `${brand.name}: ${line}` : brand.name
+}
 
 /** The most a text's first words may take, so a long name can't push it into another part */
 export const LEAD_MAX = 30

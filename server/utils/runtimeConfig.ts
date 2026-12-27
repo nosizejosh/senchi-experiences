@@ -66,6 +66,7 @@ export const generateRuntimeConfig = () => ({
     brandUrl: process.env.NUXT_PUBLIC_BRAND_URL || '',
     brandCampaignUrl: process.env.NUXT_PUBLIC_BRAND_CAMPAIGN_URL || '',
     brandTagline: process.env.NUXT_PUBLIC_BRAND_TAGLINE || '',
+    brandTaglineQuiet: process.env.NUXT_PUBLIC_BRAND_TAGLINE_QUIET || '',
     /** Retired by brandName: still read as the name for one release (D355) */
     appName: process.env.NUXT_PUBLIC_APP_NAME || process.env.NUXT_APP_NAME || '',
     appEnv: process.env.NODE_ENV,

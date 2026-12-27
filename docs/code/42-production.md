@@ -86,7 +86,8 @@ Production starts on Supabase's free plan, which keeps no backups (D244), so Git
 | `NUXT_PUBLIC_BRAND_SHORT` | `ShowUpGo` |
 | `NUXT_PUBLIC_BRAND_URL` | `https://showupandgo.com` |
 | `NUXT_PUBLIC_BRAND_CAMPAIGN_URL` | `https://wedeygo.com` |
-| `NUXT_PUBLIC_BRAND_TAGLINE` | Growth's line, when there is one; missing until then |
+| `NUXT_PUBLIC_BRAND_TAGLINE` | `Have fun` (D420) |
+| `NUXT_PUBLIC_BRAND_TAGLINE_QUIET` | `Be there`: quiet occasions' own (D420) |
 | `NUXT_APP_NAME`, `NUXT_PUBLIC_APP_NAME` | delete both: retired (D355). A change to the brand needs the latest commit deployed again: the installed app's name is fixed when the site is built |
 | `NUXT_SUPER_ADMIN_INITIAL_PASSWORD` | a new password from your password manager; delete this variable after your first sign-in |
 | `NUXT_PAYSTACK_SECRET_KEY` | leave the test key until G |

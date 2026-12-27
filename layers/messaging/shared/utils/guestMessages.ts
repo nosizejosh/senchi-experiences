@@ -59,6 +59,8 @@ export interface GuestNotice {
   code: string
   link: string
   occasion: string
+  /** Its slug, for the line beside the name on good news (D420) */
+  theme?: string
   /** The trip's first day, YYYY-MM-DD */
   date: string
   guests: number
@@ -85,7 +87,9 @@ export function guestNotice(n: GuestNotice): { template: WhatsAppTemplate, subje
   const link = bookingSuffix(n.link)
   const on = dayWords(n.date)
   const people = peopleWords(n.guests)
-  const mail = (subject: string, lines: string[]) => ({ subject, text: [...lines, '', `Your booking: ${n.link}`, '', brandSignOff(n.brand)].join('\n') })
+  // Only these are good news: a payment to make, a wait or a cancellation signs off with the name alone (D420)
+  const goodNews = ['booking_confirmed', 'trip_reminder', 'trip_today'].includes(n.kind) ? n.theme : null
+  const mail = (subject: string, lines: string[]) => ({ subject, text: [...lines, '', `Your booking: ${n.link}`, '', brandSignOff(n.brand, goodNews)].join('\n') })
   const sms = (words: string) => `${brandLead(n.brand)}: ${words} ${n.link}`
   switch (n.kind) {
     case 'booking_received': {
