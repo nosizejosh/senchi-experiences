@@ -8,8 +8,10 @@ import { join } from 'node:path'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 import { activityEvent } from '../../../server/database/schema'
-import { activityAction, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, changeForPartner, factsForPartner } from '../../../layers/activity/shared/utils/activity'
-import { activityByDay, activityWho, activityWords, timelineAmount, timelineDetails, withoutTwice, type TimelineEntry } from '../../../layers/activity/shared/utils/activityWords'
+import { activityAction, ACTIVITY_KINDS, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, changeForPartner, factsForPartner, fieldsChanged } from '../../../layers/activity/shared/utils/activity'
+import { activityByDay, activityWho, activityWords, changedFieldWords, timelineAmount, timelineDetails, withoutTwice, type TimelineEntry } from '../../../layers/activity/shared/utils/activityWords'
+import { activityGroups, activityLine, dayAfter, isActivityDay } from '../../../layers/activity/shared/utils/activityPage'
+import { viewOf } from '../../../layers/activity/server/utils/activityFeed'
 import { trace } from '../../../layers/activity/server/utils/trace'
 import { actorFrom, inTraceContext, orgInPath, requestContext, traceContext, traceJobs } from '../../../layers/activity/server/utils/traceContext'
 
@@ -257,5 +259,86 @@ describe('one way in', () => {
   it('and nothing changes or deletes one', () => {
     const bad = files.filter(f => /(?:update|delete)\(\s*(?:schema\.)?activityEvent\s*\)|(?:update|delete\s+from)\s+"?activity_event/i.test(readFileSync(f, 'utf8')))
     expect(bad).toEqual([])
+  })
+})
+
+describe('Settings → Activity (#991, D403)', () => {
+  const words = { cedis: (p: number) => `GH₵${p / 100}`, status: {} }
+  const lineOf = (action: string, details: Record<string, unknown> | null = null, change: TimelineEntry['change'] = null, as: 'host' | 'partner' = 'host') => activityLine({ action, details, change, as }, words)
+
+  it('a partner alone sees the partner\'s page; a business that is both, the host\'s', () => {
+    expect([viewOf({ id: 'x', isHost: false, isPartner: true }), viewOf({ id: 'x', isHost: true, isPartner: true }), viewOf({ id: 'x', isHost: false, isPartner: false })]).toEqual(['partner', 'host', 'host'])
+  })
+
+  it('every kind but the site\'s own has a filter, for a host and for a partner', () => {
+    for (const as of ['host', 'partner'] as const) {
+      const shown = activityGroups(as).flatMap(g => g.kinds)
+      expect(ACTIVITY_KINDS.filter(k => !shown.includes(k)), as).toEqual(['system'])
+      expect(new Set(shown).size, as).toBe(shown.length)
+    }
+  })
+
+  it('for a partner its days and listings are Products, not Bookings', () => {
+    const [bookings, , products] = activityGroups('partner')
+    for (const a of ['schedule.partner_closed', 'listing.submitted']) {
+      expect(bookings!.not!.test(a)).toBe(true)
+      expect(products!.also!.test(a)).toBe(true)
+    }
+    expect(products!.also!.test('booking.line_accepted')).toBe(false)
+  })
+
+  it('a day that isn\'t one is refused, and a day ends when the next begins', () => {
+    expect(['2027-02-28', '2027-02-30', '2027-2-1', '2027-13-01', 'x'].map(isActivityDay)).toEqual([true, false, false, false, false])
+    expect(dayAfter('2027-02-28')).toBe('2027-03-01T00:00:00.000Z')
+  })
+
+  it('a price reads before and after, and words only that they changed', () => {
+    const change = activityChange(fieldsChanged({ weekendRatePesewas: 95000, name: 'F3', description: 'Old', photos: ['a'] }, { weekendRatePesewas: 105000, name: 'F3', description: 'New', photos: ['b'] }, ['weekendRatePesewas', 'name', 'description', 'photos', 'reason']))
+    expect(changedFieldWords(change, words.cedis)).toBe('weekend rate: GH₵950 → GH₵1050 · description changed · photos changed')
+    expect(lineOf('product.update', null, change).what).toBe('Product changed')
+  })
+
+  it('a line says its amount and a role, and never an id', () => {
+    const person = '018f0000-0000-7000-8000-000000000001'
+    expect(lineOf('payment.received', { amountPesewas: 15780, channel: 'mobile_money' }).more).toBe('GH₵157.8 · by: mobile money')
+    expect(lineOf('team.role_changed', { role: 'admin', roleBefore: 'member', person }).more).toBe('member → admin')
+    expect(lineOf('team.joined', { role: 'member', person }).more).toBe('as member')
+    expect(lineOf('activity.exported', { items: 1 }).more).toBe('1 line')
+  })
+
+  it('a saved set of dates is the same whatever order its keys come back in', () => {
+    const before = { peakDates: [{ to: '2027-01-02', from: '2026-12-24', name: 'Christmas' }] }
+    expect(fieldsChanged(before, { peakDates: [{ from: '2026-12-24', to: '2027-01-02', name: 'Christmas' }] }, ['peakDates'])).toEqual([])
+    expect(fieldsChanged(before, { peakDates: [{ from: '2026-12-24', to: '2027-01-03', name: 'Christmas' }] }, ['peakDates'])).toHaveLength(1)
+  })
+
+  it('no id is ever read out, whichever fact holds it, nor what a stop was swapped for', () => {
+    const id = '018f0000-0000-7000-8000-000000000001'
+    for (const k of ['partner', 'host', 'listing', 'check', 'line', 'item', 'order', 'change', 'group', 'person']) expect(lineOf('schedule.partner_closed', { [k]: id }).more, k).toBe('')
+    expect(lineOf('schedule.partner_closed', { partner: id, from: '2027-01-20', to: '2027-01-22' }).more).toBe('from: 2027-01-20 · to: 2027-01-22')
+    expect(factsForPartner('booking.weather_change_asked', { swap: 'another-partners-lunch', product: 'cruise' })).toEqual({ product: 'cruise' })
+  })
+
+  it('a partner is told it as its own', () => {
+    expect([lineOf('booking.line_accepted').what, lineOf('booking.line_accepted', null, null, 'partner').what]).toEqual(['Partner said yes', 'Said yes'])
+  })
+
+  it('two bookings\' messages in the same minute are two lines', () => {
+    const at = '2027-01-08T12:00:00.000Z'
+    const kept = withoutTwice([{ at, action: 'partner.ask_told', bookingCode: 'SNCH-7KQ2MD' }, { at, action: 'partner_ask', bookingCode: 'SNCH-7KQ2MD' }, { at, action: 'partner_ask', bookingCode: 'SNCH-3FWX9A' }])
+    expect(kept.map(k => k.action)).toEqual(['partner.ask_told', 'partner_ask'])
+  })
+
+  it('who joined, left or was invited is kept by id and role, never the address', () => {
+    expect(activityFacts({ role: 'admin', roleBefore: 'member', person: 'ama.mensah@gmail.com', email: 'ama.mensah@gmail.com' }).facts).toEqual({ role: 'admin', roleBefore: 'member' })
+    expect(activityKind('team.invited')).toBe('team')
+  })
+
+  it('every way the team changes leaves its event', () => {
+    for (const f of ['invite.post', 'transfer.post', 'members/[memberId].delete', 'members/[memberId].patch', 'invitations/[id].delete', 'invitations/[id]/accept.post', 'invitations/[id]/decline.post']) {
+      expect(readFileSync(join(root, `server/api/org/${f}.ts`), 'utf8'), f).toMatch(/await trace\(\{ action: 'team\./)
+    }
+    const auth = readFileSync(join(root, 'server/utils/auth.ts'), 'utf8')
+    for (const h of ['afterCreateInvitation', 'afterAcceptInvitation', 'afterRejectInvitation', 'afterCancelInvitation', 'afterRemoveMember', 'afterUpdateMemberRole']) expect(auth, h).toMatch(new RegExp(`${h}: async[^\n]+\n\\s+await trace\\(`))
   })
 })

@@ -52,6 +52,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 33. [Treasure trails and Look around](manual/38-treasure-trails.md) (hosts, partners)
 39. [Go hunts](manual/39-go-hunts.md) (sys-admins)
 40. [People around](manual/40-people-around.md) (sys-admins, hosts)
+42. [Activity: what happened, and who did it](manual/42-activity.md) (hosts, partners)
 34. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).

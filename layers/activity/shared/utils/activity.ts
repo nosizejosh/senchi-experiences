@@ -67,6 +67,8 @@ const FACTS: Record<string, FactKind[]> = {
   channel: ['word'], email: ['word'], sms: ['word'], whatsapp: ['word'], via: ['word'], through: ['word'], by: ['word'], kind: ['word'], purpose: ['word'], method: ['word'], how: ['word'], split: ['word'],
   // What it is about
   product: ['slug'], swap: ['slug'], partner: ['id'], host: ['id'], reference: ['reference'], invoice: ['reference'], booking: ['code'],
+  // A person in the team, by id; their role
+  person: ['id'], role: ['word'], roleBefore: ['word'],
   item: ['id'], line: ['id'], change: ['id'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], version: ['count', 'day'],
   // Days
   date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'],
@@ -119,6 +121,13 @@ export function activityChange(given: Array<{ field: string, before?: unknown, a
   return out.length ? out : null
 }
 
+/** A value as text, whatever order its keys come in: Postgres gives jsonb's back in its own */
+const inOrder = (v: unknown): string => JSON.stringify(v ?? null, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) && !(x instanceof Date) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x)
+
+/** What a save changed, field by field, for `trace()`'s `change`: only the fields asked for, and only those that differ */
+export const fieldsChanged = (before: Record<string, unknown>, after: Record<string, unknown>, fields: string[]) =>
+  [...new Set(fields)].filter(f => f in before && inOrder(before[f]) !== inOrder(after[f])).map(field => ({ field, before: before[field], after: after[field] }))
+
 /** Subjects whose id is made from a contact, however it is hashed: the event keeps the type alone */
 const NO_ID = new Set(['email', 'contact', 'guest', 'cache_key', 'message'])
 /** Subjects known by an address of ours. Any other is an id or one of our references: a flat's label, an affiliate's and a business's own name are addresses too, and can be a person's */
@@ -143,9 +152,10 @@ export function activityAction(action: string): string {
 
 /** Which filter an event is under. The action says it best; the starter's category is the fallback */
 export function activityKind(action: string, category?: string): ActivityKind {
+  if (action.startsWith('team.')) return 'team'
   if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.exported?$|\.contact_opened$/.test(action)) return 'access'
   if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|on_credit)|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
-  if (/^(?:partner|partner_check|listing)\.|^schedule\.partner_|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
+  if (/^(?:partner|partner_check|listing)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
   if (/^booking\.(?:message_sent|payers_reminded)$|^push_|^whatsapp\./.test(action)) return 'message'
   const by: Record<string, ActivityKind> = { booking: 'booking', payment: 'money', messages: 'message', email: 'message', catalogue: 'product', settings: 'settings', organization: 'team', user: 'team', user_admin: 'team', auth: 'team', guest_data: 'access' }
   return by[category ?? ''] ?? 'system'
@@ -166,6 +176,7 @@ export const changeForPartner = <T extends { field: string }>(action: string, ch
 }
 export function factsForPartner(action: string, facts: Record<string, string | number | boolean> | null) {
   if (!facts || action.startsWith('payout.')) return facts
-  const kept = Object.fromEntries(Object.entries(facts).filter(([k]) => !AMOUNT.test(k)))
+  // `swap` names what a stop was changed for, which can be another partner's
+  const kept = Object.fromEntries(Object.entries(facts).filter(([k]) => !AMOUNT.test(k) && k !== 'swap'))
   return Object.keys(kept).length ? kept : null
 }

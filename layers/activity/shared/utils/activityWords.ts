@@ -1,4 +1,4 @@
-import type { ActivityActorKind, ActivityKind, ActivityOutcome } from './activity'
+import { isActivityId, type ActivityActorKind, type ActivityKind, type ActivityOutcome } from './activity'
 
 /** The event log in staff's words (#990, D402): what the booking's history and the Activity pages say */
 
@@ -48,7 +48,30 @@ const ACTION: Record<string, string> = {
   'booking_details': 'Booking sent to the guest', 'quote_ready': 'Quote sent to the guest', 'payment_receipt': 'Receipt for a payment', 'refund_receipt': 'Receipt for a refund', 'split_reminder': 'Reminder of a share to pay', 'weather_update': 'Weather news to the guest', 'weather_alert': 'Weather warning to the guest', 'weather_move_answer': 'Answer to a weather move sent',
   'booking_received': 'Guest told we have the booking', 'booking_confirmed': 'Guest told it is confirmed', 'booking_cancelled': 'Guest told it is cancelled', 'balance_due': 'Reminder of the balance', 'trip_reminder': 'Reminder of the trip', 'trip_today': 'Message on the morning', 'review_request': 'Asked how it was',
   'partner_ask': 'Partner asked by message', 'partner_booking': 'Partner told of the booking', 'partner_reconfirm': 'Partner reminded', 'partner_cancelled': 'Partner told it is cancelled', 'partner_move': 'Partner asked about a weather move', 'partner_change': 'Partner asked about a weather change', 'push_trip': 'Reminder of the trip, on their phone', 'push_balance': 'Reminder of the balance, on their phone',
+  // Team, products and what a host sets (Settings → Activity, #991)
+  'team.invited': 'Invited someone', 'team.invitation_cancelled': 'Invitation cancelled', 'team.invitation_declined': 'An invitation was declined', 'team.joined': 'Joined the team', 'team.left': 'Left the team', 'team.role_changed': 'Role changed',
+  'product.create': 'Product added', 'product.update': 'Product changed', 'product.publish': 'Put on sale', 'product.unpublish': 'Taken off sale', 'product.draft': 'Back to a draft',
+  'schedule.rule.add': 'Start times added', 'schedule.rule.remove': 'Start times taken off', 'schedule.exception.set': 'A day changed', 'schedule.exception.remove': 'A day put back', 'schedule.partner_days': 'Days and times changed', 'schedule.partner_closed': 'Dates closed', 'schedule.partner_opened': 'A date opened again',
+  'listing.submitted': 'Experience sent to the host', 'listing.accepted': 'Experience accepted', 'listing.changes': 'Changes asked for', 'listing.declined': 'Experience declined', 'listing.photo_added': 'Photo added',
+  'trail.save': 'Trail saved', 'trail.publish': 'Trail published', 'trail.unpublish': 'Trail taken down',
+  'partner.create': 'Partner added', 'partner.update': 'Partner changed', 'partner_check.add': 'Partner check recorded', 'partner_check.archive': 'Partner check taken off', 'partner.answer_hours_changed': 'Answering hours changed',
+  'payout.marked_paid': 'Payout marked paid', 'payout.recipient_registered': 'Mobile money for payouts set', 'payout.account_told': 'Told that the payout account changed', 'payout.statement_sent': 'Statement sent',
+  'company.added': 'Company added', 'company.saved': 'Company changed', 'company.credit_set': 'Credit terms set', 'company.credit_removed': 'Credit terms taken off', 'company.card_added': 'Company rates added', 'company.card_changed': 'Company rates changed', 'company.link_made': 'Company link made', 'company.link_ended': 'Company link ended',
+  'affiliate.added': 'Affiliate added', 'affiliate.changed': 'Affiliate changed', 'affiliate.paid': 'Affiliate paid',
+  'rules.settings_changed': 'Rules changed', 'brand.saved': 'Brand saved', 'brand.switched_on': 'Brand switched on', 'brand.switched_off': 'Brand switched off', 'brand.invoice_issued': 'Brand add-on invoiced', 'brand.invoice_paid': 'Brand add-on paid', 'brand.invoice_voided': 'Brand add-on invoice voided', 'org.logo_set': 'Logo changed', 'kind_changed': 'What the business may do changed', 'host_requested': 'Asked to be a host', 'created_by_platform': 'Business added',
+  'payout.list_built': 'Payout list made', 'payout.sent': 'Payout sent', 'payout.paid': 'Payout arrived', 'payout.failed': 'Payout failed', 'payout.awaiting_otp': 'Payout waiting for its code', 'payout.otp_finalize': 'Payout\'s code given', 'payout.otp_resent': 'New code asked for a payout',
+  'whatsapp.chat_read': 'WhatsApp chat read', 'whatsapp.chat_reply': 'WhatsApp chat answered', 'whatsapp.chat_done': 'WhatsApp chat closed', 'whatsapp.chat_to_person': 'WhatsApp chat passed to a person', 'payout.paid_at_checkout': 'Paid out at checkout', 'schedule.host_told': 'Host told of changed days', 'listing.host_told': 'Host told of an experience', 'listing.partner_told': 'Partner told about their experience',
+  'channel.added': 'Outside calendar added', 'channel.changed': 'Outside calendar changed', 'channel.removed': 'Outside calendar taken off', 'clash.handled': 'Double booking dealt with', 'rules.host_settings_cleared': 'Rules put back to the platform\'s',
+  'in_stay.menu_set': 'In-stay menu changed', 'in_stay.unit_set': 'Card for a flat changed', 'in_stay.code_changed': 'Card for a flat made again',
+  'application.submitted': 'Application sent', 'application.approved': 'Application approved', 'application.changes': 'Changes asked for on the application', 'application.declined': 'Application declined',
+  'activity.exported': 'Activity downloaded',
   'note': 'Note'
+}
+
+/** The same, said to the partner it is about */
+const TO_PARTNER: Record<string, string> = {
+  'partner.ask_told': 'The host asked for a stop', 'booking.line_accepted': 'Said yes', 'booking.line_declined': 'Said no', 'booking.line_timed_out': 'Not answered in time',
+  'partner.move_told': 'Told a guest asked to move (weather)', 'payout.marked_paid': 'Payout sent to you', 'listing.partner_told': 'Told the answer about your experience'
 }
 
 /**
@@ -56,8 +79,8 @@ const ACTION: Record<string, string> = {
  * a change of status, reads "Now: …"; one with no words of its own reads as
  * its last part, so a new action is never an empty line.
  */
-export function activityWords(action: string, statusWords: Record<string, { label: string }> = {}): string {
-  const known = ACTION[action]
+export function activityWords(action: string, statusWords: Record<string, { label: string }> = {}, as: 'host' | 'partner' = 'host'): string {
+  const known = (as === 'partner' ? TO_PARTNER[action] : undefined) ?? ACTION[action]
   if (known) return known
   const status = action.startsWith('booking.') ? statusWords[action.slice(8)] : undefined
   if (status) return `Now: ${status.label}`
@@ -78,9 +101,20 @@ export function timelineDetails(d: Record<string, unknown> | null, words: { cedi
       ? (WHY[v] ?? v.replace(/_/g, ' '))
       : ['status', 'from', 'to'].includes(k) && typeof v === 'string' && v in words.status ? words.status[v]!.label : /^[a-z_]+$/.test(String(v)) ? String(v).replace(/_/g, ' ') : String(v)
   return Object.entries(d)
+    // Ids mean nothing to a reader: what they name is said by name, where it may be
+    .filter(([k, v]) => k !== 'person' && !isActivityId(v))
     .filter(([k, v]) => v != null && typeof v !== 'object' && typeof v !== 'boolean' && DETAIL_KEY[k] !== null)
     .map(([k, v]) => `${DETAIL_KEY[k] ?? k.replace(/Pesewas$/, '').replace(/([A-Z])/g, ' $1').toLowerCase()}: ${value(k, v)}`)
     .join(' · ')
+}
+
+/** Fields that changed, in words: weekend rate: GH₵950 → GH₵1,050. One whose value isn't kept says only that it changed */
+export function changedFieldWords(change: TimelineEntry['change'], cedis: (pesewas: number) => string): string {
+  const value = (field: string, v: unknown) => v == null ? 'none' : typeof v === 'boolean' ? (v ? 'yes' : 'no') : typeof v === 'number' && /Pesewas$/.test(field) ? cedis(v) : String(v).replace(/_/g, ' ')
+  return (change ?? []).map((c) => {
+    const name = c.field.replace(/Pesewas$/, '').replace(/[._]/g, ' ').replace(/([A-Z])/g, ' $1').toLowerCase()
+    return c.kept === false ? `${name} changed` : `${name}: ${value(c.field, c.before)} → ${value(c.field, c.after)}`
+  }).join(' · ')
 }
 
 export const timelineAmount = (d: Record<string, unknown> | null): number | null => typeof d?.amountPesewas === 'number' ? d.amountPesewas : null
@@ -90,8 +124,8 @@ const SAID_BY: Record<string, string> = { partner_ask: 'partner.ask_told', partn
 const SAME_TIME_MS = 2 * 60_000
 
 /** One telling, one line: a message's own row goes when the line about it is there */
-export function withoutTwice<T extends { at: string, action: string }>(entries: T[]): T[] {
-  return entries.filter(e => !SAID_BY[e.action] || !entries.some(o => o.action === SAID_BY[e.action] && Math.abs(Date.parse(o.at) - Date.parse(e.at)) <= SAME_TIME_MS))
+export function withoutTwice<T extends { at: string, action: string, bookingCode?: string | null }>(entries: T[]): T[] {
+  return entries.filter(e => !SAID_BY[e.action] || !entries.some(o => o.action === SAID_BY[e.action] && o.bookingCode === e.bookingCode && Math.abs(Date.parse(o.at) - Date.parse(e.at)) <= SAME_TIME_MS))
 }
 
 /** Newest first, under the day they happened by Ghana's clock (GMT all year) */
@@ -112,7 +146,8 @@ export function activityByDay<T extends { at: string }>(entries: T[]): Array<{ d
  */
 export function activityWho(a: { kind: ActivityActorKind, name: string | null, ours: boolean, role: string | null, partner: string | null, platform: string | null }): string | null {
   if (a.kind === 'partner') return a.partner ?? 'the partner'
-  if (a.kind === 'user') return !a.ours && a.role === 'sys-admin' ? a.platform : a.name
+  // Their account can be gone; what they did isn't
+  if (a.kind === 'user') return !a.ours && a.role === 'sys-admin' ? a.platform : a.name ?? 'someone no longer here'
   if (a.kind === 'guest') return 'the guest'
   if (a.kind === 'agent') return 'an AI assistant'
   return null
