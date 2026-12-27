@@ -15,7 +15,11 @@
  *   once each; another host's booking has none of it;
  * - a payment the server stopped before writing is written by the retry, once;
  *   a payout is the partner's to see, a setting's change is kept by field;
- * - forgetting the guest leaves every event as it was;
+ * - forgetting the guest leaves every event as it was, and its host reads that it happened;
+ * - who looked: a guest's details, the list of guests, a file, a statement, once each (#1035);
+ * - the log can't be changed: not by its owner, nor sooner than the law allows with the
+ *   retention job's own word; a night's work counts the days, takes out what is past its time
+ *   and keeps a day someone changed, which the team is told of once (#1035);
  * - the log failing never stops the work it is about.
  *
  * Usage: node scripts/activity-check.mjs http://localhost:3000
@@ -70,6 +74,14 @@ let ip = 0
 const one = async (q, p) => (await db.query(q, p)).rows[0]
 const eventsOf = async code => (await db.query('SELECT * FROM activity_event WHERE booking_code = $1 ORDER BY at, id', [code])).rows
 const line = es => es.map(e => e.action).join(' → ')
+/** The log refuses to be changed (#1035): the check's own clearing up, and acting out someone who gets round it, switch the triggers off for this connection alone. Only a superuser of a test database can */
+const unguarded = async (work) => {
+  await db.query('SET session_replication_role = replica')
+  try { return await work() }
+  finally { await db.query('SET session_replication_role = DEFAULT') }
+}
+const forgetEvents = (where, params) => unguarded(() => db.query(`DELETE FROM activity_event WHERE ${where}`, params))
+const refused = async (q, p) => { try { return (await db.query(q, p)).rowCount } catch (e) { return e.code } }
 
 try {
   const host = await one(`SELECT id, name FROM organization WHERE slug = 'senchi'`)
@@ -167,7 +179,7 @@ try {
   check(es.length >= 9 && !leak, `no name, number, email or typed words in ${es.length} rows (${leak ?? 'none'})`)
 
   console.log('== written once, even when the server stopped before it could be')
-  await db.query(`DELETE FROM activity_event WHERE payment_reference = $1 AND action = 'payment.received'`, [c.json.reference])
+  await forgetEvents(`payment_reference = $1 AND action = 'payment.received'`, [c.json.reference])
   await db.query(`UPDATE payment SET paid_at = now() - interval '2 hours' WHERE reference = $1`, [c.json.reference])
   await db.query(`UPDATE payment_event SET state = 'received' WHERE id = $1`, [notice.id])
   await runJob(db, boss, 'payments.event', { id: notice.id })
@@ -329,7 +341,7 @@ try {
   const things = await feed(hostAdmin.who, 'senchi')
   const mine = await feed(partnerOwner.who, PSLUG)
   check(got(things, 'listing.submitted', 'Activity check walk') && got(mine, 'listing.submitted', 'Activity check walk') && got(things, 'partner.update', `Activity partner ${suffix}`) && got(things, 'partner.create', `Activity partner ${suffix}`) && got(things, 'company.added', 'Activity check company'), `a listing, a deal, a company and a partner, each by its name (${things?.lines?.slice(0, 4).map(l => l.about.join('+')).join('; ')})`)
-  await db.query('DELETE FROM activity_event WHERE subject_id = ANY($1)', [[listing, pship, company]])
+  await forgetEvents('subject_id = ANY($1)', [[listing, pship, company]])
   await db.query('DELETE FROM partner_listing WHERE id = $1', [listing])
   await db.query('DELETE FROM corporate_account WHERE id = $1', [company])
   r = await partnerOwner.who('GET', `/api/org/activity?slug=${PSLUG}&format=csv`)
@@ -338,6 +350,111 @@ try {
   const bothSides = await feed(partnerOwner.who, PSLUG)
   check(bothSides.as === 'host' && bothSides.both && got(bothSides, 'booking.line_accepted')?.as === 'partner' && got(bothSides, 'team.left')?.as === 'host', `a business that is both: its answers as a partner's, its own as a host's (${got(bothSides, 'booking.line_accepted')?.as})`)
   await db.query('UPDATE organization SET is_host = false WHERE id = $1', [partnerId])
+
+  console.log('== who looked')
+  const looksAt = async (action, id = hostAdmin.id) => (await db.query('SELECT * FROM activity_event WHERE action = $1 AND actor_user_id = $2 ORDER BY at, id', [action, id])).rows
+  const settle = (read, ok) => waitFor(read, ok, { ceilingMs: 5_000 })
+  // The page above was opened once already: again now is the same look
+  r = await hostAdmin.who('GET', `/api/host/senchi/bookings/${b.code}`)
+  await hostAdmin.who('GET', `/api/host/senchi/bookings/${b.code}`)
+  let seen = await settle(() => looksAt('booking.contact_opened'), x => x.length > 0)
+  check(seen.length === 1 && seen[0].kind === 'access' && seen[0].level === 'tenant' && seen[0].booking_code === b.code && seen[0].organization_id === host.id && seen[0].supplier_organization_id === null, `a guest's details opened three times in an hour are one look, on that booking, for the host (${seen.length}, ${seen[0]?.kind})`)
+  await hostAdmin.who('GET', '/api/host/senchi/guests?q=yaa')
+  await hostAdmin.who('GET', '/api/host/senchi/guests')
+  seen = await settle(() => looksAt('guest.list_read'), x => x.length > 0)
+  check(seen.length === 1 && seen[0].organization_id === host.id && !PERSONAL.test(JSON.stringify(seen)), `the list of guests, without what was searched for (${seen.length})`)
+  for (const f of ['csv', 'pdf']) await hostAdmin.who('GET', `/api/host/senchi/payouts/statement?partner=${partnerId}&month=2027-01&format=${f}`)
+  seen = await settle(() => looksAt('statement.exported'), x => x.length > 1)
+  check(seen.length === 2 && seen.every(e => e.kind === 'access' && e.facts.partner === partnerId && e.facts.month === '2027-01'), `every download counts, with whose and which month (${seen.length}, ${JSON.stringify(seen[0]?.facts)})`)
+  await hostAdmin.who('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02')
+  await hostAdmin.who('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02&format=csv')
+  seen = await settle(() => looksAt('report.exported'), x => x.length > 0)
+  check(seen.length === 1 && seen[0].facts.from === '2027-01-01' && seen[0].facts.to === '2027-02-01', `the totals as a file, not as a page (${seen.length}, ${JSON.stringify(seen[0]?.facts)})`)
+  r = await hostAdmin.who('GET', '/api/host/senchi/bookings/SNCH-ZZZZZZ')
+  await partnerOwner.who('GET', `/api/host/senchi/bookings/${b.code}`)
+  await admin('POST', '/api/admin/guests/find', { q: PHONE })
+  seen = await settle(() => looksAt('guest.looked_up', adminId), x => x.length > 0)
+  check(seen.length >= 1 && seen.every(e => e.level === 'platform') && !PERSONAL.test(JSON.stringify(seen)), `a guest looked up by 82Brands, without the number (${seen.length})`)
+  check(r.status === 404 && (await looksAt('booking.contact_opened')).length === 1 && (await looksAt('booking.contact_opened', partnerOwner.id)).length === 0, 'nothing seen, nothing written: not found, or refused')
+  // A file, uploaded and opened by the same person, by its real row
+  const jar = []
+  const inAgain = await fetch(`${H}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin: H, 'x-forwarded-for': `10.92.1.${++ip}` }, body: JSON.stringify({ email: `activity-owner-kojo-${suffix}@example.com`, password: `Aa-${suffix}-Passw0rd!` }) })
+  for (const x of inAgain.headers.getSetCookie()) jar.push(x.split(';')[0])
+  const form = new FormData()
+  form.append('file', new Blob([Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n')], { type: 'application/pdf' }), 'Kojo Mensah licence.pdf')
+  const up = await fetch(`${H}/api/org/files?slug=${PSLUG}`, { method: 'POST', headers: { origin: H, cookie: jar.join('; ') }, body: form })
+  const fileId = (await one('SELECT id FROM file WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 1', [partnerId]))?.id
+  r = await partnerOwner.who('GET', `/api/org/files/${fileId}?slug=${PSLUG}`)
+  seen = await settle(() => looksAt('file.opened', partnerOwner.id), x => x.length > 0)
+  check(up.ok && r.status === 200 && seen.length === 1 && seen[0].organization_id === partnerId && seen[0].subject_id === fileId && !/Mensah/.test(JSON.stringify(seen)), `a file opened, by its id, never its name (${up.status}, ${r.status}, ${seen.length})`)
+  const lookers = await feed(hostAdmin.who, 'senchi', '&kind=access')
+  check(['booking.contact_opened', 'guest.list_read', 'statement.exported', 'report.exported'].every(a => got(lookers, a)?.by === 'Activity Esi') && got(lookers, 'statement.exported').about.includes(`Activity partner ${suffix}`), `the host reads who looked, and whose statement (${[...new Set(lookers.lines.map(l => l.action))].join(', ')})`)
+  r = await hostAdmin.who('GET', `/api/host/senchi/bookings/${b.code}`)
+  check(r.json.history.filter(x => x.action === 'booking.contact_opened').length === 1, 'and on the booking\'s own history')
+  await db.query('DELETE FROM file WHERE organization_id = $1', [partnerId])
+
+  console.log('== the log can\'t be changed')
+  const [mine1] = await eventsOf(b.code)
+  const word = `SELECT set_config('activity.retention', 'on', false)`
+  check(await refused('UPDATE activity_event SET facts = NULL WHERE id = $1', [mine1.id]) === '42501' && await refused('DELETE FROM activity_event WHERE id = $1', [mine1.id]) === '42501', 'its owner can\'t change or delete a row')
+  await db.query(word)
+  check(await refused('DELETE FROM activity_event WHERE id = $1', [mine1.id]) === '42501' && await refused('UPDATE activity_event SET facts = NULL WHERE id = $1', [mine1.id]) === '42501', 'not with the retention job\'s word either, while it is young')
+  const aged = async (kind, ago) => {
+    const eid = randomUUID()
+    await unguarded(() => db.query(`INSERT INTO activity_event (id, at, written_at, level, kind, actor_kind, action, actor_ref) VALUES ($1, now() - $3::interval, now() - $3::interval, 'platform', $2, 'system', 'activity.check_row', $4)`, [eid, kind, ago, `check-${suffix}`]))
+    return eid
+  }
+  const edge = []
+  for (const [kind, young, old] of [['money', '6 years -2 days', '6 years 2 days'], ['access', '12 months -2 days', '12 months 2 days'], ['booking', '24 months -2 days', '24 months 2 days']]) edge.push(kind, await refused('DELETE FROM activity_event WHERE id = $1', [await aged(kind, young)]), await refused('DELETE FROM activity_event WHERE id = $1', [await aged(kind, old)]))
+  check(edge.join() === 'money,42501,1,access,42501,1,booking,42501,1', `its word counts only past the law's floor: six years, twelve months, twenty-four (${edge})`)
+  await db.query(`SELECT set_config('activity.retention', 'off', false)`)
+  const backdated = await one(`INSERT INTO activity_event (id, at, written_at, level, kind, actor_kind, action, actor_ref) VALUES (gen_random_uuid(), '2001-01-01', '2001-01-01', 'platform', 'money', 'system', 'activity.check_row', $1) RETURNING written_at`, [`check-${suffix}`])
+  check(Date.now() - backdated.written_at.getTime() < 60_000, `when it was written is the database's to say (${backdated.written_at.toISOString()})`)
+  const owner = await one(`SELECT array_to_string(relacl, ' ') AS acl FROM pg_class WHERE relname = 'activity_event'`)
+  check(/(^| )postgres=ard\//.test(owner.acl) && !/(service_role|anon|rls_client)=/.test(owner.acl), `insert-only: its owner reads, adds and clears, the others nothing (${owner.acl})`)
+
+  console.log('== a night\'s work: counted, checked, cleared')
+  await unguarded(async () => {
+    await db.query('DELETE FROM activity_digest')
+    await db.query(`DELETE FROM activity_event WHERE actor_ref = $1`, [`check-${suffix}`])
+  })
+  const rows3 = { oldMoney: await aged('money', '85 months'), midMoney: await aged('money', '3 years'), midLook: await aged('access', '3 years'), midRest: await aged('booking', '3 years'), yearLook: await aged('access', '13 months'), yearRest: await aged('team', '13 months'), changed: await aged('settings', '30 months') }
+  // Counted and checked by the button, which clears nothing; then one old day is changed by someone who got round the trigger
+  r = await admin('POST', '/api/admin/activity/check')
+  const left3 = async () => { const have = new Set((await db.query('SELECT id FROM activity_event WHERE id = ANY($1)', [Object.values(rows3)])).rows.map(x => x.id)); return Object.keys(rows3).filter(k => have.has(rows3[k])) }
+  check(r.status === 200 && r.json.problems.length === 0 && r.json.checked > 7000 && (await left3()).length === Object.keys(rows3).length, `every day counted and checked, nothing gone (${r.status}, ${r.json?.checked} parts of days, ${r.json?.problems?.length} wrong)`)
+  await unguarded(() => db.query(`UPDATE activity_event SET action = 'activity.other' WHERE id = $1`, [rows3.changed]))
+  await runJob(db, boss, 'activity.log')
+  const stayed = await left3()
+  check(stayed.join() === 'midMoney,yearRest,changed', `past its time goes, money stays seven years, a changed day stays (${stayed})`)
+  const gone = (await db.query(`SELECT facts, level FROM activity_event WHERE action = 'activity.cleared' AND at > now() - interval '5 minutes'`)).rows
+  check(['money', 'access', 'rest'].every(k => gone.some(e => e.facts.keptAs === k && e.facts.items >= 1)) && gone.every(e => e.level === 'platform'), `and says what it took out (${JSON.stringify(gone.map(e => e.facts))})`)
+  const seal = async id => one(`SELECT d.* FROM activity_digest d WHERE d.day = $1::date AND d.kept_as = $2`, id)
+  const dayOf = async ago => (await one(`SELECT ((now() - $1::interval) AT TIME ZONE 'UTC')::date::text AS d`, [ago])).d
+  const cleared3 = await seal([await dayOf('85 months'), 'money'])
+  check(cleared3.events === 1 && !!cleared3.cleared_at && /^[0-9a-f]{64}$/.test(cleared3.hash), `how many there were, and their seal, stay (${cleared3.events})`)
+  const wrong = await seal([await dayOf('30 months'), 'rest'])
+  const told3 = (await db.query(`SELECT * FROM activity_alert WHERE kind = 'digest'`)).rows
+  check(!!wrong.problem_at && wrong.problem_events === 1 && !wrong.cleared_at && told3.length === 1 && !!told3[0].notified_at, `the changed day is marked, and the team told (${told3.length}, ${told3[0]?.notified_via})`)
+  check(await refused(`UPDATE activity_digest SET hash = 'x' WHERE day = $1`, [wrong.day]) === '42501' && await refused('DELETE FROM activity_digest WHERE day = $1', [wrong.day]) === '42501', 'nor can a seal be changed to fit')
+  r = await admin('GET', '/api/admin/activity/log')
+  check(r.json?.problems?.length === 1 && r.json.problems[0].keptAs === 'rest', `System → Activity says which day (${JSON.stringify(r.json?.problems)})`)
+  await runJob(db, boss, 'activity.log')
+  check((await db.query(`SELECT 1 FROM activity_alert WHERE kind = 'digest'`)).rowCount === 1 && (await db.query(`SELECT 1 FROM activity_event WHERE action = 'activity.digest_mismatch' AND at > now() - interval '5 minutes'`)).rowCount === 1, 'told once, however many nights')
+  await unguarded(() => db.query(`UPDATE activity_event SET action = 'activity.check_row' WHERE id = $1`, [rows3.changed]))
+  r = await admin('POST', '/api/admin/activity/check')
+  check(r.json?.problems?.length === 0, `put right, it fits again (${r.json?.problems?.length})`)
+  await runJob(db, boss, 'activity.log')
+  check((await left3()).join() === 'midMoney,yearRest', `and then goes, as its time is up (${await left3()})`)
+  r = await hostAdmin.who('GET', '/api/admin/activity/log')
+  const pressed = await hostAdmin.who('POST', '/api/admin/activity/check')
+  const out = await person(H)('GET', '/api/admin/activity/log')
+  check(r.status === 403 && pressed.status === 403 && out.status === 401, `a host can't read or press it, nor anyone signed out (${r.status}, ${pressed.status}, ${out.status})`)
+  await unguarded(async () => {
+    await db.query('DELETE FROM activity_digest')
+    await db.query(`DELETE FROM activity_event WHERE actor_ref = $1 OR action IN ('activity.cleared', 'activity.digest_mismatch')`, [`check-${suffix}`])
+    await db.query(`DELETE FROM activity_alert WHERE kind = 'digest'`)
+  })
 
   console.log('== the guest is forgotten: the log stays whole')
   const b2 = await book()
@@ -352,6 +469,8 @@ try {
   check(r.status === 200, `forgotten (${r.status} ${r.text.slice(0, 160)})`)
   const after = await eventsOf(b2.code)
   check(before.length > 0 && JSON.stringify(after.slice(0, before.length)) === JSON.stringify(before), `its ${before.length} events are as they were`)
+  const said3 = (await eventsOf(b2.code)).filter(e => e.action === 'guest.forgotten')
+  check(said3.length === 1 && said3[0].level === 'tenant' && said3[0].organization_id === host.id && said3[0].kind === 'access' && said3[0].facts.reason === 'request', `and its host reads that its guest was forgotten (${said3.length}, ${JSON.stringify(said3[0]?.facts)})`)
   const all = (await db.query('SELECT * FROM activity_event WHERE booking_code = ANY($1) OR (action LIKE \'guest.%\' AND at > now() - interval \'10 minutes\')', [codes])).rows
   check(!all.some(e => PERSONAL.test(JSON.stringify(e))), `and none of ${all.length} rows ever named them`)
 
@@ -372,7 +491,7 @@ finally {
   try {
     await waitFor(async () => (await one(`SELECT count(*)::int AS n FROM payment_event WHERE state = 'received'`)).n, n => n === 0, { ceilingMs: 5_000 })
     const ids = (await db.query('SELECT id FROM booking WHERE code = ANY($1)', [codes])).rows.map(x => x.id)
-    await db.query('DELETE FROM activity_event WHERE booking_id = ANY($1)', [ids])
+    await forgetEvents('booking_id = ANY($1)', [ids])
     await db.query('DELETE FROM audit_log WHERE target_id = ANY($1)', [[...codes, ...ids]])
     await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [codes])
     for (const t of ['receipt', 'message_log', 'booking_note', 'payment_refund', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id = ANY($1)`, [ids])
@@ -380,7 +499,7 @@ finally {
     await db.query('DELETE FROM payout_item WHERE booking_line_id IN (SELECT id FROM booking_line WHERE booking_id = ANY($1))', [ids])
     await db.query('DELETE FROM booking WHERE id = ANY($1)', [ids])
     if (payoutId) {
-      await db.query(`DELETE FROM activity_event WHERE subject_id = (SELECT code FROM payout WHERE id = $1)`, [payoutId])
+      await forgetEvents('subject_id = (SELECT code FROM payout WHERE id = $1)', [payoutId])
       await db.query('DELETE FROM payout WHERE id = $1', [payoutId])
     }
     if (productId) {
@@ -389,10 +508,10 @@ finally {
       await db.query('DELETE FROM product WHERE id = $1', [productId])
     }
     await db.query('DELETE FROM invitation WHERE inviter_id = ANY($1)', [userIds])
-    await db.query('DELETE FROM activity_event WHERE actor_user_id = ANY($1) OR subject_id = $2', [userIds, String(productId)])
+    await forgetEvents('actor_user_id = ANY($1) OR subject_id = $2', [userIds, String(productId)])
     await db.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
     if (partnerId) {
-      await db.query('DELETE FROM activity_event WHERE organization_id = $1 OR supplier_organization_id = $1', [partnerId])
+      await forgetEvents('organization_id = $1 OR supplier_organization_id = $1', [partnerId])
       await db.query('DELETE FROM organization WHERE id = $1', [partnerId])
     }
   }

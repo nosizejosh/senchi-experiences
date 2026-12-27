@@ -222,6 +222,30 @@ describe('hard blocks in the code (D88)', () => {
   })
 })
 
+describe('the event log is kept as it was written (#1035, D425)', () => {
+  const files = serverFiles()
+  const sql = (dir => readdirSync(dir).filter(f => f.endsWith('.sql')).map(f => ({ file: f, text: readFileSync(join(dir, f), 'utf8') })))(join(root, 'supabase/migrations'))
+
+  it('the database refuses a change or a delete, and only trims what the law no longer asks for', () => {
+    const [made] = sql.filter(f => f.text.includes('TRIGGER "activity_event_kept"'))
+    expect(made!.text).toMatch(/BEFORE INSERT OR UPDATE OR DELETE ON "activity_event" FOR EACH ROW/)
+    expect(made!.text).toMatch(/TG_OP = 'DELETE' AND current_setting\('activity\.retention', true\) = 'on'\s+AND OLD\.written_at < now\(\) - \(CASE OLD\.kind WHEN 'money' THEN interval '6 years'/)
+    expect(made!.text).toMatch(/BEFORE UPDATE OR DELETE ON "activity_digest"/)
+    expect(made!.text).toMatch(/GRANT SELECT, INSERT, DELETE ON "activity_event" TO postgres/)
+    // No later migration takes the guard away
+    const after = sql.slice(sql.indexOf(made!) + 1)
+    expect(after.filter(f => /activity_event_kept|activity_digest_kept|(?:GRANT|REVOKE)[^;]*"?activity_(?:event|digest)"?/i.test(f.text)).map(f => f.file)).toEqual([])
+  })
+
+  it('one place says the word that lets a row go, and nothing switches a trigger off', () => {
+    expect(files.filter(f => /activity\.retention/.test(f.text)).map(f => f.file)).toEqual(['layers/activity/server/utils/activityLog.ts'])
+    expect(files.filter(f => /session_replication_role|disable\s+trigger/i.test(f.text)).map(f => f.file)).toEqual([])
+    const log = files.find(f => f.file === 'layers/activity/server/utils/activityLog.ts')!.text
+    // A day goes only when it is what its digest says, in the same transaction
+    expect(log).toMatch(/if \(!same\(d, t\)\) return t[\s\S]*set_config\('activity\.retention', 'on', true\)[\s\S]*tx\.delete\(activityEvent\)/)
+  })
+})
+
 describe('gift cards are money (#62, D170)', () => {
   const serverFiles = () => {
     const out: string[] = []

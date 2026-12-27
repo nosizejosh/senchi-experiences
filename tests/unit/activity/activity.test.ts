@@ -256,9 +256,9 @@ describe('one way in', () => {
     expect(writers).toEqual(['activity/server/utils/trace.ts'])
   })
 
-  it('and nothing changes or deletes one', () => {
-    const bad = files.filter(f => /(?:update|delete)\(\s*(?:schema\.)?activityEvent\s*\)|(?:update|delete\s+from)\s+"?activity_event/i.test(readFileSync(f, 'utf8')))
-    expect(bad).toEqual([])
+  it('and nothing changes or deletes one but the job that clears what is past its time (#1035)', () => {
+    const bad = files.filter(f => /(?:update|delete)\(\s*(?:schema\.)?activityEvent\s*\)|(?:update|delete\s+from)\s+"?activity_event/i.test(readFileSync(f, 'utf8'))).map(f => f.replace(/\\/g, '/').split('layers/').pop())
+    expect(bad).toEqual(['activity/server/utils/activityLog.ts'])
   })
 })
 
