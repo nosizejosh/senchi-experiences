@@ -77,4 +77,12 @@ VP=phone PAGES=/admin/senchi/catalogue SHOTS=/tmp/verify node scripts/ui-sweep.m
 - **Screenshots:** this session can't attach images to GitHub, so send them to Josh in the chat (SendUserFile) and write "phone and laptop, sent in chat" with the pages named.
 - **Test plan on the production build:** when there is a plan, the sections you walked and the pass count.
 
+**Last, before marking ready** (chores too), with everything pushed and the description written:
+
+```bash
+node scripts/ready.mjs <pull request number>
+```
+
+It runs the whole unit suite and lint without the smoke test's settings, `db:generate` (expecting no schema changes), the docs guard on the description, and a trial merge with the base and every other open pull request. Paste its lines into Proof. A clash with another pull request doesn't fail it: say in both which merges first.
+
 Stop the server when done (`pkill -f .output/server/index.mjs`).
