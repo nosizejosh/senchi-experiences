@@ -2556,7 +2556,7 @@ Worked out by running the test site's stays. It needs a group nothing sleeps alo
 
 ## AV. Choose the vehicle for a ride (#1083, D419)
 
-It uses the test site's four vehicles for **Ride back to Accra**. They are normally sold only in the flats, so put them on the site first: as the host's owner, **In-stay ordering**, set **Car**, **Big car**, **Minibus** and **Bus back to Accra** to **On the menu and the site**. After AV4 set them back to **Only on the menu**. Pick a date about a month away for every test.
+It uses the test site's four vehicles for **Ride back to Accra**. They are normally sold only in the flats, so put them on the site first: as the host's owner, **In-stay ordering**, set **Car**, **Big car**, **Minibus** and **Bus back to Accra** to **On the menu and the site**. After AV5 set them back to **Only on the menu**. Pick a date about a month away for every test.
 
 ### AV1. One ride, four vehicles · 5 min · guest
 **Steps:** Open `/plan/lake-day-out?own=day`, tap **Getting there** and look at the list. Add **Car back to Accra**.
@@ -2581,4 +2581,4 @@ It uses the test site's four vehicles for **Ride back to Accra**. They are norma
 ### AV5. Say which · 3 min · guest
 **Steps:** On a new `/plan/lake-day-out?own=day` (tap **Start over** if it kept your plan), type "add the minibus back to Accra" in the talk box and send.
 
-**Expected:** The plan has the minibus picked at GH₵2,800, not the car, with the other vehicles beside it.
+**Expected:** The plan has the minibus picked at GH₵2,800, not the car, with the other vehicles beside it. Send "make it a bus": the bus is picked at GH₵5,500, and the ride is still there once.

@@ -114,7 +114,7 @@ A guest starting from Kotoka airport (chosen on the sheet, or planning Diaspora 
 
 ### Choosing the vehicle
 
-When a ride comes in several vehicles, the plan lists them all under **Choose how you travel**, each with its price for the whole group: "2 cars, take 4 each GH₵2,400", "Minibus, takes 14 GH₵2,800" (#1083, D419). The lowest price is picked until the guest taps another. Their own choice then stays, however many people join, with its flights. One that can't be taken says why, such as "Not enough free that day" or "Not enough children's seats". It works the same for transfers, airport pick-ups and drop-offs. To set vehicles up: [09 Catalogue](09-catalogue.md).
+When a ride comes in several vehicles, the plan lists them all under **Choose how you travel**, each with its price for the whole group: "2 cars, take 4 each GH₵2,400", "Minibus, takes 14 GH₵2,800" (#1083, D419). The lowest price is picked until the guest taps another. Their own choice then stays with its flights as people join. If it can't be had, on a day it doesn't run or with too few free, the lowest that can is picked and the plan says so. They can also type or say it: "make it a minibus". One that can't be taken says why, such as "Not enough free that day" or "Not enough children's seats". It works the same for transfers, airport pick-ups and drop-offs. To set vehicles up: [09 Catalogue](09-catalogue.md).
 
 ### The flight home
 

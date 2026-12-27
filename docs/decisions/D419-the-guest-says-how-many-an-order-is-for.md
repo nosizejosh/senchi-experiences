@@ -15,8 +15,9 @@
 - **Why:** a booking's people aren't who is ordering. Two people in one flat, from a group of nine in two, were priced three cars, and their breakfast started at nine.
 - **Replaces:** in the build of D309 and D310, that a car or a group's thing was for everyone on the booking, and that a price a person started at everyone on it.
 - **The planner too (#1083, Josh, 27 Dec 2026: "fix the not done yet"):** a transfer, an airport pick-up and a drop-off offer the ride's vehicles on the plan, the same way.
-  - The quote (`POST /api/plan/quote`) prices every vehicle for the same people, flights and day, and marks the lowest. The planner takes the lowest until the guest picks. It keeps the vehicle they tapped, asked for by name or were sent in a link, or that the concierge added, however many people join.
-  - One that can't be taken stays in view and says why: not enough free, not running that day, not enough children's seats, or it can't make that flight.
+  - The quote (`POST /api/plan/quote`) prices every vehicle for the same people, flights and day, and marks the lowest. The planner takes the lowest until the guest picks. It keeps the vehicle they tapped, asked for ("make it a minibus") or were sent in a link, or that the concierge added, however many people join, while there is enough of it. Past that, or on a day it doesn't run, the lowest price that fits is picked again and the plan says so, as in the flat.
+  - One that can't be taken stays in view and says why: not enough free, not running that day, not enough children's seats, or it can't make that flight. The page works the last one out itself, since flights are never sent for a price.
+  - A ride is on the plan once. Asked for in another vehicle, it changes; it isn't added again. The vehicle never changes under an open booking sheet.
   - Only vehicles of the same host, the same ride and the same sort: an airport pick-up is no choice for a ride into town, whatever they are called.
   - Seats are each product's **Max guests**, any number up to 500, so a bus can take 20, 22 or 28.
 - **Not here:** partners listing their own vehicles (#1118 to #1120), a price from one place to another (#1121, #1122), and pages that list experiences, which still show each vehicle as its own product.
