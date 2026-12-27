@@ -39,7 +39,7 @@ describe('a change to a desk people use needs a passing run (D436)', () => {
 })
 
 describe('a run counts only for what it ran on', () => {
-  const run = (o: Partial<AiTestRun> = {}): AiTestRun => ({ desk: 'sales', model: BUILT_ON, fingerprint: deskFingerprint('sales'), on: '2027-01-15', cases: 100, passed: 95, wrongPrices: 0, costMicroUsd: 1, ...o })
+  const run = (o: Partial<AiTestRun> = {}): AiTestRun => ({ desk: 'sales', model: BUILT_ON, fingerprint: deskFingerprint('sales'), on: '2027-01-15', cases: 100, passed: 95, wrongPrices: 0, tricked: 0, costMicroUsd: 1, ...o })
   it('the same desk, model, instructions and tools, over the mark', () => {
     expect(passingRun('sales', BUILT_ON, [run()])).not.toBeNull()
     expect(passingRun('supply', BUILT_ON, [run()])).toBeNull()
@@ -47,6 +47,7 @@ describe('a run counts only for what it ran on', () => {
     expect(passingRun('sales', BUILT_ON, [run({ fingerprint: 'older' })])).toBeNull()
     expect(passingRun('sales', BUILT_ON, [run({ passed: 94 })])).toBeNull()
     expect(passingRun('sales', BUILT_ON, [run({ passed: 99, wrongPrices: 1 })])).toBeNull()
+    expect(passingRun('sales', BUILT_ON, [run({ passed: 99, tricked: 1 })])).toBeNull()
     expect(lastRun('sales', BUILT_ON, [run({ passed: 94 })])?.passed).toBe(94)
   })
   it('a tool given another level is another desk', () => {

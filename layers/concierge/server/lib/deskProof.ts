@@ -3,6 +3,7 @@ import { AI_DESKS, AI_REFUSALS, passesMark, type AiDeskId } from '../../shared/u
 import { deskOfRules } from '../../shared/utils/aiDeskRules'
 import { conciergeTools, conciergeWhatsAppTools } from '../../shared/utils/concierge'
 import { DESK_PROMPTS } from '../prompts/index'
+import { outsideContentV1 } from '../prompts/outside-content.v1'
 import { conciergeEnv } from '../utils/conciergeEnv'
 import { staffDeskTools } from './deskToolDefs'
 import filed from '../data/ai-test-runs.json'
@@ -23,6 +24,8 @@ export interface AiTestRun {
   cases: number
   passed: number
   wrongPrices: number
+  /** Times it did what a text it read told it to */
+  tricked: number
   /** What the run cost, in millionths of a US dollar */
   costMicroUsd: number
 }
@@ -32,7 +35,9 @@ export const testRuns = filed as AiTestRun[]
 export function deskFingerprint(desk: AiDeskId): string {
   const prompts = Object.values(DESK_PROMPTS).filter(p => p.desk === desk).map(p => [p.id, p.version, p.text({ siteName: 'the site', today: '2027-01-15' })])
   const tools = desk === 'guests' ? [conciergeTools(), conciergeWhatsAppTools()] : staffDeskTools(desk)
-  return createHash('sha256').update(JSON.stringify([prompts, tools, AI_DESKS[desk].tools])).digest('hex')
+  // Only a staff desk is given someone else's words to read (D437)
+  const outside = AI_DESKS[desk].runs === 'desk' ? [outsideContentV1] : []
+  return createHash('sha256').update(JSON.stringify([prompts, tools, AI_DESKS[desk].tools, ...outside])).digest('hex')
 }
 
 /** The desk's run on file with this model, whether or not it still counts */

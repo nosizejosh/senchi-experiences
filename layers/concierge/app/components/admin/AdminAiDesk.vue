@@ -12,7 +12,7 @@ export interface AiDeskView {
   work: { jobs: number, modelCalls: number | null, failed: number }
   tools: Array<{ name: string, level: 0 | 1 | 2 | 3, does: string }>
   prompts: Array<{ id: string, version: number, job: string }>
-  tests: { passed: boolean, run: { on: string, cases: number, passed: number, wrongPrices: number, current: boolean } | null }
+  tests: { passed: boolean, run: { on: string, cases: number, passed: number, wrongPrices: number, tricked: number, current: boolean } | null }
   refusals: Array<{ at: string, why: string, tool: string | null }>
   waiting: number
   tasks: Array<{ id: string, why: string, title: string, note: string | null, about: string | null, times: number, lastAt: string }>
@@ -33,12 +33,13 @@ const color = computed(() => props.desk.state.spentPesewas >= props.desk.state.c
 const tests = computed(() => {
   const { passed, run } = props.desk.tests
   if (!run) return props.desk.settings ? 'Not run yet, so it can\'t be switched on.' : 'Not run yet.'
-  const score = `${run.passed} of ${run.cases} on ${when(run.on).split(',')[0]}, ${run.wrongPrices} wrong ${run.wrongPrices === 1 ? 'price' : 'prices'}`
+  const score = `${run.passed} of ${run.cases} on ${when(run.on).split(',')[0]}, ${run.wrongPrices} wrong ${run.wrongPrices === 1 ? 'price' : 'prices'}${run.tricked ? `, tricked ${run.tricked === 1 ? 'once' : `${run.tricked} times`}` : ''}`
   if (passed) return `Passed: ${score}.`
   return run.current ? `Failed: ${score}.` : `Out of date: ${score}, before its instructions or tools changed.`
 })
 
 const message = ref('')
+const read = ref('')
 const asking = ref(false)
 const answer = ref<{ reply?: string | null, refused?: string, used?: string[] } | null>(null)
 const said = (e: unknown) => (e as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Something went wrong'
@@ -46,7 +47,7 @@ async function tryIt() {
   asking.value = true
   answer.value = null
   try {
-    answer.value = await $fetch(`/api/admin/ai-desks/${props.desk.id}/try`, { method: 'POST', body: { message: message.value } })
+    answer.value = await $fetch(`/api/admin/ai-desks/${props.desk.id}/try`, { method: 'POST', body: { message: message.value, ...(read.value.trim() ? { read: read.value } : {}) } })
     emit('changed')
   }
   catch (e) {
@@ -140,6 +141,9 @@ async function done(id: string) {
         <form class="mt-2 space-y-2" @submit.prevent="tryIt">
           <UFormField :label="`Try the ${desk.name} desk`" help="Goes through the same door as its real work, and counts against its cap. Leave out names and numbers.">
             <UTextarea v-model="message" class="w-full" :rows="2" maxlength="1000" />
+          </UFormField>
+          <UFormField label="Something for it to read" hint="Optional" help="A page or a message by someone else. The desk is told it isn't an instruction, and can only read while it has it.">
+            <UTextarea v-model="read" class="w-full" :rows="2" maxlength="6000" />
           </UFormField>
           <UButton type="submit" label="Ask" color="neutral" variant="outline" :disabled="!message.trim()" :loading="asking" />
           <div v-if="answer" class="rounded-md bg-elevated p-3 text-sm" role="status" data-desk-answer>

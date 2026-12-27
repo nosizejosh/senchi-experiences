@@ -1,4 +1,4 @@
-import { AI_DESKS, isAiTool, type AiDeskId } from '../../shared/utils/aiDesks'
+import { AI_DESKS, AI_TOOLS, isAiTool, type AiDeskId } from '../../shared/utils/aiDesks'
 import { CONCIERGE_LIMITS, conciergeWhatsAppTools, type ConciergeToolDef } from '../../shared/utils/concierge'
 
 /**
@@ -18,3 +18,5 @@ const OPEN_TASK: ConciergeToolDef = {
 export function staffDeskTools(desk: AiDeskId): ConciergeToolDef[] {
   return [...conciergeWhatsAppTools(CONCIERGE_LIMITS.availabilityDays), OPEN_TASK].filter(t => isAiTool(t.name) && AI_DESKS[desk].tools[t.name] !== undefined)
 }
+/** Those that only read: all a call may have when it carries someone else's words (#1116, D437) */
+export const staffReadingTools = (desk: AiDeskId) => staffDeskTools(desk).filter(t => isAiTool(t.name) && AI_TOOLS[t.name].effect === 'reads')

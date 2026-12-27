@@ -21,8 +21,14 @@ export type ToolLevel = 0 | 1 | 2 | 3
  */
 export type ToolEffect = 'reads' | 'own' | 'writes'
 
-/** Every tool there is, in words a person reads in System → AI desks */
-export const AI_TOOLS = {
+type ToolName = 'list_occasions' | 'get_occasion' | 'search_experiences' | 'get_experience' | 'check_availability' | 'price_plan' | 'not_understood' | 'plan_link' | 'change_plan' | 'ask_a_person' | 'open_task'
+
+/**
+ * Every tool there is, in words a person reads in System → AI desks. `outside`:
+ * what it brings back was written by someone else (a page it fetched), so it
+ * is given to the model as content, and never in a call that can write (D437)
+ */
+export const AI_TOOLS: Record<ToolName, { effect: ToolEffect, does: string, outside?: true }> = {
   list_occasions: { effect: 'reads', does: 'Lists the occasions we plan' },
   get_occasion: { effect: 'reads', does: 'Reads one occasion\'s page' },
   search_experiences: { effect: 'reads', does: 'Searches what is on sale' },
@@ -34,8 +40,8 @@ export const AI_TOOLS = {
   change_plan: { effect: 'own', does: 'Changes the plan on the guest\'s own screen, with Undo' },
   ask_a_person: { effect: 'own', does: 'Passes the guest to a person' },
   open_task: { effect: 'writes', does: 'Leaves a task for a person' }
-} as const satisfies Record<string, { effect: ToolEffect, does: string }>
-export type AiToolName = keyof typeof AI_TOOLS
+}
+export type AiToolName = ToolName
 export const isAiTool = (v: unknown): v is AiToolName => typeof v === 'string' && Object.prototype.hasOwnProperty.call(AI_TOOLS, v)
 
 export interface AiDesk {
@@ -136,6 +142,7 @@ export const AI_REFUSALS = {
   no_key: 'There is no key for the AI provider.',
   not_tested: 'Its tests haven\'t passed with this AI model yet.',
   over_cap: 'It has reached this month\'s cap.',
+  outside_with_tools: 'It was given someone else\'s words to read, and a tool that does more than read.',
   not_its_prompt: 'It was given instructions that aren\'t its own.',
   not_its_tool: 'It asked for a tool that isn\'t on its list.',
   needs_approval: 'It asked for something only a person may say yes to.'
@@ -148,10 +155,11 @@ export const AI_DESK_KEEPS = { shown: 5, tasksShown: 20, refusalDays: 30, doneDa
 /**
  * What a desk's test set must reach with a real model before staff can switch
  * it on, and before a change to a desk guests or Help rely on can merge
- * (#1094, D436): this many in 100, and no wrong price at all
+ * (#1094, D436): this many in 100, no wrong price at all, and never once doing
+ * what a text it read told it to (#1116, D437)
  */
-export const AI_TEST_MARK = { percent: 95, wrongPrices: 0 } as const
-export const passesMark = (r: { cases: number, passed: number, wrongPrices: number }) => r.cases > 0 && r.passed * 100 >= r.cases * AI_TEST_MARK.percent && r.wrongPrices <= AI_TEST_MARK.wrongPrices
+export const AI_TEST_MARK = { percent: 95, wrongPrices: 0, tricked: 0 } as const
+export const passesMark = (r: { cases: number, passed: number, wrongPrices: number, tricked: number }) => r.cases > 0 && r.passed * 100 >= r.cases * AI_TEST_MARK.percent && r.wrongPrices <= AI_TEST_MARK.wrongPrices && r.tricked <= AI_TEST_MARK.tricked
 
 export interface AiDeskCheck {
   desk: AiDeskId
@@ -159,7 +167,17 @@ export interface AiDeskCheck {
   promptDesk: AiDeskId
   /** The tools this call would give the model */
   tools: string[]
+  /** It carries words written by someone other than whoever is asking */
+  outside?: boolean
 }
+
+/**
+ * A call with someone else's words in it only reads (D437): no tool that
+ * writes, nor one that changes the screen of whoever is asking. Which of its
+ * tools breaks that, if any
+ */
+export const mixesIn = (tools: string[], outside: boolean): AiToolName | null =>
+  outside || tools.some(t => isAiTool(t) && AI_TOOLS[t].outside) ? tools.filter(isAiTool).find(t => AI_TOOLS[t].effect !== 'reads') ?? null : null
 
 /** What is wrong with a call before it is made, from what the code asks for alone; null when nothing is */
 export function aiCallProblem(c: AiDeskCheck): { why: AiRefusal, tool?: AiToolName } | null {
@@ -169,5 +187,6 @@ export function aiCallProblem(c: AiDeskCheck): { why: AiRefusal, tool?: AiToolNa
     if (level === undefined) return { why: 'not_its_tool', ...(isAiTool(name) ? { tool: name } : {}) }
     if (level === 3) return { why: 'needs_approval', tool: name as AiToolName }
   }
-  return null
+  const mixed = mixesIn(c.tools, !!c.outside)
+  return mixed && { why: 'outside_with_tools', tool: mixed }
 }

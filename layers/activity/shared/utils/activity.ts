@@ -57,7 +57,7 @@ const WORDS = new Set([
   // What becomes of someone reported in People around (#982)
   'back', 'off',
   // An AI desk: its switch, and why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093)
-  'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval',
+  'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
   // What needed a person (server/database/schema/alerts.ts)
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])

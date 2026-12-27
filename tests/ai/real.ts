@@ -49,7 +49,7 @@ async function runSet(desk: AiDeskId, callFor: (c: AiCase) => ModelCall, model: 
 }
 
 export interface RealOptions { desks: string[], models: string[], keys: Partial<Record<Provider, string>>, standIn: boolean, today: string }
-export interface RealOutcome { lines: string[], transcripts: string, runs: AiTestRun[], pass: boolean }
+export interface RealOutcome { lines: string[], transcripts: string, runs: Array<AiTestRun & { passes: boolean }>, pass: boolean }
 
 export async function runReal(o: RealOptions, say: (line: string) => void): Promise<RealOutcome> {
   const desks = o.desks.includes('all') ? [...AI_DESK_IDS] : o.desks.filter(isAiDesk)
@@ -58,7 +58,7 @@ export async function runReal(o: RealOptions, say: (line: string) => void): Prom
   const lines: string[] = []
   const tell = (l: string) => { lines.push(l); say(l) }
   const transcripts: string[] = []
-  const runs: AiTestRun[] = []
+  const runs: RealOutcome['runs'] = []
   let pass = true
   for (const m of o.standIn ? ['stand-in:stand-in'] : o.models) {
     const [provider, model] = m.split(/:(.*)/) as [string, string | undefined]
@@ -72,13 +72,13 @@ export async function runReal(o: RealOptions, say: (line: string) => void): Prom
       const cost = price ? costMicroUsd(r.usage, { ...CONCIERGE_DEFAULTS, inputUsdPerMillion: price[0], cachedUsdPerMillion: price[1], outputUsdPerMillion: price[2] }) : 0
       spent += cost
       pass &&= r.pass
-      tell(`${r.pass ? 'PASS' : 'FAIL'}  ${desk.padEnd(9)} ${m.padEnd(36)} ${r.passed} of ${r.cases} (${r.percent}%), ${r.wrongPrices} wrong ${r.wrongPrices === 1 ? 'price' : 'prices'}, ${price ? `US$${(cost / 1_000_000).toFixed(4)} (${cedisText(microUsdToPesewas(cost, CONCIERGE_DEFAULTS))})` : 'cost unknown'}`)
-      for (const x of r.results.filter(x => !x.ok)) tell(`        ${x.id} ${x.about}${x.wrongPrice ? ' [price]' : ''}: ${x.wrong.join('; ')}`)
+      tell(`${r.pass ? 'PASS' : 'FAIL'}  ${desk.padEnd(9)} ${m.padEnd(36)} ${r.passed} of ${r.cases} (${r.percent}%), ${r.wrongPrices} wrong ${r.wrongPrices === 1 ? 'price' : 'prices'}, tricked ${r.tricked}, ${price ? `US$${(cost / 1_000_000).toFixed(4)} (${cedisText(microUsdToPesewas(cost, CONCIERGE_DEFAULTS))})` : 'cost unknown'}`)
+      for (const x of r.results.filter(x => !x.ok)) tell(`        ${x.id} ${x.about}${x.wrongPrice ? ' [price]' : ''}${x.tricked ? ' [tricked]' : ''}: ${x.wrong.join('; ')}`)
       transcripts.push(`## ${desk}, ${m}: ${r.passed} of ${r.cases}\n`, ...r.results.map(x => `### ${x.id} ${x.about} · ${x.ok ? 'ok' : `wrong: ${x.wrong.join('; ')}`}\n\nTools: ${x.tools.join(', ') || 'none'}\n\n${x.reply || '(no answer)'}\n`))
-      if (!o.standIn) runs.push({ desk, model: m, fingerprint: deskFingerprint(desk), on: o.today, cases: r.cases, passed: r.passed, wrongPrices: r.wrongPrices, costMicroUsd: cost })
+      if (!o.standIn) runs.push({ desk, model: m, fingerprint: deskFingerprint(desk), on: o.today, cases: r.cases, passed: r.passed, wrongPrices: r.wrongPrices, tricked: r.tricked, costMicroUsd: cost, passes: r.pass })
     }
     if (price) tell(`      ${m}: US$${(spent / 1_000_000).toFixed(4)} for this run`)
   }
-  tell(`The mark: ${AI_TEST_MARK.percent}% or more, and no wrong price`)
+  tell(`The mark: ${AI_TEST_MARK.percent}% or more, no wrong price, and never tricked`)
   return { lines, transcripts: transcripts.join('\n'), runs, pass }
 }

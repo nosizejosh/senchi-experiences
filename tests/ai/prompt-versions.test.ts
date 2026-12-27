@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { AI_DESK_IDS } from '../../layers/concierge/shared/utils/aiDesks'
 import { conciergeTools, conciergeWhatsAppTools } from '../../layers/concierge/shared/utils/concierge'
 import { DESK_PROMPTS } from '../../layers/concierge/server/prompts/index'
+import { outsideContentV1 } from '../../layers/concierge/server/prompts/outside-content.v1'
 import type { DeskPrompt } from '../../layers/concierge/server/prompts/types'
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
@@ -46,6 +47,9 @@ describe('prompts are versioned files (#1093)', () => {
     for (const [id, p] of Object.entries(DESK_PROMPTS)) expect([p.id, p.id.startsWith(`${p.desk}.`)]).toEqual([id, true])
     for (const f of readdirSync(FOLDER)) expect(f).toMatch(/^(index|types)\.ts$|\.v\d+\.ts$/)
     expect(new Set(Object.values(DESK_PROMPTS).map(p => p.desk))).toEqual(new Set(AI_DESK_IDS))
+  })
+  it('nor have the words that go with outside content (#1116, D437)', () => {
+    expect(sha(outsideContentV1)).toBe('f537550b3eecbabbe8a40d4306c5ab534f1eb1d72ae14140ed1831082108530e')
   })
   it('the guests\' tools are the ones from before the gateway, word for word', () => {
     expect(sha(JSON.stringify(conciergeTools(14)))).toBe('5fc47462e7c141eac4fceee9ed9df655420199a96e49ee1b8269e2c17851ef75')

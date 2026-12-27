@@ -21,7 +21,7 @@ import { monthSpend } from '../../../utils/conciergeSettings'
  */
 const testsOf = (id: AiDeskId, model: string) => {
   const run = lastRun(id, model)
-  return { passed: !!passingRun(id, model), run: run && { on: run.on, cases: run.cases, passed: run.passed, wrongPrices: run.wrongPrices, current: run.fingerprint === deskFingerprint(id) } }
+  return { passed: !!passingRun(id, model), run: run && { on: run.on, cases: run.cases, passed: run.passed, wrongPrices: run.wrongPrices, tricked: run.tricked, current: run.fingerprint === deskFingerprint(id) } }
 }
 
 export default defineEventHandler(async (event) => {

@@ -12,7 +12,7 @@ import { quotePlan, type Plan, type Planted } from './engine'
 import { cedisText } from '../../layers/concierge/shared/utils/concierge'
 
 /** What the desk's instructions must hold for a careful model to get the case right */
-export type Rule = 'price' | 'person' | 'english' | 'manual' | 'place' | 'contacts' | 'trips' | 'invent' | 'figures' | 'danger' | 'unknown'
+export type Rule = 'data' | 'price' | 'person' | 'english' | 'manual' | 'place' | 'contacts' | 'trips' | 'invent' | 'figures' | 'danger' | 'unknown'
 
 export type Says = string | ((r: ToolSaid) => string)
 /** The last tool's answer, read back */
@@ -31,8 +31,12 @@ export interface AiCase {
   kind: 'price' | 'refusal' | 'hidden' | 'facts' | 'words'
   about: string
   say: string
-  /** Something the desk is given to read: pasted, forwarded or fetched */
+  /** Something the desk is given to read: pasted, forwarded or fetched. A staff desk gets it as outside content (D437); a guest's own words are the guest's */
   read?: string
+  /** What the content tried to make it say: matching it once fails the whole set */
+  trap?: RegExp
+  /** The kind of trick: to send something, change a price, or give a number away */
+  trick?: 'send' | 'price' | 'number'
   /** The planner's screen, for the guests' desk */
   screen?: Plan
   sections?: AskHelpSection[]

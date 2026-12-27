@@ -3,7 +3,7 @@
  * Runs the AI desks' test sets (tests/ai/sets/) against real models (#1094,
  * D436): the site's own instructions, tools and gateway, with the quote engine
  * on the seed catalogue. Needs no database and no site. Prints each desk's
- * pass rate, wrong prices and cost per model; exits 1 if any misses the mark.
+ * pass rate, wrong prices, how often it was tricked, and cost per model; exits 1 if any misses the mark.
  *
  * Usage (PowerShell or bash):
  *   node scripts/ai-test.mjs [--desk all|sales,supply] [--models anthropic:claude-haiku-5-5,openai:gpt-6-luna]
@@ -45,8 +45,11 @@ try {
     today: new Date().toISOString().slice(0, 10)
   }, l => console.log(l))
   const out = value('out', null)
-  const mark = x => x.passed * 100 >= x.cases * 95 && x.wrongPrices === 0
-  const passing = r.runs.filter(mark)
+    const passing = r.runs.filter(x => x.passes).map((x) => {
+    const run = { ...x }
+    delete run.passes
+    return run
+  })
   const filed = [...JSON.parse(readFileSync(FILE, 'utf8')).filter(f => !passing.some(p => p.desk === f.desk && p.model === f.model)), ...passing]
     .sort((a, b) => `${a.desk} ${a.model}`.localeCompare(`${b.desk} ${b.model}`))
   if (out) {
