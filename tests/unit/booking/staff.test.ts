@@ -11,7 +11,7 @@ const RULES = { quoteLateHours: 24, balanceAheadDays: 7 }
 const NOW = new Date('2027-03-10T09:00:00Z')
 const base: TodayBooking = {
   code: 'SNCH-AAAAAA', status: 'confirmed', themeName: 'lake-day-out', onDate: '2027-03-20', guests: 2, contactName: 'Ama Mensah',
-  totalPesewas: 100_000, netPesewas: 30_000, balanceDueDate: '2027-03-13', holdExpiresAt: null, quoteValidUntil: null,
+  totalPesewas: 100_000, leftPesewas: 70_000, balanceDueDate: '2027-03-13', holdExpiresAt: null, quoteValidUntil: null,
   createdAt: '2027-03-01T10:00:00Z', lines: []
 }
 const make = (o: Partial<TodayBooking>): TodayBooking => ({ ...base, ...o })
@@ -55,7 +55,7 @@ describe('Today (#45)', () => {
       make({ code: 'SNCH-BBBBB1' }),
       make({ code: 'SNCH-BBBBB2', status: 'balance_due', balanceDueDate: '2027-03-09' }),
       make({ code: 'SNCH-BBBBB3', balanceDueDate: '2027-03-18' }),
-      make({ code: 'SNCH-BBBBB4', netPesewas: 100_000 })
+      make({ code: 'SNCH-BBBBB4', leftPesewas: 0 })
     ], NOW, RULES)
     expect(t.balances.map(i => [i.code, i.title, i.late])).toEqual([['SNCH-BBBBB2', 'GH₵700.00 left', true], ['SNCH-BBBBB1', 'GH₵700.00 left', false]])
   })

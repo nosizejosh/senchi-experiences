@@ -20,6 +20,7 @@ interface BookingResult {
   holdExpiresAt: string | null
   priceChanged?: boolean
   paidPesewas?: number
+  leftPesewas?: number | null
   refundedPesewas?: number
   payments?: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, refundedPesewas: number }>
   lines: Array<{ product: string, label: string, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, asked?: boolean, partnerDueAt?: string | null, declineReason?: string | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null }>
@@ -205,7 +206,7 @@ onMounted(async () => {
   }
   watching.value = false
 })
-const canPay = computed(() => !!result.value && ['awaiting_payment', 'quoted', 'confirmed', 'balance_due'].includes(result.value.status) && (result.value.paidPesewas ?? 0) < (result.value.totalPesewas ?? 0))
+const canPay = computed(() => !!result.value && ['awaiting_payment', 'quoted', 'confirmed', 'balance_due'].includes(result.value.status) && (result.value.leftPesewas ?? 0) > 0)
 
 </script>
 
@@ -314,7 +315,7 @@ const canPay = computed(() => !!result.value && ['awaiting_payment', 'quoted', '
       <div class="flex flex-wrap gap-2">
         <UButton label="Book" icon="i-lucide-ticket" :loading="loading" @click="book()" />
         <UButton v-if="result" label="Send the same booking again" variant="soft" :loading="loading" @click="book(true)" />
-        <UButton v-if="canPay" :label="`Pay ${cedis(result!.paidPesewas ? (result!.totalPesewas ?? 0) - result!.paidPesewas : result!.depositPesewas)}`" color="success" icon="i-lucide-credit-card" :loading="paying" @click="pay" />
+        <UButton v-if="canPay" :label="`Pay ${cedis(result!.paidPesewas ? result!.leftPesewas : result!.depositPesewas)}`" color="success" icon="i-lucide-credit-card" :loading="paying" @click="pay" />
         <UButton v-if="result" label="Check status" variant="ghost" icon="i-lucide-refresh-cw" @click="refresh(true)" />
       </div>
     </template>

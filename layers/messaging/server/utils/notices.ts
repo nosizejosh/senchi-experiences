@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { booking, messageLog, payment, paymentRefund, theme } from '~~/server/database/schema'
+import { booking, messageLog, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { claimLog, sendTemplate, sendToPhone, type CoverTimes, type LogTarget } from '~~/server/utils/messageLog'
 import { MessageRetry, notifyGuest, type Ledger } from '~~/server/utils/notify'
@@ -9,9 +9,8 @@ import { whatsappOn, whatsappSettings } from '~~/server/utils/whatsapp'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { linkKeep } from '../../../booking/server/utils/retentionPeriods'
 import { liveStops } from '../../../booking/server/utils/liveTrip'
-import { transfersPesewas } from '../../../booking/server/utils/transfers'
+import { leftFor } from '../../../booking/server/utils/owed'
 import { toPartnerPesewas } from '../../../booking/shared/utils/partnerPortal'
-import { bookingMoney } from '../../../booking/shared/utils/payments'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 import { meetPoint } from '../../../booking/shared/utils/tripCard'
@@ -199,8 +198,8 @@ async function balances({ now, today, rules }: Clock): Promise<Array<string | nu
     if (stage) waiting.push({ subject: `${b.id}:${due}:${stage}`, b })
   }
   for (const { subject, b } of await toTell('balance_due', waiting, now)) {
-    const [pays, backs] = await Promise.all([db.select().from(payment).where(eq(payment.bookingId, b.id)), db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))])
-    const left = b.totalPesewas! - bookingMoney(pays, backs).netPesewas - await transfersPesewas(db, b.id)
+    // What checkout asks for (#918, D391)
+    const left = (await leftFor(db, b)).leftPesewas ?? 0
     if (left > 0) out.push(await tellGuest(b, 'balance_due', subject, () => ({ leftPesewas: left, balanceDueDate: b.balanceDueDate }), now))
   }
   return out

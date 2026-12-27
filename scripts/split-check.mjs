@@ -480,6 +480,28 @@ try {
     await db.query('UPDATE "user" SET two_factor_enabled = false WHERE id = $1', [adminId])
   }
 
+  console.log('== a share paid twice after part of it was given back (#997)')
+  {
+    const N = await group(['Yaa', 'Kofi'], 4)
+    r = await book(N, N.tokens[0])
+    const codeN = r.json.code
+    codes.add(codeN)
+    const kofi = (await view(N.code, N.tokens[0])).members.find(m => m.firstName === 'Kofi').id
+    await split(N.code, N.tokens[0], { do: 'start', method: 'equal', members: [kofi], expect: [PRICE, PRICE] })
+    const first = (await payShare(N.code, N.tokens[1])).json.reference
+    await db.query(`UPDATE payment SET created_at = created_at - interval '1 hour' WHERE reference = $1`, [first])
+    const second = (await payShare(N.code, N.tokens[1])).json.reference
+    await paid(first)
+    const adminEmail = adminEmails.split(',')[0].trim()
+    const twoStepWas = (await db.query('SELECT two_factor_enabled AS was FROM "user" WHERE email = $1', [adminEmail])).rows[0].was
+    await db.query('UPDATE "user" SET two_factor_enabled = true WHERE email = $1', [adminEmail])
+    r = await call('POST', '/api/payments/refunds', { reference: first, amountPesewas: 5_000 })
+    await db.query('UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1', [adminEmail, twoStepWas])
+    const extra = await paid(second)
+    const went = (await db.query('SELECT coalesce(sum(f.amount_pesewas), 0)::int AS n FROM payment_refund f JOIN payment p ON p.id = f.payment_id WHERE p.reference = $1', [second])).rows[0].n
+    check(first !== second && r.status === 200 && went === PRICE, `GH₵50 of his share given back, then it is paid again: the second goes back whole (${r.status}, ${went}; ${extra.row?.note})`)
+  }
+
   console.log('== System → Groups and split payment, and a split paid by deposit (#548, D191, D192)')
   const signedOut = await fetch(`${H}/api/admin/split-settings`).then(x => x.status)
   check(signedOut === 401 || signedOut === 403, `signed out, the settings are refused (${signedOut})`)

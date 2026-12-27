@@ -40,13 +40,16 @@ export const FIRST_PAYMENT = new Set(['quoted', 'awaiting_payment'])
  * charge. On a split booking, the booker's own share due now, worked out on
  * the server (`splitDuePesewas`, #600); otherwise, before the first payment,
  * what's left of the deposit (a gift card may have paid part, #62), and after
- * it, what's left of the total.
+ * it, what's left of the total (`leftPesewas`, #918; a view the phone kept
+ * from before has none, so it is worked out as it was).
  */
-export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, splitDuePesewas?: number | null, cancelCharge?: { leftPesewas: number } | null }): number | null {
+export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, leftPesewas?: number | null, firstPaymentPesewas?: number | null, splitDuePesewas?: number | null, cancelCharge?: { leftPesewas: number } | null }): number | null {
   // Cancelled on credit (#632, D287): what's left of the charge
   if (v.cancelCharge) return v.cancelCharge.leftPesewas
   if (v.splitDuePesewas != null) return v.splitDuePesewas
+  if (v.firstPaymentPesewas != null) return v.firstPaymentPesewas
   if (FIRST_PAYMENT.has(v.status)) return Math.max(0, (v.depositPesewas ?? v.totalPesewas ?? 0) - (v.netPesewas ?? 0))
+  if (v.leftPesewas !== undefined) return v.leftPesewas
   return v.totalPesewas == null ? null : Math.max(v.totalPesewas - (v.netPesewas ?? 0), 0)
 }
 
