@@ -64,6 +64,7 @@ const ACTION: Record<string, string> = {
   'channel.added': 'Outside calendar added', 'channel.changed': 'Outside calendar changed', 'channel.removed': 'Outside calendar taken off', 'clash.handled': 'Double booking dealt with', 'rules.host_settings_cleared': 'Rules put back to the platform\'s',
   'in_stay.menu_set': 'In-stay menu changed', 'in_stay.unit_set': 'Card for a flat changed', 'in_stay.code_changed': 'Card for a flat made again',
   'application.submitted': 'Application sent', 'application.approved': 'Application approved', 'application.changes': 'Changes asked for on the application', 'application.declined': 'Application declined',
+  'organiser.trip_opened': 'Trip opened to join', 'organiser.trip_changed': 'Trip to join changed', 'organiser.trip_closed': 'Trip closed to new people', 'organiser.numbers_read': 'Travellers\' numbers read', 'organiser.paused': 'Organiser paused', 'organiser.unpaused': 'Organiser opened again', 'organiser.told': 'Organiser told',
   'activity.exported': 'Activity downloaded',
   'note': 'Note'
 }

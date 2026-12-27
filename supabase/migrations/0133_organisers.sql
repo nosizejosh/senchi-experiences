@@ -6,6 +6,7 @@ CREATE TABLE "organiser_profile" (
 	"agreed_version" text,
 	"agreed_at" timestamp with time zone,
 	"paused_at" timestamp with time zone,
+	"paused_reason" text,
 	"paused_by" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,

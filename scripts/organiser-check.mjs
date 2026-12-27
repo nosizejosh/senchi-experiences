@@ -429,9 +429,10 @@ try {
   await server.look([['/admin/82brands/system/organizations', 'Tour organisers', 'system']], { check, hide: suffix, ip: from, as: { email: adminEmail, password: adminPassword } })
 
   console.log('== kept out of the records')
-  const audit = await q(`SELECT action, details, target_id FROM audit_log WHERE action LIKE 'organiser.%' OR (action LIKE 'application.%' AND target_id = $1)`, [org.id])
-  check(audit.some(a => a.action === 'organiser.numbers_read' && JSON.parse(a.details).count === 1) && ['organiser.trip_opened', 'organiser.paused', 'organiser.unpaused', 'application.approved'].every(x => audit.some(a => a.action === x)), 'opening, pausing and every look at the numbers are in the audit log')
-  check(!PHONES.some(p => JSON.stringify(audit).includes(p)) && !/447700/.test(JSON.stringify(audit)), 'with no number in it')
+  const events = await q(`SELECT action, kind, facts, subject_id, actor_user_id FROM activity_event WHERE organization_id = $1 OR subject_id = $1::text`, [org.id])
+  const audit = await q(`SELECT action, details FROM audit_log WHERE target_id = $1`, [org.id])
+  check(events.some(e => e.action === 'organiser.numbers_read' && e.kind === 'access' && e.facts.phones === 1 && e.actor_user_id) && ['organiser.trip_opened', 'organiser.paused', 'organiser.unpaused', 'application.approved'].every(x => events.some(e => e.action === x)), `opening, pausing and every look at the numbers are in the event log (${[...new Set(events.map(e => e.action))].join(' ')})`)
+  check(!PHONES.some(p => JSON.stringify([events, audit]).includes(p)) && !/447700/.test(JSON.stringify([events, audit])), 'with no number in it')
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
     check(!log.includes('447700900555') && !log.includes('240000892') && !log.split('\n').some(l => /\[(groups|organisers|org-email)\]/.test(l) && l.includes(plan.code)), 'nor in the server\'s log')

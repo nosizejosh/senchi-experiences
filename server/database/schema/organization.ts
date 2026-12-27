@@ -268,6 +268,8 @@ export const organiserProfile = pgTable('organiser_profile', {
   agreedAt: timestamp('agreed_at', { withTimezone: true }),
   /** 82Brands paused them: nobody new joins, their page is closed, people already in keep their plan */
   pausedAt: timestamp('paused_at', { withTimezone: true }),
+  /** Why, as they were told; System shows it too */
+  pausedReason: text('paused_reason'),
   pausedBy: uuid('paused_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()

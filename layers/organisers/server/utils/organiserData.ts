@@ -12,6 +12,7 @@ import { slugProblem } from '~~/server/utils/orgSlug'
 import { businessNameProblem } from '~~/server/utils/plainText'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { isTenantSignupEnabled } from '~~/server/utils/tenantSignup'
+import { trace } from '../../../activity/server/utils/trace'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { orgFileStorage } from '../../../files/server/utils/orgFiles'
 import { sniffFileType } from '../../../files/shared/utils/orgFiles'
@@ -37,7 +38,7 @@ const COLUMNS = {
   id: organization.id, name: organization.name, slug: organization.slug,
   kind: orgApplication.kind, status: orgApplication.status, note: orgApplication.decisionNote, submittedAt: orgApplication.submittedAt,
   phone: orgApplication.contactPhone, licence: orgApplication.licence, about: orgApplication.about,
-  photoId: organiserProfile.photoId, line: organiserProfile.line, takes: organiserProfile.takes, pausedAt: organiserProfile.pausedAt
+  photoId: organiserProfile.photoId, line: organiserProfile.line, takes: organiserProfile.takes, pausedAt: organiserProfile.pausedAt, pausedReason: organiserProfile.pausedReason
 }
 const query = (db: Pick<Db, 'select'>) => db.select(COLUMNS).from(organization)
   .innerJoin(orgApplication, eq(orgApplication.organizationId, organization.id))
@@ -72,7 +73,7 @@ export async function organiserOf(userId: string): Promise<{ mine: OrganiserRow 
 /** Their own page as they fill it in */
 export function organiserView(o: OrganiserRow) {
   const answers = { name: o.name, photo: !!o.photoId, line: o.line, takes: o.takes ?? [], phone: o.phone, licence: o.licence as 'have' | 'applied' | 'none' | null }
-  return { slug: o.slug, status: o.status as ApplicationStatus, paused: !!o.pausedAt, note: ['changes', 'declined', 'approved'].includes(o.status) ? o.note : null, ...answers, photo: photoAddress(o), missing: organiserMissing(answers) }
+  return { slug: o.slug, status: o.status as ApplicationStatus, paused: !!o.pausedAt, pausedReason: o.pausedAt ? o.pausedReason : null, note: ['changes', 'declined', 'approved'].includes(o.status) ? o.note : null, ...answers, photo: photoAddress(o), missing: organiserMissing(answers) }
 }
 
 /** Signed in, approved, not paused and organisers on: who may open a trip or read a number shared with them */
@@ -241,17 +242,20 @@ export async function organiserPhoto(event: H3Event, orgId: string, photoId: str
 export async function approvedOrganisers() {
   const rows = await query(getAdminDB()).where(and(eq(orgApplication.kind, 'organiser'), eq(orgApplication.status, 'approved'), ne(organization.isPlatform, true))).orderBy(organization.name).limit(500)
   const trips = new Map((await getAdminDB().execute(sql`select organiser_id::text id, count(*)::int n from group_plan where open_now and on_date >= current_date and forgotten_at is null and organiser_id is not null group by 1`)).rows.map(r => [String(r.id), Number(r.n)]))
-  return rows.map(o => ({ id: o.id, name: o.name, slug: o.slug, photo: photoAddress(o), phone: o.phone, paused: !!o.pausedAt, trips: trips.get(o.id) ?? 0 }))
+  return rows.map(o => ({ id: o.id, name: o.name, slug: o.slug, photo: photoAddress(o), phone: o.phone, paused: !!o.pausedAt, reason: o.pausedAt ? o.pausedReason : null, trips: trips.get(o.id) ?? 0 }))
 }
 
 /** Pauses or opens an organiser again: nobody new joins and their page closes at once; people already in keep their plan. Emailed with the reason */
 export async function pauseOrganiser(orgId: string, paused: boolean, reason: string, by: string) {
   const o = await organiserById(orgId)
   if (!o || o.status !== 'approved') throw fail(404, 'No approved organiser here.')
-  const [done] = await getAdminDB().update(organiserProfile).set({ pausedAt: paused ? new Date() : null, pausedBy: paused ? by : null })
-    .where(and(eq(organiserProfile.organizationId, orgId), paused ? isNull(organiserProfile.pausedAt) : sql`${organiserProfile.pausedAt} is not null`)).returning({ id: organiserProfile.organizationId })
-  if (!done) throw fail(409, paused ? 'They are paused already.' : 'They aren\'t paused.')
-  await logAuditEvent({ userId: by, category: 'organization', action: paused ? 'organiser.paused' : 'organiser.unpaused', targetType: 'organization', targetId: orgId, status: 'success', details: JSON.stringify({ reason }) })
+  await getAdminDB().transaction(async (tx) => {
+    const [done] = await tx.update(organiserProfile).set({ pausedAt: paused ? new Date() : null, pausedBy: paused ? by : null, pausedReason: paused ? reason : null })
+      .where(and(eq(organiserProfile.organizationId, orgId), paused ? isNull(organiserProfile.pausedAt) : sql`${organiserProfile.pausedAt} is not null`)).returning({ id: organiserProfile.organizationId })
+    if (!done) throw fail(409, paused ? 'They are paused already.' : 'They aren\'t paused.')
+    // Never paused, or opened again, without its record
+    await trace({ action: paused ? 'organiser.paused' : 'organiser.unpaused', category: 'organization', userId: by, subject: { type: 'organization', id: orgId } }, tx as never)
+  })
   await emailAboutOrg(await ownersAndAdmins(orgId), paused ? 'Your organiser page is paused' : 'Your organiser page is open again', paused
     ? ['Nobody new can join your trips for now, and your page is closed. The people already in keep their plans.', '', 'Why:', reason, '', 'Reply to this email to talk to a person.']
     : ['Your page and your trips are open again.', '', reason, '', '{base}/organise'], { orgId, action: 'organiser.told' })

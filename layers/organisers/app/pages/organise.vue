@@ -14,7 +14,7 @@ useThemeSkin(null)
 useSeoMeta({ title: `Organise group trips · ${brand.name}`, description: 'Take your people places: plan a day, share one link, and everyone pays their own share.', robots: 'noindex, follow' })
 useHead({ titleTemplate: null })
 
-interface Mine { slug: string, status: 'draft' | 'submitted' | 'changes' | 'approved' | 'declined', paused: boolean, note: string | null, name: string, photo: string | null, line: string | null, takes: string[], phone: string | null, licence: 'have' | 'applied' | 'none' | null, missing: { field: string, message: string }[] }
+interface Mine { slug: string, status: 'draft' | 'submitted' | 'changes' | 'approved' | 'declined', paused: boolean, pausedReason: string | null, note: string | null, name: string, photo: string | null, line: string | null, takes: string[], phone: string | null, licence: 'have' | 'applied' | 'none' | null, missing: { field: string, message: string }[] }
 interface Me { on: boolean, signedIn: boolean, canStart: boolean, groupMax: number, page: Mine | null, name: string | null, trips: OrganiserTrip[] }
 const me = ref<Me | null>(null)
 const failed = ref(false)
@@ -138,7 +138,8 @@ const LICENCE = [{ key: 'have', label: 'I have one' }, { key: 'applied', label: 
     <template v-if="page && !formOpen">
       <template v-if="approved && page.paused">
         <h1 class="h1">Your page is paused</h1>
-        <p class="mt-3 text-base">Nobody new can join your trips. The people already in keep their plans, and you can still reach them there. I've sent you an email that says why.</p>
+        <p class="mt-3 text-base">Nobody new can join your trips. The people already in keep their plans, and you can still reach them there. </p>
+        <p v-if="page.pausedReason" class="note mt-4">{{ page.pausedReason }}</p>
         <a v-if="support" :href="support" target="_blank" rel="noopener" class="main mt-5">Talk to a person</a>
       </template>
       <template v-else-if="approved">

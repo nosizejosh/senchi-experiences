@@ -3,7 +3,7 @@
  * System → Organisations: the approved tour organisers (#892, D415), how many
  * trips each has open, and the pause. docs/manual/41-tour-organisers.md
  */
-interface Row { id: string, name: string, slug: string, photo: string | null, phone: string | null, paused: boolean, trips: number }
+interface Row { id: string, name: string, slug: string, photo: string | null, phone: string | null, paused: boolean, reason: string | null, trips: number }
 const toast = useToast()
 const { data, error, refresh } = await useFetch<{ organisers: Row[] }>('/api/admin/organisers', { default: () => ({ organisers: [] }) })
 const asked = ref<Row | null>(null)
@@ -58,6 +58,9 @@ async function decide() {
             </p>
             <p class="text-xs text-muted">
               <NuxtLink :to="`/o/${o.slug}`" target="_blank" class="underline">/o/{{ o.slug }}</NuxtLink> · {{ o.trips }} {{ o.trips === 1 ? 'trip' : 'trips' }} open<template v-if="o.phone"> · <a :href="`tel:${o.phone}`" class="underline">{{ o.phone }}</a></template>
+            </p>
+            <p v-if="o.reason" class="mt-1 max-w-prose text-xs">
+              {{ o.reason }}
             </p>
           </div>
         </div>

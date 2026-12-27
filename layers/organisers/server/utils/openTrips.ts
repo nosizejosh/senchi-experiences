@@ -1,8 +1,8 @@
 import { and, asc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { groupMember, groupPlan, groupTraveller, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { trace } from '../../../activity/server/utils/trace'
 import { bump, linkedBooking, planStops, type GroupRow, type MemberRow } from '../../../groups/server/utils/groupData'
 import { GROUP_RULES } from '../../../groups/shared/utils/groupRules'
 import { cleanFirstName } from '../../../groups/shared/utils/groupPlan'
@@ -229,7 +229,7 @@ export async function setTrip(g: GroupRow, org: OrganiserRow, userId: string, wa
     await tx.update(groupPlan).set({ organiserId: org.id, openedAt: now.openedAt ?? new Date(), openNow: true, openPlaces: want.places, openUntil: want.until, openListed: want.listed }).where(eq(groupPlan.id, g.id))
     await bump(tx as unknown as Db, g.id)
   })
-  await logAuditEvent({ userId, category: 'organization', action: want.open ? (g.openNow ? 'organiser.trip_changed' : 'organiser.trip_opened') : 'organiser.trip_closed', targetType: 'group_plan', targetId: g.id, status: 'success', details: JSON.stringify(want.open ? { places: want.places, until: want.until, listed: want.listed } : {}) })
+  await trace({ action: want.open ? (g.openNow ? 'organiser.trip_changed' : 'organiser.trip_opened') : 'organiser.trip_closed', category: 'organization', userId, subject: { type: 'organization', id: org.id }, facts: { group: g.id, ...(want.open ? { guests: want.places, deadline: want.until } : {}) } })
 }
 
 /** The numbers travellers chose to share with this organiser (D417), until some days after the trip. Audited with a count, never the numbers */
@@ -239,6 +239,7 @@ export async function sharedNumbers(g: GroupRow, org: OrganiserRow, userId: stri
   if (Date.parse(`${today()}T00:00:00Z`) > Date.parse(`${g.endsOn}T00:00:00Z`) + numbersDays * 86_400_000) throw refuse(410, 'The trip is over, so I\'ve put the numbers away.')
   const rows = await getAdminDB().select({ firstName: groupMember.firstName, phone: groupMember.phone }).from(groupMember)
     .where(and(eq(groupMember.groupId, g.id), eq(groupMember.sharePhone, true), isNull(groupMember.leftAt), isNotNull(groupMember.phone), inArray(groupMember.role, ['member', 'organiser']))).orderBy(asc(groupMember.firstName))
-  await logAuditEvent({ userId, category: 'organization', action: 'organiser.numbers_read', targetType: 'group_plan', targetId: g.id, status: 'success', details: JSON.stringify({ count: rows.length }) })
+  // Kept before they are given: a look that can't be recorded gives nothing
+  await trace({ action: 'organiser.numbers_read', category: 'guest_data', userId, subject: { type: 'organization', id: org.id }, facts: { group: g.id, phones: rows.length } }, getAdminDB() as never)
   return rows
 }

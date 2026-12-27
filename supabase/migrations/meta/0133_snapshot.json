@@ -1,5 +1,5 @@
 {
-  "id": "7c84b41a-744c-430f-a1a5-afa119d4207d",
+  "id": "e218561d-f601-4e99-8119-fca24e7f233e",
   "prevId": "dc625f8c-e18a-4db9-9564-0cebdfef2d06",
   "version": "7",
   "dialect": "postgresql",
@@ -3867,6 +3867,12 @@
         "paused_at": {
           "name": "paused_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paused_reason": {
+          "name": "paused_reason",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
