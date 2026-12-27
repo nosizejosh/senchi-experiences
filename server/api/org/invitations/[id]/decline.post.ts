@@ -5,6 +5,7 @@
  * Requires authentication.
  */
 
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { getAuthSession } from '../../../../utils/auth'
 import { useDB } from '../../../../utils/db'
 import { invitation } from '../../../../database/schema'
@@ -61,6 +62,8 @@ export default defineEventHandler(async (event) => {
     .set({ status: 'declined' })
     .where(eq(invitation.id, invitationId))
   
+  await trace({ action: 'team.invitation_declined', subject: { type: 'organization', id: inv!.organizationId }, actor: { kind: 'system' } })
+
   return {
     success: true,
     message: 'Invitation declined'

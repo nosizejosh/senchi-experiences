@@ -35,6 +35,8 @@ const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
 const themes = JSON.parse(readFileSync(new URL('../seeds/themes.json', import.meta.url), 'utf8')).themes.map(t => `/${t.slug}`)
 export const GUEST_PAGES = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/privacy', '/terms', '/gift', '/near/accra', '/near/accra?within=2', '/help', '/help?q=refund', '/help/can-i-get-my-money-back-if-i-cancel', `/c/${'x'.repeat(32)}`, ...themes]
+/** Addresses that aren't found: an unknown one, and a booking link that no longer works. The error page is drawn without app.vue, so what app.vue says (the language) it must say itself (#937) */
+export const NOT_FOUND = ['/nope-nope', '/booking/SNCH-NOSUCH?token=old']
 /** More pages for one run, space separated, like LHCI_EXTRA (a booking page needs its signed link, #246) */
 const extra = (process.env.AXE_EXTRA || '').split(' ').filter(Boolean)
 /**
@@ -145,6 +147,8 @@ async function checkPage(ctx, path, width, mode, dark = false) {
     await page.close()
     return
   }
+  // One that answers something else isn't the page it is here for
+  if (NOT_FOUND.includes(path) && res?.status() !== 404) failures.push(`${label} ${path}: answered ${res?.status()}, not 404, so the page-not-found page wasn't checked`)
   // An album must be measured as a member sees it: the wall with its photos, never the one-line page a stranger gets (#133)
   if (albumKey && /^\/g\/[a-z0-9]{12}\/memories$/.test(path) && !(await page.locator('ul.grid4 img').count())) failures.push(`${width}px ${path}: the album's wall didn't render with ALBUM_KEY (no photos to check)`)
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
@@ -164,7 +168,7 @@ for (const width of [390, 1280]) {
     await ctx.addCookies(albums.flatMap(code => [`/g/${code}/memories`, `/api/memories/${code}`].map(path => ({ name: 'senchi_album', value: albumKey, domain: new URL(base).hostname, path, httpOnly: true, sameSite: 'Strict' }))))
   }
   let pages
-  if (!backoffice) pages = [...GUEST_PAGES, ...extra, ...await catalogPages()]
+  if (!backoffice) pages = [...GUEST_PAGES, ...NOT_FOUND, ...extra, ...await catalogPages()]
   else {
     const email = (process.env.NUXT_SUPER_ADMIN_EMAILS ?? '').split(',')[0]?.trim()
     const signIn = await ctx.request.post(`${base}/api/auth/sign-in/email`, { data: { email, password: process.env.NUXT_SUPER_ADMIN_INITIAL_PASSWORD }, headers: { origin: base } })
@@ -205,7 +209,7 @@ async function partnerPass(admin) {
   let userId = null
   const ctx = await browser.newContext({ serviceWorkers: 'block' })
   try {
-    // A partner-only organisation with trips, so the pages show rows (the trip-companion check keeps one in the guest group), else the seeded one
+    // A partner-only organisation with trips, so the pages show rows (the trip-companion check keeps one in the smoke test's `browser` group), else the seeded one
     const org = (await db.query(`SELECT o.id, o.slug FROM organization o WHERE o.is_partner AND NOT o.is_host AND NOT o.is_platform
       AND (EXISTS (SELECT 1 FROM booking_line bl WHERE bl.supplier_organization_id = o.id) OR o.slug = $1)
       ORDER BY (o.slug = $1), o.created_at DESC LIMIT 1`, [PARTNER_ORG])).rows[0]

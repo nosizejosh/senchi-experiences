@@ -1,0 +1,409 @@
+#!/usr/bin/env node
+/**
+ * The one event log end to end (#990, D402), against a running server, its
+ * database and a stand-in Paystack (scripts/lib).
+ *
+ * - a booking's story is in it once: booked, checkout, paid, partner asked,
+ *   partner's yes, a message, each at the host's level, with who did it;
+ * - one key pulls the rest: the payment reference and Paystack's notice lead
+ *   to every event that job wrote, and the run is the same on each;
+ * - no name, number, email or typed words in any of its rows, though the
+ *   guest gave all of them and staff typed a reason;
+ * - a partner is named only on what it may see, and those rows hold no money;
+ * - the booking's page shows the events with staff's reason beside them, a
+ *   message kept under the booking's id, and what was written before the log,
+ *   once each; another host's booking has none of it;
+ * - a payment the server stopped before writing is written by the retry, once;
+ *   a payout is the partner's to see, a setting's change is kept by field;
+ * - forgetting the guest leaves every event as it was;
+ * - the log failing never stops the work it is about.
+ *
+ * Usage: node scripts/activity-check.mjs http://localhost:3000
+ * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
+ * NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the
+ * catalogue seeds. Removes what it made. Refuses to run when NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { PgBoss } from 'pg-boss'
+import { checker, fakePaystack, handled, inDays, notify, person, runJob, waitFor, withTwoStep } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const { check, failures } = checker()
+const paystack = await fakePaystack(sk)
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
+boss.on('error', () => {})
+await boss.start()
+
+const admin = person(H)
+const adminEmail = adminEmails.split(',')[0].trim()
+const suffix = randomUUID().slice(0, 6)
+const PSLUG = `activity-partner-${suffix}`
+const ASK = `test-activity-ask-${suffix}`
+const GUEST = `Yaa Traceable${suffix}`
+const PHONE = '024 000 0095'
+const EMAIL = `yaa-${suffix}@example.com`
+/** Anything the guest or staff gave that must never be in the log */
+const PERSONAL = new RegExp(['Yaa', 'Traceable', '240000095', '24 000 0095', EMAIL.replace('.', '\\.'), '@', 'vegetarian', 'Goodwill'].join('|'), 'i')
+const codes = []
+const eventKeys = []
+const userIds = []
+let partnerId = null
+let productId = null
+let payoutId = null
+let ip = 0
+
+const one = async (q, p) => (await db.query(q, p)).rows[0]
+const eventsOf = async code => (await db.query('SELECT * FROM activity_event WHERE booking_code = $1 ORDER BY at, id', [code])).rows
+const line = es => es.map(e => e.action).join(' → ')
+
+try {
+  const host = await one(`SELECT id, name FROM organization WHERE slug = 'senchi'`)
+  if (!host) throw new Error('Seed the catalogue first (no senchi organisation)')
+  partnerId = randomUUID()
+  const pship = randomUUID()
+  await db.query(`INSERT INTO organization (id, name, slug, is_partner, joined_as) VALUES ($1, $2, $3, true, 'partner')`, [partnerId, `Activity partner ${suffix}`, PSLUG])
+  await db.query(`INSERT INTO partnership (id, host_organization_id, partner_organization_id, rate_basis) VALUES ($1, $2, $3, 'net_rate')`, [pship, host.id, partnerId])
+  await db.query(`INSERT INTO partner_profile (id, organization_id, partner_type, whatsapp_contact) VALUES (gen_random_uuid(), $1, 'restaurant', '+233205550107')`, [partnerId])
+  productId = (await one(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', 'Activity check lunch', 'per_person', 20000, 26300, 'on_request', 'published', true, true, current_date) RETURNING id`, [host.id, partnerId, pship, ASK])).id
+  await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{12:30}', 20, current_date)`, [host.id, productId])
+
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  const adminId = (await one('SELECT id FROM "user" WHERE email = $1', [adminEmail])).id
+  const signedIn = async (name, org, role) => {
+    const email = `activity-${role}-${name.toLowerCase()}-${suffix}@example.com`
+    const password = `Aa-${suffix}-Passw0rd!`
+    const c = await admin('POST', '/api/auth/admin/create-user', { email, password, name: `Activity ${name}`, role: 'user' })
+    if (c.status !== 200) throw new Error(`create-user returned ${c.status}: ${c.text.slice(0, 200)}`)
+    const { id } = await one(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [email])
+    userIds.push(id)
+    await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, now())`, [randomUUID(), org, id, role])
+    const who = person(H)
+    const s = await who('POST', '/api/auth/sign-in/email', { email, password }, `10.92.0.${++ip}`)
+    if (s.status !== 200) throw new Error(`sign-in returned ${s.status}`)
+    return { who, id }
+  }
+  const partnerOwner = await signedIn('Kojo', partnerId, 'owner')
+  const hostAdmin = await signedIn('Esi', host.id, 'admin')
+
+  const book = async () => {
+    const b = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [ASK], idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE, email: EMAIL }, wishes: ['A vegetarian lunch'], acceptTerms: true }, `10.90.0.${++ip}`)
+    if (b.status !== 201) throw new Error(`booking returned ${b.status}: ${b.text.slice(0, 200)}`)
+    codes.push(b.json.code)
+    return b.json
+  }
+
+  console.log('== booked and paid: the story, once, with the keys it is pulled by')
+  const b = await book()
+  const c = await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, `10.91.0.${++ip}`)
+  const id = paystack.state.nextId++
+  paystack.state.charges.set(c.json.reference, { amount: c.json.amountPesewas, status: 'success', id })
+  await notify(H, sk, 'charge.success', { id, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${id}`)
+  await handled(db, `charge.success:${id}`, 80)
+  let es = await eventsOf(b.code)
+  check(['booking.submitted', 'payment.checkout_started', 'payment.received', 'booking.awaiting_partner'].every(a => es.filter(e => e.action === a).length === 1), `booked, checkout, paid, waiting on the partner, each once (${line(es)})`)
+  const own = await one('SELECT id, organization_id FROM booking WHERE code = $1', [b.code])
+  check(es.every(e => e.level === 'tenant' && e.organization_id === own.organization_id && e.booking_id === own.id), 'each at the host\'s level, and the host\'s')
+  const paid = es.find(e => e.action === 'payment.received')
+  const notice = await one('SELECT id FROM payment_event WHERE event_key = $1', [`charge.success:${id}`])
+  check(paid?.payment_reference === c.json.reference && paid.facts?.amountPesewas === c.json.amountPesewas && paid.facts.channel === 'mobile_money' && paid.kind === 'money', `the payment, its amount and how it was paid (${JSON.stringify(paid?.facts)})`)
+  check(paid?.webhook_event_id === notice?.id && paid?.actor_kind === 'job' && paid.actor_ref === 'payments.event' && !!paid.job_run_id, `written by the notice's own job (${paid?.actor_kind} ${paid?.actor_ref})`)
+  const run = (await db.query('SELECT action FROM activity_event WHERE job_run_id = $1', [paid?.job_run_id])).rows.map(x => x.action)
+  check(run.includes('payment.received') && run.includes('booking.awaiting_partner'), `the run pulls everything it did (${run.join(', ')})`)
+  const booked = es.find(e => e.action === 'booking.submitted')
+  const checkout = es.find(e => e.action === 'payment.checkout_started')
+  check(!!booked?.request_id && !!checkout?.request_id && booked.request_id !== checkout.request_id && !booked.job_run_id, 'each request has its own id, and a request is no job')
+  check(checkout?.actor_kind === 'guest' && checkout.actor_user_id === null, `the guest at checkout is the guest, by the booking alone (${checkout?.actor_kind})`)
+
+  console.log('== the partner is told and says yes')
+  let asked = null
+  for (let i = 0; i < 25 && !asked; i++) {
+    asked = (await eventsOf(b.code)).find(e => e.action === 'partner.ask_told')
+    if (!asked) await runJob(db, boss, 'bookings.partner-timeouts')
+  }
+  check(asked?.supplier_organization_id === partnerId && asked.actor_kind === 'job' && asked.kind === 'partner', `the ask is the partner's to see too (${asked?.actor_ref})`)
+  const { id: lineId } = await one('SELECT l.id FROM booking_line l WHERE l.booking_id = $1', [own.id])
+  r = await partnerOwner.who('POST', `/api/partner/${PSLUG}/lines/${lineId}/answer`, { answer: 'accept' })
+  es = await eventsOf(b.code)
+  const yes = es.find(e => e.action === 'booking.line_accepted')
+  check(r.status === 200 && yes?.actor_kind === 'partner' && yes.actor_user_id === partnerOwner.id && yes.actor_organization_id === partnerId && yes.supplier_organization_id === partnerId, `the partner's yes, by its own person, for the partner (${r.status}, ${yes?.actor_kind})`)
+  const theirs = es.filter(e => e.supplier_organization_id)
+  check(theirs.length >= 2 && theirs.every(e => !/Pesewas/.test(JSON.stringify(e.facts))), `what the partner may see holds no money (${line(theirs)})`)
+  check(['booking.submitted', 'payment.checkout_started', 'payment.received', 'booking.confirmed'].every(a => es.filter(e => e.action === a).every(e => e.supplier_organization_id === null)), 'the guest\'s payment and the booking itself aren\'t the partner\'s')
+
+  console.log('== staff send a message and give a reason; neither\'s words are kept')
+  r = await hostAdmin.who('POST', `/api/host/senchi/bookings/${b.code}/messages`, { kind: 'booking' })
+  check(r.status === 200, `the booking sent again (${r.status} ${r.json?.result})`)
+  await withTwoStep(db, adminEmail, async () => {
+    r = await admin('POST', `/api/host/senchi/bookings/${b.code}/cancel`, { why: 'full_refund', expectRefundPesewas: c.json.amountPesewas, reason: 'Goodwill for Yaa, a vegetarian' })
+  })
+  check(r.status === 200, `cancelled, everything back, with a reason staff typed (${r.status} ${r.text.slice(0, 120)})`)
+  es = await eventsOf(b.code)
+  const sent = es.find(e => e.action === 'booking.message_sent')
+  check(sent?.actor_user_id === hostAdmin.id && sent.kind === 'message' && sent.facts?.result === 'held', `who sent it, by what way, what became of it (${JSON.stringify(sent?.facts)})`)
+  const terms = es.find(e => e.action === 'booking.refund_override')
+  check(terms?.actor_user_id === adminId && terms.facts?.refundPesewas === c.json.amountPesewas && !('reason' in terms.facts), `the refund, without the reason they typed (${JSON.stringify(terms?.facts)})`)
+  const refund = es.find(e => e.action === 'payment.refund_requested')
+  check(refund?.payment_reference === c.json.reference && refund.booking_id === own.id, `the refund, kept under its payment, is on its booking (${refund?.payment_reference})`)
+  const leak = es.map(e => JSON.stringify(e)).find(t => PERSONAL.test(t))
+  check(es.length >= 9 && !leak, `no name, number, email or typed words in ${es.length} rows (${leak ?? 'none'})`)
+
+  console.log('== written once, even when the server stopped before it could be')
+  await db.query(`DELETE FROM activity_event WHERE payment_reference = $1 AND action = 'payment.received'`, [c.json.reference])
+  await db.query(`UPDATE payment SET paid_at = now() - interval '2 hours' WHERE reference = $1`, [c.json.reference])
+  await db.query(`UPDATE payment_event SET state = 'received' WHERE id = $1`, [notice.id])
+  await runJob(db, boss, 'payments.event', { id: notice.id })
+  await runJob(db, boss, 'payments.event', { id: notice.id })
+  const again = (await eventsOf(b.code)).filter(e => e.action === 'payment.received')
+  check(again.length === 1 && Math.abs(Date.now() - 2 * 3_600_000 - again[0].at.getTime()) < 120_000, `the retry writes the payment, once, at the time it was paid (${again.length}, ${again[0]?.at?.toISOString()})`)
+
+  console.log('== a payout, and a setting')
+  const day = new Date().toISOString().slice(0, 10).replaceAll('-', '')
+  const payoutCode = `PO-${day}-${String(900 + Math.floor(Math.random() * 99))}`
+  payoutId = (await one(`INSERT INTO payout (id, organization_id, partner_organization_id, code, week_of, amount_pesewas) VALUES (gen_random_uuid(), $1, $2, $3, current_date, 40000) RETURNING id`, [host.id, partnerId, payoutCode])).id
+  await withTwoStep(db, adminEmail, async () => {
+    r = await admin('POST', `/api/host/senchi/payouts/${payoutId}/paid`, { reference: 'YAA-TRANSFER', expectPesewas: 40000, confirm: true })
+  })
+  const payout = await one(`SELECT * FROM activity_event WHERE subject_id = $1 AND action = 'payout.marked_paid'`, [payoutCode])
+  check(r.status === 200 && payout?.organization_id === host.id && payout.supplier_organization_id === partnerId && payout.facts?.amountPesewas === 40000, `the payout is the host's and the partner's to see, with its amount (${r.status} ${r.text.slice(0, 80)}, ${JSON.stringify(payout?.facts)})`)
+  check(!/YAA/.test(JSON.stringify(payout)), 'not the reference staff typed')
+  const RULES = '/api/admin/rules/host-bookings'
+  await withTwoStep(db, adminEmail, async () => {
+    const was = (await admin('GET', RULES)).json
+    const hours = was.settings.quoteLateHours
+    r = await admin('PUT', RULES, { settings: { ...was.settings, quoteLateHours: hours + 1 }, reason: 'Activity check', basedOn: was.updatedAt })
+    const set = await one(`SELECT * FROM activity_event WHERE action = 'rules.settings_changed' ORDER BY at DESC, id DESC LIMIT 1`)
+    check(r.status === 200 && JSON.stringify(set?.change) === JSON.stringify([{ after: hours + 1, field: 'quoteLateHours', before: hours }]) && set.level === 'platform' && set.actor_user_id === adminId, `a setting's change is kept field by field, without the reason (${r.status}, ${JSON.stringify(set?.change)})`)
+    const back = await admin('PUT', RULES, { settings: was.settings, reason: 'Activity check, put back', basedOn: r.json?.updatedAt })
+    check(back.status === 200, `put back (${back.status})`)
+  })
+
+  console.log('== the booking\'s page')
+  // A message kept under the booking's id, as WhatsApp's are, and two from before the log began: under the code, and under the id
+  for (const [action, target, at] of [['push_trip', own.id, '2 days'], ['booking.quoted', b.code, '3 days']]) {
+    await db.query(`INSERT INTO audit_log (user_id, category, action, target_type, target_id, status, details, created_at) VALUES ($1, $2, $3, 'booking', $4, 'success', $5, (now() at time zone 'utc') - $6::interval)`, [adminId, action.startsWith('push') ? 'messages' : 'booking', action, target, JSON.stringify({ totalPesewas: 52600, contactPhone: '+233240000095' }), at])
+  }
+  r = await hostAdmin.who('GET', `/api/host/senchi/bookings/${b.code}`)
+  const h = r.json?.history ?? []
+  const said = h.map(x => x.action)
+  check(r.status === 200 && ['booking.submitted', 'payment.received', 'partner.ask_told', 'booking.line_accepted', 'booking.message_sent', 'payment.refund_requested'].every(a => said.filter(x => x === a).length === 1), `each event once (${said.join(' → ')})`)
+  check(said.filter(a => a === 'push_trip').length === 1 && said.filter(a => a === 'booking.quoted').length === 1 && said.indexOf('booking.quoted') < said.indexOf('push_trip'), 'what was written before the log, once each, in its place')
+  check(h.every((x, i) => i === 0 || h[i - 1].at <= x.at), 'oldest first, as the page is given it')
+  const by = a => h.find(x => x.action === a)?.by
+  check(by('booking.message_sent') === 'Activity Esi' && by('booking.line_accepted') === `Activity partner ${suffix}` && by('payment.checkout_started') === 'the guest' && by('payment.received') === null, `a colleague by name, a partner's person as the partner, the guest as the guest (${by('booking.message_sent')}, ${by('booking.line_accepted')}, ${by('payment.checkout_started')})`)
+  const kept = h.find(x => x.action === 'booking.refund_override')
+  check(/Goodwill/.test(kept?.details?.reason ?? ''), `the reason staff typed is still read, from the row beside it (${kept?.details?.reason})`)
+  const keys = h.find(x => x.action === 'payment.received')?.keys
+  check(keys?.payment === c.json.reference && keys.notice === notice.id && keys.job === 'payments.event' && !!keys.run, `the payment, notice, job and run behind a line (${JSON.stringify(keys)})`)
+  check(!/240000095|24 000 0095|Kojo/.test(JSON.stringify(h)), 'no number in it, and the partner\'s person isn\'t named')
+
+  console.log('== Settings → Activity: the host and the partner, each their own')
+  const feed = async (who, org, extra = '') => (await who('GET', `/api/org/activity?slug=${org}${extra}`)).json
+  const got = (f, action, code) => f?.lines?.find(l => l.action === action && (!code || l.about.includes(code)))
+  const hf = await feed(hostAdmin.who, 'senchi', `&q=${b.code.slice(0, 9).toLowerCase()}`)
+  check(hf?.as === 'host' && hf.mayDownload && got(hf, 'payment.received', b.code)?.details?.amountPesewas === c.json.amountPesewas && got(hf, 'payment.received')?.booking === b.code, `the host finds the booking by the start of its code, payment and all (${hf?.lines?.length} lines)`)
+  check(got(hf, 'booking.line_accepted')?.by === `Activity partner ${suffix}` && got(hf, 'booking.message_sent')?.by === 'Activity Esi' && got(hf, 'payment.checkout_started')?.by === 'the guest' && got(hf, 'payment.received')?.by === null, `the partner as its business, a colleague by name, the guest as the guest (${got(hf, 'booking.line_accepted')?.by})`)
+  check(got(hf, 'booking.line_accepted')?.about.includes('Activity check lunch'), `the stop by its name (${got(hf, 'booking.line_accepted')?.about})`)
+  const pf = await feed(partnerOwner.who, PSLUG)
+  const acts = pf?.lines?.map(l => l.action) ?? []
+  check(pf?.as === 'partner' && ['partner.ask_told', 'booking.line_accepted', 'payout.marked_paid'].every(x => acts.includes(x)), `the partner sees what it was asked, answered and paid (${[...new Set(acts)].join(', ')})`)
+  check(!acts.some(x => /^(payment\.|booking\.(submitted|cancelled|message_sent|quoted|refund))/.test(x)), 'never the guest\'s payments, messages or refunds')
+  check(got(pf, 'booking.line_accepted')?.by === 'Activity Kojo' && got(pf, 'payout.marked_paid')?.by === 'the host' && got(pf, 'payout.marked_paid')?.details?.amountPesewas === 40000, `its own person by name, the host as the host, its payout with the amount (${got(pf, 'payout.marked_paid')?.by})`)
+  check(pf.lines.filter(l => !l.action.startsWith('payout.')).every(l => !Object.keys({ ...l.details }).some(k => /Pesewas$|^reference$/.test(k)) && !l.booking) && !JSON.stringify(pf).includes('Activity Esi') && !JSON.stringify(pf).includes(c.json.reference), 'no other money, no payment, nobody of the host\'s')
+  check(!pf.people.some(x => x.name === 'Activity Esi') && !hf.people.some(x => x.name === 'Activity Kojo'), 'and each chooses from its own people')
+  const sneaky = await feed(partnerOwner.who, PSLUG, `&who=${adminId}`)
+  check(sneaky?.lines?.length === 0, `asking by a host person's id finds nothing (${sneaky?.lines?.length})`)
+
+  console.log('== whose name: a WhatsApp answer, the host\'s staff on the partner\'s own event, 82Brands')
+  // As trace() writes them: an answer by WhatsApp has no person; an email to the partner while the host answers its listing is the partner's event, by the host's person
+  const outside = (await one(`SELECT id FROM organization WHERE is_platform`)).id
+  for (const [org, supplier, kind, person, acting, action] of [[host.id, partnerId, 'partner', null, partnerId, 'booking.move_accepted'], [partnerId, null, 'user', hostAdmin.id, host.id, 'listing.partner_told'], [partnerId, null, 'user', adminId, null, 'payout.recipient_registered']]) {
+    await db.query(`INSERT INTO activity_event (id, level, kind, organization_id, supplier_organization_id, actor_kind, actor_user_id, actor_organization_id, action) VALUES (gen_random_uuid(), 'tenant', 'partner', $1, $2, $3, $4, $5, $6)`, [org, supplier, kind, person, acting, action])
+  }
+  const named = await feed(partnerOwner.who, PSLUG)
+  check(got(named, 'booking.move_accepted')?.by === `Activity partner ${suffix}`, `an answer by WhatsApp is the business's (${got(named, 'booking.move_accepted')?.by})`)
+  check(got(named, 'listing.partner_told')?.by === 'the host' && !JSON.stringify(named).includes('Activity Esi'), `the host's person on the partner's own event is the host (${got(named, 'listing.partner_told')?.by})`)
+  const brand = (await one('SELECT name FROM organization WHERE id = $1', [outside])).name
+  check(got(named, 'payout.recipient_registered')?.by === brand && named.platform === brand, `82Brands' staff are 82Brands (${got(named, 'payout.recipient_registered')?.by})`)
+  const staffed = await feed(partnerOwner.who, PSLUG, '&who=platform')
+  check(staffed.lines.length > 0 && staffed.lines.every(l => l.by === brand), `and are found by it (${staffed.lines.length})`)
+  const hosts = await feed(partnerOwner.who, PSLUG, '&who=other')
+  check(hosts.lines.length > 0 && hosts.lines.every(l => l.by === 'the host'), `the host's lines by The host (${hosts.lines.length})`)
+
+  console.log('== filters, pages, and the file')
+  const money = await feed(hostAdmin.who, 'senchi', `&kind=money&q=${b.code}`)
+  check(money.lines.length > 0 && money.lines.every(l => l.kind === 'money'), `one kind (${money.lines.length})`)
+  const esi = await feed(hostAdmin.who, 'senchi', `&who=${hostAdmin.id}`)
+  check(esi.lines.length > 0 && esi.lines.every(l => l.by === 'Activity Esi'), `one person (${esi.lines.length})`)
+  const byPartners = await feed(hostAdmin.who, 'senchi', `&who=other&q=${b.code}`)
+  check(byPartners.lines.length > 0 && byPartners.lines.every(l => l.by === `Activity partner ${suffix}`), `the partners (${byPartners.lines.length})`)
+  const lunch = await feed(hostAdmin.who, 'senchi', '&q=activity%20check%20LUNCH')
+  check(!!got(lunch, 'booking.line_accepted'), `words in a product's name (${lunch.lines.length})`)
+  const wild = await feed(hostAdmin.who, 'senchi', '&q=%25')
+  check(wild.lines.length === 0, 'a % finds a %, not everything')
+  const past = await feed(hostAdmin.who, 'senchi', `&to=${inDays(-1)}`)
+  check(past.lines.every(l => l.at.slice(0, 10) <= inDays(-1)), 'up to yesterday leaves today out')
+  for (const bad of ['&from=2027-02-30', '&kind=nope', '&who=ama', '&from=2027-02-02&to=2027-02-01']) {
+    r = await hostAdmin.who('GET', `/api/org/activity?slug=senchi${bad}`)
+    check(r.status === 400, `${bad} → 400 (${r.status})`)
+  }
+  // 120 events in one moment: a page of 50 ends in the middle of it
+  await db.query(`INSERT INTO activity_event (id, at, level, kind, organization_id, actor_kind, action) SELECT gen_random_uuid(), '2020-01-02T03:04:05.123456Z', 'tenant', 'team', $1, 'system', 'team.invited' FROM generate_series(1, 120)`, [partnerId])
+  const pages = []
+  for (let after = '', i = 0; i < 4 && after !== null; i++) {
+    const p = await feed(partnerOwner.who, PSLUG, `&from=2020-01-02&to=2020-01-02${after ? `&after=${after}` : ''}`)
+    pages.push(p.lines.map(l => l.id))
+    after = p.next
+  }
+  check(pages.map(p => p.length).join() === '50,50,20' && new Set(pages.flat()).size === 120, `older lines, none missed or twice (${pages.map(p => p.length)})`)
+  r = await hostAdmin.who('GET', `/api/org/activity?slug=senchi&q=${b.code}&format=csv`)
+  const rows = r.text.trim().split('\r\n')
+  const cedis = `GH₵${(c.json.amountPesewas / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`
+  check(r.status === 200 && r.text.includes('Day,Time (Accra),Kind,What happened,Outcome,Who,About,Details') && rows.some(x => x.includes('Payment received') && x.includes(b.code) && x.includes(cedis)), `the file, in words and cedis (${r.status}, ${rows.length} rows)`)
+  check(!PERSONAL.test(r.text), 'and nobody in it but the team')
+  const left = await one(`SELECT * FROM activity_event WHERE action = 'activity.exported' AND actor_user_id = $1`, [hostAdmin.id])
+  check(left?.kind === 'access' && left.level === 'tenant' && left.organization_id === host.id && left.facts?.items === rows.length - 1, `downloading it is an event too (${JSON.stringify(left?.facts)})`)
+  const member = await signedIn('Abla', host.id, 'member')
+  r = await member.who('GET', '/api/org/activity?slug=senchi')
+  const file = await member.who('GET', '/api/org/activity?slug=senchi&format=csv')
+  check(r.status === 200 && r.json.mayDownload === false && file.status === 403, `a member reads it and can't download it (${r.status}, ${file.status})`)
+  r = await person(H)('GET', '/api/org/activity?slug=senchi')
+  check(r.status === 401, `signed out → 401 (${r.status})`)
+
+  console.log('== the team, and a price')
+  await hostAdmin.who('POST', '/api/auth/organization/set-active', { organizationId: host.id })
+  const abla = await one('SELECT id FROM member WHERE user_id = $1', [member.id])
+  r = await hostAdmin.who('PATCH', `/api/org/members/${abla.id}`, { role: 'admin' })
+  const off = await hostAdmin.who('DELETE', `/api/org/members/${abla.id}`)
+  let team = await feed(hostAdmin.who, 'senchi', '&kind=team')
+  const role = got(team, 'team.role_changed', 'Activity Abla')
+  check(r.status === 200 && role?.by === 'Activity Esi' && role.details.role === 'admin' && role.details.roleBefore === 'member', `whose role changed, from what to what, by whom (${r.status}, ${JSON.stringify(role)})`)
+  check(off.status === 200 && got(team, 'team.left', 'Activity Abla')?.by === 'Activity Esi' && team.people.some(x => x.name === 'Activity Abla'), `who left, still in the list to choose from (${off.status})`)
+  await withTwoStep(db, adminEmail, async () => {
+    r = await admin('PATCH', `/api/host/senchi/products/${productId}`, { netRatePesewas: 21000, rateIsEstimate: false, description: 'Ask Yaa on +233240000095', reason: 'New rate from the partner', seenAt: (await one('SELECT updated_at AS at FROM product WHERE id = $1', [productId])).at.toISOString() })
+  })
+  const price = got(await feed(hostAdmin.who, 'senchi', '&kind=product'), 'product.update', 'Activity check lunch')
+  const field = f => price?.change?.find(x => x.field === f)
+  check(r.status === 200 && field('netRatePesewas')?.before === 20000 && field('netRatePesewas').after === 21000 && !!field('guestPricePesewas') && field('description')?.kept === false, `a product's price before and after, and that its words changed, never the words (${r.status} ${JSON.stringify(r.json?.data ?? r.json?.statusMessage)}, ${JSON.stringify(price?.change)})`)
+  check(!got(await feed(partnerOwner.who, PSLUG), 'product.update'), 'the partner isn\'t shown what the host sells it at')
+
+  console.log('== an invitation declined and a team left, by Better-Auth\'s own routes; dates closed; a business that is both')
+  const guestOf = await signedIn('Yao', partnerId, 'member')
+  const invited = randomUUID()
+  await db.query(`INSERT INTO invitation (id, organization_id, email, role, status, inviter_id, expires_at) VALUES ($1, $2, $3, 'member', 'pending', $4, now() + interval '1 day')`, [invited, host.id, `activity-member-yao-${suffix}@example.com`, hostAdmin.id])
+  r = await guestOf.who('POST', '/api/auth/organization/reject-invitation', { invitationId: invited })
+  team = await feed(hostAdmin.who, 'senchi', '&kind=team')
+  check(r.status === 200 && got(team, 'team.invitation_declined')?.by === null && !JSON.stringify(team).includes('Activity Yao'), `declined, without naming who (${r.status} ${r.text.slice(0, 80)}, ${JSON.stringify(got(team, 'team.invitation_declined')?.by)})`)
+  r = await guestOf.who('POST', '/api/auth/organization/leave', { organizationId: partnerId })
+  team = await feed(partnerOwner.who, PSLUG, '&kind=team')
+  check(r.status === 200 && got(team, 'team.left')?.by === 'Activity Yao', `someone who left by themselves (${r.status} ${r.text.slice(0, 80)}, ${got(team, 'team.left')?.by})`)
+  r = await partnerOwner.who('POST', `/api/partner/${PSLUG}/products/${productId}/closed`, { from: inDays(50), to: inDays(52) })
+  const shut = got(await feed(partnerOwner.who, PSLUG, '&kind=product'), 'schedule.partner_closed')
+  check(r.status === 200 && shut?.details.from === inDays(50) && shut.details.to === inDays(52), `which days were closed (${r.status}, ${JSON.stringify(shut?.details)})`)
+  // One event for each kind of thing a line can be about, by its real row: each is said by its name, and none stops the page
+  const listing = randomUUID()
+  const company = randomUUID()
+  await db.query(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis, submitted_at) VALUES ($1, $2, $3, $4, 'new', 'submitted', $5, 'net_rate', now())`, [listing, host.id, partnerId, pship, JSON.stringify({ name: 'Activity check walk' })])
+  await db.query(`INSERT INTO corporate_account (id, organization_id, name) VALUES ($1, $2, 'Activity check company')`, [company, host.id])
+  for (const [type, about, action, to] of [['partner_listing', listing, 'listing.submitted', partnerId], ['partnership', pship, 'partner.update', null], ['corporate_account', company, 'company.added', null], ['organization', partnerId, 'partner.create', null]]) {
+    await db.query(`INSERT INTO activity_event (id, level, kind, organization_id, supplier_organization_id, actor_kind, action, subject_type, subject_id) VALUES (gen_random_uuid(), 'tenant', 'partner', $1, $2, 'system', $3, $4, $5)`, [host.id, to, action, type, about])
+  }
+  const things = await feed(hostAdmin.who, 'senchi')
+  const mine = await feed(partnerOwner.who, PSLUG)
+  check(got(things, 'listing.submitted', 'Activity check walk') && got(mine, 'listing.submitted', 'Activity check walk') && got(things, 'partner.update', `Activity partner ${suffix}`) && got(things, 'partner.create', `Activity partner ${suffix}`) && got(things, 'company.added', 'Activity check company'), `a listing, a deal, a company and a partner, each by its name (${things?.lines?.slice(0, 4).map(l => l.about.join('+')).join('; ')})`)
+  await db.query('DELETE FROM activity_event WHERE subject_id = ANY($1)', [[listing, pship, company]])
+  await db.query('DELETE FROM partner_listing WHERE id = $1', [listing])
+  await db.query('DELETE FROM corporate_account WHERE id = $1', [company])
+  r = await partnerOwner.who('GET', `/api/org/activity?slug=${PSLUG}&format=csv`)
+  check(!/[0-9a-f]{8}-[0-9a-f]{4}-7?[0-9a-f]{3}/.test(r.text), 'no raw id in the file')
+  await db.query('UPDATE organization SET is_host = true WHERE id = $1', [partnerId])
+  const bothSides = await feed(partnerOwner.who, PSLUG)
+  check(bothSides.as === 'host' && bothSides.both && got(bothSides, 'booking.line_accepted')?.as === 'partner' && got(bothSides, 'team.left')?.as === 'host', `a business that is both: its answers as a partner's, its own as a host's (${got(bothSides, 'booking.line_accepted')?.as})`)
+  await db.query('UPDATE organization SET is_host = false WHERE id = $1', [partnerId])
+
+  console.log('== the guest is forgotten: the log stays whole')
+  const b2 = await book()
+  const before = await eventsOf(b2.code)
+  await db.query(`UPDATE booking SET status = 'expired', hold_expires_at = NULL, on_date = current_date - 3 WHERE code = $1`, [b2.code])
+  await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b.code])
+  await db.query(`UPDATE booking_line SET on_date = current_date - 3 WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
+  await db.query(`UPDATE payment_refund SET status = 'processed', processed_at = now() WHERE booking_id = $1`, [own.id])
+  await withTwoStep(db, adminEmail, async () => {
+    r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: codes.length, signups: 0 } })
+  })
+  check(r.status === 200, `forgotten (${r.status} ${r.text.slice(0, 160)})`)
+  const after = await eventsOf(b2.code)
+  check(before.length > 0 && JSON.stringify(after.slice(0, before.length)) === JSON.stringify(before), `its ${before.length} events are as they were`)
+  const all = (await db.query('SELECT * FROM activity_event WHERE booking_code = ANY($1) OR (action LIKE \'guest.%\' AND at > now() - interval \'10 minutes\')', [codes])).rows
+  check(!all.some(e => PERSONAL.test(JSON.stringify(e))), `and none of ${all.length} rows ever named them`)
+
+  console.log('== the log failing never stops the work')
+  // Every insert refused while one booking is made: the booking is what matters
+  await db.query(`ALTER TABLE activity_event ADD CONSTRAINT activity_check_refuses CHECK (false) NOT VALID`)
+  let b3 = null
+  try { b3 = await book() }
+  finally { await db.query('ALTER TABLE activity_event DROP CONSTRAINT activity_check_refuses') }
+  check(!!b3?.code && (await eventsOf(b3.code)).length === 0 && !!(await one('SELECT id FROM audit_log WHERE target_id = $1', [b3.code])), `booked all the same (${b3?.code})`)
+}
+catch (err) {
+  console.error(err)
+  failures.push(String(err.message))
+}
+finally {
+  // Bookings keep their payments and lines (restrict): newest things first. The events stay behind nothing: they go by code
+  try {
+    await waitFor(async () => (await one(`SELECT count(*)::int AS n FROM payment_event WHERE state = 'received'`)).n, n => n === 0, { ceilingMs: 5_000 })
+    const ids = (await db.query('SELECT id FROM booking WHERE code = ANY($1)', [codes])).rows.map(x => x.id)
+    await db.query('DELETE FROM activity_event WHERE booking_id = ANY($1)', [ids])
+    await db.query('DELETE FROM audit_log WHERE target_id = ANY($1)', [[...codes, ...ids]])
+    await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [codes])
+    for (const t of ['receipt', 'message_log', 'booking_note', 'payment_refund', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id = ANY($1)`, [ids])
+    await db.query('DELETE FROM payment_event WHERE event_key = ANY($1)', [eventKeys])
+    await db.query('DELETE FROM payout_item WHERE booking_line_id IN (SELECT id FROM booking_line WHERE booking_id = ANY($1))', [ids])
+    await db.query('DELETE FROM booking WHERE id = ANY($1)', [ids])
+    if (payoutId) {
+      await db.query(`DELETE FROM activity_event WHERE subject_id = (SELECT code FROM payout WHERE id = $1)`, [payoutId])
+      await db.query('DELETE FROM payout WHERE id = $1', [payoutId])
+    }
+    if (productId) {
+      await db.query('DELETE FROM slot WHERE product_id = $1', [productId])
+      await db.query('DELETE FROM schedule_rule WHERE product_id = $1', [productId])
+      await db.query('DELETE FROM product WHERE id = $1', [productId])
+    }
+    await db.query('DELETE FROM invitation WHERE inviter_id = ANY($1)', [userIds])
+    await db.query('DELETE FROM activity_event WHERE actor_user_id = ANY($1) OR subject_id = $2', [userIds, String(productId)])
+    await db.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
+    if (partnerId) {
+      await db.query('DELETE FROM activity_event WHERE organization_id = $1 OR supplier_organization_id = $1', [partnerId])
+      await db.query('DELETE FROM organization WHERE id = $1', [partnerId])
+    }
+  }
+  catch (err) { console.error('Clean-up:', err.message); failures.push(`clean-up: ${err.message}`) }
+  await boss.stop({ graceful: false })
+  await db.end()
+  paystack.close()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} FAILED:\n${failures.map(f => `  ${f}`).join('\n')}`)
+  process.exit(1)
+}
+console.log('\nAll activity checks passed')

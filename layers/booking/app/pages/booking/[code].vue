@@ -112,6 +112,8 @@ const occasion = computed(() => themes.value.find(t => t.slug === v.value.theme)
 usePageManifest(() => pocketed.value.to)
 useThemeSkin(computed(() => occasion.value ? { slug: occasion.value.slug, tokens: occasion.value.tokens } : null))
 const mood = computed(() => motionOf(v.value.theme, occasion.value?.tokens))
+/** A funeral: the words after the trip, and on its day, are quieter (#903) */
+const quiet = computed(() => isQuiet(v.value.theme))
 
 /* The day itself (#132, D204): from the trip's first day to the day after its last, the Now card leads; its own data says whether it's live */
 const liveWindow = computed(() => {
@@ -181,7 +183,7 @@ const trip = computed(() => tripData.value?.trip ?? null)
 const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const day = (iso: string, long = false) => formatDate(new Date(`${iso}T00:00:00Z`), long ? { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' } : { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const todayIso = () => new Date().toISOString().slice(0, 10)
-const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
+const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas, quiet: quiet.value }))
 // The server's own sum (#918, D391): money given back as a goodwill isn't asked for again
 const left = computed(() => v.value.cancelCharge ? v.value.cancelCharge.leftPesewas : v.value.leftPesewas !== undefined ? v.value.leftPesewas : v.value.totalPesewas == null ? null : v.value.status === 'paid' ? 0 : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
 // Paid by gift cards taxed when they were bought (#568, D215): those taxes aren't charged again
@@ -255,7 +257,8 @@ const next = computed(() => nextUp({
   paidAny: v.value.paidPesewas > 0,
   charge: v.value.cancelCharge ? { total: cedis(v.value.cancelCharge.chargePesewas), left: v.value.cancelCharge.leftPesewas ? cedis(v.value.cancelCharge.leftPesewas) : null } : null,
   partnerBy: partnerBy.value,
-  partnerWindow: answerWindowWords(bookingWords.value.partnerAnswer)
+  partnerWindow: answerWindowWords(bookingWords.value.partnerAnswer),
+  quiet: quiet.value
 }))
 
 /* Tabs on phones; on laptops every panel shows */
@@ -405,20 +408,22 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <!-- No signal (#52): the page comes from the phone; say how old it may be, and catch up when the signal is back -->
       <OfflineNote text="No signal. This is your trip as it was when you last opened this page; payments and changes show when you're back online." @back="catchUp" />
       <!-- The pass: what, when, who, and what's left -->
-      <section class="pass" :aria-label="`Booking ${v.code}`">
+      <DsTicket as="section" variant="filled" stub="end" class="pass" :aria-label="`Booking ${v.code}`">
         <LazyBookedMoment v-if="celebrating" :mood="mood" :occasion="v.theme" @done="celebrating = false" />
         <div class="pass-main">
           <p class="text-[0.8125rem] font-semibold">{{ checking ? 'Checking your payment…' : words.headline }} · {{ v.code }}</p>
           <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight">{{ title }}</h1>
           <p v-if="daysTo && !['cancelled', 'refunded', 'expired'].includes(v.status)" class="mt-2 text-base font-extrabold">{{ daysTo }}</p>
         </div>
-        <div class="pass-stub">
-          <p><span class="stub-label">When</span><b>{{ day(v.date) }}</b><span v-if="v.nights" class="block text-xs">{{ v.nights === 1 ? '1 night' : `${v.nights} nights` }}</span></p>
-          <p><span class="stub-label">Who</span><b>{{ v.guests === 1 ? '1 person' : `${v.guests} people` }}</b></p>
-          <p v-if="left && (v.paidPesewas || v.cancelCharge)"><span class="stub-label">Left to pay</span><b>{{ cedis(left) }}</b></p>
-          <p v-else-if="v.totalPesewas != null"><span class="stub-label">Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
-        </div>
-      </section>
+        <template #stub>
+          <div class="pass-stub">
+            <p><span class="stub-label">When</span><b>{{ day(v.date) }}</b><span v-if="v.nights" class="block text-xs">{{ v.nights === 1 ? '1 night' : `${v.nights} nights` }}</span></p>
+            <p><span class="stub-label">Who</span><b>{{ v.guests === 1 ? '1 person' : `${v.guests} people` }}</b></p>
+            <p v-if="left && (v.paidPesewas || v.cancelCharge)"><span class="stub-label">Left to pay</span><b>{{ cedis(left) }}</b></p>
+            <p v-else-if="v.totalPesewas != null"><span class="stub-label">Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
+          </div>
+        </template>
+      </DsTicket>
       <!-- Booked from a surprise plan (#134, D180) -->
       <p v-if="v.surprise" class="surprise-note mt-3">A surprise: keep this page, its messages and its calendar entry to yourself. The partners know not to contact the person it's for, and it has no link to share with them.</p>
 
@@ -426,7 +431,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <LazyWeatherNotice v-if="weatherNeeded" :lines="v.lines" :changes="v.weatherChanges" :offers="v.weatherOffers" :code="v.code" :token="token" class="mt-3" @changed="refresh()" />
 
       <!-- On the day (#132): Now, then the rest, the whole day, check-in, share -->
-      <LazyLiveDay v-if="liveOn" :code="v.code" :token="token" :occasion="title" :ask="ask" />
+      <LazyLiveDay v-if="liveOn" :code="v.code" :token="token" :occasion="title" :ask="ask" :quiet="quiet" />
 
       <!-- Next up: the one thing to do now (the Now card takes its place on the day, unless money is still owed) -->
       <section v-if="!liveOn || next.action === 'pay'" class="next mt-3" aria-labelledby="next-h">
@@ -582,9 +587,10 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 
 <style scoped>
 .hub { max-width: 36rem; padding-top: 1.25rem; }
-.pass { position: relative; display: flex; overflow: hidden; border-radius: var(--ds-radius-xl); background: var(--theme-accent); color: var(--theme-accent-ink); }
-.pass-main { flex: 1; min-width: 0; padding: 1rem 1rem 1.125rem; }
-.pass-stub { width: 7.5rem; flex: none; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem 0.75rem; border-left: 2px dashed currentColor; font-size: 0.8125rem; }
+/* The pass itself, its notches and perforation: DsTicket (#1072) */
+.pass { --tk-fill: var(--theme-accent); --tk-perf: currentColor; --tk-stub: 7.5rem; --tk-radius: var(--ds-radius-xl); --tk-notch: 9px; color: var(--theme-accent-ink); }
+.pass-main { padding: 1rem 1rem 1.125rem; }
+.pass-stub { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem 0.75rem; font-size: 0.8125rem; }
 .stub-label { display: block; font-size: 0.6875rem; }
 .next { padding: 1rem; border: 2px solid var(--theme-accent); border-radius: var(--ds-radius-l); background: var(--ds-surface-raised); color: var(--ds-ink); }
 .next-label { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }

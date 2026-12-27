@@ -9,6 +9,7 @@
 import { STATUS_LABEL, staffCedis, fetchProblem } from '../../../../../shared/utils/staff'
 import { NOTE_MAX, noteProblem } from '../../../../../shared/utils/notes'
 import { SURPRISE_PARTNER_NOTE } from '../../../../../shared/utils/partnerPortal'
+import type { TimelineEntry } from '../../../../../../activity/shared/utils/activityWords'
 import type { InvoicePaid } from '../../../../../shared/utils/corporate'
 
 interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, nightRates?: NightRateGroup[] | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, ownStop?: boolean, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null, /** An airport pick-up's arrival (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number, out?: true, nextDay?: true } | null }
@@ -53,7 +54,7 @@ interface Staff {
   onItsWayPesewas: number
   netPesewas: number
   leftPesewas: number | null
-  history: Array<{ at: string, action: string, by: string | null, details: Record<string, unknown> | null, note: string | null }>
+  history: TimelineEntry[]
   canEdit: boolean
   guestLink: string | null
   whatsapp: string | null
@@ -124,37 +125,9 @@ async function resend() {
 }
 
 const LINE_STATUS: Record<string, string> = { held: 'Held', requested: 'Asked', to_price: 'To price', quoted: 'Quoted', accepted: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }
-const ACTION: Record<string, string> = {
-  'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.stop_added': 'Stop added', 'booking.stop_removed': 'Stop taken off', 'booking.date_changed': 'Date changed', 'booking.message_sent': 'Sent to the guest', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
-  'booking.move_asked': 'Guest asked to move a stop (weather)', 'booking.move_accepted': 'Weather move: yes', 'booking.move_declined': 'Weather move: no', 'booking.weather_kept': 'Guest kept the time (weather)', 'partner.move_told': 'Told about a weather move',
-  'booking.weather_change_asked': 'Guest asked for a weather change', 'booking.weather_change_accepted': 'Weather change: a yes', 'booking.weather_change_declined': 'Weather change: a no', 'booking.weather_change_ended': 'Weather change ended', 'partner.change_told': 'Told about a weather change', 'payment.weather_change_refund': 'Weather change refund sent',
-  'booking.confirmed': 'Confirmed', 'booking.paid': 'Paid in full', 'booking.expired': 'Let go', 'booking.cancelled': 'Cancelled',
-  'booking.company_set': 'Company named', 'booking.company_removed': 'Company taken off', 'invoice.issued': 'Invoice issued', 'invoice.voided': 'Invoice voided', 'booking.on_credit': 'On credit', 'booking.transfer_recorded': 'Bank transfer recorded', 'booking.transfer_reversed': 'Bank transfer reversed', 'booking.transfer_paid_back': 'Bank transfer paid back', 'invoice.sent': 'Invoice emailed', 'invoice.reminded': 'Reminder to the company',
-  'booking.terms_accepted': 'Terms agreed', 'booking.line_accepted': 'Partner said yes', 'booking.line_declined': 'Partner said no',
-  'booking.line_timed_out': 'Partner didn\'t answer in time', 'booking.payment_refunded': 'Payment refunded', 'payment.refund_requested': 'Refund asked',
-  'payment.refund_not_started': 'Refund didn\'t start', 'payment.refund_unclear': 'Refund asked, no clear answer from Paystack: being checked', 'payment.mismatch': 'Payment didn\'t match',
-  'payment.refund_processed': 'Refund paid out', 'payment.refund_failed': 'Refund failed', 'payment.notice_mismatch': 'Paystack notice didn\'t match',
-  'payment.attention_resolved': 'Money problem sorted', 'payment.reconciliation_problems': 'Daily check found a problem', 'payment.reconciliation_failed': 'Daily check failed'
-}
-// booking.<status> (a status change the booking server writes) reads "Now: <staff words>"
-const actionWords = (action: string) => ACTION[action]
-  ?? (action.startsWith('booking.') && STATUS_LABEL[action.slice(8)] ? `Now: ${STATUS_LABEL[action.slice(8)]!.label}` : action)
-// Detail keys in words; flags and internal fields left out
-const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', kind: 'what', channel: 'by', result: 'result', totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by' }
 const REFUND_WHY: Record<string, string> = { admin: 'by staff', late_payment: 'paid too late', partner_declined: 'partner said no', cancelled: 'cancelled', overpaid: 'paid twice' }
 const REFUND_STATUS: Record<string, string> = { pending: 'on its way', processed: 'paid back', failed: 'failed, see Money that needs attention' }
-const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no' }
 const when = (t: string | null) => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' }) : ''
-// Statuses in staff words ("Paying now", not awaiting_payment); amounts in cedis
-const detailValue = (k: string, v: unknown) => /Pesewas$/.test(k)
-  ? staffCedis(Number(v))
-  : (['status', 'from', 'to'].includes(k) && typeof v === 'string' && v in STATUS_LABEL ? STATUS_LABEL[v as keyof typeof STATUS_LABEL].label : String(v))
-const detailWords = (d: Record<string, unknown> | null) => d
-  ? Object.entries(d)
-      .filter(([k, v]) => v != null && typeof v !== 'object' && typeof v !== 'boolean' && DETAIL_KEY[k] !== null)
-      .map(([k, v]) => `${DETAIL_KEY[k] ?? k.replace(/Pesewas$/, '')}: ${['why', 'reason'].includes(k) && typeof v === 'string' ? (WHY[v] ?? v.replace(/_/g, ' ')) : detailValue(k, v)}`)
-      .join(' · ')
-  : ''
 const PURPOSE: Record<string, string> = { full: 'Paid in full', deposit: 'Deposit', balance: 'Balance', share: 'A share' }
 const PAYMENT_STATUS: Record<string, string> = { success: 'received', initialized: 'checkout opened, not paid', failed: 'failed', abandoned: 'left at checkout', mismatch: 'amount did not match, see Money that needs attention' }
 
@@ -324,27 +297,14 @@ async function copyLink() {
           />
           <UAlert v-else-if="b.status === 'quoted'" color="info" variant="subtle" :title="`Quoted: pay by ${b.quoteValidUntil}`" :description="b.quoteNote ?? undefined" />
 
-          <UCard>
-            <template #header>
-              <h2 class="font-semibold text-highlighted">History</h2>
-            </template>
-            <ol class="space-y-2 text-sm">
-              <li v-for="(h, i) in b.history" :key="i" class="flex flex-wrap gap-x-2">
-                <span class="w-28 shrink-0 text-muted">{{ when(h.at) }}</span>
-                <span class="font-medium">{{ h.action === 'note' ? 'Note' : actionWords(h.action) }}</span>
-                <span v-if="h.by" class="text-muted">by {{ h.by }}</span>
-                <span v-if="h.note" class="w-full whitespace-pre-line pl-30 sm:pl-30">{{ h.note }}</span>
-                <span v-if="detailWords(h.details)" class="w-full pl-30 text-xs text-muted sm:w-auto sm:pl-0">{{ detailWords(h.details) }}</span>
-              </li>
-              <li v-if="!b.history.length" class="text-muted">Nothing recorded yet.</li>
-            </ol>
+          <BookingTimeline :entries="b.history">
             <form class="mt-4 space-y-2 border-t border-default pt-4" @submit.prevent="addNote">
               <UFormField label="Add a note" :help="noteError ?? 'For staff only; the guest never sees it. No card or ID numbers.'" :error="!!noteError">
                 <UTextarea v-model="note" :rows="2" :maxlength="NOTE_MAX" placeholder="For example: guest asked for a vegetarian lunch" class="w-full" />
               </UFormField>
               <UButton type="submit" label="Add note" icon="i-lucide-sticky-note" size="sm" :loading="noting" :disabled="!note.trim() || !!noteError" />
             </form>
-          </UCard>
+          </BookingTimeline>
         </div>
 
         <div class="space-y-4">

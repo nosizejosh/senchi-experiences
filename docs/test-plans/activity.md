@@ -1,0 +1,130 @@
+# Senchi test plan: activity
+
+Tests for what happened and who did it (#989, D402, D403). Expected results were worked out by running the code: `scripts/activity-check.mjs` and `tests/unit/activity/activity.test.ts` against the production build (26 Dec 2026). Run them on staging. Report failures by number (A2).
+
+## 0. Test data
+
+### 0. A booking with a story · 10 min · sysadmin
+**Steps:**
+1. On a phone, plan `/plan/anniversary-or-birthday` for 2 people with a stop that a partner confirms, and pay the deposit with Paystack's test card. Use the name `Yaa Test` and your own number and email. Write down the booking code.
+2. As that partner's owner, answer **Yes** on the partner's Home.
+3. As the host, open the booking and tap **Email their booking**.
+4. Give testers the code.
+
+## A. A booking's history
+
+### A1. The story, newest first · 4 min · backoffice
+**Steps:**
+1. Open the booking from **Bookings** and find **History**.
+
+**Expected:** Days as headings, the newest first, and in each the newest line first. From the bottom up: **Booked**, **Checkout opened** by the guest with the deposit's amount, **Payment received** with the same amount, **Now: Waiting on a partner**, **Partner asked**, **Partner said yes** and **Confirmed**, then **Sent to the guest** by the person who sent it. **Receipt for a payment** is there too, just after the payment. While messages aren't live, a receipt says **Held, not sent**.
+
+### A2. Who did it · 2 min · backoffice
+**Steps:**
+1. Read who did **Checkout opened**, **Partner said yes** and **Sent to the guest**.
+
+**Expected:** "by the guest", never the guest's name; the partner's business name, never its person's; the name of the person in your team.
+
+### A3. One kind at a time · 2 min · backoffice
+**Steps:**
+1. Tap **Money**, then **Money** again. Tap **Partners**, then **All**.
+
+**Expected:** **Money** shows only money lines, as many as its number says. Tapping it again shows everything. **Partners** shows the ask and the answer. **All** shows everything, and its number is the count of all lines.
+
+### A4. What a payment belongs to · 2 min · backoffice
+**Steps:**
+1. Under **Payment received** tap **What it belongs to**.
+
+**Expected:** **Payment** is the booking code and a number (like SNCH-7KQ2MD-1), the same as under **Money** on the right. Under it, **Job** and **Job run**: the job is `payments.event`, with a **Paystack notice** above it, or `payments.verify` with none when the site's own check got there first.
+
+### A5. A note · 2 min · backoffice
+**Steps:**
+1. Type a note under the history and tap **Add note**.
+
+**Expected:** **Note** is the first line, by you, with your words. **Notes** has one more.
+
+### A6. On a phone · 3 min · backoffice
+**Steps:**
+1. Open the same booking on a phone and scroll through the history. Open **What it belongs to** on a line.
+
+**Expected:** Nothing runs off the side. Amounts stay on the right of their line, and the long ids wrap inside their box.
+
+### A7. An older booking · 2 min · sysadmin
+**Steps:**
+1. Open a booking made before 27 December 2026.
+
+**Expected:** Its history is still there, each step once. Its older lines have no **What it belongs to**.
+
+## B. A host's activity
+
+### B1. What happened in the business · 4 min · backoffice
+**Steps:**
+1. As an owner or admin of the host, open **Settings → Activity**.
+2. Find the lines of the booking from section 0.
+
+**Expected:** Days as headings, the newest first. The booking has **Booked**, **Checkout opened** and **Payment received** with its amount, **Partner asked**, **Partner said yes** and **Sent to the guest**. The guest is "the guest", the partner's yes is by the partner's business, and the message by the person who sent it. Tapping the code opens the booking.
+
+### B2. Find one booking · 3 min · backoffice
+**Steps:**
+1. Type the booking's code in **Search** in small letters and press Enter. Then only the part after the dash.
+2. Type `zzz` and press Enter.
+
+**Expected:** Both times only that booking's lines. `zzz` says **Nothing matches these filters.** with **Clear them**, which shows everything again.
+
+### B3. By kind, person and days · 4 min · backoffice
+**Steps:**
+1. Tap **Money**. Tap it again.
+2. In **Who** choose yourself. Then **Partners**. Then **The site**.
+3. Choose **Anyone**, and set **From** and **To** both to yesterday.
+4. Reload the page.
+
+**Expected:** Only money lines, then everything. Only lines by you; only lines by partners' businesses; only lines by **The site**. Then only yesterday's lines, or **Nothing matches these filters.** The reload keeps the days.
+
+### B4. A price and a description · 4 min · sysadmin
+**Steps:**
+1. In **Catalogue** open a flat, change its weekend rate and its description, give the reason `Test`, and save.
+2. Open **Settings → Activity** and tap **Products**. Put the price and description back afterwards.
+
+**Expected:** **Product changed** with the flat's name, `weekend rate:` the old one → the new one, `weekend guest price:` the old one → the new one, and `description changed`, without the words of either and without your reason. Fields you didn't touch aren't there.
+
+### B5. The team · 5 min · backoffice
+**Steps:**
+1. As the host's owner, invite someone in **Settings → Members**. Once they accept, change their role to Admin, then remove them.
+2. Open **Settings → Activity** and tap **Settings and team**. Open **Who**.
+
+**Expected:** From the bottom: **Invited someone** (as member, no email address), **Joined the team** by them, **Role changed** member → admin with their name, **Left the team** with their name, by you. Their name is still in **Who**.
+
+### B6. The file · 4 min · backoffice
+**Steps:**
+1. Search for the booking's code and tap **Download CSV**. Open it in Excel.
+2. Clear the search and tap **Who looked**.
+3. Sign in as a member who isn't an owner or admin and open the page.
+
+**Expected:** One row for each line on the page, with Day, Time, Kind, What happened, Outcome, Who, About and Details, and GH₵ read right. **Activity downloaded** is there, by you, with the number of lines. The member sees the lines and no **Download CSV**.
+
+### B7. On a phone · 3 min · backoffice
+**Steps:**
+1. Open the page on a phone, use a filter, and scroll to **Show older** if it is there.
+
+**Expected:** Nothing runs off the side. Who and what each line is about sit under it. **Show older** adds lines below, none twice.
+
+## C. A partner's activity
+
+### C1. Only their own · 5 min · backoffice
+**Steps:**
+1. As the owner of the partner from section 0, open **Settings → Activity**.
+
+**Expected:** **The host asked for a stop** and **Said yes**, with the stop's name and the booking's code; the yes is by your own name. Nothing says what the guest paid, what the host charges, a refund, a message to the guest, or another partner. The code isn't a link.
+
+### C2. A payout and closed days · 5 min · backoffice
+**Steps:**
+1. Close two days in a row for one of your products under **Your experiences**.
+2. Ask the host to mark a payout to you as paid. Open **Settings → Activity** and tap **Payouts**, then **Products**.
+
+**Expected:** **Payout sent to you** with its code and amount, by **the host**, never a person's name (or by **82Brands** when their staff did it). Under **Products**, **Dates closed** with the first and last day and the product's name, by you.
+
+### C3. Not the host's · 2 min · backoffice
+**Steps:**
+1. Still as the partner, change your business's part of the page's address to the host's (`/admin/senchi/settings/activity`).
+
+**Expected:** None of the host's activity is shown.

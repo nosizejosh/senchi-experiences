@@ -173,7 +173,7 @@ Tap a booking in Today or Bookings.
 ### C4. History · 2 min · backoffice
 **Steps:** Carry on from C3.
 
-**Expected:** Oldest first, with the date and time: Booked, Checkout opened, Confirmed. Statuses read in words ("from: Paying now"), not codes like awaiting\_payment. No phone number or email appears in the history.
+**Expected:** Newest first, under the day, with the time: Confirmed, Payment received, Checkout opened, Booked, with the receipts among them. Statuses read in words ("from: Paying now"), not codes like awaiting\_payment. No phone number or email appears in the history.
 
 ### C5. Guest · 1 min · backoffice
 **Steps:** Carry on from C4.
@@ -757,7 +757,7 @@ As Josh, a sys-admin, in the 82Brands organisation (Home, with the organisation 
 ### M10. Phone size · 3 min · sysadmin
 **Steps:** On a phone, open 82Brands' Home.
 
-**Expected:** The cards two by two, without their explanations; the chart and the table fit the width (Day hidden on small phones); nothing runs off the right edge.
+**Expected:** The cards two by two, without their explanations; the chart and the table fit the width (Day hidden on small phones); nothing runs off the right edge. Pick a short range (the last 7 days) so the changes are large: a change such as "+625%" stays inside its own card, on the line under the amount when there isn't room beside it, and an amount of ten thousand cedis or more is a little smaller. The same on a laptop with the window made narrow.
 
 ### M11. What hosts are charged is in Our margin · 6 min · sysadmin
 **Steps:** On a day when no host is charged anything, note Our margin's words. Then use a test host with a commission or a subscription set in System → Hosts' payouts (payouts plan, the sections on what 82Brands charges), once a payout has taken it. Pick last month, from its 1st to its last day, and compare with that host's Reports for the month.

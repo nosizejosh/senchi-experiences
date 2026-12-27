@@ -30,6 +30,8 @@
  * - wishes for the host (#868, D377) go with the plan: members read them and a reader
  *   doesn't, organisers alone change them, saving the plan leaves them unless it sends its own,
  *   and a member who leaves takes theirs;
+ * - an organiser's Remind the provider refuses says it didn't go, isn't kept
+ *   for the gap, and goes when tried again (#928, D399);
  * - the nightly job forgets everyone 60 days after the trip, the list and the wishes too;
  * - no phone number in any answer or in the server log (SERVER_LOG).
  *
@@ -43,18 +45,20 @@
  * unless KEEP_GROUP=1.
  *
  * Usage: SERVER_LOG=server.log node scripts/group-check.mjs http://localhost:3000
- * Needs NUXT_DATABASE_URL and the catalogue seeds; the server needs
+ * Needs NUXT_DATABASE_URL, the catalogue seeds and the super-admin's sign-in
+ * (NUXT_SUPER_ADMIN_EMAILS, NUXT_SUPER_ADMIN_INITIAL_PASSWORD); the server needs
  * NUXT_SMS_PROVIDER=arkesel, NUXT_SMS_API_KEY, NUXT_SMS_SENDER_ID,
  * NUXT_SMS_API_BASE=http://localhost:4011, +233240000099 on
  * NUXT_MESSAGES_ALLOWLIST, and NUXT_GROUP_JOIN_CODE unset or true.
  * Refuses to run when NODE_ENV=production.
  */
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { person, runJob } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -77,10 +81,17 @@ const PHONES = ['0240000099', '233240000099', '+447700900123', '447700900123', '
 const noPhone = (text) => !PHONES.some(p => text.includes(p))
 
 const sms = []
+/** The stand-in says no to reminders, as Arkesel does with no credit left (#928): its 4xx with a reason */
+let refuseReminders = 0
 const arkesel = createServer((req, res) => {
   let body = ''
   req.on('data', c => (body += c))
   req.on('end', () => {
+    if (refuseReminders && /asks you to pay/.test(body)) {
+      refuseReminders++
+      res.writeHead(402, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ status: 'error', message: 'Insufficient balance' }))
+    }
     res.writeHead(req.headers['api-key'] === smsKey ? 200 : 401, { 'content-type': 'application/json' })
     if (req.headers['api-key'] !== smsKey) return res.end(JSON.stringify({ status: 'error', message: 'Invalid API key' }))
     sms.push(JSON.parse(body))
@@ -110,6 +121,7 @@ let pageCode = null
 let surpriseGroup = null
 let surprisePage = null
 let surpriseLater = null
+let splitGroup = null
 const PRICED_A = `test-group-check-a-${Math.random().toString(36).slice(2, 8)}`
 const PRICED_B = `test-group-check-b-${Math.random().toString(36).slice(2, 8)}`
 try {
@@ -358,6 +370,55 @@ try {
   check(r.status === 400 && !sv.skippable.includes(staying.slug), `a stay can't be skipped (${r.status})`)
   await db.query('DELETE FROM group_plan WHERE code = $1', [sc])
 
+  console.log('== an organiser\'s Remind the provider refuses (#928, D399)')
+  {
+    // From an address of its own, which may start only so many plans an hour. Efua's plan, booked by the sys-admin as its organiser (booking isn't open to guests yet), split with Kwame, who has only his number
+    await db.query(`UPDATE product SET booking_mode = 'instant' WHERE slug = $1`, [PRICED_A])
+    await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) SELECT gen_random_uuid(), organization_id, id, '{0,1,2,3,4,5,6}', '{10:00}', 10, current_date FROM product WHERE slug = $1`, [PRICED_A])
+    r = await call('POST', '/api/groups', { plan: { theme: 'lake-day-out', date: day, guests: 2, stops: [{ product: PRICED_A, label: 'Boat' }] }, firstName: 'Efua', phone: '+44 7700 900212' }, undefined, '10.97.0.3')
+    splitGroup = r.json?.code
+    const org = r.json?.token
+    const friend = (await call('POST', `/api/groups/${splitGroup}/join`, { firstName: 'Kwame', phone: '+44 7700 900213' })).json?.token
+    check(!!org && !!friend, 'a plan for two, and Kwame joins it')
+    for (const t of [org, friend]) await act(splitGroup, t, { do: 'coming' })
+    const staff = person(H)
+    r = await staff('POST', '/api/auth/sign-in/email', { email: process.env.NUXT_SUPER_ADMIN_EMAILS.split(',')[0].trim(), password: process.env.NUXT_SUPER_ADMIN_INITIAL_PASSWORD }, '10.97.0.1')
+    if (r.status !== 200) throw new Error(`the admin's sign-in returned ${r.status}`)
+    r = await staff('POST', '/api/bookings', { theme: 'lake-day-out', date: day, guests: 2, stops: [PRICED_A], group: splitGroup, idempotencyKey: randomUUID(), contact: { name: 'Group check Efua', email: 'group-check@example.com' }, acceptTerms: true }, '10.97.0.2', { 'x-group-member': org })
+    if (r.status !== 201) throw new Error(`booking the plan returned ${r.status}: ${r.text.slice(0, 200)}`)
+    const split = body => call('POST', `/api/groups/${splitGroup}/split`, body, org)
+    const see = async () => (await call('GET', `/api/groups/${splitGroup}`, undefined, org)).json
+    const kwameIs = (await see()).members.find(m => m.firstName === 'Kwame').id
+    const expect = (await split({ do: 'preview', method: 'equal', members: [kwameIs] })).json?.shares?.map(x => x.sharePesewas)
+    r = await split({ do: 'start', method: 'equal', members: [kwameIs], expect })
+    check(r.status === 200, `the bill is split in two (${r.status} ${r.text.slice(0, 80)})`)
+    // The site's own first reminder is settled before he has a number a text reaches, or it would be among those counted here
+    const jobs = new PgBoss({ connectionString: url })
+    jobs.on('error', () => {})
+    await jobs.start()
+    await runJob(db, jobs, 'booking.split_reminders')
+    await jobs.stop()
+    // From here Kwame's own number is a Ghana one the outbox lets through (joining by one needs a code, and a number gets three an hour)
+    await db.query(`UPDATE booking_payer SET phone = '+233240000099' WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE group_plan_id = (SELECT id FROM group_plan WHERE code = $1))`, [splitGroup])
+    const texted = () => sms.filter(m => /Efua asks you to pay/.test(m.message)).length
+    const row = async () => (await see()).booking.payers.find(p => p.number === 2)
+
+    refuseReminders = 1
+    r = await split({ do: 'remind', payer: 2 })
+    check(refuseReminders === 2 && texted() === 0, `the provider was asked once and said no (${refuseReminders - 1}, ${texted()} sent)`)
+    check(r.status === 409 && r.json?.statusMessage === 'The reminder to Kwame didn\'t go just now. Try again in a minute, or tell them yourself.', `Remind says it didn't go, not "sent" (${r.status} ${r.json?.statusMessage ?? JSON.stringify(r.json)})`)
+    r = await split({ do: 'remind', payer: 'all' })
+    check(r.status === 200 && r.json.sent === 0 && r.json.skipped === 0 && r.json.refused?.join() === 'Kwame' && !r.json.unreachable.length, `Remind everyone counts nobody and names him (${r.status} ${JSON.stringify(r.json)})`)
+    let him = await row()
+    check(him.remindedAt === null && !him.unreachable, `the organisers don't read "Reminded", nor that he can't be texted (${JSON.stringify([him.remindedAt, him.unreachable])})`)
+    refuseReminders = 0
+    r = await split({ do: 'remind', payer: 2 })
+    him = await row()
+    check(r.status === 200 && r.json.sent === 1 && texted() === 1 && !!him.remindedAt, `once the provider takes it, trying again at once goes, once (${r.status} ${r.json?.statusMessage ?? r.json?.sent}; ${texted()} sent)`)
+    r = await split({ do: 'remind', payer: 2 })
+    check(r.status === 409 && /had a reminder/.test(r.json?.statusMessage ?? '') && texted() === 1, `and one that went keeps its gap (${r.status} ${r.json?.statusMessage})`)
+  }
+
   console.log('== organisers and leaving')
   const kwameId = view.members.find(m => m.firstName === 'Kwame').id
   r = await act(groupCode, ama, { do: 'organiser', member: kwameId })
@@ -524,6 +585,12 @@ finally {
   if (surpriseGroup) await db.query('DELETE FROM group_plan WHERE code = $1', [surpriseGroup])
   if (pageCode && process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = $1', [pageCode])
   if (process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = ANY($1)', [[surprisePage, surpriseLater].filter(Boolean)])
+  if (splitGroup) {
+    await db.query('DELETE FROM payer_reminder WHERE booking_id IN (SELECT b.id FROM booking b JOIN group_plan g ON g.id = b.group_plan_id WHERE g.code = $1)', [splitGroup])
+    await db.query('DELETE FROM booking WHERE group_plan_id = (SELECT id FROM group_plan WHERE code = $1)', [splitGroup])
+    await db.query('DELETE FROM group_plan WHERE code = $1', [splitGroup])
+    await db.query('DELETE FROM slot WHERE product_id = (SELECT id FROM product WHERE slug = $1)', [PRICED_A])
+  }
   await db.query('DELETE FROM group_join_code WHERE created_at >= $1', [started])
   await db.query('DELETE FROM product WHERE slug IN ($1, $2)', [PRICED_A, PRICED_B])
   await db.end()

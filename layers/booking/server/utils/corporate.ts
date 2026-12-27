@@ -6,6 +6,7 @@ import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { taxBreakdown, taxesFor } from '../../../catalogue/shared/utils/tax'
 import { units } from '../../../catalogue/shared/utils/quote'
 import { accountProblems, belowFloor, cardOn, cardProblems, floorPrice, invoiceEmail, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, INVOICE_RESEND_MINUTES, chargeInvoice, shareInvoice, shareNote, tidyAccount, type AccountInput, type CardInput, type FloorInput } from '../../shared/utils/corporate'
+import { groupShares } from '../../shared/utils/groupShares'
 import { bookingMoney, ownedAmounts, paidForTrip, tripMoney } from '../../shared/utils/payments'
 import { paidBy } from '../../shared/utils/split'
 import { cedis, ghanaDate, receiptSettings } from '../../shared/utils/receipt'
@@ -214,7 +215,8 @@ export interface CardStop { unitPesewas: number, units: number | null, unitLabel
  * The card prices for a company's booking, by product slug, on the trip's day
  * (D223), with the units each stop needs for the group: a draft stop on the
  * quote path has none laid out yet, so they come from the product's own price
- * basis (the quote engine's `units()`), a stay for the nights from its own day. Empty with no company or no card that day.
+ * basis (the quote engine's `units()`), for those of the group it is for
+ * (#915), a stay for the nights from its own day. Empty with no company or no card that day.
  */
 export async function cardPricesFor(b: { id: string, organizationId: string, corporateAccountId: string | null, onDate: string, guests: number, nights: number | null }): Promise<Record<string, CardStop>> {
   if (!b.corporateAccountId) return {}
@@ -223,8 +225,11 @@ export async function cardPricesFor(b: { id: string, organizationId: string, cor
   const card = cardOn(cards, b.onDate)
   if (!card) return {}
   const r = await db.execute(sql`select p.slug, p.price_basis, p.min_guests, p.max_guests, c.unit_price_pesewas, (select min(l.day) from booking_line l where l.booking_id = ${b.id}::uuid and l.product_slug = p.slug) as day from rate_card_price c join product p on p.id = c.product_id where c.rate_card_id = ${card.id}::uuid`)
+  // Which of them are beds, by the product: a draft stop's line has no price basis yet
+  const lines = (await db.execute(sql`select l.product_slug as "productSlug", coalesce(l.price_basis, p.price_basis) as "priceBasis", l.guests from booking_line l left join product p on p.slug = l.product_slug and p.organization_id = l.organization_id where l.booking_id = ${b.id}::uuid and l.status not in ('cancelled', 'declined') order by l.sort_order`)).rows as Parameters<typeof groupShares>[0]
+  const few = groupShares(lines, b.guests)
   return Object.fromEntries((r.rows as Array<{ slug: string, price_basis: string, min_guests: number, max_guests: number | null, unit_price_pesewas: number, day: number | null }>).map((x) => {
-    const u = units({ priceBasis: x.price_basis as never, minGuests: Number(x.min_guests), maxGuests: x.max_guests == null ? null : Number(x.max_guests) }, b.guests, x.price_basis === 'night' ? Math.max(1, (b.nights ?? 1) - Number(x.day ?? 0)) : b.nights ?? 1)
+    const u = units({ priceBasis: x.price_basis as never, minGuests: Number(x.min_guests), maxGuests: x.max_guests == null ? null : Number(x.max_guests) }, few.get(x.slug) ?? b.guests, x.price_basis === 'night' ? Math.max(1, (b.nights ?? 1) - Number(x.day ?? 0)) : b.nights ?? 1)
     return [x.slug, { unitPesewas: Number(x.unit_price_pesewas), units: u.units, unitLabel: u.unitLabel }]
   }))
 }

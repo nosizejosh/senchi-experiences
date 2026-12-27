@@ -33,7 +33,7 @@ A rate card holds a price for each product the company agreed, per the product's
 - A product priced per car or per room night needs its seats a car or room set in the catalogue for the card to start its quote; without them you type that stop's price.
 - **Change** a card at any time. Quotes already sent keep their prices.
 - **Say why.** A new card, a new price, a product added or taken off, or new days asks for a few words on why, and needs your two-step sign-in on (**Settings → Security**). A new note doesn't.
-- **Price history**, under the cards, shows each change: when, who, why, and what it was before. If someone else changed the card while you had it open, yours isn't saved: reload the page and look again.
+- **Price history**, under the cards, shows each change: when, who, why, and what it was before. So does a change of what a product is priced by (a person instead of a group), made in the Catalogue: the card's amount stays, and is now for that. If someone else changed the card while you had it open, yours isn't saved: reload the page and look again.
 
 ## A booking for a company
 
@@ -63,7 +63,7 @@ An invoice names 82Brands and its TIN, the company with its address, TIN and PO 
 A team trip is a shared plan whose organiser set a **team budget**: the company pays up to an allowance for each person, and each person pays anything over it (D219). Guests type the company's name; only you can link the trip to the company's record, so no guest can charge a company's account.
 
 1. When the team's booking comes in (a team day-out comes as a request), open it and **Name one** on the **Company** card. The plan, the split, the company's receipt and the invoice now use the record's name. The organisers can still change the allowance, not the name. If the plan had no budget and the company has a **Team allowance per person**, the plan's budget becomes it, and a message says so.
-2. Quote it as usual: the company's rate card starts the quote.
+2. Quote it as usual: the company's rate card starts the quote. A stop that is for only some of the team starts at the price for those.
 3. The group splits it by the budget. **Don't issue an invoice before they split**: an invoice for the whole trip stops the split, and the organisers are told to ask you to void it.
 4. After the split, **Issue the invoice**. It bills **the company's share** only: its allowances and, apart, what's beyond them (the organiser's own choices, places not named yet). Each tax in it is in proportion to the booking's. Team members' own extras are never on it. The Company card marks it "The company's share of the team trip".
 5. Paid, part paid or unpaid counts only the company's own payments: the organiser's **Pay my share**, or the invoice's pay link, which pays the company's share.

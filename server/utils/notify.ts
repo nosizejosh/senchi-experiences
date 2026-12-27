@@ -97,7 +97,10 @@ export interface DispatchResult {
   summary: string
 }
 
-export class MessageRetry extends Error {}
+/** What the job should try again, with what became of each channel, for a caller that has no job to try it (#928) */
+export class MessageRetry extends Error {
+  constructor (message: string, readonly outcomes: DispatchResult['outcomes'] = {}) { super(message) }
+}
 
 /** A channel whose message reached the guest or was kept back on purpose (held is final, D88): no fallback after it */
 export const reached = (o: Outcome | undefined) => o === 'sent' || o === 'unclear' || o === 'held' || o === 'sending'
@@ -234,8 +237,8 @@ export async function notifyGuest (m: GuestMessage): Promise<DispatchResult> {
   const summary = `${m.kind}${m.booking.code ? ` for ${m.booking.code}` : ''}: ${Object.entries(outcomes).map(([c, o]) => `${c} ${o}`).join(', ')}`
   // A refusal on WhatsApp is only worth another try when Meta said to wait and no text covered it
   const failed = (['sms', 'email'] as const).some(c => outcomes[c] === 'failed') || (waitForMeta && !reached(outcomes.sms))
-  if (failed) throw new MessageRetry(`${summary}; retrying what failed`)
+  if (failed) throw new MessageRetry(`${summary}; retrying what failed`, outcomes)
   // Another job has a channel, or one crashed holding it: come back, so a crash is reclaimed after 10 minutes
-  if (Object.values(outcomes).includes('sending')) throw new MessageRetry(`${summary}; another job has it, looking again later`)
+  if (Object.values(outcomes).includes('sending')) throw new MessageRetry(`${summary}; another job has it, looking again later`, outcomes)
   return { outcomes, summary }
 }

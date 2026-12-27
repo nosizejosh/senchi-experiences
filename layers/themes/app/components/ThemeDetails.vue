@@ -76,12 +76,14 @@ const groupLine = computed(() => groupWords(t.value.groupSize, t.value.quoteAbov
         {{ quiet ? 'What I arrange' : 'Your day' }}
       </h2>
       <ol class="tickets mt-4">
-        <li v-for="(item, i) in t.bundle" :key="item.product" class="ticket">
-          <div class="stub" aria-hidden="true">
-            <b>{{ i + 1 }}</b>
-            <span>stop</span>
-          </div>
-          <div class="min-w-0 flex-1 px-4 py-3.5">
+        <DsTicket v-for="(item, i) in t.bundle" :key="item.product" as="li" class="ticket">
+          <template #stub>
+            <div class="stub" aria-hidden="true">
+              <b>{{ i + 1 }}</b>
+              <span>stop</span>
+            </div>
+          </template>
+          <div class="px-4 py-3.5">
             <p class="font-bold">
               {{ item.label }}
             </p>
@@ -107,8 +109,10 @@ const groupLine = computed(() => groupWords(t.value.groupSize, t.value.quoteAbov
               <span v-if="item.booking" class="inline-flex items-center rounded-sm px-1.5 py-1 text-[10px]/3 font-medium ring ring-inset" :class="item.booking === 'instant' ? 'bg-(--ui-primary)/10 text-(--ui-primary) ring-(--ui-primary)/25' : 'bg-ds-surface-muted text-ds-ink ring-ds-line-strong'">{{ bookingModeLabel(item.booking) }}</span>
             </div>
           </div>
-          <div v-if="item.photo" class="ticket-photo"><ProductPhoto :photo="item.photo" sizes="5rem" decorative /></div>
-        </li>
+          <template v-if="item.photo" #aside>
+            <div class="ticket-photo"><ProductPhoto :photo="item.photo" sizes="5rem" decorative /></div>
+          </template>
+        </DsTicket>
       </ol>
       <p class="mt-3 text-xs text-theme-muted">
         {{ bundleNote }}<template v-if="!total && t.bundle.some(i => i.guestPricePesewas != null)"> Your total depends on the group; I work it out when you plan.</template>
@@ -168,34 +172,14 @@ const groupLine = computed(() => groupWords(t.value.groupSize, t.value.quoteAbov
 
 <style scoped>
 .tickets { display: flex; flex-direction: column; gap: 14px; }
-.ticket {
-  position: relative;
-  display: flex;
-  background: var(--theme-bg);
-  border: 1px solid var(--theme-border);
-  border-radius: var(--ds-radius-l);
-}
-.ticket::before, .ticket::after {
-  content: "";
-  position: absolute;
-  left: 63px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--theme-bg);
-  border: 1px solid var(--theme-border);
-}
-.ticket::before { top: -8px; clip-path: inset(50% 0 0 0); }
-.ticket::after { bottom: -8px; clip-path: inset(0 0 50% 0); }
+/* The ticket itself, its notches and perforation: DsTicket (#1072) */
+.ticket { --tk-fill: var(--theme-bg); --tk-line: var(--theme-border); }
 .ticket-photo { width: 4.5rem; height: 4.5rem; flex: none; align-self: center; margin: 0.625rem 0.75rem 0.625rem 0; overflow: hidden; border-radius: var(--ds-radius-m); background: var(--ds-surface-muted); }
 .stub {
-  width: 72px;
-  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-right: 2px dashed var(--theme-border);
   padding: 12px 0;
 }
 .stub b { font-family: var(--font-heading); font-size: 1.5rem; font-weight: 800; color: var(--theme-accent); line-height: 1; }

@@ -1518,12 +1518,12 @@ useHead({ titleTemplate: null })
     </div>
 
     <template v-if="!bookable">
-      <div class="pass mt-4">
+      <DsTicket variant="filled" class="pass mt-4">
         <div class="pass-main">
           <p class="text-[0.8125rem] font-semibold opacity-85">Coming soon</p>
           <h1 class="mt-1 font-heading text-2xl font-extrabold">{{ t.name }}</h1>
         </div>
-      </div>
+      </DsTicket>
       <p class="mt-6">I can't plan this one yet. <NuxtLink :to="occasionPath(t.slug)" class="font-semibold text-theme-accent underline">Join the list</NuxtLink> and I'll tell you when it opens.</p>
     </template>
 
@@ -1531,7 +1531,7 @@ useHead({ titleTemplate: null })
       <!-- Boarding pass: what, when, how many -->
       <!-- In the chat the pass stays in view, so every answer is seen landing (#111) -->
       <div ref="chatTop" :class="{ 'chat-top': chatting }" :style="chatting ? { '--pass-up': `${passUp}px` } : undefined">
-      <section class="pass mt-4" :aria-label="hasStay ? 'Your trip' : 'Your day'">
+      <DsTicket as="section" variant="filled" stub="end" class="pass mt-4" :aria-label="hasStay ? 'Your trip' : 'Your day'">
         <div class="pass-main">
           <p class="text-[0.8125rem] font-semibold opacity-85">{{ own ? (ownName ? ownTitle(own) : 'Build your own') : shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
           <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">{{ own ? (ownName ?? ownTitle(own)) : t.name }}</h1>
@@ -1540,30 +1540,32 @@ useHead({ titleTemplate: null })
           <!-- Keep or skip (#111): build your own from the ideas (an empty own day offers it below) -->
           <NuxtLink v-if="(!own || stops.length) && !chatting" :to="ideasLink" class="mt-2 block text-sm font-semibold underline underline-offset-2">{{ own ? 'Add from ideas' : 'Build your own from ideas' }}</NuxtLink>
         </div>
-        <div class="pass-stub">
-          <label class="stub-field">
-            <span class="stub-label">When</span>
-            <span class="stub-value">{{ niceDate }}</span>
-            <input ref="dateInput" v-model="date" type="date" :min="earliestIso()" :max="latestIso()" class="stub-date" aria-label="Choose the date" @click="openPicker">
-          </label>
-          <div class="stub-field">
-            <span class="stub-label">Who</span>
-            <span class="flex items-center gap-1.5">
-              <button type="button" class="stub-step" :disabled="guests <= minGuests" aria-label="One fewer person" @click="setGuests(guests - 1)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
-              <span class="stub-value tabular-nums" aria-live="polite">{{ guests }}</span>
-              <button type="button" class="stub-step" :disabled="guests >= maxGuests" aria-label="One more person" @click="setGuests(guests + 1)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8M6 2v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
-            </span>
+        <template #stub>
+          <div class="pass-stub">
+            <label class="stub-field">
+              <span class="stub-label">When</span>
+              <span class="stub-value">{{ niceDate }}</span>
+              <input ref="dateInput" v-model="date" type="date" :min="earliestIso()" :max="latestIso()" class="stub-date" aria-label="Choose the date" @click="openPicker">
+            </label>
+            <div class="stub-field">
+              <span class="stub-label">Who</span>
+              <span class="flex items-center gap-1.5">
+                <button type="button" class="stub-step" :disabled="guests <= minGuests" aria-label="One fewer person" @click="setGuests(guests - 1)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
+                <span class="stub-value tabular-nums" aria-live="polite">{{ guests }}</span>
+                <button type="button" class="stub-step" :disabled="guests >= maxGuests" aria-label="One more person" @click="setGuests(guests + 1)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8M6 2v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
+              </span>
+            </div>
+            <div v-if="hasStay" class="stub-field">
+              <span class="stub-label">Nights</span>
+              <span class="flex items-center gap-1.5">
+                <button type="button" class="stub-step" :disabled="nights <= 1" aria-label="One night fewer" @click="setNights(nights - 1)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
+                <span class="stub-value tabular-nums" aria-live="polite">{{ nights }}</span>
+                <button type="button" class="stub-step" :disabled="nights >= 14" aria-label="One more night" @click="setNights(nights + 1)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8M6 2v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
+              </span>
+            </div>
           </div>
-          <div v-if="hasStay" class="stub-field">
-            <span class="stub-label">Nights</span>
-            <span class="flex items-center gap-1.5">
-              <button type="button" class="stub-step" :disabled="nights <= 1" aria-label="One night fewer" @click="setNights(nights - 1)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
-              <span class="stub-value tabular-nums" aria-live="polite">{{ nights }}</span>
-              <button type="button" class="stub-step" :disabled="nights >= 14" aria-label="One more night" @click="setNights(nights + 1)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8M6 2v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
-            </span>
-          </div>
-        </div>
-      </section>
+        </template>
+      </DsTicket>
 
       <!-- The chat start (#111): the ticket stands alone; the day so far (the last three) in an outlined box under it, then the conversation -->
       <ol v-if="chatting" class="pass-tail" aria-label="Your day so far">
@@ -2001,12 +2003,10 @@ useHead({ titleTemplate: null })
 .concierge-chip { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.875rem; border-radius: 999px; border: 1px solid var(--ds-line-strong); background: var(--ds-surface-raised); color: var(--ds-ink); font-weight: 700; text-decoration: none; }
 .concierge-chip:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 2px; }
 .concierge-new { margin-left: 0.5rem; padding: 0.0625rem 0.375rem; border-radius: 999px; background: var(--ds-ink); color: var(--ds-surface-raised); font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 0.125rem; }
-.pass { position: relative; display: flex; overflow: hidden; border-radius: var(--ds-radius-xl); background: var(--theme-accent); color: var(--theme-accent-ink); }
-.pass-main { flex: 1; min-width: 0; padding: 1rem 1rem 1.125rem 1.125rem; }
-.pass-stub { width: 8.5rem; flex: none; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem 0.75rem; border-left: 2px dashed rgb(255 255 255 / 0.45); }
-.pass::before, .pass::after { content: ""; position: absolute; right: calc(8.5rem - 9px); width: 18px; height: 18px; border-radius: 50%; background: var(--theme-bg); }
-.pass::before { top: -9px; }
-.pass::after { bottom: -9px; }
+/* The pass itself, its notches and perforation: DsTicket (#1072) */
+.pass { --tk-fill: var(--theme-accent); --tk-perf: rgb(255 255 255 / 0.45); --tk-stub: 8.5rem; --tk-radius: var(--ds-radius-xl); --tk-notch: 9px; color: var(--theme-accent-ink); }
+.pass-main { padding: 1rem 1rem 1.125rem 1.125rem; }
+.pass-stub { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem 0.75rem; }
 /* An outline, not a light tint: text keeps the accent ink on the accent itself, which themeSkin keeps at AA (a 16% white tint took one theme to 4.1:1, #239) */
 .stub-field { position: relative; display: flex; flex-direction: column; border-radius: 12px; padding: 0.375rem 0.625rem; border: 1.5px solid color-mix(in srgb, var(--theme-accent-ink) 45%, transparent); }
 .stub-label { font-size: 0.8125rem; opacity: 0.85; }
