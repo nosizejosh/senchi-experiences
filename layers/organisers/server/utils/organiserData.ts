@@ -4,7 +4,6 @@ import { v7 as uuidv7 } from 'uuid'
 import type { H3Event } from 'h3'
 import { member, organiserProfile, organization, orgApplication } from '~~/server/database/schema'
 import { getAuthSession, requireAuth } from '~~/server/utils/auth'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { startApplication, openApplication } from '~~/server/utils/orgApplications'
 import { emailAboutOrg, ownersAndAdmins } from '~~/server/utils/orgEmail'
@@ -175,7 +174,7 @@ export async function sendOrganiser(userId: string) {
     if (!a) throw fail(409, 'It was sent already.')
     await tx.update(organiserProfile).set({ agreedVersion: ORGANISER_AGREEMENT, agreedAt: new Date() }).where(eq(organiserProfile.organizationId, mine.id))
   })
-  await logAuditEvent({ userId, category: 'organization', action: 'application.submitted', targetType: 'organization', targetId: mine.id, status: 'success', details: JSON.stringify({ kind: 'organiser', agreement: ORGANISER_AGREEMENT }) })
+  await trace({ action: 'application.submitted', category: 'organization', userId, subject: { type: 'organization', id: mine.id } })
   await emailAboutOrg(attentionRecipients(), `${mine.name} applied to organise trips`, [`${mine.name} has sent their page to become a tour organiser.`, '', 'Ring them, then answer in System, Organisations:', '{base}/admin/82brands/system/organizations'], { orgId: mine.id, action: 'application.platform_told' })
   return organiserView((await organiserById(mine.id))!)
 }

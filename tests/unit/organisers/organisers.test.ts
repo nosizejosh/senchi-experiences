@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { busSeats, closesOn, movedUntil, openProblem, openState, ORGANISER_GROUPS, organiserLine, organiserMissing, organiserSlug, placesProblem, wheelSide, type OpenFacts } from '../../../layers/organisers/shared/utils/organisers'
@@ -113,5 +114,13 @@ describe('what a stranger is never given (D416)', () => {
   })
   it('organisers start switched off', () => {
     expect(ORGANISER_RULES.defaults).toEqual({ open: 'off', groupMax: 40, tripsOpen: 10, placesEach: 10, closeDaysBefore: 7, numbersDays: 1 })
+  })
+})
+
+describe('an organiser\'s ticket (#1072)', () => {
+  it('is the design system\'s: no perforation of its own', () => {
+    const source = readFileSync(join(__dirname, '../../../layers/organisers/app/components/OrganiserTicket.vue'), 'utf8')
+    expect(source).toContain('<DsTicket')
+    expect(source).not.toMatch(/dashed/)
   })
 })

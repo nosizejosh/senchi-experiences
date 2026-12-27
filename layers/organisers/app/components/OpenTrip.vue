@@ -119,7 +119,7 @@ useDockSpace(dock, { guess: '7rem' })
 <style scoped>
 .card { overflow: hidden; border-radius: 24px; background: var(--theme-accent); color: var(--theme-accent-ink); }
 .scene { display: block; width: 100%; height: 9.5rem; }
-.facts { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0.75rem; margin-top: 1rem; padding-top: 0.875rem; border-top: 2px dashed color-mix(in srgb, currentColor 45%, transparent); }
+.facts { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0.75rem; margin-top: 1rem; padding-top: 0.875rem; border-top: 1px solid color-mix(in srgb, currentColor 45%, transparent); }
 .facts dt { font-size: 0.8125rem; font-weight: 600; }
 .facts dd { font-size: 1.0625rem; font-weight: 800; }
 .sky { position: relative; display: flex; flex-direction: column; gap: 0.625rem; }

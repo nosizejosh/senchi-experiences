@@ -485,7 +485,7 @@ try {
   console.log('== kept out of the records')
   const events = await q(`SELECT action, kind, facts, subject_id, actor_user_id FROM activity_event WHERE organization_id = $1 OR subject_id = $1::text`, [org.id])
   const audit = await q(`SELECT action, details FROM audit_log WHERE target_id = $1`, [org.id])
-  check(events.some(e => e.action === 'organiser.numbers_read' && e.kind === 'access' && e.facts.phones === 1 && e.actor_user_id) && ['organiser.trip_opened', 'organiser.paused', 'organiser.unpaused', 'application.approved'].every(x => events.some(e => e.action === x)), `opening, pausing and every look at the numbers are in the event log (${[...new Set(events.map(e => e.action))].join(' ')})`)
+  check(events.some(e => e.action === 'organiser.numbers_read' && e.kind === 'access' && e.facts.phones === 1 && e.actor_user_id) && ['application.submitted', 'organiser.trip_opened', 'organiser.paused', 'organiser.unpaused', 'application.approved'].every(x => events.some(e => e.action === x)), `opening, pausing and every look at the numbers are in the event log (${[...new Set(events.map(e => e.action))].join(' ')})`)
   check(!PHONES.some(p => JSON.stringify([events, audit]).includes(p)) && !/447700/.test(JSON.stringify([events, audit])), 'with no number in it')
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
