@@ -295,3 +295,11 @@ Defaults are the values above (two days, 08:00 to 20:00, and so on). Put every s
 **Steps:** Set every setting changed in F2 to F7 back to its default, with the reason "Back to defaults".
 
 **Expected:** each card says "Nothing changed" when it matches the defaults, and History lists every change with its reason.
+
+### F9. How was it? asked late, rating closed early · 6 min · sysadmin
+**Steps:**
+1. Find a paid booking whose trip ended 8 days ago (System → Bookings). Open its page.
+2. In System → Bookings, **Ratings from guests**, set **A guest can rate a trip for** to 7 days (reason "F9"), and in System → Reminders set **…this long after the trip ends** to 7 days. Reload the booking's page.
+3. Put both back: 30 days and 1 day.
+
+**Expected:** after 1: **How was it?** is there, "Open until" 30 days after the trip ended. After 2: it is still there, "Open until" 14 days after the trip ended, 7 after the message went.

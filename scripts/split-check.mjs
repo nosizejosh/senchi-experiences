@@ -143,6 +143,15 @@ async function bookingPage(code, token) {
   }
 }
 const ghs = p => `GH₵${(p / 100).toLocaleString('en-GH', { minimumFractionDigits: p % 100 ? 2 : 0, maximumFractionDigits: p % 100 ? 2 : 0 })}`
+/** Which refunds Paystack was asked for from the `from`th on, and whose: printed when a count of them is off (#927) */
+async function printAskedSince(from) {
+  const more = fake.state.refunds.slice(from)
+  const rows = (await db.query('SELECT r.id::text AS id, r.status, r.reason, b.code, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE r.id::text = ANY($1)', [more.map(x => x.reference)])).rows
+  for (const x of more) {
+    const r = rows.find(r => r.id === x.reference)
+    console.log(`     asked: transaction ${x.transaction}, ${x.amount}, ref ${x.reference}: ${r ? `${r.code}, ${r.reference}, ${r.reason}, ${r.status}` : 'no refund row'}`)
+  }
+}
 const slot = () => db.query('SELECT held, booked FROM slot WHERE product_id = $1 AND on_date = $2', [productId, inDays(30)]).then(r => r.rows[0])
 
 try {
@@ -437,6 +446,7 @@ try {
   await db.query("UPDATE payment_refund SET status = 'failed' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)", [codeB])
   await runJob(db, boss, 'bookings.holds')
   check(fake.state.refunds.length === asked, `a refused refund isn't sent again by the minute's sweep (${fake.state.refunds.length - asked} sent)`)
+  if (fake.state.refunds.length !== asked) await printAskedSince(asked)
   // The same refunds as if new, with Paystack's answers lost (#752): each asked once over two sweeps, pending and raised
   const paidB = (await db.query("SELECT count(*)::int AS n FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success'", [codeB])).rows[0].n
   await db.query('DELETE FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)', [codeB])
@@ -449,6 +459,7 @@ try {
   const lost = (await db.query('SELECT id, status FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)', [codeB])).rows
   const raisedB = (await db.query('SELECT dedupe_key AS key, detail FROM money_attention WHERE booking_code = $1', [codeB])).rows
   check(lost.length === paidB && lost.every(x => x.status === 'pending') && fake.state.refunds.length - asked === paidB, `no clear answer at the deadline: each share's refund stays pending, asked once (${lost.map(x => x.status)}; ${fake.state.refunds.length - asked} asked for ${paidB} payments)`)
+  if (fake.state.refunds.length - asked !== paidB) await printAskedSince(asked)
   check(lost.every(x => raisedB.some(a => a.key === `refund_unsent:${x.id}`)) && !raisedB.some(a => /refused/.test(a.detail)), `each raised for a person, none as refused (${raisedB.map(x => x.key.split(':')[0])})`)
 
   console.log('== cancelling a split booking: each payer gets their own part (D179)')
