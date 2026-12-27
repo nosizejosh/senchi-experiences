@@ -414,12 +414,12 @@ A company's own people booking at its prices through its link (#585, D256). The 
 
 ### H10. The weather changes a company's day · 15 min · sysadmin
 **Steps:**
-1. Do the weather plan's section 0 with the test cruise, and set it to GH₵100 a person in Catalogue. On the test company's rate card add it at **GH₵90** a person, with a reason (raise it to the lowest price shown if that is higher, and use that below).
-2. On the phone with the company's link, plan 2 nights for 2 with the cruise on the first day and book it. Pay in full.
-3. Make the cruise's weather bad (weather plan, test 01) and open **Keep <day> dry** on the booking page.
-4. Take the cruise off the rate card, with a reason, and reload the booking page.
+1. Do the weather plan's section 0 (steps 1 and 2) with the test cruise. On the test company's rate card add that cruise at the lowest price the page allows, with a reason. Note its **agreed price** and its **usual price** a person.
+2. On the phone with the company's link, plan 2 nights for 2 with the cruise on the second day, and book it. Pay in full.
+3. Make the cruise's weather bad, then the next day's good (weather plan, test 01, steps 3 and 4), and open **Keep <day> dry** on the booking page.
+4. Take the cruise off the rate card, with a reason, and reload the booking page. Then put it back.
 
-**Expected:** 2: the cruise is GH₵180 for 2. 3: the next day shows no difference to pay: still GH₵90 a person. 4: the next day is **GH₵20 more**: the usual GH₵100 a person. A swap that isn't on the card is at its usual price both times.
+**Expected:** 2: the cruise is twice the agreed price. 3: the next day has no difference to pay. 4: the next day is dearer by twice the difference between the usual price and the agreed one. An indoor swap that isn't on the card is at its usual price both times.
 
 ## I. The bounds of companies and credit
 
