@@ -171,6 +171,8 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | Push reminders go from, and until before (Ghana time) | 08:00 and 20:00 | from 06:00 to 10:00; until 18:00 to 22:00, on the hour |
 | A split payer's last reminder, before the deadline | 3 hours | 1 to 12 hours |
 | …at least this long after their first | 60 minutes | 15 to 180 minutes |
+| A split payer is reminded of the rest of their share, before the balance date | 7 days | 3 to 14 days |
+| …and once more | 1 day | 1 or 2 days |
 | An organiser can remind one payer once in | 6 hours | 1 to 24 hours |
 | A partner's check counts as running out | 30 days | 7 to 90 days |
 | A check that ran out is still emailed up to | 3 days late | 1 to 7 days |

@@ -1139,3 +1139,11 @@ One group of three, paid in full by equal shares, as part B of the groups test p
 **Steps:** Lower the price by GH₵5 a person and move it again, with two parts still to pay. Then lower it by GH₵50 a person and try once more. Put the price and the rule back
 
 **Expected:** First: GH₵15.00 comes off the two parts still to pay; whoever has paid keeps their share. Then refused: "The new day costs less than the guest has paid. Keep the price, or cancel with the refund the terms allow."
+
+### V4. Reminded for the new date · 60 min · sysadmin
+**Steps:**
+1. Use a group that pays by deposit, with two shares paid as deposits and the rest still to pay, on a trip whose balance is due within a week. Wait for the reminder "the rest of your share for the trip on …".
+2. Move the booking to a day a few days later whose balance is still due within a week.
+3. Wait ten minutes, then ten more.
+
+**Expected:** After 2, each payer with something left gets it again, once, naming the new trip day and the new date the rest is due. Nobody who has paid everything gets one. Nothing more after that

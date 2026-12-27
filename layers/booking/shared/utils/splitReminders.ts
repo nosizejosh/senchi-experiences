@@ -18,17 +18,41 @@ import { brandLead, brandSignOff } from '../../../themes/shared/utils/siteBrand'
  *   then, if their `start` went at least an hour before (both System →
  *   Reminders, #660, D274).
  * - `balance7`, `balance1`: a split paid by deposit (D192), once it is
- *   confirmed, or one a move to a dearer day left with something to pay (#965): a week and a day before the balance date, to each payer with
- *   the rest of their share to pay. Within a day only `balance1` goes.
+ *   confirmed, or one a move to a dearer day left with something to pay (#965): two reminders before the balance date, to each payer with
+ *   the rest of their share to pay: 7 days and 1 day by default (System →
+ *   Reminders; the names stay). Once the last is due only it goes.
+ *   Kept with the balance date it is about (`balance7:2027-01-08`), so a
+ *   booking moved since is reminded for its new one (#1000, D461).
  * - `nudge:<n>`: an organiser's Remind, at most once every six hours per payer
  *   (System → Reminders).
  */
 
-export type AutoRound = 'start' | 'last' | 'balance7' | 'balance1'
+export type AutoRound = 'start' | 'last' | `balance7:${string}` | `balance1:${string}`
 export type ReminderRound = AutoRound | `nudge:${number}`
 
-/** The timings System → Reminders sets (#660, D274): the last reminder's hours before the deadline and least time after the first, and the gap between an organiser's reminders */
-export type SplitTimings = Pick<ReminderRules, 'splitLastHours' | 'splitLastAfterStartMinutes' | 'splitNudgeGapHours'>
+/** The balance date a round is about; null for the others, and for one kept before the date was (#1000) */
+export const roundDate = (round: string): string | null => /^balance[17]:(\d{4}-\d{2}-\d{2})$/.exec(round)?.[1] ?? null
+
+/**
+ * The rounds that count for the booking as it stands, from a payer's rows:
+ * a balance reminder only for the date the balance is due now (#1000, D461).
+ * One kept before the date was has none: it was about a day within a week of
+ * when it went, so it counts for a balance date that near, and for no other.
+ */
+export function roundsForNow<T extends { round: string, createdAt: Date }>(rows: T[], balanceDueDate: string | null): T[] {
+  return rows.flatMap((r) => {
+    if (!r.round.startsWith('balance')) return [r]
+    if (!balanceDueDate) return []
+    const about = roundDate(r.round)
+    if (about) return about === balanceDueDate ? [r] : []
+    const days = daysBetween(r.createdAt.toISOString().slice(0, 10), balanceDueDate)
+    return days >= 0 && days <= 7 ? [{ ...r, round: `${r.round}:${balanceDueDate}` }] : []
+  })
+}
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY)
+
+/** The timings System → Reminders sets (#660, D274): the last reminder's hours before the deadline and least time after the first, the days before a balance date its two reminders go (#1000), and the gap between an organiser's reminders */
+export type SplitTimings = Pick<ReminderRules, 'splitLastHours' | 'splitLastAfterStartMinutes' | 'splitNudgeGapHours' | 'splitBalanceFirstDays' | 'splitBalanceLastDays'>
 const TIMINGS: SplitTimings = REMINDER_RULES.defaults
 /** The booking statuses whose shares are collected before a deadline: a held booking, or a quote (#534, D221) */
 export const COLLECTING = ['awaiting_payment', 'quoted']
@@ -56,7 +80,7 @@ export interface SplitReminderPayer {
 
 /**
  * The automatic round due for one payer now, or null. `sent` is the rounds
- * already started for them (any channel), `startAt` when their `start` went.
+ * already started for them (any channel, `roundsForNow()`), `startAt` when their `start` went.
  */
 export function roundDue(b: SplitReminderBooking, p: SplitReminderPayer, sent: ReadonlySet<string>, startAt: Date | null, now: Date, t: SplitTimings = TIMINGS): AutoRound | null {
   if (!b.split || p.status !== 'due' || p.nowPesewas <= 0) return null
@@ -70,10 +94,11 @@ export function roundDue(b: SplitReminderBooking, p: SplitReminderPayer, sent: R
     return null
   }
   if (b.pays === 'deposit' && ['confirmed', 'balance_due'].includes(b.status) && b.balanceDueDate) {
-    const days = Math.round((Date.parse(`${b.balanceDueDate}T00:00:00Z`) - Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`)) / DAY)
+    const days = daysBetween(now.toISOString().slice(0, 10), b.balanceDueDate)
     if (days < 0) return null
-    if (days <= 1) return sent.has('balance1') ? null : 'balance1'
-    if (days <= 7 && !sent.has('balance7')) return 'balance7'
+    const [first, last] = [`balance7:${b.balanceDueDate}`, `balance1:${b.balanceDueDate}`] as const
+    if (days <= t.splitBalanceLastDays) return sent.has(last) ? null : last
+    if (days <= t.splitBalanceFirstDays && !sent.has(first)) return first
   }
   return null
 }
@@ -164,7 +189,7 @@ export function splitReminderMessage(r: SplitReminderInput): { subject: string, 
     lead = `${hoursWords(r.lastHours ?? TIMINGS.splitLastHours)} left: ${what}, ${amount}, for ${trip} is due by ${by}.`
     after = r.quote ? 'If a share is missing then, the quote ends and everyone who paid is refunded.' : 'If a share is missing then, the places go and everyone who paid is refunded.'
   }
-  else if (r.round === 'balance7' || r.round === 'balance1') {
+  else if (r.round.startsWith('balance')) {
     lead = `the rest of your share for ${trip}, ${amount}, is due by ${by}.`
   }
   else {

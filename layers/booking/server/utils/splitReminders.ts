@@ -8,7 +8,7 @@ import { receiptSettings } from '../../shared/utils/receipt'
 import { splitDue } from '../../shared/utils/split'
 import { tripMoney } from '../../shared/utils/payments'
 import { changesOwedBack } from './changesOwedBack'
-import { COLLECTING, nextNudge, nudgeAllowed, reminderGot, splitReminderMessage, roundDue, type ReminderGot, type ReminderRound } from '../../shared/utils/splitReminders'
+import { COLLECTING, nextNudge, nudgeAllowed, reminderGot, splitReminderMessage, roundDue, roundsForNow, type ReminderGot, type ReminderRound } from '../../shared/utils/splitReminders'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
 import { getSplitSettings } from './splitSettings'
@@ -148,7 +148,7 @@ async function dueNow(db: Db, b: BookingRow) {
 /**
  * Every five minutes: the automatic rounds (`roundDue()`) for split bookings
  * still collecting before their deadline, and splits paid by deposit whose
- * balance date is within a week. One log line per message, no contacts.
+ * balance date is near (System → Reminders, 7 days by default). One log line per message, no contacts.
  */
 export async function remindSplitPayers(now = new Date()): Promise<string[]> {
   const db = getAdminDB()
@@ -156,7 +156,7 @@ export async function remindSplitPayers(now = new Date()): Promise<string[]> {
   const day = now.toISOString().slice(0, 10)
   const rows = await db.select().from(booking).where(sql`${booking.split} is not null and ${booking.groupPlanId} is not null and (
     (${inArray(booking.status, COLLECTING)} and ${booking.holdExpiresAt} > ${now.toISOString()}::timestamptz)
-    or (${booking.status} in ('confirmed', 'balance_due') and ${booking.balanceDueDate} between ${day}::date and (${day}::date + 7)))`).limit(500)
+    or (${booking.status} in ('confirmed', 'balance_due') and ${booking.balanceDueDate} between ${day}::date and (${day}::date + ${timings.splitBalanceFirstDays}::int)))`).limit(500)
   const out: string[] = []
   for (const b of rows) {
     const ctx = await contextOf(db, b)
@@ -165,7 +165,7 @@ export async function remindSplitPayers(now = new Date()): Promise<string[]> {
     const sent = await db.select({ payerId: payerReminder.payerId, round: payerReminder.round, createdAt: payerReminder.createdAt, status: payerReminder.status }).from(payerReminder).where(eq(payerReminder.bookingId, b.id))
     for (const p of payers) {
       const now_ = due.rows.find(r => r.id === p.id)?.nowPesewas ?? 0
-      const mine = sent.filter(s => s.payerId === p.id)
+      const mine = roundsForNow(sent.filter(s => s.payerId === p.id), b.balanceDueDate)
       // A round whose channel the provider refused is tried again on the next runs for six hours (the ledger sends only what failed),
       // then counts as done; one not configured counts as done at once, so a missing setting isn't tried every five minutes
       const fresh = (s: { createdAt: Date }) => now.getTime() - s.createdAt.getTime() < 6 * 3_600_000
