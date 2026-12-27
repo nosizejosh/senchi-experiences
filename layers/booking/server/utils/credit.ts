@@ -11,6 +11,8 @@ import { CorporateError } from './corporate'
 import { takePlaces } from './settleCharge'
 import { clearTransferBack, raiseTransferBack, settleStayOver } from './transferBack'
 import { transfersPesewas } from './transfers'
+import { auditSharesOff, chargeSharesOf, clearShares } from './chargeShares'
+import { lockList } from './payoutList'
 import { changesUnsent, unsentSql } from './changesOwedBack'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
@@ -168,7 +170,7 @@ async function notTwice(tx: Tx, bookingId: string, direction: 'in' | 'out', t: {
  * amount is checked against what is left under the booking's lock; when
  * Paystack payments and transfers make the total, the booking is paid.
  */
-export async function recordTransfer(orgId: string, code: string, t: { amountPesewas: number, receivedOn: string, reference: string }, by: string) {
+export async function recordTransfer(orgId: string, code: string, t: { amountPesewas: number, receivedOn: string, reference: string, /** Settled by hand: also puts the partners' and host's shares on the payout list (#921, D394) */ shares?: boolean }, by: string) {
   const db = getAdminDB()
   const out = await db.transaction(async (tx) => {
     const [found] = (await tx.execute(sql`select id from booking where code = ${code} and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string }>
@@ -186,9 +188,13 @@ export async function recordTransfer(orgId: string, code: string, t: { amountPes
     const back = backOwed(b!, { ...got, transfers: got.transfers + t.amountPesewas })
     // The same for one settled by hand, whose charge this is (#801)
     if ((back > 0 || settledByHand(b!)) && b!.status === 'refunded') await tx.update(booking).set({ status: 'cancelled' }).where(eq(booking.id, b!.id))
-    return { id: row!.id, leftPesewas: Math.max(0, left - t.amountPesewas), paid, from: b!.status, back }
+    // Only the guest's own cancellation keeps a charge, so only then is there a share of it (#921, D394)
+    const shares = !!t.shares && settledByHand(b!) && b!.cancelReason === 'guest' && !b!.chargeSharesAt
+    if (shares) await tx.update(booking).set({ chargeSharesAt: new Date() }).where(eq(booking.id, b!.id))
+    return { id: row!.id, leftPesewas: Math.max(0, left - t.amountPesewas), paid, from: b!.status, back, shares }
   })
   await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_recorded', targetType: 'booking', targetId: code, details: JSON.stringify({ amountPesewas: t.amountPesewas, receivedOn: t.receivedOn, reference: t.reference.trim() }) })
+  if (out.shares) await logAuditEvent({ userId: by, category: 'payment', action: 'booking.charge_shares_listed', targetType: 'booking', targetId: code, details: '{}' })
   if (out.back) await raiseTransferBack(code, out.back)
   if (out.paid) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.paid', targetType: 'booking', targetId: code, details: JSON.stringify({ from: out.from, by: 'bank transfer' }) })
   return out
@@ -210,6 +216,8 @@ const backOwed = (b: typeof booking.$inferSelect, got: { paystack: number, trans
  */
 export async function recordPayback(orgId: string, code: string, t: { amountPesewas: number, sentOn: string, reference: string }, by: string) {
   const out = await getAdminDB().transaction(async (tx) => {
+    // It may take shares off the payout list (#921): the list's lock comes before the booking's
+    await lockList(tx)
     const [found] = (await tx.execute(sql`select id from booking where code = ${code} and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string }>
     if (!found) throw new CorporateError(404, 'Booking not found')
     const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
@@ -222,14 +230,17 @@ export async function recordPayback(orgId: string, code: string, t: { amountPese
     if (byHand) await notTwice(tx, b!.id, 'out', { amountPesewas: t.amountPesewas, onDay: t.sentOn, reference: t.reference })
     await tx.insert(bankTransfer).values({ organizationId: orgId, bookingId: b!.id, direction: 'out', amountPesewas: t.amountPesewas, receivedOn: t.sentOn, bankReference: t.reference.trim(), recordedBy: by })
     const refunded = b!.status === 'cancelled' && !b!.cancelChargePesewas && t.amountPesewas >= back && got.paystack <= 0
+    // All of it went back: there is no charge to share any more (#921)
+    const shares = byHand && t.amountPesewas >= back ? await clearShares(tx, b!) : null
     if (refunded) await tx.update(booking).set({ status: 'refunded' }).where(eq(booking.id, b!.id))
-    return { leftPesewas: back - t.amountPesewas, refunded, byHand }
+    return { leftPesewas: back - t.amountPesewas, refunded, byHand, shares }
   })
   await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_paid_back', targetType: 'booking', targetId: code, details: JSON.stringify({ amountPesewas: t.amountPesewas, sentOn: t.sentOn, reference: t.reference.trim(), ...(out.byHand ? { byHand: true } : {}) }) })
+  await auditSharesOff(by, code, out.shares, 'All of the company\'s money was paid back')
   if (!out.leftPesewas) await clearTransferBack(code)
   await settleStayOver(code)
   if (out.refunded) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.refunded', targetType: 'booking', targetId: code, details: JSON.stringify({ from: 'cancelled', by: 'bank transfer paid back' }) })
-  return out
+  return { leftPesewas: out.leftPesewas, refunded: out.refunded, byHand: out.byHand }
 }
 
 /** Reverses a transfer recorded by mistake (D254): kept, marked reversed with the reason; a booking it had paid goes back to confirmed */
@@ -238,6 +249,7 @@ export async function reverseTransfer(orgId: string, id: string, reason: string,
   if (why.length < 3 || why.length > 300) throw new CorporateError(400, 'Say why it is reversed (3 to 300 characters).')
   const db = getAdminDB()
   const out = await db.transaction(async (tx) => {
+    await lockList(tx) // as in recordPayback() (#921)
     const [t] = await tx.select().from(bankTransfer).where(and(eq(bankTransfer.id, id), eq(bankTransfer.organizationId, orgId))).limit(1)
     if (!t) throw new CorporateError(404, 'Transfer not found')
     await tx.execute(sql`select id from booking where id = ${t.bookingId}::uuid for update`)
@@ -255,11 +267,14 @@ export async function reverseTransfer(orgId: string, id: string, reason: string,
         exists (select 1 from payment_refund r where r.booking_id = ${t.bookingId}::uuid and r.status = 'processed') or exists (select 1 from bank_transfer x where x.booking_id = ${t.bookingId}::uuid and x.direction = 'out' and x.status = 'received') as went`)).rows as [{ waits: boolean, went: boolean }]
       if (r.went && !r.waits) await tx.update(booking).set({ status: 'refunded' }).where(eq(booking.id, t.bookingId))
     }
+    // The charge never came: its shares are asked about again with the next one (#921)
+    const shares = t.direction === 'in' && got.transfers <= 0 ? await clearShares(tx, b!) : null
     const back = b!.status === 'paid' && got.paystack + got.transfers < (b!.totalPesewas ?? 0)
     if (back) await tx.update(booking).set({ status: 'confirmed' }).where(eq(booking.id, t.bookingId))
-    return { code: b!.code, amountPesewas: t.amountPesewas, back, direction: t.direction }
+    return { code: b!.code, amountPesewas: t.amountPesewas, back, direction: t.direction, shares }
   })
   await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_reversed', targetType: 'booking', targetId: out.code, details: JSON.stringify({ amountPesewas: out.amountPesewas, reason: why, ...(out.direction === 'out' ? { paidBack: true } : {}) }) })
+  await auditSharesOff(by, out.code, out.shares, 'The transfer was reversed')
   if (out.back) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.confirmed', targetType: 'booking', targetId: out.code, details: JSON.stringify({ from: 'paid', by: 'transfer reversed' }) })
   return { status: 'reversed' as const }
 }
@@ -275,7 +290,7 @@ export async function creditView(b: typeof booking.$inferSelect) {
     .from(bankTransfer).where(eq(bankTransfer.bookingId, b.id)).orderBy(desc(bankTransfer.recordedAt))
   // A reminder that didn't go is tried again only while it is still due and money is left (#633)
   const trying = open && left > 0 && b.creditDueOn ? companyReminderDue({ dueOn: b.creditDueOn, onCreditOn: b.onCreditAt.toISOString().slice(0, 10) }, today(), await rulesNow(REMINDER_RULES)) : null
-  return { onCreditAt: b.onCreditAt.toISOString(), dueOn: b.creditDueOn, /** The charge of a cancelled booking (#632, D287); null while it stands or when Finance settles it by hand */ chargePesewas: b.cancelChargePesewas, /** Transfers a person still has to pay back */ backPesewas: backOwed(b, got), leftPesewas: open ? left : 0, /** Settled outside the app: the most that can be recorded in and back by bank (#801, D369) */ byHand: settledByHand(b) ? byHandRoom({ totalPesewas: b.totalPesewas, paystackPesewas: got.paystack, transfersPesewas: got.transfers }) : null, transferredPesewas: got.transfers, overdue: open && left > 0 && !!b.creditDueOn && b.creditDueOn < today(), transfers, /** The company's reminders (#633, D286), in words */ reminders: (['before', 'after'] as const).flatMap(k => b.creditReminders?.[k] ? [companyReminderWords(k, b.creditReminders[k]!, trying === k)] : []).filter(w => w != null) }
+  return { onCreditAt: b.onCreditAt.toISOString(), dueOn: b.creditDueOn, /** The charge of a cancelled booking (#632, D287); null while it stands or when Finance settles it by hand */ chargePesewas: b.cancelChargePesewas, /** Transfers a person still has to pay back */ backPesewas: backOwed(b, got), leftPesewas: open ? left : 0, /** Settled outside the app: the most that can be recorded in and back by bank (#801, D369) */ byHand: settledByHand(b) ? { ...byHandRoom({ totalPesewas: b.totalPesewas, paystackPesewas: got.paystack, transfersPesewas: got.transfers }), /** The partners' and host's shares of the charge (#921, D394) */ shares: await chargeSharesOf(b) } : null, transferredPesewas: got.transfers, overdue: open && left > 0 && !!b.creditDueOn && b.creditDueOn < today(), transfers, /** The company's reminders (#633, D286), in words */ reminders: (['before', 'after'] as const).flatMap(k => b.creditReminders?.[k] ? [companyReminderWords(k, b.creditReminders[k]!, trying === k)] : []).filter(w => w != null) }
 }
 
 /** What a company can still do on credit for this booking, for the Company card: null without terms */

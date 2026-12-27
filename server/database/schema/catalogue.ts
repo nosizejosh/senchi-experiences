@@ -309,6 +309,13 @@ export const product = pgTable('product', {
    */
   airportDropoff: boolean('airport_dropoff').notNull().default(false),
   dropoffLeadMinutes: smallint('dropoff_lead_minutes'),
+  /**
+   * What a car transfer is (#1012, D419): car | big_car | minibus | bus, or null for a car; max_guests is
+   * how many it takes. `ride` names the ride it is one choice for ("Ride back to Accra"): the host's
+   * products with the same ride are shown as one, and the guest picks the vehicle
+   */
+  vehicle: text('vehicle'),
+  ride: text('ride'),
   /** Show guests how many places each departure has (off by default; some partners prefer not to) (#179) */
   showPlaces: boolean('show_places').notNull().default(false),
   /**
@@ -406,6 +413,8 @@ export const product = pgTable('product', {
   check('product_weekend_nights_check', sql`cardinality(${t.weekendNights}) between 1 and 6 and ${t.weekendNights} <@ array[0,1,2,3,4,5,6]::smallint[]`),
   // Only a transfer priced by the car drops off at the airport, and a pick-up is its own product (#644, D298)
   check('product_airport_dropoff_check', sql`(not ${t.airportDropoff} or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car' and not ${t.airportPickup})) and (${t.dropoffLeadMinutes} is null or ${t.dropoffLeadMinutes} between 60 and 360)`),
+  // Only a transfer priced by the car, whose places are known, is a vehicle to choose (#1012, D419)
+  check('product_ride_check', sql`(${t.vehicle} is null or (${t.vehicle} in ('car', 'big_car', 'minibus', 'bus') and ${t.kind} = 'transfer' and ${t.priceBasis} = 'car')) and (${t.ride} is null or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car' and ${t.maxGuests} is not null and char_length(${t.ride}) between 2 and 60))`),
   // Only a transfer priced by the car picks up from the airport (#540, D262)
   check('product_airport_pickup_check', sql`(not ${t.airportPickup} or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car')) and (${t.bagsPerCar} is null or ${t.bagsPerCar} between 1 and 20) and (${t.childSeats} is null or ${t.childSeats} between 0 and 20) and (${t.pickupWaitMinutes} is null or ${t.pickupWaitMinutes} between 0 and 180)`),
   check('product_required_checks_check', sql`${t.requiredChecks} <@ array['gta_licence', 'boat_registration', 'life_jackets', 'insurance', 'vehicle_roadworthy', 'food_hygiene']::text[]`),

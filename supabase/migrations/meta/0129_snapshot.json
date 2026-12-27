@@ -1,6 +1,6 @@
 {
-  "id": "e7a38426-8602-4581-ac57-516426fe1876",
-  "prevId": "dc625f8c-e18a-4db9-9564-0cebdfef2d06",
+  "id": "355da587-8224-4623-a795-cdd45c08d8c5",
+  "prevId": "c7566a78-6300-4b93-96d8-56d73d9dafac",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1667,6 +1667,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "vehicle": {
+          "name": "vehicle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ride": {
+          "name": "ride",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "show_places": {
           "name": "show_places",
           "type": "boolean",
@@ -2022,6 +2034,10 @@
         "product_airport_dropoff_check": {
           "name": "product_airport_dropoff_check",
           "value": "(not \"product\".\"airport_dropoff\" or (\"product\".\"kind\" = 'transfer' and \"product\".\"price_basis\" = 'car' and not \"product\".\"airport_pickup\")) and (\"product\".\"dropoff_lead_minutes\" is null or \"product\".\"dropoff_lead_minutes\" between 60 and 360)"
+        },
+        "product_ride_check": {
+          "name": "product_ride_check",
+          "value": "(\"product\".\"vehicle\" is null or (\"product\".\"vehicle\" in ('car', 'big_car', 'minibus', 'bus') and \"product\".\"kind\" = 'transfer' and \"product\".\"price_basis\" = 'car')) and (\"product\".\"ride\" is null or (\"product\".\"kind\" = 'transfer' and \"product\".\"price_basis\" = 'car' and \"product\".\"max_guests\" is not null and char_length(\"product\".\"ride\") between 2 and 60))"
         },
         "product_airport_pickup_check": {
           "name": "product_airport_pickup_check",
@@ -6796,6 +6812,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "charge_shares_at": {
+          "name": "charge_shares_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "credit_reminders": {
           "name": "credit_reminders",
           "type": "jsonb",
@@ -7065,6 +7087,10 @@
         "booking_cancel_charge_check": {
           "name": "booking_cancel_charge_check",
           "value": "\"booking\".\"cancel_charge_pesewas\" is null or (\"booking\".\"cancel_charge_pesewas\" >= 0 and \"booking\".\"on_credit_at\" is not null and \"booking\".\"status\" in ('cancelled', 'refunded'))"
+        },
+        "booking_charge_shares_check": {
+          "name": "booking_charge_shares_check",
+          "value": "\"booking\".\"charge_shares_at\" is null or (\"booking\".\"cancel_charge_pesewas\" is null and \"booking\".\"on_credit_at\" is not null and \"booking\".\"status\" in ('cancelled', 'refunded'))"
         },
         "booking_split_check": {
           "name": "booking_split_check",
@@ -9108,6 +9134,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "price_off_pesewas": {
+          "name": "price_off_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "price_off_from_pesewas": {
+          "name": "price_off_from_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -9253,6 +9291,10 @@
         "payment_refund_rounded_up_check": {
           "name": "payment_refund_rounded_up_check",
           "value": "\"payment_refund\".\"rounded_up_pesewas\" >= 0 and \"payment_refund\".\"rounded_up_pesewas\" < 100"
+        },
+        "payment_refund_price_off_check": {
+          "name": "payment_refund_price_off_check",
+          "value": "\"payment_refund\".\"price_off_pesewas\" is null or (\"payment_refund\".\"price_off_pesewas\" between 0 and \"payment_refund\".\"amount_pesewas\" and \"payment_refund\".\"reason\" = 'admin' and \"payment_refund\".\"price_off_from_pesewas\" is not null)"
         },
         "payment_refund_amount_check": {
           "name": "payment_refund_amount_check",

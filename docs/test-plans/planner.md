@@ -383,6 +383,23 @@ Lake day, Sat 12 Dec, 2 people, the occasion's own day. Type each line in the bo
 
 **Expected:** Lunch 15:00, whether the box shows "3 p.m." or "three pm". If nothing changes, report exactly what the box showed.
 
+### D22. Children in your own words · 4 min · guest
+**Steps:** On a fresh `/plan/lake-day-out`, type each of these in the talk box and send it, one after the other:
+1. "2 adults and 2 children"
+2. "make it 6 people"
+3. "three kids and a cot"
+4. "no kids, and we don't need a cot"
+5. "a kids party for 8"
+
+**Expected:** Who and the Done line, and **Your wishes for your host** below the day:
+1. 4, "Done: 2 adults, 2 children." and "Travelling with 2 children"
+2. 6, "Done: 4 adults, 2 children."; the wish stays
+3. 7, "Done: 4 adults, 3 children and a cot." and "Travelling with 3 children", "A cot, please"
+4. 4, "Done: 4 people." and no wishes
+5. 8, "Done: somewhere lively, 8 people." and no wishes
+
+Then "three of us and a child" is 4 ("3 adults, 1 child"), "another child" 5, and "we need a child seat" changes nobody.
+
 ## E. Saving, coming back and losing signal
 
 Plans are kept on the phone only, never on our server.
@@ -2535,6 +2552,14 @@ Expected results come from `scripts/flow-check.mjs` on the seeded test stays. On
 
 **Expected:** "F2, a flat for two is for adults only, so I picked …", another stay, and tapping it offers neither F2 nor F3. With the wish gone they are offered again.
 
+### AT6. Children said to the planner · 4 min · guest
+**Steps:**
+1. Open `/plan/stay-at-senchi?stay=senchi-f2&guests=2` with a date a month away. In the talk box type "2 adults and 2 children".
+2. On the home page, in **Tell me**, type "a boat day for 2 adults and 3 kids" and tap **Lake day-out**, on a phone with no lake day-out started.
+3. In a new private window do the same with "a boat day on 13 March". When asked "How many of you?", type "three kids", then "5 of us".
+
+**Expected:** 1: 4 people, "Travelling with 2 children" in your wishes, and "F2, a flat for two is for adults only, so I picked …", another stay. 2: the planner says "Got it: 2 adults, 3 children.", shows 5 people and asks which day, never how many. 3: after "three kids", "Got it: 2 adults, 3 children." and "And how many of you in all?"; after "5 of us" it shows 5 and goes on to the next question.
+
 ## AU. Rooms put together when no one stay fits (#867, D376)
 
 Worked out by running the test site's stays. It needs a group nothing sleeps alone: on the test site take **Riverside room with breakfast**, **Family room for three**, **Cabin for two**, **Hilltop chalet for four**, **F1, the big flat** and **F5, the garden suite** off sale first (Catalogue → the stay → Unpublish), and publish them again after AU3.
@@ -2553,3 +2578,32 @@ Worked out by running the test site's stays. It needs a group nothing sleeps alo
 **Steps:** Book F5b alone on the first of those nights and pay (test card), then ask for five on the same nights again.
 
 **Expected:** Three flats for two instead, GH₵4,224, "Sleeps 6". Never "Nothing big enough". Cancel the booking and publish the stays again.
+
+## AV. Choose the vehicle for a ride (#1083, D419)
+
+It uses the test site's four vehicles for **Ride back to Accra**. They are normally sold only in the flats, so put them on the site first: as the host's owner, **In-stay ordering**, set **Car**, **Big car**, **Minibus** and **Bus back to Accra** to **On the menu and the site**. After AV5 set them back to **Only on the menu**. Pick a date about a month away for every test.
+
+### AV1. One ride, four vehicles · 5 min · guest
+**Steps:** Open `/plan/lake-day-out?own=day`, tap **Getting there** and look at the list. Add **Car back to Accra**.
+
+**Expected:** The list has the ride once, "Car back to Accra", GH₵1,200 a car, with no big car, minibus or bus of its own. Added, **Choose how you travel** lists "Car, takes 4 GH₵1,200", "Big car, takes 6 GH₵1,600", "Minibus, takes 14 GH₵2,800" and "Bus, takes 30 GH₵5,500". The car is picked, and the total is GH₵1,200.
+
+### AV2. More people · 4 min · guest
+**Steps:** From AV1, tap plus until **Who** says 7.
+
+**Expected:** "2 cars, take 4 each GH₵2,400" is picked, with "2 big cars, take 6 each GH₵3,200", the minibus at GH₵2,800 and the bus at GH₵5,500 beside it. The total says GH₵2,400 for 7.
+
+### AV3. Your own choice stays · 5 min · guest
+**Steps:** From AV2, tap **2 big cars**, reload the page, then tap plus until **Who** says 10.
+
+**Expected:** The total becomes GH₵3,200. After the reload the big cars are still picked, not the cars. With 10, "3 cars, take 4 each" says "Not enough free that day" and can't be tapped; the two big cars are still picked at GH₵3,200 for 10.
+
+### AV4. A bus with other seats · 5 min · backoffice
+**Steps:** In Catalogue open **Bus back to Accra**, set **Max guests** to 22 and save. Reload the plan from AV3. Then set it back to 30.
+
+**Expected:** The plan says "Bus, takes 22 GH₵5,500".
+
+### AV5. Say which · 3 min · guest
+**Steps:** On a new `/plan/lake-day-out?own=day` (tap **Start over** if it kept your plan), type "add the minibus back to Accra" in the talk box and send.
+
+**Expected:** The plan has the minibus picked at GH₵2,800, not the car, with the other vehicles beside it. Send "make it a bus": the bus is picked at GH₵5,500, and the ride is still there once.

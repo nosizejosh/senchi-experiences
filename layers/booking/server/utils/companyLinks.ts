@@ -61,7 +61,11 @@ export async function endLink(orgId: string, accountId: string, by: string) {
   return { ended: true }
 }
 
-export interface LinkedCompany { accountId: string, organizationId: string, name: string, expiresOn: string }
+/** Whose rate card prices a day: a host's company */
+export interface AgreedWith { accountId: string, organizationId: string }
+/** A booking's company, and the trip's first day: whose card prices it, and which card */
+export interface AgreedTrip extends AgreedWith { onDate: string }
+export interface LinkedCompany extends AgreedWith { name: string, expiresOn: string }
 
 /** The company behind a link's token: live, not past its last day, the company active; else null */
 export async function resolveLink(token: string): Promise<LinkedCompany | null> {
@@ -74,7 +78,7 @@ export async function resolveLink(token: string): Promise<LinkedCompany | null> 
 }
 
 /** The company's card prices per unit on a day, by product id; empty with no card that day */
-export async function linkPrices(c: LinkedCompany, day: string): Promise<Map<string, number>> {
+export async function linkPrices(c: AgreedWith, day: string): Promise<Map<string, number>> {
   const db = getAdminDB()
   const cards = await db.select({ id: rateCard.id, validFrom: rateCard.validFrom, validTo: rateCard.validTo }).from(rateCard).where(and(eq(rateCard.accountId, c.accountId), eq(rateCard.organizationId, c.organizationId)))
   const card = cardOn(cards, day)

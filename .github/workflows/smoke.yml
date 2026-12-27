@@ -414,7 +414,7 @@ jobs:
           echo "== every page inlines only the font faces English text needs (#248)"
           check $H/lake-day-out; n=$(grep -o '@font-face' /tmp/body | wc -l); echo "font faces inlined: $n"; [ "$n" -le 30 ]; nogrep -q 'U+400-45F' /tmp/body
           echo "== an occasion's reading part is drawn on the server and never hydrated (#248)"
-          grep -q 'class="ticket"' /tmp/body; grep -q '<details' /tmp/body
+          grep -q 'class="ds-ticket ticket"' /tmp/body; grep -q '<details' /tmp/body  # each stop in the design system's one ticket (#1072)
           echo "== guest pages carry their stylesheets inside the page, and the browser skips Nuxt's markers (#252)"
           for p in / /stay-at-senchi /lake-day-out; do
             check $H$p; [ "$code" = 200 ]; grep -q '<style data-css="/_nuxt/entry\.' /tmp/body
@@ -1153,6 +1153,9 @@ jobs:
           echo "== the flight home, and flights on a shared plan (#644, D298)"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           CHROME_PATH=/usr/bin/google-chrome NODE_ENV=test node scripts/flights-check.mjs http://localhost:3000
+          echo "== a ride in several vehicles, picked on the planner (#1083, D419)"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          CHROME_PATH=/usr/bin/google-chrome NODE_ENV=test node scripts/ride-vehicles-check.mjs http://localhost:3000
 
       - name: Paystack notices stored, processed by a job, bookings paid; late payments (#37, #42)
         if: matrix.group == 'money'

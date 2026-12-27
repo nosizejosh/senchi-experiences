@@ -402,13 +402,17 @@ try {
   if (testStays?.inStay && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
     for (const p of testStays.inStay.menu) {
       const exists = await client.query('SELECT 1 FROM product WHERE organization_id = $1 AND slug = $2', [host.id, p.slug])
-      if (exists.rowCount) continue
+      if (exists.rowCount) {
+        // Made before a ride had vehicles to choose from (#1012, D419)
+        if (p.ride) await client.query('UPDATE product SET vehicle = $3, ride = $4 WHERE organization_id = $1 AND slug = $2 AND vehicle IS NULL AND ride IS NULL AND kind = \'transfer\' AND price_basis = \'car\' AND max_guests IS NOT NULL', [host.id, p.slug, p.vehicle, p.ride])
+        continue
+      }
       const productId = randomUUID()
       await client.query(
         `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, description, price_basis, booking_mode, net_rate_pesewas, markup_percent,
-           guest_price_pesewas, rate_is_estimate, notice_hours, min_guests, max_guests, photos, rate_in_writing, terms_on_file, tested_on, in_stay, status)
-         VALUES ($1, $2, $2, NULL, $3, $4, $5, $6, $7, 'instant', $8, $9, $10, true, $11, $12, $13, '[]', true, true, current_date, 'only', 'published')`,
-        [productId, host.id, p.slug, p.kind, p.name, p.description, p.priceBasis, p.netRatePesewas, p.markupPercent, p.guestPricePesewas, p.noticeHours, p.minGuests, p.maxGuests]
+           guest_price_pesewas, rate_is_estimate, notice_hours, min_guests, max_guests, vehicle, ride, photos, rate_in_writing, terms_on_file, tested_on, in_stay, status)
+         VALUES ($1, $2, $2, NULL, $3, $4, $5, $6, $7, 'instant', $8, $9, $10, true, $11, $12, $13, $14, $15, '[]', true, true, current_date, 'only', 'published')`,
+        [productId, host.id, p.slug, p.kind, p.name, p.description, p.priceBasis, p.netRatePesewas, p.markupPercent, p.guestPricePesewas, p.noticeHours, p.minGuests, p.maxGuests, p.vehicle ?? null, p.ride ?? null]
       )
       for (const r of p.rules) {
         await client.query(

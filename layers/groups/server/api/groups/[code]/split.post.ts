@@ -36,7 +36,7 @@ const body = z.discriminatedUnion('do', [
  *   the organiser who booked); `drop` a payer who hasn't paid (their share
  *   goes to the others).
  * - Organisers `remind` one payer (by number) or everyone with something due
- *   (`all`) now, by SMS and email through the outbox, each payer at most once
+ *   (`all`) now, by WhatsApp or SMS, and email, through the outbox, each payer at most once
  *   every six hours (#102, D218); and show everyone's `amounts` to the whole
  *   group, or keep them to the organisers (the default, D217).
  * - Organisers set the team's `budget` (#103, D219): the company's name and

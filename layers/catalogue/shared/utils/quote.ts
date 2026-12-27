@@ -95,6 +95,8 @@ export interface QuoteStop {
   /** A pick-up's flights may share cars when they land within this many minutes (#737), and the children's seats the partner has */
   shareMinutes?: number
   childSeats?: number | null
+  /** What one of a car stop is called: a minibus (#1012, D419); a car when missing */
+  unit?: { one: string, many: string }
   /** Stays: weekend and peak prices over the guest price, which is the weekday's (#209); null or missing for one price */
   rates?: StayRates | null
   /** Stays: rooms that can't be sold, by night (#274): `takenByNight()`; missing when none */
@@ -186,7 +188,8 @@ const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /** How many units a stop needs for a group: people, groups, cars or room nights by its price basis (exported for company rate cards, #63, D223) */
-export function units(stop: Pick<QuoteStop, 'priceBasis' | 'maxGuests' | 'minGuests'>, guests: number, nights: number): { units: number | null, unitLabel: string, note: string | null } {
+const CAR = { one: 'car', many: 'cars' }
+export function units(stop: Pick<QuoteStop, 'priceBasis' | 'maxGuests' | 'minGuests' | 'unit'>, guests: number, nights: number): { units: number | null, unitLabel: string, note: string | null } {
   const seats = stop.maxGuests
   if (!stop.priceBasis) return { units: null, unitLabel: '', note: null }
   switch (stop.priceBasis) {
@@ -199,9 +202,10 @@ export function units(stop: Pick<QuoteStop, 'priceBasis' | 'maxGuests' | 'minGue
       return { units: n, unitLabel: plural(n, 'group', 'groups'), note: seats && n > 1 ? `Up to ${seats} people a group` : null }
     }
     case 'car': {
-      if (!seats) return { units: null, unitLabel: 'cars', note: 'Number of cars to confirm for your group' }
+      const car = stop.unit ?? CAR
+      if (!seats) return { units: null, unitLabel: car.many, note: `Number of ${car.many} to confirm for your group` }
       const n = Math.ceil(guests / seats)
-      return { units: n, unitLabel: plural(n, 'car', 'cars'), note: `Up to ${seats} people a car` }
+      return { units: n, unitLabel: plural(n, car.one, car.many), note: `Up to ${seats} people a ${car.one}` }
     }
     case 'night': {
       if (!seats) return { units: null, unitLabel: 'room nights', note: 'Rooms to confirm for your group' }
@@ -279,19 +283,20 @@ function arrivalLine(stop: QuoteStop, a: ArrivalCount, i: number, input: QuoteIn
   const cars = !seats ? null : rides ? 0 : carsFor(all, seats, stop.bagsPerCar)
   const av = availability(stop, date, cars ?? 1)
   const unitPrice = stop.guestPricePesewas
+  const car = stop.unit ?? CAR
   return {
     kind: stop.kind ?? null,
     product: stop.product,
     label: stop.label,
     units: cars,
     // Partners read this in their messages: who has the cars, and who is in them (#737)
-    unitLabel: cars == null ? 'cars' : !shared ? plural(cars, 'car', 'cars') : rides ? `${plural(a.people, 'person', 'people')} in the ${shared.ride.first} flight's cars` : `${plural(cars, 'car', 'cars')} for ${shared.flights} flights, ${shared.ride.first} to ${shared.ride.last}`,
+    unitLabel: cars == null ? car.many : !shared ? plural(cars, car.one, car.many) : rides ? `${plural(a.people, 'person', 'people')} in the ${shared.ride.first} flight's ${car.many}` : `${plural(cars, car.one, car.many)} for ${shared.flights} flights, ${shared.ride.first} to ${shared.ride.last}`,
     unitPricePesewas: unitPrice,
     amountPesewas: unitPrice != null && cars != null ? unitPrice * cars : null,
     availability: stop.bookingMode === 'on_request' && av.availability === 'open' ? 'on_request' : av.availability,
     startTimes: av.startTimes,
     ...placesOf(av),
-    note: unitPrice == null ? 'Price to confirm with the partner' : cars == null ? 'Number of cars to confirm for your group' : [rides ? null : carWords(cars, all, seats!, stop.bagsPerCar), shared ? rideWords(a.at!, shared.ride, shared.first) : null].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()),
+    note: unitPrice == null ? 'Price to confirm with the partner' : cars == null ? `Number of ${car.many} to confirm for your group` : [rides ? null : carWords(cars, all, seats!, stop.bagsPerCar, car), shared ? rideWords(a.at!, shared.ride, shared.first) : null].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()),
     day,
     date,
     minNights: null,

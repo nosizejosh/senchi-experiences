@@ -8,6 +8,7 @@ import { agreedPrices, keepUnitChange, lockCardCompanies } from '../../../../../
 import { requireTwoStep } from '../../../../../../booking/server/utils/twoStep'
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { VEHICLE_KINDS } from '../../../../../shared/utils/vehicles'
 import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/termsFeesRules'
 
 /**
@@ -78,6 +79,9 @@ const body = z.object({
   /** A car transfer to the airport for the flight home (#644, D298), and how long before the flight it gets there */
   airportDropoff: z.boolean().optional(),
   dropoffLeadMinutes: z.number().int().min(60).max(360).nullable().optional(),
+  /** A car transfer's vehicle, and the ride it is one choice for (#1012, D419) */
+  vehicle: z.enum(VEHICLE_KINDS).nullable().optional(),
+  ride: z.string().trim().max(60).transform(r => r.replace(/\s+/g, ' ') || null).nullable().optional(),
   noticeHours: z.number().int().min(0).max(24 * 60).optional(),
   dailyInstantAllotment: z.number().int().min(0).max(1000).optional(),
   needsLicence: z.boolean().optional(),
@@ -174,6 +178,9 @@ export default defineEventHandler(async (event) => {
   if ((next.lat == null) !== (next.lng == null)) throw createError({ statusCode: 400, statusMessage: 'Give both latitude and longitude, or neither' })
   if (next.airportPickup && (next.kind !== 'transfer' || next.priceBasis !== 'car')) throw createError({ statusCode: 400, statusMessage: 'Only a transfer priced by the car can pick up from the airport' })
   if (next.airportDropoff && (next.kind !== 'transfer' || next.priceBasis !== 'car')) throw createError({ statusCode: 400, statusMessage: 'Only a transfer priced by the car can drop off at the airport' })
+  if (next.kind !== 'transfer' || next.priceBasis !== 'car') Object.assign(next, { vehicle: null, ride: null })
+  if (next.ride && next.ride.length < 2) throw createError({ statusCode: 400, statusMessage: 'Name the ride, such as "Ride back to Accra"' })
+  if (next.ride && !next.maxGuests) throw createError({ statusCode: 400, statusMessage: 'Say how many people the vehicle takes (Max guests), so guests can choose it' })
   if (next.airportPickup && next.airportDropoff) throw createError({ statusCode: 400, statusMessage: 'A pick-up and a drop-off are two products, so each has its own price and flight' })
 
   // Paystack's fee from System → Payments (#659)
@@ -242,7 +249,7 @@ export default defineEventHandler(async (event) => {
       weekendNights: next.weekendNights, peakDates: next.peakDates, peakMinNights: next.peakMinNights,
       guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos, scenes: next.scenes,
       meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, deliversPhotos: next.deliversPhotos, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
-      airportPickup: next.airportPickup, bagsPerCar: next.bagsPerCar, childSeats: next.childSeats, pickupWaitMinutes: next.pickupWaitMinutes, airportDropoff: next.airportDropoff, dropoffLeadMinutes: next.dropoffLeadMinutes,
+      airportPickup: next.airportPickup, bagsPerCar: next.bagsPerCar, childSeats: next.childSeats, pickupWaitMinutes: next.pickupWaitMinutes, airportDropoff: next.airportDropoff, dropoffLeadMinutes: next.dropoffLeadMinutes, vehicle: next.vehicle, ride: next.ride,
       noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
       rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
       testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation, stayFit: next.stayFit
