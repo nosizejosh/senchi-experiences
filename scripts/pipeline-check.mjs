@@ -260,7 +260,9 @@ try {
   await other.query('BEGIN')
   await other.query('SELECT 1 FROM pipeline_lead WHERE id = $1 FOR UPDATE', [a])
   const tap = admin('POST', `${P}/${a}/company`, { host: 'senchi', company: { name: `${acme} second tap` } })
-  r = await Promise.race([tap, new Promise(done => setTimeout(done, 5000, { status: 'still waiting', text: '' }))])
+  let told = null
+  void tap.then((x) => { told = x })
+  r = await waitFor(() => told, x => !!x, { ceilingMs: 5000 }) ?? { status: 'still waiting', text: '' }
   await other.query('ROLLBACK')
   await other.end()
   await tap
