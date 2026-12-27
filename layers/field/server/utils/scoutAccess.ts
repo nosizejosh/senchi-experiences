@@ -4,7 +4,7 @@ import { member, organization } from '~~/server/database/schema'
 import { requireAuth } from '~~/server/utils/auth'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { memberRole } from '~~/server/utils/orgKinds'
-import { isScoutRole, roleMay } from '~~/server/utils/permissions'
+import { isScoutRole, isTeamRole, roleMay } from '~~/server/utils/permissions'
 
 /**
  * The scout behind a request to /api/scout/<organisation>/… (#1102, D441).
@@ -26,11 +26,11 @@ export async function requireScout(event: H3Event, action: 'create' | 'read' | '
   return { user, org }
 }
 
-/** Where someone scouts, if they do: the address of their screens */
+/** Where someone scouts and does nothing else, so signing in takes them there; someone on the team too keeps the back office */
 export async function scoutsFor(userId: string): Promise<string | null> {
   const rows = await getAdminDB().select({ slug: organization.slug, role: member.role }).from(member).innerJoin(organization, eq(organization.id, member.organizationId))
     .where(and(eq(member.userId, userId), eq(organization.isPlatform, true)))
-  return rows.find(r => isScoutRole(r.role))?.slug ?? null
+  return rows.find(r => isScoutRole(r.role) && !isTeamRole(r.role))?.slug ?? null
 }
 
 /** The platform organisation, which System's scouts belong to */

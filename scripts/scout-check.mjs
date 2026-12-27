@@ -26,9 +26,10 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import pg from 'pg'
+import sharp from 'sharp'
 import { COVERED, EXEMPT } from './api-cross-tenant-routes.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, person as jar, sleep, withTwoStep } from './lib/money-test.mjs'
+import { checker, person as jar, sleep, waitFor, withTwoStep } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -103,6 +104,8 @@ try {
     r = await admin('POST', '/api/admin/scouts/people', { email })
     check(r.status === 200, `${who} is invited (got ${r.status} ${r.json?.statusMessage ?? ''})`)
     const inv = await one(`SELECT id, role FROM invitation WHERE email = $1 AND status = 'pending'`, [email])
+    const days = (new Date((await one('SELECT expires_at FROM invitation WHERE id = $1', [inv?.id]))?.expires_at) - Date.now()) / 86_400_000
+    check(days > 6 && days < 8, `${who}'s is good for a week (${days.toFixed(1)} days)`)
     check(inv?.role === 'scout', `${who}'s invitation says scout (${inv?.role})`)
     r = await (who === 'ama' ? ama : kojo)('POST', '/api/auth/organization/accept-invitation', { invitationId: inv?.id })
     check(r.status === 200, `${who} accepts it (got ${r.status})`)
@@ -127,7 +130,9 @@ try {
   check(files.length > 130 && !wrong.length, `every host, partner and organisation route refuses a scout (${files.length} tried${wrong.length ? `; not refused: ${wrong.join(', ')}` : ''})`)
   const auth = [
     ['POST', '/api/auth/organization/set-active', { organizationSlug: '82brands' }], ['GET', '/api/auth/organization/get-full-organization?organizationSlug=82brands'], ['GET', `/api/auth/organization/get-full-organization?organizationId=${orgs.senchi}`],
-    ['GET', `/api/auth/organization/list-members?organizationId=${orgs['82brands']}`], ['GET', '/api/auth/organization/list-members?organizationSlug=senchi'], ['GET', `/api/auth/organization/list-invitations?organizationId=${orgs['82brands']}`],
+    ['GET', `/api/auth/organization/list-members?organizationId=${orgs['82brands']}`], ['GET', '/api/auth/organization/list-members?organizationSlug=senchi'],
+    // Postgres reads these as the same id (the review of #1102)
+    ['GET', `/api/auth/organization/list-members?organizationId=${orgs['82brands'].toUpperCase()}`], ['GET', `/api/auth/organization/get-full-organization?organizationId=${encodeURIComponent(`{${orgs['82brands']}}`)}`], ['POST', '/api/auth/organization/set-active', { organizationId: orgs['82brands'].replaceAll('-', '') }], ['GET', `/api/auth/organization/list-invitations?organizationId=${orgs['82brands']}`],
     ['POST', '/api/auth/organization/invite-member', { email: 'x@example.com', role: 'member', organizationId: orgs['82brands'] }], ['POST', '/api/auth/organization/update-member-role', { memberId: randomUUID(), role: 'owner', organizationId: orgs['82brands'] }]
   ]
   for (const [method, path, body] of auth) {
@@ -140,13 +145,32 @@ try {
   r = await scoutThere('GET', '/admin/senchi'); check(r.status === 404, `a host's back office → 404 (got ${r.status})`)
   r = await scoutThere('GET', '/api/scout/senchi/home'); check(r.status === 403, `scouting for a host → 403 (got ${r.status})`)
 
+  // Routes that read the team themselves: Help for hosts, and a teammate's photo
+  await admin('POST', '/api/auth/organization/set-active', { organizationSlug: '82brands' })
+  const shot = new FormData()
+  shot.append('file', new Blob([await sharp({ create: { width: 300, height: 300, channels: 3, background: '#ad3d14' } }).jpeg().toBuffer()], { type: 'image/jpeg' }), 'me.jpg')
+  const photoOf = async () => (await one(`SELECT image FROM "user" WHERE email = $1`, [adminEmail])).image
+  const hadPhoto = await photoOf()
+  if (!hadPhoto) await admin.form('/api/profile/photo', shot)
+  const own = [['Help for hosts', '/api/manual/catalogue'], ['a teammate\'s photo', await photoOf()]]
+  for (const [what, path] of own) { r = await scoutThere('GET', path); check(r.status === 404 || r.status === 403, `${what} is refused (${r.status} ${path?.slice(0, 20)})`) }
+
   // The control: the same person, the same addresses, as a member
   await q(`UPDATE member SET role = 'member' WHERE user_id = $1 AND organization_id = ANY($2)`, [users.ama, [orgs.senchi, orgs['dodi-world']]])
   const gets = COVERED.filter(f => /^(host|partner)\//.test(f) && f.endsWith('.get.ts') && !/\/\[(?!slug)/.test(f))
   let passed = 0
   for (const f of gets) { const { path } = asRequest(f); if ((await scoutThere('GET', path)).status === 200) passed++ }
+  for (const [what, path] of own) { r = await scoutThere('GET', path); check(r.status === 200, `${what} opens for them as a member (${r.status})`) }
+  if (!hadPhoto) await admin('DELETE', '/api/profile/photo')
   check(passed >= 15, `as a member the same person reads ${passed} of ${gets.length} of them`)
   await q(`DELETE FROM member WHERE user_id = $1 AND organization_id = ANY($2)`, [users.ama, [orgs.senchi, orgs['dodi-world']]])
+
+  console.log('== who may make a scout, or make one something else')
+  const owns = await admin('POST', '/api/auth/organization/invite-member', { email: `x-${s}@example.com`, role: 'scout', organizationId: orgs.senchi })
+  check(owns.status === 403, `a scout for a host can't be invited (got ${owns.status})`)
+  const kojosRow = (await one('SELECT id FROM member WHERE user_id = $1', [users.kojo])).id
+  r = await admin('POST', '/api/auth/organization/update-member-role', { memberId: kojosRow, role: 'member', organizationId: orgs['82brands'] }); check(r.status === 403, `a scout made a member by Better-Auth's route → 403 (got ${r.status})`)
+  r = await admin('POST', '/api/org/transfer', { email: people.kojo }); check(r.status === 400 && (await one('SELECT role FROM member WHERE id = $1', [kojosRow])).role === 'scout', `the organisation can't be handed to a scout (got ${r.status})`)
 
   console.log('== areas are data')
   const area = async (name, pin, radiusMetres) => {
@@ -197,6 +221,18 @@ try {
     const saved = r.json?.updatedAt
     r = await add(ama, { ...north(HERE, -80), name: 'Third stall' }); check(r.status === 409, `now 80 m away is the same business (${r.status})`)
     r = await save(rules.settings, saved); check(r.status === 200, 'and it is put back')
+    // The save emptied the settings' cache: a phone sending ten at once, the first of them slow, must not wait for connections it is itself holding
+    const slow = new pg.Client({ connectionString: url })
+    await slow.connect()
+    await slow.query('BEGIN')
+    await slow.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`field_scout:${users.kojo}`])
+    const from = Date.now()
+    const many = Promise.all(Array.from({ length: 10 }, (_, i) => add(kojo, { name: `Many ${i}`, contactPhone: null, contactName: null, note: null, ...north(HERE, 700 + i) })))
+    await waitFor(async () => (await one(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`)).n, n => n >= 4, { ceilingMs: 3000, everyMs: 50 })
+    await slow.query('COMMIT')
+    await slow.end()
+    const went = await many
+    check(went.every(x => x.status === 200) && Date.now() - from < 5000, `ten at once behind a slow one go through in ${Date.now() - from} ms (${went.map(x => x.status)})`)
   })
 
   console.log('== changes and visits')
@@ -208,13 +244,22 @@ try {
   r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { version: 1, note: 'From an old copy' }); check(r.status === 409 && r.json?.data?.reason === 'changed' && r.json.data.now?.name === `${NAME} weavers`, `an old copy is refused with what it is now (${r.status})`)
   r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { version: 2, ...north(HERE, 60) }); check(r.status === 409 && r.json?.data?.reason === 'duplicate', `moving it onto her second stall → 409 (got ${r.status})`)
   r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { version: 2, status: 'agreed' }); check(r.status === 400, `the status isn't hers to type (got ${r.status})`)
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { version: 1, name: `${NAME} weavers` }); check(r.status === 200 && r.json?.version === 2, `the same change sent again, its answer lost, isn't a conflict (${r.status}, version ${r.json?.version})`)
+  const next = (await ama('GET', '/api/scout/82brands/home')).json.prospects.find(p => p.name === 'Next door')
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${next.id}`, { version: next.version, contactPhone: PHONE }); check(r.status === 409 && r.json?.data?.prospect === first, `giving a neighbour her first one's phone → 409 (got ${r.status})`)
+  await admin('PATCH', `/api/admin/scouts/areas/${senchi}`, { open: false })
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${next.id}`, { version: next.version, ...north(HERE, 1500) }); check(r.status === 200 && r.json?.areaId === senchi, `a pin is put right in an area closed since (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${next.id}`, { version: next.version + 1, ...north(HERE, 9000) }); check(r.status === 409, `but not taken out of it (${r.status})`)
+  await admin('PATCH', `/api/admin/scouts/areas/${senchi}`, { open: true })
   const visit = randomUUID()
   const hour = h => new Date(Date.now() - h * 3_600_000).toISOString()
   r = await ama('POST', `/api/scout/82brands/prospects/${first}/visits`, { id: visit, outcome: 'agreed', note: NOTE, visitedAt: hour(1) }); check(r.json?.status === 'agreed' && r.json.visits.length === 1, `a visit: they want to join (${r.json?.status})`)
   r = await ama('POST', `/api/scout/82brands/prospects/${first}/visits`, { id: visit, outcome: 'agreed', visitedAt: hour(1) }); check(r.status === 200 && r.json?.visits.length === 1, `sent twice, it counts once (${r.json?.visits?.length})`)
   r = await ama('POST', `/api/scout/82brands/prospects/${first}/visits`, { id: randomUUID(), outcome: 'declined', visitedAt: hour(30) }); check(r.json?.status === 'agreed' && r.json.visits.length === 2 && r.json.visits[1].outcome === 'declined', 'one made before it and sent late is kept in its place, and the newer answer stands')
-  r = await kojo('GET', '/api/scout/82brands/home'); check(!r.text.includes(NAME) && !r.text.includes(CONTACT) && r.json.prospects.every(p => p.name === 'At once'), 'Kojo\'s list holds nothing of Ama\'s')
-  r = await admin('GET', '/api/admin/scouts'); check(r.json?.prospects?.some(p => p.id === first && p.visits === 2 && p.contactPhone === PHONE && p.scout === 'Scout ama'), 'System → Scouts shows it, with its visits and whose it is')
+  await ama('POST', `/api/scout/82brands/prospects/${next.id}/visits`, { id: randomUUID(), outcome: 'away', visitedAt: hour(1) })
+  r = await ama('POST', `/api/scout/82brands/prospects/${next.id}/visits`, { id: randomUUID(), outcome: 'agreed', visitedAt: hour(40) }); check(r.json?.status === 'agreed', `a yes sent late isn't lost to a newer "nobody there" (${r.json?.status})`)
+  r = await kojo('GET', '/api/scout/82brands/home'); check(!r.text.includes(NAME) && !r.text.includes(CONTACT) && r.json.prospects.every(p => /^(At once|Many \d)$/.test(p.name)), 'Kojo\'s list holds nothing of Ama\'s')
+  r = await admin('GET', '/api/admin/scouts'); check(r.json?.prospects?.some(p => p.id === first && p.visits.length === 2 && p.visits[0].note === NOTE && p.note === NOTE && p.contactPhone === PHONE && p.scout === 'Scout ama'), 'System → Scouts shows it, with its visits and whose it is')
 
   console.log('== the team\'s own pages')
   await admin('POST', '/api/auth/organization/set-active', { organizationSlug: '82brands' })
@@ -227,6 +272,12 @@ try {
   r = await admin('DELETE', `/api/admin/scouts/people/${users.ama}`); check(r.status === 200, `Ama is taken off (got ${r.status})`)
   r = await ama('GET', '/api/scout/82brands/home'); check(r.status === 403, `she reads nothing from that moment (got ${r.status})`)
   r = await admin('GET', '/api/admin/scouts'); check(r.json?.prospects?.some(p => p.id === first) && !r.json.scouts.some(x => x.id === users.ama), 'her prospects stay')
+
+  await admin('POST', '/api/admin/scouts/people', { email: people.kojo }) // 409: he is one already
+  await q('INSERT INTO field_area_scout (area_id, organization_id, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [senchi, orgs['82brands'], users.ama])
+  await admin('POST', '/api/admin/scouts/people', { email: people.ama })
+  await ama('POST', '/api/auth/organization/accept-invitation', { invitationId: (await one(`SELECT id FROM invitation WHERE email = $1 AND status = 'pending'`, [people.ama]))?.id })
+  r = await ama('GET', '/api/scout/82brands/home'); check(r.status === 200 && r.json.areas.length === 0 && r.json.prospects.length > 0, `invited again, she starts on no area, with what she found (${r.json?.areas?.length} areas, ${r.json?.prospects?.length} prospects)`)
 
   console.log('== nothing about anyone in the logs')
   const said = JSON.stringify([await q(`SELECT * FROM activity_event WHERE action LIKE 'prospect.%' OR action LIKE 'field_area.%'`), await q(`SELECT * FROM audit_log WHERE created_at > now() - interval '1 hour'`)])

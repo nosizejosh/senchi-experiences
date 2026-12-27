@@ -97,4 +97,4 @@ export function phoneTime(iso: string | null | undefined, now = new Date()): Dat
 }
 
 export interface ProspectVisit { id: string, outcome: VisitOutcome, note: string | null, visitedAt: string }
-export interface ProspectView extends ProspectFields { id: string, areaId: string, status: ProspectStatus, version: number, foundAt: string, updatedAt: string, visits: ProspectVisit[] }
+export interface ProspectView extends ProspectFields { id: string, areaId: string, /** The area's name, there too once the scout is off it */ area: string, status: ProspectStatus, version: number, foundAt: string, updatedAt: string, visits: ProspectVisit[] }

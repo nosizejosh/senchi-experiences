@@ -24,11 +24,11 @@ Everything is in **System → Scouts**.
 2. They open the link, make an account and are taken to their own page. It works for 7 days.
 3. On an area, choose them in the list beside it. Until then they can't add anything.
 
-They must use an email that isn't already on your team. **Remove** ends their access at once; what they found stays here with their name on it.
+Only an owner or admin of 82Brands can invite, and the email can't be one already on your team. **Remove** ends their access at once; what they found stays here with their name on it. Another scout can't take those over yet (#1140), and adding the same business again is refused. Invited again later, they start on no area.
 
 ## Prospects
 
-The table shows every business found, newest first: what it offers, its contact, the area, who found it, where it stands and how often it was visited. **Map** opens its pin.
+The table shows the newest 200 businesses: what it offers, its contact, the area, who found it, where it stands and how often it was visited. **Map** opens its pin, and the number of visits opens each visit and the scout's note.
 
 | Status | It means |
 | --- | --- |
@@ -37,7 +37,7 @@ The table shows every business found, newest first: what it offers, its contact,
 | Agreed | They want to join |
 | Said no | They said no |
 
-A visit moves the status by itself.
+A visit moves the status by itself. Nobody there changes nothing.
 
 ## When two scouts find the same business
 

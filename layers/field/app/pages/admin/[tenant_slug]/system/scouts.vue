@@ -4,7 +4,7 @@
  * them, invitations, and every prospect found. Sys-admins only (the server's
  * System guard and each route check). docs/manual/43-scouts.md
  */
-import { AREA_LIMITS, parsePin, pinWords, PROSPECT_CATEGORIES, PROSPECT_STATUSES } from '../../../../../shared/utils/scouts'
+import { AREA_LIMITS, parsePin, pinWords, PROSPECT_CATEGORIES, PROSPECT_STATUSES, VISIT_OUTCOMES } from '../../../../../shared/utils/scouts'
 import type { OfficeArea, OfficeProspect, OfficeScout } from '../../../../../server/utils/scoutOffice'
 
 const toast = useToast()
@@ -66,6 +66,7 @@ async function remove() {
   if (s && await run('remove', () => $fetch(`/api/admin/scouts/people/${s.id}`, { method: 'DELETE' }), `${s.name} is no longer a scout`)) leaving.value = null
 }
 
+const reading = ref<OfficeProspect | null>(null)
 const columns = [{ accessorKey: 'name', header: 'Prospect' }, { accessorKey: 'area', header: 'Area' }, { accessorKey: 'scout', header: 'Scout' }, { accessorKey: 'status', header: 'Status' }, { accessorKey: 'visits', header: 'Visits' }, { accessorKey: 'foundAt', header: 'Found' }]
 const mapLink = (p: OfficeProspect) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`
 </script>
@@ -132,6 +133,7 @@ const mapLink = (p: OfficeProspect) => `https://www.google.com/maps/search/?api=
                 <p class="text-sm">{{ PROSPECT_CATEGORIES[row.original.category] }} · <a :href="mapLink(row.original)" target="_blank" rel="noopener" class="underline">map</a></p>
                 <p v-if="row.original.contactName || row.original.contactPhone" class="text-sm">{{ [row.original.contactName, row.original.contactPhone].filter(Boolean).join(', ') }}</p>
               </template>
+              <template #visits-cell="{ row }"><UButton v-if="row.original.visits.length || row.original.note" :label="row.original.visits.length ? String(row.original.visits.length) : 'Note'" color="neutral" variant="outline" size="xs" :aria-label="`Visits and note: ${row.original.name}`" @click="reading = row.original" /><span v-else>0</span></template>
               <template #scout-cell="{ row }">{{ row.original.scout ?? 'Someone who left' }}</template>
               <template #status-cell="{ row }">{{ PROSPECT_STATUSES[row.original.status] }}</template>
               <template #foundAt-cell="{ row }">{{ day(row.original.foundAt) }}</template>
@@ -153,6 +155,19 @@ const mapLink = (p: OfficeProspect) => `https://www.google.com/maps/search/?api=
         </form>
       </template>
       <template #footer><UButton type="submit" form="area-form" :label="editing === 'new' ? 'Open the area' : 'Save'" :loading="busy === 'area'" /><UButton label="Cancel" color="neutral" variant="ghost" @click="editing = null" /></template>
+    </UModal>
+
+    <UModal :open="!!reading" :title="reading?.name ?? ''" description="What the scout wrote, and every visit." @update:open="v => { if (!v) reading = null }">
+      <template #body>
+        <p v-if="reading?.note" class="mb-4 whitespace-pre-line">{{ reading.note }}</p>
+        <p v-if="!reading?.visits.length" class="text-sm text-muted">Not visited yet.</p>
+        <ul v-else class="divide-y divide-default">
+          <li v-for="v in reading.visits" :key="v.id" class="py-3 first:pt-0 last:pb-0">
+            <p class="font-medium text-highlighted">{{ VISIT_OUTCOMES[v.outcome].label }}, {{ day(v.visitedAt) }}</p>
+            <p v-if="v.note" class="whitespace-pre-line text-sm text-muted">{{ v.note }}</p>
+          </li>
+        </ul>
+      </template>
     </UModal>
 
     <UModal :open="!!leaving" :title="`Remove ${leaving?.name ?? ''}?`" description="They stop being a scout at once. Their prospects stay here, with their name on them." @update:open="v => { if (!v) leaving = null }">

@@ -5,8 +5,8 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { admin, jwt, openAPI, organization, twoFactor } from 'better-auth/plugins'
 import { adminAc, defaultAc, userAc } from 'better-auth/plugins/admin/access'
-import { ac, roles } from './permissions'
-import { refusedByTeamGate } from './teamGate'
+import { ac, isScoutRole, roles } from './permissions'
+import { clearScoutAreas, isPlatformOrg, refusedByTeamGate } from './teamGate'
 import { checkProfileUpdate } from './profileUpdate'
 import { v7 as uuidv7 } from 'uuid'
 import * as schema from '../database/schema'
@@ -435,9 +435,15 @@ export const createBetterAuth = () => betterAuth({
           const problem = await orgChangeProblem(m.organizationId, change)
           if (problem) throw new APIError('BAD_REQUEST', { message: problem })
         },
-        beforeCreateInvitation: async ({ organization: org }) => {
+        beforeCreateInvitation: async ({ invitation, inviter, organization: org }) => {
+          // Scouts work for the platform, and only a sys-admin invites one (System → Scouts, #1102, D441)
+          if (isScoutRole(invitation.role) && !((inviter as { role?: string }).role === 'sys-admin' && await isPlatformOrg(org.id))) throw new APIError('FORBIDDEN', { message: 'Scouts are invited in System → Scouts.' })
           const { isApplying } = await import('./orgApplications')
           if (await isApplying(org.id)) throw new APIError('FORBIDDEN', { message: 'You can invite people once 82Brands approves your business.' })
+        },
+        // Nobody goes between the team and scouting by a change of role: their account would keep both lives
+        beforeUpdateMemberRole: async ({ member: m, newRole }) => {
+          if (isScoutRole(m.role) || isScoutRole(newRole)) throw new APIError('FORBIDDEN', { message: 'Scouts are looked after in System → Scouts.' })
         },
         // Who joined, left or changed role in a business's own Activity (#991, D403): by id, never the address invited
         afterCreateInvitation: async ({ invitation, organization: org, inviter }) => {
@@ -445,6 +451,7 @@ export const createBetterAuth = () => betterAuth({
         },
         afterAcceptInvitation: async ({ member: m, organization: org, user }) => {
           await trace({ action: 'team.joined', subject: { type: 'organization', id: org.id }, userId: user.id, facts: { role: m.role, person: user.id } })
+          if (isScoutRole(m.role)) await clearScoutAreas(user.id, org.id)
         },
         // Better-Auth's own page for an invitation answers here; who said no is nobody's in the team, so no one is named
         afterRejectInvitation: async ({ organization: org }) => {

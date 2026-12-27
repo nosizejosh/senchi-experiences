@@ -74,7 +74,7 @@ async function refresh(): Promise<void> {
 
 /* ---- the list: what the server has, and what is still on this phone ---- */
 type Row = ProspectView & { waiting?: boolean }
-const asRow = (e: Queued): Row => ({ ...e.add, category: e.add.category as ProspectView['category'], contactName: e.add.contactName ?? null, contactPhone: e.add.contactPhone ?? null, note: e.add.note ?? null, areaId: '', status: 'found', version: 0, updatedAt: e.at, visits: [], waiting: true })
+const asRow = (e: Queued): Row => ({ ...e.add, category: e.add.category as ProspectView['category'], contactName: e.add.contactName ?? null, contactPhone: e.add.contactPhone ?? null, note: e.add.note ?? null, areaId: '', area: '', status: 'found', version: 0, updatedAt: e.at, visits: [], waiting: true })
 const rows = computed<Row[]>(() => {
   const known = new Set(home.value?.prospects.map(p => p.id))
   return [...queue.value.filter(e => !known.has(e.add.id)).map(asRow).reverse(), ...(home.value?.prospects ?? [])]
