@@ -1,11 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { checkRules, rulesFrom } from '../../../layers/shared/shared/utils/ruleSettings'
-import { ruleFiles } from '../../../scripts/lib/rule-numbers.mjs'
 import {
-  businessRule, levelProblem, ruleLimitWords, ownerGroupFor, PLATFORM_OWNER, RAISING_GROUP, RULEBOOK, rulebookState, ruleGroupFor, ruleIdsIn, ruleProblems, type BusinessRule
+  businessRule, checkedWords, levelProblem, limitsToUse, ownerGroupFor, PLATFORM_OWNER, RAISING_GROUP, readRule, RULEBOOK, RULEBOOK_STATES, rulebookState, ruleGroupFor, ruleIdsIn, ruleLimitWords, ruleProblems, type BusinessRule
 } from '../../../layers/rules/shared/utils/rulebook'
+import { activitySubject } from '../../../layers/activity/shared/utils/activity'
 import { ORGANISER_RULES } from '../../../layers/organisers/shared/utils/organiserRules'
 
 /**
@@ -15,7 +15,7 @@ import { ORGANISER_RULES } from '../../../layers/organisers/shared/utils/organis
  */
 const root = join(__dirname, '../../..')
 const rule = (id: string) => businessRule(id)!
-const targets = (r: BusinessRule) => r.level === 'block' ? 'block' : r.level.map(b => Number(b.target))
+const targets = (r: BusinessRule) => r.level === 'block' ? 'block' : r.level.map(b => b.target)
 
 const SEED: Record<string, { limits: Record<string, number | string>, checked: string, level: 'block' | number[] }> = {
   R1: { limits: { minPercent: 20, floorPercent: 18 }, checked: 'daily', level: [1, 3] },
@@ -31,7 +31,7 @@ const SEED: Record<string, { limits: Record<string, number | string>, checked: s
   R11: { limits: { guestsPercent: 25, companiesPercent: 50 }, checked: 'monthly', level: [1, 3] },
   R12: { limits: { per10Trips: 3 }, checked: 'monthly', level: [1] },
   R13: { limits: { days: 7 }, checked: 'daily', level: [3] },
-  R14: { limits: { maxHours: 24, alertHours: 20 }, checked: 'hourly', level: [1] },
+  R14: { limits: { alertHours: 20 }, checked: 'hourly', level: [1] },
   R15: { limits: { times: 3, companyDays: 0 }, checked: 'weekly', level: [2, 3] },
   R16: { limits: { maxPercent: 40 }, checked: 'weekly', level: [2] },
   R17: { limits: {}, checked: 'live', level: 'block' },
@@ -58,10 +58,14 @@ const SEED: Record<string, { limits: Record<string, number | string>, checked: s
   R38: { limits: { reviewDays: 35, lapseDays: 30 }, checked: 'daily', level: [1] }
 }
 
+/** The plan's names for the measures, R1 to R38; R29 has two */
+const MEASURES = 'kept_share_30d fixed_cost_share_quarter cash_reserve vat_turnover_12m refund_share_60d company_overdue company_concentration_12m cost_to_win ads_need_ratings codes_budget repeat_rate_12m group_loop_6m lead_next_step_age quote_turnaround quote_coverage partner_concentration_90d product_on_sale partner_answers stop_rating_last10 partner_paid_days bookings_per_partner cost_per_tested_experience atlas_coverage tip_verdict_days tip_bad_share stops_confirmed_by driver_details_by incident_first_response review_reply gates stop_rules ai_spend ai_tests agent_actions personal_data channel_dependency capa_clocks risk_review'.split(' ')
+
 describe('the registry (#1086, D430)', () => {
   it('holds R1 to R38, each once, with a measure of its own', () => {
     expect(RULEBOOK.map(r => r.id).sort()).toEqual(Array.from({ length: 38 }, (_, i) => `R${i + 1}`).sort())
-    expect(new Set(RULEBOOK.map(r => r.measure)).size).toBe(38)
+    expect(MEASURES.map((_, i) => rule(`R${i + 1}`).measure)).toEqual(MEASURES)
+    expect(RULEBOOK.filter(r => r.also).map(r => `${r.id} ${r.also}`)).toEqual(['R29 review_asked'])
   })
   it.each(Object.keys(SEED))('%s is as the plan seeded it', (id) => {
     const r = rule(id)
@@ -100,15 +104,22 @@ describe('the registry (#1086, D430)', () => {
 })
 
 describe('a rule id named in code is in the registry', () => {
-  // The registry itself, where ids are made, is read too: it names no other
-  const named = ruleFiles(root).flatMap((f: string) => ruleIdsIn(readFileSync(f.startsWith('/') ? f : join(root, f), 'utf8')).map(id => ({ f, id })))
-  it('finds the ids', () => {
-    expect(ruleIdsIn("await ruleLimits('R5'); // rule R12 says so\nconst k = `R7`; rulesNow(\"R99\")").sort()).toEqual(['R12', 'R5', 'R7', 'R99'])
-    expect(ruleIdsIn('the S3/R2 file manager, D430, AR10, "R2D2"')).toEqual([])
-    expect(new Set(named.map(n => n.id)).size).toBeGreaterThan(30)
+  const BOOK = 'layers/rules/shared/utils/rulebook.ts'
+  const walk = (d: string): string[] => existsSync(d) ? readdirSync(d).flatMap(n => statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]) : []
+  // Pages, components, server and shared code, and the scripts: everything that runs, but the registry itself
+  const files = ['app', 'layers', 'server', 'scripts'].flatMap(d => walk(join(root, d))).filter(f => /\.(ts|vue|mjs)$/.test(f)).map(f => relative(root, f).replace(/\\/g, '/')).filter(f => f !== BOOK)
+  const named = files.flatMap(f => ruleIdsIn(readFileSync(join(root, f), 'utf8')).map(id => ({ f, id })))
+  it('reads an id however it is written', () => {
+    expect(ruleIdsIn("await ruleLimits('R5'); // rules R12 and R98 say so\nconst k = { R7: 1 }\n$fetch('/api/admin/rulebook/R99'); get('rules.r41-owner'); (R40, #1088)").sort()).toEqual(['R12', 'R40', 'R41', 'R5', 'R7', 'R98', 'R99'])
+    expect(ruleIdsIn('<RuleSheet id="R77" />')).toEqual(['R77'])
+    expect(ruleIdsIn('D430, AR10, "R2D2", ERR5, PR12, rules.reminders, R0')).toEqual([])
+  })
+  it('looks at pages, server code and scripts', () => {
+    for (const f of ['layers/rules/app/pages/admin/[tenant_slug]/system/rules.vue', 'layers/rules/server/utils/rulebook.ts', 'scripts/rulebook-check.mjs']) expect(files).toContain(f)
+    expect(named.some(n => n.f.endsWith('.vue') || n.f.startsWith('scripts/'))).toBe(true)
   })
   it('and names none that isn\'t registered', () => {
-    expect(named.filter(n => !businessRule(n.id)).map(n => `${n.f}: ${n.id} is not in the rulebook (layers/rules/shared/utils/rulebook.ts)`)).toEqual([])
+    expect(named.filter(n => !businessRule(n.id)).map(n => `${n.f}: ${n.id} is not in the rulebook (${BOOK})`)).toEqual([])
   })
 })
 
@@ -120,13 +131,14 @@ describe('a rule as a setting (D267)', () => {
   it('refuses what is out of bounds, or doesn\'t fit together', () => {
     expect(save('R1', { minPercent: 61 })).toEqual({ error: 'Keep at least: a whole number from 5% to 60%.' })
     expect(save('R1', { minPercent: 15 })).toEqual({ error: 'The floor can\'t be above the least to keep.' })
-    expect(save('R14', { alertHours: 24 })).toEqual({ error: 'The owner is told before the time runs out.' })
     expect(save('R26', { pageAt: 1080 })).toEqual({ error: 'The call comes after the time to confirm by.' })
     expect(save('R31', { secondDay: '2027-09-30' })).toEqual({ error: 'The second stop date comes after the first.' })
-    expect(save('R5', { level: '4' })).toHaveProperty('error')
+    expect(save('R5', { level: 4 })).toHaveProperty('error')
+    expect(save('R5', { level: String(3) })).toHaveProperty('error')
   })
-  it('keeps to its own key: a rule never shares one with a settings group', () => {
-    expect(ruleGroupFor(rule('R5')).key).toBe('R5')
+  it('keeps to its own key, one the event log keeps too', () => {
+    for (const r of RULEBOOK) expect(activitySubject('platform_setting', `rules.${ruleGroupFor(r).key}`).id, r.id).toBe(`rules.${r.id.toLowerCase()}`)
+    expect([ruleGroupFor(rule('R5')).key, ownerGroupFor(rule('R5'), [], 'Josh').key]).toEqual(['r5', 'r5-owner'])
     expect([RAISING_GROUP.key, ORGANISER_RULES.key]).toEqual(['rulebook', 'organisers'])
   })
   it('an owner who has left gives the rule back to the platform\'s owner, and leaves its limits alone', () => {
@@ -136,14 +148,27 @@ describe('a rule as a setting (D267)', () => {
     expect(rulesFrom(without, { owner: 'a' })).toEqual({ owner: PLATFORM_OWNER })
     expect(ruleGroupFor(rule('R5')).fields.map(f => f.key)).toEqual(['maxBp', 'partnerPercent', 'level'])
   })
+  it('a value that no longer fits stays, and takes nothing else with it', () => {
+    // Saved when the bound was higher, with a level somebody turned down
+    const stored = { maxPercent: 30, days: 7, companyDayCedis: 50_000, level: 0 }
+    expect(readRule(rule('R8'), stored)).toMatchObject({ maxPercent: 30, companyDayCedis: 50_000, level: 0, huntCedis: 575 })
+    expect(readRule(rule('R8'), { ...stored, maxPercent: 'x' })).toMatchObject({ maxPercent: 25, level: 0 })
+    expect(readRule(rule('R8'), undefined)).toEqual(ruleGroupFor(rule('R8')).defaults)
+  })
+  it('gives code null for a limit nobody has chosen, never 0', () => {
+    expect(limitsToUse(rule('R10'), undefined)).toEqual({ budgetCedis: null })
+    expect(limitsToUse(rule('R10'), { budgetCedis: 500 })).toEqual({ budgetCedis: 500 })
+    // A 0 that means none is a 0
+    expect(limitsToUse(rule('R37'), { overdue: 0 }).overdue).toBe(0)
+  })
   it('level 2 waits for enough responses accepted unchanged; 3, 0 and going down don\'t', () => {
     const r = rule('R5')
-    expect(levelProblem(r, { level: '1' }, { level: '2' }, 19, 20)).toBe('R5 can go to level 2 after 20 responses accepted unchanged. It has 19.')
-    expect(levelProblem(r, { level: '1' }, { level: '2' }, 20, 20)).toBeNull()
-    expect(levelProblem(r, { level: '1' }, { level: '3' }, 0, 20)).toBeNull()
-    expect(levelProblem(r, { level: '2' }, { level: '2' }, 0, 20)).toBeNull()
-    expect(levelProblem(r, { level: '2' }, { level: '0' }, 0, 20)).toBeNull()
-    expect(levelProblem(rule('R19'), { level: '1', triageLevel: '1' }, { level: '1', triageLevel: '2' }, 0, 20)).toContain('R19')
+    expect(levelProblem(r, { level: 1 }, { level: 2 }, 19, 20)).toBe('R5 can go to level 2 after 20 responses accepted unchanged. It has 19.')
+    expect(levelProblem(r, { level: 1 }, { level: 2 }, 20, 20)).toBeNull()
+    expect(levelProblem(r, { level: 1 }, { level: 3 }, 0, 20)).toBeNull()
+    expect(levelProblem(r, { level: 2 }, { level: 2 }, 0, 20)).toBeNull()
+    expect(levelProblem(r, { level: 2 }, { level: 0 }, 0, 20)).toBeNull()
+    expect(levelProblem(rule('R19'), { level: 1, triageLevel: 1 }, { level: 1, triageLevel: 2 }, 0, 20)).toContain('R19')
     expect(levelProblem(rule('R9'), {}, {}, 0, 20)).toBeNull()
   })
 })
@@ -152,9 +177,10 @@ describe('what the page says', () => {
   it('says where each rule stands, and never that something is stopped when it isn\'t', () => {
     const by = (s: string) => RULEBOOK.filter(r => rulebookState(r) === s).map(r => r.id).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))
     expect(by('blocked')).toEqual(['R17'])
-    expect(by('part')).toEqual(['R6', 'R10', 'R18', 'R29', 'R32', 'R35'])
-    expect(by('unbuilt')).toEqual(['R9', 'R33', 'R34'])
-    expect(by('pending')).toHaveLength(28)
+    expect(rule('R17').except).toMatch(/until they are next edited/)
+    expect(by('part')).toEqual(['R6', 'R10', 'R14', 'R18', 'R29', 'R32', 'R34', 'R35'])
+    expect(by('unbuilt')).toEqual(['R9', 'R33'])
+    expect(by('pending')).toHaveLength(27)
   })
   it('says Not set where the plan names a limit and gives no figure', () => {
     const open = RULEBOOK.flatMap(r => (r.notSet ?? []).map(k => `${r.id}.${k}`))
@@ -167,8 +193,13 @@ describe('what the page says', () => {
 
 describe('docs/code/71-rulebook.md lists the rules', () => {
   const doc = readFileSync(join(root, 'docs/code/71-rulebook.md'), 'utf8')
-  it('has a row for each, with its name and measure, and none besides', () => {
-    const rows = [...doc.matchAll(/^\| (R\d+) \| ([^|]+) \| `([^`]+)` \|/gm)].map(m => `${m[1]} ${m[2]} ${m[3]}`)
-    expect(rows.sort()).toEqual(RULEBOOK.map(r => `${r.id} ${r.name} ${r.measure}`).sort())
+  const row = (r: BusinessRule) => `| ${[
+    r.id, r.name, [r.measure, r.also].filter(Boolean).map(m => `\`${m}\``).join(', '),
+    r.limits.map(f => `${f.label}: ${ruleLimitWords(r, f, r.defaults[f.key])}${f.kind === 'number' ? ` (${ruleLimitWords(r, f, f.min)} to ${ruleLimitWords(r, f, f.max)})` : ''}`).join('; ') || 'none: yes or no',
+    checkedWords(r), r.level === 'block' ? 'block' : r.level.map(b => b.target).join(', '), RULEBOOK_STATES[rulebookState(r)].label
+  ].join(' | ')} |`
+  it('has each as the registry has it, and none besides (paste the row it asks for)', () => {
+    const rows = doc.split('\n').filter(l => /^\| R\d+ \|/.test(l))
+    expect(rows).toEqual([...RULEBOOK].sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))).map(row))
   })
 })

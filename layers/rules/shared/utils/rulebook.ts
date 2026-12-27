@@ -2,7 +2,7 @@
  * The rulebook (#1086, D430): each business limit is a numbered rule with a
  * measure, its limits, how often it is checked, what is done about a breach,
  * a level and an owner. Limits and levels are settings on D267's pattern: a
- * rule is the settings group `rules.R5`, its owner the group `rules.R5-owner`,
+ * rule is the settings group `rules.r5`, its owner the group `rules.r5-owner`,
  * apart, so an owner who leaves never takes a limit back to its default.
  *
  * Code reads a limit by its rule's id (`ruleLimits('R5')` on the server),
@@ -11,10 +11,11 @@
  * response. An id is never used again once published. Pure: shared by the
  * server, the page and the tests. docs/code/71-rulebook.md
  */
-import type { ChoiceField, RuleField, RuleGroup, RuleValues } from '../../../shared/shared/utils/ruleSettings'
-import { ruleValueWords } from '../../../shared/shared/utils/ruleSettings'
+import type { ChoiceField, NumberField, RuleField, RuleGroup, RuleValues } from '../../../shared/shared/utils/ruleSettings'
+import { rulesAsMade, ruleValueWords } from '../../../shared/shared/utils/ruleSettings'
 
-export type RuleLevel = '0' | '1' | '2' | '3'
+/** Numbers, not words: the event log keeps a number, so it says what a level was and is (D402) */
+export type RuleLevel = 0 | 1 | 2 | 3
 export const RULE_LEVELS: Record<RuleLevel, { label: string, does: string }> = {
   '0': { label: 'Watch', does: 'The number is kept and shown. Nothing else happens.' },
   '1': { label: 'Suggest', does: 'The owner is told, with what to do about it.' },
@@ -56,6 +57,8 @@ export interface BusinessRule {
   name: string
   /** The measure's name in the series (#1087) */
   measure: string
+  /** A second measure, where the plan names two (R29) */
+  also?: string
   /** What is measured, in one plain sentence */
   measures: string
   /** A yes or no in code, with no number to set (R17) */
@@ -73,12 +76,14 @@ export interface BusinessRule {
   owner: typeof PLATFORM_OWNER
   /** What the code does today, and where; `whole` when that is all of the rule */
   built?: { what: string, code: string, decision: string, whole?: boolean }[]
+  /** What gets past a rule that is otherwise built, said on the rule */
+  except?: string
   /** A limit kept in another setting, shown here and changed there: one number, one place */
-  kept?: { key: 'partnerAnswers' | 'conciergeCap', label: string, page: string, where: string }[]
+  kept?: { key: 'partnerAnswers' | 'conciergeCap' | 'askHelpCap' | 'quoteLate' | 'reviewAsked', label: string, page: string, where: string }[]
   cross?: (s: RuleValues) => string | null
 }
 
-const on = (key: string, when: string, target: RuleLevel, start: RuleLevel = '1'): RuleBreach => ({ key, when, start, target })
+const on = (key: string, when: string, target: RuleLevel, start: RuleLevel = 1): RuleBreach => ({ key, when, start, target })
 const MONTH_ENDS = ['2027-03-31', '2027-06-30', '2027-09-30', '2027-12-31', '2028-03-31', '2028-06-30', '2028-09-30', '2028-12-31', '2029-03-31', '2029-06-30']
 const dayWords = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const stopDay = (key: string, label: string): ChoiceField => ({ key, kind: 'choice', label, options: MONTH_ENDS.map(d => ({ value: d, label: dayWords(d) })) })
@@ -94,7 +99,7 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { minPercent: 20, floorPercent: 18 },
     cross: s => Number(s.floorPercent) > Number(s.minPercent) ? 'The floor can\'t be above the least to keep.' : null,
     checked: 'daily', response: 'Name the products and partners that pull it down, with the price or rate that would put each right.',
-    level: [on('level', 'Under the least to keep', '1'), on('floorLevel', 'Under the floor', '3')], owner: PLATFORM_OWNER
+    level: [on('level', 'Under the least to keep', 1), on('floorLevel', 'Under the floor', 3)], owner: PLATFORM_OWNER
   },
   {
     id: 'R2', area: 'money', name: 'Fixed costs against what we keep',
@@ -105,7 +110,7 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { max2028Percent: 70, max2029Percent: 55 },
     checked: 'monthly', response: 'Freeze hiring and new fixed costs until the share is back under the limit.',
-    level: [on('level', 'Over the limit', '1')], owner: PLATFORM_OWNER
+    level: [on('level', 'Over the limit', 1)], owner: PLATFORM_OWNER
   },
   {
     id: 'R3', area: 'money', name: 'Cash in reserve',
@@ -118,7 +123,7 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { months: 2, spendPercent: 10, pauseMonths: 1 },
     cross: s => Number(s.pauseMonths) > Number(s.months) ? 'Ads can\'t pause above the reserve to keep.' : null,
     checked: 'weekly', response: 'Hold spending that can wait and chase what is owed; under the lower line, pause ads.',
-    level: [on('level', 'Under the reserve to keep', '1'), on('pauseLevel', 'Under the line where ads pause', '2')], owner: PLATFORM_OWNER
+    level: [on('level', 'Under the reserve to keep', 1), on('pauseLevel', 'Under the line where ads pause', 2)], owner: PLATFORM_OWNER
   },
   {
     id: 'R4', area: 'money', name: 'How close sales are to VAT',
@@ -131,7 +136,7 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { thresholdCedis: 750_000, firstPercent: 60, secondPercent: 80 },
     cross: s => Number(s.firstPercent) >= Number(s.secondPercent) ? 'The second warning comes after the first.' : null,
     checked: 'weekly', response: 'Take the figure to the accountant and plan registration before the threshold.',
-    level: [on('level', 'Past a warning', '1')], owner: PLATFORM_OWNER
+    level: [on('level', 'Past a warning', 1)], owner: PLATFORM_OWNER
   },
   {
     id: 'R5', area: 'money', name: 'Refunds',
@@ -142,7 +147,7 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { maxBp: 150, partnerPercent: 5 },
     checked: 'daily', response: 'Pause the partner\'s instant booking and read what its refunds were for.',
-    level: [on('level', 'Over either limit', '2')], owner: PLATFORM_OWNER
+    level: [on('level', 'Over either limit', 2)], owner: PLATFORM_OWNER
   },
   {
     id: 'R6', area: 'selling', name: 'Companies that owe us',
@@ -150,7 +155,7 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'days', kind: 'number', label: 'No invoice unpaid more than', help: 'Days past its due day.', unit: 'days', min: 1, max: 90 }],
     defaults: { days: 14 },
     checked: 'daily', response: 'Stop new bookings on credit for that company and send the invoice again.',
-    level: [on('level', 'An invoice past its time, or a company over its limit', '2')], owner: PLATFORM_OWNER,
+    level: [on('level', 'An invoice past its time, or a company over its limit', 2)], owner: PLATFORM_OWNER,
     built: [{ what: 'A booking that would pass a company\'s credit limit, or while it is late paying, can\'t go on credit', code: 'layers/booking/shared/utils/credit.ts', decision: 'D254' }]
   },
   {
@@ -159,7 +164,7 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'maxPercent', kind: 'number', label: 'One company, at most', unit: 'percent', min: 5, max: 100 }],
     defaults: { maxPercent: 20 },
     checked: 'monthly', response: 'List the next companies to win, so no single one can hurt us by leaving.',
-    level: [on('level', 'Over the limit', '1')], owner: PLATFORM_OWNER
+    level: [on('level', 'Over the limit', 1)], owner: PLATFORM_OWNER
   },
   {
     id: 'R8', area: 'winning', name: 'What a booking costs to win',
@@ -175,7 +180,7 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { maxPercent: 25, days: 7, dayOutCedis: 155, weekendCedis: 200, groupTripCedis: 304, companyDayCedis: 848, huntCedis: 575 },
     checked: 'daily', response: 'Pause the campaign that costs too much and move its budget to one that doesn\'t.',
-    level: [on('level', 'Over the limit for the days set', '2')], owner: PLATFORM_OWNER
+    level: [on('level', 'Over the limit for the days set', 2)], owner: PLATFORM_OWNER
   },
   {
     id: 'R9', area: 'winning', name: 'No ads before ratings',
@@ -203,7 +208,7 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { guestsPercent: 25, companiesPercent: 50 },
     checked: 'monthly', response: 'Prepare come-back messages for guests who said yes to them, and a next date for each company.',
-    level: [on('level', 'Guests under theirs', '1'), on('companiesLevel', 'Companies under theirs', '3')], owner: PLATFORM_OWNER
+    level: [on('level', 'Guests under theirs', 1), on('companiesLevel', 'Companies under theirs', 3)], owner: PLATFORM_OWNER
   },
   {
     id: 'R12', area: 'winning', name: 'Groups that bring the next organiser',
@@ -211,7 +216,7 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'per10Trips', kind: 'number', label: 'New organisers for every 10 group trips, at least', unit: 'count', min: 1, max: 50 }],
     defaults: { per10Trips: 3 },
     checked: 'monthly', response: 'Look at what a trip\'s people are shown afterwards, and at the reward for planning one.',
-    level: [on('level', 'Under the limit', '1')], owner: PLATFORM_OWNER
+    level: [on('level', 'Under the limit', 1)], owner: PLATFORM_OWNER
   },
   {
     id: 'R13', area: 'selling', name: 'Every lead has a next step',
@@ -219,19 +224,17 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'days', kind: 'number', label: 'At most', unit: 'days', min: 1, max: 60 }],
     defaults: { days: 7 },
     checked: 'daily', response: 'Draft the follow-up for whoever holds the lead.',
-    level: [on('level', 'A lead left longer', '3')], owner: PLATFORM_OWNER
+    level: [on('level', 'A lead left longer', 3)], owner: PLATFORM_OWNER
   },
   {
     id: 'R14', area: 'selling', name: 'Quotes go out in a day',
     measure: 'quote_turnaround', measures: 'Hours from a guest or company asking for a quote to it being sent.',
-    limits: [
-      { key: 'maxHours', kind: 'number', label: 'Sent within', unit: 'hours', min: 1, max: 96 },
-      { key: 'alertHours', kind: 'number', label: 'Tell the owner at', unit: 'hours', min: 1, max: 96 }
-    ],
-    defaults: { maxHours: 24, alertHours: 20 },
-    cross: s => Number(s.alertHours) >= Number(s.maxHours) ? 'The owner is told before the time runs out.' : null,
+    limits: [{ key: 'alertHours', kind: 'number', label: 'Tell the owner at', help: 'Before the quote counts as late.', unit: 'hours', min: 1, max: 96 }],
+    defaults: { alertHours: 20 },
     checked: 'hourly', response: 'Tell the owner which quote waits and for how long.',
-    level: [on('level', 'A quote waiting longer than the alert', '1')], owner: PLATFORM_OWNER
+    level: [on('level', 'A quote waiting longer than the alert', 1)], owner: PLATFORM_OWNER,
+    kept: [{ key: 'quoteLate', label: 'Late after', page: 'bookings', where: 'System → Bookings' }],
+    built: [{ what: 'A quote request turns red on Today once it is late, and is in the late email', code: 'layers/booking/shared/utils/staff.ts', decision: 'D295' }]
   },
   {
     id: 'R15', area: 'selling', name: 'Enough quotes out',
@@ -242,7 +245,7 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { times: 3, companyDays: 0 }, notSet: ['companyDays'],
     checked: 'weekly', response: 'Find companies worth writing to and draft an approach to each.',
-    level: [on('researchLevel', 'Too few: finding companies', '2'), on('sendLevel', 'Too few: writing to them', '3')], owner: PLATFORM_OWNER
+    level: [on('researchLevel', 'Too few: finding companies', 2), on('sendLevel', 'Too few: writing to them', 3)], owner: PLATFORM_OWNER
   },
   {
     id: 'R16', area: 'partners', name: 'Leaning on one partner',
@@ -250,7 +253,7 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'maxPercent', kind: 'number', label: 'One partner, at most', unit: 'percent', min: 10, max: 100 }],
     defaults: { maxPercent: 40 },
     checked: 'weekly', response: 'Put the next best partner first in suggestions and look for a second one of the same kind.',
-    level: [on('level', 'Over the limit', '2')], owner: PLATFORM_OWNER
+    level: [on('level', 'Over the limit', 2)], owner: PLATFORM_OWNER
   },
   {
     id: 'R17', area: 'partners', name: 'Nothing on sale untried',
@@ -258,7 +261,11 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [], defaults: {},
     checked: 'live', checkedWords: 'whenever a product is published or booked', response: 'It can\'t be published, and one whose papers run out can\'t be booked.',
     level: 'block', owner: PLATFORM_OWNER,
-    built: [{ what: 'Tried in person, rate and terms in writing, licence on file, papers in date', code: 'layers/catalogue/shared/utils/productRules.ts', decision: 'D2, D166', whole: true }]
+    built: [
+      { what: 'A product can\'t be published untried, without its rate and terms in writing, or without its papers', code: 'layers/catalogue/shared/utils/productRules.ts', decision: 'D2, D166', whole: true },
+      { what: 'One already on sale comes off when a paper it needs runs out', code: 'layers/catalogue/server/utils/partnerChecks.ts', decision: 'D167', whole: true }
+    ],
+    except: 'Two get past it until they are next edited: a product on sale keeps a blocker it already had (D281), and a water or tour product published with no papers chosen stays on its old licence tick (D166).'
   },
   {
     id: 'R18', area: 'partners', name: 'Partners answer, and mostly yes',
@@ -266,7 +273,7 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'acceptedPercent', kind: 'number', label: 'Said yes to, at least', unit: 'percent', min: 10, max: 100 }],
     defaults: { acceptedPercent: 90 },
     checked: 'daily', response: 'Pause the partner\'s instant booking and call them.',
-    level: [on('level', 'Late, or under the share', '2')], owner: PLATFORM_OWNER,
+    level: [on('level', 'Late, or under the share', 2)], owner: PLATFORM_OWNER,
     kept: [{ key: 'partnerAnswers', label: 'Time to answer', page: 'bookings', where: 'System → Bookings' }],
     built: [{ what: 'An ask with no answer in its time is a no, and the guest is refunded', code: 'layers/booking/server/utils/partnerAnswers.ts', decision: 'D80, D271' }]
   },
@@ -282,7 +289,7 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { last: 10, minTenths: 45, pauseTenths: 40, triageHours: 24 },
     cross: s => Number(s.pauseTenths) > Number(s.minTenths) ? 'A pause comes under the average to keep, not above it.' : null,
     checked: 'event', checkedWords: 'when a rating comes in', response: 'Read why, call the partner, and prepare a pause when it stays low.',
-    level: [on('level', 'An average under its line', '3'), on('triageLevel', 'One or two stars from a guest', '2')], owner: PLATFORM_OWNER
+    level: [on('level', 'An average under its line', 3), on('triageLevel', 'One or two stars from a guest', 2)], owner: PLATFORM_OWNER
   },
   {
     id: 'R20', area: 'partners', name: 'Partners paid on time',
@@ -290,7 +297,7 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'days', kind: 'number', label: 'At most', help: 'After the day itself.', unit: 'days', min: 1, max: 60 }],
     defaults: { days: 7 },
     checked: 'weekly', response: 'List who waits, for how much and what holds it up.',
-    level: [on('level', 'A partner waiting longer', '1')], owner: PLATFORM_OWNER
+    level: [on('level', 'A partner waiting longer', 1)], owner: PLATFORM_OWNER
   },
   {
     id: 'R21', area: 'partners', name: 'Work for every partner',
@@ -298,7 +305,7 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'perMonth', kind: 'number', label: 'A month, at least', unit: 'count', min: 1, max: 50 }],
     defaults: { perMonth: 2 },
     checked: 'monthly', response: 'Give the partner a place in an occasion, or agree with them to stop.',
-    level: [on('level', 'A partner under it', '1')], owner: PLATFORM_OWNER
+    level: [on('level', 'A partner under it', 1)], owner: PLATFORM_OWNER
   },
   {
     id: 'R22', area: 'partners', name: 'What it costs to try one',
@@ -309,7 +316,7 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { maxCedis: 400, firstTimePercent: 90 },
     checked: 'monthly', response: 'Try several places in one trip, and go through the packs sent back with the scout.',
-    level: [on('level', 'Over the cost, or under the share', '1')], owner: PLATFORM_OWNER
+    level: [on('level', 'Over the cost, or under the share', 1)], owner: PLATFORM_OWNER
   },
   {
     id: 'R23', area: 'atlas', name: 'Something to do in every open area',
@@ -321,7 +328,7 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { located: 3, bookable: 1 },
     cross: s => Number(s.bookable) > Number(s.located) ? 'There can\'t be more to book than were found.' : null,
     checked: 'weekly', response: 'Send the gap to a scout with the leads we have.',
-    level: [on('level', 'A gap in an open area', '2')], owner: PLATFORM_OWNER
+    level: [on('level', 'A gap in an open area', 2)], owner: PLATFORM_OWNER
   },
   {
     id: 'R24', area: 'atlas', name: 'Tips get an answer',
@@ -329,7 +336,7 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'days', kind: 'number', label: 'At most', unit: 'days', min: 1, max: 60 }],
     defaults: { days: 7 },
     checked: 'daily', response: 'Put the tips that wait at the top of the list and tell whoever sent them.',
-    level: [on('level', 'A tip waiting longer', '2')], owner: PLATFORM_OWNER
+    level: [on('level', 'A tip waiting longer', 2)], owner: PLATFORM_OWNER
   },
   {
     id: 'R25', area: 'atlas', name: 'Tips worth paying for',
@@ -340,7 +347,7 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { maxPercent: 15, rewardCapCedis: 0 }, notSet: ['rewardCapCedis'],
     checked: 'event', checkedWords: 'when a tip is judged', response: 'Pause that spotter\'s rewards and read their tips by hand.',
-    level: [on('level', 'Over either limit', '2')], owner: PLATFORM_OWNER
+    level: [on('level', 'Over either limit', 2)], owner: PLATFORM_OWNER
   },
   {
     id: 'R26', area: 'days', name: 'Every stop confirmed the day before',
@@ -352,7 +359,7 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { by: 18 * 60, pageAt: 20 * 60 },
     cross: s => Number(s.pageAt) <= Number(s.by) ? 'The call comes after the time to confirm by.' : null,
     checked: 'daily', checkedWords: 'at the time to confirm by', response: 'Ask the partner again by message and by phone, and line up another.',
-    level: [on('level', 'A stop with no yes', '2')], owner: PLATFORM_OWNER
+    level: [on('level', 'A stop with no yes', 2)], owner: PLATFORM_OWNER
   },
   {
     id: 'R27', area: 'days', name: 'Drivers\' details on the morning',
@@ -364,7 +371,7 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { by: 8 * 60, checkAt: 7 * 60 + 30 },
     cross: s => Number(s.checkAt) >= Number(s.by) ? 'It is checked before the details are due.' : null,
     checked: 'daily', checkedWords: 'at the time set', response: 'Ask the driver\'s company for them and tell the guest they are coming.',
-    level: [on('level', 'A pick-up without them', '2')], owner: PLATFORM_OWNER
+    level: [on('level', 'A pick-up without them', 2)], owner: PLATFORM_OWNER
   },
   {
     id: 'R28', area: 'days', name: 'Someone answers when it goes wrong',
@@ -372,16 +379,17 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'minutes', kind: 'number', label: 'Within', unit: 'minutes', min: 1, max: 120 }],
     defaults: { minutes: 15 },
     checked: 'live', response: 'Call the next person on the duty roster, and prepare any refund or make-good for approval.',
-    level: [on('level', 'Nobody has answered', '2'), on('moneyLevel', 'Money to give back', '3')], owner: PLATFORM_OWNER
+    level: [on('level', 'Nobody has answered', 2), on('moneyLevel', 'Money to give back', 3)], owner: PLATFORM_OWNER
   },
   {
     id: 'R29', area: 'days', name: 'Ask how it was, and answer',
-    measure: 'review_reply', measures: 'Whether each guest was asked the next morning, and hours until a review had its reply.',
+    measure: 'review_reply', also: 'review_asked', measures: 'Whether each guest was asked the next morning, and hours until a review had its reply.',
     limits: [{ key: 'replyHours', kind: 'number', label: 'A review answered within', unit: 'hours', min: 1, max: 168 }],
     defaults: { replyHours: 48 },
     checked: 'daily', response: 'Ask the guest; draft a reply to each review for a person to send.',
-    level: [on('askLevel', 'A guest not asked', '2'), on('replyLevel', 'A review with no reply', '3')], owner: PLATFORM_OWNER,
-    built: [{ what: 'How was it? goes the morning after, by WhatsApp', code: 'layers/messaging/server/utils/notices.ts', decision: 'D372' }]
+    level: [on('askLevel', 'A guest not asked', 2), on('replyLevel', 'A review with no reply', 3)], owner: PLATFORM_OWNER,
+    kept: [{ key: 'reviewAsked', label: 'Asked', page: 'reminders', where: 'System → Reminders' }],
+    built: [{ what: 'How was it? goes by itself while WhatsApp is on, never after a funeral weekend', code: 'layers/messaging/server/utils/notices.ts', decision: 'D372' }]
   },
   {
     id: 'R30', area: 'gates', name: 'Gates to the next stage',
@@ -399,7 +407,7 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { g1Bookings: 40, g1CompanyDays: 4, g1Ratings: 20, g1KeptPercent: 20, g2Months: 3, g2Partners: 25, g2Companies: 12, g3SalesCedis: 400_000, g3DaysWithoutOwner: 30 },
     checked: 'weekly', response: 'Show what is left for the next gate. Opening one is a person\'s decision.',
-    level: [on('level', 'A gate not open yet', '0', '0')], owner: PLATFORM_OWNER
+    level: [on('level', 'A gate not open yet', 0, 0)], owner: PLATFORM_OWNER
   },
   {
     id: 'R31', area: 'gates', name: 'When to stop and think again',
@@ -415,17 +423,23 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { firstDay: '2027-09-30', firstBookings: 40, firstCompanyDays: 4, secondDay: '2028-06-30', keptPercent: 18, reserveMonths: 1 },
     cross: s => String(s.secondDay) <= String(s.firstDay) ? 'The second stop date comes after the first.' : null,
     checked: 'weekly', response: 'Say so at the top of the control room and stop new spending until the owner has decided.',
-    level: [on('level', 'A stop rule met', '1')], owner: PLATFORM_OWNER
+    level: [on('level', 'A stop rule met', 1)], owner: PLATFORM_OWNER
   },
   {
     id: 'R32', area: 'ai', name: 'What AI may spend',
     measure: 'ai_spend', measures: 'What each AI desk\'s models cost this month, against its cap.',
-    limits: [{ key: 'deskCapCedis', kind: 'number', label: 'Each other desk, a month', help: 'The plan asks for a cap for each and names no figure but the concierge\'s.', unit: 'cedis', min: 0, max: 20_000 }],
+    limits: [{ key: 'deskCapCedis', kind: 'number', label: 'Any other desk, a month', help: 'What a new desk starts with. The plan asks for a cap for each and names a figure only for the concierge.', unit: 'cedis', min: 0, max: 20_000 }],
     defaults: { deskCapCedis: 0 }, notSet: ['deskCapCedis'],
     checked: 'live', response: 'The desk stops until next month or until its cap is raised, and the owner is told.',
-    level: [on('level', 'A desk at its cap', '2')], owner: PLATFORM_OWNER,
-    kept: [{ key: 'conciergeCap', label: 'The concierge, a month', page: 'concierge', where: 'System → Concierge' }],
-    built: [{ what: 'The concierge stops at its cap, with an email before and at it', code: 'layers/concierge/server/utils/conciergeService.ts', decision: 'D251' }]
+    level: [on('level', 'A desk at its cap', 2)], owner: PLATFORM_OWNER,
+    kept: [
+      { key: 'conciergeCap', label: 'The concierge, a month', page: 'concierge', where: 'System → Concierge' },
+      { key: 'askHelpCap', label: 'Ask Help, a month', page: 'concierge', where: 'System → Concierge' }
+    ],
+    built: [
+      { what: 'The concierge stops at its cap, with an email before and at it', code: 'layers/concierge/server/utils/conciergeService.ts', decision: 'D251' },
+      { what: 'Ask Help stops at its cap', code: 'layers/manual/shared/utils/askHelp.ts', decision: 'D269' }
+    ]
   },
   {
     id: 'R33', area: 'ai', name: 'AI passes its tests first',
@@ -440,7 +454,8 @@ export const RULEBOOK: BusinessRule[] = [
     measure: 'agent_actions', measures: 'What each desk tried to do, against its list of tools and its level.',
     limits: [], defaults: {},
     checked: 'live', response: 'The call is refused and kept on record.',
-    level: 'block', owner: PLATFORM_OWNER
+    level: 'block', owner: PLATFORM_OWNER,
+    built: [{ what: 'The concierge is refused any tool that isn\'t on its list, and each one it uses is kept with the conversation', code: 'layers/concierge/server/utils/conciergeTools.ts', decision: 'D249' }]
   },
   {
     id: 'R35', area: 'ai', name: 'Personal data stays in',
@@ -448,7 +463,10 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [], defaults: {},
     checked: 'event', checkedWords: 'on every send', response: 'The details are taken out before the model sees them, and a message without a yes doesn\'t go.',
     level: 'block', owner: PLATFORM_OWNER,
-    built: [{ what: 'Phone numbers, emails and codes are taken out before the model sees a message', code: 'layers/concierge/shared/utils/concierge.ts', decision: 'D239' }]
+    built: [
+      { what: 'Phone numbers, emails and codes are taken out before the model sees a message', code: 'layers/concierge/shared/utils/concierge.ts', decision: 'D239' },
+      { what: 'People who asked to hear when an occasion opens are told only with a dated yes', code: 'layers/messaging/server/utils/openings.ts', decision: 'D339' }
+    ]
   },
   {
     id: 'R36', area: 'winning', name: 'Leaning on one channel',
@@ -459,7 +477,7 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { outsidePercent: 30, directPercent: 60 },
     checked: 'weekly', response: 'Show which channel it is, and what would bring the same guests to us directly.',
-    level: [on('level', 'Over or under its line', '1')], owner: PLATFORM_OWNER
+    level: [on('level', 'Over or under its line', 1)], owner: PLATFORM_OWNER
   },
   {
     id: 'R37', area: 'risk', name: 'Fixes finished on time',
@@ -474,7 +492,7 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { containHours: 24, causeDays: 7, closeDays: 30, checkDays: 60, overdue: 5 },
     cross: s => Number(s.causeDays) > Number(s.closeDays) || Number(s.closeDays) > Number(s.checkDays) ? 'The clocks run in order: cause, closed, checked again.' : null,
     checked: 'daily', response: 'Tell the owner which fixes are late and at which step.',
-    level: [on('level', 'A clock run out, or too many late', '1')], owner: PLATFORM_OWNER
+    level: [on('level', 'A clock run out, or too many late', 1)], owner: PLATFORM_OWNER
   },
   {
     id: 'R38', area: 'risk', name: 'Risks looked at, papers renewed',
@@ -485,7 +503,7 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { reviewDays: 35, lapseDays: 30 },
     checked: 'daily', response: 'Open a task for the owner with the risk or the paper and its day.',
-    level: [on('level', 'A review or a paper due', '1')], owner: PLATFORM_OWNER
+    level: [on('level', 'A review or a paper due', 1)], owner: PLATFORM_OWNER
   }
 ]
 
@@ -503,18 +521,16 @@ export const RAISING_GROUP: RuleGroup = {
   defaults: { acceptedFirst: 20 }
 }
 
-const levelField = (b: RuleBreach): ChoiceField => ({
-  key: b.key,
-  kind: 'choice',
-  label: `Level: ${b.when.replace(/^[A-Z](?=[a-z ])/, c => c.toLowerCase())}`,
-  options: (Object.keys(RULE_LEVELS) as RuleLevel[]).map(l => ({ value: l, label: `${l} · ${RULE_LEVELS[l].label}` }))
-})
+const levelField = (b: RuleBreach): NumberField => ({ key: b.key, kind: 'number', label: `Level: ${b.when.replace(/^[A-Z](?=[a-z ])/, c => c.toLowerCase())}`, unit: 'count', min: 0, max: 3 })
 
-/** A rule's limits and levels as a settings group (D267), stored as `rules.<id>` */
+/** Lower case, or the event log keeps no id for it (`activitySubject()`) and a change wouldn't say which rule it was */
+const groupKey = (r: BusinessRule) => r.id.toLowerCase()
+
+/** A rule's limits and levels as a settings group (D267), stored as `rules.r5` */
 export function ruleGroupFor(r: BusinessRule): RuleGroup {
   const breaches = r.level === 'block' ? [] : r.level
   return {
-    key: r.id,
+    key: groupKey(r),
     title: `${r.id} ${r.name}`,
     inSentence: r.id,
     intro: r.measures,
@@ -525,15 +541,27 @@ export function ruleGroupFor(r: BusinessRule): RuleGroup {
   }
 }
 
-/** Who owns a rule, stored as `rules.<id>-owner`; an owner who is no longer a sys-admin counts as none, so it is the platform's owner again */
-export function ownerGroupFor(r: BusinessRule, admins: Array<{ id: string, name: string }>, platformOwner: string): RuleGroup {
+/**
+ * A rule's stored values, read field by field: a bound narrowed later keeps
+ * what was saved, and one value that no longer reads never takes the rest, a
+ * level somebody set to 0 included, back to the plan's.
+ */
+export const readRule = (r: BusinessRule, stored: unknown): RuleValues => rulesAsMade(ruleGroupFor(r), stored)
+
+/** The same for code to act on: a limit nobody has chosen is null, never 0, so nothing can take it for a limit of none */
+export const limitsToUse = (r: BusinessRule, stored: unknown): Record<string, number | string | null> =>
+  Object.fromEntries(Object.entries(readRule(r, stored)).map(([k, v]) => [k, r.notSet?.includes(k) && v === 0 ? null : v]))
+
+/** Who owns a rule, stored as `rules.r5-owner`; an owner who is no longer a sys-admin counts as none, so it is the platform's owner again */
+export function ownerGroupFor(r: BusinessRule, people: Array<{ id: string, name: string }>, platformOwner: string): RuleGroup {
+  const options: ChoiceField['options'] = [{ value: r.owner, label: `${platformOwner} (the platform's owner)` }, ...people.map(a => ({ value: a.id, label: a.name }))]
   return {
-    key: `${r.id}-owner`,
+    key: `${groupKey(r)}-owner`,
     title: `${r.id}'s owner`,
     inSentence: `${r.id}'s owner`,
-    intro: 'Who is told, and who decides.',
-    applies: 'The next notice goes to them.',
-    fields: [{ key: 'owner', kind: 'choice', label: 'Owner', options: [{ value: r.owner, label: platformOwner }, ...admins.map(a => ({ value: a.id, label: a.name }))] }],
+    intro: 'Whose rule it is.',
+    applies: 'It is theirs from now on.',
+    fields: [{ key: 'owner', kind: 'choice', label: 'Owner', options }],
     defaults: { owner: r.owner }
   }
 }
@@ -545,7 +573,7 @@ export function ownerGroupFor(r: BusinessRule, admins: Array<{ id: string, name:
  */
 export type RulebookState = 'blocked' | 'built' | 'part' | 'pending' | 'unbuilt'
 export const RULEBOOK_STATES: Record<RulebookState, { label: string, says: string }> = {
-  blocked: { label: 'Blocked in code', says: 'The app refuses it today. No setting turns that off.' },
+  blocked: { label: 'Blocked in code', says: 'The app refuses it today, and no setting turns that off. Anything that gets past is said on the rule.' },
   built: { label: 'Built', says: 'The app does this today.' },
   part: { label: 'Partly built', says: 'The app does some of this today; the rest waits for its measure.' },
   pending: { label: 'Pending a measure', says: 'The limit is set. Nothing measures it yet, so it can\'t be breached.' },
@@ -566,7 +594,7 @@ export const checkedWords = (r: BusinessRule) => r.checkedWords ? `${CHECK_WORDS
 /** Why a level can't be saved: 2 waits for enough responses accepted unchanged. Going down, or a level already there, asks nothing */
 export function levelProblem(r: BusinessRule, before: RuleValues, after: RuleValues, accepted: number, needed: number): string | null {
   if (r.level === 'block') return null
-  const raised = r.level.some(b => String(after[b.key]) === '2' && String(before[b.key]) !== '2')
+  const raised = r.level.some(b => after[b.key] === 2 && before[b.key] !== 2)
   return raised && accepted < needed ? `${r.id} can go to level 2 after ${needed} responses accepted unchanged. It has ${accepted}.` : null
 }
 
@@ -581,7 +609,10 @@ export function ruleProblems(r: BusinessRule): string[] {
   return out
 }
 
-/** The rule ids a file names: quoted on its own ('R5'), or in words ("rule R5", "rules R5") */
+/** The rule ids a file names, however it does: 'R5', `rules.r5`, /rulebook/R5, { R5: … }, or in words. Cloudflare's R2 reads as a rule's, and is one */
 export function ruleIdsIn(text: string): string[] {
-  return [...new Set([...text.matchAll(/(['"`])(R\d+)(?:-owner)?\1/g), ...text.matchAll(/\b([Rr]ules?) (R\d+)\b/g)].map(m => m[2]!))]
+  return [...new Set([
+    ...[...text.matchAll(/(?<![\w.])R([1-9]\d{0,2})(?![\w])/g)].map(m => `R${m[1]}`),
+    ...[...text.matchAll(/\brules\.[rR]([1-9]\d{0,2})(?!\w)/g)].map(m => `R${m[1]}`)
+  ])]
 }

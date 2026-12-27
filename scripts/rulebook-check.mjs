@@ -53,7 +53,7 @@ const put = async (id, change, more = {}) => {
 const said = r => r.json?.statusMessage ?? r.status
 const stored = async key => (await db.query('SELECT value FROM platform_setting WHERE key = $1', [key])).rows[0]?.value ?? null
 // What was saved before this ran is put back at the end, row for row
-const mine = `(key LIKE 'rules.R%' OR key = 'rules.rulebook')`
+const mine = `key ~ '^rules\\.(r[0-9]+(-owner)?|rulebook)$'`
 const before = (await db.query(`SELECT key, value, updated_by, updated_at FROM platform_setting WHERE ${mine}`)).rows
 const startedAt = (await db.query('SELECT now() AS t')).rows[0].t
 
@@ -83,18 +83,19 @@ try {
   check(book.rules.length === 38 && new Set(book.rules.map(x => x.id)).size === 38, `38 rules (${book.rules.length})`)
   check(at('R1').limits.map(l => l.value).join() === '20%,18%' && at('R5').limits.map(l => l.value).join() === '1.50%,5%' && at('R4').limits[0].value === 'GH₵750,000', `R1, R4 and R5 as seeded (${at('R1').limits.map(l => l.value)}; ${at('R5').limits.map(l => l.value)})`)
   check(at('R10').limits[0].value === 'Not set', `R10 has no budget yet: ${at('R10').limits[0].value}`)
-  check(book.rules.every(x => x.levels.every(l => l.now === (x.id === 'R30' ? '0' : '1'))), 'every level starts at 1, the gates at 0')
+  check(book.rules.every(x => x.levels.every(l => l.now === (x.id === 'R30' ? 0 : 1))), 'every level starts at 1, the gates at 0')
   check(book.rules.every(x => x.owner === me.name), `all owned by the first admin address (${[...new Set(book.rules.map(x => x.owner))]})`)
   check(at('R17').state === 'blocked' && at('R9').state === 'unbuilt' && at('R32').state === 'part' && at('R5').state === 'pending', 'R17 blocked in code, R9 not enforced, R32 part built, R5 pending')
   const cap = (await admin('GET', '/api/admin/concierge')).json?.settings?.capCedis ?? 500
+  check(at('R14').kept[0]?.value.startsWith('24 hours') && at('R18').kept[0]?.value.startsWith('4 hours') && at('R32').kept[1]?.value === 'GH₵100' && at('R29').kept[0]?.value === '1 day after the trip', `limits kept elsewhere are their own pages' (${['R14', 'R18', 'R32', 'R29'].map(i => at(i).kept.at(-1)?.value)})`)
   check(at('R32').kept[0]?.value === `GH₵${Number(cap).toLocaleString('en-GB')}`, `the concierge's cap is its own page's (${at('R32').kept[0]?.value})`)
-  r = await admin('GET', `${API}/R99`)
-  check(r.status === 404, `R99 isn't a rule (${r.status})`)
+  r = await admin('GET', `${API}/R${90 + 9}`)
+  check(r.status === 404, `a rule that isn't there (${r.status})`)
 
   console.log('== a change needs two-step sign-in, a reason, bounds and the version read')
   await db.query('UPDATE "user" SET two_factor_enabled = false WHERE id = $1', [me.id])
   r = await put('R7', { maxPercent: 25 })
-  check(r.status === 403 && await stored('rules.R7') === null, `without two-step sign-in: ${r.status}, nothing kept`)
+  check(r.status === 403 && await stored('rules.r7') === null, `without two-step sign-in: ${r.status}, nothing kept`)
   r = await admin('PUT', `${API}/R7/owner`, { owner: me.id, reason: 'Rulebook check', basedOn: null })
   check(r.status === 403, `nor an owner: ${r.status}`)
   await db.query('UPDATE "user" SET two_factor_enabled = true WHERE id = $1', [me.id])
@@ -104,10 +105,10 @@ try {
   check(r.status === 422, `out of bounds: ${said(r)}`)
   r = await put('R1', { minPercent: 15 })
   check(r.status === 422 && /floor/.test(said(r)), `limits that don't fit together: ${said(r)}`)
-  check(await stored('rules.R7') === null && await stored('rules.R1') === null, 'nothing refused was kept')
+  check(await stored('rules.r7') === null && await stored('rules.r1') === null, 'nothing refused was kept')
   r = await put('R7', { maxPercent: 25 })
-  check(r.status === 200 && (await stored('rules.R7'))?.maxPercent === 25, `saved: ${r.status}`)
-  r = await admin('PUT', `${API}/R7`, { settings: { maxPercent: 30, level: '1' }, reason: 'Rulebook check', basedOn: null })
+  check(r.status === 200 && (await stored('rules.r7'))?.maxPercent === 25, `saved: ${r.status}`)
+  r = await admin('PUT', `${API}/R7`, { settings: { maxPercent: 30, level: 1 }, reason: 'Rulebook check', basedOn: null })
   check(r.status === 409 && (await one('R7')).settings.maxPercent === 25, `over someone else's save: ${said(r)}`)
   const after = (await admin('GET', API)).json
   check(after.rules.filter(x => JSON.stringify(x.limits) !== JSON.stringify(at(x.id).limits)).map(x => x.id).join() === 'R7', 'only R7 changed')
@@ -117,13 +118,13 @@ try {
   check(r.status === 409, `a block with no number: ${said(r)}`)
 
   console.log('== levels')
-  r = await put('R5', { level: '2' })
-  check(r.status === 409 && /after 20 responses accepted unchanged\. It has 0/.test(said(r)) && await stored('rules.R5') === null, `level 2: ${said(r)}`)
-  r = await put('R5', { level: '3' })
+  r = await put('R5', { level: 2 })
+  check(r.status === 409 && /after 20 responses accepted unchanged\. It has 0/.test(said(r)) && await stored('rules.r5') === null, `level 2: ${said(r)}`)
+  r = await put('R5', { level: 3 })
   check(r.status === 200, `level 3 asks nothing first (${r.status})`)
   r = await put('rulebook', { acceptedFirst: 10 })
   check(r.status === 200, `what level 2 asks first is a setting (${r.status})`)
-  r = await put('R5', { level: '2' })
+  r = await put('R5', { level: 2 })
   check(r.status === 409 && /after 10 responses/.test(said(r)), `and is followed at once: ${said(r)}`)
 
   console.log('== owners')
@@ -136,10 +137,25 @@ try {
   check(r.status === 200 && r7.rule.owner === other.name && r7.settings.maxPercent === 25, `another sys-admin can (${r7.rule.owner})`)
   await db.query(`UPDATE "user" SET role = 'user' WHERE id = $1`, [otherId])
   r7 = await one('R7')
-  check(r7.rule.owner === me.name && r7.settings.maxPercent === 25, `when they stop being one the rule goes back (${r7.rule.owner}), its limit stays (${r7.settings.maxPercent})`)
-  check(r7.history.length === 2 && r7.history[0].changes[0].after === other.name && r7.history[0].by === me.name && r7.history[1].reason === 'Rulebook check' && r7.history[1].changes[0].before === '20%' && r7.history[1].changes[0].after === '25%', `the history has both, newest first (${r7.history.map(h => h.changes.map(c => `${c.before} → ${c.after}`)).join('; ')})`)
-  const events = (await db.query(`SELECT count(*)::int AS n FROM activity_event WHERE action = 'rules.settings_changed' AND at >= $1`, [startedAt])).rows[0].n
-  check(events === 4, `the event log has the four saves (${events})`)
+  check(r7.rule.owner === me.name && r7.owner.lapsed === other.name && r7.settings.maxPercent === 25, `when they stop being one it is ${r7.rule.owner}'s, says who had it (${r7.owner.lapsed}), and its limit stays (${r7.settings.maxPercent})`)
+  r = await owner('R7', otherId)
+  check(r.status === 422, `and they can't be chosen again: ${r.status}`)
+  r = await owner('R7', 'platform-owner')
+  r7 = await one('R7')
+  check(r.status === 200 && r7.owner.lapsed === null, `it can be kept with the platform's owner for good (${r.status})`)
+  const mineNow = r7.history.filter(h => new Date(h.at) >= startedAt)
+  const lines = mineNow.map(h => h.changes.map(c => `${c.before} → ${c.after}`)).join('; ')
+  check(lines === `${other.name} → ${me.name} (the platform's owner); ${me.name} (the platform's owner) → ${other.name}; 20% → 25%` && mineNow.every(h => h.by === me.name) && mineNow[2].reason === 'Rulebook check', `the history has all three, newest first (${lines})`)
+
+  console.log('== a limit nobody has chosen')
+  await put('R10', { budgetCedis: 500 })
+  r = await put('R10', { budgetCedis: 0 })
+  const r10 = (await one('R10')).history.filter(h => new Date(h.at) >= startedAt).map(h => h.changes.map(c => `${c.before} → ${c.after}`)).join('; ')
+  check(r10 === 'GH₵500 → Not set; Not set → GH₵500', `the history says Not set, never GH₵0 (${r10})`)
+  const events = (await db.query(`SELECT subject_id, change FROM activity_event WHERE action = 'rules.settings_changed' AND at >= $1 ORDER BY at`, [startedAt])).rows
+  const saves = events.map(x => x.subject_id)
+  check(saves.join() === 'rules.r7,rules.r5,rules.rulebook,rules.r7-owner,rules.r7-owner,rules.r10,rules.r10', `the event log says which rule each save was (${saves.map(String).join(', ')})`)
+  check(events[1].change?.[0]?.before === 1 && events[1].change?.[0]?.after === 3, `and what a level was and is (${JSON.stringify(events[1].change)})`)
 
   console.log('== the page')
   r = await admin('GET', '/admin/82brands/system/rules')

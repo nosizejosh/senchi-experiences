@@ -72,12 +72,12 @@ const open = ref<string | null>(null)
                   <template v-for="(l, i) in [...r.limits, ...r.kept]" :key="i"><span v-if="i" class="text-muted"> · </span><span class="text-muted">{{ l.label }}: </span><span class="font-medium" :class="l.value === 'Not set' ? 'text-warning' : ''">{{ l.value }}</span></template>
                 </span>
                 <span v-else class="block text-sm text-muted">{{ r.measures }}</span>
+                <span v-for="l in r.levels" :key="l.key" class="block text-xs text-muted">{{ l.when }}: level {{ l.now }}{{ l.now === l.target ? '' : `, meant for ${l.target}` }}</span>
                 <span class="block text-xs text-muted">{{ r.checked }} · {{ r.owner }}</span>
               </span>
               <span class="flex flex-wrap items-start gap-1 sm:justify-end">
                 <UBadge :label="data.states[r.state].label" :color="COLOUR[r.state]" variant="subtle" />
                 <UBadge v-if="r.block" label="Block" color="neutral" variant="outline" />
-                <UBadge v-for="l in r.levels" :key="l.key" :label="l.now === l.target ? `Level ${l.now}` : `Level ${l.now}, meant for ${l.target}`" color="neutral" variant="outline" />
               </span>
             </button>
           </li>

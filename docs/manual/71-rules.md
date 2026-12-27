@@ -11,10 +11,10 @@ Each limit the business runs on is a rule with a number: R5 is refunds, R17 is n
 ## Read a rule
 
 - The list goes by subject. Find one by its number or a word, or show only those that stand in one place.
-- **Where it stands:** **Blocked in code** is refused by the app today. **Partly built** does some of it; open the rule to read which part. **Pending a measure** has a limit and nothing measuring it yet, so it can't be breached. **Not enforced yet** is a block nobody has built: don't count on it.
+- **Where it stands:** **Blocked in code** is refused by the app today; anything that gets past is said on the rule. **Partly built** does some of it; open the rule to read which part. **Pending a measure** has a limit and nothing measuring it yet, so it can't be breached. **Not enforced yet** is a block nobody has built: don't count on it.
 - **Not set** is a limit the plan asks for without giving a figure. Choose one when you have it.
-- Open a rule for how often it is checked, what is done about a breach, its owner and every change.
-- A limit kept on another page (a partner's time to answer, the concierge's cap) is shown here with a link to where it is changed.
+- Open a rule for how often it is checked, what is meant to happen when it is crossed, its owner and every change.
+- A limit kept on another page (a late quote, a partner's time to answer, the AI caps) is shown here with a link to where it is changed.
 
 ## Levels
 
@@ -34,4 +34,4 @@ Rules start at 1. **Meant for 2** says where the plan wants a rule to be. Level 
 2. Read what changes, say why, and press **Save**. It needs two-step sign-in (Settings → Security).
 3. It applies from the next check. What was measured or done before stays as it was.
 
-If someone saved it while you had it open, yours is refused: open it again to see theirs. An owner who stops being a sys-admin gives the rule back to the platform's owner; its limits stay.
+If someone saved it while you had it open, yours is refused: open it again to see theirs. While an owner isn't a sys-admin the rule is the platform's owner's, and its limits stay. Open it to choose someone, or tick **Keep it with** the platform's owner: until you do, it is theirs again if they become a sys-admin again.

@@ -16,14 +16,14 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 1. Open **System → Rules**.
 2. Read the labels under **Money**.
 
-**Expected:** Nine subjects and 38 rules. R1 says **Keep at least: 20% · Never under: 18%**, **Pending a measure**, **Level 1** and **Level 1, meant for 3**. R5 says **At most, overall: 1.50%**. Each has your name, or the first admin's, as its owner.
+**Expected:** Nine subjects and 38 rules. R1 says **Keep at least: 20% · Never under: 18%**, **Pending a measure**, **Under the least to keep: level 1** and **Under the floor: level 1, meant for 3**. R5 says **At most, overall: 1.50%**. Each has your name, or the first admin's, as its owner.
 
 ### A2. Find one · 2 min · sysadmin
 **Steps:**
 1. Type `R17`. Clear it and type `refunds`.
 2. Clear it and choose **Not enforced yet**.
 
-**Expected:** Only R17, **Blocked in code** and **Block**. Then the rules that speak of refunds, R5 among them. Then R9, R33 and R34 only.
+**Expected:** Only R17, **Blocked in code** and **Block**. Then the rules that speak of refunds, R5 among them. Then R9 and R33 only, and opening R9 says **Not enforced yet** above what is meant to happen.
 
 ### A3. A limit kept elsewhere · 2 min · sysadmin
 **Steps:**
@@ -61,7 +61,7 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 
 ### B4. Another owner · 3 min · sysadmin
 **Steps:**
-1. Open R20, choose another sys-admin as **Owner**, say why and save. Give it back the same way.
+1. Open R20, choose another sys-admin as **Owner**, say why and save. Give it back by choosing the first name, **(the platform's owner)**.
 
 **Expected:** The list shows their name on R20 only. The history has both, by name.
 
