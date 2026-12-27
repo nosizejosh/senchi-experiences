@@ -77,7 +77,7 @@ Opening Bookings from Home's **From AI assistants** card shows only the bookings
 - **Guest:** name, phone (tap to call) and email. Owners and admins also get:
   - **WhatsApp the guest**, which opens WhatsApp with a message and their booking link ready to send;
   - **Copy their link**, for email. The link opens the guest's own booking page. Send it only to the guest.
-- **Money:** total, paid, refunds, left to pay (a dash once the booking has ended), and each payment with its refunds. A paid booking has nothing left to pay, even if you gave some money back as a goodwill: that is never asked for again, here, on Today, in their messages or when they pay. On a stay a company pays for on credit it is: any refund there is owed again.
+- **Money:** total, paid, refunds, left to pay (a dash once the booking has ended), and each payment with its refunds. A paid booking has nothing left to pay, even if you gave some money back as a goodwill: that is never asked for again, here, on Today, in their messages or when they pay. One that 82Brands made **for a cheaper day** comes off the price when you change the date to one, so it is asked for if the trip later costs more. On a stay a company pays for on credit it is: any refund there is owed again.
 - **History:** every step, with who did it and when.
 
 ## Quotes

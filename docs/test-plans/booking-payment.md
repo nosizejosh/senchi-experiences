@@ -234,6 +234,21 @@ Card 5 lists what Paystack sent, with a new **Handled** column; tap its refresh 
 
 **Expected:** After the refund: **Left to pay GH₵492.80** on the page, in the back office and in the box, and "Still to pay: GH₵492.80" in the email. Paystack asks for GH₵492.80. After paying: "Paid so far: GH₵704.00 of GH₵704.00" on the receipt with nothing still to pay, and the page and the booking say it is paid, with GH₵50.00 refunded and nothing left
 
+### D11. A refund for a cheaper day · 10 min · sysadmin
+**Steps:**
+1. Book F2 as in C1 for a weekend night more than 14 days away, and pay it in full (deposit, then balance): GH₵880.00.
+2. In the booking, tap **Change the date** and pick a weeknight, without saving.
+3. Card 3: reference = the balance's payment (`SNCH-…-2`), amount 176, **For a cheaper day** → Refund. Open the guest's booking page.
+4. **Change the date** again to that weeknight, read the box, and move it. Read the refund's line in the booking.
+5. **Change the date** back to a weekend night, and move it. Open the guest's page again.
+
+**Expected:** 2: "The new day costs less than the guest has paid…". 3: the page still says everything is paid. 4: the box says "GH₵176.00 refunded for a cheaper day comes off the price", total GH₵704.00, left GH₵0.00; the line says "for a cheaper day (GH₵176.00 off the price so far)". 5: left to pay is GH₵176.00 in the box, in the booking and on the page, and Paystack asks for GH₵176.00
+
+### D12. What a refund starts as · 3 min · sysadmin
+**Steps:** At the bottom of **System → Bookings**, in **Refunds**, set **A refund made by hand starts as** to "For a cheaper day…" → **Review and save** with a reason. Open System → Payments. Then put it back.
+
+**Expected:** The default is "A goodwill: never asked for again". Card 3 starts on **For a cheaper day** after the change, and on **A goodwill** once it is back. Both saves show in the card's history with your reason
+
 ## E. Late payments
 
 A guest who pays after their 15 minutes ran out gets the places if they're still free, and all their money back if not. Each test takes about 20 minutes; use W8.
@@ -1056,7 +1071,7 @@ The group size and Today's two numbers are a card of their own since #674: back 
 **Expected:** 3: today is grey and tomorrow is the first day. The plan can't be booked: "Bookings for today closed at …:00. The first day now is tomorrow." 4: the stop is added and the quote goes. 5: today can be booked again.
 
 ### T11. Small refunds: rounded up or left for a person · 3 min · sysadmin
-**Steps:** At the bottom of **System → Bookings**, in **Small refunds**, pick "Listed for a person to pay by mobile money" → **Review and save** with a reason. Then put it back.
+**Steps:** At the bottom of **System → Bookings**, in **Refunds**, under **A refund under GH₵1**, pick "Listed for a person to pay by mobile money" → **Review and save** with a reason. Then put it back.
 
 **Expected:** The default is "Rounded up to GH₵1, and it goes by itself". Both saves show in the card's history with your reason
 

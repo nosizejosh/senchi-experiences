@@ -21,7 +21,7 @@ Decisions: D6 (82Brands is the seller), D12 (payouts ported, off by default), D2
 
 ## Refunds
 
-`POST /api/payments/refunds` (sys-admin) takes `{reference, amountPesewas?}`. A booking's payment goes through `refundPayment()` (D70); a console test charge follows the steps below:
+`POST /api/payments/refunds` (sys-admin) takes `{reference, amountPesewas?, madeFor?}` (`goodwill` or `cheaper_day`, D395; left out, as `rules.refunds` `byHand` says). A booking's payment goes through `refundPayment()` (D70); a console test charge follows the steps below:
 
 1. Validates the reference format.
 2. Verifies that the payment succeeded.
