@@ -55,19 +55,19 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 **Steps:**
 1. Read the menu from A1.
 
-**Expected:** groups in this order, each only if it has something: Evenings (Celebration set-up GH₵1,200, Chef dinner GH₵250 a person), Mornings (Breakfast GH₵150 a person), Out and about (Car back to Accra GH₵1,200 a car). Each says when it's next offered and how far ahead to order. Something too late or full for the whole stay says so and has no plus.
+**Expected:** groups in this order, each only if it has something: Evenings (Celebration set-up GH₵1,200, Chef dinner GH₵250 a person), Mornings (Breakfast GH₵150 a person), Out and about (Ride back to Accra, from GH₵1,200, for up to 30 in one). Each says when it's next offered and how far ahead to order. Something too late or full for the whole stay says so and has no plus.
 
 ### B2. Order for two · 5 min · guest
 **Steps:**
-1. Tap plus on **Breakfast**, then **See my order**.
+1. Tap plus on **Breakfast**. Tap its plus again for a second person, then **See my order**.
 2. Choose 08:30, write "No fish, please", and tap **Pay GH₵300**.
 3. Pay with Paystack's test card.
 
-**Expected:** the bar says Breakfast for 2 and GH₵300. After paying you come back to the menu. Within a few seconds: "Paid. I'm letting your host know", with Paid, Seen, On its way, Done and only Paid filled. Nothing is still picked.
+**Expected:** the bar says Breakfast for 1 and GH₵150, then Breakfast for 2 and GH₵300. After paying you come back to the menu. Within a few seconds: "Paid. I'm letting your host know", with Paid, Seen, On its way, Done and only Paid filled. Nothing is still picked.
 
 ### B3. Leave without paying · 4 min · guest
 **Steps:**
-1. Order the **Car back to Accra** and tap **Pay GH₵1,200**. On Paystack's page go back.
+1. Order the **Ride back to Accra** for 1 person, in the car, and tap **Pay GH₵1,200**. On Paystack's page go back.
 
 **Expected:** "Not paid yet: GH₵1,200", with how long I'm keeping it (15 minutes from the order by default) and **Pay GH₵1,200**. After that time: "The time to pay ran out, so that order was let go. Order it again below."
 
@@ -86,7 +86,7 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 
 ### B6. Two mornings at once · 3 min · guest
 **Steps:**
-1. Add **Breakfast**, open the order, and under **Which days** tap a second day.
+1. Add **Breakfast** for 2, open the order, and under **Which days** tap a second day.
 
 **Expected:** "Breakfast for 2, 2 days" and GH₵600, with one time for both days, and one payment.
 
@@ -96,6 +96,24 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 2. Pay on both, then try the same time again on either.
 
 **Expected:** 4 places a time: the third order is refused, says so, and asks you to choose a time. It never moves you to another time by itself.
+
+### B8. A ride for five · 6 min · guest
+**Steps:**
+1. Tap plus on **Ride back to Accra**, then its plus four more times. (If the menu has only **Car back to Accra**, the test site's products were last set up before 27 Dec 2026: stop and tell Josh.)
+2. Tap **2 cars**, then plus once more.
+3. Tap plus until it is for 9.
+4. Add **Celebration set-up**.
+5. Take everything but the ride off, tap minus until it is for 5, tap **2 cars** and pay GH₵2,400. Look at the host app, or Home.
+
+**Expected:** 1: it starts at "1 person" with the car picked (GH₵1,200), whatever the booking says. At "5 people": "2 cars, up to 3 in each" GH₵2,400, "Big car, takes 6" GH₵1,600 (picked, the lowest), "Minibus, takes 14" GH₵2,800, "Bus, takes 30" GH₵5,500. 2: for 6, the 2 cars stay picked. 3: at 9 the cars say "Not enough free for 9" (there are 2), so the minibus is picked: GH₵2,800, less than two big cars at GH₵3,200. 4: the set-up has no number of people to choose. 5: the host reads "Car back to Accra for 5 people (2 cars)".
+
+### B9. A vehicle of your own · 6 min · backoffice
+**Steps:**
+1. In Catalogue, open **Minibus back to Accra**. Set **Ride guests choose it for** to "Airport run" and save. Reload the flat's menu.
+2. Empty **Max guests** and save.
+3. Set it back to 14, and the ride to "Ride back to Accra", and save.
+
+**Expected:** 1: the menu has **Minibus back to Accra** on a line of its own, "GH₵2,800 a minibus, for up to 14", and the ride no longer offers a minibus. 2: not saved: "Say how many people the vehicle takes (Max guests), so guests can choose it". 3: the minibus is back among the ride's vehicles.
 
 ## C. What the guest sees next
 
