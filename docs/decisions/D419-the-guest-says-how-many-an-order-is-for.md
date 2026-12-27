@@ -21,4 +21,4 @@
   - Only vehicles of the same host, the same ride and the same sort: an airport pick-up is no choice for a ride into town, whatever they are called.
   - Seats are each product's **Max guests**, any number up to 500, so a bus can take 20, 22 or 28.
 - **Not here:** partners listing their own vehicles (#1118 to #1120), a price from one place to another (#1121, #1122), and pages that list experiences, which still show each vehicle as its own product.
-- Migration 0131 adds `product.vehicle` and `product.ride`, both empty for every product there is. No new setting. An order made before this keeps its number and its words.
+- Migration 0128 adds `product.vehicle` and `product.ride`, both empty for every product there is. No new setting. An order made before this keeps its number and its words.
