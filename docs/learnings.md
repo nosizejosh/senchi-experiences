@@ -339,6 +339,12 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 
 A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()` for one of the server's jobs), with a ceiling that fails with what was there. `tests/unit/platform/fixed-waits.test.ts` fails a script whose fixed waits rise above `scripts/lib/fixed-waits.json` (#850). A fixed sleep is right only where nothing can be observed (the server keeps its rules 15 s, and a sign-in's rate-limit window).
 
+## A check that met its own dates (27 Dec 2026, #1050)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The partner days check failed on a button's colour, on some runs only, in pull requests that touch nothing near it | It closed "today + 41 days", which on a Sunday, Monday or Tuesday was a date it had already had the host close. The page said "Already closed."; the check read the host's row as its own, and axe measured the button still under the pointer | Every date counts from the same Saturday, and the row must be the partner's | Reading the page's answers in a local run; on a date that is taken, the check now fails at the close |
+
 ## A floor written into the pages and not the server (25 Dec 2026, #858)
 
 | Symptom | Cause | Fix | Caught by |
