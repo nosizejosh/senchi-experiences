@@ -18,6 +18,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { resendInstance } from '~~/server/utils/drivers'
 import { safeSubject } from '~~/server/utils/outbox'
+import { sendToPhone } from '~~/server/utils/messageLog'
 import { sendPush } from '~~/server/utils/push'
 import { gsmText, sendSms } from '~~/server/utils/sms'
 import { partnerSide } from '../../../catalogue/server/utils/planQuote'
@@ -42,6 +43,7 @@ import { checkStayPass, passBooking, stayPass } from './inStayPass'
 import { queueReceipt } from './receipts'
 import { queueVerify } from './paymentJobs'
 import { CHECKOUT_REUSE_MINUTES } from './startCheckout'
+import { emailOnce, needsCallBy, oneEmail, ownerEmails, phoneOnce, raiseUntold } from './sendOnce'
 import { BookingError } from './submitBooking'
 import { settleStayOver } from './transferBack'
 import { receivedFor } from './transfers'
@@ -627,56 +629,85 @@ export async function tellHostChange(itemId: string, change: 'moved' | 'cancelle
 }
 
 /**
- * Tells the host's phones about each paid order, once (D311, D149's push):
- * claimed before it is sent. The flat, what and when; never the guest's name
- * or note. Held by the outbox like every message (D88).
+ * Tells the host's phones about each paid order, once (D311, D149's push).
+ * The flat, what and when; never the guest's name or note. Held by the outbox
+ * like every message (D88). The order is marked once it has gone, not before:
+ * a stop in between sends it again a minute later, and a phone shows one,
+ * since a notification with the same tag takes the other's place. One every
+ * phone's service refused is tried each minute until the owners would be
+ * emailed (`tellLateOrders()`). One server at a time (#1007, D462).
  */
 export async function tellHostOrders(now = new Date()): Promise<string[]> {
   const db = getAdminDB()
-  const told: string[] = []
-  const orders = (await db.execute(sql`
-    update stay_order o set notified_at = now() from booking b, stay_unit u, organization h
-    where o.status = 'paid' and o.notified_at is null and b.id = o.booking_id and u.id = o.unit_id and h.id = o.organization_id
-    returning o.id, o.organization_id, o.on_credit, b.code, u.label as unit, h.slug, h.name as host`)).rows as unknown as PaidOrder[]
-  for (const o of orders) {
-    // One they cancelled before this went is told as cancelled, not as new (#724)
-    const items = (await orderWhat(o.id)).filter(i => i.status !== 'cant')
-    if (!items.length) continue
-    const { phones, count } = await pushToHost(o.organization_id, { title: `New order for ${o.unit}`, body: `${items.map(i => `${forPeople(i)}, ${when(i.onDate, i.startTime, now)}`).join('; ').slice(0, 200)}. ${o.on_credit ? 'On the company\'s bill' : 'Paid'}.`, url: `/host/${o.slug}`, tag: `order-${o.id}` }, now)
-    await logAuditEvent({ category: 'messages', action: 'push_in_stay_order', targetType: 'booking', targetId: o.code, status: count.failed ? 'failure' : 'success', details: JSON.stringify({ phones, ...count }) })
-    told.push(`${o.code}: ${phones} phones`)
-  }
-  return told
+  return await db.transaction(async (alone) => {
+    // Held for the whole run, on nothing anyone else waits for: the orders themselves stay free to change
+    const [mine] = (await alone.execute(sql`select pg_try_advisory_xact_lock(hashtext('in_stay.push_orders')) as ok`)).rows as Array<{ ok: boolean }>
+    if (!mine?.ok) return []
+    const told: string[] = []
+    const orders = (await db.execute(sql`
+      select o.id, o.organization_id, o.on_credit, o.paid_at, b.code, u.label as unit, h.slug, h.name as host from stay_order o join booking b on b.id = o.booking_id join stay_unit u on u.id = o.unit_id join organization h on h.id = o.organization_id
+      where o.status = 'paid' and o.notified_at is null order by o.paid_at limit 100`)).rows as unknown as Array<PaidOrder & { paid_at: Date | string }>
+    for (const o of orders) {
+      const mark = () => db.execute(sql`update stay_order set notified_at = now() where id = ${o.id}::uuid and notified_at is null`)
+      // One they cancelled before this went is told as cancelled, not as new (#724)
+      const items = (await orderWhat(o.id)).filter(i => i.status !== 'cant')
+      if (!items.length) {
+        await mark()
+        continue
+      }
+      const { phones, count } = await pushToHost(o.organization_id, { title: `New order for ${o.unit}`, body: `${items.map(i => `${forPeople(i)}, ${when(i.onDate, i.startTime, now)}`).join('; ').slice(0, 200)}. ${o.on_credit ? 'On the company\'s bill' : 'Paid'}.`, url: `/host/${o.slug}`, tag: `order-${o.id}` }, now)
+      const { unseenMinutes } = await rulesNow(IN_STAY_RULES, o.organization_id)
+      if (phones > 0 && count.failed === phones && new Date(o.paid_at).getTime() + unseenMinutes * 60_000 > now.getTime()) continue
+      await mark()
+      await logAuditEvent({ category: 'messages', action: 'push_in_stay_order', targetType: 'booking', targetId: o.code, status: count.failed ? 'failure' : 'success', details: JSON.stringify({ phones, ...count }) })
+      told.push(`${o.code}: ${phones} phones`)
+    }
+    return told
+  })
 }
 
-/** An order nobody has seen in time is emailed to the host's owners and admins, once (D311), through the outbox */
+/**
+ * An order nobody has seen in time is emailed to the host's owners and
+ * admins, once for each time it is new (D311), through the outbox: a row
+ * first, then the send, tried again after a stop or a refusal (`sendOnce.ts`,
+ * #1007, D462). When it can't be sent, a person is told to call the host
+ * before the order is due.
+ */
 export async function tellLateOrders(now = new Date()): Promise<string[]> {
   const db = getAdminDB()
+  // Since when it has waited: from the payment, or from a move that made it new again (#724). A message is about that one
+  const waiting = sql`(select floor(extract(epoch from min(coalesce(i.moved_at, o.paid_at))))::bigint::text from stay_order_item i where i.order_id = o.id and i.status = 'new')`
   const open = (await db.execute(sql`
-    select o.id, o.organization_id, (select min(coalesce(i.moved_at, o.paid_at)) from stay_order_item i where i.order_id = o.id and i.status = 'new') as paid_at, b.code, u.label as unit, h.slug, h.name as host from stay_order o join booking b on b.id = o.booking_id join stay_unit u on u.id = o.unit_id join organization h on h.id = o.organization_id
-    where o.status = 'paid' and o.late_told_at is null and o.paid_at < now() and exists (select 1 from stay_order_item i where i.order_id = o.id and i.status = 'new') limit 50`)).rows as unknown as Array<PaidOrder & { paid_at: Date | string }>
+    select o.id, o.organization_id, o.booking_id, ${waiting} as since, b.code, u.label as unit, h.slug, h.name as host from stay_order o join booking b on b.id = o.booking_id join stay_unit u on u.id = o.unit_id join organization h on h.id = o.organization_id
+    where o.status = 'paid' and o.late_told_at is null and o.paid_at < now() and exists (select 1 from stay_order_item i where i.order_id = o.id and i.status = 'new') order by o.paid_at limit 200`)).rows as unknown as Array<PaidOrder & { since: string, booking_id: string }>
   const told: string[] = []
   const s = receiptSettings()
   for (const o of open) {
     const { unseenMinutes } = await rulesNow(IN_STAY_RULES, o.organization_id)
-    if (new Date(o.paid_at).getTime() + unseenMinutes * 60_000 > now.getTime()) continue
-    const [claimed] = (await db.execute(sql`update stay_order set late_told_at = now() where id = ${o.id}::uuid and late_told_at is null returning id`)).rows
-    if (!claimed) continue
-    const items = await orderWhat(o.id)
-    const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId)).where(and(eq(member.organizationId, o.organization_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
-    let result = emails.length ? 'not_configured' : 'no_address'
-    if (emails.length && !s.missing.length) {
-      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: `Not seen yet: an order for ${o.unit} (${o.code})`, text: [`A guest in ${o.unit} ordered ${unseenMinutes} minutes ago, and nobody has tapped "I've seen it".`, '', ...items.filter(i => i.status === 'new').map(i => `- ${forPeople(i)}, ${when(i.onDate, i.startTime, now)}`), '', `Open Today: ${s.base}/host/${o.slug}`, '', 'Each order is emailed once.', brandSignOff(s.brand)].join('\n') }, { idempotencyKey: `in-stay-late-${o.id}` })
-        .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
-      result = res.error ? `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}` : res.data?.id === 'outbox' ? 'held' : 'sent'
+    if (Number(o.since) * 1000 + unseenMinutes * 60_000 > now.getTime()) continue
+    const items = (await orderWhat(o.id)).filter(i => i.status === 'new')
+    if (!items.length) continue
+    const about = `${o.id}:${o.since}`
+    const email = await emailOnce({ bookingId: o.booking_id, code: o.code, audience: 'staff', kind: 'in_stay_late', subject: about }, oneEmail(s, await ownerEmails(o.organization_id), {
+      subject: `Not seen yet: an order for ${o.unit} (${o.code})`,
+      text: [`A guest in ${o.unit} ordered ${unseenMinutes} minutes ago, and nobody has tapped "I've seen it".`, '', ...items.map(i => `- ${forPeople(i)}, ${when(i.onDate, i.startTime, now)}`), '', `Open Today: ${s.base}/host/${o.slug}`, '', 'Each order is emailed once, and again if the guest moves it.', brandSignOff(s.brand)].join('\n')
+    }, `in-stay-late-${about}`))
+    if (email.tried) {
+      await logAuditEvent({ category: 'messages', action: 'in_stay_order_late', targetType: 'booking', targetId: o.code, status: email.tried.startsWith('failed') ? 'failure' : 'success', details: JSON.stringify({ email: email.tried }) })
+      told.push(`${o.code} not seen: ${email.tried}`)
     }
-    await logAuditEvent({ category: 'messages', action: 'in_stay_order_late', targetType: 'booking', targetId: o.code, status: result.startsWith('failed') ? 'failure' : 'success', details: JSON.stringify({ email: result }) })
-    told.push(`${o.code} not seen: ${result}`)
+    if (needsCallBy(email, startOf(items[0]!)) && !await raiseUntold(`in_stay_late:${about}`, o.code, `Nobody at ${o.host} has seen an order for ${o.unit} (${forPeople(items[0]!)}, ${when(items[0]!.onDate, items[0]!.startTime, now)}), and the email about it was refused. Call them.`)) continue
+    if (email.state === 'waiting') continue
+    // Only for the wait this was about: moved meanwhile, it is new again
+    await db.execute(sql`update stay_order o set late_told_at = now() where o.id = ${o.id}::uuid and o.late_told_at is null and coalesce(${waiting}, ${o.since}) = ${o.since}`)
   }
   return told
 }
+/** When it is due; one for a whole day, at the end of it. Ghana keeps GMT all year */
+const startOf = (i: { onDate: string, startTime: string }) => new Date(`${i.onDate}T${i.startTime.slice(0, 5) || '23:59'}:00Z`)
 
 type PartnerLine = { id: string, label: string, on_date: string, start_time: string, unit_label: string | null, units: number, code: string, partner_id: string, slug: string, host: string }
+const partnerText = (r: PartnerLine, s: ReturnType<typeof receiptSettings>, body: string[]) => [...body, '', `Your trips: ${s.base}/admin/${r.slug}/partner/trips`, brandSignOff(s.brand)].join('\n')
 /** One email to a partner's owners and admins and one SMS, with no guest details */
 async function tellPartner(r: PartnerLine, m: { key: string, action: string, subject: string, body: string[], sms: string }) {
   const db = getAdminDB()
@@ -686,7 +717,7 @@ async function tellPartner(r: PartnerLine, m: { key: string, action: string, sub
   if (!emails.length) result.email = 'no_address'
   else if (s.missing.length) result.email = 'not_configured'
   else {
-    const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: m.subject, text: [...m.body, '', `Your trips: ${s.base}/admin/${r.slug}/partner/trips`, brandSignOff(s.brand)].join('\n') }, { idempotencyKey: `${m.key}-${r.id}` })
+    const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: m.subject, text: partnerText(r, s, m.body) }, { idempotencyKey: `${m.key}-${r.id}` })
       .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
     result.email = res.error ? `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}` : res.data?.id === 'outbox' ? 'held' : 'sent'
   }
@@ -696,22 +727,57 @@ async function tellPartner(r: PartnerLine, m: { key: string, action: string, sub
 }
 const whatOf = (r: PartnerLine, now: Date) => `${r.label} (${r.unit_label ?? r.units}), ${when(r.on_date, r.start_time.slice(0, 5), now)}`
 
-/** A partner is told, once, of what a guest ordered from it (D310, D168's way) */
+/**
+ * A partner is told, once, of what a guest ordered from it (D310): one email
+ * to its owners and admins and one text, each with its own row first and
+ * tried again after a stop or a refusal (`sendOnce.ts`, #1007, D462), while
+ * the order is still to come. `partner_notified_at` says nothing is left to
+ * try; when nobody has it, a person is told to call them.
+ */
 export async function tellPartnerOrders(now = new Date()): Promise<string[]> {
-  const rows = (await getAdminDB().execute(sql`
-    update booking_line l set partner_notified_at = now() from booking b, organization p, organization h
-    where l.stay_order_id is not null and l.status = 'accepted' and l.partner_notified_at is null and l.supplier_organization_id <> l.organization_id and b.id = l.booking_id and p.id = l.supplier_organization_id and h.id = l.organization_id
-    returning l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, b.code, p.id as partner_id, p.slug, h.name as host`)).rows as unknown as PartnerLine[]
-  for (const r of rows) await tellPartner(r, { key: 'in-stay-partner', action: 'partner.in_stay_told', subject: `Booked: ${r.label} (${r.code})`, body: [`A guest staying at ${r.host} has booked ${whatOf(r, now)}.`, '', `Booking ${r.code}. There is nothing to answer: it is confirmed.`], sms: `Booked: ${whatOf(r, now)}. ${r.code}, a guest at ${r.host}. Nothing to answer.` })
-  return rows.map(r => `${r.code} ${r.label}`)
+  const db = getAdminDB()
+  const rows = (await db.execute(sql`
+    select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.booking_id, b.code, p.id as partner_id, p.name as partner_name, p.slug, h.name as host
+    from booking_line l join booking b on b.id = l.booking_id join organization p on p.id = l.supplier_organization_id join organization h on h.id = l.organization_id
+    where l.stay_order_id is not null and l.status = 'accepted' and l.partner_notified_at is null and l.supplier_organization_id <> l.organization_id
+      and (l.on_date + coalesce(nullif(l.start_time, ''), '23:59')::time) > (now() at time zone 'utc')
+    order by l.on_date, l.start_time limit 200`)).rows as unknown as Array<PartnerLine & { booking_id: string, partner_name: string }>
+  const s = receiptSettings()
+  const told: string[] = []
+  for (const r of rows) {
+    const target = { bookingId: r.booking_id, code: r.code, audience: 'partner' as const, kind: ORDER_KIND, subject: r.id, lineId: r.id }
+    // The time is in the key: moved before it went, it goes with the new one (#724)
+    const email = await emailOnce(target, oneEmail(s, await ownerEmails(r.partner_id), {
+      subject: `Booked: ${r.label} (${r.code})`,
+      text: partnerText(r, s, [`A guest staying at ${r.host} has booked ${whatOf(r, now)}.`, '', `Booking ${r.code}. There is nothing to answer: it is confirmed.`])
+    }, `in-stay-partner-${r.id}-${r.on_date}-${r.start_time}`))
+    const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
+    const phone = profile?.phone ? await phoneOnce(target, () => sendToPhone(target, profile.phone!, null, `Booked: ${whatOf(r, now)}. ${r.code}, a guest at ${r.host}. Nothing to answer.`)) : null
+    const result: Record<string, string> = { ...(email.tried ? { email: email.tried } : {}), ...(phone?.tried ? { sms: phone.tried.split(' ').slice(1).join(' ') } : !phone && email.tried ? { sms: 'no_address' } : {}) }
+    if (Object.keys(result).length) {
+      await logAuditEvent({ category: 'messages', action: 'partner.in_stay_told', targetType: 'booking', targetId: r.code, status: Object.values(result).some(v => ['sent', 'held'].includes(v)) ? 'success' : 'failure', details: JSON.stringify({ line: r.id, ...result }) })
+      told.push(`${r.code} ${r.label}: ${Object.entries(result).map(([k, v]) => `${k} ${v}`).join(', ')}`)
+    }
+    const sent = [email, ...(phone ? [phone] : [])]
+    if (!sent.some(x => x.went) && sent.some(x => needsCallBy(x, startOf({ onDate: r.on_date, startTime: r.start_time })))) {
+      if (!await raiseUntold(`in_stay_partner:${r.id}`, r.code, `A guest at ${r.host} has booked and paid for ${whatOf(r, now)}, and ${r.partner_name} couldn't be told: every message was refused. Call them.`)) continue
+    }
+    if (sent.some(x => x.state === 'waiting')) continue
+    await db.execute(sql`update booking_line set partner_notified_at = now() where id = ${r.id}::uuid and partner_notified_at is null`)
+  }
+  return told
 }
+/** The first notice of an order, in `message_log` */
+const ORDER_KIND = 'in_stay_partner'
+/** The partner has it, or may: one message went, or the server stopped while sending it (#1007). One only refused hasn't reached them, so they hear of the order as it is now, or not at all */
+const HEARD = sql`(l.partner_notified_at is not null or exists (select 1 from message_log m where m.kind = ${ORDER_KIND} and m.line_id = l.id and m.status not in ('failed', 'no_address', 'not_configured')))`
 
 /** A partner who was told to come is told the new time, when the guest moved it (#724, D338) or the stay moved (#793) */
 export async function tellPartnerMoved(lineId: string, movedAt: Date, now = new Date(), withStay = false) {
   const [r] = (await getAdminDB().execute(sql`
     select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, b.code, p.id as partner_id, p.slug, h.name as host
     from booking_line l join booking b on b.id = l.booking_id join organization p on p.id = l.supplier_organization_id join organization h on h.id = l.organization_id
-    where l.id = ${lineId}::uuid and l.status = 'accepted' and l.partner_notified_at is not null and l.supplier_organization_id <> l.organization_id`)).rows as unknown as PartnerLine[]
+    where l.id = ${lineId}::uuid and l.status = 'accepted' and ${HEARD} and l.supplier_organization_id <> l.organization_id`)).rows as unknown as PartnerLine[]
   if (r) await tellPartner(r, { key: `in-stay-partner-moved-${movedAt.getTime()}`, action: 'partner.in_stay_moved', subject: `New time: ${r.label} (${r.code})`, body: [`${withStay ? `${r.host} has moved a guest's stay, and ${r.label} with it` : `A guest at ${r.host} has moved ${r.label}`}. It is now ${whatOf(r, now)}.`, '', `Booking ${r.code}. There is nothing to answer.`], sms: `New time: ${whatOf(r, now)}. ${r.code}, a guest at ${r.host}. Nothing to answer.` })
 }
 
@@ -720,6 +786,6 @@ export async function tellPartnerRefused(lineId: string, now = new Date(), byGue
   const [r] = (await getAdminDB().execute(sql`
     select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, b.code, p.id as partner_id, p.slug, h.name as host
     from booking_line l join booking b on b.id = l.booking_id join organization p on p.id = l.supplier_organization_id join organization h on h.id = l.organization_id
-    where l.id = ${lineId}::uuid and l.status = 'declined' and l.partner_notified_at is not null and l.supplier_organization_id <> l.organization_id`)).rows as unknown as PartnerLine[]
+    where l.id = ${lineId}::uuid and l.status = 'declined' and ${HEARD} and l.supplier_organization_id <> l.organization_id`)).rows as unknown as PartnerLine[]
   if (r) await tellPartner(r, { key: 'in-stay-partner-off', action: 'partner.in_stay_off', subject: `Not needed: ${r.label} (${r.code})`, body: [`${byGuest ? `A guest at ${r.host}` : r.host} has called off ${whatOf(r, now)}. Please don't go.`, '', `Booking ${r.code}.`], sms: `Not needed: ${whatOf(r, now)}. ${r.code}, called off by ${byGuest ? `the guest at ${r.host}` : r.host}. Please don't go.` })
 }

@@ -112,10 +112,11 @@ export async function markCovered (t: LogTarget, cover: string | null) {
 
 /**
  * One message to a phone: WhatsApp when it is on, else (or refused) a text,
- * each once however often a job runs, both in this ledger. `channel` is the
+ * each once however often a job runs, both in this ledger; with no template,
+ * the text. `channel` is the
  * one it went by, or last tried.
  */
-export async function sendToPhone (t: LogTarget, phone: string | null, template: WhatsAppTemplate, text: string): Promise<{ channel: 'whatsapp' | 'sms', outcome: WhatsAppOutcome }> {
+export async function sendToPhone (t: LogTarget, phone: string | null, template: WhatsAppTemplate | null, text: string): Promise<{ channel: 'whatsapp' | 'sms', outcome: WhatsAppOutcome }> {
   const words = gsmText(text)
   let refused = false
   if (phone) {

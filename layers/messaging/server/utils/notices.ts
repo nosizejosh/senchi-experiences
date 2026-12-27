@@ -161,7 +161,7 @@ async function events({ now }: Clock): Promise<Array<string | null>> {
       if (['partner_declined', 'partner_timeout'].includes(b.cancelReason ?? '')) out.push(await tellGuest(b, 'booking_cancelled', b.id, () => ({}), now))
       // Only partners who had heard of it, and not the one whose no ended it
       const lines = (await db.execute(sql`select ${PARTNER_FIELDS} from ${PARTNER_FROM} where b.id = ${b.id}::uuid and l.status = 'cancelled' and l.swapped_at is null
-        and (l.partner_notified_at is not null or exists (select 1 from message_log m where m.line_id = l.id and m.kind = 'partner_booking' and m.status in ('sent', 'delivered', 'read', 'unclear', 'held')))`)).rows as unknown as PartnerRow[]
+        and (l.partner_notified_at is not null or exists (select 1 from message_log m where m.line_id = l.id and m.kind in ('partner_booking', 'partner_ask') and m.status in ('sent', 'delivered', 'read', 'unclear', 'held')))`)).rows as unknown as PartnerRow[]
       for (const l of lines) out.push(await tellPartner(l, 'partner_cancelled', l.id, now))
     }
   }

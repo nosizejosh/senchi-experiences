@@ -47,7 +47,7 @@ const ACTION: Record<string, string> = {
   // Messages, by their own names (docs/code/58-whatsapp.md); push reminders to a guest's phone
   'booking_details': 'Booking sent to the guest', 'quote_ready': 'Quote sent to the guest', 'payment_receipt': 'Receipt for a payment', 'refund_receipt': 'Receipt for a refund', 'split_reminder': 'Reminder of a share to pay', 'weather_update': 'Weather news to the guest', 'weather_alert': 'Weather warning to the guest', 'weather_move_answer': 'Answer to a weather move sent',
   'booking_received': 'Guest told we have the booking', 'booking_confirmed': 'Guest told it is confirmed', 'booking_cancelled': 'Guest told it is cancelled', 'balance_due': 'Reminder of the balance', 'trip_reminder': 'Reminder of the trip', 'trip_today': 'Message on the morning', 'review_request': 'Asked how it was',
-  'partner_ask': 'Partner asked by message', 'partner_booking': 'Partner told of the booking', 'partner_reconfirm': 'Partner reminded', 'partner_cancelled': 'Partner told it is cancelled', 'partner_move': 'Partner asked about a weather move', 'partner_change': 'Partner asked about a weather change', 'push_trip': 'Reminder of the trip, on their phone', 'push_balance': 'Reminder of the balance, on their phone',
+  'partner_ask': 'Partner asked by message', 'in_stay_partner': 'Partner told of an order', 'partner_booking': 'Partner told of the booking', 'partner_reconfirm': 'Partner reminded', 'partner_cancelled': 'Partner told it is cancelled', 'partner_move': 'Partner asked about a weather move', 'partner_change': 'Partner asked about a weather change', 'push_trip': 'Reminder of the trip, on their phone', 'push_balance': 'Reminder of the balance, on their phone',
   // Team, products and what a host sets (Settings → Activity, #991)
   'team.invited': 'Invited someone', 'team.invitation_cancelled': 'Invitation cancelled', 'team.invitation_declined': 'An invitation was declined', 'team.joined': 'Joined the team', 'team.left': 'Left the team', 'team.role_changed': 'Role changed',
   'product.create': 'Product added', 'product.update': 'Product changed', 'product.publish': 'Put on sale', 'product.unpublish': 'Taken off sale', 'product.draft': 'Back to a draft',
@@ -122,7 +122,7 @@ export function changedFieldWords(change: TimelineEntry['change'], cedis: (pesew
 export const timelineAmount = (d: Record<string, unknown> | null): number | null => typeof d?.amountPesewas === 'number' ? d.amountPesewas : null
 
 /** A message's own row in WhatsApp's ledger, and the line that already says it was sent */
-const SAID_BY: Record<string, string> = { partner_ask: 'partner.ask_told', partner_move: 'partner.move_told', partner_change: 'partner.change_told', booking_details: 'booking.message_sent', quote_ready: 'booking.message_sent' }
+const SAID_BY: Record<string, string> = { partner_ask: 'partner.ask_told', in_stay_partner: 'partner.in_stay_told', partner_move: 'partner.move_told', partner_change: 'partner.change_told', booking_details: 'booking.message_sent', quote_ready: 'booking.message_sent' }
 const SAME_TIME_MS = 2 * 60_000
 
 /** One telling, one line: a message's own row goes when the line about it is there */
