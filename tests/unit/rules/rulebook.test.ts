@@ -180,8 +180,9 @@ describe('what the page says', () => {
     expect(rule('R17').except).toMatch(/until they are next edited/)
     expect(by('part')).toEqual(['R6', 'R10', 'R14', 'R18', 'R29', 'R32', 'R34', 'R35'])
     expect(by('unbuilt')).toEqual(['R9', 'R33'])
-    expect(by('pending')).toEqual(['R2', 'R3', 'R8', 'R13', 'R22', 'R23', 'R24', 'R25', 'R27', 'R28', 'R37', 'R38'])
-    expect(by('measured')).toHaveLength(15)
+    expect(by('pending')).toEqual(['R13', 'R22', 'R23', 'R24', 'R25', 'R27', 'R28', 'R37', 'R38'])
+    expect(by('partly')).toEqual(['R19', 'R30'])
+    expect(by('measured')).toHaveLength(16)
   })
   it('says Not set where the plan names a limit and gives no figure', () => {
     const open = RULEBOOK.flatMap(r => (r.notSet ?? []).map(k => `${r.id}.${k}`))

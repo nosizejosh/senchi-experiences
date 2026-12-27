@@ -12,6 +12,10 @@ export type MeasureUnit = 'bp' | 'pesewas' | 'count' | 'days' | 'hours' | 'hundr
 /** Why a measure has no value. Never 0 instead: nothing sold and nothing kept aren't the same */
 export const WHY_NOT = {
   no_sales: 'Nothing was sold in these dates',
+  refunds_over_sales: 'More went back than came in in these dates',
+  no_margin: 'Nothing was left over to compare it with',
+  no_limit: 'It owes, and has no credit limit any more',
+  forgotten: 'The people on these trips have been forgotten, so nobody can say',
   no_guests: 'No guest or company booked in these dates',
   no_trips: 'No trip of this kind in these dates',
   no_stops: 'No partner\'s stop in these dates',
@@ -21,7 +25,6 @@ export const WHY_NOT = {
   nothing_on_sale: 'Nothing is on sale',
   no_companies: 'No company has credit',
   no_bookings: 'Money was spent and no booking came of it',
-  no_margin: 'Nothing was left over to compare it with',
   no_costs: 'There were no fixed costs in these months',
   needs_costs: 'Waits for a month\'s fixed costs to be entered',
   needs_cash: 'Waits for a cash balance to be entered',
@@ -33,6 +36,17 @@ export const WHY_NOT = {
 export type WhyNot = keyof typeof WHY_NOT
 
 export interface Worked { part: string, unit: MeasureUnit, value: number | null, top?: number, bottom?: number, why?: WhyNot }
+
+/** A day that is on the calendar: 2027-02-30 isn't */
+export const realDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && addDays(d, 0) === d
+/**
+ * How far back the measures look whose name doesn't say (R14's time to send,
+ * R18, R20, R29): part of what each one is, as 30d is of kept_share_30d. A
+ * different length would be a different measure, and its series would jump.
+ */
+export const LOOKS_BACK = { answers: 90, paid: 30, quotes: 30, asked: 30 }
+/** Month ends worked out again each night, beyond the days the settings say, so a year of months stays equal to Reports */
+export const MONTH_ENDS_AGAIN = 12
 
 export interface Dates { from: string, to: string }
 /** The last `n` days, `day` included */
@@ -62,28 +76,30 @@ export function lastQuarter(day: string): Dates {
 
 export const no = (part: string, unit: MeasureUnit, why: WhyNot): Worked => ({ part, unit, value: null, why })
 export const is = (part: string, unit: MeasureUnit, value: number): Worked => ({ part, unit, value })
-/** A share, with what it is of; none when there is nothing to take it of */
-export const share = (part: string, top: number, bottom: number, why: WhyNot): Worked =>
-  bottom > 0 ? { part, unit: 'bp', value: Math.round(top * 10_000 / bottom), top, bottom } : no(part, 'bp', why)
+/** A share, with what it is of. None when there is nothing to take it of; `over` says why when there is something and it can't be (more refunded than came in), and what it was of stays */
+export const share = (part: string, top: number, bottom: number, why: WhyNot, over: WhyNot = why): Worked =>
+  bottom > 0 ? { part, unit: 'bp', value: Math.round(top * 10_000 / bottom), top, bottom } : bottom < 0 || top !== 0 ? { ...no(part, 'bp', over), top, bottom } : no(part, 'bp', why)
 
 /** Each one's share of a total, and the largest as the whole */
-export function sharesOf(prefix: string, amounts: Map<string, number>, total: number, why: WhyNot): Worked[] {
+export function sharesOf(prefix: string, amounts: Map<string, number>, total: number, why: WhyNot, over: WhyNot = why): Worked[] {
   const each = [...amounts].filter(([, n]) => n > 0).map(([id, n]) => share(`${prefix}:${id}`, n, total, why))
-  if (total <= 0) return [no('', 'bp', why)]
+  if (total <= 0) return [no('', 'bp', amounts.size ? over : why)]
   const most = each.reduce((a, b) => (b.value ?? 0) > (a?.value ?? -1) ? b : a, undefined as Worked | undefined)
   return [most ? { ...most, part: '' } : share('', 0, total, why), ...each]
 }
 
 /** One booking's money in some dates, and its stops as priced */
-export interface StopMoney { partner: string | null, amountPesewas: number, fell: boolean }
-export interface BookingMoney { takenPesewas: number, refundedPesewas: number, stops: StopMoney[] }
+export interface StopMoney { partner: string | null, amountPesewas: number, is: 'on' | 'declined' | 'off' }
+export interface BookingMoney { /** The guest changed their mind: no partner's doing */ byGuest: boolean, takenPesewas: number, refundedPesewas: number, stops: StopMoney[] }
 
 /**
  * What guests paid for each partner's stops and got back for them. A payment
- * is shared over the booking's stops by price. A refund goes to the stops that
- * fell through (declined or cancelled), by price, or over them all when none
- * did (a goodwill), whatever the reason. A host's own stop takes its part and
- * belongs to no partner.
+ * is shared over the booking's stops by price. A refund goes to whoever it was
+ * about: the stops their partner said no to, or never answered, alone (a no
+ * ends the whole booking, and the others did nothing); else those taken off;
+ * else all of them (a goodwill, or the day called off). One for a guest who
+ * changed their mind counts against nobody. A host's own stop takes its part
+ * and belongs to no partner.
  */
 export function refundsByPartner(bookings: BookingMoney[]): Map<string, { takenPesewas: number, refundedPesewas: number }> {
   const out = new Map<string, { takenPesewas: number, refundedPesewas: number }>()
@@ -98,9 +114,10 @@ export function refundsByPartner(bookings: BookingMoney[]): Map<string, { takenP
     }
   }
   for (const b of bookings) {
-    const fell = b.stops.filter(s => s.fell && s.amountPesewas > 0)
+    const priced = (is: StopMoney['is']) => b.stops.filter(s => s.is === is && s.amountPesewas > 0)
+    const [declined, off] = [priced('declined'), priced('off')]
     spread(b.takenPesewas, b.stops, 'takenPesewas')
-    spread(b.refundedPesewas, fell.length ? fell : b.stops, 'refundedPesewas')
+    if (!b.byGuest) spread(b.refundedPesewas, declined.length ? declined : off.length ? off : b.stops, 'refundedPesewas')
   }
   return new Map([...out].map(([k, v]) => [k, { takenPesewas: Math.round(v.takenPesewas), refundedPesewas: Math.round(v.refundedPesewas) }]))
 }

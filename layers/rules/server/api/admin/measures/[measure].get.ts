@@ -1,10 +1,11 @@
 import { z } from '../../../../../shared/app/utils/zod'
 import { requireSysAdmin } from '../../../../../payments/server/utils/requireSysAdmin'
 import { addDays } from '../../../../../catalogue/shared/utils/stayDates'
+import { realDay } from '../../../../shared/measures/sums'
 import { accraToday, measureSeries } from '../../../measures/series'
 import { MEASURES } from '../../../measures/work'
 
-const day = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/)
+const day = z.string().refine(realDay)
 const query = z.object({ from: day.optional(), to: day.optional(), host: z.string().max(80).optional() })
 
 /** GET /api/admin/measures/:measure?from&to&host — sys-admins only (#1087). One measure day by day, the last 90 by default, for the platform or one host */

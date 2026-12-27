@@ -52,7 +52,9 @@ describe('a share', () => {
   it('of nothing says why, and never 0', () => {
     expect(share('', 0, 0, 'no_sales')).toEqual({ part: '', unit: 'bp', value: null, why: 'no_sales' })
     expect(share('', 0, 100, 'no_sales').value).toBe(0)
-    expect(share('', 300, -200, 'no_sales').value).toBeNull()
+    // More went back than came in: not "nothing was sold", and what it was of stays
+    expect(share('', 300, -200, 'no_sales', 'refunds_over_sales')).toEqual({ part: '', unit: 'bp', value: null, why: 'refunds_over_sales', top: 300, bottom: -200 })
+    expect(share('', 300, 0, 'no_sales', 'refunds_over_sales').why).toBe('refunds_over_sales')
   })
   it('the whole is the largest one\'s', () => {
     expect(sharesOf('partner', new Map([['a', 100], ['b', 300], ['c', 0]]), 400, 'no_stops')).toEqual([
@@ -64,22 +66,32 @@ describe('a share', () => {
 })
 
 describe('refunds by partner', () => {
-  const boat = (amountPesewas: number, fell = false) => ({ partner: 'boat', amountPesewas, fell })
-  const lunch = (amountPesewas: number, fell = false) => ({ partner: 'lunch', amountPesewas, fell })
-  const room = (amountPesewas: number) => ({ partner: null, amountPesewas, fell: false })
-  it('a stop that fell through takes the whole refund; what came in is shared by price', () => {
-    expect(refundsByPartner([{ takenPesewas: 100_000, refundedPesewas: 60_000, stops: [boat(60_000, true), lunch(40_000)] }])).toEqual(new Map([
+  type Is = 'on' | 'declined' | 'off'
+  const stop = (partner: string | null) => (amountPesewas: number, is: Is = 'on') => ({ partner, amountPesewas, is })
+  const [boat, lunch, room] = [stop('boat'), stop('lunch'), stop(null)]
+  const booking = (takenPesewas: number, refundedPesewas: number, stops: ReturnType<typeof boat>[], byGuest = false) => ({ byGuest, takenPesewas, refundedPesewas, stops })
+  it('a partner\'s no ends the whole booking, and is that partner\'s alone', () => {
+    // As answerLine() leaves it: the one who said no declined, everyone else's stop cancelled, everything refunded
+    expect(refundsByPartner([booking(100_000, 100_000, [boat(60_000, 'off'), lunch(40_000, 'declined')])])).toEqual(new Map([
+      ['boat', { takenPesewas: 60_000, refundedPesewas: 0 }], ['lunch', { takenPesewas: 40_000, refundedPesewas: 100_000 }]
+    ]))
+  })
+  it('a stop taken off a booking that stands takes its own refund', () => {
+    expect(refundsByPartner([booking(100_000, 60_000, [boat(60_000, 'off'), lunch(40_000)])])).toEqual(new Map([
       ['boat', { takenPesewas: 60_000, refundedPesewas: 60_000 }], ['lunch', { takenPesewas: 40_000, refundedPesewas: 0 }]
     ]))
   })
+  it('a guest who changed their mind counts against nobody', () => {
+    expect(refundsByPartner([booking(100_000, 50_000, [boat(60_000, 'off'), lunch(40_000, 'off')], true)])).toEqual(new Map([
+      ['boat', { takenPesewas: 60_000, refundedPesewas: 0 }], ['lunch', { takenPesewas: 40_000, refundedPesewas: 0 }]
+    ]))
+  })
   it('a goodwill is shared over every stop, the host\'s own part belonging to no partner', () => {
-    expect(refundsByPartner([{ takenPesewas: 50_000, refundedPesewas: 10_000, stops: [boat(25_000), room(75_000)] }])).toEqual(new Map([['boat', { takenPesewas: 12_500, refundedPesewas: 2_500 }]]))
+    expect(refundsByPartner([booking(50_000, 10_000, [boat(25_000), room(75_000)])])).toEqual(new Map([['boat', { takenPesewas: 12_500, refundedPesewas: 2_500 }]]))
   })
   it('adds a partner\'s bookings up, and leaves out one with no price', () => {
-    const out = refundsByPartner([
-      { takenPesewas: 10_000, refundedPesewas: 0, stops: [boat(10_000)] }, { takenPesewas: 30_000, refundedPesewas: 6_000, stops: [boat(30_000)] }, { takenPesewas: 5_000, refundedPesewas: 5_000, stops: [boat(0)] }
-    ])
-    expect(out).toEqual(new Map([['boat', { takenPesewas: 40_000, refundedPesewas: 6_000 }]]))
+    expect(refundsByPartner([booking(10_000, 0, [boat(10_000)]), booking(30_000, 6_000, [boat(30_000)]), booking(5_000, 5_000, [boat(0)])]))
+      .toEqual(new Map([['boat', { takenPesewas: 40_000, refundedPesewas: 6_000 }]]))
   })
 })
 

@@ -5,12 +5,14 @@
  * shared/utils, as sums.ts is.
  */
 import { addDays } from '../../../catalogue/shared/utils/stayDates'
-import { is, monthOf, no, share, type Dates, type TripKind, type Worked } from './sums'
+import { is, monthOf, no, realDay, share, type Dates, type TripKind, type Worked } from './sums'
 
 export type EntryKind = 'cost' | 'cash' | 'spend'
 export const COST_LINES = { people: 'People', scouts: 'Scouts', marketing: 'Marketing, besides ads', tools: 'Tools', legal: 'Legal', one_offs: 'One-offs' } as const
 export const CASH_ACCOUNTS = { bank: 'Bank', paystack: 'Paystack' } as const
 export interface Entry { kind: EntryKind, day: string, line: string, campaign: string, amountPesewas: number }
+/** One as the page lists it: who entered it, how and when, and when it stopped counting */
+export interface EntryRow extends Entry { id: string, how: string, by: string, enteredAt: string, endedAt: string | null }
 
 /** The database's own limit: GH₵1,000,000,000. Past it, it is a typing mistake */
 const MOST_PESEWAS = 100_000_000_000
@@ -23,9 +25,6 @@ export function amountFrom(typed: string): number | null {
   const pesewas = Number(m[1]!.replaceAll(',', '')) * 100 + Number((m[2] ?? '').padEnd(2, '0'))
   return Number.isSafeInteger(pesewas) && pesewas <= MOST_PESEWAS ? pesewas : null
 }
-
-/** A day that is on the calendar: 2027-02-30 isn't */
-export const realDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d
 
 /** Why an entry can't be kept, in words; null when it can. A month still running may be entered, a day to come can't */
 export function entryProblem(e: Entry, today: string): string | null {

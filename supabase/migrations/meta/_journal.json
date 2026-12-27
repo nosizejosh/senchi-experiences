@@ -904,6 +904,13 @@
       "when": 1798401094327,
       "tag": "0140_rule_measures",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1798403518953,
+      "tag": "0141_rule_entries",
+      "breakpoints": true
     }
   ]
 }

@@ -78,6 +78,8 @@ export interface BusinessRule {
   built?: { what: string, code: string, decision: string, whole?: boolean }[]
   /** The issue its measure waits for: until then nothing works it out */
   waits?: string
+  /** Which part of a measured rule nothing works out yet, said on the rule */
+  gap?: string
   /** What gets past a rule that is otherwise built, said on the rule */
   except?: string
   /** A limit kept in another setting, shown here and changed there: one number, one place */
@@ -282,6 +284,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R19', area: 'partners', name: 'What guests rate a stop',
+    gap: 'When a person read a bad rating isn\'t kept yet, so the hours to read one aren\'t measured.',
     measure: 'stop_rating_last10', measures: 'The average of each product\'s latest ratings.',
     limits: [
       { key: 'last', kind: 'number', label: 'Ratings the average is of', help: 'The latest ones.', unit: 'count', min: 5, max: 50 },
@@ -402,6 +405,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R30', area: 'gates', name: 'Gates to the next stage',
+    gap: 'Days run without the owner aren\'t kept, so nothing says when that part of G3 is met.',
     measure: 'gates', measures: 'How far each gate is from open. G3 also needs VAT settled.',
     limits: [
       { key: 'g1Bookings', kind: 'number', label: 'G1: paid bookings', unit: 'count', min: 1, max: 10_000 },
@@ -588,19 +592,20 @@ export function ownerGroupFor(r: BusinessRule, people: Array<{ id: string, name:
  * claims a protection that isn't there. `measured`: worked out on a schedule,
  * with nothing acting on it yet (#1089).
  */
-export type RulebookState = 'blocked' | 'built' | 'part' | 'measured' | 'pending' | 'unbuilt'
+export type RulebookState = 'blocked' | 'built' | 'part' | 'measured' | 'partly' | 'pending' | 'unbuilt'
 export const RULEBOOK_STATES: Record<RulebookState, { label: string, says: string }> = {
   blocked: { label: 'Blocked in code', says: 'The app refuses it today, and no setting turns that off. Anything that gets past is said on the rule.' },
   built: { label: 'Built', says: 'The app does this today.' },
   part: { label: 'Partly built', says: 'The app does some of this today. Nothing acts on the rest yet.' },
   measured: { label: 'Measured', says: 'The app works its number out. Nothing acts on it yet.' },
+  partly: { label: 'Partly measured', says: 'The app works some of its numbers out. Nothing acts on them yet.' },
   pending: { label: 'Pending a measure', says: 'The limit is set. Nothing measures it yet, so it can\'t be breached.' },
   unbuilt: { label: 'Not enforced yet', says: 'Nothing stops this today. The limit is set for when it is built.' }
 }
 export function rulebookState(r: BusinessRule): RulebookState {
   if (r.built?.some(b => b.whole)) return r.level === 'block' ? 'blocked' : 'built'
   if (r.built?.length) return 'part'
-  return r.level === 'block' ? 'unbuilt' : r.waits ? 'pending' : 'measured'
+  return r.level === 'block' ? 'unbuilt' : r.waits ? 'pending' : r.gap ? 'partly' : 'measured'
 }
 
 /** A limit as a person reads it; one the plan left open says so instead of 0 */
