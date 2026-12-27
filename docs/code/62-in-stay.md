@@ -1,6 +1,6 @@
 # 62 In-stay ordering and the host app (#66)
 
-A card in each flat opens a menu; a paid order becomes lines on the stay's booking; the host taps it along, with or without signal. Decisions: D309 (cards, who may order, the menu), D310 (money), D311 (the host app), D312 (can't do it), D336 (on a company's credit), D337 (gift cards), D338 (guests move and cancel), D366 (a stay moves with its orders), D419 (the guest says how many). For hosts: `docs/manual/37-in-stay-ordering.md`.
+A card in each flat opens a menu; a paid order becomes lines on the stay's booking; the host taps it along, with or without signal. Decisions: D309 (cards, who may order, the menu), D310 (money), D311 (the host app), D312 (can't do it), D336 (on a company's credit), D337 (gift cards), D338 (guests move and cancel), D366 (a stay moves with its orders), D462 (notices on record first), D419 (the guest says how many). For hosts: `docs/manual/37-in-stay-ordering.md`.
 
 ## Files
 
@@ -38,7 +38,7 @@ A card in each flat opens a menu; a paid order becomes lines on the stay's booki
 
 **When staff change the stay's dates (D366):** `moveOrders.ts`. `planOrders()` says what goes and what comes off (the menu's own `offeredSlots()` on the new stay, then room not counting this booking's own places), or why nothing may; `lockOrders()` checks it again under the booking's lock and turns unpaid orders to `replaced`, so a late payment goes back; `movePlaces()` moves their holds with the stops'; `saveOrders()` sets the items `new` with `moved_at`, or `cant` with `stay_moved_at`; `settleOrders()` refunds through `refundItem()` and tells the host and partners. The booking's trip money is worked out without them.
 
-Minute jobs (in `partnerTimeouts.ts`): put a finished stay's orders on its company's invoice, let go unpaid orders, tell the host's phones, tell partners of their items, email owners about unseen ones.
+Minute jobs (in `partnerTimeouts.ts`): put a finished stay's orders on its company's invoice, let go unpaid orders, tell the host's phones, tell partners of their items, email owners about unseen ones. **Told once, and not lost (#1007, D462):** a partner's notice (`in_stay_partner`) and the owners' email (`in_stay_late`, about the order and since when it has waited) have a row in `message_log` first (`sendOnce.ts`), are tried again, and raise an item for a person when nobody has them (`callSoon()`); `partner_notified_at` and `late_told_at` say nothing is left to try. The push is sent, then marked (`notified_at`), by one server at a time (an advisory lock); its tag makes a repeat take the first one's place. `HEARD` says whether a partner may have heard of an order before it is told of a change.
 
 ## Items and taps
 
