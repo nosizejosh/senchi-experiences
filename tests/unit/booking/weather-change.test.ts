@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, emailOutcome, nextDayOf, nightCountOf, pickSwaps, statusAfterChange, staysOnLastNight, supplierKey, swapTakes, swapRefund, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
+import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, emailOutcome, nextDayOf, nightCountOf, pickSwaps, statusAfterChange, staysOnLastNight, supplierKey, swapTakes, swapRefund, endedWhy, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
 import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
 import { checkRules, rulesAsMade } from '../../../layers/shared/shared/utils/ruleSettings'
 
@@ -188,6 +188,10 @@ describe('changeGuestMessage', () => {
     expect(m({ kind: 'applied', change: swap, payPesewas: 0, backPesewas: 55_000 }).text).toContain('GH₵550 goes back to you by the terms')
     expect(m({ kind: 'ended', endedReason: 'unpaid' }).text).toContain('The time to pay ran out')
     expect(m({ kind: 'ended', endedReason: 'full' }).text).toContain('The places went before everyone answered')
+    // Another stop's change added the night (#901): nothing went, and something may have been paid
+    const night = m({ kind: 'ended', endedReason: 'night_added' })
+    expect(night.text).toContain('Your trip has one more night already')
+    expect(night.text + night.sms).not.toMatch(/places went|nothing (was )?charged/i)
     expect(m({ kind: 'ended', endedReason: 'day_started' }).text).toContain('The day came before everyone could answer, so Island cruise stays on Sun 14 Mar 14:00')
     expect(m({ kind: 'ended', endedReason: 'booking_ended' }).text).toContain('Your booking has ended')
     expect(m({ kind: 'refund_sent', backPesewas: 55_000 }).subject).toBe('GH₵550 on its way back to you')
@@ -335,5 +339,15 @@ describe('one more night at several stays (#914, D413)', () => {
   it('each supplier has a key of its own; the first of a role keeps the key it always had', () => {
     const s = [{ organizationId: 'dodi', role: 'stop' }, { organizationId: 'senchi', role: 'stay' }, { organizationId: 'lodge', role: 'stay' }]
     expect(s.map(x => supplierKey(s, x))).toEqual(['stop', 'stay', 'stay:lodge'])
+  })
+})
+
+describe('endedWhy: why a change ended (#901, D397)', () => {
+  const ended = { kind: 'ended', at: '' }
+  it('is the reason kept, or that another stop had added the night', () => {
+    expect(endedWhy({ endedReason: 'unpaid', events: [ended] })).toBe('unpaid')
+    expect(endedWhy({ endedReason: 'full', events: [ended] })).toBe('full')
+    expect(endedWhy({ endedReason: 'full', events: [ended, { ...ended, why: 'night_added' }] })).toBe('night_added')
+    expect(endedWhy({ endedReason: null, events: [{ kind: 'applied' }] })).toBeNull()
   })
 })

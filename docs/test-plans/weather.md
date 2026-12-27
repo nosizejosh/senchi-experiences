@@ -21,7 +21,8 @@ Tests for weather-aware plans (#135, D181): forecasts for outdoor stops, the gue
    - **W3**, 2 to 4 days ahead: a day trip with the cruise only.
    - **W4**, 2 to 4 days ahead: a day trip with the cruise only, after setting the cruise's **Own cancellation terms** to the partner keeping 0% from 0 days (so its terms give it all back). Set the terms back after booking.
 3. Wait for the next hour's run (17 minutes past) so each booking's cruise shows its forecast over the 1 km/h line.
-4. Then set the cruise's **Warn guests at wind of (km/h)** to `200` and save, so the next day counts as under the line until the next run re-checks it (real forecasts can't be ordered). Each booking keeps the warning it was given.
+   For E8 only: add a second outdoor product of the partner's, "the walk", with a 10:00 departure every day, the same **Where on the map**, **Happens outdoors** on and the wind line at `1`. Book **W5**, 2 to 4 days ahead: one night at a Senchi room, and the cruise and the walk on the second day.
+4. Then set the cruise's (and the walk's) **Warn guests at wind of (km/h)** to `200` and save, so the next day counts as under the line until the next run re-checks it (real forecasts can't be ordered). Each booking keeps the warning it was given.
 
 ## A. The warning
 
@@ -194,6 +195,15 @@ The button says **Pick one to ask** until one is picked.
 3. Reload the booking page.
 
 **Expected:** while the move waits, there's no **Keep <weekday> dry**. After the no, the card says "They can't move it: <cruise> stays at <old>." and under it **Keep <weekday> dry** with the next day and the swap.
+
+### E8. Two stops on the last day, one more night · 15 min · sysadmin
+**Steps:** On W5's booking page:
+1. On the cruise pick the next day and tap **Ask**. Look at the walk's card.
+2. Record every yes (F3, F4). Before paying, look at the walk's card again.
+3. Pay the difference, then reload.
+4. On the walk pick the next day, ask, and record the yes.
+
+**Expected:** after 1 and 2: the walk's card says "One more night is already asked for with <cruise>. Once that's settled, I can ask to move this one too, if there's still time.", and offers at most swaps. After 3: two nights, and the walk is offered the next day with no word of another night. After 4: both stops are on the new day, the trip still has two nights, and the total went up by one night, not two (and by whatever the walk costs more that day).
 
 ## F. The answers (#590, D261)
 Partners with a login answer on their Home; for a partner with no login, or Senchi's own room or stop, Senchi's owners and admins record the answer on the booking's page.
