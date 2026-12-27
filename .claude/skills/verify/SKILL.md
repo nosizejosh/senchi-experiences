@@ -30,6 +30,8 @@ Walk by hand in one database and run the check scripts in another: paid bookings
 
 **Red first across builds:** never rebuild under a running server: it loads parts of `.output` as they are first used, so it ends up half old and half new (#777's first red run). Copy each build out (`cp -r .output /tmp/builds/<name>`) and start the server from the copy.
 
+**Red and green side by side:** `unshare -n` gives a second server and its stand-ins their own ports (bring `lo` up in it first), with Postgres reached by its socket and a second database. `guest-data-check.mjs` needs the server started in the checkout, where it looks for stored files: a build copied to `/tmp/builds` fails two of its lines.
+
 A schema change: also migrate a second, empty database from zero (CLAUDE.md rule 6).
 
 ## 2. Run the checks for the area
@@ -48,7 +50,13 @@ Pick from the smoke test's steps; each script takes the base URL. Wait 11 s betw
 | Any step of the smoke test | `node scripts/smoke-step.mjs "words from its name"` (`--list` names them all, `--print` shows what runs). It brings the smoke test's env, and what this shell sets wins |
 | One smoke line | Copy it from `--print "Smoke checks"` with its `check` and `nogrep` helpers |
 
-Let a check finish: one that is killed leaves its bookings behind, the next runs can fail on them, and a failed forecast is remembered for 30 minutes. If one was killed, start again on a new database (#817).
+Run every check script that calls the route or function you changed (`grep -l` in `scripts/`), not the ones that come to mind (#973: `weather-shares-check.mjs` moves a booking and wasn't run; it would have failed in CI).
+
+Run nothing else beside Lighthouse: a lint or a unit run beside it took pages from 100 to 85 (#972).
+
+**Red first for a chain** of branches: run the next branch's checks on the build of the branch below it. One build each, and every check is seen failing.
+
+Let a check finish: one that is killed leaves its bookings behind, the next runs can fail on them, and a failed forecast is remembered for 30 minutes. If one was killed, start again on a new database (#817). The rows it left also fail two of `guest-data-check`'s audit lines (#956).
 
 Paste each script's last line ("All booking checks passed", counts) into Proof.
 
