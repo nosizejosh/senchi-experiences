@@ -178,7 +178,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
 }
 
 type PaymentRow = typeof payment.$inferSelect
-type RefundRow = Pick<typeof paymentRefund.$inferSelect, 'paymentId' | 'amountPesewas' | 'status'> & { reason?: string, weatherChangeId?: string | null }
+type RefundRow = Pick<typeof paymentRefund.$inferSelect, 'paymentId' | 'amountPesewas' | 'status'> & { reason?: string, weatherChangeId?: string | null, priceOffPesewas?: number | null }
 
 /** A payer's payments toward their share, as checkout counts them (`ownedAmounts()`, #690, #997): a goodwill given back since is still paid, so it never hides a second payment; one held for a person, one given back whole and in-stay orders' (D310) are no part of it, and what a weather change gave back stays off it even if Paystack refused it (#642) */
 const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => ownedAmounts(notGivenBack(payments.filter(p => !p.stayOrderId), refunds), refunds).filter(p => p.payerId === payerId)

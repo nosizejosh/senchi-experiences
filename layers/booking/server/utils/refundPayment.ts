@@ -3,11 +3,11 @@ import { booking, moneyAttention, payment, paymentRefund, platformSetting } from
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { findRefund, refundOnce, RefundUnclear, verifyTransaction, type CreateRefundResult, type RefundOutcome } from '../../../payments/server/utils/paystack'
-import { NEVER_OWNED, paymentNet } from '../../shared/utils/payments'
+import { NEVER_OWNED, paymentNet, priceOffFrom, tripTotal } from '../../shared/utils/payments'
 import { rulesFrom, rulesKey } from '../../../shared/shared/utils/ruleSettings'
 import { MIN_REFUND_PESEWAS, REFUND_RULES, roundedUp, sentPesewas, TOO_SMALL, type RefundFor } from '../../shared/utils/refundRules'
 import { BookingError } from './submitBooking'
-import { auditCreditPaid, matchCreditPaid, settleRefundRow } from './refundSettle'
+import { auditCreditPaid, matchPaid, settleRefundRow } from './refundSettle'
 import { creditCardForRefund } from './giftCardLedger'
 import { raiseAttention } from './attention'
 
@@ -104,9 +104,12 @@ export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPes
   // Not an order's from the flat, which has its own price, nor on a company's credit, where every refund is owed again (D342)
   const cheaper = opts.byHand && !again ? refunds.find(r => r.status === 'failed' && !!r.priceOffPesewas && r.amountPesewas === amount) : undefined
   if (cheaper) await tx.update(paymentRefund).set({ priceOffPesewas: 0 }).where(eq(paymentRefund.id, cheaper.id))
-  const forDay = cheaper || (opts.byHand && !again && !refused && opts.madeFor === 'cheaper_day' && !p.stayOrderId && !(await tx.select({ at: booking.onCreditAt }).from(booking).where(eq(booking.id, p.bookingId)).limit(1))[0]?.at)
+  const [b] = await tx.select().from(booking).where(eq(booking.id, p.bookingId)).limit(1)
+  const forDay = !!opts.byHand && !again && !refused && opts.madeFor === 'cheaper_day' && !p.stayOrderId && !b!.onCreditAt
+  const from = cheaper?.priceOffFromPesewas ?? (forDay ? priceOffFrom(tripTotal(b!) ?? 0, await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, p.bookingId))) : null)
   const [r] = await tx.insert(paymentRefund).values({
-    priceOffPesewas: forDay ? cheaper?.priceOffPesewas ?? 0 : null,
+    priceOffPesewas: cheaper?.priceOffPesewas ?? (forDay ? 0 : null),
+    priceOffFromPesewas: from,
     weatherChangeId: refused?.weatherChangeId ?? null,
     organizationId: p.organizationId,
     bookingId: p.bookingId,
@@ -188,15 +191,15 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
   return { refundId: prepared.refundId, paystackRefundId: res.id, amountPesewas: prepared.amount, status: res.status, reference: prepared.reference }
 }
 
-/** A booking on credit follows a refund that starts, whoever asked for it, and one that never went (#899); with `failed`, the refund is failed first, while it still waits */
+/** A booking on credit, or whose price a refund for a cheaper day came off (#1062), follows a refund that starts, whoever asked for it, and one that never went (#899); with `failed`, the refund is failed first, while it still waits */
 async function followRefund(refundId: string, failed = false): Promise<boolean> {
   const { ok, credit } = await getAdminDB().transaction(async (tx) => {
     await tx.execute(sql`select id from booking where id = (select booking_id from payment_refund where id = ${refundId}::uuid) for update`)
     const still = and(eq(paymentRefund.id, refundId), eq(paymentRefund.status, 'pending'))
     const [r] = failed
-      ? await tx.update(paymentRefund).set({ status: 'failed' }).where(still).returning({ bookingId: paymentRefund.bookingId, reason: paymentRefund.reason })
-      : await tx.select({ bookingId: paymentRefund.bookingId, reason: paymentRefund.reason }).from(paymentRefund).where(still)
-    return { ok: !!r, credit: r ? await matchCreditPaid(tx, r.bookingId, r.reason) : null }
+      ? await tx.update(paymentRefund).set({ status: 'failed' }).where(still).returning({ bookingId: paymentRefund.bookingId, reason: paymentRefund.reason, priceOffPesewas: paymentRefund.priceOffPesewas })
+      : await tx.select({ bookingId: paymentRefund.bookingId, reason: paymentRefund.reason, priceOffPesewas: paymentRefund.priceOffPesewas }).from(paymentRefund).where(still)
+    return { ok: !!r, credit: r ? await matchPaid(tx, r.bookingId, r) : null }
   })
   await auditCreditPaid(credit)
   return ok

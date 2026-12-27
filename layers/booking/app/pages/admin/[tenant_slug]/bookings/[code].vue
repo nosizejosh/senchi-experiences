@@ -140,7 +140,7 @@ const ACTION: Record<string, string> = {
 const actionWords = (action: string) => ACTION[action]
   ?? (action.startsWith('booking.') && STATUS_LABEL[action.slice(8)] ? `Now: ${STATUS_LABEL[action.slice(8)]!.label}` : action)
 // Detail keys in words; flags and internal fields left out
-const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', kind: 'what', channel: 'by', result: 'result', totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by', with: null, payout: 'payout', paidAlready: 'paid already on' }
+const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', kind: 'what', channel: 'by', result: 'result', totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by', with: null, payout: 'payout', paidAlready: 'paid already on', priceOffPesewas: 'refund off the price' }
 const REFUND_WHY: Record<string, string> = { admin: 'by staff', late_payment: 'paid too late', partner_declined: 'partner said no', cancelled: 'cancelled', overpaid: 'paid twice' }
 const REFUND_STATUS: Record<string, string> = { pending: 'on its way', processed: 'paid back', failed: 'failed, see Money that needs attention' }
 const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no' }

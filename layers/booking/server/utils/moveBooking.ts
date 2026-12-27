@@ -137,7 +137,7 @@ export async function planMove(organizationId: string, code: string, input: { da
   if (!result.ok) throw new BookingError(409, result.reason)
   // A group paying in shares (#965, D393): the shares follow the new total, by the host's rule of the day it is moved
   const sharesBy: SharesBy | null = b.split && booked ? { by: (await rulesNow(HOST_BOOKING_RULES, b.organizationId)).groupMoves, min: (await getSplitSettings()).minSharePesewas } : null
-  const shares = sharesBy && result.totalPesewas != null ? await movedShares(db, b.id, result.totalPesewas, sharesBy, payments, withPriceOff(refunds, off)) : null
+  const shares = sharesBy && result.totalPesewas != null ? await movedShares(db, b.id, result.totalPesewas, sharesBy, payments, refunds, off) : null
   const withPartner = (id: string | null) => !!id && id !== b.organizationId
   const partners = lines.some(l => withPartner(l.supplierOrganizationId)) || [...orders.going.map(g => g.item), ...orders.off].some(i => withPartner(i.supplierOrganizationId))
   return {
@@ -232,7 +232,7 @@ export async function moveBooking(organizationId: string, code: string, input: M
     // In the same save (#965), from the shares as they are now: someone may have covered another's, or dropped out
     const off = cheaperBy(b!, preview.totalPesewas == null ? null : preview.totalPesewas - inStay, pays, refs)
     for (const r of off) await tx.update(paymentRefund).set({ priceOffPesewas: r.priceOffPesewas }).where(eq(paymentRefund.id, r.id))
-    const shares = sharesBy && preview.totalPesewas != null ? await movedShares(tx, b!.id, preview.totalPesewas - inStay, sharesBy, pays, withPriceOff(refs, off)) : null
+    const shares = sharesBy && preview.totalPesewas != null ? await movedShares(tx, b!.id, preview.totalPesewas - inStay, sharesBy, pays, refs, off) : null
     // Nobody is asked for what staff didn't read: the rule, a covered share or the price may have changed since
     const said = (list: Array<[string, number]>) => list.map(([n, p]) => `${n}:${p}`).sort().join()
     if (said(Object.entries(input.shares ?? {})) !== said((shares?.parts ?? []).map(p => [String(p.number), p.changePesewas]))) throw new BookingError(409, 'Who in the group pays what changed since you looked. Look at the box again, then move it.', { shares: true })
@@ -392,17 +392,22 @@ type Refunded = typeof paymentRefund.$inferSelect
 function cheaperBy(b: { totalPesewas: number | null, inStayPesewas: number }, newTripPesewas: number | null, payments: Array<typeof payment.$inferSelect>, refunds: Refunded[]) {
   const was = tripTotal(b)
   if (was == null || newTripPesewas == null) return []
-  return takeOffPrice(tripMoney(payments, refunds).refunds.sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime()), was - newTripPesewas)
+  return takeOffPrice(tripMoney(payments, refunds).refunds.sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime()), was, newTripPesewas)
 }
 const withPriceOff = (refunds: Refunded[], off: { id: string, priceOffPesewas: number }[]): Refunded[] =>
   refunds.map(r => ({ ...r, priceOffPesewas: off.find(x => x.id === r.id)?.priceOffPesewas ?? r.priceOffPesewas }))
 
 interface SharesBy { by: 'organiser' | 'everyone', min: number }
 /** The shares on the trip's new total (#965, D393), or the refusal: a new day never takes a share below what its payer has paid */
-async function movedShares(db: Pick<Tx, 'select'>, bookingId: string, tripTotalPesewas: number, how: SharesBy, payments: Array<typeof payment.$inferSelect>, refunds: Array<typeof paymentRefund.$inferSelect>) {
+async function movedShares(db: Pick<Tx, 'select'>, bookingId: string, tripTotalPesewas: number, how: SharesBy, payments: Array<typeof payment.$inferSelect>, refunds: Refunded[], off: ReturnType<typeof cheaperBy>) {
   const payers = await db.select().from(bookingPayer).where(eq(bookingPayer.bookingId, bookingId))
-  const trip = tripMoney(payments, [...refunds, ...await changesOwedBack(db as Tx, bookingId)])
-  const r = sharesAfterMove(payers, trip.payments, trip.refunds, tripTotalPesewas, how.by, how.min)
+  const took: Record<string, number> = {}
+  for (const r of off) {
+    const payer = payments.find(p => p.id === r.paymentId)!.payerId
+    took[payer] = (took[payer] ?? 0) + r.tookPesewas
+  }
+  const trip = tripMoney(payments, [...withPriceOff(refunds, off), ...await changesOwedBack(db as Tx, bookingId)])
+  const r = sharesAfterMove(payers, trip.payments, trip.refunds, tripTotalPesewas, how.by, how.min, took)
   if ('error' in r) throw new BookingError(409, r.error)
   return { ...r, payers }
 }

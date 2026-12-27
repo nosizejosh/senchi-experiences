@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { whatIsLeft, type OwedBooking, type OwedMoney } from '../../../layers/booking/shared/utils/owed'
 import { sharesAfterMove } from '../../../layers/booking/shared/utils/split'
-import { nextCharge, notGivenBack, paidForTrip, takeOffPrice, type PaymentRow, type RefundRow } from '../../../layers/booking/shared/utils/payments'
+import { nextCharge, notGivenBack, paidForTrip, priceOffFrom, takeOffPrice, type PaymentRow, type RefundRow } from '../../../layers/booking/shared/utils/payments'
 
 const pay = (id: string, amountPesewas: number, o: Partial<PaymentRow> = {}): PaymentRow => ({ id, payerId: 'p1', amountPesewas, status: 'success', ...o })
 const back = (paymentId: string, amountPesewas: number, o: Partial<RefundRow> = {}): RefundRow => ({ paymentId, amountPesewas, status: 'processed', reason: 'admin', ...o })
@@ -75,15 +75,14 @@ describe('what is left to pay is one sum (#918, D391)', () => {
 })
 
 describe('a refund made by hand for a cheaper day (#1062, D395)', () => {
-  const made = (paymentId: string, amountPesewas: number, priceOffPesewas: number | null, o: Partial<RefundRow> = {}) => ({ ...back(paymentId, amountPesewas, { priceOffPesewas, ...o }), id: `r${amountPesewas}` })
+  const made = (paymentId: string, amountPesewas: number, priceOffPesewas: number | null, o: Partial<RefundRow> = {}) => ({ ...back(paymentId, amountPesewas, { priceOffPesewas, priceOffFromPesewas: priceOffPesewas == null ? null : 52_600, ...o }), id: `r${amountPesewas}` })
 
   it('asks for nothing until the booking moves, then for the rise if it later costs more; a goodwill never', () => {
     const paid = [pay('a', 52_600)]
     // GH₵50 back, still at GH₵526
     expect(left(trip(), { payments: paid, refunds: [made('a', 5_000, 0)] })).toBe(0)
-    const [off] = takeOffPrice([made('a', 5_000, 0)], 52_600 - 47_600)
-    expect(off).toEqual({ id: 'r5000', priceOffPesewas: 5_000, tookPesewas: 5_000 })
-    const m = { payments: paid, refunds: [made('a', 5_000, off!.priceOffPesewas)] }
+    expect(takeOffPrice([made('a', 5_000, 0)], 52_600, 47_600)).toEqual([{ id: 'r5000', paymentId: 'a', priceOffPesewas: 5_000, tookPesewas: 5_000 }])
+    const m = { payments: paid, refunds: [made('a', 5_000, 5_000)] }
     expect(left(trip({ totalPesewas: 47_600 }), m)).toBe(0)
     expect(left(trip({ totalPesewas: 52_600 }), m)).toBe(5_000)
     expect(charged(trip({ totalPesewas: 52_600 }), m)).toBe(5_000)
@@ -92,50 +91,75 @@ describe('a refund made by hand for a cheaper day (#1062, D395)', () => {
 
   it('on a deposit: the guest pays what the new day costs, and no more than before', () => {
     // GH₵263 paid of GH₵526, GH₵50 back, then GH₵476: GH₵213 is in, so GH₵263 is left
-    const m = { payments: [pay('a', 26_300)], refunds: [made('a', 5_000, 5_000)] }
-    expect(left(trip({ totalPesewas: 47_600 }), m)).toBe(26_300)
+    expect(left(trip({ totalPesewas: 47_600 }), { payments: [pay('a', 26_300)], refunds: [made('a', 5_000, 5_000)] })).toBe(26_300)
+    // All of the deposit back, off the price: the balance is asked for, not another deposit
+    const all = { payments: [pay('a', 26_300)], refunds: [made('a', 26_300, 26_300)] }
+    expect(left(trip({ totalPesewas: 26_300, depositPesewas: 7_890 }), all)).toBe(26_300)
+    expect(charged(trip({ totalPesewas: 26_300, depositPesewas: 7_890 }), all)).toBe(26_300)
   })
 
   it('takes no more than the price fell, the oldest first, and the rest at the next cheaper day', () => {
-    const two = [made('a', 3_000, 0), made('a', 5_000, 0)]
-    expect(takeOffPrice(two, 4_000).map(r => [r.id, r.priceOffPesewas])).toEqual([['r3000', 3_000], ['r5000', 1_000]])
-    expect(takeOffPrice([made('a', 5_000, 1_000)], 10_000)).toEqual([{ id: 'r5000', priceOffPesewas: 5_000, tookPesewas: 4_000 }])
-    expect(takeOffPrice(two, 0)).toEqual([])
-    expect(takeOffPrice(two, -2_000)).toEqual([])
-    expect(takeOffPrice([made('a', 5_000, null), made('a', 3_000, 0, { status: 'failed' })], 9_000)).toEqual([])
+    const second = priceOffFrom(52_600, [made('a', 3_000, 0)])
+    expect(second).toBe(49_600)
+    const two = [made('a', 3_000, 0), made('a', 5_000, 0, { priceOffFromPesewas: second })]
+    expect(takeOffPrice(two, 52_600, 48_600).map(r => [r.id, r.priceOffPesewas])).toEqual([['r3000', 3_000], ['r5000', 1_000]])
+    expect(takeOffPrice([made('a', 5_000, 1_000)], 51_600, 40_000).map(r => r.priceOffPesewas)).toEqual([5_000])
+    expect(takeOffPrice([made('a', 5_000, null), made('a', 3_000, 0, { status: 'failed' })], 52_600, 40_000)).toEqual([])
   })
 
-  it('never asks for more after a move than before it, whatever was paid and refunded', () => {
+  it('a wrong date put right takes nothing, nor does the same fall twice', () => {
+    expect(takeOffPrice([made('a', 5_000, 0)], 54_600, 52_600)).toEqual([])
+    expect(takeOffPrice([made('a', 5_000, 3_000)], 52_600, 49_600)).toEqual([])
+    expect(takeOffPrice([made('a', 5_000, 0)], 47_600, 52_600)).toEqual([])
+  })
+
+  it('never asks for more after a cheaper move than before it, through any run of moves', () => {
     for (const paid of [10_000, 26_300, 52_600]) {
       for (const refund of [1_000, 5_000, 10_000]) {
-        for (const total of [52_600, 50_000, 47_600, 42_600]) {
-          const was = left(trip(), { payments: [pay('a', paid)], refunds: [made('a', refund, 0)] })!
-          const took = takeOffPrice([made('a', refund, 0)], 52_600 - total)[0]?.priceOffPesewas ?? 0
-          const now = left(trip({ totalPesewas: total }), { payments: [pay('a', paid)], refunds: [made('a', refund, took)] })!
-          expect(now, `${paid} ${refund} ${total}`).toBeLessThanOrEqual(was)
+        let r = made('a', refund, 0)
+        let was = 52_600
+        for (const total of [50_000, 54_600, 52_600, 47_600, 52_600, 42_600, 45_000]) {
+          const asked = left(trip({ totalPesewas: was }), { payments: [pay('a', paid)], refunds: [r] })!
+          r = { ...r, priceOffPesewas: takeOffPrice([r], was, total)[0]?.priceOffPesewas ?? r.priceOffPesewas }
+          const now = left(trip({ totalPesewas: total }), { payments: [pay('a', paid)], refunds: [r] })!
+          if (total < was) expect(now, `${paid} ${refund} ${was} ${total}`).toBeLessThanOrEqual(asked)
+          // Nor ever more than the day costs less what is in
+          expect(now).toBeLessThanOrEqual(Math.max(0, total - (paid - refund)))
+          was = total
         }
       }
     }
   })
 
   it('counts for nothing while Paystack has refused it, and once when it was a whole payment', () => {
-    expect(left(trip({ totalPesewas: 52_600 }), { payments: [pay('a', 52_600)], refunds: [made('a', 5_000, 5_000, { status: 'failed' })] })).toBe(0)
+    expect(left(trip(), { payments: [pay('a', 52_600)], refunds: [made('a', 5_000, 5_000, { status: 'failed' })] })).toBe(0)
     const payments = [pay('a', 26_300), pay('b', 26_300)]
     const refunds = [made('b', 26_300, 26_300)]
     expect(paidForTrip(payments, refunds)).toBe(26_300)
     expect(paidForTrip(notGivenBack(payments, refunds), refunds)).toBe(26_300)
   })
 
-  it('in shares: it makes room for a cheaper day in the share it was refunded to, and a rise is asked for', () => {
+  it('in shares: it comes off the share it was refunded to, and a rise is asked for', () => {
     const payers = [1, 2, 3].map(n => ({ id: `p${n}`, number: n, status: 'paid', sharePesewas: 10_000 }))
     const payments = payers.map(p => pay(`a${p.number}`, 10_000, { payerId: p.id }))
     expect(sharesAfterMove(payers, payments, [made('a2', 6_000, null)], 24_000, 'organiser')).toHaveProperty('error')
     const refunds = [made('a2', 6_000, 6_000)]
-    const r = sharesAfterMove(payers, payments, refunds, 24_000, 'organiser')
-    expect(r).toEqual({ changes: [{ id: 'p2', sharePesewas: 4_000 }], parts: [{ number: 2, changePesewas: -6_000 }] })
+    expect(sharesAfterMove(payers, payments, refunds, 24_000, 'organiser', 100, { p2: 6_000 })).toEqual({ changes: [{ id: 'p2', sharePesewas: 4_000 }], parts: [{ number: 2, changePesewas: -6_000 }] })
     const now = payers.map(p => p.number === 2 ? { ...p, sharePesewas: 4_000 } : p)
     expect(left(trip({ split: 'equal', totalPesewas: 24_000 }), { payers: now, payments, refunds })).toBe(0)
     const dearer = [{ ...now[0]!, sharePesewas: 16_000 }, now[1]!, now[2]!]
     expect(left(trip({ split: 'equal', totalPesewas: 30_000 }), { payers: dearer, payments, refunds })).toBe(6_000)
+  })
+
+  it('in shares: never off someone else\'s, whoever still owes; what is more of the fall is', () => {
+    // GH₵40 left on p1's share; p2 had paid GH₵100 and got GH₵60 back
+    const payers = [{ id: 'p1', number: 1, status: 'due', sharePesewas: 10_000 }, { id: 'p2', number: 2, status: 'paid', sharePesewas: 10_000 }]
+    const payments = [pay('a1', 6_000, { payerId: 'p1' }), pay('a2', 10_000, { payerId: 'p2' })]
+    const refunds = [made('a2', 6_000, 6_000)]
+    expect(sharesAfterMove(payers, payments, refunds, 14_000, 'organiser', 100, { p2: 6_000 })).toEqual({ changes: [{ id: 'p2', sharePesewas: 4_000 }], parts: [{ number: 2, changePesewas: -6_000 }] })
+    expect(sharesAfterMove(payers, payments, refunds, 12_000, 'organiser', 100, { p2: 6_000 })).toEqual({ changes: [{ id: 'p1', sharePesewas: 8_000 }, { id: 'p2', sharePesewas: 4_000 }], parts: [{ number: 1, changePesewas: -2_000 }, { number: 2, changePesewas: -6_000 }] })
+    // The same when the organiser covers p2's
+    const covered = [payers[0]!, { ...payers[1]!, status: 'covered' }]
+    expect(sharesAfterMove(covered, payments, refunds, 14_000, 'organiser', 100, { p2: 6_000 })).toMatchObject({ parts: [{ number: 2, changePesewas: -6_000 }] })
   })
 })

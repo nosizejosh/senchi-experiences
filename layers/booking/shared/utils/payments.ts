@@ -33,6 +33,8 @@ export interface RefundRow {
   weatherChangeId?: string | null
   /** Made by hand for a cheaper day (#1062, D395): how much of it has come off the price so far; null for a goodwill and any other */
   priceOffPesewas?: number | null
+  /** …and the trip's price it comes off below */
+  priceOffFromPesewas?: number | null
 }
 
 /**
@@ -140,18 +142,24 @@ export const neverOwned = (r: RefundRow) => NEVER_OWNED.has(r.reason ?? '') && (
 /** What has come off the price of a refund made for a cheaper day (#1062, D395): no longer part of what was paid. Nothing while Paystack has refused it: that money never went */
 const offThePrice = (r: RefundRow) => r.status === 'processed' || r.status === 'pending' ? r.priceOffPesewas ?? 0 : 0
 
+/** The price a new refund for a cheaper day comes off below (#1062): what the trip costs now, less what earlier ones still wait to take */
+export const priceOffFrom = (tripPesewas: number, earlier: RefundRow[]) =>
+  Math.max(0, tripPesewas - earlier.filter(r => r.priceOffPesewas != null && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas - r.priceOffPesewas!, 0))
+
 /**
- * A booking moves to a day that costs `fellPesewas` less (#1062, D395): what
- * refunds made for that now have off the price, the oldest first, never more
- * than the price fell. So the guest is asked for what the new day costs, and
- * for the rise if it later costs more, and never for more than before the move.
+ * A booking moves from a trip price to a lower one (#1062, D395): what refunds
+ * made for that now have off the price, the oldest first. Each comes off only
+ * below the price it was made at, so a wrong date put right takes nothing, and
+ * together never more than the price fell: a guest is never asked for more
+ * than before the move.
  */
-export function takeOffPrice<R extends RefundRow & { id: string }>(refunds: R[], fellPesewas: number): { id: string, priceOffPesewas: number, tookPesewas: number }[] {
-  let left = Math.max(0, fellPesewas)
+export function takeOffPrice<R extends RefundRow & { id: string }>(refunds: R[], wasPesewas: number, nowPesewas: number): { id: string, paymentId: string, priceOffPesewas: number, tookPesewas: number }[] {
+  let fall = Math.max(0, wasPesewas - nowPesewas)
   return refunds.filter(r => r.priceOffPesewas != null && r.status !== 'failed').flatMap((r) => {
-    const tookPesewas = Math.min(left, r.amountPesewas - r.priceOffPesewas!)
-    left -= tookPesewas
-    return tookPesewas > 0 ? [{ id: r.id, priceOffPesewas: r.priceOffPesewas! + tookPesewas, tookPesewas }] : []
+    const off = r.priceOffPesewas!
+    const tookPesewas = Math.max(0, Math.min(fall, r.amountPesewas - off, (r.priceOffFromPesewas ?? 0) - off - nowPesewas))
+    fall -= tookPesewas
+    return tookPesewas > 0 ? [{ id: r.id, paymentId: r.paymentId, priceOffPesewas: off + tookPesewas, tookPesewas }] : []
   })
 }
 
@@ -201,7 +209,8 @@ export function nextCharge(
   }
   const paid = paidForTrip(allPayments, allRefunds, changesBackPesewas)
   if (paid >= b.totalPesewas) return null
-  if (paid === 0) return b.depositPesewas >= b.totalPesewas ? { amountPesewas: b.totalPesewas, purpose: 'full' } : { amountPesewas: b.depositPesewas, purpose: 'deposit' }
+  // A confirmed booking whose deposit all went back for a cheaper day (#1062) owes its balance, as its page says
+  if (paid === 0 && FIRST_PAYMENT.has(b.status)) return b.depositPesewas >= b.totalPesewas ? { amountPesewas: b.totalPesewas, purpose: 'full' } : { amountPesewas: b.depositPesewas, purpose: 'deposit' }
   // A gift card paid part of the deposit (#62, D170): the rest of the deposit, not the whole balance.
   // Only on a first payment (the same statuses the booking page uses, FIRST_PAYMENT): once it is confirmed, the deposit has done its job, and a move to a dearer
   // day (which recomputes the deposit from the new total) asks for the balance, never a top-up (#567)

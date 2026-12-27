@@ -659,18 +659,31 @@ try {
     check(dayBox.json?.priceOffPesewas === 3000 && dayBox.json.leftPesewas === 0 && moved.every(m => m.status === 200 && m.json.leftPesewas === 0 && m.json.status === 'paid') && (await made(day.code))[0].off === 3000, `moved to a day GH₵30 cheaper: the box says GH₵30 of it comes off the price, and both are paid (${moved.map(m => `${m.status} ${m.json?.leftPesewas}`)}; ${dayBox.json?.priceOffPesewas})`)
     await priceBy(-1500)
     moved = [await moveTo(day, 54), await moveTo(good, 64)]
-    check(moved[0].json?.message === moved[1].json?.message && (await made(day.code))[0].off === (moved[0].status === 200 ? 4000 : 3000), `cheaper again than what is in: both are answered alike (${moved.map(m => m.status)})`)
-    await priceBy(3000)
+    check(moved.every(m => m.status === 409 && /costs less than the guest has paid/.test(m.text)) && (await made(day.code))[0].off === 3000, `cheaper than what is in: both are refused, and nothing more comes off (${moved.map(m => m.status)})`)
+    await priceBy(1000)
+    moved = [await moveTo(day, 54), await moveTo(good, 64)]
+    check(moved.every(m => m.status === 200 && m.json.leftPesewas === 0) && (await made(day.code))[0].off === 4000, `GH₵10 cheaper again: the rest of it comes off (${moved.map(m => m.status)}, ${(await made(day.code))[0].off})`)
+    await priceBy(2000)
     moved = [await moveTo(day, 55), await moveTo(good, 65)]
     before = [(await viewOf(day)).leftPesewas, (await viewOf(good)).leftPesewas]
     asks = await asksFor(day)
-    check(moved[0].json?.leftPesewas === 3000 && moved[0].json.status === 'confirmed' && moved[1].json?.leftPesewas === 0 && before.join() === '3000,0' && asks.json?.amountPesewas === 3000, `back at the first price: GH₵30 is asked for on the one, nothing on the goodwill (${before}; checkout ${asks.json?.amountPesewas ?? asks.status})`)
-    // Paystack refuses it after all: that money never went, so nothing is owed for it; sent again, whatever is picked, it is that refund
-    await db.query(`UPDATE payment_refund SET status = 'failed' WHERE price_off_pesewas IS NOT NULL AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [day.code])
-    const refused = (await viewOf(day)).leftPesewas
+    check(moved[0].json?.leftPesewas === 4000 && moved[0].json.status === 'confirmed' && moved[1].json?.leftPesewas === 0 && before.join() === '4000,0' && asks.json?.amountPesewas === 4000, `back at the first price: GH₵40 is asked for on the one, nothing on the goodwill (${before}; checkout ${asks.json?.amountPesewas ?? asks.status})`)
+    // Paystack refuses it after all: that money never went, so the booking is paid; sent again, whatever is picked, it is that refund, and the money is owed
+    const statusOf = async y => (await db.query('SELECT status FROM booking WHERE code = $1', [y.code])).rows[0].status
+    const no = await refundNotice(H, sk, db, 'refund.failed', { reference: day.ref, amount: 4000 })
+    eventKeys.push(no.key)
+    const refused = [(await viewOf(day)).leftPesewas, await statusOf(day)].join()
     const resent = await admin('POST', '/api/payments/refunds', { reference: day.ref, amountPesewas: 4000, madeFor: 'goodwill' })
     const rowsNow = await made(day.code)
-    check(refused === 0 && resent.status === 200 && rowsNow.map(x => x.off).join() === '0,3000' && (await viewOf(day)).leftPesewas === 3000, `refused by Paystack: nothing asked for it; sent again: GH₵30 once more (${refused}, ${rowsNow.map(x => `${x.status} ${x.off}`)}, ${(await viewOf(day)).leftPesewas})`)
+    check(refused === '0,paid' && resent.status === 200 && rowsNow.map(x => x.off).join() === '0,4000' && (await viewOf(day)).leftPesewas === 4000 && await statusOf(day) === 'confirmed', `refused by Paystack: paid, and nothing asked for; sent again: GH₵40 once more (${refused}; ${rowsNow.map(x => `${x.status} ${x.off}`)}; ${(await viewOf(day)).leftPesewas}, ${await statusOf(day)})`)
+    // Moved to a dearer day by mistake and back: nothing comes off, so nothing is owed
+    const oops = await paidUp(72)
+    await admin('POST', '/api/payments/refunds', { reference: oops.ref, amountPesewas: 4000, madeFor: 'cheaper_day' })
+    await priceBy(1000)
+    const up = await moveTo(oops, 73)
+    await priceBy(-1000)
+    const down = await moveTo(oops, 72)
+    check(up.json?.leftPesewas === 2000 && down.json?.leftPesewas === 0 && down.json.priceOffPesewas === 0 && (await made(oops.code))[0].off === 0, `a wrong, dearer date put right leaves nothing to pay (${up.json?.leftPesewas}, ${down.json?.leftPesewas})`)
     const setting = (await admin('GET', '/api/admin/rules/refunds')).json
     const saved = await admin('PUT', '/api/admin/rules/refunds', { settings: { ...setting.settings, byHand: 'cheaper_day' }, reason: 'Lost refund check', basedOn: setting.updatedAt })
     try {
