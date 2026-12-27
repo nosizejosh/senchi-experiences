@@ -85,9 +85,9 @@ const hhmm = (t: string | null | undefined) => (t ?? '').slice(0, 5)
  * what is priced is what is looked for, held and written on the stop (#828,
  * D359).
  */
-async function priceStop(b: Pick<BookingRow, 'id' | 'themeSlug' | 'guests'>, slug: string, date: string, share: number | null, nights?: number) {
+async function priceStop(b: Pick<BookingRow, 'id' | 'themeSlug' | 'guests' | 'organizationId' | 'corporateAccountId'>, slug: string, date: string, share: number | null, nights?: number) {
   try {
-    const plan = await planDay({ theme: b.themeSlug, date, guests: share ?? b.guests, nights, stops: [{ product: slug, day: 0 }] }, { bookingId: b.id })
+    const plan = await planDay({ theme: b.themeSlug, date, guests: share ?? b.guests, nights, stops: [{ product: slug, day: 0 }] }, { bookingId: b.id }, { agreed: b.corporateAccountId ? { accountId: b.corporateAccountId, organizationId: b.organizationId } : null })
     const line = plan.quote.lines.find(l => l.product === slug)
     const p = plan.products.get(slug)
     if (!line || !p || line.amountPesewas == null || ['closed', nights ? 'full' : 'too_short'].includes(line.availability)) return null
