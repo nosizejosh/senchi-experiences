@@ -23,7 +23,8 @@
  *   each flat for its own few (#914, D413);
  * - whoever is asked for a swap reads how many it is for (#900, D412);
  * - on a company's booking the next day, one more night and a swap are at its
- *   rate card's prices that day, and at the catalogue's off the card (#1013, D414).
+ *   rate card's prices, the card of the trip's first day, and at the
+ *   catalogue's off the card or beside an offer code (#1013, D414).
  *
  * Usage: NODE_ENV=test node scripts/weather-shares-check.mjs http://localhost:3000
  * Needs the environment of split-check.mjs, plus NUXT_WEATHER_API_BASE (a port on
@@ -532,11 +533,24 @@ try {
   check(o?.nextDay?.addedPesewas === 5 * 9000 + 60000 + 36000 && o.nextDay.differencePesewas === 96000, `the next day: the boat costs what it did, and one more night is the flat's usual price and the cabin's agreed one (${o?.nextDay?.differencePesewas ?? o?.nextDayWhy})`)
   const swapAt = slug => o?.swaps.find(x => x.product === slug)?.pricePesewas
   check(swapAt(SWAP) === 5 * 9000 && swapAt(TABLE) === 26000, `a swap on the card is at its price, one that isn't at the usual one (${swapAt(SWAP)}, ${swapAt(TABLE)})`)
-  // The card ends with the trip: its last night is on it, the day after isn't
-  await db.query('UPDATE rate_card SET valid_to = $2 WHERE account_id = $1', [companyId, inDays(11)])
+  // The trip was booked on the card of its first day, so rain on a later one doesn't take it off the card
+  await db.query('UPDATE rate_card SET valid_to = $2 WHERE account_id = $1', [companyId, inDays(9)])
   o = await choices(w5)
-  check(o?.nextDay?.addedPesewas === 5 * 10000 + 60000 + 36000, `a card that ends the day before: the boat is at the usual price that day (${o?.nextDay?.addedPesewas ?? o?.nextDayWhy})`)
+  check(o?.nextDay?.addedPesewas === 5 * 9000 + 60000 + 36000, `a card whose last day is the trip's first: still at the agreed prices (${o?.nextDay?.addedPesewas ?? o?.nextDayWhy})`)
+  await db.query('UPDATE rate_card SET valid_to = $2 WHERE account_id = $1', [companyId, inDays(8)])
+  o = await choices(w5)
+  check(o?.nextDay?.addedPesewas === 5 * 10000 + 60000 + 40000, `one that ended before the trip: the usual prices (${o?.nextDay?.addedPesewas ?? o?.nextDayWhy})`)
   await db.query('UPDATE rate_card SET valid_to = $2 WHERE account_id = $1', [companyId, inDays(200)])
+  // A weekend or peak price gives way to the agreed one, as when booking (D313)
+  await db.query(`UPDATE product SET peak_guest_price_pesewas = 45000, peak_rate_pesewas = 30000, peak_dates = $2::jsonb WHERE id = $1`, [cabin, JSON.stringify([{ from: inDays(11), to: inDays(11), name: 'Check peak' }])])
+  o = await choices(w5)
+  check(o?.nextDay?.addedPesewas === 5 * 9000 + 60000 + 36000, `a peak night: the cabin is still at its agreed price (${o?.nextDay?.addedPesewas ?? o?.nextDayWhy})`)
+  // With an offer code's money off, the agreed prices don't come off on top (D256)
+  await db.query(`UPDATE booking SET promo_code = 'WXS-CHECK', discount_pesewas = 100 WHERE code = $1`, [w5.code])
+  o = await choices(w5)
+  check(o?.nextDay?.addedPesewas === 5 * 10000 + 60000 + 45000, `beside an offer code: the usual prices, the peak night's too (${o?.nextDay?.addedPesewas ?? o?.nextDayWhy})`)
+  await db.query('UPDATE booking SET promo_code = NULL, discount_pesewas = 0 WHERE code = $1', [w5.code])
+  await db.query(`UPDATE product SET peak_guest_price_pesewas = NULL, peak_rate_pesewas = NULL, peak_dates = '[]'::jsonb WHERE id = $1`, [cabin])
   r = await askFor(w5, { kind: 'next_day' })
   c = await change(w5.code)
   for (const supplier of [deal.partner, host, lodge.partner]) await says(w5, supplier, 'yes', c)

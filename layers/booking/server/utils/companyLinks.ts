@@ -63,6 +63,8 @@ export async function endLink(orgId: string, accountId: string, by: string) {
 
 /** Whose rate card prices a day: a host's company */
 export interface AgreedWith { accountId: string, organizationId: string }
+/** A booking's company, and the trip's first day: whose card prices it, and which card */
+export interface AgreedTrip extends AgreedWith { onDate: string }
 export interface LinkedCompany extends AgreedWith { name: string, expiresOn: string }
 
 /** The company behind a link's token: live, not past its last day, the company active; else null */

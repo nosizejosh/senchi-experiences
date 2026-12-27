@@ -75,6 +75,13 @@ const hhmm = (t: string | null | undefined) => (t ?? '').slice(0, 5)
 /* ---------------------------------------------------------------- pricing */
 
 /**
+ * Whose agreed prices a change is at (#1013, D414): the booking's company's,
+ * from the card in force on the trip's first day, as it was booked. None where
+ * an offer code took money off: the two never add up (D256).
+ */
+const agreedFor = (b: Pick<BookingRow, 'organizationId' | 'corporateAccountId' | 'onDate' | 'discountPesewas'>) => b.corporateAccountId && !b.discountPesewas ? { accountId: b.corporateAccountId, organizationId: b.organizationId, onDate: b.onDate } : null
+
+/**
  * A stop's price on one day for the group, or its `share` of it (#829), from the quote engine; null when
  * it can't be priced or isn't open that day. `nights` is one more night on a
  * stay already booked: its fewest nights are for arrivals (#215, D313), so
@@ -85,9 +92,9 @@ const hhmm = (t: string | null | undefined) => (t ?? '').slice(0, 5)
  * what is priced is what is looked for, held and written on the stop (#828,
  * D359).
  */
-async function priceStop(b: Pick<BookingRow, 'id' | 'themeSlug' | 'guests' | 'organizationId' | 'corporateAccountId'>, slug: string, date: string, share: number | null, nights?: number) {
+async function priceStop(b: Pick<BookingRow, 'id' | 'themeSlug' | 'guests' | 'organizationId' | 'corporateAccountId' | 'onDate' | 'discountPesewas'>, slug: string, date: string, share: number | null, nights?: number) {
   try {
-    const plan = await planDay({ theme: b.themeSlug, date, guests: share ?? b.guests, nights, stops: [{ product: slug, day: 0 }] }, { bookingId: b.id }, { agreed: b.corporateAccountId ? { accountId: b.corporateAccountId, organizationId: b.organizationId } : null })
+    const plan = await planDay({ theme: b.themeSlug, date, guests: share ?? b.guests, nights, stops: [{ product: slug, day: 0 }] }, { bookingId: b.id }, { agreed: agreedFor(b) })
     const line = plan.quote.lines.find(l => l.product === slug)
     const p = plan.products.get(slug)
     if (!line || !p || line.amountPesewas == null || ['closed', nights ? 'full' : 'too_short'].includes(line.availability)) return null
