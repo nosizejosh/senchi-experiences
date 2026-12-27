@@ -88,13 +88,13 @@ const mapLink = (p: OfficeProspect) => `https://www.google.com/maps/search/?api=
         </template>
         <p v-if="!areas.length" class="text-sm text-muted">None yet. Open the first one, then put a scout on it.</p>
         <ul v-else class="divide-y divide-default">
-          <li v-for="a in areas" :key="a.id" class="grid gap-3 py-4 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)_auto] sm:items-center">
+          <li v-for="a in areas" :key="a.id" class="grid gap-3 py-4 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_16rem_11rem] sm:items-center">
             <div>
               <p class="font-medium text-highlighted">{{ a.name }} <UBadge v-if="!a.open" label="Closed" color="neutral" variant="subtle" size="sm" /></p>
               <p class="text-sm text-muted">{{ a.radiusMetres / 1000 }} km around {{ pinWords(a) }} · {{ a.prospects }} {{ a.prospects === 1 ? 'prospect' : 'prospects' }}</p>
             </div>
             <USelectMenu :model-value="a.scouts" :items="scouts.map(s => ({ id: s.id, label: s.name }))" value-key="id" multiple :placeholder="scouts.length ? 'Nobody works it yet' : 'Invite a scout first'" :disabled="!scouts.length || busy === `scouts-${a.id}`" :aria-label="`Scouts on ${a.name}`" class="w-full" @update:model-value="ids => setScouts(a, ids)" />
-            <div class="flex gap-2">
+            <div class="flex gap-2 sm:justify-end">
               <UButton label="Edit" color="neutral" variant="outline" size="sm" :aria-label="`Edit ${a.name}`" @click="edit(a)" />
               <UButton :label="a.open ? 'Close' : 'Open again'" color="neutral" variant="outline" size="sm" :loading="busy === `turn-${a.id}`" :aria-label="`${a.open ? 'Close' : 'Open again'}: ${a.name}`" @click="turn(a)" />
             </div>
