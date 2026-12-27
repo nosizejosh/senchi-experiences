@@ -26,6 +26,8 @@ NODE_ENV=production nohup node .output/server/index.mjs > server.log 2>&1 &
 for i in $(seq 1 30); do curl -sf localhost:3000/api/health && break; sleep 2; done
 ```
 
+Then make the admin an owner of Senchi, as the smoke step "The admin owns Senchi Retreat, as on staging" does (`node scripts/smoke-step.mjs "The admin owns Senchi"`): without it `activity-check.mjs` fails with nothing wrong (#1095).
+
 Walk by hand in one database and run the check scripts in another: paid bookings left by a walk change the payout, report and retention checks' totals, which then fail for no reason (#811).
 
 **Red first across builds:** never rebuild under a running server: it loads parts of `.output` as they are first used, so it ends up half old and half new (#777's first red run). Copy each build out (`cp -r .output /tmp/builds/<name>`) and start the server from the copy.
