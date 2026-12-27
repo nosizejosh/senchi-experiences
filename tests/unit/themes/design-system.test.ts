@@ -3,7 +3,7 @@
  * tokens, every mode passes contrast, and the site's default look is the
  * design system's guest mode.
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CSS_PATH, DARK_CSS_PATH, DARK_MODES, TOKENS_PATH, designSystemCss, designSystemDarkCss } from '../../../scripts/design-css.mjs'
@@ -31,6 +31,7 @@ describe('design system tokens', () => {
     ['ink', 'surface', 4.5], ['ink', 'surface-muted', 4.5], ['ink', 'surface-tint', 4.5], ['ink', 'calm', 4.5],
     ['ink-muted', 'surface', 4.5], ['ink-muted', 'surface-raised', 4.5], ['ink-muted', 'surface-muted', 4.5], ['ink-muted', 'surface-tint', 4.5],
     ['on-primary', 'primary', 4.5], ['on-primary', 'primary-hover', 4.5], ['on-primary', 'lagoon-deep', 4.5], ['on-primary', 'hibiscus-deep', 4.5],
+    ['on-primary', 'danger', 4.5], ['on-primary', 'danger-hover', 4.5], ['on-primary', 'success', 4.5], ['on-primary', 'success-hover', 4.5], ['on-primary', 'warning', 4.5], ['on-primary', 'warning-hover', 4.5],
     ['success', 'surface', 4.5], ['warning', 'surface', 4.5], ['danger', 'surface', 4.5],
     ['line-strong', 'surface', 3], ['focus', 'surface', 3]
   ]
@@ -149,6 +150,59 @@ describe('Nuxt UI\'s primary in the back office and partner mode (#595, D246)', 
   })
 })
 
+describe('solid buttons with the pointer on them (#1059, D422)', () => {
+  /** Nuxt UI's colour → the design system's token */
+  const SOLID: Record<string, string> = { primary: 'primary', error: 'danger', success: 'success', warning: 'warning' }
+  const config = readFileSync(join(__dirname, '../../../app/app.config.ts'), 'utf8')
+  const tok = (name: string) => (tokens.color.tokens as (Tok & { dark?: Tok['value'] })[]).find(x => x.name === name)
+  const darkOf = (name: string, mode: string) => {
+    const v = tok(name)!.dark!
+    return (typeof v === 'string' ? v : v[mode]!).toUpperCase()
+  }
+
+  it('Nuxt UI\'s own hover, 75% of the colour, takes a white label under AA on our light surfaces: why it is set', () => {
+    for (const mode of ['backoffice', 'partner']) {
+      for (const name of Object.values(SOLID)) {
+        for (const surface of ['surface', 'surface-raised']) {
+          expect(contrastRatio('#ffffff', mix(color(name, mode), color(surface, mode), 0.75)), `${mode}: white on 75% ${name} over ${surface}`).toBeLessThan(4.5)
+        }
+      }
+    }
+  })
+
+  it('each solid colour hovers and presses to its own token', () => {
+    for (const [ui, name] of Object.entries(SOLID)) {
+      expect(tok(`${name}-hover`), `${name}-hover`).toBeTruthy()
+      expect(config, `app.config.ts: ${ui}`).toContain(`{ color: '${ui}', variant: 'solid', class: 'hover:bg-(--ds-${name}-hover) active:bg-(--ds-${name}-hover)' }`)
+    }
+  })
+
+  it('the hover colour is further from the label than the colour at rest: darker in light mode, lighter in dark', () => {
+    for (const mode of ['backoffice', 'partner']) {
+      for (const name of Object.values(SOLID)) {
+        const on = color('on-primary', mode)
+        expect(contrastRatio(on, color(`${name}-hover`, mode)), `${mode}: ${name}`).toBeGreaterThan(contrastRatio(on, color(name, mode)))
+        expect(contrastRatio(darkOf('on-primary', mode), darkOf(`${name}-hover`, mode)), `dark ${mode}: ${name}`).toBeGreaterThan(contrastRatio(darkOf('on-primary', mode), darkOf(name, mode)))
+      }
+    }
+  })
+
+  it('no page fills a button with a colour that has no hover token', () => {
+    const vue = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.name === 'node_modules' || e.name.startsWith('.') ? [] : e.isDirectory() ? vue(join(dir, e.name)) : e.name.endsWith('.vue') ? [join(dir, e.name)] : [])
+    const root = join(__dirname, '../../..')
+    const other: string[] = []
+    for (const file of [...vue(join(root, 'app')), ...vue(join(root, 'layers'))]) {
+      for (const tag of readFileSync(file, 'utf8').match(/<UButton\b[^>]*>/g) ?? []) {
+        const colour = / color="([a-z]+)"/.exec(tag)?.[1] ?? 'primary'
+        const variant = / variant="([a-z]+)"/.exec(tag)?.[1] ?? (/ :variant=/.test(tag) ? 'bound' : 'solid')
+        // A solid neutral button is ink, and Nuxt UI fades it to 90%: 12:1 and more
+        if (variant === 'solid' && colour !== 'neutral' && !SOLID[colour]) other.push(`${file.slice(root.length + 1)}: a solid ${colour} button. Give ${colour} a hover token and a line in app.config.ts (D422)`)
+      }
+    }
+    expect(other).toEqual([])
+  })
+})
+
 describe('dark theme (#143, D303)', () => {
   const dark = (name: string, mode: string) => {
     const t = (tokens.color.tokens as (Tok & { dark?: Tok['value'] })[]).find(x => x.name === name)
@@ -182,7 +236,7 @@ describe('dark theme (#143, D303)', () => {
       for (const bg of surfaces) {
         for (const fg of ['ink-muted', 'primary', 'success', 'warning', 'danger', 'focus']) check(fg, bg, 4.5)
       }
-      for (const bg of ['primary', 'primary-hover', 'lagoon-deep', 'hibiscus-deep', 'success', 'warning', 'danger', 'focus']) check('on-primary', bg, 4.5)
+      for (const bg of ['primary', 'primary-hover', 'lagoon-deep', 'hibiscus-deep', 'success', 'success-hover', 'warning', 'warning-hover', 'danger', 'danger-hover', 'focus']) check('on-primary', bg, 4.5)
       check('on-primary', 'ink', 4.5) // a solid neutral button
       for (const bg of ['surface', 'surface-raised']) {
         check('line-strong', bg, 3)
