@@ -831,12 +831,12 @@ Worked out with `scripts/host-booking-rules-check.mjs` on the production build, 
 ### O1. The card follows the platform's · 2 min · backoffice
 **Steps:** In Senchi Retreat open **Settings → Booking rules**.
 
-**Expected:** **Group size and Today** comes first, marked **The platform's**: **Groups larger than this ask for a quote** 10 (2 to 100), **A quote request shows as late after** 24 hours (1 hour to 168 hours), **Balances show on Today this long before they fall due** 7 days (1 day to 30 days). Only the owner or a sys-admin can change them. System → Bookings has the same card, second on the page.
+**Expected:** **Group size and Today** comes first, marked **The platform's**: **Groups larger than this ask for a quote** 10 (2 to 100), **A quote request shows as late after** 24 hours (1 hour to 168 hours), **Balances show on Today this long before they fall due** 7 days (1 day to 30 days), and who pays when a group's booking in shares moves to a dearer day: **The organiser who booked**. Only the owner or a sys-admin can change them. System → Bookings has the same card, second on the page.
 
 ### O2. Senchi's own · 3 min · sysadmin
 **Steps:** Set 4 people, 2 hours and 20 days, tap **Review and save**, read the line under the title and save with "Testing O2".
 
-**Expected:** The review lists the three changes and says "New bookings follow the group size; a booking or request already made stays as it is. Today follows its two windows at once." (never "current.applies"). After saving, the card says **Your own**, with the platform's numbers under each field.
+**Expected:** The review lists the three changes and says "New bookings follow the group size; a booking or request already made stays as it is. Today follows its two windows at once. A change of date follows the rule of the day it is made." (never "current.applies"). After saving, the card says **Your own**, with the platform's numbers under each field.
 
 ### O3. A group above it asks, and the Book screen says why · 5 min · sysadmin
 **Steps:** Wait 15 seconds. In the planner open your day for **5** people and tap the button at the bottom. Close it, make it **4** and open it again.

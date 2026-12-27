@@ -203,7 +203,7 @@ export function chargeInvoice(o: { chargePesewas: number, totalPesewas: number, 
 
 export type InvoicePaid = 'paid' | 'part' | 'unpaid' | 'void' | 'ended'
 
-/** Paid, part paid or unpaid, from what the booking has received less refunds (read live, never stored); nothing is left on a booking that has ended */
+/** Paid, part paid or unpaid, from what counts as paid (`received()`: read live, never stored); nothing is left on a booking that has ended */
 export function invoicePaid(status: string, totalPesewas: number, receivedPesewas: number, ended = false): { state: InvoicePaid, leftPesewas: number } {
   if (status === 'void') return { state: 'void', leftPesewas: 0 }
   if (ended) return { state: 'ended', leftPesewas: 0 }

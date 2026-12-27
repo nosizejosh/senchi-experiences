@@ -34,7 +34,7 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
-import { checker, inDays, person, sleep } from './lib/money-test.mjs'
+import { checker, inDays, person, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -101,12 +101,9 @@ const seen = async (who, src) => (await (who ? who.raw(src) : fetch(H + src))).s
 const job = async (name, data = {}) => {
   const id = randomUUID()
   await q(`INSERT INTO pgboss.job (id, name, data) VALUES ($1, $2, $3)`, [id, name, data])
-  for (let i = 0; i < 60; i++) {
-    const s = (await one(`SELECT state FROM pgboss.job WHERE id = $1`, [id]))?.state
-    if (s === 'completed' || s === 'failed') return s
-    await sleep(500)
-  }
-  return 'waited'
+  const over = s => s === 'completed' || s === 'failed'
+  const state = await waitFor(async () => (await one(`SELECT state FROM pgboss.job WHERE id = $1`, [id]))?.state, over)
+  return over(state) ? state : 'waited'
 }
 
 try {
@@ -260,7 +257,7 @@ try {
   check(v?.canEdit && v.daysAreMine && v.rules.length === 1 && v.rules[0].places === 8, 'the partner sees its days')
   const code = [(await ama.call('GET', days.replace(walks.base, other.base))).status, (await esi.call('GET', `${other.base}/products/${productId}/schedule`)).status, (await esi.call('POST', `${other.base}/products/${productId}/closed`, { from: inDays(5), to: inDays(5) })).status, (await kofi.call('GET', days)).status, (await kofi.call('PUT', days, { version: v.version, rules: [] })).status, (await kofi.call('POST', shut, { from: inDays(5), to: inDays(5) })).status, (await fetch(H + days)).status, (await admin('POST', shut, { from: inDays(5), to: inDays(5) })).status]
   check(code.join() === '403,404,404,200,403,403,401,403', `another partner 403 and 404, a member reads and can't change, signed out 401, a sys-admin only reads (${code})`)
-  for (let i = 0; i < 90 && !(await one(`SELECT 1 FROM slot WHERE product_id = $1 LIMIT 1`, [productId])); i++) await sleep(1000)
+  await waitFor(() => one(`SELECT 1 FROM slot WHERE product_id = $1 LIMIT 1`, [productId]), Boolean, { ceilingMs: 90_000 })
   // A Saturday and the Sunday after, about a month out
   let SAT = inDays(28)
   while (new Date(`${SAT}T00:00:00Z`).getUTCDay() !== 6) SAT = new Date(Date.parse(`${SAT}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
@@ -410,13 +407,14 @@ try {
     check(ticks === (size === 'phone' ? 4 : 5), `${size}: one more day ticked (${ticks})`)
     await saveDays.click()
     await tab.getByText('Saved. Guests see it now').first().waitFor({ timeout: 10_000 })
-    const date = inDays(size === 'phone' ? 40 : 41)
+    // Counted from the same Saturday as the dates above, so it is never one of them: from today, it was the host's own closed day on some weekdays (#1050)
+    const date = plus(SAT, size === 'phone' ? 9 : 10)
     await tab.getByLabel('First day closed').fill(date)
     await tab.locator('form', { hasText: 'First day closed' }).getByRole('button', { name: 'Close', exact: true }).click()
     // Wait for this date's own row: the button we counted could already be there from another date (#864)
     let closed = false
     for (let tries = 0; tries < 40 && !closed; tries++) {
-      closed = (await one(`SELECT closed FROM schedule_exception WHERE product_id = $1 AND on_date = $2`, [productId, date]))?.closed === true
+      closed = !!(await one(`SELECT 1 FROM schedule_exception WHERE product_id = $1 AND on_date = $2 AND closed AND closed_by_organization_id IS NOT NULL`, [productId, date])) // by the partner, not its host
       if (!closed) await tab.waitForTimeout(250)
     }
     await tab.getByRole('button', { name: /^Open again: / }).nth(size === 'phone' ? 2 : 3).waitFor({ timeout: 10_000 })
@@ -448,7 +446,7 @@ try {
   const pics = tab.getByRole('link', { name: /^Open the photo/ })
   await pics.first().waitFor({ timeout: 10_000 })
   await pics.first().scrollIntoViewIfNeeded()
-  await sleep(500)
+  await pics.nth(1).waitFor({ timeout: 10_000 }).catch(() => {})
   check(await pics.count() === 2 && await pics.first().locator('img').evaluate(async (i) => { await i.decode(); return i.naturalWidth }) === 480, 'the host\'s From partners shows the pictures')
   if (process.env.SHOTS) await tab.screenshot({ path: `${process.env.SHOTS}/from-partners-laptop.png`, fullPage: true })
   await ctx.close()

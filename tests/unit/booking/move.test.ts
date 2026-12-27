@@ -3,7 +3,7 @@ import { cantMove, moveMoney, netAfterMove, staffPriced, type MoveMoneyInput } f
 
 // A Romantic weekend: 30% deposit, the rest 7 days before (the brief's booking terms)
 const terms = { depositPercent: 30, balanceDaysBefore: 7 }
-const base: MoveMoneyInput = { status: 'confirmed', totalPesewas: 395_000, discountPesewas: 0, newEnginePesewas: 395_000, keepPrice: false, netPaidPesewas: 118_500, policy: terms, newDate: '2027-03-20', today: '2027-01-10', quoteValidUntil: null }
+const base: MoveMoneyInput = { status: 'confirmed', totalPesewas: 395_000, discountPesewas: 0, newEnginePesewas: 395_000, keepPrice: false, netPaidPesewas: 118_500, countsPesewas: 118_500, policy: terms, newDate: '2027-03-20', today: '2027-01-10', quoteValidUntil: null }
 
 describe('which bookings move (#377, D145)', () => {
   it('moves requests, quotes and booked days; refuses one being paid, waiting on a partner, or ended', () => {
@@ -29,29 +29,29 @@ describe('the money on the new day (#377, D145)', () => {
     expect(m).toMatchObject({ ok: true, totalPesewas: 395_000, balanceDueDate: '2027-03-13', changePesewas: 0 })
   })
   it('refuses a cheaper day than what is paid: that is a refund, which cancelling does', () => {
-    const m = moveMoney({ ...base, status: 'paid', netPaidPesewas: 395_000, newEnginePesewas: 300_000 })
+    const m = moveMoney({ ...base, status: 'paid', netPaidPesewas: 395_000, countsPesewas: 395_000, newEnginePesewas: 300_000 })
     expect(m.ok).toBe(false)
     expect(m.ok ? '' : m.reason).toMatch(/costs less than the guest has paid/)
   })
   it('refuses a quote part-paid by a gift card moved below what the card paid (#569)', () => {
-    const m = moveMoney({ ...base, status: 'quoted', totalPesewas: 395_000, netPaidPesewas: 200_000, keepPrice: false, newEnginePesewas: 150_000 })
+    const m = moveMoney({ ...base, status: 'quoted', totalPesewas: 395_000, netPaidPesewas: 200_000, countsPesewas: 200_000, keepPrice: false, newEnginePesewas: 150_000 })
     expect(m.ok).toBe(false)
     expect(m.ok ? '' : m.reason).toMatch(/costs less than the guest has paid/)
     // Above what the card paid, the quote moves and stays a quote
-    expect(moveMoney({ ...base, status: 'quoted', netPaidPesewas: 200_000, keepPrice: false, newEnginePesewas: 250_000 })).toMatchObject({ ok: true, status: 'quoted', totalPesewas: 250_000 })
+    expect(moveMoney({ ...base, status: 'quoted', netPaidPesewas: 200_000, countsPesewas: 200_000, keepPrice: false, newEnginePesewas: 250_000 })).toMatchObject({ ok: true, status: 'quoted', totalPesewas: 250_000 })
   })
   it('a cheaper day still above what is paid lowers the balance', () => {
     expect(moveMoney({ ...base, newEnginePesewas: 300_000 })).toMatchObject({ ok: true, totalPesewas: 300_000, balancePesewas: 210_000, changePesewas: -95_000 })
   })
   it('a booking paid in full that now costs more is confirmed again with the difference to pay', () => {
-    expect(moveMoney({ ...base, status: 'paid', netPaidPesewas: 395_000, newEnginePesewas: 455_000 })).toMatchObject({ ok: true, status: 'confirmed', totalPesewas: 455_000 })
+    expect(moveMoney({ ...base, status: 'paid', netPaidPesewas: 395_000, countsPesewas: 395_000, newEnginePesewas: 455_000 })).toMatchObject({ ok: true, status: 'confirmed', totalPesewas: 455_000 })
   })
   it('a balance-due booking whose new total is covered is paid', () => {
-    expect(moveMoney({ ...base, status: 'balance_due', netPaidPesewas: 300_000, newEnginePesewas: 300_000 })).toMatchObject({ ok: true, status: 'paid' })
+    expect(moveMoney({ ...base, status: 'balance_due', netPaidPesewas: 300_000, countsPesewas: 300_000, newEnginePesewas: 300_000 })).toMatchObject({ ok: true, status: 'paid' })
   })
   it('takes the same offer code amount off the new price, never below a cedi', () => {
     expect(moveMoney({ ...base, discountPesewas: 25_000, totalPesewas: 370_000, newEnginePesewas: 455_000 })).toMatchObject({ ok: true, totalPesewas: 430_000 })
-    expect(moveMoney({ ...base, status: 'confirmed', netPaidPesewas: 0, discountPesewas: 25_000, newEnginePesewas: 20_000 })).toMatchObject({ ok: true, totalPesewas: 100 })
+    expect(moveMoney({ ...base, status: 'confirmed', netPaidPesewas: 0, countsPesewas: 0, discountPesewas: 25_000, newEnginePesewas: 20_000 })).toMatchObject({ ok: true, totalPesewas: 100 })
   })
   it('inside the balance window the whole total is due (D57)', () => {
     expect(moveMoney({ ...base, newDate: '2027-01-14' })).toMatchObject({ ok: true, depositPesewas: 395_000, balancePesewas: 0, balanceDueDate: null })
@@ -61,11 +61,11 @@ describe('the money on the new day (#377, D145)', () => {
     expect(moveMoney({ ...base, newEnginePesewas: null, keepPrice: true }).ok).toBe(true)
   })
   it('a quote keeps its prices and can\'t be paid after its new day', () => {
-    const m = moveMoney({ ...base, status: 'quoted', keepPrice: true, netPaidPesewas: 0, quoteValidUntil: '2027-03-01', newDate: '2027-02-20' })
+    const m = moveMoney({ ...base, status: 'quoted', keepPrice: true, netPaidPesewas: 0, countsPesewas: 0, quoteValidUntil: '2027-03-01', newDate: '2027-02-20' })
     expect(m).toMatchObject({ ok: true, status: 'quoted', quoteValidUntil: '2027-02-20', totalPesewas: 395_000 })
   })
   it('a request has no total and stays a request', () => {
-    expect(moveMoney({ ...base, status: 'requested', keepPrice: true, totalPesewas: null, netPaidPesewas: 0 })).toMatchObject({ ok: true, status: 'requested', totalPesewas: null, depositPesewas: null })
+    expect(moveMoney({ ...base, status: 'requested', keepPrice: true, totalPesewas: null, netPaidPesewas: 0, countsPesewas: 0 })).toMatchObject({ ok: true, status: 'requested', totalPesewas: null, depositPesewas: null })
   })
 })
 

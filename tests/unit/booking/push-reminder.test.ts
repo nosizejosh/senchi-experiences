@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { reminderText, remindersDue, type ReminderBooking } from '../../../layers/booking/shared/utils/pushReminder'
 
 const b = (over: Partial<ReminderBooking> = {}): ReminderBooking => ({
-  code: 'SNCH-7KQ2MD', status: 'confirmed', onDate: '2027-03-12', balanceDueDate: '2027-03-05', totalPesewas: 115800, netPesewas: 34740, themeName: 'Lake day-out', ...over
+  code: 'SNCH-7KQ2MD', status: 'confirmed', onDate: '2027-03-12', balanceDueDate: '2027-03-05', leftPesewas: 81060, themeName: 'Lake day-out', ...over
 })
 
 describe('which push reminders are due (#246, D149)', () => {
@@ -27,7 +27,7 @@ describe('which push reminders are due (#246, D149)', () => {
     expect(remindersDue(b(), '2027-03-03')).toEqual([{ kind: 'balance', dueOn: '2027-03-05' }])
     expect(remindersDue(b(), '2027-03-05')).toEqual([{ kind: 'balance', dueOn: '2027-03-05' }])
     expect(remindersDue(b(), '2027-03-06')).toEqual([])
-    expect(remindersDue(b({ netPesewas: 115800 }), '2027-03-04')).toEqual([])
+    expect(remindersDue(b({ leftPesewas: 0 }), '2027-03-04')).toEqual([])
     expect(remindersDue(b({ status: 'paid' }), '2027-03-04')).toEqual([])
     expect(remindersDue(b({ status: 'balance_due' }), '2027-03-04')).toEqual([{ kind: 'balance', dueOn: '2027-03-05' }])
   })

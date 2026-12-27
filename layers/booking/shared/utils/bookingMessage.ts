@@ -32,8 +32,10 @@ export interface BookingMessageInput {
   balanceDueDate: string | null
   quoteValidUntil: string | null
   quoteNote: string | null
-  /** Paid in, less refunds */
-  netPaidPesewas: number
+  /** Left to pay, as checkout asks for it (`whatIsLeft()`, #918) */
+  leftPesewas: number
+  /** …and what counts as paid towards the total */
+  towardPesewas: number
 }
 
 export function bookingMessage(m: BookingMessageInput): { subject: string, text: string } {
@@ -53,9 +55,9 @@ export function bookingMessage(m: BookingMessageInput): { subject: string, text:
   else {
     lines.push(`Here is your booking ${m.code}: ${m.occasion} on ${ghanaDate(m.date)}, for ${people}.`, '')
     for (const l of m.lines) lines.push(`- ${l.label}, ${ghanaDate(l.date)}`)
-    const left = Math.max(0, (m.totalPesewas ?? 0) - m.netPaidPesewas)
+    const left = m.leftPesewas
     lines.push('', left > 0
-      ? `Paid so far: ${cedis(m.netPaidPesewas)} of ${cedis(m.totalPesewas ?? 0)}. Still to pay: ${cedis(left)}${m.balanceDueDate ? ` by ${ghanaDate(m.balanceDueDate)}` : ''}.`
+      ? `Paid so far: ${cedis(m.towardPesewas)} of ${cedis(m.totalPesewas ?? 0)}. Still to pay: ${cedis(left)}${m.balanceDueDate ? ` by ${ghanaDate(m.balanceDueDate)}` : ''}.`
       : `Paid in full: ${cedis(m.totalPesewas ?? 0)}.`)
     lines.push('', `Your booking: ${m.link}`)
   }
@@ -70,6 +72,6 @@ export function bookingSms(m: BookingMessageInput): string {
     const inFull = m.depositPesewas != null && m.depositPesewas === m.totalPesewas
     return `${brandLead(m.brand)}: your quote for ${ghanaDate(m.date)} is ${cedis(m.totalPesewas ?? 0)}. ${inFull ? 'Pay in full' : `Pay ${cedis(m.depositPesewas ?? 0)}`} by ${ghanaDate(m.quoteValidUntil ?? m.date)} to book: ${m.link}`
   }
-  const left = Math.max(0, (m.totalPesewas ?? 0) - m.netPaidPesewas)
+  const left = m.leftPesewas
   return `${brandLead(m.brand)}: booking ${m.code} for ${ghanaDate(m.date)}. ${left > 0 ? `${cedis(left)} to pay${m.balanceDueDate ? ` by ${ghanaDate(m.balanceDueDate)}` : ''}.` : 'Paid in full.'} ${m.link}`
 }
