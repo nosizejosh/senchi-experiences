@@ -163,6 +163,8 @@ function timesFor(i: MenuItem, p: Pick) {
   return [...new Set(i.times.map(t => t.time))].filter(time => p.days.every(d => ok(d, time))).sort()
 }
 const unitsWords = (i: MenuItem, people: number) => { const n = needOf(i, people); const one = i.basis === 'car' ? 'car' : 'group'; return `${n} ${n === 1 ? one : `${one}s`}` }
+/** Said plainly once they need another: it changes what they pay */
+const moreWords = (i: MenuItem, people: number) => needOf(i, people) > 1 ? `One ${i.basis === 'car' ? 'car' : 'group'} takes ${i.seats}, so ${people} people need ${unitsWords(i, people)}` : null
 const namePick = (i: MenuItem, p: Pick) => `${forPeople({ label: i.name, priceBasis: i.basis, people: p.people, unitLabel: i.seats ? saidLabel(unitsWords(i, p.people), p.people) : '' })}${p.days.length > 1 ? `, ${p.days.length} days` : ''}`
 const toChoose = computed(() => chosen.value.filter(c => c.p.time === null))
 const chosen = computed(() => (menu.value?.items ?? []).filter(i => picks.value[i.product]).map(i => ({ i, p: picks.value[i.product]!, amount: amountOf(i, picks.value[i.product]!) })))
@@ -369,7 +371,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
               <p v-if="i.line" class="hint line-clamp-2">{{ i.line }}</p>
               <p class="hint">{{ whenWords(i) }}</p>
               <p class="mt-1 text-sm font-bold">{{ money(i.unitPricePesewas) }} {{ i.unitWords }}</p>
-              <p v-if="i.seats && picks[i.product]" class="hint">{{ unitsWords(i, picks[i.product]!.people) }}, {{ money(i.unitPricePesewas * needOf(i, picks[i.product]!.people)) }}</p>
+              <p v-if="i.seats && picks[i.product]" role="status" :class="moreWords(i, picks[i.product]!.people) ? 'more' : 'hint'">{{ moreWords(i, picks[i.product]!.people) ? `${moreWords(i, picks[i.product]!.people)}: ` : `${unitsWords(i, picks[i.product]!.people)}, ` }}{{ money(i.unitPricePesewas * needOf(i, picks[i.product]!.people)) }}</p>
             </div>
             <template v-if="i.times.length && !menu.cant">
               <div v-if="picks[i.product]" class="qty" role="group" :aria-label="i.name">
@@ -396,6 +398,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <div class="card mt-4">
         <section v-for="c in chosen" :key="c.i.product" class="osec" :aria-label="c.i.name">
           <p class="flex justify-between gap-3 text-base font-bold"><span>{{ namePick(c.i, c.p) }}</span><span>{{ money(c.amount) }}</span></p>
+          <p v-if="c.i.seats && moreWords(c.i, c.p.people)" class="hint">{{ moreWords(c.i, c.p.people) }}.</p>
           <fieldset v-if="datesOf(c.i).length > 1" class="mt-2"><legend class="hint">Which days</legend>
             <div class="chips"><label v-for="d in datesOf(c.i)" :key="d" class="chip" :class="{ 'is-on': c.p.days.includes(d) }"><input type="checkbox" class="sr-only" :checked="c.p.days.includes(d)" :disabled="c.p.days.length === 1 && c.p.days[0] === d" @change="toggleDay(c.i, d)">{{ dayName(d) }}</label></div>
           </fieldset>
@@ -433,6 +436,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 .eyebrow { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.02em; color: var(--theme-accent); }
 .h1 { margin-top: 0.375rem; font-size: 1.75rem; font-weight: 800; line-height: 1.12; outline: none; }
 .lead { margin-top: 0.5rem; font-size: 0.9375rem; line-height: 1.45; color: var(--ds-ink-muted); }
+.more { margin-top: 0.375rem; padding: 0.375rem 0.625rem; border-radius: 0.625rem; background: var(--ds-surface-muted); font-size: 0.8125rem; font-weight: 700; line-height: 1.4; color: var(--ds-ink); }
 .hint { font-size: 0.8125rem; line-height: 1.4; color: var(--ds-ink-muted); }
 .cap { margin: 1.25rem 0 0.5rem; font-size: 0.875rem; font-weight: 800; color: var(--ds-ink); }
 .card { padding: 1rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); background: var(--theme-surface, var(--ds-surface-raised)); color: var(--ds-ink); }
