@@ -1304,7 +1304,7 @@ export const weatherChange = pgTable('weather_change', {
   /** System → Weather's rules when it was asked (D267, D268): the deadline, the swap's refund and late payments follow them; null (asked before them) means the defaults */
   rules: jsonb('rules').$type<Record<string, number | string>>(),
   askedAt: timestamp('asked_at', { withTimezone: true }).defaultNow().notNull(),
-  /** When the suppliers (or staff for them) were told of the ask; once */
+  /** Set once nothing is left to try in telling the suppliers (or staff for them) of the ask (#949, D398) */
   notifiedAt: timestamp('notified_at', { withTimezone: true }),
   /** The last answer */
   answeredAt: timestamp('answered_at', { withTimezone: true }),
@@ -1321,7 +1321,7 @@ export const weatherChange = pgTable('weather_change', {
   /** Money owed back, sent by an owner or admin with two-step sign-in (D104) */
   refundSentAt: timestamp('refund_sent_at', { withTimezone: true }),
   refundSentBy: uuid('refund_sent_by').references(() => user.id, { onDelete: 'set null' }),
-  /** What the guest is told, in order; `told` keeps each one's channels (email, sms: sent | held | no_address | not_configured | failed | sending; whatsapp: sent | held, #817, D349). Its suppliers' too (#839, D361): `suppliers:<applied|ended>` the round (email: sending | done | failed, its last try `at`, its first `since`), `supplier:<applied|ended>:<role>` each one's outcome */
+  /** What the guest is told, in order; `told` keeps each one's channels (email, sms: sent | held | no_address | not_configured | failed | sending; whatsapp: sent | held, #817, D349). Its suppliers' too (#839, D361): `suppliers:<applied|ended>` the round (email: sending | done | failed | gave_up after a day, #949, its last try `at`, its first `since`), `supplier:<applied|ended>:<role>` each one's outcome */
   events: jsonb('events').$type<WeatherChangeEvent[]>().notNull().default(sql`'[]'::jsonb`),
   told: jsonb('told').$type<Record<string, Record<string, string>>>().notNull().default(sql`'{}'::jsonb`),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

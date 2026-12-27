@@ -32,7 +32,7 @@ async function resolve(id: string) {
       <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h3 class="font-semibold">8. Needs attention</h3>
-          <p class="text-sm text-muted">Refunds the site made on its own, payments that didn't match, notices it gave up on, partners who said no or didn't answer, and what the daily check found. Each is emailed to you when it happens.</p>
+          <p class="text-sm text-muted">Refunds the site made on its own, payments that didn't match, notices it gave up on, partners who said no or didn't answer, messages about the weather that never got through, and what the daily check found. Each is emailed to you when it happens.</p>
         </div>
         <div class="flex shrink-0 items-center gap-2">
           <USwitch v-model="showAll" label="Show resolved" />

@@ -18,7 +18,8 @@ export interface LogTarget {
   /** Null, with `audience` null and an empty `code`, for a message about no booking (#715) */
   bookingId: string | null
   code: string
-  audience: 'guest' | 'partner' | null
+  /** `staff`: the host's owners and admins, by email (#949, D398) */
+  audience: 'guest' | 'partner' | 'staff' | null
   kind: string
   /** Unique for the kind: what the message is about */
   subject: string
@@ -167,7 +168,7 @@ export async function coverBySms (logId: string): Promise<string> {
     update message_log m set cover = 'sending', updated_at = now()
     where m.id = ${logId}::uuid and m.cover_text is not null and (m.cover is null or m.cover = 'failed')
     returning m.booking_id, m.line_id, m.audience, m.to_hash, m.kind, m.subject, m.cover_text as text,
-      (select code from booking b where b.id = m.booking_id) as code`)).rows[0] as { booking_id: string | null, line_id: string | null, audience: 'guest' | 'partner' | null, to_hash: string | null, kind: string, subject: string, text: string, code: string | null } | undefined
+      (select code from booking b where b.id = m.booking_id) as code`)).rows[0] as { booking_id: string | null, line_id: string | null, audience: 'guest' | 'partner' | 'staff' | null, to_hash: string | null, kind: string, subject: string, text: string, code: string | null } | undefined
   if (!row) return 'nothing to cover'
   let phone: string | null
   try {

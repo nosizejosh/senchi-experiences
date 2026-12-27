@@ -17517,7 +17517,7 @@
         },
         "message_log_audience_check": {
           "name": "message_log_audience_check",
-          "value": "\"message_log\".\"audience\" in ('guest', 'partner')"
+          "value": "\"message_log\".\"audience\" in ('guest', 'partner', 'staff')"
         },
         "message_log_channel_check": {
           "name": "message_log_channel_check",
