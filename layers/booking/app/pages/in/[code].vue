@@ -16,7 +16,7 @@ definePageMeta({ layout: 'guest', auth: false })
 
 interface Menu { unit: string, host: string, firstName: string, guests: number, today: string, until: string, theme: string, cant: string | null, onCompany: { roomPesewas: number } | null, giftCards: boolean, items: MenuItem[], orders: GuestOrder[] }
 /** One thing picked: for how many, on which days, at one time ('' any time; null once that time has gone, until they choose again) */
-interface Pick { people: number, days: string[], time: string | null, /** They chose this vehicle themselves, so more people don't change it while it still fits (#1012, D419) */ own?: true }
+interface Pick { people: number, days: string[], time: string | null, /** They chose this vehicle themselves, so more people don't change it while it still fits (#1012, D419) */ own?: true, /** The ride it is a vehicle for */ ride?: string, /** The days and time they had, when this vehicle doesn't run then: back with one that does */ want?: { days: string[], time: string | null } }
 
 const route = useRoute()
 const code = String(route.params.code ?? '').toUpperCase()
@@ -66,13 +66,34 @@ async function load(check = false): Promise<boolean> {
   if (became && menu.value.orders.some(o => o.id === became && o.status === 'paid')) { picks.value = {}; note.value = '' }
   // Only what can still be ordered stays picked; a time that went is theirs to choose again, never moved for them
   const gone: string[] = []
+  const moved: string[] = []
   for (const [slug, p] of Object.entries(picks.value)) {
     const i = menu.value.items.find(x => x.product === slug)
     const days = i ? p.days.filter(d => i.times.some(t => t.date === d)) : []
-    if (!i || !days.length || p.people > mostPeople(i)) { gone.push(i?.name ?? 'Something'); const { [slug]: _gone, ...rest } = picks.value; picks.value = rest }
+    if (!i || !days.length || p.people > mostPeople(i)) {
+      // Another vehicle for the same ride, if one still takes them (#1012, D419): said, with its price, and the time theirs to choose
+      const row = p.ride ? { key: p.ride, name: '', items: menu.value.items.filter(x => x.ride && rideKey(x.ride) === p.ride && x.product !== slug) } : null
+      const other = row && lowestFor(row, p.people, p)
+      if (other) {
+        moved.push(`That vehicle has gone, so your ride is now ${namePick(other, { ...p, days: [''] })}, ${money(costOf(other, p.people))}. Check its day and time before you pay.`)
+        const { [slug]: _was, ...others } = picks.value
+        picks.value = others
+        place(other, p, false)
+        continue
+      }
+      gone.push(i?.name ?? 'Something'); const { [slug]: _gone, ...rest } = picks.value; picks.value = rest
+    }
     else if (days.length < p.days.length || (p.time !== null && !timesFor(i, { ...p, days }).includes(p.time))) picks.value = { ...picks.value, [slug]: { ...p, days, time: null } }
   }
   if (gone.length) problem.value = `${gone.join(' and ')} can't be ordered any more, so I took it off. Nothing was paid.`
+  if (moved.length) problem.value = [problem.value, ...moved].filter(Boolean).join(' ')
+  // One vehicle a ride, should the host have made two picked things one ride meanwhile
+  const seen = new Set<string>()
+  for (const i of menu.value.items) {
+    if (!i.ride || !picks.value[i.product]) continue
+    if (seen.has(rideKey(i.ride))) { const { [i.product]: _twin, ...rest } = picks.value; picks.value = rest }
+    seen.add(rideKey(i.ride))
+  }
   if (step.value === 'open') step.value = 'menu'
   // Calm at once on a quiet occasion; its colours follow
   if (!look.value && menu.value.theme && isQuiet(menu.value.theme)) look.value = { slug: menu.value.theme, tokens: null }
@@ -186,19 +207,35 @@ const summary = computed(() => chosen.value.map(c => namePick(c.i, c.p)).join(',
 
 /* ---- a ride's vehicles (#1012, D419): all that fit are shown with their price; the lowest is picked until they pick ---- */
 const pickedIn = (r: Row) => r.items.find(i => picks.value[i.product]) ?? null
+/** Those that can still be ordered, or all when none can */
+const running = (r: Row) => { const on = r.items.filter(i => i.times.length); return on.length ? on : r.items }
+/** Two of a kind that only their names tell apart */
+const alike = (r: Row, i: MenuItem) => r.items.some(x => x !== i && x.unit.one === i.unit.one && x.seats === i.seats && x.by === i.by)
 const fits = (i: MenuItem, people: number) => people <= mostPeople(i)
 const mostIn = (r: Row) => Math.max(...r.items.map(mostPeople))
 const costOf = (i: MenuItem, people: number) => i.unitPricePesewas * needOf(i, people)
-const lowestFor = (r: Row, people: number) => r.items.filter(i => i.times.length && fits(i, people)).sort((a, b) => costOf(a, people) - costOf(b, people) || needOf(a, people) - needOf(b, people))[0]
+/** Whether it runs on every day they have, at their time, with room */
+const keeps = (i: MenuItem, w: { days: string[], time: string | null }, people: number) => w.time !== null && timesFor(i, { people, days: w.days, time: w.time }).includes(w.time)
+/** The lowest price among those that keep their days and time; only when none does, among all that take them */
+function lowestFor(r: Row, people: number, w?: Pick) {
+  const all = r.items.filter(i => i.times.length && fits(i, people))
+  const same = w ? all.filter(i => keeps(i, w.want ?? w, people)) : []
+  return (same.length ? same : all).sort((a, b) => costOf(a, people) - costOf(b, people) || needOf(a, people) - needOf(b, people))[0]
+}
+/** Puts them in this vehicle. Never on another day or time without their say: those it can't keep are theirs to choose again */
+function place(i: MenuItem, p: Pick, own: boolean) {
+  const w = p.want ?? { days: p.days, time: p.time }
+  const kept = keeps(i, w, p.people)
+  const days = w.days.filter(d => i.times.some(t => t.date === d))
+  set(i, { people: p.people, days: kept ? w.days : days.length ? days : [i.times[0]!.date], time: kept ? w.time : null, ...(i.ride ? { ride: rideKey(i.ride) } : {}), ...(own ? { own: true as const } : {}), ...(kept ? {} : { want: w }) })
+}
 function choose(r: Row, i: MenuItem, people: number, own: boolean) {
   const was = pickedIn(r)
   if (!was) add(i)
   const p = picks.value[(was ?? i).product]!
   const { [(was ?? i).product]: _was, ...rest } = picks.value
   picks.value = rest
-  // The days this one runs too; none of them, its first
-  const days = p.days.filter(d => i.times.some(t => t.date === d))
-  set(i, { days: days.length ? days : [i.times[0]!.date], time: p.time, people, ...(own ? { own: true as const } : {}) })
+  place(i, { ...p, people }, own)
 }
 function changeRide(r: Row, by: number) {
   const i = pickedIn(r)!
@@ -208,7 +245,7 @@ function changeRide(r: Row, by: number) {
   if (people > mostIn(r)) return
   // Theirs stays while there are enough of it: they can see what the others come to
   if (p.own && fits(i, people)) return choose(r, i, people, true)
-  const next = lowestFor(r, people)
+  const next = lowestFor(r, people, p)
   if (next) choose(r, next, people, false)
 }
 
@@ -225,12 +262,16 @@ function change(i: MenuItem, by: number) {
   else if (people <= mostPeople(i)) set(i, { ...p, people })
 }
 /** Keeps their time while it still has room; otherwise they choose again */
-function set(i: MenuItem, p: Pick) { picks.value = { ...picks.value, [i.product]: { ...p, time: p.time !== null && timesFor(i, p).includes(p.time) ? p.time : null } } }
+function set(i: MenuItem, p: Pick) {
+  const times = timesFor(i, p)
+  // Any time that day is the only choice there is: nothing to ask
+  picks.value = { ...picks.value, [i.product]: { ...p, time: p.time !== null && times.includes(p.time) ? p.time : times.length === 1 && times[0] === '' ? '' : null } }
+}
 const datesOf = (i: MenuItem) => [...new Set(i.times.map(t => t.date))]
 function toggleDay(i: MenuItem, date: string) {
   const p = picks.value[i.product]!
   const days = p.days.includes(date) ? p.days.filter(d => d !== date) : [...p.days, date].sort()
-  if (days.length) set(i, { ...p, days })
+  if (days.length) set(i, { ...p, days, want: undefined })
 }
 
 const orderTitle = ref<HTMLElement | null>(null)
@@ -428,7 +469,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <div class="min-w-0 flex-1">
               <h3 class="text-base font-bold leading-snug">{{ r.name }}</h3>
               <p class="hint">{{ whenWords(pickedIn(r) ?? r.items.find(i => i.times.length) ?? r.items[0]!, false) }}</p>
-              <p v-if="!pickedIn(r)" class="mt-1 text-sm font-bold">From {{ money(Math.min(...r.items.map(i => i.unitPricePesewas))) }}, for up to {{ Math.max(...r.items.map(i => i.seats ?? 0)) }} in one</p>
+              <p v-if="!pickedIn(r)" class="mt-1 text-sm font-bold">From {{ money(Math.min(...running(r).map(i => i.unitPricePesewas))) }}, for up to {{ Math.max(...running(r).map(i => i.seats ?? 0)) }} in one</p>
               <p v-else class="mt-1 text-sm font-bold">How many people?</p>
             </div>
             <template v-if="r.items.some(i => i.times.length) && !menu.cant">
@@ -442,9 +483,10 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <fieldset v-if="pickedIn(r)" class="rides"><legend class="hint">Choose how you travel</legend>
               <label v-for="i in r.items" :key="i.product" class="ride" :class="{ 'is-on': picks[i.product], 'is-off': !i.times.length || !fits(i, picks[pickedIn(r)!.product]!.people) }">
                 <input type="radio" :name="`ride-${r.key}`" :checked="!!picks[i.product]" :disabled="!i.times.length || !fits(i, picks[pickedIn(r)!.product]!.people)" @change="choose(r, i, picks[pickedIn(r)!.product]!.people, true)">
-                <span class="min-w-0 flex-1"><b>{{ needOf(i, picks[pickedIn(r)!.product]!.people) > 1 ? eachWords(i, picks[pickedIn(r)!.product]!.people) : `${i.unit.one.charAt(0).toUpperCase()}${i.unit.one.slice(1)}, takes ${i.seats}` }}</b><span v-if="i.by" class="hint block">{{ i.by }}</span><span v-if="!i.times.length" class="hint block">{{ WHY[i.why ?? 'closed'] }}</span><span v-else-if="!fits(i, picks[pickedIn(r)!.product]!.people)" class="hint block">Not enough free for {{ picks[pickedIn(r)!.product]!.people }}</span></span>
+                <span class="min-w-0 flex-1"><b>{{ needOf(i, picks[pickedIn(r)!.product]!.people) > 1 ? eachWords(i, picks[pickedIn(r)!.product]!.people) : `${i.unit.one.charAt(0).toUpperCase()}${i.unit.one.slice(1)}, takes ${i.seats}` }}</b><span v-if="alike(r, i)" class="hint block">{{ i.name }}</span><span v-if="i.by" class="hint block">{{ i.by }}</span><span v-if="!i.times.length" class="hint block">{{ WHY[i.why ?? 'closed'] }}</span><span v-else-if="!fits(i, picks[pickedIn(r)!.product]!.people)" class="hint block">Not enough free for {{ picks[pickedIn(r)!.product]!.people }}</span></span>
                 <b>{{ money(costOf(i, picks[pickedIn(r)!.product]!.people)) }}</b>
               </label>
+              <p v-if="picks[pickedIn(r)!.product]!.time === null" class="more">It doesn't run at the day and time you had, so choose them on your order.</p>
               <p role="status" class="sr-only">{{ namePick(pickedIn(r)!, picks[pickedIn(r)!.product]!) }}, {{ money(costOf(pickedIn(r)!, picks[pickedIn(r)!.product]!.people)) }}</p>
             </fieldset>
           </li>
@@ -470,7 +512,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <div class="chips"><label v-for="d in datesOf(c.i)" :key="d" class="chip" :class="{ 'is-on': c.p.days.includes(d) }"><input type="checkbox" class="sr-only" :checked="c.p.days.includes(d)" :disabled="c.p.days.length === 1 && c.p.days[0] === d" @change="toggleDay(c.i, d)">{{ dayName(d) }}</label></div>
           </fieldset>
           <fieldset v-if="c.i.times.some(t => t.time)" class="mt-2"><legend class="hint">{{ c.p.days.length > 1 ? 'Each day' : dayName(c.p.days[0]!) }} at</legend>
-            <div v-if="timesFor(c.i, c.p).length" class="chips"><label v-for="t in timesFor(c.i, c.p)" :key="t" class="chip" :class="{ 'is-on': c.p.time === t }"><input type="radio" class="sr-only" :name="`t-${c.i.product}`" :checked="c.p.time === t" @change="set(c.i, { ...c.p, time: t })">{{ t || 'Any time' }}</label></div>
+            <div v-if="timesFor(c.i, c.p).length" class="chips"><label v-for="t in timesFor(c.i, c.p)" :key="t" class="chip" :class="{ 'is-on': c.p.time === t }"><input type="radio" class="sr-only" :name="`t-${c.i.product}`" :checked="c.p.time === t" @change="set(c.i, { ...c.p, time: t, want: undefined })">{{ t || 'Any time' }}</label></div>
             <p v-else class="hint">No time has room for {{ c.p.people }} on {{ c.p.days.length > 1 ? 'all those days' : 'that day' }}. Choose {{ c.p.days.length > 1 ? 'fewer days' : 'another day' }} or fewer people.</p>
             <p v-if="c.p.time === null && timesFor(c.i, c.p).length" class="problem">Choose a time.</p>
           </fieldset>

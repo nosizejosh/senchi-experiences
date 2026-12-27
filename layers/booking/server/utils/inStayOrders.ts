@@ -24,7 +24,7 @@ import { partnerSide } from '../../../catalogue/server/utils/planQuote'
 import { ownTerms } from '../../../catalogue/shared/utils/cancellation'
 import { addDaysIso, quoteDay, type PriceBasis } from '../../../catalogue/shared/utils/quote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
-import { vehicleOf } from '../../../catalogue/shared/utils/vehicles'
+import { rideKey, vehicleOf } from '../../../catalogue/shared/utils/vehicles'
 import { initializeCheckout } from '../../../payments/server/utils/paystack'
 import { nextAttempt, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { receiptSettings } from '../../shared/utils/receipt'
@@ -165,11 +165,13 @@ function priceOf(r: MenuRow, people: number, date: string) {
 }
 /** People a thing is for: what the guest says (#1012, D419); everyone staying for one price whoever comes, where nothing asks */
 const peopleFor = (r: MenuRow, said: number, b: BookingRow) => asksPeople(r.p) ? said : b.guests
-/** How few and how many it can be ordered for. A car or a group's thing takes more by taking another, up to the host's rule; one can always be filled */
-function peopleLimits(r: MenuRow, rules: InStayRules): { min: number, max: number } {
+/** How few and how many it can be ordered for. A car or a group's thing takes more by taking another, up to the host's rule; one can always be filled, and so can as many of a ride's others as its biggest takes */
+function peopleLimits(r: MenuRow, rules: InStayRules, menu: MenuRow[]): { min: number, max: number } {
+  const ride = r.p.ride ? rideKey(r.p.ride) : null
+  const biggest = Math.max(r.p.maxGuests ?? 0, ...menu.filter(x => ride && x.p.ride && rideKey(x.p.ride) === ride).map(x => x.p.maxGuests ?? 0))
   return r.p.priceBasis === 'per_person'
     ? { min: r.p.minGuests, max: Math.max(r.p.minGuests, Math.min(rules.maxPeople, r.p.maxGuests ?? rules.maxPeople)) }
-    : { min: 1, max: Math.max(rules.maxPeople, r.p.maxGuests ?? 0) }
+    : { min: 1, max: Math.max(rules.maxPeople, biggest) }
 }
 
 export interface MenuItem {
@@ -196,7 +198,7 @@ export async function stayMenu(unit: Unit, stay: Stay, now = new Date()) {
   const items: MenuItem[] = []
   for (const r of rows) {
     const asks = asksPeople(r.p)
-    const { min, max } = peopleLimits(r, rules)
+    const { min, max } = peopleLimits(r, rules, rows)
     // The fewest it can be for: a time with room for one car is offered, whoever is staying
     const one = priceOf(r, peopleFor(r, min, stay.b), today(now))
     if (!one) continue
@@ -309,13 +311,13 @@ export async function placeOrder(unit: Unit, stay: Stay, input: OrderInput, now 
   const cant = cantOrder(stay.b)
   if (cant) throw new BookingError(409, cant)
   const rules = await rulesNow(IN_STAY_RULES, unit.organizationId)
-  const rows = await menuRows(db, unit.organizationId, input.items.map(i => i.product))
-  const slots = await slotsOf(db, rows, today(now), stay.until)
+  const rows = await menuRows(db, unit.organizationId)
+  const slots = await slotsOf(db, rows.filter(r => input.items.some(i => i.product === r.p.slug)), today(now), stay.until)
   const priced = input.items.map((i) => {
     const r = rows.find(x => x.p.slug === i.product)
     if (!r) throw new BookingError(409, 'Something in your order isn\'t on the menu any more. Look again.', { menuChanged: true })
     const people = peopleFor(r, i.people, stay.b)
-    const { min, max } = peopleLimits(r, rules)
+    const { min, max } = peopleLimits(r, rules, rows)
     if (asksPeople(r.p) && (people < min || people > max)) throw new BookingError(400, `${r.p.name} can't be ordered for ${people}.`)
     const price = priceOf(r, people, i.date)
     if (!price) throw new BookingError(409, `${r.p.name} has no price just now. Ask a person.`)
