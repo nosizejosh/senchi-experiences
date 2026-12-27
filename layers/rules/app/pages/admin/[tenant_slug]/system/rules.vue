@@ -11,7 +11,7 @@ import type { RuleArea, RulebookState } from '../../../../../shared/utils/rulebo
 interface Book { areas: Record<RuleArea, string>, states: Record<RulebookState, { label: string, says: string }>, levels: Record<string, { label: string, does: string }>, rules: ListedRule[] }
 const { data, refresh, pending, error } = await useFetch<Book>('/api/admin/rulebook', { key: 'admin-rulebook' })
 
-const COLOUR = { blocked: 'success', built: 'success', part: 'info', measured: 'primary', pending: 'neutral', unbuilt: 'warning' } as const
+const COLOUR = { blocked: 'success', built: 'success', part: 'info', measured: 'primary', partly: 'info', pending: 'neutral', unbuilt: 'warning' } as const
 const looking = ref('')
 const state = ref<RulebookState | 'all'>('all')
 const count = (s: RulebookState) => data.value?.rules.filter(r => r.state === s).length ?? 0
