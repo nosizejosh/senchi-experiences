@@ -1,0 +1,43 @@
+---
+title: "Tour organisers: people who bring the group"
+order: 41
+audience: [sys-admin]
+---
+
+# 41 Tour organisers
+
+A tour organiser brings their own people: old students, a church, families visiting home (#892). They have a public page and trips anyone with the link can join. They have no back office, and never see net rates, other organisers' trips or a guest's number that the guest didn't give them.
+
+**It is off,** and stays off on the live site until our lawyer has read the organiser agreement and the privacy notice.
+
+## Switch it on
+
+System → Groups and split payment, **Tour organisers**. The same card sets the largest group they can plan (40), trips open at once (10), places one person can take (10), when joining closes (7 days before) and how long they see shared numbers (1 day after). New organisers also need self sign-up to be on (`NUXT_TENANT_SIGNUP_ENABLED`).
+
+## Approve someone
+
+1. They fill in their page at `/organise` and send it. You get an email.
+2. In System → Organisations, **Applications**, read it. **Ring them and see their ID:** their page tells everyone you have.
+3. **Approve** with every check ticked, **Send back** with what to change, or **Decline** with why. They are emailed.
+
+After that their name, address and photo are locked. Someone who needs one changed asks you.
+
+## Pause someone
+
+System → Organisations, **Tour organisers**, **Pause**, and say why: they read it in an email. At once their page and photo close and nobody new can join. People already in keep their plan, and bookings go on. **Open again** undoes it.
+
+You need two-step sign-in for both.
+
+## Your page and your trips
+
+What an organiser does, all from their phone at `/organise`:
+
+1. **Plan a day** in the planner, then **Plan it together** to make a shared plan.
+2. On the plan, **Let people join**: the places, the last day to join, and whether it shows on their page. **Open it and send the link.**
+3. When the group is set, **Change or book**. Each person then pays their own share ([17 Bookings](17-bookings.md)). A group over the host's quote size is priced by the host first.
+
+**Places, last day and numbers** on the plan changes any of it, and shows the numbers of people who ticked that the organiser may have theirs.
+
+## Join a trip
+
+A guest opens the organiser's page or a trip's link, sees the day, the price a person and the places left, and taps **Join**: how many are coming, their first names, and a code to their phone. Nothing is paid then. First names of the others and where to meet show once they're in. **We can't make it** gives the places back.

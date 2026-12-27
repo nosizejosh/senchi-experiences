@@ -104,6 +104,7 @@ nuxt.config.ts extends: [
   layers/groups,         # shared trip plans /g/<code>: votes, comments, organisers (D160, D161, docs/code/44)
   layers/trails,         # AR treasure trails /trail/<product>, their editor and clips (D306, D307, docs/code/56); Go hunts /hunt/<plan code> (D383, D386, docs/code/67)
   layers/around,         # People around /around/<booking code>: what guests are up for, open tables (D384, D387, D388, docs/code/68); off, and never on the live site before #982
+  layers/organisers,     # tour organisers /o/<slug>, /organise; shared plans open to join by link (D415 to D418, docs/code/70); off by default
   layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set
   layers/messaging,      # WhatsApp: templates, notices, partners' Yes/No, chats (D299 to D302, docs/code/58); off unless its switch and settings are there
   layers/auth            # Better-Auth (must be last)

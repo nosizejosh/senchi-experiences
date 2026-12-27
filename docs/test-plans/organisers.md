@@ -1,0 +1,129 @@
+# Senchi test plan: Tour organisers
+
+Tests for people who bring their own group (#892, D415 to D418). Expected results were worked out by running the code: `tests/unit/organisers/organisers.test.ts` and `scripts/organiser-check.mjs` against the production build (27 Dec 2026). Run them on staging: the live site keeps organisers off. B needs an email of your own; D needs two phones, or a phone and a private window. Report failures by number (B2, D3).
+
+## 0. Test data
+
+### 0. The switch and an approved organiser · 10 min · sysadmin
+**Steps:**
+1. In **System → Groups and split payment**, **Tour organisers**, choose **On** with a reason. Self sign-up must be on for new organisers (`NUXT_TENANT_SIGNUP_ENABLED`).
+2. Do B1 to B3 yourself with the name `Kofi Test`, then approve it (A2).
+3. Signed in as Kofi, plan `/plan/lake-day-out` for a Saturday about five weeks away, 12 people, keep **Guided gorge walk**, and **Plan it together** as `Kofi`. On the plan tap **Let people join**, set **4** places and **Show it on my page** on, then **Open it and send the link**.
+4. Give testers Kofi's page (`/o/kofi-test`) and the trip's link.
+
+## A. 82Brands
+
+### A1. Off is nowhere · 2 min · sysadmin
+**Steps:**
+1. Choose **Off** with a reason. After 15 seconds open `/o/kofi-test`, the trip's link and `/organise`. Choose **On** again.
+
+**Expected:** `/o/kofi-test`: "Page not found". The trip: "Nobody new can join just now". `/organise`: "Organisers aren't open yet. Come back soon."
+
+### A2. Read and approve · 3 min · sysadmin
+**Steps:**
+1. In **System → Organisations**, **Applications**, find Kofi's. Tap **Approve**, tick two of the three checks, then the third.
+
+**Expected:** the card shows his photo, line, who he takes out, his licence and a number to ring. **Approve** works only with all three ticked. A message says his page is live; he is under **Tour organisers** and is emailed. He is neither Host nor Partner in the list below.
+
+### A3. Send back · 2 min · sysadmin
+**Steps:**
+1. On another application tap **Send back** and write "Please use a photo where we can see your face."
+
+**Expected:** at `/organise` that person reads **One thing to change** with your words, and can change and send it again.
+
+### A4. Pause and open again · 4 min · sysadmin
+**Steps:**
+1. Under **Tour organisers** tap **Pause** on Kofi and write why. Open his page, the trip's link in a private window, and the trip on a phone that joined it.
+2. Tap **Open again**.
+
+**Expected:** 1: his page says "This page isn't open just now" and doesn't name him. The trip says "Nobody new can join just now". The phone that joined still shows the plan. He is emailed your words. 2: everything is as before.
+
+## B. Applying
+
+### B1. Start · 3 min · guest
+**Steps:**
+1. Open `/organise`, tap **Make an account** and sign up with your own email. Open the link in the email.
+
+**Expected:** you land on **Take people places**, with a form and your page drawn above it.
+
+### B2. Fill it in · 5 min · guest
+**Steps:**
+1. Type a name, choose a photo of yourself, write a line, pick who you take out, give a number, and answer the licence question.
+2. Change the line to "Book at www.example.com", and tap **Save for later**.
+3. Put a proper line back, leave the agreement unticked and tap **Send it in**. Tick it and send again.
+
+**Expected:** 1: the page above changes as you type; the photo is cropped square. 2: "Keep your line to 160 letters, with no links or phone numbers." 3: first "Read the organiser agreement and tick that you have.", then **A person is reading it**, with your number.
+
+### B3. Nothing is public yet · 1 min · guest
+**Steps:**
+1. In a private window open `/o/` with the address your page showed.
+
+**Expected:** "Page not found".
+
+## C. An organiser's page
+
+### C1. Who they are and their trips · 2 min · guest
+**Steps:**
+1. Open Kofi's page on a phone.
+
+**Expected:** photo, name, line, who he takes out, "… has spoken to them and seen their ID" with the site's name, and a ticket for the trip: the date, "4 places left · join by …" seven days before it, and GH₵235 a person. No phone number or email.
+
+### C2. A ticket opens the trip · 2 min · guest
+**Steps:**
+1. Tap the ticket.
+
+**Expected:** the trip's day, "4 of 4 left", the walk with its time and "Where to meet shows once you join". Nothing says who is going.
+
+## D. Joining
+
+### D1. Take two places · 4 min · guest
+**Steps:**
+1. Tap **Join**, then **+** once. Tap **Take 2 places**.
+2. Give your first name, your number and `Kojo`. Leave the tick empty. Tap **Send me a code** and type the code.
+
+**Expected:** 1: two seats fill on the bus, "2 places left after yours", the steering wheel on the left. 2: **You're in**, "You and Kojo have 2 places", and where to meet now shows. Nothing was paid.
+
+### D2. Full · 3 min · guest
+**Steps:**
+1. On a second phone take the other 2 places. Open the link in a private window.
+
+**Expected:** "All 4 places are taken" and "If someone drops out before …, their place opens here again."
+
+### D3. Back in on another phone · 3 min · guest
+**Steps:**
+1. In the private window tap **I'm already in** and give the first phone's name, number and code.
+
+**Expected:** the plan opens there, and the first phone no longer acts as you.
+
+### D4. Your number is yours · 3 min · guest
+**Steps:**
+1. On the plan tick **… can have my number**. Ask Kofi to open **Places, last day and numbers**, **Show the numbers**. Untick it, and ask him to look again.
+
+**Expected:** he sees your first name and number, then "Nobody has ticked that you can have theirs yet."
+
+### D5. We can't make it · 2 min · guest
+**Steps:**
+1. Tap **We can't make it**, then **Yes, give them up**.
+
+**Expected:** the page is the one a stranger sees, with your places free again, the ones for the people you brought too.
+
+## E. The organiser's phone
+
+### E1. Open a trip · 4 min · guest
+**Steps:**
+1. Signed in as an approved organiser, open `/organise` once, then plan a day for 24 people.
+2. **Plan it together**, then **Let people join**. Try **3** places after someone has joined with 4 people.
+
+**Expected:** 1: the planner goes up to 40, where a guest's stops at 10. 2: places can't go below the people who are in.
+
+### E2. Your trips · 2 min · guest
+**Steps:**
+1. Open `/organise`.
+
+**Expected:** each trip with its date, "2 of 4 in" and whether it is open, full, closed or booked.
+
+### E3. A shared plan keeps its size · 2 min · guest
+**Steps:**
+1. On a phone that never opened `/organise`, open the 24-person plan as one of its organisers and tap **Change or book**.
+
+**Expected:** the planner shows 24, not 10 (#1064).
