@@ -349,6 +349,13 @@ After #342, #345 and #351 are on staging. The booking page from section B is now
 
 **Expected:** Next up: "Your places were let go", "The time to pay ran out, and nothing was paid.", and a **Plan it again** button to the occasion's planner.
 
+### I12. Book the same trip again · 6 min · sysadmin
+**Steps:** On the same phone, after I11:
+1. In the planner put back the same day, people and stops as the booking that was let go. Tap **Book**, give the same name and phone, tick the terms and hold the places.
+2. At Paystack go back without paying, and do step 1 once more.
+
+**Expected:** after 1: Paystack opens, and Senchi Retreat's **Bookings** has a new booking beside the one that was let go. After 2, within 15 minutes of step 1: the same new booking, not a third.
+
 ## J. No signal and slow 3G (#52, PR #353)
 
 After #353 is on staging. Use a phone. For slow 3G, use a laptop's Chrome: open the developer tools (F12), then the Network tab, and pick **Slow 3G** in the throttling list. Turn on the phone view with the phone-and-tablet icon.

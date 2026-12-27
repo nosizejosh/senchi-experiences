@@ -50,13 +50,16 @@ export const FIRST_PAYMENT = new Set(['quoted', 'awaiting_payment'])
  * charge. On a split booking, the booker's own share due now, worked out on
  * the server (`splitDuePesewas`, #600); otherwise, before the first payment,
  * what's left of the deposit (a gift card may have paid part, #62), and after
- * it, what's left of the total.
+ * it, what's left of the total (`leftPesewas`, #918; a view the phone kept
+ * from before has none, so it is worked out as it was).
  */
-export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, splitDuePesewas?: number | null, cancelCharge?: { leftPesewas: number } | null }): number | null {
+export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, leftPesewas?: number | null, firstPaymentPesewas?: number | null, splitDuePesewas?: number | null, cancelCharge?: { leftPesewas: number } | null }): number | null {
   // Cancelled on credit (#632, D287): what's left of the charge
   if (v.cancelCharge) return v.cancelCharge.leftPesewas
   if (v.splitDuePesewas != null) return v.splitDuePesewas
+  if (v.firstPaymentPesewas != null) return v.firstPaymentPesewas
   if (FIRST_PAYMENT.has(v.status)) return Math.max(0, (v.depositPesewas ?? v.totalPesewas ?? 0) - (v.netPesewas ?? 0))
+  if (v.leftPesewas !== undefined) return v.leftPesewas
   return v.totalPesewas == null ? null : Math.max(v.totalPesewas - (v.netPesewas ?? 0), 0)
 }
 
@@ -96,10 +99,23 @@ export function holdLeft(expiresAt: string | null | undefined, now: number): str
  * The phone's booking key (TRD Idempotency): one per submission, kept with
  * what was submitted, so a retry, a second tap or a reload after no signal
  * sends the same key and gets the same booking. A different trip or
- * contact gets a new key.
+ * contact gets a new key, and so does one whose booking has ended
+ * (`keyAfterEnded()`).
  */
 export function keyFor(saved: { sig: string, key: string } | null, sig: string, make: () => string): { sig: string, key: string } {
   return saved && saved.sig === sig && /^[0-9a-f-]{36}$/i.test(saved.key) ? saved : { sig, key: make() }
+}
+
+/** A booking that has ended: its places are gone, so it is no answer to someone booking now. Only a late payment brings an expired one back, and the Book sheet asks first */
+export const BOOKING_ENDED: ReadonlySet<string> = new Set(['expired', 'cancelled', 'refunded'])
+
+/**
+ * The key to send instead, when the kept one's booking turns out to have
+ * ended (#958, D396). One another tab of this phone kept for the same trip
+ * meanwhile is used, so two tabs still make one booking; else a new one.
+ */
+export function keyAfterEnded(ended: { sig: string, key: string }, saved: { sig: string, key: string } | null, make: () => string): { sig: string, key: string } {
+  return keyFor(saved?.key === ended.key ? null : saved, ended.sig, make)
 }
 
 /** A stable text of what is being submitted, for keyFor(). Wishes aren't part of it (#865): a cot more or less is the same booking */

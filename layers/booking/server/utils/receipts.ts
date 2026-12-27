@@ -11,6 +11,7 @@ import { bookingMoney, ownedAmounts } from '../../shared/utils/payments'
 import { sentPesewas } from '../../shared/utils/refundRules'
 import { receiptMessage, receiptSettings, receiptSms, type ReceiptInput } from '../../shared/utils/receipt'
 import { transfersPesewas } from './transfers'
+import { leftFor } from './owed'
 import { isWaitingPart } from './weatherChanges'
 import { bookingToken, linkDay } from './bookingLink'
 import { receiptWhatsApp } from '../../../messaging/shared/utils/guestMessages'
@@ -164,11 +165,12 @@ async function receiptInput(
     reference: pay.reference,
     at: kind === 'payment' ? (pay.paidAt ?? new Date()) : (refund!.updatedAt ?? new Date()),
     channel: pay.channel,
-    // On credit, money on its way back is owed again, so a payment's receipt doesn't call it paid so far (#844, D342)
-    paidPesewas: money.paidPesewas + transfers - (kind === 'payment' && b.onCreditAt ? money.refundPendingPesewas : 0),
+    paidPesewas: money.paidPesewas + transfers,
     refundedPesewas: money.refundedPesewas,
     roundedUpPesewas: refunds.filter(r => r.status === 'processed').reduce((n, r) => n + r.roundedUpPesewas, 0),
     totalPesewas: charged ? b.cancelChargePesewas : b.totalPesewas,
+    // On credit, money on its way back is owed again, so a payment's receipt doesn't call it paid so far (#844, D342)
+    ...await leftFor(db, b),
     cancellationCharge: charged,
     balanceDueDate: b.balanceDueDate,
     goingBack: goingBack as 'late_payment' | 'overpaid' | null,

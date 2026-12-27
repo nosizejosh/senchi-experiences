@@ -58,7 +58,7 @@ import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, fakePaystack, handled, inDays, notify, runJob, sleep, waitFor } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, paidOrder, runJob, sleep, waitFor } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -478,6 +478,137 @@ try {
   }
   finally {
     await db.query('UPDATE "user" SET two_factor_enabled = false WHERE id = $1', [adminId])
+  }
+
+  console.log('== a group that paid in shares is moved to a dearer day (#965, D393)')
+  {
+    const adminEmail = adminEmails.split(',')[0].trim()
+    const twoStepWas = (await db.query('SELECT two_factor_enabled AS was FROM "user" WHERE email = $1', [adminEmail])).rows[0].was
+    const priceNow = p => db.query('UPDATE product SET guest_price_pesewas = $2 WHERE id = $1', [productId, p])
+    const preview = (code, days) => call('GET', `/api/host/senchi/bookings/${code}/move?date=${inDays(days)}`)
+    /** As the box does: it sends back the shares it showed */
+    const move = async (code, days, shares) => {
+      const read = (await preview(code, days)).json?.shares
+      return call('POST', `/api/host/senchi/bookings/${code}/move`, { date: inDays(days), reason: 'Split check', shares: shares ?? Object.fromEntries((read ?? []).map(s => [s.number, s.changePesewas])) })
+    }
+    const rulesNow = () => call('GET', '/api/admin/rules/host-bookings').then(r => r.json)
+    const setRule = async (settings, reason) => call('PUT', '/api/admin/rules/host-bookings', { settings, reason, basedOn: (await rulesNow()).updatedAt })
+    const M = await group(['Efua', 'Kojo', 'Abla'], 6)
+    r = await book(M, M.tokens[0])
+    const codeM = r.json.code
+    codes.add(codeM)
+    const tokenM = r.json.token
+    const ids = (await view(M.code, M.tokens[0])).members.filter(m => m.firstName !== 'Efua').map(m => m.id)
+    await split(M.code, M.tokens[0], { do: 'start', method: 'equal', members: ids, expect: [PRICE, PRICE, PRICE] })
+    for (const t of M.tokens) await paid((await payShare(M.code, t)).json.reference)
+    const shares = async () => (await view(M.code, M.tokens[0])).booking.payers.map(p => p.sharePesewas).join()
+    const nows = async () => (await view(M.code, M.tokens[0])).booking.payers.map(p => p.nowPesewas).join()
+    check((await bookingRow(codeM)).status === 'paid', 'three shares of GH₵411 paid: the booking is paid')
+    const was = (await rulesNow()).settings
+    const stored = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.host-bookings'`)).rows[0]
+    try {
+      await priceNow(PRICE + 2_000)
+      r = await preview(codeM, 31)
+      check(was.groupMoves === 'organiser' && r.status === 200 && r.json.leftPesewas === 6_000 && JSON.stringify(r.json.shares) === JSON.stringify([{ number: 1, name: 'Split', organiser: true, changePesewas: 6_000 }]), `GH₵60 dearer: by default the box says the organiser pays it (${r.status}, ${JSON.stringify(r.json?.shares)})`)
+      r = await move(codeM, 31, { 1: 5_000 })
+      check(r.status === 409 && r.json?.data?.shares === true && await shares() === `${PRICE},${PRICE},${PRICE}`, `a box that showed something else moves nothing (${r.status})`)
+      r = await move(codeM, 31)
+      check(r.status === 200 && (await bookingRow(codeM)).status === 'confirmed' && await shares() === `${PRICE + 6_000},${PRICE},${PRICE}` && await nows() === '6000,0,0', `moved: her share grows by it, and only she is asked (${r.status}, ${await shares()}; ${await nows()})`)
+      const page = await bookingPage(codeM, tokenM)
+      check(page.label === `Pay the balance, ${ghs(6_000)}`, `her booking page asks for it (${page.label})`)
+      r = await payShare(M.code, M.tokens[1])
+      check(r.status === 409, `someone who has paid their share isn't asked again (${r.status})`)
+      r = await payShare(M.code, M.tokens[0])
+      await paid(r.json.reference, r.json.amountPesewas)
+      check(r.json.amountPesewas === 6_000 && (await bookingRow(codeM)).status === 'paid', `she pays GH₵60, and the booking is paid (${r.json.amountPesewas}, ${(await bookingRow(codeM)).status})`)
+
+      await db.query('UPDATE "user" SET two_factor_enabled = true WHERE email = $1', [adminEmail])
+      r = await setRule({ ...was, groupMoves: 'everyone' }, 'Split check')
+      check(r.status === 200, `the rule: everyone pays (${r.status} ${r.text.slice(0, 120)})`)
+      await priceNow(PRICE + 3_000)
+      await waitFor(async () => (await preview(codeM, 32)).json?.shares?.length, n => n === 3)
+      r = await move(codeM, 32)
+      const each = (await shares()).split(',').map(Number)
+      check(r.status === 200 && each.reduce((n, x) => n + x, 0) === 3 * (PRICE + 3_000) && Math.abs(each[1] - each[2]) <= 1 && each[2] > PRICE && (await nows()).split(',').every(n => Number(n) > 0), `GH₵30 dearer: everyone is asked for their part, adding up to the new total (${await shares()}; ${await nows()})`)
+      const kojo = Number((await nows()).split(',')[1])
+      r = await payShare(M.code, M.tokens[1])
+      await paid(r.json.reference, r.json.amountPesewas)
+      check(r.json.amountPesewas === kojo && (await bookingRow(codeM)).status === 'confirmed', `one pays their part: still waiting for the others (${r.json.amountPesewas}, ${(await bookingRow(codeM)).status})`)
+      r = await split(M.code, M.tokens[0], { do: 'remind', payer: 3 })
+      check(/couldn't be reached/.test(r.json?.statusMessage ?? ''), `the organiser can remind who is left: taken up, though this check's numbers can't be texted (${r.status} ${r.json?.statusMessage ?? ''})`)
+
+      // The balance date within the week: the app reminds who still owes, on a split paid all at once too
+      await db.query('UPDATE booking SET balance_due_date = $2 WHERE code = $1', [codeM, inDays(5)])
+      const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
+      boss.on('error', () => {})
+      await boss.start()
+      await runJob(db, boss, 'booking.split_reminders')
+      await boss.stop({ graceful: false })
+      const told = (await db.query(`SELECT y.number FROM payer_reminder r JOIN booking_payer y ON y.id = r.payer_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.round = 'balance7' GROUP BY 1 ORDER BY 1`, [codeM])).rows.map(x => x.number).join()
+      check(told === '1,3', `the week before the balance date, whoever still owes is reminded, not who has paid (${told})`)
+
+      await priceNow(PRICE + 2_500)
+      r = await move(codeM, 33)
+      const less = (await shares()).split(',').map(Number)
+      check(r.status === 200 && less.reduce((n, x) => n + x, 0) === 3 * (PRICE + 2_500) && less[1] === each[1] && less[0] < each[0] && less[2] < each[2], `GH₵15 cheaper: off what is still to pay, and who has paid keeps their share (${less})`)
+      await priceNow(PRICE)
+      r = await move(codeM, 34)
+      check(r.status === 409 && (await shares()) === less.join(), `a day that costs less than the group has paid is refused, and nothing changes (${r.status} ${r.json?.statusMessage})`)
+      for (const t of [M.tokens[0], M.tokens[2]]) {
+        r = await payShare(M.code, t)
+        await paid(r.json.reference, r.json.amountPesewas)
+      }
+      const back = (await db.query('SELECT count(*)::int AS n FROM payment_refund f JOIN booking b ON b.id = f.booking_id WHERE b.code = $1', [codeM])).rows[0].n
+      check((await bookingRow(codeM)).status === 'paid' && back === 0, `the last parts in: paid, and nothing sent back (${(await bookingRow(codeM)).status}, ${back})`)
+
+      // The organiser ordered something for GH₵50 in the flat: it is hers, and pays no part of what the group owes
+      await setRule(was, 'Split check: the organiser again')
+      await waitFor(async () => (await preview(codeM, 35)).json?.shares?.length ?? 0, n => n <= 1)
+      await paidOrder(db, codeM, 5_000, fake.state.nextId++)
+      await priceNow(PRICE + 4_500)
+      r = await move(codeM, 35)
+      check(r.status === 200 && r.json.leftPesewas === 6_000 && (await nows()) === '6000,0,0' && (await bookingPage(codeM, tokenM)).label === `Pay the balance, ${ghs(6_000)}`, `with an order from the flat on it, GH₵60 dearer asks for GH₵60 everywhere (${r.status} ${r.json?.statusMessage ?? ''}, ${r.json?.leftPesewas}, ${await nows()})`)
+      r = await payShare(M.code, M.tokens[0])
+      await paid(r.json.reference, r.json.amountPesewas)
+      check(r.json.amountPesewas === 6_000 && (await bookingRow(codeM)).status === 'paid', `checkout charges it, and the booking is paid (${r.json?.amountPesewas}, ${(await bookingRow(codeM)).status})`)
+      // The order comes off, its refund still to go: its money covers nothing of a new share
+      await db.query('UPDATE booking SET total_pesewas = total_pesewas - 5000, in_stay_pesewas = 0 WHERE code = $1', [codeM])
+      await priceNow(PRICE + 6_500)
+      r = await move(codeM, 36)
+      const asked = (await payShare(M.code, M.tokens[0])).json
+      await paid(asked.reference, asked.amountPesewas)
+      check(r.status === 200 && asked.amountPesewas === 6_000 && (await bookingRow(codeM)).status === 'paid', `an order that came off pays for nothing either (${r.status}, ${asked.amountPesewas}, ${(await bookingRow(codeM)).status})`)
+    }
+    finally {
+      await setRule(was, 'Split check: put back')
+      check((await rulesNow()).settings.groupMoves === was.groupMoves, 'the rule is put back')
+      // As it was: nothing saved, so the checks after this one find the defaults
+      if (!stored) await db.query(`DELETE FROM platform_setting WHERE key = 'rules.host-bookings'`)
+      await priceNow(PRICE)
+      await db.query('UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1', [adminEmail, twoStepWas])
+    }
+  }
+
+  console.log('== a share paid twice after part of it was given back (#997)')
+  {
+    const N = await group(['Yaa', 'Kofi'], 4)
+    r = await book(N, N.tokens[0])
+    const codeN = r.json.code
+    codes.add(codeN)
+    const kofi = (await view(N.code, N.tokens[0])).members.find(m => m.firstName === 'Kofi').id
+    await split(N.code, N.tokens[0], { do: 'start', method: 'equal', members: [kofi], expect: [PRICE, PRICE] })
+    const first = (await payShare(N.code, N.tokens[1])).json.reference
+    await db.query(`UPDATE payment SET created_at = created_at - interval '1 hour' WHERE reference = $1`, [first])
+    const second = (await payShare(N.code, N.tokens[1])).json.reference
+    await paid(first)
+    const adminEmail = adminEmails.split(',')[0].trim()
+    const twoStepWas = (await db.query('SELECT two_factor_enabled AS was FROM "user" WHERE email = $1', [adminEmail])).rows[0].was
+    await db.query('UPDATE "user" SET two_factor_enabled = true WHERE email = $1', [adminEmail])
+    r = await call('POST', '/api/payments/refunds', { reference: first, amountPesewas: 5_000 })
+    await db.query('UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1', [adminEmail, twoStepWas])
+    const extra = await paid(second)
+    const went = (await db.query('SELECT coalesce(sum(f.amount_pesewas), 0)::int AS n FROM payment_refund f JOIN payment p ON p.id = f.payment_id WHERE p.reference = $1', [second])).rows[0].n
+    check(first !== second && r.status === 200 && went === PRICE, `GH₵50 of his share given back, then it is paid again: the second goes back whole (${r.status}, ${went}; ${extra.row?.note})`)
   }
 
   console.log('== System → Groups and split payment, and a split paid by deposit (#548, D191, D192)')

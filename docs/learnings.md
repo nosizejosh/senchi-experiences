@@ -205,6 +205,7 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | A publish or price change took up to 10 minutes to show, even on a fresh page load (#177) | Lists, sitemaps and occasion pages are cached for speed (10 and 5 minutes) | Every back office write clears those caches (`clearPublicCaches`); only direct database edits still wait | Local check: unpublish, then the list at once |
 | A weekends-only stay showed as free from Saturday to Monday on the Stays door (#205) | `GET /api/stays` checked availability on the arrival date only | Every night of the stay is checked; the worst night wins | Smoke test (the test chalet is free Saturday for 1 night, not for 2) |
 | The studio (sleeps one) said "Full on Sat 12 Dec. Try other dates." to a couple on the Stays door (#210) | Too small and fully booked were one state: the quote engine needs two of a one-unit stay, so it's full on every date | `GET /api/stays` says `tooSmall` when all a stay's rooms together sleep fewer than the group, and the card says "Sleeps one, so it can't take 2 of you." | Smoke test (the studio for 2 is too small, F2 isn't); found writing test plan R from the code's outputs |
+| Booking the same trip again after its hold ran out gave back the expired booking (#958) | The phone sends the key it kept for the same trip, and nothing asked whether that key's booking still stood | A key whose booking has ended is replaced and sent once more (D396) | `booking-check.mjs` books in the Book sheet, lets the real sweep expire it, and books the same again |
 | The same schedule rule could be added twice (#178) | No check on existing rules | One rule per weekday for overlapping dates, refused with the reason in the form and by the API | Unit test; smoke test (a repeat gets 409) |
 | "Run by Senchi Retreat" on a stay page linked to /partners/senchi, a 404 (#750) | Every product linked its supplier, and a host that runs its own product is the supplier but has no partner page. The same address was in the sitemap, llms.txt, JSON-LD and the public API | `ownProduct` (supplier is the seller) on every public payload; those names aren't links, and machine-readable addresses point at the site | `own-product-link.test.ts`; smoke lines that no page, sitemap or API answer names `/partners/senchi` |
 
@@ -339,6 +340,12 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 
 A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()` for one of the server's jobs), with a ceiling that fails with what was there. `tests/unit/platform/fixed-waits.test.ts` fails a script whose fixed waits rise above `scripts/lib/fixed-waits.json` (#850). A fixed sleep is right only where nothing can be observed (the server keeps its rules 15 s, and a sign-in's rate-limit window).
 
+## A check that met its own dates (27 Dec 2026, #1050)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The partner days check failed on a button's colour, on some runs only, in pull requests that touch nothing near it | It closed "today + 41 days", which on a Sunday, Monday or Tuesday was a date it had already had the host close. The page said "Already closed."; the check read the host's row as its own, and axe measured the button still under the pointer | Every date counts from the same Saturday, and the row must be the partner's | Reading the page's answers in a local run; on a date that is taken, the check now fails at the close |
+
 ## A floor written into the pages and not the server (25 Dec 2026, #858)
 
 | Symptom | Cause | Fix | Caught by |
@@ -428,3 +435,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | A PowerShell block pasted line by line ran as one broken line | The paste lost its line breaks, and `Read-Host` would have taken the next line as its answer | One line, with `;` between the steps, run in PowerShell before it is given to Josh | Josh |
 | The production build didn't start ("Cannot access 'BookingError' before initialization") while every unit test passed | A new class in `refundPayment.ts` extended one from `submitBooking.ts`, and the two files import each other | No `extends` across them; the error is marked instead | Starting the production build locally; CI's smoke test starts it too |
 | The in-stay check said the guest's phone was in the host's list and the audit rows, once in CI | It looked for the last four digits anywhere, and about one random id in 5,000 has them | It skips ids, and prints what is around a match, so a real one names itself | CI on #986 |
+
+## Each screen had its own sum of what is left (26 Dec 2026, #918, #925, #997, #998)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| After a goodwill refund the page, Today, texts and receipts asked for money checkout wouldn't take, and a second payment was kept | Nine places worked out "left" themselves, most from payments net of refunds; only checkout knew which refunds are owed again | One sum, `whatIsLeft()`; a view gives `leftPesewas`, and nothing subtracts `netPesewas` from a total | `refund-lost-check.mjs` compares every place with checkout after a goodwill |
+| Money going back covered a new order on credit | It had been promised, not sent, and only sent refunds were taken off | What is owed back has left from the moment it is owed (`changesUnsent()`) | `credit-check.mjs` |
+| Cancelling kept GH₵50 of a refused order's GH₵200 | All payments were one sum against the terms, though the order's money was never the trip's | Owed back already is set aside first, by payment (D392) | `cancel-check.mjs` (#924) |
+| A group moved to a dearer day owed money nobody was asked for | The total changed and the shares didn't: two records of the same amount, saved in two places | `sharesAfterMove()` in the same save (D393) | `split-check.mjs` (#965) |
