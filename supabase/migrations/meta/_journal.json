@@ -848,6 +848,13 @@
       "when": 1798321082204,
       "tag": "0123_paid_again_after_a_goodwill",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1798323389363,
+      "tag": "0126_one_event_log",
+      "breakpoints": true
     }
   ]
 }

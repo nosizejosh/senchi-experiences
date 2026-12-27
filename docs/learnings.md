@@ -436,6 +436,14 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | The production build didn't start ("Cannot access 'BookingError' before initialization") while every unit test passed | A new class in `refundPayment.ts` extended one from `submitBooking.ts`, and the two files import each other | No `extends` across them; the error is marked instead | Starting the production build locally; CI's smoke test starts it too |
 | The in-stay check said the guest's phone was in the host's list and the audit rows, once in CI | It looked for the last four digits anywhere, and about one random id in 5,000 has them | It skips ids, and prints what is around a match, so a real one names itself | CI on #986 |
 
+## One event log (26 Dec 2026, #990, #995)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A booking's history had none of its receipts or reminders, and no refund asked for | The audit log names a booking by its code in some places, its id in others and its payment's reference in a third; the history looked for the code | `trace()` reads the booking from whichever it is given and keeps its id on the event (D402) | Building #990; now `activity-check.mjs` has one of each |
+| Every payout's event had no payout, host or partner (before it was merged) | The rule against long numbers read PO-20261228-01 as a phone number, and the unit test asked about the action's name, never a real code | Each reference our code makes is allowed by its own shape, tested with a real one of each | The fresh review; now `activity.test.ts` and `activity-check.mjs` |
+| A bank reference typed as KOFI-MENSAH would have been kept as one of ours | It has the shape of a booking code | A code is kept only when it is in the database | The fresh review; now `activity.test.ts` |
+
 ## Each screen had its own sum of what is left (26 Dec 2026, #918, #925, #997, #998)
 
 | Symptom | Cause | Fix | Caught by |

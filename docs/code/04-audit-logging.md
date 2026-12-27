@@ -1,5 +1,7 @@
 # Audit Logging
 
+> New code writes events with `trace()`: [69 Traceability](69-traceability.md) (D402). `logAuditEvent()` below still works, and leaves an event too. This page goes when its callers have moved (#989, slice 5).
+
 This document covers the centralized audit logging system used throughout the application for tracking user actions, system events, and debugging.
 
 ## Table of Contents
