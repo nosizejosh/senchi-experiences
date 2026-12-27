@@ -22,9 +22,8 @@ export interface ReminderBooking {
   status: string
   onDate: string
   balanceDueDate: string | null
-  totalPesewas: number | null
-  /** Paid less refunded (bookingMoney's netPesewas) */
-  netPesewas: number
+  /** Left to pay, as checkout asks for it (`whatIsLeft()`, #918) */
+  leftPesewas: number
   themeName: string
 }
 
@@ -38,8 +37,7 @@ export function remindersDue (b: ReminderBooking, today: string, daysAhead = REM
   const out: { kind: PushReminderKind, dueOn: string }[] = []
   const toTrip = days(today, b.onDate)
   if (BOOKED.has(b.status) && toTrip >= 1 && toTrip <= daysAhead) out.push({ kind: 'trip', dueOn: b.onDate })
-  const left = b.totalPesewas == null ? 0 : b.totalPesewas - b.netPesewas
-  if ((b.status === 'confirmed' || b.status === 'balance_due') && b.balanceDueDate && left > 0) {
+  if ((b.status === 'confirmed' || b.status === 'balance_due') && b.balanceDueDate && b.leftPesewas > 0) {
     const toBalance = days(today, b.balanceDueDate)
     if (toBalance >= 0 && toBalance <= daysAhead) out.push({ kind: 'balance', dueOn: b.balanceDueDate })
   }
@@ -63,10 +61,9 @@ export function reminderText (kind: PushReminderKind, b: ReminderBooking, today:
       tag: `trip-${b.code}`
     }
   }
-  const left = (b.totalPesewas ?? 0) - b.netPesewas
   const when = b.balanceDueDate === today ? 'today' : `by ${dayName(b.balanceDueDate!)}`
   return {
-    title: `${cedis(left)} left to pay ${when}`,
+    title: `${cedis(b.leftPesewas)} left to pay ${when}`,
     body: `Pay the rest for ${b.code} to keep your booking.`,
     url: link,
     tag: `balance-${b.code}`

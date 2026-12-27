@@ -225,6 +225,15 @@ Card 5 lists what Paystack sent, with a new **Handled** column; tap its refresh 
 
 **Expected:** Red: "Paystack sends nothing under 1.00 cedis. Refund 1.00 or more, or pay it by mobile money." Nothing new in card 5
 
+### D10. A goodwill is never asked for again · 10 min · sysadmin
+**Steps:**
+1. Book F2 as in C1 for a new day more than 14 days away, and pay the deposit (GH₵211.20).
+2. Card 3: reference = that payment (`SNCH-…-1`), amount 50 → Refund. Wait for it in card 5.
+3. Open the guest's booking page, then the booking in Senchi Retreat → Bookings. There, tap **Email their booking** and send it, then tap **Change the date** and pick another day at the same price (a weekend night can cost more), without saving.
+4. On the booking page pay the rest, then read the receipt in your email, the page and the booking again.
+
+**Expected:** After the refund: **Left to pay GH₵492.80** on the page, in the back office and in the box, and "Still to pay: GH₵492.80" in the email. Paystack asks for GH₵492.80. After paying: "Paid so far: GH₵704.00 of GH₵704.00" on the receipt with nothing still to pay, and the page and the booking say it is paid, with GH₵50.00 refunded and nothing left
+
 ## E. Late payments
 
 A guest who pays after their 15 minutes ran out gets the places if they're still free, and all their money back if not. Each test takes about 20 minutes; use W8.
@@ -537,6 +546,15 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 3. Cancel the booking with **Full refund** and a reason.
 
 **Expected:** The window: "GH₵0.30 on SNCH-…-1 can't go: Paystack sends nothing under GH₵1. 82Brands pays it by mobile money." After cancelling, card 8 lists GH₵0.30 and ends "Pay the guest by mobile money, then mark this resolved." Card 5 has no new refund
+
+### J18. A refused order goes back whole when the stay is cancelled · 15 min · sysadmin
+**Steps:**
+1. Set up a stay in F2 from today, paid in full, as parts 0 and 01 of the in-stay test plan say (one night is enough), and order something from its menu; pay it.
+2. Card 3: reference = the stay's own payment (`SNCH-…-1`), amount 50 → Refund.
+3. As a member of the host's team (no two-step sign-in), say you can't do the order.
+4. As the owner open the booking → **Cancel**, "The guest asked to cancel". Read the window, then **Cancel the booking**.
+
+**Expected:** The window's refund is exactly what the order cost, the line under it says that much was owed back already, from the order's own payment, and what is kept is the stay's price less GH₵50.00 (terms keep all of a stay cancelled on its first day). After cancelling, the refund is on its way and card 8 has nothing about the order
 
 ## K. An assistant books through the public API (#119)
 
@@ -1082,3 +1100,27 @@ Worked out with `scripts/terms-fees-check.mjs` on the production build, 20 Dec 2
 **Steps:** Set both cards back to their defaults (the "Default …" lines) and save with "Back to defaults"; then on U5's product tick **Work the guest price out again**, say why, and save.
 
 **Expected:** the terms say 14/7 days again with their earlier version; the product is GH₵352 again.
+
+## V. A group paying in shares is moved to a dearer day (#965, D393)
+
+One group of three, paid in full by equal shares, as part B of the groups test plan sets up. Move it as the host's owner. For a day that costs more, raise the price of its stop in the catalogue by GH₵20 a person first, and put it back at the end.
+
+### V1. The organiser pays what is more · 10 min · backoffice
+**Steps:**
+1. Open the booking in Senchi Retreat → Bookings → **Change the date** and pick another day. Read the box, give a reason and move it.
+2. Open the group's page as the organiser, then as one of the others. Pay as the organiser.
+
+**Expected:** The box: "The group pays in shares, so one changes:" with the organiser's first name, "pays GH₵60.00 more". Afterwards the booking is booked with GH₵60.00 left. Only the organiser is asked, for GH₵60; the others' shares say Paid. Once it is paid, the booking is paid
+
+### V2. Everyone pays their part · 12 min · backoffice
+**Steps:**
+1. In Settings → Booking rules → **Group size and Today** choose **Everyone still paying, by their share** and save with a reason. Wait 15 seconds.
+2. Raise the price by another GH₵10 a person and move the same booking again.
+3. Pay one part, then as the organiser tap **Remind** beside another.
+
+**Expected:** The box lists all three, and their amounts add up to GH₵30.00. Each sees their own part to pay on the group's page. After one part the booking still waits, and the reminder names the balance date if there is one
+
+### V3. A cheaper day · 6 min · backoffice
+**Steps:** Lower the price by GH₵5 a person and move it again, with two parts still to pay. Then lower it by GH₵50 a person and try once more. Put the price and the rule back
+
+**Expected:** First: GH₵15.00 comes off the two parts still to pay; whoever has paid keeps their share. Then refused: "The new day costs less than the guest has paid. Keep the price, or cancel with the refund the terms allow."

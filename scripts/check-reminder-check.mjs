@@ -16,6 +16,7 @@
  */
 import pg from 'pg'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { sleep, waitFor } from './lib/money-test.mjs'
 
 // It has no URL argument: it works through the local server's database jobs.
 requireFreshBuild('http://localhost:3000')
@@ -35,7 +36,6 @@ const check = (ok, what) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`)
   if (!ok) fails.push(what)
 }
-const sleep = ms => new Promise(r => setTimeout(r, ms))
 const plus = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 const NOTE = 'Reminder Note Zq'
 const made = []
@@ -70,11 +70,7 @@ try {
   const keys = { warn: `warn:${deal.partner}:life_jackets:${warnDay}`, day: `day:${deal.partner}:insurance:${today}` }
   let rows = []
   const read = async () => (await db.query(`SELECT * FROM check_reminder WHERE organization_id = $1 AND partner_organization_id = $2 AND kind IN ('life_jackets', 'insurance', 'boat_registration', 'food_hygiene') AND expires_on IN ($3, $4, $5, $6)`, [deal.host, deal.partner, warnDay, today, plus(5), farDay])).rows
-  let all = []
-  for (let i = 0; i < 30 && !(all.length >= 3 && all.every(r => r.notified_at)); i++) {
-    await sleep(5000)
-    all = await read()
-  }
+  const all = await waitFor(read, a => a.length >= 3 && a.every(r => r.notified_at), { ceilingMs: 150_000, everyMs: 500 })
   const far = all.find(r => r.kind === 'food_hygiene')
   check(!!far && far.stage === 'warn' && !!far.notified_at && !/no longer due/.test(far.notify_error ?? ''), `with 60 days set, a check 45 days out is raised and told, not marked no longer due (${far ? `${far.notified_via}: ${far.notify_error}` : 'not raised'})`)
   rows = all.filter(r => r.kind !== 'food_hygiene')
@@ -91,11 +87,7 @@ try {
   check(!rows.some(r => String(r.notify_error ?? '').includes(NOTE)), 'the staff note is not in the reason either')
   // Wait for one whole run that started after both were told (at most 75 s), rather than a fixed minute
   const toldAt = rows.map(r => r.notified_at).sort().pop() ?? new Date()
-  let next = 0
-  for (let i = 0; i < 25 && !next; i++) {
-    await sleep(3000)
-    next = Number((await db.query(`SELECT count(*) FROM pgboss.job WHERE name = 'checks.remind' AND state = 'completed' AND started_on > $1`, [toldAt])).rows[0].count)
-  }
+  const next = await waitFor(async () => Number((await db.query(`SELECT count(*) FROM pgboss.job WHERE name = 'checks.remind' AND state = 'completed' AND started_on > $1`, [toldAt])).rows[0].count), n => n > 0, { ceilingMs: 75_000, everyMs: 500 })
   check(next > 0, 'the job ran again after telling them')
   const again = (await read()).filter(r => r.kind !== 'food_hygiene')
   check(again.length === 2 && again.every(a => String(a.notified_at) === String(rows.find(r => r.id === a.id)?.notified_at)), `a later run doesn't raise or tell them again (${again.length} rows)`)
