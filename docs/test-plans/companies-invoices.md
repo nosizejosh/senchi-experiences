@@ -92,6 +92,15 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 
 **Expected:** The first saves. The second says "Someone changed this card since you opened it. Reload the page and look again." After a reload the card says GH₵301.00. Put it back to 300.
 
+### B9. A draft priced by something else · 5 min · backoffice
+**Steps:**
+1. In the Catalogue open **Group transfer from Accra**, a draft on the test company's card at GH₵2,500 a group. Change **Priced** to **Per person** and read what appears under Price. **Save** with the reason empty.
+2. Type "Test B9" and **Save**.
+3. Open the test company and its **Price history**.
+4. Back on the product, change **Priced** to **Per group** with the reason "Back again" and save.
+
+**Expected:** 1: "This also changes agreed prices with companies." and "`<test company>`: GH₵2,500 a group becomes GH₵2,500 a person". The save says "Say why the price changes" and saves nothing. 2: it saves. 3: the newest line has “Test B9”, the card's days and "Group transfer from Accra: GH₵2,500 a group → GH₵2,500 a person".
+
 ## C. A booking for a company
 
 ### C1. Name the company · 3 min · backoffice
