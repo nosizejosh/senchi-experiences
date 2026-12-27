@@ -32,7 +32,7 @@
  * pay back, an item never sent (#847).
  *
  * And money given back as a goodwill (#918, D391): the booking page, the back
- * office, Today, "Send their booking", the receipt and checkout ask for the same
+ * office, Today, "Email their booking", the receipt and checkout ask for the same
  * amount; paid and completed owe nothing; a second payment still goes back; a
  * paid booking an earlier change had put back to booked is paid again by its
  * migration; a refund for a cheaper weather change is off the price instead.
