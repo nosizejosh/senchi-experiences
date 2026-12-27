@@ -114,5 +114,3 @@ export function busSeats(places: number, taken: number, mine: number): Array<'ta
 const DRIVES_LEFT = new Set(['GB', 'IE', 'KE', 'UG', 'TZ', 'ZA', 'ZW', 'ZM', 'MW', 'BW', 'NA', 'LS', 'SZ', 'MZ', 'MU', 'SC', 'JM', 'TT', 'BB', 'BS', 'IN', 'AU', 'NZ', 'JP'])
 export const wheelSide = (country: string | null | undefined): 'left' | 'right' => DRIVES_LEFT.has(String(country ?? '').toUpperCase()) ? 'right' : 'left'
 
-/** The flag on an approved organiser's own phone: the planner reads it to offer their larger groups (D418). It opens nothing: the server decides what is priced and booked */
-export const ORGANISER_FLAG = 'senchi:organiser'

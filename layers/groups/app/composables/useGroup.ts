@@ -52,3 +52,44 @@ export const sendGroupCode = (phone: string, forWhat: { group: string } | { them
 
 /** Still open now: a question can pass its closing time between two looks (the server refuses late votes anyway) */
 export const stillOpen = (q: { open: boolean, closesAt: string | null }, now = Date.now()) => q.open && (!q.closesAt || Date.parse(q.closesAt) > now)
+
+/*
+ * Tour organisers (#892, D418): an approved organiser's phone keeps how many
+ * people they may plan for, and the planner offers it. It opens nothing: the
+ * server decides who organises what. Here, in a file the planner downloads
+ * already: a file of its own costs it 300 bytes more, and it has little to
+ * spare of its 200 KB of JavaScript (D53).
+ */
+const ORGANISER_FLAG = 'senchi:organiser'
+
+export function readOrganiserMax(): number {
+  try {
+    const n = Number(localStorage.getItem(ORGANISER_FLAG))
+    return Number.isInteger(n) && n > 0 ? Math.min(n, 200) : 0
+  }
+  catch {
+    return 0
+  }
+}
+export function keepOrganiserMax(max: number | null) {
+  try {
+    if (max) localStorage.setItem(ORGANISER_FLAG, String(max))
+    else localStorage.removeItem(ORGANISER_FLAG)
+  }
+  catch { /* storage off: the planner keeps the occasion's own largest group */ }
+}
+
+/**
+ * The largest group the planner offers (D418): the occasion's own, more on an
+ * approved organiser's phone, and never less than a shared plan already has,
+ * so opening one never shrinks it.
+ */
+export function useLargestGroup(own: MaybeRefOrGetter<number>) {
+  const more = ref(0)
+  onMounted(() => { more.value = Math.max(more.value, readOrganiserMax()) })
+  return {
+    largest: computed(() => Math.min(Math.max(toValue(own), more.value), 200)),
+    /** A shared plan's own size, before it is put on the page */
+    make: (guests: number) => { more.value = Math.max(more.value, guests) }
+  }
+}

@@ -467,3 +467,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | On occasion pages the card's border ran straight across each notch, from the day the page was built; the planner's pass had notches and the booking and group passes had none | No shared ticket: four files each drew their own, and the design system described only a filled ticket on a tint, so an outlined one was improvised from a bordered card and two half-clipped circles | One component, `DsTicket`, whose notch is a real hole and whose outline goes round it; every pass gets notches | `tests/unit/themes/ticket.test.ts`: no other file hangs a circle on an edge, half-clips one or draws a dashed stub edge |
+
+## A small helper took its whole file to the planner (27 Dec 2026, #892)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The planner opened from a shared link went to 205,682 bytes of JavaScript, over its 204,800 (D53), after two pull requests that each passed alone | The planner needed 20 lines from the organisers' file; the bundler sends the whole file, and what that file imports, to every page that uses any of it. Every extra file also costs about 300 bytes of its own, even one of 51 bytes | The helper moved into a file the planner downloads already (`useGroup.ts`): 2,147 bytes more than develop became 205 | Lighthouse in the smoke test (`resource-summary:script:size`) |
