@@ -19743,7 +19743,7 @@
       "checkConstraints": {
         "activity_alert_kind_check": {
           "name": "activity_alert_kind_check",
-          "value": "\"activity_alert\".\"kind\" in ('digest', 'refunds', 'exports', 'sign_ins', 'forgets')"
+          "value": "\"activity_alert\".\"kind\" in ('digest', 'refunds', 'exports', 'sign_ins', 'forgets', 'gift_cards')"
         },
         "activity_alert_via_check": {
           "name": "activity_alert_via_check",

@@ -10,7 +10,7 @@ CREATE TABLE "activity_alert" (
 	"notified_at" timestamp with time zone,
 	"notify_error" text,
 	CONSTRAINT "activity_alert_key_unique" UNIQUE("key"),
-	CONSTRAINT "activity_alert_kind_check" CHECK ("activity_alert"."kind" in ('digest', 'refunds', 'exports', 'sign_ins', 'forgets')),
+	CONSTRAINT "activity_alert_kind_check" CHECK ("activity_alert"."kind" in ('digest', 'refunds', 'exports', 'sign_ins', 'forgets', 'gift_cards')),
 	CONSTRAINT "activity_alert_via_check" CHECK ("activity_alert"."notified_via" is null or "activity_alert"."notified_via" in ('email', 'none'))
 );
 --> statement-breakpoint

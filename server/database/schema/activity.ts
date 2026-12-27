@@ -113,7 +113,7 @@ export const activityDigest = pgTable('activity_digest', {
 export const activityAlert = pgTable('activity_alert', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   key: text('key').notNull().unique(),
-  /** digest | refunds | exports | sign_ins | forgets */
+  /** digest | refunds | exports | sign_ins | forgets | gift_cards (the day's sales passed their alert, #62; slice 5) */
   kind: text('kind').notNull(),
   day: date('day').notNull(),
   /** How many there were, and how many is usual */
@@ -127,7 +127,7 @@ export const activityAlert = pgTable('activity_alert', {
 }, t => [
   index('activity_alert_day_idx').on(t.day),
   index('activity_alert_unsent_idx').on(t.createdAt).where(sql`${t.notifiedAt} is null`),
-  check('activity_alert_kind_check', sql`${t.kind} in ('digest', 'refunds', 'exports', 'sign_ins', 'forgets')`),
+  check('activity_alert_kind_check', sql`${t.kind} in ('digest', 'refunds', 'exports', 'sign_ins', 'forgets', 'gift_cards')`),
   check('activity_alert_via_check', sql`${t.notifiedVia} is null or ${t.notifiedVia} in ('email', 'none')`)
 ])
 

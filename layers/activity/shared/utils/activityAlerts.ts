@@ -1,5 +1,5 @@
 /** What the team is told about the event log (#1035, D425), in words. Counts and days, nobody's name */
-export const ACTIVITY_ALERT_KINDS = ['digest', 'refunds', 'exports', 'sign_ins', 'forgets'] as const
+export const ACTIVITY_ALERT_KINDS = ['digest', 'refunds', 'exports', 'sign_ins', 'forgets', 'gift_cards'] as const
 export type ActivityAlertKind = typeof ACTIVITY_ALERT_KINDS[number]
 
 const dayWords = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Accra' })
