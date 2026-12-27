@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -11,6 +12,7 @@ import { parse } from 'yaml'
  * checks less, if it lands in a group where the writer doesn't run.
  */
 type Step = { name?: string, if?: string, run?: string, uses?: string }
+const root = join(__dirname, '../../..')
 const doc = parse(readFileSync(join(__dirname, '../../../.github/workflows/smoke.yml'), 'utf8'))
 const job = doc.jobs.smoke as { strategy: { matrix: { group: string[] } }, steps: Step[] }
 const groups = job.strategy.matrix.group
@@ -34,12 +36,12 @@ const everywhere = ['actions/checkout', 'actions/setup-node', 'Install dependenc
 
 // What a step leaves for later steps, and how a later step reads it
 const handoffs = [
-  { what: 'the shared plan link (.group-page)', writes: /KEEP_GROUP=1/, reads: /cat \.group-page/ },
-  { what: 'the live day links (.live-page)', writes: /KEEP_LIVE=1/, reads: /cat \.live-page/ },
-  { what: 'the album link and key (.memories-page)', writes: /KEEP_ALBUM=1/, reads: /cat \.memories-page/ },
-  { what: 'a paid booking\'s page (.booking-page, #488)', writes: /KEEP_BOOKING=1/, reads: /cat \.booking-page/ },
-  { what: 'a trip to rate and a rated page (.rating-pages, #742)', writes: /KEEP_RATINGS=1/, reads: /cat \.rating-pages/ },
-  { what: 'a hunt\'s page and its players (.hunt-page, .hunt-keep, #934)', writes: /KEEP_HUNT=1/, reads: /cat \.hunt-page|hunt-flow-check\.mjs/ },
+  { what: 'the shared plan link (.group-page)', writes: /KEEP_GROUP=1/, reads: /(cat|left) \.group-page/ },
+  { what: 'the live day links (.live-page)', writes: /KEEP_LIVE=1/, reads: /(cat|left) \.live-page/ },
+  { what: 'the album link and key (.memories-page)', writes: /KEEP_ALBUM=1/, reads: /(cat|left) \.memories-page/ },
+  { what: 'a paid booking\'s page (.booking-page, #488)', writes: /KEEP_BOOKING=1/, reads: /(cat|left) \.booking-page/ },
+  { what: 'a trip to rate and a rated page (.rating-pages, #742)', writes: /KEEP_RATINGS=1/, reads: /(cat|left) \.rating-pages/ },
+  { what: 'a hunt\'s page and its players (.hunt-page, .hunt-keep, #934)', writes: /KEEP_HUNT=1/, reads: /(cat|left) \.hunt-page|hunt-flow-check\.mjs/ },
   { what: 'the trips of People around (.around-page, .around-keep, #935)', writes: /KEEP_AROUND=1/, reads: /\.around-page|around-flow-check\.mjs/ },
   { what: 'the admin cookie jar (/tmp/cj)', writes: /-c \/tmp\/cj\s/, reads: /-b \/tmp\/cj\s/ },
   // Through the database, so no file names it: the gate opens one booking and the partner with trips (#471, #977)
@@ -100,5 +102,20 @@ describe('smoke groups (#572)', () => {
   it('every group runs the build job\'s build, never its own', () => {
     expect(job.steps.some(s => /npm run build/.test(s.run ?? ''))).toBe(false)
     expect(job.steps.some(s => s.uses?.startsWith('actions/download-artifact'))).toBe(true)
+  })
+
+  it('Lighthouse measures the public pages in one group and what the checks leave in the other, each page once (#996, D424)', () => {
+    const urls = (env: Record<string, string>) => JSON.parse(execFileSync(process.execPath, ['-p', 'JSON.stringify(require("./lighthouserc.cjs").ci.collect.url)'], { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } })) as string[]
+    const all = urls({ LHCI_EXTRA: '/stays/x /trail/y' })
+    const left = urls({ LHCI_EXTRA: '/g/abc /booking/B', LHCI_ONLY: 'extra' })
+    expect(left).toEqual(['http://localhost:3000/g/abc', 'http://localhost:3000/booking/B'])
+    expect(all).toEqual(expect.arrayContaining(['/', '/plan/lake-day-out', '/funeral-weekend', '/stays/x', '/trail/y'].map(p => `http://localhost:3000${p}`)))
+    expect(() => urls({ LHCI_ONLY: 'extra' })).toThrow()
+    const gate = (group: string) => job.steps.find(s => s.name?.startsWith('Lighthouse gate') && s.if?.includes(`matrix.group == '${group}'`))! as Step & { env: Record<string, string> }
+    expect([gate('lighthouse').env.LHCI_ONLY, gate('lighthouse-trips').env.LHCI_ONLY]).toEqual([undefined, 'extra'])
+    // Each page a check leaves is read, and a missing one fails the step
+    const read = [...gate('lighthouse-trips').run!.matchAll(/^ *([A-Z]+)=\$\(left (\.[a-z-]+)\)/gm)]
+    expect(read.map(m => m[2]).sort()).toEqual(['.around-page', '.booking-page', '.group-page', '.hunt-page', '.in-stay-page', '.live-page', '.memories-page', '.organiser-page', '.rating-pages'])
+    expect(gate('lighthouse-trips').run).toContain(`for name in ${read.map(m => m[1]).join(' ')}; do`)
   })
 })

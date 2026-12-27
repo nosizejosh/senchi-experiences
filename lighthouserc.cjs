@@ -14,7 +14,10 @@ const { readFileSync } = require('node:fs')
 const base = process.env.LHCI_BASE || 'http://localhost:3000'
 const themes = JSON.parse(readFileSync(`${__dirname}/seeds/themes.json`, 'utf8')).themes.map(t => `/${t.slug === 'stay-by-the-volta' ? 'stay-at-senchi' : t.slug}`) // its address isn't its id (D356)
 const extra = (process.env.LHCI_EXTRA || '').split(' ').filter(Boolean)
-const pages = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out?with=test-kotoka-pickup', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/gift', '/near/accra', '/help', '/help/can-i-get-my-money-back-if-i-cancel', ...extra, ...themes]
+const publicPages = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out?with=test-kotoka-pickup', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/gift', '/near/accra', '/help', '/help/can-i-get-my-money-back-if-i-cancel', ...themes]
+// The smoke test measures in two groups side by side (#996, D424): the public pages with a stay and an experience, and `LHCI_ONLY=extra` for the pages its checks leave
+if (process.env.LHCI_ONLY === 'extra' && !extra.length) throw new Error('LHCI_ONLY=extra with no pages in LHCI_EXTRA')
+const pages = process.env.LHCI_ONLY === 'extra' ? extra : [...publicPages, ...extra]
 // Not meant for search engines (noindex): no SEO score asked of them; a surprise's link (/s/<code>, #134) neither;
 // nor a booking's own page or the family link on the day (#132), nor a group's album (#133) or its guest of honour's invite (/m/<token>, D258), nor a company's booking link (#585), nor a flat's card (#66), nor a group's hunt (#934), nor People around (#935)
 const noindex = '.*/(plan/[^?]+|saved|g/[a-z0-9]+(/memories)?|s/[a-z0-9]+|m/[\\w-]{22}|booking/[A-Z0-9-]+|live/[\\w-]+|c/[\\w-]+|in/[A-Z0-9]+|hunt/[a-z0-9]+|around/[A-Z0-9-]+(/chat/[0-9a-f-]+)?)(\\?.*)?$'
