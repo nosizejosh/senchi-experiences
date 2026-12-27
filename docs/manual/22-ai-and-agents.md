@@ -1,5 +1,5 @@
 ---
-title: AI and agents
+title: "AI and agents: what assistants bring, and the AI desks"
 order: 22
 audience: [sys-admin]
 ---
@@ -26,3 +26,31 @@ For each: how many bookings, how many are **booked** (paid at least the deposit 
 ## Where the numbers come from
 
 The month comes from when the visit, call or booking happened (UTC). Refresh, the circle arrow at the top right, reads them again.
+
+## The AI desks
+
+**System → AI desks** lists every AI helper on the site. Each is a desk with one kind of work, a short list of tools, a monthly budget and a person who answers for it. Every AI call goes through the same door, so a desk that is switched off, or past its budget, can't be asked by any other way.
+
+| Desk | What it does | It never |
+| --- | --- | --- |
+| **Guests** | The concierge: answers guests in the planner and on WhatsApp ([32 The concierge](32-concierge.md)) | takes payment, holds places, or sees names or numbers |
+| **Help** | Ask Help: answers from this manual | answers from anywhere else |
+| **Sales** | Drafts approaches, follow-ups and quotes | sends a message, or gives a price the quote engine didn't |
+| **Supply** | Checks what partners and scouts send in, and drafts listings | publishes a product, or changes a rate |
+| **Trip days** | Says who to chase, and what could stand in | cancels a trip, or gives money back |
+| **Growth** | Drafts posts, captions and answer pages | posts, spends, or invents a review |
+| **Finance** | Puts figures it is given into words | moves money, or changes a record |
+
+Guests and Help keep their switch, budget and settings in System → Concierge. The other five start **off**, with GH₵200 a month each by default, paid from 82Brands profit. No feature uses them yet: each arrives with its own.
+
+On each card:
+
+- **Spent this month** against its cap. The attention emails get one note at the alert percent (80% by default) and one at the cap.
+- **Its instructions**, with their version. The version is kept with every call.
+- **The tools it may use**, and how far each goes: **Reads**; **Suggests** (a draft or a task a person does or dismisses); **Does it, then says so** (with a way back); **Waits for a yes**. The list can't be changed here: it changes with the code, after the desk's tests pass.
+- **Waiting for a person:** what the desk couldn't do because it was off, at its cap or the AI provider failed, and what it left on purpose. Do it, then press **Done**. The same work asked for twice is one line, with how many times. Done tasks are deleted after 30 days.
+- **Last refused:** the last five times it was stopped in 30 days, and why.
+- **Try it:** ask the desk something and see what it says. It counts against its cap. Leave out names; phone numbers, emails and codes are taken out before it is sent.
+- **Switch, cap and limits:** changing any of them needs two-step sign-in and a reason, applies within 15 seconds, and is kept in the history.
+
+At its cap a desk stops until the 1st of the month, or until you raise it. Nothing it missed runs later by itself: it is on the list for a person.

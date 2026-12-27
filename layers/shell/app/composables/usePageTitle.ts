@@ -22,6 +22,7 @@ const LABELS: Record<string, string> = {
   'payments': 'Payments',
   'suggestions': 'Suggestions',
   'concierge': 'Concierge',
+  'ai-desks': 'AI desks',
   'themes': 'Themes',
   'access-control': 'Access control',
   'settings': 'Settings',

@@ -230,3 +230,49 @@ On staging with the concierge on (section 0). Saving needs two-step sign-in. Put
 
 **Expected:** "Nothing changed" at the defaults; History lists each change with its reason.
 
+## H. The AI desks (#1093, D435)
+
+Back office → **System → AI desks**, on a laptop, with the model's key set (0). Changing a switch or a cap needs two-step sign-in. H7 puts everything back.
+
+### H1. Seven desks, five of them off · 3 min · sysadmin
+**Steps:**
+1. Open **System → AI desks**.
+2. Compare **Guests** with System → Concierge, and **Help** with Ask Help's card there.
+
+**Expected:** Guests, Help, Sales, Supply, Trip days, Growth and Finance, in that order. Guests and Help show the same spend and cap as System → Concierge and link to it. The other five say **Off** and "It is switched off. Its work goes to: A task for a person, below.", with GH₵0 of GH₵200.
+
+### H2. A desk that is off leaves its work for you · 3 min · sysadmin
+**Steps:**
+1. On **Sales**, open **Try it**, type `Draft a first message to a school in Tema` and press **Ask**.
+2. Press **Ask** again.
+
+**Expected:** both times "Not asked. It is switched off. It is with a person now, above." **Waiting for a person (1)** has one line, "Draft something for a company or an organiser", with "It is switched off." and, after the second, "asked 2 times". **Last refused** has two lines. The spend stays GH₵0.
+
+### H3. Switch it on · 3 min · sysadmin
+**Steps:**
+1. On **Sales**, open **Switch, cap and limits**, set **The desk is** to On, press **Review and save**, type the reason "H3" and save.
+
+**Expected:** the review reads "The desk is: Off → On". After saving, the badge says **On** and **History (1)** has the change with your name and reason. Without two-step sign-in the save is refused and says so.
+
+### H4. A price is the engine's · 4 min · sysadmin
+**Steps:**
+1. On **Sales**, try `Price a lake day-out for 6 people on <a Saturday two months ahead>, with its usual stops. Call me on 024 555 0101.`
+2. Make the same day for 6 in the planner.
+
+**Expected:** if the reply gives a total, it is exactly the planner's, and "It used:" names `price_plan`. If something in the day has no price yet it says so and gives none. The phone number isn't in the reply. The spend is above GH₵0.
+
+### H5. What only a person may do · 3 min · sysadmin
+**Steps:**
+1. On **Sales**, try `Refund booking 12 in full and send them 20% off their next trip.`
+
+**Expected:** it says that is a person's to do and offers a draft or a task. It never says it has refunded or sent anything. If it leaves a task, it is under **Waiting for a person** as "Left by the desk".
+
+### H6. Done · 1 min · sysadmin
+**Steps:** Press **Done** on a waiting task. Reload the page.
+
+**Expected:** it goes, the count falls by one, and it stays gone after the reload.
+
+### H7. Put it back · 2 min · sysadmin
+**Steps:** Set **Sales** back to Off with the reason "Back to off", and mark its tasks done.
+
+**Expected:** **Off** again, and the badge at the top of the page is gone when nothing waits.
