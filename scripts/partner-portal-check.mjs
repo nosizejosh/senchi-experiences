@@ -355,7 +355,8 @@ try {
       boss.on('error', () => {})
       await boss.start()
       await boss.send('booking.weather', {})
-      const line = await waitFor(async () => (await db.query(`SELECT l.weather, l.weather_told FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bw.json.code])).rows[0], l => l?.weather, { ceilingMs: 50_000, everyMs: 500 })
+      // The warning is written after the forecast, once it is sent (#1033)
+      const line = await waitFor(async () => (await db.query(`SELECT l.weather, l.weather_told FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bw.json.code])).rows[0], l => l?.weather && l.weather_told, { ceilingMs: 50_000, everyMs: 500 })
       // A second run within the hour: nothing is due, so no new forecast request and no second warning
       await runJob(db, boss, 'booking.weather')
       await boss.stop({ graceful: false })

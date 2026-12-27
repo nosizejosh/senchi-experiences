@@ -173,7 +173,7 @@ Tap a booking in Today or Bookings.
 ### C4. History · 2 min · backoffice
 **Steps:** Carry on from C3.
 
-**Expected:** Oldest first, with the date and time: Booked, Checkout opened, Confirmed. Statuses read in words ("from: Paying now"), not codes like awaiting\_payment. No phone number or email appears in the history.
+**Expected:** Newest first, under the day, with the time: Confirmed, Payment received, Checkout opened, Booked, with the receipts among them. Statuses read in words ("from: Paying now"), not codes like awaiting\_payment. No phone number or email appears in the history.
 
 ### C5. Guest · 1 min · backoffice
 **Steps:** Carry on from C4.
