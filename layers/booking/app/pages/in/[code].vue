@@ -39,7 +39,8 @@ useThemeSkin(look)
 
 /* ---- this phone's pass, and what it was choosing ---- */
 const PASS = `senchi:stay:${code}`
-const DRAFT = `senchi:stay-order:${code}`
+/** A new name with #1012: choices kept before it had the booking's number of people, not the guest's */
+const DRAFT = `senchi:stay-draft:${code}`
 const read = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
 const write = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v) } catch { /* private mode: it asks again next time */ } }
 let pass = ''

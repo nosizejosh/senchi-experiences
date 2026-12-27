@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { clampTap, guestChange, guestItemWords, hostRows, isUnitCode, lastFour, menuGroup, nextTap, offeredTimes, onDay, stayWindow, stayingOn, tapItem, withTaps, type HostDay, type HostItem } from '../../../layers/booking/shared/utils/inStay'
+import { asksPeople, clampTap, forPeople, guestChange, guestItemWords, hostRows, isUnitCode, lastFour, menuGroup, needFor, nextTap, offeredTimes, onDay, saidLabel, stayWindow, stayingOn, tapItem, withTaps, type HostDay, type HostItem } from '../../../layers/booking/shared/utils/inStay'
 
 // #66, D309 to D312
 const line = (productId: string, onDate: string, status = 'accepted') => ({ productId, onDate, status })
@@ -153,5 +153,27 @@ describe('the two workers', () => {
   it('keep apart: the guest app\'s never keeps or answers /host', () => {
     expect(readFileSync('pwa-options.ts', 'utf8')).toMatch(/host/)
     expect(readFileSync('public/host/sw.js', 'utf8')).toMatch(/pathname\.startsWith\('\/host\/'\)/)
+  })
+})
+
+describe('how many people a thing is for (#1012, D419)', () => {
+  it('asks where the price or the number of cars follows it, never for one price whoever comes', () => {
+    expect(asksPeople({ priceBasis: 'per_person', maxGuests: null })).toBe(true)
+    expect(asksPeople({ priceBasis: 'car', maxGuests: 4 })).toBe(true)
+    expect(asksPeople({ priceBasis: 'group', maxGuests: 8 })).toBe(true)
+    expect(asksPeople({ priceBasis: 'group', maxGuests: null })).toBe(false)
+  })
+  it('counts the cars', () => {
+    expect([needFor(1, 4), needFor(4, 4), needFor(5, 4), needFor(9, 4), needFor(3, null)]).toEqual([1, 1, 2, 3, 3])
+  })
+  it('says so for the guest and the host; an order from before says what it did', () => {
+    const car = { label: 'Car back to Accra', priceBasis: 'car' }
+    expect(saidLabel('2 cars', 5)).toBe('2 cars for 5 people')
+    expect(forPeople({ ...car, people: 5, unitLabel: '2 cars for 5 people' })).toBe('Car back to Accra for 5 people (2 cars)')
+    expect(forPeople({ ...car, people: 1, unitLabel: '1 car for 1 person' })).toBe('Car back to Accra for 1 person')
+    expect(forPeople({ ...car, people: 41, unitLabel: '11 cars for 41 people' })).toBe('Car back to Accra for 41 people (11 cars)')
+    expect(forPeople({ ...car, people: 9, unitLabel: '3 cars' })).toBe('Car back to Accra')
+    expect(forPeople({ label: 'Cake', priceBasis: 'group', people: 2, unitLabel: '1 group' })).toBe('Cake')
+    expect(forPeople({ label: 'Breakfast', priceBasis: 'per_person', people: 2, unitLabel: '2 people' })).toBe('Breakfast for 2')
   })
 })
