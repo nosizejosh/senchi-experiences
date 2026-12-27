@@ -79,6 +79,8 @@ interface Row {
   on_credit: boolean
   /** On credit: what cancelling still charges the company; null when Finance settles it by hand (D287) */
   cancel_charge_pesewas: number | null
+  /** Settled by hand: Finance put the shares of the charge on the list (#921, D394) */
+  shares_listed: boolean
   refund_pending: boolean
   created_at: Date | string
   held: number
@@ -90,13 +92,13 @@ interface Row {
  * was sent or paid, and the stops whose day has passed but whose money isn't
  * settled. `upTo` as the list takes it (yesterday).
  */
-export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string): Promise<{ owed: OwnStop[], waiting: Array<WaitingStop & { organizationId: string }> }> {
+export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string, asIfListed: string | null = null): Promise<{ owed: OwnStop[], waiting: Array<WaitingStop & { organizationId: string }> }> {
   const paid = await paidHosts(tx, orgId)
   if (!paid.size) return { owed: [], waiting: [] }
   const rows = (await tx.execute(sql`
     select b.id, b.organization_id, b.code, b.status, b.on_date::text as on_date, b.nights, b.total_pesewas, b.in_stay_pesewas, b.discount_pesewas,
       coalesce(b.code_terms->>'kind' = 'founding', false) as founding, b.tax_terms, b.policy, b.launch_terms,
-      to_char(b.cancelled_at at time zone 'UTC', 'YYYY-MM-DD') as cancelled_on, b.on_credit_at is not null as on_credit, b.cancel_charge_pesewas, b.created_at,
+      to_char(b.cancelled_at at time zone 'UTC', 'YYYY-MM-DD') as cancelled_on, b.on_credit_at is not null as on_credit, b.cancel_charge_pesewas, b.charge_shares_at is not null as shares_listed, b.created_at,
       exists (select 1 from payment_refund r where r.booking_id = b.id and r.status = 'pending') as refund_pending,
       -- What is in and staying: a payment held for a refund (D268) counts as nothing, a refund from the moment it is asked for
       ((select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null)
@@ -116,8 +118,8 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string):
       where l.booking_id = b.id and l.amount_pesewas is not null and l.decline_reason is null
         and (l.status in ('held', 'accepted', 'quoted') or (l.status = 'cancelled' and (not l.asked or l.answered_at is not null)))
     ) ls
-    where b.organization_id = any(${sql.param([...paid.keys()])}::uuid[])
-      and (b.status in ('confirmed', 'balance_due', 'paid', 'completed') or (b.status = 'cancelled' and b.cancel_reason = 'guest'))
+    where b.organization_id = any(${sql.param([...paid.keys()])}::uuid[]) and (${asIfListed}::uuid is null or b.id = ${asIfListed}::uuid)
+      and (b.status in ('confirmed', 'balance_due', 'paid', 'completed') or ((b.status = 'cancelled' or (b.status = 'refunded' and b.id = ${asIfListed}::uuid)) and b.cancel_reason = 'guest'))
       and exists (select 1 from booking_line l where l.booking_id = b.id and l.supplier_organization_id = b.organization_id
         and not exists (select 1 from payout_item i join payout po on po.id = i.payout_id where i.booking_line_id = l.id and po.status not in ('owed', 'failed')))
     order by b.on_date, b.code`)).rows as unknown as Row[]
@@ -128,9 +130,10 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string):
   for (const id of new Set(rows.map(r => r.organization_id))) charges.set(id, (await hostRulesOverTime(HOST_CHARGE_RULES, id, tx)).at)
   for (const b of rows) {
     const chargePercent = commissionAt(charges.get(b.organization_id)!, new Date(b.created_at))
-    const cancelled = b.status === 'cancelled'
-    // Settled with the company by hand (D287): the host's share is paid by hand too
-    if (cancelled && b.on_credit && b.cancel_charge_pesewas == null) continue
+    const cancelled = b.status === 'cancelled' || b.status === 'refunded'
+    // Settled with the company by hand (D287): the host's share is paid by hand too, unless Finance put it on the list (#921, D394)
+    const byHand = cancelled && b.on_credit && b.cancel_charge_pesewas == null
+    if (byHand && !b.shares_listed && b.id !== asIfListed) continue
     const lines = (b.lines ?? []).filter(l => cancelled || l.standing || l.swapped)
     const input: HostPayBooking = {
       kind: cancelled ? 'late_cancel' : 'delivered',
@@ -141,7 +144,7 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string):
       taxTerms: b.tax_terms,
       policy: b.policy?.refundTiers?.length ? b.policy.refundTiers : b.launch_terms?.length ? b.launch_terms : LAUNCH_TERMS,
       daysBefore: cancelled && b.cancelled_on ? wholeDaysBefore(b.on_date, b.cancelled_on) : 0,
-      heldPesewas: Number(b.held),
+      heldPesewas: b.id === asIfListed ? Number.MAX_SAFE_INTEGER : Number(b.held),
       commissionPercent: chargePercent,
       lines: lines.map((l): HostPayLine => ({ id: l.id, own: l.own, kind: l.kind, night: l.night, amountPesewas: Number(l.amount), inStay: l.in_stay, terms: l.terms, swapKeptPesewas: l.swapped ? Math.max(0, Number(l.amount) - Number(l.swap_refund ?? l.amount)) : null }))
     }
@@ -152,7 +155,8 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string):
     const kept = cancelled ? termsKept(input) : 0
     const refundOpen = cancelled && !b.on_credit && Number(b.held) > kept
     // On credit the company still owes what the terms kept (D287): paid whole once it is in, never a part of it
-    const creditOpen = cancelled && b.on_credit && Number(b.held) < kept
+    // By hand, Finance agreed the charge: what is in is all of it, and the host's share is cut to match
+    const creditOpen = cancelled && b.on_credit && !byHand && Number(b.held) < kept
     const byId = new Map(lines.map(l => [l.id, l]))
     // What each stop would be owed with all its money in, so one that waits is seen even while nothing is
     const sums = new Map(hostStops(input).map(x => [x.lineId, x]))

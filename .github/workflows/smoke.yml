@@ -414,7 +414,7 @@ jobs:
           echo "== every page inlines only the font faces English text needs (#248)"
           check $H/lake-day-out; n=$(grep -o '@font-face' /tmp/body | wc -l); echo "font faces inlined: $n"; [ "$n" -le 30 ]; nogrep -q 'U+400-45F' /tmp/body
           echo "== an occasion's reading part is drawn on the server and never hydrated (#248)"
-          grep -q 'class="ds-ticket ticket"' /tmp/body; grep -q '<details' /tmp/body  # each stop in the design system's one ticket (#1072)
+          grep -q 'class="ds-ticket ticket"' /tmp/body; grep -q '<details' /tmp/body
           echo "== guest pages carry their stylesheets inside the page, and the browser skips Nuxt's markers (#252)"
           for p in / /stay-at-senchi /lake-day-out; do
             check $H$p; [ "$code" = 200 ]; grep -q '<style data-css="/_nuxt/entry\.' /tmp/body
