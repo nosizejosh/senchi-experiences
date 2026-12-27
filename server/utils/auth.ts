@@ -450,8 +450,8 @@ export const createBetterAuth = () => betterAuth({
           await trace({ action: 'team.invited', subject: { type: 'organization', id: org.id }, userId: inviter.id, facts: { role: invitation.role } })
         },
         afterAcceptInvitation: async ({ member: m, organization: org, user }) => {
-          if (isScoutRole(m.role)) await clearScoutAreas(user.id, org.id)
           await trace({ action: 'team.joined', subject: { type: 'organization', id: org.id }, userId: user.id, facts: { role: m.role, person: user.id } })
+          if (isScoutRole(m.role)) await clearScoutAreas(user.id, org.id)
         },
         // Better-Auth's own page for an invitation answers here; who said no is nobody's in the team, so no one is named
         afterRejectInvitation: async ({ organization: org }) => {
