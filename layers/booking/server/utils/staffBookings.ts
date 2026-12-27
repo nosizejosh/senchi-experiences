@@ -14,6 +14,8 @@ import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 import { cardPricesFor, invoicesOf } from './corporate'
 import { creditOffer, creditView } from './credit'
+import { leftForMany } from './owed'
+import { unsentSql } from './changesOwedBack'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { HOST_BOOKING_RULES } from '../../shared/utils/hostBookingRules'
 
@@ -34,6 +36,7 @@ const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_4
 const netSql = sql<number>`coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = "booking"."id" and p.status = 'success' and p.refund_held_at is null), 0)
   - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and (r.status = 'processed' or (r.status = 'pending' and "booking"."on_credit_at" is not null))), 0)
   - coalesce((select sum((x->>'amountPesewas')::int) from weather_change w cross join lateral jsonb_array_elements(w.backs) x where w.booking_id = "booking"."id" and w.status = 'applied' and w.refund_sent_at is null and jsonb_typeof(w.backs) = 'array'), 0)
+  - case when "booking"."on_credit_at" is null then 0 else ${unsentSql(sql`"booking"."id"`)} end
   + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = "booking"."id" and t.status = 'received'), 0)`
 
 /** The occasion's name for staff ("Birthday or anniversary"), or its slug if the theme has gone */
@@ -137,7 +140,10 @@ export async function todayForHost(organizationId: string, now = new Date()) {
     guests: booking.guests,
     contactName: booking.contactName,
     totalPesewas: booking.totalPesewas,
-    netPesewas: netSql,
+    inStayPesewas: booking.inStayPesewas,
+    split: booking.split,
+    onCreditAt: booking.onCreditAt,
+    cancelChargePesewas: booking.cancelChargePesewas,
     balanceDueDate: booking.balanceDueDate,
     holdExpiresAt: booking.holdExpiresAt,
     quoteValidUntil: booking.quoteValidUntil,
@@ -158,7 +164,9 @@ export async function todayForHost(organizationId: string, now = new Date()) {
   for (const l of lines) byBooking.set(l.bookingId, [...(byBooking.get(l.bookingId) ?? []), l])
   // The host's own, else System → Bookings' (#657, #674): when a quote request is late, and how soon a balance shows
   const { quoteLateHours, balanceAheadDays } = await rulesNow(HOST_BOOKING_RULES, organizationId)
-  return todayLists(rows.map(r => ({ ...r, netPesewas: Number(r.netPesewas), lines: byBooking.get(r.id) ?? [] })), now, { quoteLateHours, balanceAheadDays }, await todayOrders(organizationId, now))
+  // Only the balances Today can list (#918)
+  const left = await leftForMany(db, rows.filter(r => (r.status === 'confirmed' || r.status === 'balance_due') && r.balanceDueDate))
+  return todayLists(rows.map(r => ({ ...r, leftPesewas: left.get(r.id)?.leftPesewas ?? 0, lines: byBooking.get(r.id) ?? [] })), now, { quoteLateHours, balanceAheadDays }, await todayOrders(organizationId, now))
 }
 
 /**

@@ -19,7 +19,7 @@ const D = BOOKING_DEFAULTS
 describe('the booking rules (#657)', () => {
   it('default to the numbers the code had', () => {
     expect(D).toEqual({ holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90, earliestDays: 0, sameDayUntil: 'none', weekendNights: '5,6', midweekNights: '2,3', cheapestWeeks: 6 })
-    expect(HOST_BOOKING_DEFAULTS).toEqual({ quoteAboveGuests: 10, quoteLateHours: 24, balanceAheadDays: 7 })
+    expect(HOST_BOOKING_DEFAULTS).toEqual({ quoteAboveGuests: 10, quoteLateHours: 24, balanceAheadDays: 7, groupMoves: 'organiser' })
     expect(BOOKING_RULES.defaults).toBe(D)
   })
   it('keep each number inside the bounds in docs/code/55', () => {
@@ -159,13 +159,13 @@ describe('what agents read says the settings (#657)', () => {
 
 describe('Today follows the late and coming-due settings (#657)', () => {
   const now = new Date('2027-03-10T09:00:00Z')
-  const b = (o: Partial<TodayBooking>) => ({ code: 'SNCH-AAAAAA', status: 'requested', themeName: 'Day out', onDate: '2027-04-01', guests: 2, contactName: 'Ama', totalPesewas: null, netPesewas: 0, balanceDueDate: null, holdExpiresAt: null, quoteValidUntil: null, createdAt: '2027-03-10T06:00:00Z', lines: [], ...o } as TodayBooking)
+  const b = (o: Partial<TodayBooking>) => ({ code: 'SNCH-AAAAAA', status: 'requested', themeName: 'Day out', onDate: '2027-04-01', guests: 2, contactName: 'Ama', totalPesewas: null, leftPesewas: 0, balanceDueDate: null, holdExpiresAt: null, quoteValidUntil: null, createdAt: '2027-03-10T06:00:00Z', lines: [], ...o } as TodayBooking)
   it('a quote request 3 hours old is late after 2 hours, not after 24', () => {
     expect(todayLists([b({})], now, { quoteLateHours: 2, balanceAheadDays: 7 }).quoteRequests[0]!.late).toBe(true)
     expect(todayLists([b({})], now, { quoteLateHours: 24, balanceAheadDays: 7 }).quoteRequests[0]!.late).toBe(false)
   })
   it('a balance due in 10 days shows with 14 days ahead, not 7', () => {
-    const due = b({ status: 'confirmed', totalPesewas: 100_000, netPesewas: 30_000, balanceDueDate: '2027-03-20' })
+    const due = b({ status: 'confirmed', totalPesewas: 100_000, leftPesewas: 70_000, balanceDueDate: '2027-03-20' })
     expect(todayLists([due], now, { quoteLateHours: 24, balanceAheadDays: 14 }).balances).toHaveLength(1)
     expect(todayLists([due], now, { quoteLateHours: 24, balanceAheadDays: 7 }).balances).toHaveLength(0)
   })

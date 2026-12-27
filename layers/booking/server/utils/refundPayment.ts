@@ -3,7 +3,7 @@ import { booking, moneyAttention, payment, paymentRefund, platformSetting } from
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { findRefund, refundOnce, RefundUnclear, verifyTransaction, type CreateRefundResult, type RefundOutcome } from '../../../payments/server/utils/paystack'
-import { paymentNet } from '../../shared/utils/payments'
+import { NEVER_OWNED, paymentNet } from '../../shared/utils/payments'
 import { rulesFrom, rulesKey } from '../../../shared/shared/utils/ruleSettings'
 import { MIN_REFUND_PESEWAS, REFUND_RULES, roundedUp, sentPesewas, TOO_SMALL } from '../../shared/utils/refundRules'
 import { BookingError } from './submitBooking'
@@ -98,6 +98,8 @@ export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPes
   // Trying again what a weather change gave back and Paystack refused (#642, D288): the new row takes its place, so it comes off the payer's share once
   const refused = refunds.find(r => r.status === 'failed' && r.weatherChangeId && r.amountPesewas === amount)
   if (refused) await tx.update(paymentRefund).set({ weatherChangeId: null }).where(eq(paymentRefund.id, refused.id))
+  // By hand again, one that was never the booking's (paid late or twice) and Paystack refused: still that, so nothing counts it as a goodwill (#997)
+  const again = opts.byHand ? refunds.find(r => r.status === 'failed' && NEVER_OWNED.has(r.reason) && r.amountPesewas === amount) : undefined
   const [r] = await tx.insert(paymentRefund).values({
     weatherChangeId: refused?.weatherChangeId ?? null,
     organizationId: p.organizationId,
@@ -105,7 +107,7 @@ export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPes
     paymentId: p.id,
     amountPesewas: amount,
     roundedUpPesewas: added,
-    reason: opts.reason,
+    reason: again?.reason ?? opts.reason,
     requestedBy: opts.userId ?? null
   }).returning({ id: paymentRefund.id })
   return { refundId: r!.id, transactionId: p.paystackTransactionId, reference: p.reference, amount: amount + added, full: amount + added === p.amountPesewas, giftCardId: p.method === 'gift_card' ? p.giftCardId : null }
@@ -319,7 +321,7 @@ export async function raiseUntoldFailures(): Promise<number> {
   const rows = (await db.execute(sql`
     select r.id, r.amount_pesewas, r.amount_pesewas + r.rounded_up_pesewas as sent, p.reference, b.code from payment_refund r join payment p on p.id = r.payment_id join booking b on b.id = r.booking_id
     where r.status = 'failed' and r.updated_at < now() - interval '10 minutes' and r.updated_at > now() - interval '30 days'
-      and not (r.reason = 'admin' and r.requested_by is not null and r.weather_change_id is null)
+      and not (r.reason in ('admin', 'late_payment', 'overpaid') and r.requested_by is not null and r.weather_change_id is null)
       -- A standing booking's in-stay item is owed on Today instead: below, or by whoever read the refusal
       and (p.stay_order_id is null or r.reason = 'late_payment' or b.status in ('cancelled', 'refunded'))
       and not exists (select 1 from payment_refund x where x.payment_id = r.payment_id and x.created_at > r.created_at)

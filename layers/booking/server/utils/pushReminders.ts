@@ -1,16 +1,14 @@
-import { and, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm'
-import { booking, payment, paymentRefund, pushReminder, pushSubscription, theme } from '~~/server/database/schema'
+import { and, eq, gte, isNull, lte, or, sql } from 'drizzle-orm'
+import { booking, pushReminder, pushSubscription, theme } from '~~/server/database/schema'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { pushAllowed, pushHeldLine, pushSettings, sendPush } from '~~/server/utils/push'
-import { bookingMoney, tripMoney, tripTotal } from '../../shared/utils/payments'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { reminderText, remindersDue, type PushReminderKind, type ReminderBooking } from '../../shared/utils/pushReminder'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
-import { owedBackPesewas } from './changesOwedBack'
+import { leftForMany } from './owed'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
-import { transfersPesewas } from './transfers'
 
 export const PUSH_REMINDER_QUEUE = 'push.reminders'
 
@@ -42,7 +40,7 @@ export async function runPushReminders (now = new Date()): Promise<{ due: number
   // Only bookings with a phone still subscribed, and a trip or balance date in the next few days
   const rows = await db.select({
     id: booking.id, organizationId: booking.organizationId, code: booking.code, status: booking.status, onDate: booking.onDate,
-    balanceDueDate: booking.balanceDueDate, totalPesewas: booking.totalPesewas, onCreditAt: booking.onCreditAt, contactEmail: booking.contactEmail, contactPhone: booking.contactPhone,
+    balanceDueDate: booking.balanceDueDate, totalPesewas: booking.totalPesewas, inStayPesewas: booking.inStayPesewas, split: booking.split, cancelChargePesewas: booking.cancelChargePesewas, onCreditAt: booking.onCreditAt, contactEmail: booking.contactEmail, contactPhone: booking.contactPhone,
     themeName: theme.name
   }).from(booking).innerJoin(theme, eq(theme.id, booking.themeId))
     .where(and(
@@ -51,11 +49,7 @@ export async function runPushReminders (now = new Date()): Promise<{ due: number
     ))
   if (!rows.length) return { due: 0, sent: 0, held: 0, notSent: 0 }
 
-  const ids = rows.map(r => r.id)
-  const [payments, refunds] = await Promise.all([
-    db.select().from(payment).where(inArray(payment.bookingId, ids)),
-    db.select().from(paymentRefund).where(inArray(paymentRefund.bookingId, ids))
-  ])
+  const left = await leftForMany(db, rows)
   const settings = pushSettings()
   let due = 0
   let sent = 0
@@ -63,10 +57,7 @@ export async function runPushReminders (now = new Date()): Promise<{ due: number
   let notSent = 0
   for (const b of rows) {
     try {
-      const trip = tripMoney(payments.filter(p => p.bookingId === b.id), refunds.filter(r => r.bookingId === b.id))
-      const money = bookingMoney(trip.payments, trip.refunds)
-      // A booking on credit: bank transfers count as paid (#583, D254)
-      const rb: ReminderBooking = { code: b.code, status: b.status, onDate: b.onDate, balanceDueDate: b.balanceDueDate, totalPesewas: tripTotal(b), netPesewas: money.netPesewas + (b.onCreditAt ? await transfersPesewas(db, b.id) - money.refundPendingPesewas : 0) - await owedBackPesewas(db, b.id), themeName: b.themeName }
+      const rb: ReminderBooking = { code: b.code, status: b.status, onDate: b.onDate, balanceDueDate: b.balanceDueDate, leftPesewas: left.get(b.id)?.leftPesewas ?? 0, themeName: b.themeName }
       for (const r of remindersDue(rb, today, rules.pushDaysAhead)) {
         due++
         const outcome = await sendReminder(b, rb, r.kind, r.dueOn, today, settings.missing)

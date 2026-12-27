@@ -67,6 +67,9 @@ interface View {
   /** A company pays it on credit (#583) */
   onCredit: boolean
   netPesewas: number
+  /** Left to pay, as checkout asks for it (#918); a view this phone kept from before has none */
+  leftPesewas?: number | null
+  firstPaymentPesewas?: number | null
   payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null, giftCard?: boolean, taxedAtSale?: boolean, refundedPesewas?: number }>
   /** Gift cards can pay here (#62, D170) */
   giftCards?: boolean
@@ -179,8 +182,8 @@ const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const day = (iso: string, long = false) => formatDate(new Date(`${iso}T00:00:00Z`), long ? { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' } : { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
-// Paid means nothing is owed: money given back since as a goodwill isn't asked for again (#846, D360)
-const left = computed(() => v.value.cancelCharge ? v.value.cancelCharge.leftPesewas : v.value.totalPesewas == null ? null : v.value.status === 'paid' ? 0 : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
+// The server's own sum (#918, D391): money given back as a goodwill isn't asked for again
+const left = computed(() => v.value.cancelCharge ? v.value.cancelCharge.leftPesewas : v.value.leftPesewas !== undefined ? v.value.leftPesewas : v.value.totalPesewas == null ? null : v.value.status === 'paid' ? 0 : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
 // Paid by gift cards taxed when they were bought (#568, D215): those taxes aren't charged again
 const cardTaxed = computed(() => v.value.payments.filter(p => p.status === 'success' && p.taxedAtSale).reduce((n, p) => n + p.amountPesewas - (p.refundedPesewas ?? 0), 0))
 /** The priced stops on the bill (#549): one line each, as the total adds them up; not a flight riding in another's cars (#737) */
@@ -244,7 +247,7 @@ const next = computed(() => nextUp({
   holdLeft: countdown.value,
   payNow: cedis(payAmount.value),
   // A split booking (#600): what's left is the booker's own, as Pay asks; the group's total isn't theirs to pay
-  left: v.value.splitDuePesewas != null ? (payAmount.value ? cedis(payAmount.value) : null) : left.value && v.value.netPesewas ? cedis(left.value) : null,
+  left: v.value.splitDuePesewas != null ? (payAmount.value ? cedis(payAmount.value) : null) : left.value && v.value.paidPesewas ? cedis(left.value) : null,
   total: v.value.splitDuePesewas != null ? null : cedis(v.value.totalPesewas),
   splitPaid: v.value.splitDuePesewas === 0,
   dueWords: v.value.status === 'quoted' ? (v.value.splitDueBy ? day(String(v.value.splitDueBy).slice(0, 10)) : v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
@@ -412,7 +415,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <div class="pass-stub">
           <p><span class="stub-label">When</span><b>{{ day(v.date) }}</b><span v-if="v.nights" class="block text-xs">{{ v.nights === 1 ? '1 night' : `${v.nights} nights` }}</span></p>
           <p><span class="stub-label">Who</span><b>{{ v.guests === 1 ? '1 person' : `${v.guests} people` }}</b></p>
-          <p v-if="left && (v.netPesewas || v.cancelCharge)"><span class="stub-label">Left to pay</span><b>{{ cedis(left) }}</b></p>
+          <p v-if="left && (v.paidPesewas || v.cancelCharge)"><span class="stub-label">Left to pay</span><b>{{ cedis(left) }}</b></p>
           <p v-else-if="v.totalPesewas != null"><span class="stub-label">Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
         </div>
       </section>
@@ -530,7 +533,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-if="v.onCredit && v.onItsWayPesewas" class="row text-theme-muted"><span>On its way back</span><span>{{ cedis(v.onItsWayPesewas) }}</span></p>
           <p v-if="v.refundedPesewas" class="row text-theme-muted"><span>Refunded</span><span>{{ cedis(v.refundedPesewas) }}</span></p>
           <p v-if="v.cancelCharge" class="row"><span>Cancellation charge</span><b>{{ cedis(v.cancelCharge.chargePesewas) }}</b></p>
-          <p v-if="left && (v.netPesewas || v.cancelCharge)" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>
+          <p v-if="left && (v.paidPesewas || v.cancelCharge)" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>
           <TermsAgree v-if="canPay && next.action !== 'pay' && needsTerms" ref="tickPanel" v-model="agreed" id-for="agree-panel" :terms="terms" :own="ownTerms" :seller="seller" :problem="termsProblem" :disabled="!ready" />
           <button v-if="canPay && next.action !== 'pay'" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay('panel')">{{ payLabel }}</button>
           <LazyGiftCardPay v-if="canPay && next.action !== 'pay' && v.giftCards && !v.cancelCharge" hydrate-on-visible :code="v.code" :token="token" :needs-terms="needsTerms" :agreed="agreed" :disabled="paying || !ready" @paid="refresh()" @want-terms="askTerms" />

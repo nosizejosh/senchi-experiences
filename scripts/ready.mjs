@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+/**
+ * One command before a pull request is marked ready (#964, D86). Each thing
+ * here was once found by CI instead, or by nobody:
+ *
+ * - the whole unit suite and lint, never one file, without the smoke test's
+ *   settings (#907 was called ready on its own test file, merged red, and
+ *   every open pull request then failed);
+ * - `db:generate` finds nothing to write (two branches each adding a
+ *   migration can leave the newest snapshot without one of the columns);
+ * - the docs guard, on the pull request's own description;
+ * - a trial merge with its base and with every other open pull request
+ *   (#897, #913 and #955 clashed, seen only after CI had run on each).
+ *
+ * It prints the lines Proof needs. A clash with another open pull request is
+ * listed and doesn't fail: one of the two has to merge first.
+ *
+ * Usage, on the pull request's branch with everything pushed:
+ *   node scripts/ready.mjs <pull request number>
+ */
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { stripVTControlCharacters } from 'node:util'
+
+const MIGRATIONS = 'supabase/migrations'
+
+/** `env` without the app's settings or anything the smoke test's workflow sets: the unit tests must not lean on them */
+export function plainEnv(env, set) {
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith('NUXT_') && !set.includes(k)))
+}
+
+/** The clashing files in `git merge-tree --write-tree --name-only --no-messages`: a tree, then one name a line */
+export function clashes(output) {
+  return String(output).split(/\r?\n/).slice(1).filter(Boolean)
+}
+
+/** Vitest's two totals, and what failed */
+export function testLines(output) {
+  const lines = stripVTControlCharacters(String(output)).split(/\r?\n/)
+  return {
+    totals: lines.filter(l => /^\s*(Test Files|Tests)\s+\d/.test(l)).map(l => l.trim().replace(/\s+/g, ' ')),
+    failed: lines.filter(l => /^\s*(FAIL\s|AssertionError|Error:|[+-]\s{2,}\S)/.test(l)).slice(0, 30)
+  }
+}
+
+/**
+ * The description with the command's own lines under "Commands run": the guard
+ * wants result lines there, and these are the ones about to be pasted in
+ */
+export function withLines(body, lines) {
+  return String(body).replace(/^- Commands run, with their result lines:[^\r\n]*/m, label => [label, ...lines].join('\n'))
+}
+
+function run(cmd, args, opts = {}) {
+  // npm and gh are .cmd files on Windows, which need a shell
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' && cmd === 'npm', stdio: ['ignore', 'pipe', 'pipe'], ...opts })
+  if (r.error) throw r.error
+  return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}`, stdout: r.stdout ?? '' }
+}
+const git = (...args) => {
+  const r = run('git', args)
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.out.slice(0, 300)}`)
+  return r.stdout.trim()
+}
+
+async function main(number) {
+  const { parse } = await import('yaml')
+  const workflow = parse(readFileSync('.github/workflows/smoke.yml', 'utf8'))
+  const env = plainEnv(process.env, Object.keys({ ...workflow.env, ...workflow.jobs.smoke.env }))
+  const repo = git('remote', 'get-url', 'origin').match(/([^/:]+\/[^/]+?)(?:\.git)?\/?$/)[1]
+  const api = (path) => {
+    const r = run('gh', ['api', `repos/${repo}/${path}`])
+    if (r.status !== 0) throw new Error(`GitHub: ${r.out.slice(0, 300)}`)
+    return JSON.parse(r.stdout)
+  }
+
+  const pr = api(`pulls/${number}`)
+  const head = git('rev-parse', 'HEAD')
+  if (head !== pr.head.sha) throw new Error(`This checkout is at ${head.slice(0, 8)} and #${number} at ${pr.head.sha.slice(0, 8)}: push, or check out ${pr.head.ref}`)
+  if (git('status', '--porcelain', '--untracked-files=no') || git('status', '--porcelain', MIGRATIONS)) throw new Error('There are changes that aren\'t committed: what is checked must be what was pushed')
+
+  const proof = []
+  const failures = []
+  const note = (ok, line, more = []) => {
+    proof.push(`  - ${line}`)
+    if (!ok) failures.push(line, ...more)
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`)
+    for (const m of ok ? [] : more) console.log(`     ${m}`)
+  }
+
+  console.log('The whole unit suite, lint, db:generate, the docs guard and the trial merges. A few minutes.')
+  const t = run('npm', ['run', 'test:run'], { env })
+  const { totals, failed } = testLines(t.out)
+  note(t.status === 0, `\`npm run test:run\`: ${totals.join(', ') || 'no totals: it didn\'t run'}`, failed)
+
+  const l = run('npm', ['run', 'lint'], { env })
+  const summary = stripVTControlCharacters(l.out).match(/\d+ problems? \([^)]*\)/)?.[0] ?? (l.status === 0 ? '0 problems' : 'it failed')
+  note(l.status === 0, `\`npm run lint\`: ${summary}`, l.status === 0 ? [] : stripVTControlCharacters(l.out).trim().split(/\r?\n/).slice(-15))
+
+  const g = run('npm', ['run', 'db:generate'], { env, timeout: 120_000 })
+  const written = git('status', '--porcelain', MIGRATIONS)
+  if (written) {
+    git('checkout', '-q', '--', MIGRATIONS)
+    git('clean', '-fdq', '--', MIGRATIONS)
+  }
+  const none = g.status === 0 && !written && /No schema changes/.test(g.out)
+  note(none, `\`npm run db:generate\`: ${none ? 'No schema changes' : 'the schema and the newest snapshot differ (undone again here)'}`, none ? [] : [...written.split('\n').filter(Boolean), ...g.out.trim().split(/\r?\n/).slice(-8)])
+
+  const base = pr.base.ref
+  git('fetch', '-q', 'origin', base)
+  const dir = mkdtempSync(join(tmpdir(), 'ready-'))
+  try {
+    writeFileSync(join(dir, 'body.md'), withLines(pr.body ?? '', proof))
+    const d = run('node', ['scripts/pr-guard.mjs', '--body-file', join(dir, 'body.md'), '--base-sha', `origin/${base}`, '--base', base, '--head', pr.head.ref, '--author', pr.user.login], { env: { ...env, PR_LABELS: JSON.stringify(pr.labels.map(x => x.name)) } })
+    note(d.status === 0, `docs guard: ${d.status === 0 ? 'passed' : 'failed'}`, d.out.split(/\r?\n/).filter(x => x.startsWith('::error::')).map(x => x.slice(9)))
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+
+  const merge = (a, b) => {
+    const r = run('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', a, b])
+    // 0 merged, 1 clashed; anything else is no merge at all, as in a clone too shallow to find where they parted
+    if (r.status > 1) throw new Error(`git couldn't try a merge (\`git fetch --unshallow\` if the clone is shallow): ${r.out.slice(0, 200)}`)
+    return r.status === 0 ? [] : clashes(r.stdout)
+  }
+  const withBase = merge('HEAD', `origin/${base}`)
+  note(withBase.length === 0, `trial merge with ${base}: ${withBase.length ? `clashes in ${withBase.join(', ')}` : 'no clashes'}`)
+
+  const others = api('pulls?state=open&per_page=100').filter(o => o.number !== Number(number) && o.base.ref === base)
+  const found = []
+  for (const o of others) {
+    git('fetch', '-q', 'origin', `pull/${o.number}/head`)
+    // What it clashes with on its own, or what this one already clashes with, isn't between the two
+    const already = [...withBase, ...merge(`origin/${base}`, o.head.sha)]
+    const files = merge('HEAD', o.head.sha).filter(f => !already.includes(f))
+    if (files.length) found.push(`#${o.number} (${files.join(', ')})`)
+  }
+  note(true, `trial merge with the ${others.length} other open pull requests: ${found.length ? `clashes with ${found.join('; ')}` : 'no clashes'}`)
+
+  console.log(`\nFor Proof, under "Commands run, with their result lines":\n- Commands run, with their result lines: \`node scripts/ready.mjs ${number}\` on ${head.slice(0, 8)}\n${proof.join('\n')}`)
+  if (failures.length) {
+    console.log('\nNot ready.')
+    process.exit(1)
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const number = process.argv[2]
+  if (!/^\d+$/.test(number ?? '')) {
+    console.error('Usage: node scripts/ready.mjs <pull request number>')
+    process.exit(2)
+  }
+  await main(number).catch((e) => {
+    console.error(`FAIL ${e.message}`)
+    process.exit(1)
+  })
+}
