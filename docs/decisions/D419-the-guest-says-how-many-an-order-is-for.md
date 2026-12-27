@@ -5,7 +5,7 @@
   - **What doesn't:** one price whoever comes, such as a cake or a celebration set-up. There is nothing to work out, so nothing is asked.
   - **It starts at one** (or the fewest a price a person allows) and the guest adds the rest. Josh, 27 Dec 2026: everyone sees how many people, so that is fine.
   - **They choose how they travel** (Josh, 27 Dec 2026: "there are 6 seater cars and more … they can opt for 2 cars with fewer people in each or they can opt for a bigger car or a mini bus or bus depending on number"). A ride is one line on the menu, "Ride back to Accra". Every vehicle the host has for it is listed, with what that many people come to: "2 cars, up to 3 in each GH₵2,400", "Big car, takes 6 GH₵1,600", "Minibus, takes 14 GH₵2,800". One without enough free says so.
-  - **The lowest price is picked until they pick.** Their own choice then stays as people are added, while there are enough of it; past that, the lowest price that fits is picked again. All the prices stay in view. (Claude's, for Josh to check.)
+  - **The lowest price is picked until they pick.** Their own choice then stays as people are added, while there are enough of it; past that, the lowest price that fits is picked again. All the prices stay in view. (Confirmed by Josh, 27 Dec 2026: "if lower is picked and every price is in view then they can switch if they want".)
   - **Each vehicle is a product of its own,** with its own price, places, partner and max guests. The host marks it a car, big car, minibus or bus, and gives the vehicles for one ride the same ride name. So prices, places held, payouts and rate cards work as they did.
   - **With one vehicle, another of it is added** past what it takes, and the page says so with the price. Everyone is told: the guest at once and again on the order; the host and the partner in the order they are sent.
   - **Never moved to another day or time without their say.** A vehicle that keeps the day and time they had is picked before a cheaper one that doesn't run then. If none does, the page says so and asks them to choose again. A vehicle that sells out while the page is open is replaced the same way, with its price.
@@ -14,5 +14,10 @@
   - **The host and the guest read it:** "Car back to Accra for 5 people (2 cars)". A partner reads "Car back to Accra (2 cars for 5 people)", as the booking's line has it. A company's invoice has room for "2 cars" only.
 - **Why:** a booking's people aren't who is ordering. Two people in one flat, from a group of nine in two, were priced three cars, and their breakfast started at nine.
 - **Replaces:** in the build of D309 and D310, that a car or a group's thing was for everyone on the booking, and that a price a person started at everyone on it.
-- **Not here:** the planner's transfers and airport pick-ups still have one size of car each (#1083).
+- **The planner too (#1083, Josh, 27 Dec 2026: "fix the not done yet"):** a transfer, an airport pick-up and a drop-off offer the ride's vehicles on the plan, the same way.
+  - The quote (`POST /api/plan/quote`) prices every vehicle for the same people, flights and day, and marks the lowest. The planner takes the lowest until the guest picks. It keeps the vehicle they tapped, asked for by name or were sent in a link, or that the concierge added, however many people join.
+  - One that can't be taken stays in view and says why: not enough free, not running that day, not enough children's seats, or it can't make that flight.
+  - Only vehicles of the same host, the same ride and the same sort: an airport pick-up is no choice for a ride into town, whatever they are called.
+  - Seats are each product's **Max guests**, any number up to 500, so a bus can take 20, 22 or 28.
+- **Not here:** partners listing their own vehicles (#1118 to #1120), a price from one place to another (#1121, #1122), and pages that list experiences, which still show each vehicle as its own product.
 - Migration 0131 adds `product.vehicle` and `product.ride`, both empty for every product there is. No new setting. An order made before this keeps its number and its words.
