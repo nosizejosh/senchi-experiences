@@ -66,6 +66,7 @@ const ACTION: Record<string, string> = {
   'in_stay.menu_set': 'In-stay menu changed', 'in_stay.unit_set': 'Card for a flat changed', 'in_stay.code_changed': 'Card for a flat made again',
   'application.submitted': 'Application sent', 'application.approved': 'Application approved', 'application.changes': 'Changes asked for on the application', 'application.declined': 'Application declined',
   'organiser.trip_opened': 'Trip opened to join', 'organiser.trip_changed': 'Trip to join changed', 'organiser.trip_closed': 'Trip closed to new people', 'organiser.numbers_read': 'Travellers\' numbers read', 'organiser.paused': 'Organiser paused', 'organiser.unpaused': 'Organiser opened again', 'organiser.told': 'Organiser told',
+  'prospect.added': 'Prospect added', 'prospect.changed': 'Prospect changed', 'prospect.visited': 'Prospect visited', 'field_area.opened': 'Area opened for scouts', 'field_area.reopened': 'Area opened again', 'field_area.changed': 'Area changed', 'field_area.closed': 'Area closed to scouts', 'field_area.scouts_set': 'Scouts put on an area',
   'activity.exported': 'Activity downloaded',
   'note': 'Note'
 }

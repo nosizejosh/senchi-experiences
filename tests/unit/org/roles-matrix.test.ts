@@ -16,8 +16,8 @@ import { requirePermission } from '../../../server/utils/requirePermission'
 describe('Settings → Roles matches requirePermission', () => {
   const matrix = rolesMatrix()
 
-  it('lists the four roles, highest first', () => {
-    expect(matrix.roles).toEqual(['owner', 'admin', 'member', 'viewer'])
+  it('lists the five roles, highest first', () => {
+    expect(matrix.roles).toEqual(['owner', 'admin', 'member', 'viewer', 'scout'])
   })
 
   it('every cell agrees with what the server enforces', async () => {

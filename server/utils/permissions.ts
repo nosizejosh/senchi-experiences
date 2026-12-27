@@ -42,7 +42,10 @@ export const statement = {
   apiKey: ['create', 'read', 'delete'],
   
   // Team/member management (extends default)
-  team: ['invite', 'remove', 'updateRole']
+  team: ['invite', 'remove', 'updateRole'],
+
+  // Businesses scouts find in the field, and their packs (#1102, D441)
+  prospect: ['create', 'read', 'update', 'readAll']
 } as const
 
 /**
@@ -66,7 +69,8 @@ export const owner = ac.newRole({
   settings: ['read', 'update'],
   auditLog: ['read'],
   apiKey: ['create', 'read', 'delete'],
-  team: ['invite', 'remove', 'updateRole']
+  team: ['invite', 'remove', 'updateRole'],
+  prospect: ['read', 'readAll']
 })
 
 // Admin: Full control except billing and some org settings
@@ -78,7 +82,8 @@ export const admin = ac.newRole({
   settings: ['read', 'update'],
   auditLog: ['read'],
   apiKey: ['create', 'read', 'delete'],
-  team: ['invite', 'remove', 'updateRole']
+  team: ['invite', 'remove', 'updateRole'],
+  prospect: ['read', 'readAll']
 })
 
 // Member: Can create and manage own resources
@@ -104,6 +109,19 @@ export const viewer = ac.newRole({
   team: []
 })
 
+// Scout: finds partners in the field (#1102, D441). Their own prospects and packs, and
+// nothing else: not one of the team (isTeamRole), so every other route refuses them
+export const scout = ac.newRole({
+  project: [],
+  file: [],
+  billing: [],
+  settings: [],
+  auditLog: [],
+  apiKey: [],
+  team: [],
+  prospect: ['create', 'read', 'update']
+})
+
 /**
  * All roles for export to Better Auth config
  */
@@ -111,13 +129,14 @@ export const roles = {
   owner,
   admin,
   member,
-  viewer
+  viewer,
+  scout
 }
 
 /**
  * Role hierarchy for display and comparison
  */
-export const ROLE_HIERARCHY = ['owner', 'admin', 'member', 'viewer'] as const
+export const ROLE_HIERARCHY = ['owner', 'admin', 'member', 'viewer', 'scout'] as const
 export type RoleName = typeof ROLE_HIERARCHY[number]
 
 /**
@@ -143,7 +162,33 @@ export const ROLE_METADATA: Record<RoleName, { label: string; description: strin
     label: 'Viewer',
     description: 'Read-only access',
     color: 'neutral'
+  },
+  scout: {
+    label: 'Scout',
+    description: 'Finds partners in the field: their own prospects and packs only',
+    color: 'warning'
   }
+}
+
+/**
+ * The roles that make someone one of an organisation's own people. A scout
+ * isn't one, nor is a role nobody has defined: they are refused unless a
+ * route asks for them by name (#1102, D441). `rls.is_org_member()` keeps the
+ * same list.
+ */
+export const TEAM_ROLES = ['owner', 'admin', 'member', 'viewer'] as const
+
+const rolesIn = (role: string | null | undefined) => (role ?? '').split(',').map(r => r.trim())
+export const isTeamRole = (role: string | null | undefined): boolean => rolesIn(role).some(r => (TEAM_ROLES as readonly string[]).includes(r))
+export const isScoutRole = (role: string | null | undefined): boolean => rolesIn(role).includes('scout')
+
+/** Does any of someone's roles allow this? */
+export function roleMay(role: string | null | undefined, resource: keyof typeof statement, action: string): boolean {
+  return rolesIn(role).some((r) => {
+    const found = Object.hasOwn(roles, r) ? roles[r as keyof typeof roles] : null
+    const actions = (found?.statements as Record<string, readonly string[]> | undefined)?.[resource]
+    return !!actions?.includes(action)
+  })
 }
 
 /**

@@ -7,8 +7,9 @@
 
 import { useDB } from '../../utils/db'
 import { member, user } from '../../database/schema'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { getActiveOrgId } from '../../utils/orgHelpers'
+import { onTheTeam } from '../../utils/teamGate'
 
 export default defineEventHandler(async (event) => {
   const activeOrgId = await getActiveOrgId(event)
@@ -27,7 +28,8 @@ export default defineEventHandler(async (event) => {
     })
     .from(member)
     .innerJoin(user, eq(member.userId, user.id))
-    .where(eq(member.organizationId, activeOrgId))
+    // Scouts are looked after in System → Scouts, where nobody can make one a member by a slip (#1102, D441)
+    .where(and(eq(member.organizationId, activeOrgId), onTheTeam))
   
   return {
     success: true,

@@ -22,7 +22,7 @@ import { getAuthSession } from './auth'
 import { useDB } from './db'
 import { member } from '../database/schema'
 import type { statement, RoleName } from './permissions'
-import { isRoleAtLeast, getHighestRole, owner, admin, member as memberRole, viewer } from './permissions'
+import { isRoleAtLeast, getHighestRole, owner, admin, member as memberRole, viewer, scout } from './permissions'
 
 export type Resource = keyof typeof statement
 export type PermissionCheck = Partial<Record<Resource, string[]>>
@@ -333,7 +333,8 @@ function checkRoleHasPermission(role: RoleName, resource: Resource, action: stri
     owner,
     admin,
     member: memberRole,
-    viewer
+    viewer,
+    scout
   }
   
   const roleDefinition = roleMap[role]

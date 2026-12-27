@@ -2,7 +2,7 @@
  * The role and permission matrix shown on Settings → Roles (H7, #338),
  * built from the same role definitions `requirePermission()` enforces.
  */
-import { owner, admin, member, viewer, statement, ROLE_METADATA, ROLE_HIERARCHY } from './permissions'
+import { owner, admin, member, viewer, scout, statement, ROLE_METADATA, ROLE_HIERARCHY } from './permissions'
 
 const RESOURCE_LABELS: Record<string, string> = {
   organization: 'Organization',
@@ -14,10 +14,11 @@ const RESOURCE_LABELS: Record<string, string> = {
   settings: 'Settings',
   auditLog: 'Audit Log',
   apiKey: 'API Keys',
-  team: 'Team Management'
+  team: 'Team Management',
+  prospect: 'Prospects and packs'
 }
 
-const roleMap: Record<string, { statements?: Record<string, readonly string[]> }> = { owner, admin, member, viewer }
+const roleMap: Record<string, { statements?: Record<string, readonly string[]> }> = { owner, admin, member, viewer, scout }
 
 export function rolesMatrix() {
   const resources = (Object.entries(statement) as [string, readonly string[]][]).map(([resource, actions]) => ({

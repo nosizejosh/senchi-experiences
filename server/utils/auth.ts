@@ -2,10 +2,11 @@ import type { H3Event } from 'h3'
 import type { User as BetterAuthUser } from 'better-auth/types'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { APIError, createAuthMiddleware } from 'better-auth/api'
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { admin, jwt, openAPI, organization, twoFactor } from 'better-auth/plugins'
 import { adminAc, defaultAc, userAc } from 'better-auth/plugins/admin/access'
 import { ac, roles } from './permissions'
+import { refusedByTeamGate } from './teamGate'
 import { checkProfileUpdate } from './profileUpdate'
 import { v7 as uuidv7 } from 'uuid'
 import * as schema from '../database/schema'
@@ -273,6 +274,12 @@ export const createBetterAuth = () => betterAuth({
     // Invitation-only sign-up unless NUXT_TENANT_SIGNUP_ENABLED=true (D24)
     // (gives a clear message; the databaseHooks.user.create.before rule is the backstop)
     before: createAuthMiddleware(async (ctx) => {
+      // A scout is in the organisation but not one of its people (#1102, D441): never its team list, invitations or settings
+      if (ctx.path?.startsWith('/organization/')) {
+        const signedIn = await getSessionFromCtx(ctx).catch(() => null)
+        if (signedIn && await refusedByTeamGate(ctx, signedIn.user.id, (signedIn.session as { activeOrganizationId?: string | null }).activeOrganizationId)) throw new APIError('FORBIDDEN', { message: 'Only this organisation\'s own team can do that.' })
+        return
+      }
       // Settings → Profile saves the name only (#472, D175): never a photo's address (#501: POST /api/profile/photo), a name of 2 to 80 characters, trimmed
       if (ctx.path === '/update-user') {
         checkProfileUpdate(ctx.body)
