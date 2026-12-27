@@ -11,7 +11,7 @@ Use Claude Code's `/code-review` if this session has it. Otherwise:
 
 ## 1. Package what the reviewer may see
 
-Fetch first: `git fetch origin develop`, and merge it if it moved. Another chat may have merged the same fix while you built yours (#772).
+Fetch first: `git fetch origin develop`, and merge it if it moved. A session's clone follows `develop` alone, so a stacked branch's base isn't there after a push and the diff comes out empty: `git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'`, fetch, and look at the diff's size before starting a reviewer (#1047). Another chat may have merged the same fix while you built yours (#772).
 
 ```bash
 mkdir -p /tmp/review-<n>
@@ -39,6 +39,13 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A second try after a lost answer: a refusal of the second doesn't prove the first never landed (#778).
   - A "taken for good" rule names each status it covers, and a check tries each (#806: a payout Paystack had refused counted as sent).
   - A new CSV column: search `scripts/` for every check that compares the whole line (#802: `guest-data-check` would have failed in CI).
+
+- **Standards, added on 27 December:**
+  - Two things open on one record, and one is applied: what happens to the other? List what is still open: can it still be paid, does it still hold a place? (#901: a second weather change held for the same night could still be paid for.)
+  - A retry that gives up after some hours, on something that ends sooner: who is told in between? (#949: an ask about tomorrow ends at midnight, before a day of tries is up.)
+  - A helper that never throws, such as `raiseAttention()`, says nothing about whether it worked: work isn't marked done after calling it without looking. (#949)
+  - "Who counts as the same person" can be good enough to count people and not to keep somebody away. Where a ban or a block hangs off a contact: what does a second booking, or being forgotten, do to it? (#982)
+  - A price shown to a stranger says how many people it is worked out for, and that group is the one the booking would make. (#1070: an open trip was priced for the plan's size, with another number of places.)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 

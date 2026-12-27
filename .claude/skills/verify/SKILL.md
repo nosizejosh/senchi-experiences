@@ -17,12 +17,13 @@ su postgres -c "psql -qc \"alter user postgres password 'postgres'\""; su postgr
 for r in anon authenticated service_role; do PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "create role $r" 2>/dev/null; done
 ```
 
-Put the `env:` block of the `smoke` job in `.github/workflows/smoke.yml` in a file as `export` lines and source it in each shell (it has test values only; never use or print a real `.env`). Then:
+The smoke test's settings, as `export` lines to source in each shell: `node scripts/smoke-step.mjs --env > /tmp/smoke.env`. Both `env:` blocks of `.github/workflows/smoke.yml` are in it, the workflow's and the `smoke` job's: without the brand's name no text can be sent, and `group-check.mjs` fails ten lines for no reason (#1149). They are test values only; never use or print a real `.env`. Then:
 
 ```bash
 npm run db:migrate && node scripts/seed-catalogue.mjs
 npm run build
 NODE_ENV=production nohup node .output/server/index.mjs > server.log 2>&1 &
+echo $! > server.pid
 for i in $(seq 1 30); do curl -sf localhost:3000/api/health && break; sleep 2; done
 ```
 
@@ -36,7 +37,7 @@ A schema change: also migrate a second, empty database from zero (CLAUDE.md rule
 
 ## 2. Run the checks for the area
 
-Pick from the smoke test's steps; each script takes the base URL. Wait 11 s between sign-in-heavy scripts (rate limit, #126).
+Pick from the smoke test's steps; each script takes the base URL. Wait 11 s between sign-in-heavy scripts (rate limit, #126): two run back to back get a 429, which can look like "Booking opens in February 2027" (#1061). `group-check.mjs` a second time needs the server restarted: a number gets three codes an hour, kept in its memory (#1149).
 
 | Area | Run |
 | --- | --- |
@@ -47,12 +48,15 @@ Pick from the smoke test's steps; each script takes the base URL. Wait 11 s betw
 | Tenants, RLS, API access | `rls-cross-tenant.mjs`, `api-cross-tenant.mjs` |
 | Guest flows | `node scripts/flow-check.mjs`, `node scripts/offline-check.mjs` (planner) |
 | Guest UI (speed, accessibility) | `node scripts/axe-check.mjs http://localhost:3000` and `npx lhci autorun` (`docs/code/30-quality-gates.md`) |
+| The back office's axe gate | `AXE_BACKOFFICE=1 node scripts/axe-check.mjs http://localhost:3000`, after the smoke steps "The admin owns Senchi Retreat" and "A paid booking's own page" (without them: "no booking to open"). About 20 minutes on two cores: start it in the background (#1149) |
 | Any step of the smoke test | `node scripts/smoke-step.mjs "words from its name"` (`--list` names them all, `--print` shows what runs). It brings the smoke test's env, and what this shell sets wins |
 | One smoke line | Copy it from `--print "Smoke checks"` with its `check` and `nogrep` helpers |
 
 Run every check script that calls the route or function you changed (`grep -l` in `scripts/`), not the ones that come to mind (#973: `weather-shares-check.mjs` moves a booking and wasn't run; it would have failed in CI).
 
 Run nothing else beside Lighthouse: a lint or a unit run beside it took pages from 100 to 85 (#972).
+
+**Red first is for each new step, on a scene of its own.** The first step for #999 passed on the old build too, because the booking it used already had a goodwill on it (#1061).
 
 **Red first for a chain** of branches: run the next branch's checks on the build of the branch below it. One build each, and every check is seen failing.
 
@@ -77,7 +81,7 @@ PAGES=/plan/lake-day-out,/booking/... SHOTS=/tmp/verify node scripts/ui-sweep.mj
 VP=phone PAGES=/admin/senchi/catalogue SHOTS=/tmp/verify node scripts/ui-sweep.mjs <email> <password>
 ```
 
-`ui-sweep.mjs` also fails a page whose content can't be scrolled to. Look at each screenshot with the Read tool before you call it done. For a step a sweep can't do (fill a form, press Book), use the built-in browser or Playwright inline in the shell, and screenshot the result.
+`ui-sweep.mjs` also fails a page whose content can't be scrolled to. Look at each screenshot with the Read tool before you call it done. Take the phone's straight after the tap, without scrolling: is the answer to that tap on the screen? (#928: a refusal showed below the fold.) For a step a sweep can't do (fill a form, press Book), use the built-in browser or Playwright inline in the shell, and screenshot the result.
 
 ## 4. Proof
 
@@ -93,4 +97,4 @@ node scripts/ready.mjs <pull request number>
 
 It runs the whole unit suite and lint without the smoke test's settings, `db:generate` (expecting no schema changes), the docs guard on the description, and a trial merge with the base and every other open pull request. Paste its lines into Proof. A clash with another pull request doesn't fail it: say in both which merges first.
 
-Stop the server when done (`pkill -f .output/server/index.mjs`).
+Stop the server when done, by its number: `kill "$(cat server.pid)"`. `pkill -f .output/server/index.mjs` also stops the shell it runs in, whose command line has those words (#1047).

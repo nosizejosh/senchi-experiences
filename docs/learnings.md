@@ -499,3 +499,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | A quote typed as 1,235 became 1,240, a net rate of 120.50 became 121 and a refund of GH₵176.01 became 176, with nothing said | `UInputNumber` rounds what is typed to its `step` when the box is left, counting from `min`, and the step is 1 when none is given. The step was meant for the + and − buttons | `:step-snapping="false"` on amounts and stepped boxes, with two decimals shown so the box never reads finer than what is saved: the buttons keep their step, and `min` and `max` still hold. Where only steps, whole cedis or whole percents are kept, the box says so | `vue-traps.test.ts` reads every page's boxes; `price-change-check.mjs` types into a rate and a quote as a person does, since `fill()` with a round number never showed it |
+
+## What a review can miss and a scan can't (27 Dec 2026, #1047, #1061, #1074)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| A check's files with signed links to its own bookings were in the repository | `.gitignore` names them, but a file added once is kept | Taken out | `ignored-files.test.ts` |
+| A test said to tap **Send their booking**; the button is **Email their booking** | Nothing compared the plans with the app | The plan's words | `button-names.test.ts`: 776 names, 7 known exceptions |
+| A gift card's buyer was told "82Brands has been told" (#1162) | The site's own name is kept out of the code by a test; the seller's was kept off guest pages by nobody | "I've been told" | `guest-seller-name.test.ts` reads every guest page and what it draws |
+| Stopping the smoke server by its path stopped the shell that ran the step | `pkill -f` matches the shell's own command line | By its process number, in `server.pid` | `smoke-groups.test.ts` |

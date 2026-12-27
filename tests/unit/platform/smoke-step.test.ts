@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain JavaScript, run with no build
-import { checkDatabase, commandOf, findStep, groupsIn, smokeSteps } from '../../../scripts/smoke-step.mjs'
+import { checkDatabase, commandOf, exportLines, findStep, groupsIn, smokeSteps } from '../../../scripts/smoke-step.mjs'
 
 interface Step { name: string, groups: string[], env: Record<string, string>, run: string }
 const { env, steps } = smokeSteps(readFileSync(join(__dirname, '../../../.github/workflows/smoke.yml'), 'utf8')) as { env: Record<string, string>, steps: Step[] }
@@ -37,6 +37,14 @@ describe('one smoke step on this machine (#798)', () => {
     expect(groupsIn('${{ !cancelled() && matrix.group == \'guest\' }}')).toEqual(['guest'])
     expect(groupsIn('contains(fromJSON(\'["guest", "lighthouse"]\'), matrix.group)')).toEqual(['guest', 'lighthouse'])
     expect(groupsIn(undefined)).toEqual([])
+  })
+
+  it('prints the env a shell can source, the brand\'s name with it (#1149)', () => {
+    const lines = exportLines(env)
+    expect(lines).toContain('export NUXT_PUBLIC_BRAND_NAME=\'Smoke Days Out\'')
+    expect(lines.some(l => l.startsWith('export NUXT_DATABASE_URL=') && l.includes('localhost'))).toBe(true)
+    expect(lines.some(l => l.includes('FRESH_BUILD_SKIP'))).toBe(false)
+    expect(exportLines({ A: 'it\'s' })).toEqual(['export A=\'it\'\\\'\'s\''])
   })
 
   it('refuses a database that isn\'t on this machine, without printing it', () => {
