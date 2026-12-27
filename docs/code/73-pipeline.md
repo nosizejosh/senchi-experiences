@@ -26,7 +26,7 @@ A name is used once per kind, whatever its capitals. A contact is a person's nam
 - `changeLead()` writes only the fields sent, under the lead's lock, so two open pages don't undo each other. `next_changed_at` moves only with the step or its day; `stage_at` only with the stage.
 - `winAsCompany()` makes the Company with `saveAccount()` ([52](52-companies-and-invoices.md)) while it holds the lead's row (`for update nowait`), so a second tap is refused, not made twice. A Company made just before the lead's own save failed is found by its name on the next try (409 with its id), and linked. The rate card is `POST /api/host/:slug/companies/:id/cards`, called by the page.
 - `linkQuote()` takes a booking that is a request or has been quoted. `askedAt`: a time, `null` for the booking's own, or left out to keep what a linked one has.
-- `keepQuoteTimes()` runs every minute (`pipeline.quotes`) and when a quote is linked. It keeps the earlier of `booking.quoted_at` and the event log's first `booking.quoted`, and moves the lead.
+- `keepQuoteTimes()` runs every minute (`pipeline.quotes`) and when a quote is linked. It locks the leads before their quotes, as `linkQuote()` does, keeps the earlier of `booking.quoted_at` and the event log's first `booking.quoted`, and moves the lead when the quote was sent after its stage was last chosen.
 - `pipelineMeasures()` is the one place R13 and R14 are worked out; #1087 reads it.
 - Every change calls `trace()` at the platform's level ([69](69-traceability.md)): the stage, the amounts and that a field changed, never its words.
 

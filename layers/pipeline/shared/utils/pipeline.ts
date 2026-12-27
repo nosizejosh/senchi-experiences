@@ -66,8 +66,9 @@ export function leadProblem(l: LeadInput): string | null {
 export function cedisTyped(text: string | null | undefined): number | null {
   const t = (text ?? '').trim()
   if (!t) return null
-  const n = t.replace(/^(?:GH₵|GHS|GHC|₵)\s*/i, '').replace(/[,\s]/g, '')
-  return /^\d+(?:\.\d{1,2})?$/.test(n) ? Math.round(Number(n) * 100) : Number.NaN
+  const n = t.replace(/^(?:GH₵|GHS|GHC|₵)\s*/i, '').replace(/\s/g, '')
+  // A comma only ever parts thousands: 1250,50 is a decimal comma, and reading it as 125,050 would be a guess
+  return /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(n) ? Math.round(Number(n.replace(/,/g, '')) * 100) : Number.NaN
 }
 
 export interface NextStepOf { stage: LeadStage, nextStep: string | null, nextOn: string | null, /** ISO time */ nextChangedAt: string }

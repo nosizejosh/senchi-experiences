@@ -4,12 +4,12 @@
  * and sponsors 82Brands is winning, as a board by stage or a list by what is
  * due next. The filters are in the address, so a view can be kept or sent.
  * Sys-admins only (the server's System guard refuses everyone else, D27).
- * docs/manual/43-pipeline.md
+ * docs/manual/73-pipeline.md
  */
 import { becomesCompany, hoursInWords, isOpenLead, LEAD_KIND_WORDS, LEAD_KINDS, LEAD_STAGE_WORDS, LEAD_STAGES, nextState, type LeadKind, type LeadStage, type PipelineMeasures } from '../../../../../../shared/utils/pipeline'
 import { fetchProblem, staffCedis } from '../../../../../../../booking/shared/utils/staff'
 
-interface Lead { id: string, kind: LeadKind, name: string, contactName: string | null, contactRole: string | null, stage: LeadStage, stageAt: string, valuePesewas: number | null, source: string | null, ownerId: string | null, ownerName: string | null, nextStep: string | null, nextOn: string | null, accountId: string | null }
+interface Lead { id: string, kind: LeadKind, name: string, contactName: string | null, contactRole: string | null, stage: LeadStage, stageAt: string, valuePesewas: number | null, source: string | null, ownerId: string | null, ownerName: string | null, nextStep: string | null, nextOn: string | null, nextChangedAt: string, accountId: string | null }
 interface Data { leads: Lead[], more: boolean, owners: Array<{ id: string, name: string }>, today: string, soonDays: number, closedDays: number, importRows: number, measures: PipelineMeasures }
 
 const route = useRoute()
@@ -157,7 +157,7 @@ const importing = ref(false)
         <UButton v-if="overdue && next !== 'late'" size="sm" color="error" variant="soft" icon="i-lucide-alarm-clock" :label="`${overdue} overdue`" @click="next = 'late'" />
         <UButton v-if="filtered" size="sm" color="neutral" variant="ghost" label="Clear" @click="clear" />
       </div>
-      <p v-if="data.more" class="text-sm text-warning">There are more leads than one page reads, so the oldest won and lost ones aren't here.</p>
+      <p v-if="data.more" class="text-sm text-warning">There are more leads than this page reads, so some aren't here: first the oldest won and lost ones, then those whose next step is furthest off.</p>
 
       <div v-if="!data.leads.length" class="rounded-lg border border-dashed border-default p-6 text-sm text-muted">Nobody here yet. Add a lead, or import the Growth Tracker's CSV.</div>
       <p v-else-if="!leads.length" class="rounded-lg border border-dashed border-default p-6 text-sm text-muted">No lead matches these filters.</p>

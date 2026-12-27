@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { booking, corporateAccount, organization, pipelineLead, pipelineQuote, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -56,13 +56,13 @@ const asLead = (r: Row) => ({
   stageAt: (r.stageAt as Date).toISOString(), nextChangedAt: (r.nextChangedAt as Date).toISOString(), createdAt: (r.createdAt as Date).toISOString()
 })
 
-/** Every lead for the board and the list, the next step due first; its notes stay on its own page */
+/** Every lead for the board and the list: the open ones by the next step due, then won and lost by the newest. Its notes stay on its own page */
 export async function listLeads() {
   const db = getAdminDB()
   const org = await platformOrgId()
   const rows = await db.select(COLUMNS).from(pipelineLead).leftJoin(userTable, eq(userTable.id, pipelineLead.ownerId))
     .where(eq(pipelineLead.organizationId, org))
-    .orderBy(sql`(${pipelineLead.stage} in ('won', 'lost'))`, sql`${pipelineLead.nextOn} asc nulls last`, asc(pipelineLead.name)).limit(LEADS_READ + 1)
+    .orderBy(sql`(${pipelineLead.stage} in ('won', 'lost'))`, sql`case when ${pipelineLead.stage} in ('won', 'lost') then ${pipelineLead.stageAt} end desc nulls last`, sql`${pipelineLead.nextOn} asc nulls last`, asc(pipelineLead.name)).limit(LEADS_READ + 1)
   return { leads: rows.slice(0, LEADS_READ).map(asLead).map(({ notes: _n, ...l }) => l), more: rows.length > LEADS_READ }
 }
 
@@ -257,21 +257,26 @@ export async function linkQuote(id: string, code: string, askedAt: Date | null |
     if (!lead) throw new PipelineError(404, 'No such lead')
     const [b] = await tx.select({ id: booking.id, status: booking.status, quotedAt: booking.quotedAt, createdAt: booking.createdAt }).from(booking).where(eq(booking.code, code)).limit(1)
     if (!b) throw new PipelineError(404, `There is no booking ${code}.`)
-    if (b.status !== 'requested' && !b.quotedAt) throw new PipelineError(409, `${code} was booked at its price, so there is no quote to link.`)
     const [linked] = await tx.select({ leadId: pipelineQuote.leadId, name: pipelineLead.name, askedAt: pipelineQuote.askedAt }).from(pipelineQuote).innerJoin(pipelineLead, eq(pipelineLead.id, pipelineQuote.leadId)).where(eq(pipelineQuote.bookingId, b.id)).limit(1)
     if (linked && linked.leadId !== id) throw new PipelineError(409, `${code} is linked to ${linked.name}. Take it off there first.`)
+    if (!linked && b.status !== 'requested' && !b.quotedAt) throw new PipelineError(409, ['cancelled', 'expired', 'refunded'].includes(b.status) ? `${code} ended before it was quoted, so there is no quote to link.` : `${code} was booked at its price, so there is no quote to link.`)
     const asked = askedAt ?? (askedAt === undefined && linked ? linked.askedAt : b.createdAt)
     if (asked.getTime() > Date.now()) throw new PipelineError(422, 'They can\'t have asked later than now.')
     if (asked > b.createdAt) throw new PipelineError(422, 'The booking was already here by then: give the time they first asked, or leave it.')
-    if (linked) await tx.update(pipelineQuote).set({ askedAt: asked }).where(eq(pipelineQuote.bookingId, b.id))
+    if (linked) {
+      if (asked.getTime() === linked.askedAt.getTime()) return { linked: true }
+      await tx.update(pipelineQuote).set({ askedAt: asked }).where(eq(pipelineQuote.bookingId, b.id))
+      // It moves the time to quote (R14), so who moved it is kept
+      await trace({ action: 'pipeline.quote_changed', level: 'platform', userId: by, subject: { type: 'pipeline_lead', id }, facts: { booking: code }, change: [{ field: 'askedAt', before: linked.askedAt.toISOString(), after: asked.toISOString() }] }, tx)
+    }
     else {
       await tx.insert(pipelineQuote).values({ organizationId: org, leadId: id, bookingId: b.id, askedAt: asked, linkedBy: by })
       await trace({ action: 'pipeline.quote_linked', level: 'platform', userId: by, subject: { type: 'pipeline_lead', id }, facts: { booking: code } }, tx)
     }
     return { linked: true }
   }).catch((err) => { throw twice(err) ? new PipelineError(409, `${code} was linked to a lead just now. Reload the page.`) : err })
-  // Already quoted: its time and the lead's stage follow now, not at the next minute
-  await keepQuoteTimes()
+  // Already quoted: its time and the lead's stage follow now. The link is saved, so a failure here is the next minute's to mend
+  await keepQuoteTimes().catch(err => console.error(`[pipeline] ${code} is linked, its quote's time not kept yet: ${(err as { code?: string }).code ?? (err as Error).name}`))
   return out
 }
 
@@ -303,17 +308,21 @@ export async function keepQuoteTimes(): Promise<string[]> {
 }
 
 async function stampQuotes(tx: Tx, ids: string[], moves: boolean): Promise<string[]> {
+  const list = sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)
+  // The leads first, then their quotes: the order linkQuote() takes them in
+  const leads = await tx.select({ id: pipelineLead.id, stage: pipelineLead.stage, stageAt: pipelineLead.stageAt, createdAt: pipelineLead.createdAt }).from(pipelineLead)
+    .where(sql`${pipelineLead.id} in (select q.lead_id from pipeline_quote q where q.id in (${list}))`).orderBy(asc(pipelineLead.id)).for('update')
   const stamped = (await tx.execute(sql`
     update pipeline_quote q set quoted_at = greatest(q.asked_at, least(b.quoted_at, (select min(e.at) from activity_event e where e.booking_id = b.id and e.action = 'booking.quoted')))
-    from booking b where b.id = q.booking_id and q.quoted_at is null and b.quoted_at is not null and q.id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)})
-    returning q.lead_id as "leadId", b.code`)).rows as Array<{ leadId: string, code: string }>
-  if (moves && stamped.length) {
-    const leads = await tx.select({ id: pipelineLead.id, stage: pipelineLead.stage }).from(pipelineLead)
-      .where(and(inArray(pipelineLead.id, [...new Set(stamped.map(s => s.leadId))]), inArray(pipelineLead.stage, ['found', 'approached', 'talking']))).for('update')
-    for (const l of leads) {
-      await tx.update(pipelineLead).set({ stage: 'quoted', stageAt: new Date() }).where(eq(pipelineLead.id, l.id))
-      await trace({ action: 'pipeline.stage_changed', level: 'platform', subject: { type: 'pipeline_lead', id: l.id }, facts: { why: 'quote' }, change: [{ field: 'stage', before: l.stage, after: 'quoted' }] }, tx)
-    }
+    from booking b where b.id = q.booking_id and q.quoted_at is null and b.quoted_at is not null and q.id in (${list})
+    returning q.lead_id as "leadId", b.code, q.quoted_at as "quotedAt", b.status`)).rows as Array<{ leadId: string, code: string, quotedAt: string | Date, status: string }>
+  for (const l of moves ? leads : []) {
+    // Only a quote still good, sent since somebody last chose the lead's stage: one linked again never undoes that
+    const moved = l.stageAt.getTime() !== l.createdAt.getTime()
+    const sent = stamped.some(s => s.leadId === l.id && !['cancelled', 'expired', 'refunded'].includes(s.status) && (!moved || new Date(s.quotedAt) >= l.stageAt))
+    if (!sent || !['found', 'approached', 'talking'].includes(l.stage)) continue
+    await tx.update(pipelineLead).set({ stage: 'quoted', stageAt: new Date() }).where(eq(pipelineLead.id, l.id))
+    await trace({ action: 'pipeline.stage_changed', level: 'platform', subject: { type: 'pipeline_lead', id: l.id }, facts: { why: 'quote' }, change: [{ field: 'stage', before: l.stage, after: 'quoted' }] }, tx)
   }
   return stamped.map(s => s.code)
 }

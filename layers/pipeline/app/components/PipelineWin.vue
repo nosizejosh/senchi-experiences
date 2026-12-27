@@ -12,7 +12,7 @@ import { fetchProblem, staffCedis } from '../../../booking/shared/utils/staff'
 
 interface Product { id: string, name: string, priceBasis: string, status: string, guestPricePesewas: number | null, dearestPricePesewas: number | null, floorPesewas: number | null }
 const open = defineModel<boolean>('open', { required: true })
-const props = defineProps<{ lead: { id: string, name: string, contactName: string | null, contactRole: string | null }, hosts: Array<{ slug: string, name: string }>, /** A Company already: only its card is missing */ company?: { id: string, hostSlug: string } | null }>()
+const props = defineProps<{ lead: { id: string, name: string }, hosts: Array<{ slug: string, name: string }>, /** A Company already: only its card is missing */ company?: { id: string, hostSlug: string } | null }>()
 const emit = defineEmits<{ saved: [], plain: [] }>()
 const toast = useToast()
 const BASIS: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
@@ -25,7 +25,7 @@ const problem = ref('')
 const hostName = computed(() => props.hosts.find(h => h.slug === (made.value?.hostSlug ?? f.host))?.name ?? 'the host')
 watch(open, async (o) => {
   if (!o) return
-  Object.assign(f, { host: props.hosts.length === 1 ? props.hosts[0]!.slug : '', name: props.lead.name, address: '', tin: '', billingEmail: '', notes: props.lead.contactName ? `Contact: ${[props.lead.contactName, props.lead.contactRole].filter(Boolean).join(', ')}` : '' })
+  Object.assign(f, { host: props.hosts.length === 1 ? props.hosts[0]!.slug : '', name: props.lead.name, address: '', tin: '', billingEmail: '', notes: '' })
   exists.value = null
   problem.value = ''
   made.value = props.company ? { ...props.company } : null
@@ -125,7 +125,7 @@ async function saveCard() {
         <UFormField label="Billing email" name="billingEmail" help="Who invoices go to. Never printed on them">
           <UInput v-model="f.billingEmail" type="email" class="w-full" maxlength="254" />
         </UFormField>
-        <UFormField label="Notes for the host" name="notes" help="Everyone at the host reads these. The lead's own notes stay here">
+        <UFormField label="Notes for the host" name="notes" help="Everyone at the host reads these. The lead's contact and notes stay here unless you write them in">
           <UTextarea v-model="f.notes" :rows="2" class="w-full" maxlength="1000" />
         </UFormField>
       </form>

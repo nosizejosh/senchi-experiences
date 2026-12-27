@@ -25,7 +25,7 @@ Test Charity,charity,,,,,
 1. Open **System → Sales → Pipeline** and tap **Add a lead**.
 2. Name `Test Telecom`, value `8,500.50`, next step `Send the offer`, on yesterday. Tap **Add**.
 
-**Expected:** **Test Telecom added**. Its card is under **Found** with **GH₵8,500.50**, your name, **Send the offer** and **Late:** with yesterday's day in red. A red **1 overdue** button is beside the filters.
+**Expected:** **Test Telecom added**. Its card is under **Found** with **GH₵8,500.50**, your name, **Send the offer** and **Late for 1 day:** with yesterday's day in red. A red **1 overdue** button is beside the filters.
 
 ### A2. The same one twice · 2 min · sysadmin
 **Steps:**

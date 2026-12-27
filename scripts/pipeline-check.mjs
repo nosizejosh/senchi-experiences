@@ -200,6 +200,10 @@ try {
   const lastAt = (await q(`SELECT quoted_at FROM booking WHERE code = $1`, [code0]))[0].quoted_at
   const kept = await waitFor(async () => (await q(`SELECT k.quoted_at FROM pipeline_quote k JOIN booking b ON b.id = k.booking_id WHERE b.code = $1`, [code0]))[0]?.quoted_at, v => !!v, { ceilingMs: 90_000 })
   check(!!kept && lastAt > firstAt && Math.abs(kept - firstAt) < (lastAt - firstAt) / 2, `the job keeps the first quote's time (${kept?.toISOString()}; sent ${firstAt.toISOString()}, again ${lastAt.toISOString()})`)
+  // The booking has only the last time now, so this one can only come from the event log
+  await q(`UPDATE pipeline_quote SET quoted_at = NULL WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [code0])
+  const fromLog = await waitFor(async () => (await q(`SELECT k.quoted_at FROM pipeline_quote k JOIN booking b ON b.id = k.booking_id WHERE b.code = $1`, [code0]))[0]?.quoted_at, v => !!v, { ceilingMs: 90_000 })
+  check(!!fromLog && Math.abs(fromLog - firstAt) < (lastAt - firstAt) / 2, `and finds it in the event log when the booking has forgotten it (${fromLog?.toISOString()})`)
   l = (await leadOf(a)).lead
   check(l.stage === 'quoted', `and the lead is Quoted by itself (${l.stage})`)
   m = (await admin('GET', P)).json.measures.quotes
@@ -211,9 +215,19 @@ try {
   check(page.lead.stage === 'talking', `moved back by hand, a later quote leaves it (${page.lead.stage})`)
   check(Math.round((Date.now() - Date.parse(page.quotes[0].askedAt)) / 3_600_000) === 26, `linked again with no time, it keeps the one that was corrected (${page.quotes[0].askedAt})`)
 
+  await admin('DELETE', `${P}/${a}/quotes/${code0}`)
+  await admin('POST', `${P}/${a}/quotes`, { code: code0, askedAt: new Date(Date.now() - 26 * 3_600_000).toISOString() })
+  page = await leadOf(a)
+  check(!!page.quotes[0]?.quotedAt && page.lead.stage === 'talking', `taken off and linked again, it is timed and the lead stays where it was put (${page.lead.stage})`)
+
   // Already quoted when linked: known at once. A lost lead stays lost; with the setting off none moves
   const code1 = await request()
   await quote(code1)
+  const late = (await add({ kind: 'company', name: `Pipeline Late ${s}` })).json.id
+  await admin('POST', `${P}/${late}/quotes`, { code: code1 })
+  page = await leadOf(late)
+  check(!!page.quotes[0]?.quotedAt && page.lead.stage === 'quoted', `a lead added after its quote went out is Quoted once linked (${page.lead.stage})`)
+  await admin('DELETE', `${P}/${late}/quotes/${code1}`)
   await admin('PATCH', `${P}/${b2}`, { stage: 'lost' })
   r = await admin('POST', `${P}/${b2}/quotes`, { code: code1 })
   page = await leadOf(b2)
@@ -240,6 +254,19 @@ try {
   check(r.status === 404, `only a host has Companies (got ${r.status})`)
   r = await admin('POST', `${P}/${a}/company`, { host: 'senchi', company: { name: acme, tin: 'C/1' } })
   check(r.status === 422 && /TIN/.test(r.text) && (await leadOf(a)).lead.stage === 'talking', `a bad TIN is refused in the Company's own words, and the lead isn't won (got ${r.status})`)
+  // While the lead is being saved elsewhere, a second tap is refused at once and makes nothing
+  const other = new pg.Client({ connectionString: url })
+  await other.connect()
+  await other.query('BEGIN')
+  await other.query('SELECT 1 FROM pipeline_lead WHERE id = $1 FOR UPDATE', [a])
+  const tap = admin('POST', `${P}/${a}/company`, { host: 'senchi', company: { name: `${acme} second tap` } })
+  r = await Promise.race([tap, new Promise(done => setTimeout(done, 5000, { status: 'still waiting', text: '' }))])
+  await other.query('ROLLBACK')
+  await other.end()
+  await tap
+  const extra = await q(`SELECT id FROM corporate_account WHERE name = $1`, [`${acme} second tap`])
+  accounts.push(...extra.map(x => x.id))
+  check(r.status === 409 && /being saved/.test(r.text) && !extra.length, `a tap while the first is being saved is refused, and makes no Company (got ${r.status}, ${extra.length})`)
   const body = { host: 'senchi', company: { name: acme, tin: 'C0012345678', notes: 'Invoices to finance' } }
   const two = await Promise.all([admin('POST', `${P}/${a}/company`, body), admin('POST', `${P}/${a}/company`, body)])
   const made = await q(`SELECT id, notes FROM corporate_account WHERE name = $1`, [acme])
@@ -345,9 +372,10 @@ try {
       if (/Choose/.test(await hostBox.textContent())) { await hostBox.click(); await pg_.getByRole('option', { name: 'Senchi Retreat' }).click() }
       await box.getByRole('button', { name: 'Make it a Company' }).click()
       await box.getByText('its rate card').waitFor({ timeout: 10_000 })
-      const row = await q(`SELECT l.stage, c.id FROM pipeline_lead l LEFT JOIN corporate_account c ON c.id = l.account_id WHERE l.name = $1`, [`CSV One ${s}`])
+      const row = await q(`SELECT l.stage, c.id, c.notes FROM pipeline_lead l LEFT JOIN corporate_account c ON c.id = l.account_id WHERE l.name = $1`, [`CSV One ${s}`])
       if (row[0]?.id) accounts.push(row[0].id)
       check(row[0]?.stage === 'won' && !!row[0].id, `phone: it is won and a Company (${row[0]?.stage})`)
+      check(!row[0]?.notes, `phone: and nobody at the host is told the lead's contact (${row[0]?.notes ?? 'no notes'})`)
       await box.getByText('Choose what they buy').click()
       await pg_.getByRole('option', { name: /cruise/i }).first().click()
       await box.getByLabel(/^Their price/).fill('950.50')
@@ -368,7 +396,7 @@ try {
   console.log('== what is written down')
   const events = await q(`SELECT action, level, organization_id, row_to_json(e)::text AS row FROM activity_event e WHERE at >= $1 AND action LIKE 'pipeline.%'`, [started])
   const seen = new Set(events.map(e => e.action))
-  check(['lead_added', 'lead_changed', 'stage_changed', 'lead_won', 'leads_imported', 'quote_linked', 'quote_unlinked'].every(x => seen.has(`pipeline.${x}`)), `each step leaves its event (${[...seen].join()})`)
+  check(['lead_added', 'lead_changed', 'stage_changed', 'lead_won', 'leads_imported', 'quote_linked', 'quote_changed', 'quote_unlinked'].every(x => seen.has(`pipeline.${x}`)), `each step leaves its event (${[...seen].join()})`)
   check(events.every(e => e.level === 'platform' && !e.organization_id), 'all of them 82Brands\' own, none a host\'s')
   check(!events.some(e => e.row.includes('Quarshie') || e.row.includes(s)), 'with no name, step or note in any')
   check(events.some(e => e.action === 'pipeline.stage_changed' && /"after": ?"approached"/.test(e.row)), 'and the stage it moved to is said')

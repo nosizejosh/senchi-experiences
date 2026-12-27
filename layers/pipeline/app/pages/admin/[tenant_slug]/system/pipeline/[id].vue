@@ -2,7 +2,7 @@
 /**
  * One lead (#1095, D439, D440): its fields, the quotes made for it with how
  * long each took, and the Company it became. Saving sends only what changed.
- * Sys-admins only. docs/manual/43-pipeline.md
+ * Sys-admins only. docs/manual/73-pipeline.md
  */
 import { becomesCompany, hoursInWords, LEAD_KIND_WORDS, LEAD_STAGE_WORDS, quoteHours, type LeadInput, type LeadStage } from '../../../../../../shared/utils/pipeline'
 import { fetchProblem, STATUS_LABEL, staffCedis } from '../../../../../../../booking/shared/utils/staff'
@@ -43,10 +43,12 @@ async function save() {
   if ('problem' in r) { toast.add({ title: 'Not saved', description: r.problem, color: 'error' }); return }
   const field = (k: string) => k === 'value' ? 'valuePesewas' : k
   const body = Object.fromEntries(changed.value.map(k => [field(k), r.body[field(k)]]))
+  // What is typed while this is on its way is still a change afterwards
+  const sent = { ...draft.value }
   saving.value = true
   try {
     await $fetch(`/api/admin/pipeline/${id.value}`, { method: 'PATCH', body })
-    was.value = { ...draft.value }
+    was.value = sent
     toast.add({ title: 'Saved', color: 'success' })
     await refresh()
   }
@@ -81,19 +83,23 @@ async function setStage(to: LeadStage) {
 const linking = ref(false)
 const link = reactive({ code: '', asked: '' })
 const linkBusy = ref(false)
+/** The quote the window was opened from with Change */
+const opened = ref('')
 const accra = (iso: string) => iso.slice(0, 16)
 const when = (iso: string) => `${formatDate(new Date(iso), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}, ${iso.slice(11, 16)}`
 const choices = computed(() => (data.value?.choices ?? []).map(c => ({ value: c.code, label: `${c.code} · ${c.onDate} · ${c.guests} people · ${c.hostName}`, description: `${STATUS_LABEL[c.status]?.label ?? c.status}, asked ${when(c.createdAt)}` })))
 function startLink(q?: Quote) {
+  opened.value = q?.code ?? ''
   Object.assign(link, { code: q?.code ?? '', asked: q ? accra(q.askedAt) : '' })
   linking.value = true
 }
-const editing = computed(() => data.value?.quotes.find(q => q.code === link.code))
+const editing = computed(() => opened.value ? data.value?.quotes.find(q => q.code === opened.value) : undefined)
 async function saveLink() {
   linkBusy.value = true
   try {
     // A time left as it was is sent back to the second, not cut to the minute
-    const askedAt = !link.asked ? null : editing.value && accra(editing.value.askedAt) === link.asked ? editing.value.askedAt : `${link.asked}:00.000Z`
+    // Emptied under Change, it is the booking's own time again; never given, a linked one keeps what it has
+    const askedAt = !link.asked ? (editing.value ? null : undefined) : editing.value && accra(editing.value.askedAt) === link.asked ? editing.value.askedAt : `${link.asked}:00.000Z`
     await $fetch(`/api/admin/pipeline/${id.value}/quotes`, { method: 'POST', body: { code: link.code, askedAt } })
     linking.value = false
     toast.add({ title: editing.value ? 'Saved' : `${link.code} linked`, color: 'success' })

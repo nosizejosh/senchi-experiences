@@ -13,7 +13,7 @@ audience: [sys-admin]
 - **Board** has a column for each stage: found, approached, talking, quoted, won, lost. On a phone, swipe sideways. Choose another stage on a card to move it.
 - **List** has everyone in one place, the next step due first.
 - **Filters** for stage, owner, next step and kind work on both. **Overdue** shows the next steps whose day has passed. The address keeps your filters, so you can bookmark a view.
-- The board keeps won and lost leads for 90 days (a setting); the list always has them.
+- The board keeps won and lost leads for 90 days by default; the list always has them.
 
 At the top are two numbers: **open leads without a dated next step**, with how long the longest has gone, and the **time from a request to its quote**.
 
@@ -27,7 +27,7 @@ Tap a name to open it, change anything and **Save**. Two people can change diffe
 
 ## Import a CSV
 
-**Import CSV** and choose the file. Its first line names the columns: `name` and `kind` are needed; `contact`, `role`, `stage`, `value`, `source`, `owner`, `next step`, `next date` and `notes` are read if they are there. Dates can be 2027-02-12 or 12/02/2027, the day first.
+**Import CSV** and choose the file. Its first line names the columns: `name` and `kind` are needed; `contact`, `role`, `stage`, `value`, `source`, `owner`, `next step`, `next date` and `notes` are read if they are there. Dates can be 2027-02-12 or 12/02/2027, the day first. Values are in cedis, like 12,000 or 1250.50.
 
 You see what will be added, and what is skipped with why, before anything is saved. The same file twice adds nothing the second time.
 
@@ -37,7 +37,7 @@ From the Growth Tracker, Delivered and Case study come in as won, and partners a
 
 When someone in the pipeline asks for a price, open the lead and **Link a quote**: choose the request, or type its code. If they rang or wrote before the booking was made, give that time under **They first asked**. It can only be earlier than the booking.
 
-The time to the **first** quote is kept; sending a better one later doesn't change it. When the quote goes out the lead moves to **Quoted** within a minute.
+The time to the **first** quote is kept; sending a better one later doesn't change it. When the quote goes out the lead moves to **Quoted** within a minute, unless you chose its stage after that quote or the setting says not to.
 
 **Change** on a linked quote corrects the time or takes it off. The booking itself is never touched.
 
@@ -54,8 +54,8 @@ An organiser or a sponsor is only marked won. An organiser applies for an accoun
 
 ## Settings
 
-At the bottom of the page: how soon counts as **due soon** (7 days), how long the board keeps won and lost leads (90 days), whether a sent quote moves its lead (yes), the days the time to quote is worked out over (90), and the most rows in one CSV (500). Each needs two-step sign-in and a reason.
+At the bottom of the page, each with its default: how soon counts as **due soon** (7 days), how long the board keeps won and lost leads (90 days), whether a sent quote moves its lead (yes), the days the time to quote is worked out over (90), and the most rows in one CSV (500). Each needs two-step sign-in and a reason.
 
 ## If someone asks you to forget them
 
-Open the lead, clear their name and role, and take them out of the next step and the notes. System → Guests and data doesn't look here.
+Open the lead, clear their name and role, and take them out of the next step and the notes. If you wrote their name in the notes for a host, clear it on the Company's page too. System → Guests and data doesn't look here.

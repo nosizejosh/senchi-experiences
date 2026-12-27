@@ -6,7 +6,7 @@
  */
 import { cedisTyped, isLeadDay, leadProblem, LEAD_KINDS, LEAD_STAGES, tidyLead, type LeadInput, type LeadKind, type LeadStage } from './pipeline'
 
-/** Rows and cells, quotes and line breaks inside them read; commas, or semicolons and tabs as some Excels write */
+/** Rows and cells, quotes and line breaks inside them read; commas, or semicolons and tabs as some Excels write. Empty rows are kept, so a row's number is its spreadsheet's */
 export function csvRows(text: string): string[][] {
   const t = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
   const head = t.split('\n', 1)[0] ?? ''
@@ -26,7 +26,7 @@ export function csvRows(text: string): string[][] {
     else cell += c
   }
   if (cell || row.length) { row.push(cell); rows.push(row) }
-  return rows.filter(r => r.some(x => x.trim()))
+  return rows
 }
 
 /** The names each column goes by: ours, the tracker's fields and its form's labels */
@@ -69,7 +69,8 @@ export const leadKey = (kind: string, name: string) => `${kind}:${low(name)}`
 
 /** What a file would add; `have`: the leads already here, by `leadKey()` */
 export function readLeadCsv(text: string, have: Set<string>, maxRows: number): CsvRead {
-  const [head, ...rows] = csvRows(text)
+  const [first, ...rows] = csvRows(text).map((cells, i) => ({ cells, row: i + 1 })).filter(r => r.cells.some(x => x.trim()))
+  const head = first?.cells
   const none = (error: string): CsvRead => ({ error, leads: [], skipped: [] })
   if (!head) return none('The file is empty.')
   const names = head.map(low)
@@ -81,9 +82,8 @@ export function readLeadCsv(text: string, have: Set<string>, maxRows: number): C
   const seen = new Set(have)
   const leads: CsvLead[] = []
   const skipped: CsvSkip[] = []
-  rows.forEach((r, i) => {
+  rows.forEach(({ cells: r, row }) => {
     const cell = (k: string) => at[k]! >= 0 ? (r[at[k]!] ?? '').trim() : ''
-    const row = i + 2
     const name = cell('name')
     const skip = (why: string) => { skipped.push({ row, name: name || '(no name)', why }) }
     const kindText = low(cell('kind'))

@@ -41,7 +41,10 @@ async function choose(e: Event) {
   problem.value = ''
   if (!f) return
   fileName.value = f.name
-  csv.value = await f.text()
+  // Excel's plain "CSV" on Windows isn't UTF-8: read that way, Café would lose its é
+  const bytes = await f.arrayBuffer()
+  try { csv.value = new TextDecoder('utf-8', { fatal: true }).decode(bytes) }
+  catch { csv.value = new TextDecoder('windows-1252').decode(bytes) }
   if (!csv.value.trim()) { problem.value = 'The file is empty.'; return }
   await send(false)
 }

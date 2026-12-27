@@ -23,8 +23,8 @@ describe('a lead (#1095, D439)', () => {
   it('only a company or an institution becomes a Company', () => {
     expect((['company', 'institution', 'organiser', 'sponsor'] as const).filter(becomesCompany)).toEqual(['company', 'institution'])
   })
-  it.each([['GH₵1,250.50', 125050], ['1250.5', 125050], ['GHS 12,000', 1200000], ['0', 0], ['', null], ['  ', null]])('reads %s as %s pesewas', (t, n) => expect(cedisTyped(t)).toBe(n))
-  it.each(['about 5000', '12.345', '-5', '1.2.3'])('%s is no amount', t => expect(cedisTyped(t)).toBeNaN())
+  it.each([['GH₵1,250.50', 125050], ['1250.5', 125050], ['GHS 12,000', 1200000], ['1,250,000.5', 125000050], ['12 000', 1200000], ['0', 0], ['', null], ['  ', null]])('reads %s as %s pesewas', (t, n) => expect(cedisTyped(t)).toBe(n))
+  it.each(['about 5000', '12.345', '-5', '1.2.3', '1250,50', '12,00', '1,2500'])('%s is no amount', t => expect(cedisTyped(t)).toBeNaN())
 })
 
 describe('the next step (R13)', () => {
@@ -84,7 +84,7 @@ describe('leads from a CSV (#1095)', () => {
   ].join('\r\n')
 
   it('reads quotes, commas and line breaks inside a cell, and the marks Excel adds', () => {
-    expect(csvRows('\uFEFFa,b\r\n"x, ""y""\nz",2\r\n\r\n')).toEqual([['a', 'b'], ['x, "y"\nz', '2']])
+    expect(csvRows('\uFEFFa,b\r\n"x, ""y""\nz",2\r\n')).toEqual([['a', 'b'], ['x, "y"\nz', '2']])
     expect(csvRows('a;b\n1;2')).toEqual([['a', 'b'], ['1', '2']])
   })
   it('takes the tracker as it is: its kinds, its stages, what has no box in the notes, partners left out by name', () => {
@@ -108,6 +108,10 @@ describe('leads from a CSV (#1095)', () => {
       [8, 'its date "31/02/2027" isn\'t a day like 2027-02-12 or 12/02/2027'], [9, 'Say what happens on that day'], [10, 'Give its name, 2 to 120 characters']
     ])
   })
+  it('numbers a skipped row as the spreadsheet does, empty rows between them or not', () => {
+    const r = readLeadCsv('name;kind;value\nAcme;company;1250,50\n;;\n\nBeta;charity;\n;;\n', new Set(), 500)
+    expect(r.skipped.map(s => [s.row, s.why.split(' isn')[0]])).toEqual([[2, 'its value "1250,50"'], [5, 'its kind "charity"']])
+  })
   it('refuses a file with no names, no rows or too many', () => {
     expect(readLeadCsv('', new Set(), 10).error).toMatch(/empty/)
     expect(readLeadCsv('company\nAcme', new Set(), 10).error).toMatch(/name and kind/)
@@ -127,12 +131,13 @@ describe('its settings and its log', () => {
   it('an event keeps the stage and the amount, and never a word of what a lead says', () => {
     expect(activitySubject('pipeline_lead', '01a22222-2222-7222-8222-222222222222').id).toBe('01a22222-2222-7222-8222-222222222222')
     expect(activityFacts({ kind: 'sponsor', to: 'talking', leads: 3, name: 'Ama Test' })).toEqual({ facts: { kind: 'sponsor', to: 'talking', leads: 3 }, left: ['name'] })
+    expect(activityChange([{ field: 'askedAt', before: '2027-03-01T08:00:00.000Z', after: '2027-02-28T10:00:00.000Z' }])).toEqual([{ field: 'askedAt', before: '2027-03-01T08:00:00.000Z', after: '2027-02-28T10:00:00.000Z' }])
     expect(activityChange([{ field: 'stage', before: 'found', after: 'approached' }, { field: 'contactName', before: null, after: 'Ama Test' }, { field: 'nextStep', before: null, after: 'Ring Ama' }, { field: 'notes', before: 'a', after: 'b' }])).toEqual([
       { field: 'stage', before: 'found', after: 'approached' }, { field: 'contactName', kept: false }, { field: 'nextStep', kept: false }, { field: 'notes', kept: false }
     ])
   })
   it('stays 82Brands\' own, and has words', () => {
-    for (const a of ['lead_added', 'lead_changed', 'stage_changed', 'lead_won', 'leads_imported', 'quote_linked', 'quote_unlinked']) {
+    for (const a of ['lead_added', 'lead_changed', 'stage_changed', 'lead_won', 'leads_imported', 'quote_linked', 'quote_changed', 'quote_unlinked']) {
       expect(activityPlatformOnly(`pipeline.${a}`), a).toBe(true)
       expect(activityWords(`pipeline.${a}`), a).toMatch(/lead/i)
     }
