@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm'
-import { activityDigest, activityEvent } from '../../../../server/database/schema'
+import { activityDigest, activityEvent, eventWords } from '../../../../server/database/schema'
 import { getAdminDB } from '../../../../server/utils/db-admin'
 import { rulesEras } from '../../../../server/utils/ruleSettings'
 import { ACTIVITY_CLASSES, ACTIVITY_FLOORS, ACTIVITY_KEEP_RULES, goesOn, monthsKept, type ActivityClass } from '../../shared/utils/activityRules'
@@ -159,7 +159,10 @@ export async function clearOldEvents(now = new Date()): Promise<Record<ActivityC
       // The trigger lets go only for this, only in this transaction, and only past the law's floor
       await tx.execute(sql`select set_config('activity.retention', 'on', true)`)
       const kinds = d.keptAs === 'rest' ? sql`${activityEvent.kind} not in ('money', 'access')` : eq(activityEvent.kind, d.keptAs)
-      await tx.delete(activityEvent).where(and(kinds, sql`${activityEvent.writtenAt} >= ${`${d.day}T00:00:00Z`}::timestamptz and ${activityEvent.writtenAt} < ${dayAfter(d.day)}::timestamptz`))
+      const those = and(kinds, sql`${activityEvent.writtenAt} >= ${`${d.day}T00:00:00Z`}::timestamptz and ${activityEvent.writtenAt} < ${dayAfter(d.day)}::timestamptz`)
+      // The words beside them go too
+      await tx.delete(eventWords).where(inArray(eventWords.eventId, tx.select({ id: activityEvent.id }).from(activityEvent).where(those)))
+      await tx.delete(activityEvent).where(those)
       await tx.update(activityDigest).set({ clearedAt: now }).where(and(eq(activityDigest.day, d.day), eq(activityDigest.keptAs, d.keptAs)))
       // No day goes without the line that says so
       await trace({ action: 'activity.cleared', kind: 'system', facts: { keptAs: d.keptAs, items: d.events, date: d.day } }, tx)
