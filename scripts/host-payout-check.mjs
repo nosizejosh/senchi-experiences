@@ -327,6 +327,28 @@ try {
     await q(`UPDATE booking SET on_credit_at = now() WHERE code = $1`, [b4.code])
     await build()
     check(!(await itemOf(b4)) && (await waits(b4)) === null, 'a cancellation settled with the company by hand never joins')
+    // …unless Finance puts its shares on the list (#921). Card money and GH₵100 by bank here: the partner's stop had joined by
+    // itself, so this is about the host's alone, cut to what is in and never waiting for more
+    const theirs = await itemOf(b4, slugs.partner)
+    const card = async () => (await admin('GET', `${base}/bookings/${b4.code}`)).json.credit.byHand.shares
+    let sc = await card()
+    check(sc.hostPesewas === 25000 && !sc.partners.length && !sc.payouts.length, `the card offers the host's own, up to 250.00, and not the partner's (${JSON.stringify(sc)})`)
+    r = await admin('POST', `${base}/bookings/${b4.code}/transfers`, { amountPesewas: 10000, receivedOn: today, reference: 'OWN 921', seen: true, shares: true })
+    await build()
+    let listed = await itemOf(b4)
+    sc = await card()
+    check(r.status === 200 && listed?.kind === 'late_cancel' && listed.amount_pesewas === Math.floor(25000 * Math.min(1, (kept + 10000) / 50000)) && (await waits(b4)) === null && sc.payouts.length === 1, `ticked with the transfer, the host's joins, cut to what is in (${r.status}, ${listed?.amount_pesewas} with ${kept + 10000} in)`)
+    r = await admin('POST', `${base}/bookings/${b4.code}/charge-shares`, { on: false })
+    check(r.status === 200 && !(await itemOf(b4)) && (await itemOf(b4, slugs.partner))?.payout_id === theirs?.payout_id && !!theirs, `taken off: it leaves the payout at once, and the partner's stays (${r.status})`)
+    r = await admin('POST', `${base}/bookings/${b4.code}/charge-shares`, { on: true })
+    await build()
+    listed = await itemOf(b4)
+    const wasPo = await one('SELECT status, paid_at FROM payout WHERE id = $1', [listed.payout_id])
+    await q(`UPDATE payout SET status = 'paid', method = 'manual', reference = 'MM 921', paid_at = now() - interval '1 minute' WHERE id = $1`, [listed.payout_id])
+    check((await card()).hostBefore.length === 1, 'the host paid before more of the charge came in: the card says so, for the rest to be paid by hand')
+    await q('UPDATE payout SET status = $2, method = NULL, reference = NULL, paid_at = $3 WHERE id = $1', [listed.payout_id, wasPo.status, wasPo.paid_at])
+    await admin('POST', `${base}/bookings/${b4.code}/charge-shares`, { on: false })
+    await q(`DELETE FROM bank_transfer WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b4.code])
     // Its terms keep half of 500.00 and half of the partner's 500.00: the company owes 500.00
     const companyPaid = n => q(`UPDATE payment SET amount_pesewas = $2 WHERE id = (SELECT id FROM payment WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND status = 'success' LIMIT 1)`, [b4.code, n])
     await q(`UPDATE booking SET cancel_charge_pesewas = 50000 WHERE code = $1`, [b4.code])

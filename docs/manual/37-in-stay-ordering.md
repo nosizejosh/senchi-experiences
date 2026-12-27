@@ -16,11 +16,22 @@ A card with a QR code in each flat opens a menu on the guest's phone. They order
 2. **Flats and their QR cards:** give the flat a short name (F2) and tap **Turn on**, then **Print card**. Put it where guests see it. Until a card is on, nothing changes for guests.
 3. **New code** if a card is lost or photographed: the old card, and every phone that opened the menu with it, stop at once. Print the new one before the next guest.
 
-The times and limits are in **Settings → Booking rules → In-stay ordering**. By default a guest has 15 minutes to pay, an order nobody has seen is late after 15, one thing is for at most 10 people, on the last day meals and extras stop at 11:00, guests can move or cancel their own order until 2 hours before its time, and orders on a company's bill stop at GH₵1,000 a stay.
+The times and limits are in **Settings → Booking rules → In-stay ordering**. By default a guest has 15 minutes to pay, an order nobody has seen is late after 15, one thing is for at most 10 people (a ride takes as many as its biggest vehicle), on the last day meals and extras stop at 11:00, guests can move or cancel their own order until 2 hours before its time, and orders on a company's bill stop at GH₵1,000 a stay.
 
 ## What the guest does
 
 They scan the card. The phone that booked can also open the menu from its booking page, under **In your flat**, with nothing to type. Any other phone types the booking code and the last four digits of the phone that booked, once. Only a guest staying in that flat that day, whose stay is paid in full or on a company's credit, can order.
+
+They put in how many people each thing is for: breakfast, a car, or a boat that takes only so many. It starts at one, whatever the booking says. You read it on the order: "Car back to Accra for 5 people (2 cars)". Something with one price whoever comes, such as a cake, doesn't ask.
+
+**Cars, minibuses and buses.** A ride can come in several vehicles, and the guest picks one. Five people might see "2 cars, up to 3 in each", "Big car, takes 6" and "Minibus, takes 14", each with its price. The lowest price is picked until they tap another. To set it up, in **Catalogue**:
+
+1. Make a product for each vehicle: kind **Transfer**, priced by the **car**, with its own price and schedule.
+2. Set **Max guests** to how many people one takes, and **Vehicle** to Car, Big car, Minibus or Bus.
+3. Give them all the same words in **Ride guests choose it for**, such as "Ride back to Accra".
+4. Put each on the menu in **In-stay**.
+
+With only one vehicle, more people than it takes means another of the same, and the page says so with the price.
 
 They pick, choose the days and a time, and pay by MoMo, card or a gift card that covers all of it. Nothing is ordered until it's paid. Then they see each step you tap: Paid, Seen, On its way, Done.
 
@@ -42,7 +53,7 @@ When the stay is on a company's credit, the guest pays nothing: the order goes o
 Open `/host/<your organisation>` on your phone, or **Host app** on the In-stay ordering page, and add it to the home screen. Everyone in the team can use it.
 
 - **New** orders are on top. Tap **I've seen it**, then **On its way**, then **Done**. The guest sees each tap with its time.
-- **Next**, **Tomorrow**, **Later** and **Done today** follow, with guests arriving and leaving: **They're in**, **They've left**.
+- **Next**, **Tomorrow**, **Later** and **Done today** follow, with guests arriving and leaving: **They're in**, **They've left**. When a group shares two flats, each flat says how many of them it is for (everyone, if you changed the flats on their quote); so does a stop only some of them do.
 - **Tell me about new orders** sends a notification for each one, even with the app closed. On an iPhone, add it to the home screen first.
 
 If nobody taps **I've seen it** in time, the order turns red on Home, the owners and admins get an email, and the guest is told to ask a person.

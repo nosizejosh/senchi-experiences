@@ -6796,6 +6796,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "charge_shares_at": {
+          "name": "charge_shares_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "credit_reminders": {
           "name": "credit_reminders",
           "type": "jsonb",
@@ -6841,9 +6847,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "booking_organization_idx": {
           "name": "booking_organization_idx",
@@ -6856,9 +6862,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "booking_promo_idx": {
           "name": "booking_promo_idx",
@@ -6871,10 +6877,10 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"booking\".\"promo_code\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "booking_group_plan_idx": {
           "name": "booking_group_plan_idx",
@@ -6887,10 +6893,10 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"booking\".\"group_plan_id\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "booking_corporate_account_idx": {
           "name": "booking_corporate_account_idx",
@@ -6903,117 +6909,117 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"booking\".\"corporate_account_id\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "booking_organization_id_organization_id_fk": {
           "name": "booking_organization_id_organization_id_fk",
           "tableFrom": "booking",
+          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
-          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "booking_theme_id_theme_id_fk": {
           "name": "booking_theme_id_theme_id_fk",
           "tableFrom": "booking",
+          "tableTo": "theme",
           "columnsFrom": [
             "theme_id"
           ],
-          "tableTo": "theme",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "booking_created_by_user_id_fk": {
           "name": "booking_created_by_user_id_fk",
           "tableFrom": "booking",
+          "tableTo": "user",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "booking_quoted_by_user_id_fk": {
           "name": "booking_quoted_by_user_id_fk",
           "tableFrom": "booking",
+          "tableTo": "user",
           "columnsFrom": [
             "quoted_by"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "booking_group_plan_id_group_plan_id_fk": {
           "name": "booking_group_plan_id_group_plan_id_fk",
           "tableFrom": "booking",
+          "tableTo": "group_plan",
           "columnsFrom": [
             "group_plan_id"
           ],
-          "tableTo": "group_plan",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "booking_corporate_account_same_org_fk": {
           "name": "booking_corporate_account_same_org_fk",
           "tableFrom": "booking",
+          "tableTo": "corporate_account",
           "columnsFrom": [
             "corporate_account_id",
             "organization_id"
           ],
-          "tableTo": "corporate_account",
           "columnsTo": [
             "id",
             "organization_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "booking_code_unique": {
           "name": "booking_code_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "booking_idempotency_key_unique": {
           "name": "booking_idempotency_key_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "idempotency_key"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "booking_id_org_unique": {
           "name": "booking_id_org_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "id",
             "organization_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -7065,6 +7071,10 @@
         "booking_cancel_charge_check": {
           "name": "booking_cancel_charge_check",
           "value": "\"booking\".\"cancel_charge_pesewas\" is null or (\"booking\".\"cancel_charge_pesewas\" >= 0 and \"booking\".\"on_credit_at\" is not null and \"booking\".\"status\" in ('cancelled', 'refunded'))"
+        },
+        "booking_charge_shares_check": {
+          "name": "booking_charge_shares_check",
+          "value": "\"booking\".\"charge_shares_at\" is null or (\"booking\".\"cancel_charge_pesewas\" is null and \"booking\".\"on_credit_at\" is not null and \"booking\".\"status\" in ('cancelled', 'refunded'))"
         },
         "booking_split_check": {
           "name": "booking_split_check",
@@ -9108,6 +9118,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "price_off_pesewas": {
+          "name": "price_off_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "price_off_from_pesewas": {
+          "name": "price_off_from_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -9160,9 +9182,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "payment_refund_booking_idx": {
           "name": "payment_refund_booking_idx",
@@ -9175,77 +9197,77 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "payment_refund_organization_id_organization_id_fk": {
           "name": "payment_refund_organization_id_organization_id_fk",
           "tableFrom": "payment_refund",
+          "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
           ],
-          "tableTo": "organization",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "payment_refund_requested_by_user_id_fk": {
           "name": "payment_refund_requested_by_user_id_fk",
           "tableFrom": "payment_refund",
+          "tableTo": "user",
           "columnsFrom": [
             "requested_by"
           ],
-          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "payment_refund_payment_same_org_fk": {
           "name": "payment_refund_payment_same_org_fk",
           "tableFrom": "payment_refund",
+          "tableTo": "payment",
           "columnsFrom": [
             "payment_id",
             "organization_id"
           ],
-          "tableTo": "payment",
           "columnsTo": [
             "id",
             "organization_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "payment_refund_booking_same_org_fk": {
           "name": "payment_refund_booking_same_org_fk",
           "tableFrom": "payment_refund",
+          "tableTo": "booking",
           "columnsFrom": [
             "booking_id",
             "organization_id"
           ],
-          "tableTo": "booking",
           "columnsTo": [
             "id",
             "organization_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "payment_refund_paystack_refund_id_unique": {
           "name": "payment_refund_paystack_refund_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "paystack_refund_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -9253,6 +9275,10 @@
         "payment_refund_rounded_up_check": {
           "name": "payment_refund_rounded_up_check",
           "value": "\"payment_refund\".\"rounded_up_pesewas\" >= 0 and \"payment_refund\".\"rounded_up_pesewas\" < 100"
+        },
+        "payment_refund_price_off_check": {
+          "name": "payment_refund_price_off_check",
+          "value": "\"payment_refund\".\"price_off_pesewas\" is null or (\"payment_refund\".\"price_off_pesewas\" between 0 and \"payment_refund\".\"amount_pesewas\" and \"payment_refund\".\"reason\" = 'admin' and \"payment_refund\".\"price_off_from_pesewas\" is not null)"
         },
         "payment_refund_amount_check": {
           "name": "payment_refund_amount_check",
@@ -17491,7 +17517,7 @@
         },
         "message_log_audience_check": {
           "name": "message_log_audience_check",
-          "value": "\"message_log\".\"audience\" in ('guest', 'partner')"
+          "value": "\"message_log\".\"audience\" in ('guest', 'partner', 'staff')"
         },
         "message_log_channel_check": {
           "name": "message_log_channel_check",

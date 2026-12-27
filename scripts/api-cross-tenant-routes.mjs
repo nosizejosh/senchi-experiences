@@ -104,7 +104,7 @@ export const COVERED = [
   'host/[slug]/companies/[id]/link.delete.ts',
   'host/[slug]/companies/[id]/credit.put.ts',
   'host/[slug]/bookings/[code]/credit.post.ts',
-  'host/[slug]/bookings/[code]/transfers.post.ts', 'host/[slug]/bookings/[code]/paybacks.post.ts',
+  'host/[slug]/bookings/[code]/transfers.post.ts', 'host/[slug]/bookings/[code]/paybacks.post.ts', 'host/[slug]/bookings/[code]/charge-shares.post.ts',
   'host/[slug]/transfers/[id]/reverse.post.ts',
   'host/[slug]/in-stay/day.get.ts',
   'host/[slug]/in-stay/taps.post.ts',

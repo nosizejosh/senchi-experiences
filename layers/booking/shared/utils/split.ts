@@ -474,9 +474,10 @@ export type MoveSharesBy = 'organiser' | 'everyone'
  * organiser's share, or on everyone's in proportion (`changeParts()`: only
  * payers still in the split). Cheaper: it comes off what is still to pay, in
  * proportion; nobody's share falls below what they have paid, since a move
- * refunds nothing. `parts`: each payer's change, for staff to read first.
+ * refunds nothing. What a sys-admin refunded to one of them for a cheaper day
+ * comes off that share first (`took`). `parts`: each payer's change, for staff to read first.
  */
-export function sharesAfterMove(payers: SplitPayer[], all: SplitPayment[], refunds: RefundRow[], newTotal: number, by: MoveSharesBy, min = SPLIT_MIN_PESEWAS): { changes: PayerChange[], parts: Array<{ number: number, changePesewas: number }> } | { error: string } {
+export function sharesAfterMove(payers: SplitPayer[], all: SplitPayment[], refunds: RefundRow[], newTotal: number, by: MoveSharesBy, min = SPLIT_MIN_PESEWAS, /** By payer: refunded to them for a cheaper day, and coming off the price now (#1062) */ took: Record<string, number> = {}): { changes: PayerChange[], parts: Array<{ number: number, changePesewas: number }> } | { error: string } {
   const payments = ownedAmounts(all, refunds)
   const order = [...payers].sort((a, b) => a.number - b.number)
   const was = order.map(p => effectiveShare(p))
@@ -487,11 +488,14 @@ export function sharesAfterMove(payers: SplitPayer[], all: SplitPayment[], refun
     now = was.map((s, i) => s + parts.filter(p => p.payerId === order[i]!.id).reduce((n, p) => n + p.payPesewas, 0))
   }
   else if (more < 0) {
-    const left = order.map((p, i) => p.status === 'due' ? Math.max(0, was[i]! - paidBy(payments, p.id)) : 0)
+    // First what was refunded to someone for it comes off their own share, whoever still owes (#1062, D395)
+    const eased = order.map((p, i) => was[i]! - Math.min(was[i]!, took[p.id] ?? 0))
+    const fall = newTotal - eased.reduce((n, x) => n + x, 0)
+    const left = order.map((p, i) => p.status === 'due' ? Math.max(0, eased[i]! - paidBy(payments, p.id)) : 0)
     const open = left.reduce((n, x) => n + x, 0)
-    if (open + more < 0) return { error: 'The new day costs less than the group has paid. Keep the price, or cancel with the refund the terms allow.' }
+    if (open + fall < 0) return { error: 'The new day costs less than the group has paid. Keep the price, or cancel with the refund the terms allow.' }
     // What Paystack couldn't take from one goes to whoever has most still to pay: never to someone who has paid
-    const rest = scaleTo(left, open + more)
+    const rest = scaleTo(left, open + fall)
     const most = rest.indexOf(Math.max(...rest))
     for (let i = 0; i < rest.length; i++) {
       if (i !== most && rest[i]! < min) {
@@ -499,7 +503,7 @@ export function sharesAfterMove(payers: SplitPayer[], all: SplitPayment[], refun
         rest[i] = 0
       }
     }
-    now = was.map((s, i) => s - left[i]! + rest[i]!)
+    now = eased.map((s, i) => s - left[i]! + rest[i]!)
   }
   return {
     changes: order.flatMap((p, i) => now[i] === was[i] ? [] : [{ id: p.id, sharePesewas: now[i]! > 0 ? now[i]! : null }]),

@@ -46,4 +46,12 @@ describe('what counts as a price change', () => {
     expect(pricesToExplain({ ...p, status: 'draft' }, { ...p, netRatePesewas: 31_000 })).not.toEqual([])
     expect(pricesToExplain({ ...draft, status: 'unpublished' }, p)).not.toEqual([])
   })
+
+  it('a draft on a company\'s card: a new unit asks why though it has no price; nothing else does (#920, D411)', () => {
+    const draft = { ...p, status: 'draft', priceBasis: 'group', netRatePesewas: null, guestPricePesewas: null }
+    const unit = { ...draft, priceBasis: 'per_person' }
+    expect(pricesToExplain(draft, unit)).toEqual([])
+    expect(pricesToExplain(draft, unit, true)).toEqual([{ field: 'priceBasis', label: 'Priced', before: 'per group', after: 'per person' }])
+    expect(pricesToExplain(draft, { ...draft, netRatePesewas: 30_000, guestPricePesewas: 35_200 }, true)).toEqual([])
+  })
 })

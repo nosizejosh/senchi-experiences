@@ -13,7 +13,7 @@ const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ done: [] }>()
 const toast = useToast()
 
-interface Preview { /** Paid in shares: whose changes (#965) */ shares?: Array<{ number: number, name: string, organiser: boolean, changePesewas: number }>, from: string, to: string, totalBeforePesewas: number | null, totalPesewas: number | null, changePesewas: number, paidPesewas: number, leftPesewas: number | null, depositPesewas: number | null, balanceDueDate: string | null, quoteValidUntil: string | null, status: string, priceKept: boolean, needsPartners: boolean, stops: Array<{ label: string, from: string, to: string }>, counts?: Array<{ label: string, from: string, to: string }>, partnerPay?: Array<{ label: string, fromPesewas: number, toPesewas: number }>, flights?: string[], orders?: { going: Array<{ label: string, from: string, to: string, time: string }>, off: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number }> } }
+interface Preview { /** Refunded for a cheaper day, coming off the price now (#1062) */ priceOffPesewas?: number, /** Paid in shares: whose changes (#965) */ shares?: Array<{ number: number, name: string, organiser: boolean, changePesewas: number }>, from: string, to: string, totalBeforePesewas: number | null, totalPesewas: number | null, changePesewas: number, paidPesewas: number, leftPesewas: number | null, depositPesewas: number | null, balanceDueDate: string | null, quoteValidUntil: string | null, status: string, priceKept: boolean, needsPartners: boolean, stops: Array<{ label: string, from: string, to: string }>, counts?: Array<{ label: string, from: string, to: string }>, partnerPay?: Array<{ label: string, fromPesewas: number, toPesewas: number }>, flights?: string[], orders?: { going: Array<{ label: string, from: string, to: string, time: string }>, off: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number }> } }
 
 const today = new Date().toISOString().slice(0, 10)
 const to = ref('')
@@ -107,6 +107,7 @@ async function save() {
               <dt class="text-muted">Quote's last day to pay</dt><dd class="text-right">{{ preview.quoteValidUntil }}</dd>
             </template>
           </dl>
+          <p v-if="preview.priceOffPesewas" class="text-xs text-muted">{{ staffCedis(preview.priceOffPesewas) }} refunded for a cheaper day comes off the price. If the trip later costs more, it is asked for again.</p>
           <ul class="border-t border-default pt-2 text-xs text-muted">
             <li v-for="s in preview.stops" :key="s.label">{{ s.label }}: {{ s.from }} → {{ s.to }}</li>
           </ul>

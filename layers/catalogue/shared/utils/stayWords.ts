@@ -4,6 +4,7 @@
  * the planner's word reader before the sheet is opened.
  */
 import { parsePlanChange } from './planChange'
+import { whoAfter } from './stayWho'
 import { addDays } from './stayDates'
 import { STAY_NIGHTS_MOST, quickAnswers, weekendsAhead, type StayRange, type WhenWho } from './stayNights'
 
@@ -50,8 +51,8 @@ function monthWeekend(t: string, o: { earliest: string, latest: string, weekend:
 /**
  * "Two nights from Friday for four of us", "fri 26 to sun 28 march", "next
  * weekend, 2 adults and a baby": what the planner reads (`parsePlanChange()`),
- * plus a first and last day, nights, the quick answers by name, a month's
- * weekends, children and a cot. Only what was said is given back; nothing
+ * who is coming among it, plus a first and last day, nights, the quick
+ * answers by name and a month's weekends. Only what was said is given back; nothing
  * said is null. A day it read but can't book is left out, never guessed.
  */
 export function parseStayWords(text: string, o: { today: string, earliest: string, latest: string, weekend: number[], midweek: number[] }): Partial<WhenWho> & { cheapest?: true } | null {
@@ -104,16 +105,12 @@ export function parseStayWords(text: string, o: { today: string, earliest: strin
   if (said) out.nights = num(said[1]!)
   if (out.nights) out.nights = Math.min(Math.max(out.nights, 1), STAY_NIGHTS_MOST)
 
-  const no = (what: string) => new RegExp(` (?:no|without|dont need|dont want|not) (?:(?:a|an|the|any|our) )?(?:${what}) `).test(t)
-  const kids = t.match(new RegExp(` ${NUM} (?:child|children|kid|kids)\\b`))
-  const adults = t.match(new RegExp(` ${NUM} adults?\\b`))
-  if (no('cot|baby|infant')) out.cot = false
-  else if (/ (cot|baby|infant) /.test(t)) out.cot = true
-  if (no('child|children|kids?')) out.children = 0
-  else if (kids) out.children = num(kids[1]!)
+  if (plan.cot != null) out.cot = plan.cot
+  if (plan.children != null) out.children = plan.children
   // "Four of us, two children": the four are everyone. How many is too many is the sheet's to say
-  const all = adults ? null : plan.guests ?? null
-  if (adults) out.adults = Math.max(1, num(adults[1]!))
-  else if (all) out.adults = Math.max(1, all - (kids && num(kids[1]!) < all ? num(kids[1]!) : 0))
+  if (plan.adults || plan.guests) {
+    const w = whoAfter({ guests: 1, children: 0, cot: false }, plan)
+    out.adults = w.guests - w.children
+  }
   return Object.keys(out).length ? out : null
 }

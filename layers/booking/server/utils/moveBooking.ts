@@ -16,8 +16,9 @@ import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { allocate, holdNeeds, type HoldNeed } from '../../shared/utils/holds'
 import { lockSlotsAndKin, readSlots, readStaySpace } from './staySpace'
 import { freshenFeeds } from './channelSync'
-import { bookingMoney, tripMoney, tripTotal } from '../../shared/utils/payments'
+import { bookingMoney, takeOffPrice, tripMoney, tripTotal } from '../../shared/utils/payments'
 import { lockOrders, ordersPreview, planOrders, saveOrders, settleOrders, type OrdersMove, type StopPlaces } from './moveOrders'
+import { groupShares } from '../../shared/utils/groupShares'
 import { leftFor } from './owed'
 import { changesOwedBack, changesUnsent, owedBackPesewas } from './changesOwedBack'
 import { cantMove, moveMoney, netAfterMove, staffPriced } from '../../shared/utils/move'
@@ -116,7 +117,7 @@ export async function planMove(organizationId: string, code: string, input: { da
   const countsPesewas = (await leftFor(db, b)).towardPesewas - b.inStayPesewas
   const orders = await planOrders(b, lines, input.date, plan ? await stopPlaces(b, lines, plan, keepPrice) : [])
   const inStay = b.inStayPesewas - orders.off.reduce((n, i) => n + i.amountPesewas, 0)
-  const result = moveMoney({
+  const money = (countsPesewas: number) => moveMoney({
     status: b.status as BookingStatus,
     totalPesewas: tripTotal(b),
     discountPesewas: b.discountPesewas ?? 0,
@@ -129,10 +130,15 @@ export async function planMove(organizationId: string, code: string, input: { da
     today,
     quoteValidUntil: b.quoteValidUntil
   })
+  let result = money(countsPesewas)
+  // Cheaper: what was refunded for it comes off the price, so it no longer counts as paid (#1062, D395)
+  const off = result.ok ? cheaperBy(b, result.totalPesewas, payments, refunds) : []
+  const priceOff = off.reduce((n, r) => n + r.tookPesewas, 0)
+  if (priceOff) result = money(countsPesewas - priceOff)
   if (!result.ok) throw new BookingError(409, result.reason)
   // A group paying in shares (#965, D393): the shares follow the new total, by the host's rule of the day it is moved
   const sharesBy: SharesBy | null = b.split && booked ? { by: (await rulesNow(HOST_BOOKING_RULES, b.organizationId)).groupMoves, min: (await getSplitSettings()).minSharePesewas } : null
-  const shares = sharesBy && result.totalPesewas != null ? await movedShares(db, b.id, result.totalPesewas, sharesBy, payments, refunds) : null
+  const shares = sharesBy && result.totalPesewas != null ? await movedShares(db, b.id, result.totalPesewas, sharesBy, payments, refunds, off) : null
   const withPartner = (id: string | null) => !!id && id !== b.organizationId
   const partners = lines.some(l => withPartner(l.supplierOrganizationId)) || [...orders.going.map(g => g.item), ...orders.off].some(i => withPartner(i.supplierOrganizationId))
   return {
@@ -153,7 +159,9 @@ export async function planMove(organizationId: string, code: string, input: { da
       totalPesewas: result.totalPesewas == null ? null : result.totalPesewas + inStay,
       changePesewas: result.totalPesewas == null ? 0 : result.totalPesewas + inStay - (b.totalPesewas ?? 0),
       paidPesewas: netPaid + inStay,
-      leftPesewas: result.totalPesewas == null ? null : Math.max(0, result.totalPesewas - countsPesewas),
+      leftPesewas: result.totalPesewas == null ? null : Math.max(0, result.totalPesewas - countsPesewas + priceOff),
+      /** Refunded by hand for a cheaper day, and coming off the price now (#1062, D395) */
+      priceOffPesewas: priceOff,
       /** Prices stay: staff priced this booking (a quote), or chose to keep them */
       priceKept: keepPrice,
       /** Staff must confirm the partners agreed the new day */
@@ -223,7 +231,9 @@ export async function moveBooking(organizationId: string, code: string, input: M
       }).where(eq(bookingLine.id, l.id))
     }
     // In the same save (#965), from the shares as they are now: someone may have covered another's, or dropped out
-    const shares = sharesBy && preview.totalPesewas != null ? await movedShares(tx, b!.id, preview.totalPesewas - inStay, sharesBy, pays, refs) : null
+    const off = cheaperBy(b!, preview.totalPesewas == null ? null : preview.totalPesewas - inStay, pays, refs)
+    for (const r of off) await tx.update(paymentRefund).set({ priceOffPesewas: r.priceOffPesewas }).where(eq(paymentRefund.id, r.id))
+    const shares = sharesBy && preview.totalPesewas != null ? await movedShares(tx, b!.id, preview.totalPesewas - inStay, sharesBy, pays, refs, off) : null
     // Nobody is asked for what staff didn't read: the rule, a covered share or the price may have changed since
     const said = (list: Array<[string, number]>) => list.map(([n, p]) => `${n}:${p}`).sort().join()
     if (said(Object.entries(input.shares ?? {})) !== said((shares?.parts ?? []).map(p => [String(p.number), p.changePesewas]))) throw new BookingError(409, 'Who in the group pays what changed since you looked. Look at the box again, then move it.', { shares: true })
@@ -251,7 +261,7 @@ export async function moveBooking(organizationId: string, code: string, input: M
     action: 'booking.date_changed',
     targetType: 'booking',
     targetId: code,
-    details: JSON.stringify({ from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.needsPartners ? { partnersAgreed: true } : {}), ...(preview.partnerPay.length ? { partnerPay: preview.partnerPay } : {}), ...(shareParts.length ? { shares: Object.fromEntries(shareParts.map(p => [`P${p.number}`, p.changePesewas])) } : {}), ...(orders.going.length || orders.off.length ? { orders: { moved: orders.going.map(g => g.item.label), refunded: orders.off.map(i => ({ item: i.id, label: i.label, amountPesewas: i.amountPesewas })) } } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) })
+    details: JSON.stringify({ from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.priceOffPesewas ? { priceOffPesewas: preview.priceOffPesewas } : {}), ...(preview.needsPartners ? { partnersAgreed: true } : {}), ...(preview.partnerPay.length ? { partnerPay: preview.partnerPay } : {}), ...(shareParts.length ? { shares: Object.fromEntries(shareParts.map(p => [`P${p.number}`, p.changePesewas])) } : {}), ...(orders.going.length || orders.off.length ? { orders: { moved: orders.going.map(g => g.item.label), refunded: orders.off.map(i => ({ item: i.id, label: i.label, amountPesewas: i.amountPesewas })) } } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) })
   })
   const refunds = await settleOrders(orders, { organizationId, code, ...by }, now)
   return { ...preview, result: 'moved' as const, /** What came off the guest's orders: none, sent, owed (an owner or admin sends it from Today) or unclear (82Brands checks) */ refunds }
@@ -378,12 +388,27 @@ async function stopPlaces(b: typeof booking.$inferSelect, lines: LineRow[], plan
   })
 }
 
+type Refunded = typeof paymentRefund.$inferSelect
+/** What refunds made for a cheaper day have off the price once the trip costs `newTripPesewas` (#1062, D395): none on an order from the flat, or when it costs no less */
+function cheaperBy(b: { totalPesewas: number | null, inStayPesewas: number }, newTripPesewas: number | null, payments: Array<typeof payment.$inferSelect>, refunds: Refunded[]) {
+  const was = tripTotal(b)
+  if (was == null || newTripPesewas == null) return []
+  return takeOffPrice(tripMoney(payments, refunds).refunds.sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime()), was, newTripPesewas)
+}
+const withPriceOff = (refunds: Refunded[], off: { id: string, priceOffPesewas: number }[]): Refunded[] =>
+  refunds.map(r => ({ ...r, priceOffPesewas: off.find(x => x.id === r.id)?.priceOffPesewas ?? r.priceOffPesewas }))
+
 interface SharesBy { by: 'organiser' | 'everyone', min: number }
 /** The shares on the trip's new total (#965, D393), or the refusal: a new day never takes a share below what its payer has paid */
-async function movedShares(db: Pick<Tx, 'select'>, bookingId: string, tripTotalPesewas: number, how: SharesBy, payments: Array<typeof payment.$inferSelect>, refunds: Array<typeof paymentRefund.$inferSelect>) {
+async function movedShares(db: Pick<Tx, 'select'>, bookingId: string, tripTotalPesewas: number, how: SharesBy, payments: Array<typeof payment.$inferSelect>, refunds: Refunded[], off: ReturnType<typeof cheaperBy>) {
   const payers = await db.select().from(bookingPayer).where(eq(bookingPayer.bookingId, bookingId))
-  const trip = tripMoney(payments, [...refunds, ...await changesOwedBack(db as Tx, bookingId)])
-  const r = sharesAfterMove(payers, trip.payments, trip.refunds, tripTotalPesewas, how.by, how.min)
+  const took: Record<string, number> = {}
+  for (const r of off) {
+    const payer = payments.find(p => p.id === r.paymentId)!.payerId
+    took[payer] = (took[payer] ?? 0) + r.tookPesewas
+  }
+  const trip = tripMoney(payments, [...withPriceOff(refunds, off), ...await changesOwedBack(db as Tx, bookingId)])
+  const r = sharesAfterMove(payers, trip.payments, trip.refunds, tripTotalPesewas, how.by, how.min, took)
   if ('error' in r) throw new BookingError(409, r.error)
   return { ...r, payers }
 }
@@ -444,7 +469,7 @@ type PlannedLine = QuoteLine & { pay: ReturnType<typeof netAfterMove> }
  * The new day's price for each line of the booking. The plan has one stop a
  * product, for the whole trip; a stay's line has its own nights (#834, D364).
  * One more night after a weather change (D261) is a second line of the same
- * stay, and leaves any other stay on the trip a night short of its end. So
+ * stay; before #914 it left any other stay on the trip a night short of its end. So
  * each is priced for the nights it holds, else from its day to the same
  * stay's next line, and the lines always add up to the total.
  */
@@ -507,12 +532,11 @@ export interface MovedStop { product: string, day: number, guests?: number, arri
 /** The booking's stops as the planner sends them: one stop a product, for those of the group it was booked for (#829, D363), a pick-up's arrivals together on it (#540, D262) */
 export function stopsOfLines(lines: LineRow[], guests: number): MovedStop[] {
   const by = new Map<string, MovedStop>()
-  // Flats shared by the group take everyone between them, or the engine refuses the day. Staff who took one off a quote, or
-  // put another in, arranged the beds themselves: then nobody's share is known, and each counts everyone as before (#829)
-  const beds = [...new Map(lines.filter(l => l.priceBasis === 'night').map(l => [l.productSlug, l.guests])).values()]
-  const shared = beds.reduce<number>((n, g) => n + (g ?? guests), 0) === guests
-  for (const l of [...lines].sort(inOrder)) {
-    const s = by.get(l.productSlug) ?? { product: l.productSlug, day: l.day, ...(l.guests && (shared || l.priceBasis !== 'night') ? { guests: l.guests } : {}) }
+  const sorted = [...lines].sort(inOrder)
+  const few = groupShares(sorted, guests)
+  for (const l of sorted) {
+    const share = few.get(l.productSlug)
+    const s = by.get(l.productSlug) ?? { product: l.productSlug, day: l.day, ...(share ? { guests: share } : {}) }
     // A departure's day is its flight's, which may be the one after its car's (#644)
     if (l.arrival) {
       const { nextDay, ...a } = l.arrival

@@ -92,6 +92,15 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 
 **Expected:** The first saves. The second says "Someone changed this card since you opened it. Reload the page and look again." After a reload the card says GH₵301.00. Put it back to 300.
 
+### B9. A draft priced by something else · 5 min · backoffice
+**Steps:**
+1. In the Catalogue open **Group transfer from Accra**, a draft on the test company's card at GH₵2,500 a group. Change **Priced** to **Per person** and read what appears under Price. **Save** with the reason empty.
+2. Type "Test B9" and **Save**.
+3. Open the test company and its **Price history**.
+4. Back on the product, change **Priced** to **Per group** with the reason "Back again" and save.
+
+**Expected:** 1: "This also changes agreed prices with companies." and "`<test company>`: GH₵2,500 a group becomes GH₵2,500 a person". The save says "Say why the price changes" and saves nothing. 2: it saves. 3: the newest line has “Test B9”, the card's days and "Group transfer from Accra: GH₵2,500 a group → GH₵2,500 a person".
+
 ## C. A booking for a company
 
 ### C1. Name the company · 3 min · backoffice
@@ -403,6 +412,15 @@ A company's own people booking at its prices through its link (#585, D256). The 
 
 **Expected:** Under "Other places that sleep all of you", F2 says "GH₵1,308 in all (with your company's prices)"; F3, not on the card, says "GH₵1,408 in all" with no mark. Choosing F2 puts GH₵1,308 in the total.
 
+### H10. The weather changes a company's day · 15 min · sysadmin
+**Steps:**
+1. Do the weather plan's section 0 (steps 1 and 2) with the test cruise. On the test company's rate card add that cruise at the lowest price the page allows, with a reason. Note its **agreed price** and its **usual price** a person.
+2. On the phone with the company's link, plan 2 nights for 2 with the cruise on the second day, and book it. Pay in full.
+3. Make the cruise's weather bad, then the next day's good (weather plan, test 01, steps 3 and 4), and open **Keep <day> dry** on the booking page.
+4. Take the cruise off the rate card, with a reason, and reload the booking page. Then put it back.
+
+**Expected:** 2: the cruise is twice the agreed price. 3: the next day has no difference to pay. 4: the next day is dearer by twice the difference between the usual price and the agreed one. An indoor swap that isn't on the card is at its usual price both times.
+
 ## I. The bounds of companies and credit
 
 The bounds of what each company and team trip can be given are settings in System → Bookings (#663, D273): a company's allowance and a team's budget, a rate card's length, credit's terms and limits. A change applies to the next save, never to what's already granted, and each can be lowered, or raised to a fixed most (#687, D289). Signed in as Josh (a sys-admin with two-step sign-in on). Expected results were worked out by running the code (`scripts/company-rules-check.mjs`, `tests/unit/booking/company-rules.test.ts` and the production build, 20 Dec 2026). Some tests set things up before I3 (I4's allowance, I6's credit, I7's budget). Put the defaults back at the end (I8).
@@ -518,3 +536,13 @@ What a company owes when a booking on credit is cancelled (#632, D287). As Josh,
 **Steps:** With the setting on **Finance invoices the charge and pays transfers back by hand**, record a transfer of GH₵10,000 on a fresh booking, note this month's **Takings** and **Refunds** in Reports, and cancel it as the guest asked. On its Company card, under **Paid back to the company**, record GH₵10,001; then GH₵2,080, today, "GCB OUT 2", ticked. Under **Received from the company** record GH₵7,921, then GH₵100, today, "GCB CHG 1", ticked. Open Reports.
 
 **Expected:** The card says "On credit, settled by hand" and "Test Company Ltd has GH₵10,000.00 in by bank.", and never how much is owed. The first: "That is more than the company has in by bank (GH₵10,000.00)." The second is listed with −GH₵2,080.00. The third: "That is more than the trip had left to pay (GH₵7,920.00)."; the fourth is listed. Reports: Takings GH₵100.00 more than before the cancellation, Refunds GH₵2,080.00 more, and no Paystack fee on either. As Senchi Retreat's owner there are no forms.
+
+### J12. The shares of a charge paid by bank · 8 min · sysadmin
+**Steps:** With **When a booking on credit is cancelled** set to by hand, start from a fresh booking. The seeds' cruise has no supplier yet, so in staging's Supabase table editor give the booking's cruise line a `supplier_organization_id` (Dodi World's), `unit_net_pesewas` 35000 and `units` 20. Cancel the booking as the guest asked. On the Company card, under **Received from the company**, type GH₵7,920, today, "GCB CHG 2", and tick that you have seen it. Read the tick under it, leave it on, and record. Build the payout list on the Payouts page, and open the booking again. Tap **Take them off** and look at Payouts. Then **Put the shares on the payout list**, confirm, and build again.
+
+**Expected:** **Put the partners' and host's shares on the payout list** is ticked, with "Dodi World: GH₵3,500.00" under it. Recorded: "The partners' and host's shares join the payout list when it is next built." After the build: Dodi World's payout has the cruise, "cancelled late, keeps 50%", GH₵3,500.00, and the card says "Shares of the charge: on PO-…". Taken off: it leaves the payout at once, and the card says these shares aren't on the list, with the button. In Reports, **Partners owed** is GH₵3,500.00 more in the trip's month once it is back
+
+### J13. The tick starts off · 3 min · sysadmin
+**Steps:** System → Bookings, **Companies and credit**: set the tick to **Off: tick it each time**, with a reason. Do J12 up to recording the transfer on a fresh booking, without touching the tick. Build the payout list. Set it back to **On**.
+
+**Expected:** The tick starts empty. Recorded without it, no stop of the booking joins the list, and the card says these shares of the charge aren't on the payout list

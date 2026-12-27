@@ -59,5 +59,11 @@ export const priceInputsChanged = (before: PriceSnapshot, after: PriceSnapshot) 
 /** A draft that never had a price: giving it its first isn't changing one */
 const firstPrice = (p: PriceFacts) => p.status === 'draft' && p.guestPricePesewas == null
 
-/** The changes a save must give a reason for; empty when it needs none */
-export const pricesToExplain = (before: PriceFacts, after: PriceSnapshot): PriceChange[] => firstPrice(before) ? [] : priceChanges(before, after)
+/**
+ * The changes a save must give a reason for; empty when it needs none.
+ * `onCards`: a company's rate card prices it. The card keeps an amount and the
+ * product says what it is for, so a new unit changes the agreed price too,
+ * whatever guests have seen (#920, D411).
+ */
+export const pricesToExplain = (before: PriceFacts, after: PriceSnapshot, onCards = false): PriceChange[] =>
+  firstPrice(before) && !(onCards && before.priceBasis !== after.priceBasis) ? [] : priceChanges(before, after)

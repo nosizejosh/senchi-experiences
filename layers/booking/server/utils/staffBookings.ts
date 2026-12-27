@@ -232,7 +232,7 @@ export async function staffBooking(organizationId: string, code: string, opts: {
       paidAt: p.paidAt,
       createdAt: p.createdAt,
       refundedPesewas: paymentNet(p, refunds).sentBack,
-      refunds: refunds.filter(r => r.paymentId === p.id).map(r => ({ amountPesewas: sentPesewas(r), roundedUpPesewas: r.roundedUpPesewas, reason: r.reason, status: r.status, createdAt: r.createdAt }))
+      refunds: refunds.filter(r => r.paymentId === p.id).map(r => ({ amountPesewas: sentPesewas(r), roundedUpPesewas: r.roundedUpPesewas, priceOffPesewas: r.priceOffPesewas, reason: r.reason, status: r.status, createdAt: r.createdAt }))
     })),
     ...bookingMoney(payments, refunds),
     refundedPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).sentBack, 0),
