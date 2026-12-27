@@ -101,4 +101,12 @@ describe('smoke groups (#572)', () => {
     expect(job.steps.some(s => /npm run build/.test(s.run ?? ''))).toBe(false)
     expect(job.steps.some(s => s.uses?.startsWith('actions/download-artifact'))).toBe(true)
   })
+
+  it('stops the server by its number, never by searching for its path: that stops the shell it runs in too (#1047)', () => {
+    const runs = job.steps.map(s => s.run ?? '')
+    expect(runs.filter(r => /\b(pkill|killall|pgrep)\b/.test(r))).toEqual([])
+    const starts = runs.join('\n').match(/nohup node \.output\/server\/index\.mjs [^\n]*&\n[^\n]*/g) ?? []
+    expect(starts.length).toBe(2)
+    expect(starts.filter(s => !s.endsWith('echo $! > server.pid'))).toEqual([])
+  })
 })
