@@ -412,6 +412,15 @@ A company's own people booking at its prices through its link (#585, D256). The 
 
 **Expected:** Under "Other places that sleep all of you", F2 says "GH₵1,308 in all (with your company's prices)"; F3, not on the card, says "GH₵1,408 in all" with no mark. Choosing F2 puts GH₵1,308 in the total.
 
+### H10. The weather changes a company's day · 15 min · sysadmin
+**Steps:**
+1. Do the weather plan's section 0 (steps 1 and 2) with the test cruise. On the test company's rate card add that cruise at the lowest price the page allows, with a reason. Note its **agreed price** and its **usual price** a person.
+2. On the phone with the company's link, plan 2 nights for 2 with the cruise on the second day, and book it. Pay in full.
+3. Make the cruise's weather bad, then the next day's good (weather plan, test 01, steps 3 and 4), and open **Keep <day> dry** on the booking page.
+4. Take the cruise off the rate card, with a reason, and reload the booking page. Then put it back.
+
+**Expected:** 2: the cruise is twice the agreed price. 3: the next day has no difference to pay. 4: the next day is dearer by twice the difference between the usual price and the agreed one. An indoor swap that isn't on the card is at its usual price both times.
+
 ## I. The bounds of companies and credit
 
 The bounds of what each company and team trip can be given are settings in System → Bookings (#663, D273): a company's allowance and a team's budget, a rate card's length, credit's terms and limits. A change applies to the next save, never to what's already granted, and each can be lowered, or raised to a fixed most (#687, D289). Signed in as Josh (a sys-admin with two-step sign-in on). Expected results were worked out by running the code (`scripts/company-rules-check.mjs`, `tests/unit/booking/company-rules.test.ts` and the production build, 20 Dec 2026). Some tests set things up before I3 (I4's allowance, I6's credit, I7's budget). Put the defaults back at the end (I8).

@@ -1283,6 +1283,7 @@ export const weatherChange = pgTable('weather_change', {
   toDay: smallint('to_day').notNull(),
   /** On a trip's last day: the stay gets one more night, and the trip ends a day later */
   extraNight: boolean('extra_night').notNull().default(false),
+  /** The stay that gets it; the first of them for a group in several, which are all in `priced.nights` (#914) */
   stayLineId: uuid('stay_line_id'),
   swapProductId: uuid('swap_product_id'),
   swapProductSlug: text('swap_product_slug'),
