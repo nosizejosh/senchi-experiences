@@ -1,6 +1,6 @@
 # Senchi test plan: activity
 
-Tests for what happened and who did it (#989, D402, D403, D425). Expected results were worked out by running the code: `scripts/activity-check.mjs` and `tests/unit/activity/activity.test.ts` against the production build (26 Dec 2026). Run them on staging. Report failures by number (A2).
+Tests for what happened and who did it (#989, D402, D403, D425, D426). Expected results were worked out by running the code: `scripts/activity-check.mjs` and `tests/unit/activity/activity.test.ts` against the production build (26 Dec 2026). Run them on staging. Report failures by number (A2).
 
 ## 0. Test data
 
@@ -153,7 +153,7 @@ Tests for what happened and who did it (#989, D402, D403, D425). Expected result
 
 ### D4. The log is as it was written · 3 min · sysadmin
 **Steps:**
-1. Open **System → Activity**.
+1. Open **System → Activity** and choose **The log itself**.
 2. Press **Check every day now**.
 
 **Expected:** **Yes.** with how many events, from which day to yesterday, and when it was last checked. On the first day after the release it says **No day has been sealed yet**. The button says **Every day is as it was written** and the time changes.
@@ -164,3 +164,53 @@ Tests for what happened and who did it (#989, D402, D403, D425). Expected result
 2. Type `96`, press **Review and save**, give the reason `Test` and save. Put `84` back the same way.
 
 **Expected:** 60 becomes 72, the least there is. The review says 84 months → 96 months, and that what is there keeps its period. **History** then has both saves with your reason. Without two-step sign-in, saving is refused.
+
+## E. System → Activity
+
+### E1. A booking's whole story · 4 min · sysadmin
+**Steps:**
+1. Open **System → Activity**. In **Pull the story of** type the code of the booking from section 0 in small letters, with the word `booking` in front, and press Enter.
+
+**Expected:** Only that booking's lines, newest first. The partner's yes says the person's name with the business in brackets, staff by name, and the guest as "the guest". The code opens the booking.
+
+### E2. From a payment, and from Paystack's number · 5 min · sysadmin
+**Steps:**
+1. Under **Payment received** tap **What it belongs to**, then the payment.
+2. Clear the filters. Copy the transaction's number from Paystack's dashboard and pull its story.
+
+**Expected:** Both show the same lines: **Checkout opened**, **Payment received**, **Now: Waiting on a partner**, and any refund. No other booking's line is there.
+
+### E3. Narrow it · 4 min · sysadmin
+**Steps:**
+1. Clear the filters. Choose a business, then **Failed** under **Outcome**, then **Only 82Brands** under **Seen by**. Reload the page.
+2. Type `zzz` in the search.
+
+**Expected:** Each choice leaves fewer lines, all of that kind, and the reload keeps them. `zzz` says **Nothing matches.** with **Clear the filters**.
+
+### E4. Download it · 5 min · sysadmin
+**Steps:**
+1. Pull the booking's story again and press **Download CSV**. Try to download with an empty box.
+2. Give the reason `Test of the download` and download. Open the file in Excel.
+3. Clear the filters and search for `activity.exported`.
+
+**Expected:** The button waits for a reason. Without two-step sign-in it is refused and says where to turn it on. The file has the lines on the page, with Host, Partner, Who, Booking and Keys, and GH₵ read right. **Activity downloaded** is there, by you, with **Why: Test of the download**, and is marked **Only 82Brands**.
+
+### E5. Not for anyone else · 2 min · backoffice
+**Steps:**
+1. As a host's owner who isn't a sys-admin, open `/admin/82brands/system/activity`.
+
+**Expected:** The page isn't shown.
+
+### E6. When something jumps · 6 min · sysadmin
+**Steps:**
+1. Under **The log itself**, in **When to tell us something jumped**, set **Failed sign-ins** to 3 and save with the reason `Test`.
+2. In a private window, sign in with a wrong password three times. Wait until 20 minutes past the next hour.
+3. Put the setting back to 20.
+
+**Expected:** One email to the attention addresses: **More failed sign-ins than usual**, with how many today and how many is usual. Its link opens on those lines, each **Failed**. No second email the same day.
+
+### E7. On a phone · 3 min · sysadmin
+**Steps:**
+1. Open the page on a phone, pull a story and open **What it belongs to**.
+
+**Expected:** Nothing runs off the side. Who and what each line is about sit under it, and the long ids wrap.

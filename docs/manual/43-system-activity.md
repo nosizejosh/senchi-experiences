@@ -1,5 +1,5 @@
 ---
-title: "System → Activity: the log itself, and how long it is kept"
+title: "System → Activity: what happened, pull a story, and the log itself"
 order: 43
 audience: [sys-admin]
 ---
@@ -7,6 +7,48 @@ audience: [sys-admin]
 # 43 System → Activity
 
 For sys-admins, at **System → Activity** (#1035). Everything that happens on the site leaves one line: what it was, who did it and when. Hosts and partners read their own in **Settings → Activity** ([42 Activity](42-activity.md)).
+
+The page has two parts: **What happened** and **The log itself**.
+
+## Pull a story
+
+Type or paste what you have in **Pull the story of** and press Enter:
+
+| You have | You get |
+| --- | --- |
+| A booking code, SNCH-7KQ2MD, even inside a sentence | Everything about that booking |
+| A payment's reference, SNCH-7KQ2MD-1 | The payment, and what the site did because of it |
+| A number from Paystack: a transaction or a refund | The same, for the payment it belongs to |
+| A long id from an error, Railway's log or **What it belongs to** | One request, job run, notice or line |
+| A name | What a business, a product or one of your staff has to do with |
+| A word, such as `refund` | Every line of that kind |
+
+**What it belongs to**, under a line, has its keys. Tap one to pull its story. The address keeps what you asked, so you can send it to a colleague who is a sys-admin.
+
+Narrow it with **Business**, **Who**, **Outcome**, **Seen by** and the days. **Only 82Brands** marks a line no host or partner sees.
+
+People are shown by name here. A guest is "the guest": no line knows who they were.
+
+## Download it
+
+**Download CSV** takes the lines your filters show, up to 10,000. It needs two-step sign-in and a reason. That you did it is a line under **Who looked**, with your reason beside it.
+
+## When something jumps
+
+Every hour the site compares today with a usual day of the last four weeks. It emails you, and sends to the team's phones if they are set, when there are more than usual:
+
+| What | Told at |
+| --- | --- |
+| Refunds asked for | 3 times a usual day, and at least 5 |
+| Files and lists downloaded | 3 times, and at least 20 |
+| Failed sign-ins | 3 times, and at least 20 |
+| Guests forgotten because they asked | 3 times, and at least 5 |
+
+Each is told once a day. The email's link opens on those lines. Change the numbers under **The log itself**, in **When to tell us something jumped**.
+
+## AI assistants
+
+Under **The log itself**: how often anyone called the public API and the MCP server each day, for two weeks, and which assistants said who they were. It is only a number. A booking an assistant holds is a line like any other.
 
 ## Is it as it was written?
 
@@ -21,6 +63,8 @@ If a day doesn't fit:
 1. Don't delete or "fix" anything. That day is kept until it fits again, whatever the periods say.
 2. Change the database's password in Supabase, and look at who has it.
 3. Ask Claude to compare that day with the nightly backup. Railway's log also says each day's count and the start of its fingerprint, on the line that begins `[activity]`.
+
+Each request's line in Railway's log ends with its id. Paste it in **Pull the story of** to see what that request did.
 
 ## How long activity is kept
 
