@@ -202,7 +202,7 @@ export const DOORS = [
   },
   {
     door: 'Messages to real people',
-    paths: [/^server\/utils\/(drivers|outbox|sms|push|notify|whatsapp|messageLog|orgEmail|teamAlert|attentionPhones|codeCover|changeEmail)\.ts$/, /^layers\/messaging\/(server|shared)\//, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/(pushReminders|companyReminders)\.ts$/, /^layers\/booking\/shared\/utils\/reminderRules\.ts$/],
+    paths: [/^server\/utils\/(drivers|outbox|sms|push|notify|whatsapp|messageLog|orgEmail|teamAlert|attentionPhones|codeCover|changeEmail)\.ts$/, /^layers\/messaging\/(server|shared)\//, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/(pushReminders|companyReminders|sendOnce)\.ts$/, /^layers\/booking\/shared\/utils\/(reminderRules|tryAgain)\.ts$/],
     lines: /resendInstance|emails\.send\(|emailAboutOrg\(|sendSms\(|sendPush\(|sendWhatsApp\(|sendTemplate\(|sendToPhone\(|coverBySms\(|sweepCovers\(|applyStatus\(|notifyGuest\(|alertTeam\(|sendChangeLink\(|afterEmailChanged\(|NUXT_ATTENTION_|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_|NUXT_WHATSAPP_|NUXT_PUSH_/i,
     within: /^(server|layers\/[^/]+\/(server|shared))\//
   },

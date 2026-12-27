@@ -195,6 +195,9 @@ describe('one-way doors (D88, #329)', () => {
     for (const f of ['tax', 'taxIncluded']) expect(doorsOpened([`layers/catalogue/shared/utils/${f}.ts`]), f).toEqual(['Money moving'])
     expect(doorsOpened(['server/utils/outbox.ts'])).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/utils/sms.ts'])).toEqual(['Messages to real people'])
+    // When a message to a partner or the team is sent again, though neither file sends one (D398, #1019)
+    expect(doorsOpened(['layers/booking/server/utils/sendOnce.ts'])).toEqual(['Messages to real people'])
+    expect(doorsOpened(['layers/booking/shared/utils/tryAgain.ts'])).toEqual(['Messages to real people'])
     const r = 'layers/booking/server/utils/receipts.ts'
     expect(doorsOpened([r], { [r]: ['    const r = await sendSms(phone, text, label)'] })).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/api/org/delete.delete.ts'])).toEqual(['Deleting guest or tenant data'])
