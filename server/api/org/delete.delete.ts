@@ -12,7 +12,7 @@
 
 import { useDB } from '../../utils/db'
 import { getAdminDB } from '../../utils/db-admin'
-import { affiliate, file, organization, orgApplication, session } from '../../database/schema'
+import { affiliate, file, organiserProfile, organization, orgApplication, session } from '../../database/schema'
 import { eq } from 'drizzle-orm'
 import { checkOrgRole } from '../../utils/orgHelpers'
 
@@ -40,6 +40,9 @@ export default defineEventHandler(async (event) => {
     // Archived ones too: a file kept as evidence outlives nothing it belongs to (D190)
     const [f] = await tx.select({ id: file.id }).from(file).where(eq(file.organizationId, activeOrgId)).limit(1)
     if (f) return 'files' as const
+    // An organiser's photo (#892) is a stored copy: removing them for good deletes it too (#729)
+    const [face] = await tx.select({ photoId: organiserProfile.photoId }).from(organiserProfile).where(eq(organiserProfile.organizationId, activeOrgId)).limit(1)
+    if (face?.photoId) return 'files' as const
     // Its payments as an affiliate, and their tax, are filed under it (#747, D320)
     const [aff] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.partnerOrganizationId, activeOrgId)).limit(1)
     if (aff) return 'affiliate' as const

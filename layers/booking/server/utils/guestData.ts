@@ -13,6 +13,7 @@ import { FORGET_WORDS, ratingsOfBookings } from './ratings'
 import { albumItemsAdded, forgetAlbumPeople, honourItemsAdded } from '../../../memories/server/utils/memoryForget'
 import { groupPhone, phoneKey, wishesWithout } from '../../../groups/server/utils/groupData'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
+import { reportWaitingOn } from '../../../around/server/utils/aroundChat'
 import { aroundOfBookings, forgetAround } from '../../../around/server/utils/aroundForget'
 import { dropHuntPlayers, huntsOfMembers } from '../../../trails/server/utils/huntPeople'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
@@ -48,7 +49,7 @@ export function guestKey(q: string): { phone: string } | { email: string } | nul
 const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439)'
 
 /** The fields the monthly retention job lists in its audit entry (D134), as before #515: shared trip plans forget themselves System's days after the trip (D160, #664) */
-export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'stay_order.note (what they wrote on orders in their flat, #66)', 'booking_note.body (what they asked their host for in the planner, #865)', 'trip_rating.words (what they said about each stop, off its page too; the stars stay, #742)', 'around_person.first_name and what they were up for, with their tables and asks (#935)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
+export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'stay_order.note (what they wrote on orders in their flat, #66)', 'booking_note.body (what they asked their host for in the planner, #865)', 'trip_rating.words (what they said about each stop, off its page too; the stars stay, #742)', 'around_person.first_name and what they were up for, with their tables, asks and chats (#935, #982)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
 /** The fields forgetting on request clears, for the audit entry and the page */
 export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone, link key and flights (shared trip plans, #515, #644)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)', 'group_plan.wishes (the ones they wrote for the host on a shared plan, #868)', 'the photos and clips they added to their trips\' albums (destroyed with both stored copies, #589), with their album member, hearts, album keys and anniversary push address', 'group_plan.surprise (the first name, teaser, what to wear and clues the organisers wrote for them), surprise_code and surprise_phone_key, when the plan was a surprise for them (#604): their link stops, as when organisers turn the surprise off']
 
@@ -107,12 +108,12 @@ async function matches(key: Key) {
   // Shared trip plans they joined (#515, D231): members give a phone only. Never the plan's link code
   const plans = 'phone' in key
     ? (await db.execute(sql`
-        select m.id, gp.theme_slug as theme, gp.on_date::text as date, gp.ends_on::text as "endsOn", m.first_name as "firstName", m.role, m.created_at as "joinedAt", m.flights,
+        select m.id, gp.theme_slug as theme, gp.on_date::text as date, gp.ends_on::text as "endsOn", m.first_name as "firstName", m.role, m.created_at as "joinedAt", m.flights, m.share_phone as "sharePhone",
           (select coalesce(jsonb_agg(w->>'text'), '[]'::jsonb) from jsonb_array_elements(coalesce(gp.wishes, '[]'::jsonb)) w where w->>'by' = m.id::text) as wishes,
           (select count(*)::int from group_comment c where c.member_id = m.id and c.deleted_at is null) as comments
         from group_member m join group_plan gp on gp.id = m.group_id
         where m.phone = ${key.phone} and gp.forgotten_at is null
-        order by m.created_at limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, role: string, joinedAt: string, flights: MemberFlights | null, wishes: string[], comments: number }>
+        order by m.created_at limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, role: string, joinedAt: string, flights: MemberFlights | null, sharePhone: boolean, wishes: string[], comments: number }>
     : []
   // Surprises for them (#604, D266): the organisers gave their number, kept only as a keyed hash (D180). Never the codes or the friends
   const surprises = 'phone' in key
@@ -157,7 +158,7 @@ export async function findGuest(q: string) {
   return {
     bookings: m.bookings.map(({ id: _id, payerIds: _p, refundPending: _r, lastDay: _l, ...b }) => b),
     signups: m.signups.map(({ id: _id, ...s }) => s),
-    plans: m.plans.map(({ id: _id, endsOn: _e, wishes: _w, flights, ...p }) => ({ ...p, flights: flights ? Object.keys(flights).length : 0 })),
+    plans: m.plans.map(({ id: _id, endsOn: _e, wishes: _w, sharePhone: _s, flights, ...p }) => ({ ...p, flights: flights ? Object.keys(flights).length : 0 })),
     surprises: m.surprises.map(({ id: _id, endsOn: _e, tease: _t, wear: _w, clues: _c, ...p }) => p),
     alsoUsed: m.alsoUsed,
     fields: FORGOTTEN_FIELDS
@@ -268,6 +269,8 @@ export async function exportGuest(q: string, by: string) {
       date: p.date,
       firstName: p.firstName,
       role: p.role,
+      // They let the tour organiser have their number (#892, D417)
+      organiserMayHaveMyNumber: p.sharePhone,
       joinedAt: p.joinedAt,
       // Their own flights in and home (#644, D298)
       flights: p.flights ?? null,
@@ -316,6 +319,7 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   const liveSurprises = m.surprises.filter(p => p.live)
   if (liveSurprises.length) throw new GuestDataError(409, 'A surprise for them is still to come: forget them after the trip, or the organisers can turn the surprise off.', { liveSurprises: liveSurprises.length })
   const albumItems = [...m.plans, ...m.surprises].reduce((n, p) => n + p.albumItems, 0)
+  if (await reportWaitingOn(m.bookings.filter(b => b.organiser).map(b => b.id))) throw new GuestDataError(409, 'A report about a chat of theirs is waiting to be read: read it in System → People around first.')
   if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups || m.plans.length !== (expect.plans ?? 0) || m.surprises.length !== (expect.surprises ?? 0) || albumItems !== (expect.albumItems ?? 0)) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
   const sendTo = 'phone' in key ? key.phone : key.email
   const [{ cards }] = (await getAdminDB().execute(sql`select count(*)::int as cards from gift_card where lower(send_to) = lower(${sendTo})`)).rows as [{ cards: number }]

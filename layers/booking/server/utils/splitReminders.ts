@@ -224,7 +224,7 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
   }
   await logAuditEvent({ category: 'booking', action: 'booking.payers_reminded', targetType: 'booking', targetId: b.code, details: JSON.stringify({ payers: sent, skipped: later.length, unreachable: unreachable.length, ...(refused.length ? { refused: refused.length } : {}), by: by.id.slice(0, 8) }) })
   // A number with no way to it (outside Ghana while WhatsApp is off, or not on it) and no email: say so rather than "sent"
-  if (who !== 'all' && unreachable.length) throw new BookingError(409, `${unreachable[0]} couldn't be reached: there's no way to text their number yet. Tell them yourself.`)
+  if (who !== 'all' && unreachable.length) throw new BookingError(409, `${unreachable[0]} couldn't be reached by message or email. Tell them yourself.`)
   // No job sends an organiser's reminder later, so they are told, and nothing keeps them from trying again now (#928, D399)
   if (who !== 'all' && refused.length) throw new BookingError(409, `The reminder to ${refused[0]} didn't go just now. Try again in a minute, or tell them yourself.`)
   return { sent: sent.length, skipped: later.length, unreachable, refused }

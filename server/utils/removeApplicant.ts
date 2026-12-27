@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm'
-import { auditLog, file, helpQuestion, invitation, member, organization, orgApplication, session, tester, user as userTable } from '~~/server/database/schema'
+import { auditLog, file, helpQuestion, invitation, member, organiserProfile, organization, orgApplication, session, tester, user as userTable } from '~~/server/database/schema'
 import { deleteStaffPhoto } from '~~/layers/files/server/utils/staffPhoto'
+import { organiserPhotoPath } from '~~/layers/organisers/shared/utils/organisers'
 import { cacheClient } from '~~/server/utils/drivers'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -27,7 +28,7 @@ type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]
 
 /** All an applicant, or its account, can have, and so all that is removed. Anything in any other table stops it */
 const GOES_WITH = {
-  organization: ['file', 'invitation', 'member', 'org_application', 'session'],
+  organization: ['file', 'invitation', 'member', 'org_application', 'organiser_profile', 'session'],
   user: ['account', 'member', 'session', 'two_factor']
 }
 
@@ -87,6 +88,10 @@ export async function removeApplicant(by: string, orgId: string, input: { confir
 
     // The stored copies first: if one can't be deleted nothing else is, and the same request, repeated, finishes the job
     const stored = (await tx.select({ path: file.path }).from(file).where(eq(file.organizationId, orgId))).filter(f => f.path !== '')
+    // A tour organiser's photo (#892) isn't one of its files
+    const [face] = await tx.select({ photoId: organiserProfile.photoId }).from(organiserProfile).where(eq(organiserProfile.organizationId, orgId)).limit(1)
+    const photo = organiserPhotoPath(orgId, face?.photoId ?? null)
+    if (photo) stored.push({ path: photo })
     if (stored.length) {
       const store = await storage()
       for (const [n, f] of stored.entries()) await store.delete(f.path).catch(() => { throw new StoreError(n) })

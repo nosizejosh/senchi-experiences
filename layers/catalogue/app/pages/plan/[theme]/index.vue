@@ -67,8 +67,11 @@ interface Option {
   pickup?: { bagsPerCar: number, childSeats: number | null, waitMinutes: number } | null
   /** An airport drop-off for the flight home (#644, D298) */
   dropoff?: { bagsPerCar: number, childSeats: number | null, leadMinutes: number } | null
+  /** The ride it is one vehicle for (#1083) */
+  ride?: string
+  vehicle?: string
 }
-interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** The host prices it first, so booking asks (#674); and its own group size */ hostPrices?: boolean, quoteAboveGuests?: number, /** Booking through a company's link (#585, D256) */ company?: { name: string, carded: boolean } | null, /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
+interface QuoteResponse extends Quote { theme: string, /** A ride's vehicles, by stop (#1083) */ vehicles?: Record<string, Array<{ product: string, name: string, words: string, amountPesewas: number | null, why: string | null, lowest?: true }>>, currency: 'GHS', /** The host prices it first, so booking asks (#674); and its own group size */ hostPrices?: boolean, quoteAboveGuests?: number, /** Booking through a company's link (#585, D256) */ company?: { name: string, carded: boolean } | null, /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
 type PlanStop = {
   product: string
   label: string
@@ -81,6 +84,8 @@ type PlanStop = {
   auto?: boolean
   /** An airport pick-up's arrivals (#540, D262): each its own stop, flight and car */
   arrivals?: Arrival[]
+  /** The guest picked this vehicle (#1083, D419): without it, the lowest price is */
+  chosen?: true
 }
 /** A stay that fits the trip (GET /api/stays/suggest, #207); amounts from the quote engine */
 interface StayPickOut { slug: string, name: string, partnerName: string, photo: Option['photo'], sleeps: number | null, rooms: number, guests: number, amountPesewas: number | null, unitLabel: string, availability: string }
@@ -133,7 +138,8 @@ const earliestIso = () => earliest.value
 /** Days from today to it, as the When tiles count */
 const earliestIn = () => Math.round((Date.parse(earliest.value) - Date.parse(today.value)) / 86_400_000)
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
-const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
+/** The occasion's own largest; more on an approved organiser's phone (D418), and never less than the group's plan has */
+const { largest: maxGuests, make: makeRoom } = useLargestGroup(() => t.value.groupSize?.max ?? 50)
 /* Each occasion starts on its own day (#167), set in System → Themes (#679) */
 // The day I'd suggest, never one before the first that can be booked: nobody chose it, so there's nothing to say about it (#863)
 const suggestedDay = defaultStartDate(t.value.startDay, todayIso())
@@ -174,14 +180,26 @@ const wishes = ref<Array<{ at: string, text: string }>>([])
 const fromDoor = whoWishes(whoFrom(route.query, 99))
 /** Children coming, as the wishes say: stays for adults only aren't offered (#866, D375) */
 const children = computed(() => childrenIn(wishes.value.map(w => w.text)))
+/** Who was said to be coming (#957): everyone in the group, and the children and a cot among the wishes, as When and who does. Gives back how I say it, or null when nobody was named */
+function setWho(said: SaidWho): string | null {
+  if (!said.guests && !said.adults && said.children == null && !said.moreChildren && said.cot == null) return null
+  const w = whoAfter(whoOnPlan(guests.value, wishes.value.map(x => x.text)), said)
+  setGuests(w.guests)
+  // The number said goes to the host, whatever this day has room for
+  const next = wishesWithWho(wishes.value, w).slice(0, 10)
+  if (JSON.stringify(next) !== JSON.stringify(wishes.value)) wishes.value = next
+  const people = `${guests.value} ${guests.value === 1 ? 'person' : 'people'}`
+  if (guests.value !== w.guests) return `${people} (this day takes ${minGuests.value === maxGuests.value ? maxGuests.value : `${minGuests.value} to ${maxGuests.value}`})`
+  return w.children || w.cot ? whoWords({ adults: w.guests - w.children, children: w.children, cot: w.cot }) : people
+}
 /** The words from Tell me's sheet (#111, #827), read before the address is cleared */
 const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120).trim() : ''
 
 // The occasion's own stay is my pick until the guest picks one: I swap it for the stay that fits best (#207)
 const ownDay = (): PlanStop[] => own ? [] : t.value.bundle.map(s => ({ product: s.product, label: s.label, ...(s.kind === 'stay_night' ? { auto: true } : {}) }))
 const stops = ref<PlanStop[]>(ownDay())
-/** Shaped by the guest: a stay I picked doesn't count */
-const core = (list: PlanStop[]) => JSON.stringify(list.filter(s => !s.auto).map(s => ({ product: s.product, label: s.label, at: s.at, day: s.day, guests: s.guests })))
+/** Shaped by the guest: a stay or a vehicle I picked doesn't count */
+const core = (list: PlanStop[]) => JSON.stringify(list.filter(s => !s.auto).map(s => [s, !s.chosen && rideOf(s.product)] as const).map(([s, ride]) => ({ product: ride || s.product, label: ride || s.label, at: s.at, day: s.day, guests: s.guests })))
 const shaped = computed(() => core(stops.value) !== core(ownDay()))
 const history = ref<PlanStop[][]>([])
 function shape(next: PlanStop[], message: string) {
@@ -230,12 +248,16 @@ function openLink(list: Option[]): boolean {
   const { stay } = link
   const label = (slugOf: string) => list.find(o => o.slug === slugOf)?.name ?? t.value.bundle.find(b => b.product === slugOf)?.label ?? null
   const next = [...link.stops, ...(stay ? [{ product: stay, day: 0 }] : [])].map(x => ({ product: x.product, label: label(x.product), ...(x.day ? { day: x.day } : {}) })).filter((x): x is PlanStop => !!x.label)
+    // Two vehicles of one ride are one ride (#1083): the first
+    .filter((x, i, all) => { const ride = (y: PlanStop) => list.find(o => o.slug === y.product)?.ride ?? y.product; return all.findIndex(y => ride(y) === ride(x)) === i })
   // A saved list can send things to do without a stay (#229): a day out with them
   if (stay ? !next.some(x => x.product === stay) : !next.length) return false
   if (link.date && isIsoDate(link.date) && link.date >= earliestIso() && link.date <= latestIso()) date.value = link.date
   if (link.guests) setGuests(link.guests)
   // An airport pick-up or drop-off opens with its flight to fill in, as it does when it's added (#540, #644)
-  stops.value = next.map((s) => {
+  stops.value = next.map((x) => {
+    // Whoever sent it, or tapped it on its page, chose that vehicle (#1083)
+    const s: PlanStop = { ...x, chosen: true }
     const o = list.find(x => x.slug === s.product)
     return o?.pickup || o?.dropoff ? { ...s, arrivals: startingFlights(!!o.dropoff) } : s
   })
@@ -350,6 +372,8 @@ const groupPlanBody = () => ({ theme: slug.value, name: ownName.value ?? undefin
 const groupStarted = (r: { code: string }) => navigateTo(`/g/${r.code}`)
 
 onMounted(async () => {
+  // An organiser's own link (#892, D418): the page was drawn with the occasion's largest group
+  if (linkOpen && link?.guests && link.guests > guests.value) setGuests(link.guests)
   offline.value = !navigator.onLine
   window.addEventListener('offline', wentOffline)
   window.addEventListener('online', backOnline)
@@ -360,6 +384,7 @@ onMounted(async () => {
   const trip = fromApp ? pocket.read() : null
   if (trip?.to.startsWith('/booking/')) return location.replace(trip.to)
   const fromG = await fromGroup()
+  if (fromG) makeRoom(fromG.guests)
   const inPhone = fromApp && !fromG ? await store.load(storeKey.value) : null
   const later = !!inPhone && inPhone.date >= todayIso()
   if (later) {
@@ -386,17 +411,18 @@ onMounted(async () => {
     date.value = p.date
     setGuests(p.guests)
     const keptStops = Array.isArray(p.stops) ? p.stops.filter((s): s is PlanStop => !!s && typeof s === 'object' && typeof s.product === 'string' && typeof s.label === 'string') : []
-    if (keptStops.length) stops.value = keptStops.map(s => ({ product: s.product, label: s.label, ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}), ...(Number.isInteger(s.day) && s.day! > 0 && s.day! <= 30 ? { day: s.day } : {}), ...(Number.isInteger(s.guests) && s.guests! > 0 && s.guests! <= 200 ? { guests: s.guests } : {}), ...(s.auto === true ? { auto: true } : {}), ...pickupFrom(s.arrivals, p.guests, p.nights) }))
+    if (keptStops.length) stops.value = keptStops.map(s => ({ product: s.product, label: s.label, ...(s.chosen === true || fromG ? { chosen: true as const } : {}), ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}), ...(Number.isInteger(s.day) && s.day! > 0 && s.day! <= 30 ? { day: s.day } : {}), ...(Number.isInteger(s.guests) && s.guests! > 0 && s.guests! <= 200 ? { guests: s.guests } : {}), ...(s.auto === true ? { auto: true } : {}), ...pickupFrom(s.arrivals, p.guests, p.nights) }))
     if (p.spend && SPENDS.some(x => x.key === p.spend)) spend.value = p.spend
     if (p.feel && FEELS.some(x => x.key === p.feel)) feel.value = p.feel
     if (typeof p.nights === 'number') setNights(p.nights)
-    if (Array.isArray(p.wishes)) wishes.value = p.wishes.filter(w => w && typeof w.text === 'string' && typeof w.at === 'string').slice(0, 10).map(w => ({ at: w.at.slice(0, 5), text: w.text.slice(0, 200) }))
+    // None saved: none, or the children Tell me's words put there as the page was made would be counted twice (#957)
+    wishes.value = (Array.isArray(p.wishes) ? p.wishes : []).filter(w => w && typeof w.text === 'string' && typeof w.at === 'string').slice(0, 10).map(w => ({ at: w.at.slice(0, 5), text: w.text.slice(0, 200) }))
     // A day kept on this phone that has closed since (#863), before anything is said about it
     const moved = dayGone()
     if (told) {
       if (told.date && told.date >= earliestIso() && told.date <= latestIso()) date.value = told.date
-      if (told.guests) setGuests(told.guests)
-      reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || told.guests ? `, now for ${niceDate.value} and ${guests.value} of you` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.${moved && !told.date ? ` ${moved}` : ''}`
+      const who = setWho(told)
+      reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || who ? `, now for ${niceDate.value} and ${who && children.value ? who : `${guests.value} of you`}` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.${moved && !told.date ? ` ${moved}` : ''}`
     }
   }
   dayGone()
@@ -489,6 +515,7 @@ const lineFor = (product: string, arrival?: number) => quote.value?.lines.find(l
 const nightsWords = (product: string) => nightRateWords(lineFor(product)?.nightRates, formatCedis)
 const bundleStop = (product: string) => t.value.bundle.find(s => s.product === product)
 const optionFor = (product: string) => options.value?.find(o => o.slug === product)
+const rideOf = (product: string) => optionFor(product)?.ride
 const about = useApproxPrice()
 const photoFor = (product: string) => optionFor(product)?.photo ?? null
 /** All the stop's photos for its sheet (#228), the cover alone when that's all there is */
@@ -540,7 +567,7 @@ const kindOf = (s: { product: string, label: string, kind: StopKind | null }) =>
 /** Keep the guest's choices (at) when the layout reorders */
 const withTimes = (next: LayoutStop[]): PlanStop[] => next.map((s) => {
   const was = stops.value.find(x => x.product === s.product)
-  return { product: s.product, label: s.label, ...(s.at ? { at: s.at } : {}), ...(s.day ? { day: s.day } : {}), ...(was?.guests ? { guests: was.guests } : {}), ...(was?.auto ? { auto: true } : {}), ...(was?.arrivals ? { arrivals: was.arrivals } : {}) }
+  return { product: s.product, label: s.label, ...(s.at ? { at: s.at } : {}), ...(s.day ? { day: s.day } : {}), ...(was?.guests ? { guests: was.guests } : {}), ...(was?.auto ? { auto: true } : {}), ...(was?.arrivals ? { arrivals: was.arrivals } : {}), ...(was?.chosen ? { chosen: true as const } : {}) }
 })
 
 const priced = computed(() => quote.value?.lines.filter(l => l.amountPesewas != null).length ?? 0)
@@ -601,11 +628,21 @@ function openKind(key: string) {
   picked.value = { type: 'kind', item: key }
   sheet.value?.showModal()
 }
+/** Its row on the plan stays the same one when the vehicle changes, so a keyboard keeps its place */
+const rowKey = (product: string) => { const ride = rideOf(product); return ride && stops.value.filter(s => rideOf(s.product) === ride).length < 2 ? ride : product }
+/** The stop on the plan that is this ride, in whichever vehicle */
+const onRide = (ride?: string) => ride ? stops.value.find(s => rideOf(s.product) === ride) : undefined
+const byPrice = (a: Option, b: Option) => (a.guestPricePesewas ?? Infinity) - (b.guestPricePesewas ?? Infinity)
+/** What isn't in the plan. A ride's vehicles are one thing to add, shown at the lowest price: the vehicle is picked on the plan (#1083) */
+const toAdd = computed(() => {
+  const all = (options.value ?? []).filter(o => !inPlan.value.has(o.slug))
+  return all.filter(o => !o.ride || (!onRide(o.ride) && o === all.filter(x => x.ride === o.ride).sort(byPrice)[0]))
+})
 const pickedKind = computed(() => picked.value?.type === 'kind' ? ADD_KINDS.find(g => g.key === picked.value!.item) ?? null : null)
 const ofKind = computed(() => {
   const g = pickedKind.value
   if (!g) return []
-  return (options.value ?? []).filter(o => !inPlan.value.has(o.slug) && !!o.kind && g.kinds.includes(o.kind)).slice(0, 8)
+  return toAdd.value.filter(o => !!o.kind && g.kinds.includes(o.kind)).slice(0, 8)
 })
 /** A new stop joins the end of the day unpinned; the layout puts transfers first, stays and dinner last */
 function addOption(o: Option) {
@@ -624,7 +661,7 @@ const swaps = computed(() => {
   const s = pickedStop.value
   if (!s) return []
   const k = family(kindOf(s))
-  return (options.value ?? []).filter(o => !inPlan.value.has(o.slug) && family(o.kind) === k && !fixed(o.kind)).slice(0, 6)
+  return toAdd.value.filter(o => family(o.kind) === k && !fixed(o.kind)).slice(0, 6)
 })
 /**
  * What fits a gap: its length, and its hour (no dinner at 16:00, #160). Each
@@ -684,6 +721,32 @@ function remove(product: string) {
   shape(stops.value.filter(s => s.product !== product), `Took ${lc(label)} out of your day.`)
   closeSheet()
 }
+/** The same stop in another vehicle: its people, flights and day stay (#1083, D419) */
+const inVehicle = (product: string, v: { product: string, name: string }, chosen?: true): PlanStop[] => stops.value.filter(s => s.product === product || s.product !== v.product).map(s => s.product === product ? { ...s, product: v.product, label: v.name, chosen } : s)
+/** Each ride's vehicles, by the stop as it is now: until the new prices are in, the last ones. A flight home one can't make is known only here, since flights aren't sent for a price; children's seats are known here first */
+const vehicles = computed(() => Object.fromEntries(stops.value.map(s => [s.product, Object.values(quote.value?.vehicles ?? {}).find(l => l.some(v => v.product === s.product))?.map((v) => {
+  const why = shortOfSeats(s, optionFor(v.product)) ? 'Not enough children\'s seats' : v.why ?? (s.arrivals?.some(a => homeProblem(v.product, a)) ? 'Can\'t make that flight' : null)
+  return { ...v, why }
+})])))
+function pickVehicle(product: string, to: string) {
+  const v = vehicles.value[product]!.find(x => x.product === to)!
+  shape(inVehicle(product, v, true), `Changed to ${lc(v.name)}.`)
+}
+/** The lowest price that takes everyone, until they pick a vehicle, or when theirs can't be had; never under the booking sheet */
+function lowestVehicle() {
+  if (bookOpen.value) return
+  for (const s of stops.value) {
+    const list = vehicles.value[s.product]
+    const why = list?.find(v => v.product === s.product)?.why
+    if (!list || (s.chosen && !why)) continue
+    // One whose car leaves on another day was priced for the wrong day
+    const day = (p: string) => s.arrivals?.map(a => Math.max(0, carOf(p, a)?.day ?? 0)).join()
+    const low = list.filter(v => !v.why && day(v.product) === day(s.product)).sort((a, b) => a.amountPesewas! - b.amountPesewas!)[0]
+    if (!low || low.product === s.product) continue
+    stops.value = inVehicle(s.product, low)
+    if (s.chosen) reply.value = `Changed to ${lc(low.name)}. ${s.label}: ${lc(why!)}.`
+  }
+}
 function swap(product: string, o: Option) {
   const was = labelOf(product)
   shape(stops.value.map(s => s.product === product ? { product: o.slug, label: o.name } : s), `Swapped ${lc(was)} for ${lc(o.name)}.`)
@@ -715,7 +778,7 @@ const needsNights = (product: string) => lineFor(product)?.availability === 'too
 /** No car left for this flight (#734); its card says so, as any other stop's does */
 const noCar = (item: StopItem) => {
   const l = lineFor(item.product, item.arrival)
-  return l && ['closed', 'full'].includes(l.availability) ? `${l.availability === 'closed' ? 'No cars run' : l.soldOut ? 'Every car is taken' : 'Too few cars are left'} on ${longDateOf(l.day ?? 0)}. I can't book it that day.` : null
+  return l && ['closed', 'full'].includes(l.availability) ? `${l.availability === 'closed' ? 'It doesn\'t run' : l.soldOut ? 'It\'s sold out' : 'Too few are left'} on ${longDateOf(l.day ?? 0)}. I can't book it that day.` : null
 }
 const unavailableWhy = (product: string) => lineFor(product)?.availability === 'too_short' ? (lineFor(product)?.note ?? 'It needs more nights') : `${lineFor(product)?.soldOut ? 'Sold out' : lineFor(product)?.availability === 'full' ? 'Full' : 'Closed'} on ${longDateOf(lineFor(product)?.day ?? 0)}`
 /** A stop whose time the guest can change: not transport, a night, an extra, or locked */
@@ -951,11 +1014,10 @@ function applyChange(text: string) {
     shape(withTimes(moveStop(layoutStops.value, stopChange.move, stopChange.at, layoutOpts.value)), `Moved ${lc(label)} to ${stopChange.at}.`)
   }
   // Build your own (#111): "a boat cruise, then lunch" adds them
-  const adds = stopChange ? [] : parseAddStops(text, options.value ?? [], inPlan.value)
-  if (adds.length) {
-    const picks = adds.map(a => options.value!.find(o => o.slug === a)!)
+  const picks = stopChange ? [] : heard(text)
+  if (picks.length) {
     const names = picks.map(o => lc(o.name))
-    shape([...stops.value, ...picks.map(o => ({ product: o.slug, label: o.name }))], `Added ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}.`)
+    shape(picks.reduce((list, o) => withStop(list, o, text), stops.value), `Added ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}.`)
   }
   const change = parsePlanChange(text, todayIso())
   // "Quiet, on a budget" changes where you sleep (#207)
@@ -968,10 +1030,8 @@ function applyChange(text: string) {
     feel.value = sleepWish.feel
     parts.push(`somewhere ${sleepWish.feel}`)
   }
-  if (change.guests) {
-    setGuests(change.guests)
-    parts.push(guests.value === change.guests ? `${guests.value} people` : `${guests.value} people (this day takes ${minGuests.value} to ${maxGuests.value})`)
-  }
+  const who = setWho(change)
+  if (who) parts.push(who)
   if (change.date) {
     if (change.date < todayIso()) parts.push('not a past date')
     else if (change.date < earliestIso()) parts.push(`not that day, the first I can book is ${formatDate(new Date(`${earliestIso()}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}`)
@@ -980,9 +1040,9 @@ function applyChange(text: string) {
       parts.push(longDate.value)
     }
   }
-  if (parts.length) reply.value = `${stopChange || adds.length ? `${reply.value} ` : ''}Done: ${parts.join(', ')}. I've priced the day again.`
+  if (parts.length) reply.value = `${stopChange || picks.length ? `${reply.value} ` : ''}Done: ${parts.join(', ')}. I've priced the day again.`
   // Words the planner can't do itself go to the concierge when it's on (D248); otherwise, or if it can't answer, the reply as always
-  else if (!stopChange && !adds.length) {
+  else if (!stopChange && !picks.length) {
     if (offline.value) reply.value = cantDoReply()
     else void askConcierge(text, (r) => { reply.value = r })
   }
@@ -1029,7 +1089,7 @@ async function askConcierge(text: string, say: (reply: string) => void) {
   if (a.plan) {
     const before = new Set(stops.value.map(s => s.product))
     const keep = new Map(stops.value.map(s => [s.product, s]))
-    const next = a.plan.stops.filter(s => a.plan!.labels[s.product]).map(s => ({ ...(keep.get(s.product) ?? {}), product: s.product, label: a.plan!.labels[s.product]!, ...(s.day ? { day: s.day } : { day: undefined }) }))
+    const next = a.plan.stops.filter(s => a.plan!.labels[s.product]).map(s => ({ ...(keep.get(s.product) ?? { ...onRide(rideOf(s.product)), chosen: true as const }), product: s.product, label: a.plan!.labels[s.product]!, ...(s.day ? { day: s.day } : { day: undefined }) }))
     if (a.plan.date !== date.value && a.plan.date >= earliestIso() && a.plan.date <= latestIso()) date.value = a.plan.date
     if (a.plan.guests !== guests.value) setGuests(a.plan.guests)
     if (a.plan.nights && a.plan.nights !== nights.value) setNights(a.plan.nights)
@@ -1104,10 +1164,27 @@ async function endChat(spoken: boolean) {
   if (spoken) reply.value = stops.value.length ? 'Here\'s your day. Shape it however you like: tap a stop, drag it, or tell me.' : 'Your day is empty. Fill it any way you like.'
   if (import.meta.client && route.query.chat) await navigateTo({ path: route.path, query: own ? { own } : {} }, { replace: true })
 }
-function addStops(slugs: string[]) {
+/** What the words add ("a boat cruise, then lunch"). One that names a vehicle, "a minibus to Accra" or "make it a bus", has the ride in it, chosen, on the ride already planned too (#1083); a ride with none named comes at its lowest price */
+const VEHICLES_SAID = [['minibus', /mini ?bus/i], ['bus', /\b(bus|buses|coach)\b/i], ['big_car', /big(ger)? cars?\b/i], ['car', /\bcars?\b/i]] as const
+const vehicleSaid = (said: string) => VEHICLES_SAID.find(([, words]) => words.test(said))?.[0]
+function heard(said: string): Option[] {
+  const kind = vehicleSaid(said)
+  // The ride on the plan is heard first
+  const all = kind ? [...options.value ?? []].sort((a, b) => Number(!!onRide(b.ride)) - Number(!!onRide(a.ride))) : toAdd.value
+  const inIt = (ride?: string) => ride && kind ? all.filter(o => o.ride === ride && o.vehicle === kind).sort(byPrice)[0] : undefined
+  const found = parseAddStops(said, all, inPlan.value).map(a => all.find(o => o.slug === a)!).map(o => inIt(o.ride) ?? o)
+  if (found.length || !kind) return found
+  return stops.value.map(s => inIt(rideOf(s.product))).filter((o): o is Option => !!o).slice(0, 1)
+}
+const withStop = (list: PlanStop[], o: Option, said: string): PlanStop[] => {
+  const stop: PlanStop = { product: o.slug, label: o.name, ...(o.vehicle && o.vehicle === vehicleSaid(said) ? { chosen: true as const } : {}) }
+  const had = o.ride && list.find(s => rideOf(s.product) === o.ride)
+  return had ? list.map(s => s === had ? { ...s, ...stop } : s) : [...list, stop]
+}
+function addStops(slugs: string[], said = '') {
   const picks = slugs.map(a => (options.value ?? []).find(o => o.slug === a)).filter((o): o is Option => !!o)
   if (!picks.length) return ''
-  stops.value = [...stops.value, ...picks.map(o => ({ product: o.slug, label: o.name }))]
+  stops.value = picks.reduce((list, o) => withStop(list, o, said), stops.value)
   addedInChat.value = true
   const names = picks.map(o => lc(o.name))
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]!
@@ -1147,7 +1224,7 @@ function pickTile(i: number) {
   if (s === 'who') {
     const tile = groupTiles(minGuests.value, maxGuests.value)[i]!
     meSay(tile.label)
-    setGuests(tile.from)
+    setWho({ guests: tile.from })
     if (tile.from === tile.to) return nextQuestion('who')
     exact.value = { value: tile.from, min: tile.from, max: tile.to }
     buddySay('Exactly how many?')
@@ -1170,7 +1247,7 @@ function exactStep(d: number) {
   if (exact.value) exact.value = { ...exact.value, value: Math.min(Math.max(exact.value.value + d, exact.value.min), exact.value.max) }
 }
 function exactDone(n: number) {
-  setGuests(n)
+  setWho({ guests: n })
   exact.value = null
   meSay(`${guests.value} of us`)
   nextQuestion('who')
@@ -1188,20 +1265,21 @@ function chatText(text: string) {
     date.value = change.date
     got.push('when')
   }
-  if (change.guests) {
-    setGuests(change.guests)
-    got.push('who')
-  }
-  const added = addStops(parseAddStops(text, options.value ?? [], inPlan.value))
+  const who = setWho(change)
+  if (who && (change.guests || change.adults)) got.push('who')
+  const added = addStops(heard(text).map(o => o.slug), text)
   if (s === 'what') {
-    ownName.value = dayName(text.replace(/\b(on|this|next)\s+\w+day\b.*$/i, '').replace(/,?\s*\b(for\s+)?\d+\s+(of us|people)\b.*$/i, '')) ?? ownName.value
+    ownName.value = dayName(text.replace(/\b(on|this|next)\s+\w+day\b.*$/i, '').replace(/,?\s*\b(for\s+)?(\d+|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(of us|people|adults?|children|kids)\b(?!('s|s')?\s+(birthday|party)).*$/i, '')) ?? ownName.value
     got.push('what')
   }
+  // Children and a cot don't show on the pass: I say what I caught
+  if (who && (change.children != null || change.moreChildren || change.cot != null)) buddySay(`Got it: ${who}.`)
   if (added) buddySay(`Done: ${added}.`)
   for (const g of got.filter(x => x !== s)) if (!answered.value.includes(g)) answered.value = [...answered.value, g]
   if (got.includes(s) || (s === 'feel' && added)) return nextQuestion(s)
   if (s === 'when') buddySay('Which day? Try "Saturday", "next Sunday" or "13 March", or tap one.')
-  else if (s === 'who') buddySay('How many? Try "6 of us", or tap one.')
+  else if (s === 'who') buddySay(who ? 'And how many of you in all?' : 'How many? Try "6 of us", or tap one.')
+  else if (who) buddySay(ask(s))
   else if (!added && !offline.value) void askConcierge(text, r => buddySay(r === cantDoReply() ? 'I can\'t book that yet. Tap one of these, or That\'s it to see your day.' : r))
   else if (!added) buddySay('I can\'t book that yet. Tap one of these, or That\'s it to see your day.')
 }
@@ -1223,10 +1301,9 @@ if (chatting.value) {
       date.value = change.date
       answered.value = [...answered.value, 'when']
     }
-    if (change.guests && steps.includes('who')) {
-      setGuests(change.guests)
-      answered.value = [...answered.value, 'who']
-    }
+    const who = setWho(change)
+    if (who && (change.guests || change.adults) && steps.includes('who')) answered.value = [...answered.value, 'who']
+    if (who && (change.children != null || change.moreChildren || change.cot != null)) buddySay(`Got it: ${who}.`)
     step.value = steps.find(x => !answered.value.includes(x)) ?? 'feel'
     buddySay(!isFor && step.value === 'when' ? chatQuestion('when', { own, occasion: occasionNoun(t.value.name), first: true }) : ask(step.value))
   }
@@ -1307,6 +1384,22 @@ watch([ready, pickupOption, atAirport], () => {
 watch([stops, options], () => {
   const bare = stops.value.find(s => !s.arrivals?.length && !!(optionFor(s.product)?.pickup || optionFor(s.product)?.dropoff))
   if (bare) stops.value = stops.value.map(s => s === bare ? { ...s, arrivals: startingFlights(!!optionFor(s.product)?.dropoff) } : s)
+})
+/* Children's seats: the ride's vehicle with the most sets the limit, and a stop with too few moves to the cheapest that has them (#1083) */
+const seatsIn = (o?: Option) => (o?.pickup ?? o?.dropoff)?.childSeats ?? null
+const shortOfSeats = (s: PlanStop, o?: Option) => !!s.arrivals?.some(a => a.childSeats > (seatsIn(o) ?? a.childSeats))
+const mostSeats = (product: string) => {
+  const all = (options.value ?? []).filter(o => o.slug === product || (o.ride && o.ride === rideOf(product))).map(seatsIn)
+  return all.includes(null) ? null : Math.max(...all as number[])
+}
+watch([stops, options], () => {
+  for (const s of stops.value) {
+    if (!shortOfSeats(s, optionFor(s.product))) continue
+    const o = (options.value ?? []).filter(x => x.ride && x.ride === rideOf(s.product) && !shortOfSeats(s, x)).sort(byPrice)[0]
+    if (!o) continue
+    stops.value = inVehicle(s.product, { product: o.slug, name: o.name })
+    reply.value = `Changed to ${lc(o.name)}, which has the children's seats.`
+  }
 })
 function setArrival(product: string, i: number, a: Arrival) {
   stops.value = stops.value.map(s => s.product === product && s.arrivals ? { ...s, arrivals: s.arrivals.map((x, n) => n === i ? a : x) } : s)
@@ -1407,6 +1500,7 @@ onMounted(() => {
 })
 const canBook = computed(() => (config.bookingOpen || staff.value) && !!quote.value && quote.value.bookable && stops.value.length > 0 && !pricing.value && !pickupMissing.value)
 const bookOpen = ref(false)
+watch([vehicles, bookOpen], lowestVehicle)
 /** Book; for a group, first that its cars are in the saved plan (booking takes that) and that nobody has changed a flight meanwhile (#644) */
 async function openBook() {
   if (groupCode.value) {
@@ -1598,7 +1692,7 @@ useHead({ titleTemplate: null })
       <section class="sky-wrap mt-3" :aria-label="`Your ${hasStay ? 'trip' : 'day'}, from ${longDate}`">
         <div class="sky" aria-hidden="true" />
         <ol class="relative">
-          <li v-for="(item, n) in day" :key="item.type === 'stop' ? `${item.product}${item.arrival != null ? `#${item.arrival}` : ''}` : item.type === 'day' ? `day-${item.day}` : item.type === 'travel' ? `travel-${n}-${item.start}` : `${item.type}-${item.type === 'end' || item.type === 'night' ? item.at : item.start}`" class="row" :class="{ 'is-day': item.type === 'day', 'is-lifted': item.type === 'stop' && drag?.product === item.product }">
+          <li v-for="(item, n) in day" :key="item.type === 'stop' ? `${rowKey(item.product)}${item.arrival != null ? `#${item.arrival}` : ''}` : item.type === 'day' ? `day-${item.day}` : item.type === 'travel' ? `travel-${n}-${item.start}` : `${item.type}-${item.type === 'end' || item.type === 'night' ? item.at : item.start}`" class="row" :class="{ 'is-day': item.type === 'day', 'is-lifted': item.type === 'stop' && drag?.product === item.product }">
             <!-- The time beside a stop that can move is a button: change it without dragging (#187) -->
             <button v-if="item.type === 'stop' && movable(item)" type="button" class="hour hour-btn" :aria-label="`${item.label} starts at ${item.start}. Change the time`" @click="openStop(item, 'time')">
               {{ drag?.product === item.product ? dragTo : item.start }}<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -1614,7 +1708,7 @@ useHead({ titleTemplate: null })
                   :label="item.label"
                   :partner-name="infoFor(item.product).partnerName"
                   :max-people="roomOn(item.product, item.arrival)"
-                  :child-seats-max="(optionFor(item.product)?.pickup ?? optionFor(item.product)?.dropoff)?.childSeats ?? null"
+                  :child-seats-max="mostSeats(item.product)"
                   :amount-pesewas="lineFor(item.product, item.arrival)?.amountPesewas ?? null"
                   :note="lineFor(item.product, item.arrival)?.note ?? null"
                   :pricing="pricing"
@@ -1627,6 +1721,7 @@ useHead({ titleTemplate: null })
                   @change="a => setArrival(item.product, item.arrival!, a)"
                   @remove="removeArrival(item.product, item.arrival!)"
                 />
+                <LazyVehiclePick v-if="lastArrival(item) && vehicles[item.product]" class="mt-2" :choices="vehicles[item.product]!" :current="item.product" @pick="to => pickVehicle(item.product, to)" />
                 <LazyPickupShare v-if="lastArrival(item) && !arrivalOf(item)!.out && stops.find(s => s.product === item.product)!.arrivals!.length > 1" :arrivals="stops.find(s => s.product === item.product)!.arrivals!" :seats="optionFor(item.product)?.maxGuests ?? null" :pickup="optionFor(item.product)?.pickup ?? null" :minutes="plannerRules.pickup.shareMinutes" class="mt-2" @share="on => shareCars(item.product, on)" />
                 <button v-if="lastArrival(item)" type="button" class="add-arrival mt-2" @click="addArrival(item.product)">
                   <span class="block font-bold">+ Someone else {{ arrivalOf(item)!.out ? 'flies home on another flight' : 'lands at another time' }}</span>
@@ -1655,6 +1750,7 @@ useHead({ titleTemplate: null })
                   </div>
                   <span v-if="movable(item)" class="grip" aria-hidden="true" title="Hold and drag to change the time" @pointerdown.prevent="grab($event, item)" @pointermove="dragMove" @pointerup="drop" @pointercancel="drag = null"><PlanHand /></span>
                 </div>
+                <LazyVehiclePick v-if="vehicles[item.product]" class="mt-3" :choices="vehicles[item.product]!" :current="item.product" @pick="to => pickVehicle(item.product, to)" />
                 <div v-if="unavailable(item.product)" class="locked">
                   <p class="font-semibold text-ds-danger">{{ unavailableWhy(item.product) }}. {{ needsNights(item.product) ? `I can't book it for ${nights === 1 ? '1 night' : `${nights} nights`}.` : 'I can\'t book it that day.' }}</p>
                   <p class="mt-2 flex flex-wrap gap-2">

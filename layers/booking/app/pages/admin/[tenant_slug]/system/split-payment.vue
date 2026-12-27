@@ -90,6 +90,8 @@ const undoChanges = () => { if (setting.value) Object.assign(v, setting.value.se
 
     <!-- Shared plans' and albums' limits (#662, D276) -->
     <AdminRuleSettings group="groups" />
+    <!-- Tour organisers' trips are shared plans too (#892, D415) -->
+    <AdminRuleSettings group="organisers" />
     <AdminRuleSettings group="memories" />
   </div>
 </template>

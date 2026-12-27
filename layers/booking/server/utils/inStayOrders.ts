@@ -24,11 +24,12 @@ import { partnerSide } from '../../../catalogue/server/utils/planQuote'
 import { ownTerms } from '../../../catalogue/shared/utils/cancellation'
 import { addDaysIso, quoteDay, type PriceBasis } from '../../../catalogue/shared/utils/quote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
+import { rideKey, vehicleOf } from '../../../catalogue/shared/utils/vehicles'
 import { initializeCheckout } from '../../../payments/server/utils/paystack'
 import { nextAttempt, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { receiptSettings } from '../../shared/utils/receipt'
-import { CHANGE_WHY, forPeople, guestChange, guestItemWords, isUnitCode, lastFour, MENU_GROUPS, menuGroup, offeredTimes, stayingOn, stayWindow, type CantReason, type ItemStatus, type MenuGroup, type OfferedTime, type OfferSlot } from '../../shared/utils/inStay'
-import { IN_STAY_RULES } from '../../shared/utils/inStayRules'
+import { asksPeople, CHANGE_WHY, countOf, forPeople, guestChange, guestItemWords, isUnitCode, lastFour, MENU_GROUPS, menuGroup, offeredTimes, saidLabel, stayingOn, stayWindow, type CantReason, type ItemStatus, type MenuGroup, type OfferedTime, type OfferSlot } from '../../shared/utils/inStay'
+import { IN_STAY_RULES, type InStayRules } from '../../shared/utils/inStayRules'
 import { creditLeft } from '../../shared/utils/credit'
 import { cardPays, normaliseGiftCode, SPEND_MESSAGE, spendRefusal } from '../../shared/utils/codes'
 import { ghanaToday } from '../../shared/utils/cancel'
@@ -155,17 +156,37 @@ async function slotsOf(db: Db | Tx, rows: MenuRow[], from: string, until: string
   return out
 }
 
+/** What one of it is called: a car, a minibus (#1012, D419), or a group */
+const unitOf = (p: MenuRow['p']) => p.priceBasis === 'car' ? vehicleOf(p.vehicle) : { one: 'group', many: 'groups' }
 /** One thing's price for so many people, from the quote engine (D39): units, unit price and amount */
 function priceOf(r: MenuRow, people: number, date: string) {
   const [line] = quoteDay([{ product: r.p.slug, label: r.p.name, kind: r.p.kind, priceBasis: r.p.priceBasis as PriceBasis, guestPricePesewas: r.p.guestPricePesewas, minGuests: r.p.minGuests, maxGuests: r.p.maxGuests, bookingMode: 'instant', rules: [], exceptions: [] }], { date, guests: people, depositPercent: 100 }).lines
   return line && line.units && line.unitPricePesewas && line.amountPesewas ? { units: line.units, unitLabel: line.unitLabel, unitPricePesewas: line.unitPricePesewas, amountPesewas: line.amountPesewas } : null
 }
-/** People a thing is for: chosen for a price per person, everyone staying for a set-up or a car */
-const peopleFor = (r: MenuRow, asked: number, b: BookingRow) => r.p.priceBasis === 'per_person' ? asked : b.guests
+/** People a thing is for: what the guest says (#1012, D419); everyone staying for one price whoever comes, where nothing asks */
+const peopleFor = (r: MenuRow, said: number, b: BookingRow) => asksPeople(r.p) ? said : b.guests
+/** How few and how many it can be ordered for. A car or a group's thing takes more by taking another, up to the host's rule; one can always be filled, and so can as many of a ride's others as its biggest takes */
+function peopleLimits(r: MenuRow, rules: InStayRules, menu: MenuRow[]): { min: number, max: number } {
+  const ride = r.p.ride ? rideKey(r.p.ride) : null
+  const biggest = Math.max(r.p.maxGuests ?? 0, ...menu.filter(x => ride && x.p.ride && rideKey(x.p.ride) === ride).map(x => x.p.maxGuests ?? 0))
+  return r.p.priceBasis === 'per_person'
+    ? { min: r.p.minGuests, max: Math.max(r.p.minGuests, Math.min(rules.maxPeople, r.p.maxGuests ?? rules.maxPeople)) }
+    : { min: 1, max: Math.max(rules.maxPeople, biggest) }
+}
 
 export interface MenuItem {
   product: string, name: string, line: string | null, by: string | null, group: MenuGroup
-  perPerson: boolean, unitPricePesewas: number, unitWords: string, minPeople: number, maxPeople: number
+  basis: string
+  /** The ride it is one vehicle for, with the host's others (#1012, D419) */
+  ride: string | null
+  /** What one of it is called */
+  unit: { one: string, many: string }
+  /** The guest says how many people it's for (#1012, D419) */
+  asks: boolean
+  /** People one car or group takes; null for a price a person, or one price whoever comes */
+  seats: number | null
+  /** A person's, one car's or one group's price */
+  unitPricePesewas: number, unitWords: string, minPeople: number, maxPeople: number
   noticeHours: number, times: OfferedTime[], why: 'too_late' | 'full' | 'closed' | null
 }
 
@@ -176,15 +197,19 @@ export async function stayMenu(unit: Unit, stay: Stay, now = new Date()) {
   const slots = await slotsOf(db, rows, today(now), stay.until)
   const items: MenuItem[] = []
   for (const r of rows) {
-    const one = priceOf(r, peopleFor(r, r.p.minGuests, stay.b), today(now))
+    const asks = asksPeople(r.p)
+    const { min, max } = peopleLimits(r, rules, rows)
+    // The fewest it can be for: a time with room for one car is offered, whoever is staying
+    const one = priceOf(r, peopleFor(r, min, stay.b), today(now))
     if (!one) continue
-    const perPerson = r.p.priceBasis === 'per_person'
+    const seats = asks && r.p.priceBasis !== 'per_person' ? r.p.maxGuests : null
     const all = slots.get(r.p.id) ?? []
     const { times, why } = offeredTimes(all, { kind: r.p.kind, noticeHours: r.p.noticeHours, need: one.units, stay, checkoutHour: rules.checkoutHour, now })
     items.push({
       product: r.p.slug, name: r.p.name, line: r.p.description, by: r.p.supplierOrganizationId === unit.organizationId ? null : r.supplier, group: menuGroup(r.p.kind, all.map(s => s.time)),
-      perPerson, unitPricePesewas: perPerson ? one.unitPricePesewas : one.amountPesewas, unitWords: perPerson ? 'a person' : r.p.priceBasis === 'car' ? (one.units === 1 ? 'a car' : `for ${one.units} cars`) : '',
-      minPeople: r.p.minGuests, maxPeople: Math.max(r.p.minGuests, Math.min(rules.maxPeople, r.p.maxGuests ?? rules.maxPeople)), noticeHours: r.p.noticeHours, times, why
+      basis: r.p.priceBasis as string, ride: seats ? r.p.ride : null, unit: { one: unitOf(r.p).one, many: unitOf(r.p).many }, asks, seats, unitPricePesewas: asks ? one.unitPricePesewas : one.amountPesewas,
+      unitWords: seats ? `${r.p.priceBasis === 'car' ? `a ${unitOf(r.p).one}, ` : ''}for up to ${seats}` : asks ? 'a person' : '',
+      minPeople: min, maxPeople: max, noticeHours: r.p.noticeHours, times, why
     })
   }
   items.sort((a, b) => MENU_GROUPS.indexOf(a.group) - MENU_GROUPS.indexOf(b.group) || a.name.localeCompare(b.name))
@@ -245,7 +270,7 @@ export async function ordersOf(bookingId: string, unitId?: string, now = new Dat
       // Told afresh after a move, so an order isn't late the moment it is moved (#724)
       const words = guestItemWords({ status, statusAt: i.statusAt?.toISOString() ?? null, paidAt: (i.movedAt ?? o.paidAt)?.toISOString() ?? null, cantReason: i.cantReason as CantReason | null, refundSent: !!i.refundId, amount: cedis(i.amountPesewas), onCredit: o.onCredit, guestCancelled: !!i.guestCancelledAt, moved: !!i.movedAt, stayMoved: !!i.stayMovedAt }, { host: who.get(i.id) ?? 'your host', unseenMinutes, now, ended })
       const change = ended || o.status !== 'paid' ? { why: 'going' as const } : guestChange({ status, date: i.onDate, time: i.startTime, partner: i.supplierOrganizationId !== i.organizationId, partnerTerms: i.partnerTerms }, { changeHours: o.changeHours, now })
-      return { id: i.id, product: i.productSlug, units: i.units, label: forPeople(i.label, i.priceBasis, i.people), date: i.onDate, time: i.startTime, amountPesewas: i.amountPesewas, status, refundSent: !!i.refundId, cancelled: !!i.guestCancelledAt, change: 'why' in change ? { why: CHANGE_WHY[change.why] } : change, ...words }
+      return { id: i.id, product: i.productSlug, units: i.units, label: forPeople(i), date: i.onDate, time: i.startTime, amountPesewas: i.amountPesewas, status, refundSent: !!i.refundId, cancelled: !!i.guestCancelledAt, change: 'why' in change ? { why: CHANGE_WHY[change.why] } : change, ...words }
     })
   }))
 }
@@ -286,13 +311,14 @@ export async function placeOrder(unit: Unit, stay: Stay, input: OrderInput, now 
   const cant = cantOrder(stay.b)
   if (cant) throw new BookingError(409, cant)
   const rules = await rulesNow(IN_STAY_RULES, unit.organizationId)
-  const rows = await menuRows(db, unit.organizationId, input.items.map(i => i.product))
-  const slots = await slotsOf(db, rows, today(now), stay.until)
+  const rows = await menuRows(db, unit.organizationId)
+  const slots = await slotsOf(db, rows.filter(r => input.items.some(i => i.product === r.p.slug)), today(now), stay.until)
   const priced = input.items.map((i) => {
     const r = rows.find(x => x.p.slug === i.product)
     if (!r) throw new BookingError(409, 'Something in your order isn\'t on the menu any more. Look again.', { menuChanged: true })
     const people = peopleFor(r, i.people, stay.b)
-    if (r.p.priceBasis === 'per_person' && (people < r.p.minGuests || people > Math.max(r.p.minGuests, Math.min(rules.maxPeople, r.p.maxGuests ?? rules.maxPeople)))) throw new BookingError(400, `${r.p.name} can't be ordered for ${people}.`)
+    const { min, max } = peopleLimits(r, rules, rows)
+    if (asksPeople(r.p) && (people < min || people > max)) throw new BookingError(400, `${r.p.name} can't be ordered for ${people}.`)
     const price = priceOf(r, people, i.date)
     if (!price) throw new BookingError(409, `${r.p.name} has no price just now. Ask a person.`)
     const { times } = offeredTimes(slots.get(r.p.id) ?? [], { kind: r.p.kind, noticeHours: r.p.noticeHours, need: price.units, stay, checkoutHour: rules.checkoutHour, now })
@@ -322,7 +348,7 @@ export async function placeOrder(unit: Unit, stay: Stay, input: OrderInput, now 
     for (const x of priced) {
       const p = x.r.p
       const side = partnerSide({ organizationId: p.organizationId, supplierOrganizationId: p.supplierOrganizationId, rateBasis: x.r.rateBasis, netRatePesewas: p.netRatePesewas, guestPricePesewas: p.guestPricePesewas, commissionPercent: p.commissionPercent, agreementCommission: x.r.agreementCommission, partnerCancellation: p.partnerCancellation, agreementScale: x.r.agreementScale })
-      const [it] = await tx.insert(stayOrderItem).values({ organizationId: unit.organizationId, orderId: o!.id, bookingId: b!.id, productId: p.id, supplierOrganizationId: p.supplierOrganizationId, productSlug: p.slug, label: p.name, priceBasis: p.priceBasis, onDate: x.i.date, startTime: x.i.time, people: x.people, ...x.price, unitNetPesewas: side.unitNetPesewas, partnerTerms: side.partnerTerms, refundTiers: ownTerms(p.partnerCancellation) }).returning({ id: stayOrderItem.id })
+      const [it] = await tx.insert(stayOrderItem).values({ organizationId: unit.organizationId, orderId: o!.id, bookingId: b!.id, productId: p.id, supplierOrganizationId: p.supplierOrganizationId, productSlug: p.slug, label: p.name, priceBasis: p.priceBasis, onDate: x.i.date, startTime: x.i.time, people: x.people, ...x.price, unitLabel: asksPeople(p) && p.priceBasis !== 'per_person' ? saidLabel(countOf(x.price.units, unitOf(p)), x.people) : x.price.unitLabel, unitNetPesewas: side.unitNetPesewas, partnerTerms: side.partnerTerms, refundTiers: ownTerms(p.partnerCancellation) }).returning({ id: stayOrderItem.id })
       if (x.scheduled) needs.push({ itemId: it!.id, productId: p.id, date: x.i.date, time: x.i.time, quantity: x.price.units, name: p.name })
     }
     await holdPlaces(tx, b!, stay.lineId, needs, holdUntil)
@@ -595,7 +621,7 @@ export async function tellHostChange(itemId: string, change: 'moved' | 'cancelle
   const [r] = await getAdminDB().select({ i: stayOrderItem, unit: stayUnit.label, slug: organization.slug, code: booking.code }).from(stayOrderItem).innerJoin(stayOrder, eq(stayOrder.id, stayOrderItem.orderId)).innerJoin(stayUnit, eq(stayUnit.id, stayOrder.unitId))
     .innerJoin(organization, eq(organization.id, stayOrderItem.organizationId)).innerJoin(booking, eq(booking.id, stayOrderItem.bookingId)).where(eq(stayOrderItem.id, itemId)).limit(1)
   if (!r) return
-  const what = `${forPeople(r.i.label, r.i.priceBasis, r.i.people)}, ${when(r.i.onDate, r.i.startTime, now)}`
+  const what = `${forPeople(r.i)}, ${when(r.i.onDate, r.i.startTime, now)}`
   const { phones, count } = await pushToHost(r.i.organizationId, { title: change === 'moved' ? `Moved for ${r.unit}` : `Cancelled for ${r.unit}`, body: change === 'moved' ? `Now ${what}.` : `${change === 'cancelled' ? `The guest cancelled ${what}` : `The stay moved, so ${what} is off`}. Please don't make it.`, url: `/host/${r.slug}`, tag: `item-${r.i.id}` }, now)
   await logAuditEvent({ category: 'messages', action: 'push_in_stay_change', targetType: 'booking', targetId: r.code, status: count.failed ? 'failure' : 'success', details: JSON.stringify({ change, phones, ...count }) })
 }
@@ -616,7 +642,7 @@ export async function tellHostOrders(now = new Date()): Promise<string[]> {
     // One they cancelled before this went is told as cancelled, not as new (#724)
     const items = (await orderWhat(o.id)).filter(i => i.status !== 'cant')
     if (!items.length) continue
-    const { phones, count } = await pushToHost(o.organization_id, { title: `New order for ${o.unit}`, body: `${items.map(i => `${forPeople(i.label, i.priceBasis, i.people)}, ${when(i.onDate, i.startTime, now)}`).join('; ').slice(0, 200)}. ${o.on_credit ? 'On the company\'s bill' : 'Paid'}.`, url: `/host/${o.slug}`, tag: `order-${o.id}` }, now)
+    const { phones, count } = await pushToHost(o.organization_id, { title: `New order for ${o.unit}`, body: `${items.map(i => `${forPeople(i)}, ${when(i.onDate, i.startTime, now)}`).join('; ').slice(0, 200)}. ${o.on_credit ? 'On the company\'s bill' : 'Paid'}.`, url: `/host/${o.slug}`, tag: `order-${o.id}` }, now)
     await logAuditEvent({ category: 'messages', action: 'push_in_stay_order', targetType: 'booking', targetId: o.code, status: count.failed ? 'failure' : 'success', details: JSON.stringify({ phones, ...count }) })
     told.push(`${o.code}: ${phones} phones`)
   }
@@ -640,7 +666,7 @@ export async function tellLateOrders(now = new Date()): Promise<string[]> {
     const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId)).where(and(eq(member.organizationId, o.organization_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
     let result = emails.length ? 'not_configured' : 'no_address'
     if (emails.length && !s.missing.length) {
-      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: `Not seen yet: an order for ${o.unit} (${o.code})`, text: [`A guest in ${o.unit} ordered ${unseenMinutes} minutes ago, and nobody has tapped "I've seen it".`, '', ...items.filter(i => i.status === 'new').map(i => `- ${forPeople(i.label, i.priceBasis, i.people)}, ${when(i.onDate, i.startTime, now)}`), '', `Open Today: ${s.base}/host/${o.slug}`, '', 'Each order is emailed once.', brandSignOff(s.brand)].join('\n') }, { idempotencyKey: `in-stay-late-${o.id}` })
+      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: `Not seen yet: an order for ${o.unit} (${o.code})`, text: [`A guest in ${o.unit} ordered ${unseenMinutes} minutes ago, and nobody has tapped "I've seen it".`, '', ...items.filter(i => i.status === 'new').map(i => `- ${forPeople(i)}, ${when(i.onDate, i.startTime, now)}`), '', `Open Today: ${s.base}/host/${o.slug}`, '', 'Each order is emailed once.', brandSignOff(s.brand)].join('\n') }, { idempotencyKey: `in-stay-late-${o.id}` })
         .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
       result = res.error ? `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}` : res.data?.id === 'outbox' ? 'held' : 'sent'
     }

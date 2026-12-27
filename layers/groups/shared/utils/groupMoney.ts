@@ -32,7 +32,7 @@ export interface TrackedPayer {
   nowPesewas: number | null
   /** Organisers only: when they were last reminded (ISO), else null */
   remindedAt: string | null
-  /** Organisers only: no reminder could reach them (a number outside Ghana until WhatsApp, #102) */
+  /** Organisers only: no reminder could reach them (no email, and a number neither WhatsApp nor a text gets to, #102) */
   unreachable: boolean
 }
 

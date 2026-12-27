@@ -79,7 +79,7 @@ A stay can be part of another (`product.part_of_product_id`). `layers/booking/sh
 
 ## People around (#935, D387)
 
-`GET /api/bookings/:code` carries `around`: null unless it is on and this trip can have it, else whether the guest turned it on and how many wait for an answer. It never throws, so the page opens whatever happens there. The rest is at `/api/bookings/:code/around`, with the same signed link. [68 People around](68-people-around.md).
+`GET /api/bookings/:code` carries `around`: null unless it is on and this trip can have it, else whether the guest turned it on, how many wait for an answer, how many chat messages are new, and whether there is a chat to go back to (#982). It never throws, so the page opens whatever happens there. The rest is at `/api/bookings/:code/around`, with the same signed link. [68 People around](68-people-around.md).
 
 ## Statuses
 

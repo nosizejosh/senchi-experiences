@@ -44,6 +44,10 @@ One plan, many people (D31). The planner's **Plan it together** puts the plan on
 
 The token is 32 random bytes, kept in `localStorage` under `senchi:group:<code>` and sent as `x-group-member`; the server keeps only its sha256. No token: 401. A member asking for an organiser's move: 403. Joining again with the same number makes the same member with a new token (the old one stops working).
 
+## A tour organiser's trip (#892, D416)
+
+Once `opened_at` is set, the first column above no longer holds: `groupView()` gives anyone without a member's token the day alone, with no names, votes, comments or meeting points. Joining takes places (`changeRosterIn()`, inside the join's own transaction), the last organiser hands over before leaving, and a member can let the organiser have their number (`act`: `share`). See [70](70-organisers.md).
+
 ## Versions
 
 - `version` goes up on every change (a vote, a comment, a join). Open pages ask `GET …?since=<version>` every 15 seconds while on screen and fetch the plan only when it moved.
