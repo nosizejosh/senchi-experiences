@@ -1,6 +1,6 @@
 /** The trip hub (#114): the countdown, Next up, calendar events */
 import { describe, expect, it } from 'vitest'
-import { countdownWords, dueWords, nextUp, partnerByWords } from '../../../layers/booking/shared/utils/guestBooking'
+import { AFTER, countdownWords, dueWords, nextUp, partnerByWords, statusWords } from '../../../layers/booking/shared/utils/guestBooking'
 import { tripEvents } from '../../../layers/booking/shared/utils/tripCard'
 
 const T = '2027-03-01'
@@ -52,6 +52,16 @@ describe('nextUp', () => {
     expect(nextUp({ ...base, today: '2027-03-14', status: 'paid', meet }).action).toBe('plan-another')
     expect(nextUp({ ...base, status: 'completed' }).title).toBe('Hope you loved it')
     expect(nextUp({ ...base, status: 'expired', paidAny: true })).toMatchObject({ title: 'Your places were let go', action: 'plan-again' })
+  })
+  it('after a funeral, and on its day, nobody is asked if they loved it or shown the next one (#903)', () => {
+    const quiet = { ...base, quiet: true, meet }
+    for (const o of [{ ...quiet, today: '2027-03-14', status: 'paid' }, { ...quiet, status: 'completed' }]) {
+      const n = nextUp(o)
+      expect(n).toEqual({ title: 'Your trip has ended', line: 'What was booked and paid stays on this page, if you need it.', action: null })
+    }
+    expect(statusWords('completed', { quiet: true }).headline).toBe('Your trip has ended')
+    expect(nextUp({ ...quiet, today: '2027-03-13', status: 'paid' })).toEqual({ title: 'Today: meet 08:45 at Akosombo port', line: 'Everything is arranged.', action: 'directions' })
+    for (const words of [...Object.values(AFTER.quiet), nextUp({ ...quiet, today: '2027-03-13', status: 'paid' }).line]) expect(words).not.toMatch(/love|enjoy|wonderful|thank|next one/i)
   })
 })
 

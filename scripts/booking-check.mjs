@@ -5,6 +5,8 @@
  *
  * - 50 parallel submits for one place each on a 10-place departure: exactly
  *   10 booked, 40 refused, never oversold;
+ * - once a trip is over its page asks a day out whether they loved it, and a
+ *   funeral's never does, the day after or later (#903);
  * - the same submission sent twice at once, and again later, makes one
  *   booking; the same key with a different trip is refused;
  * - a two-night stay on a one-room flat: two at once, one wins;
@@ -177,6 +179,26 @@ try {
   check(r.status === 404, `another booking's token: 404 (got ${r.status})`)
   r = await guest.call('GET', `/api/bookings/${first.code}`)
   check(r.status === 404, `no token: 404 (got ${r.status})`)
+
+  console.log('== after the trip: a day out is wished well, a funeral\'s page is quiet (#903)')
+  // One of the ten above, moved into the past as a trip that went ahead
+  const past = won[2].json
+  const LIVELY = /Hope you loved it|Thank you for coming|Plan another trip|Plan the next one|wonderful time/g
+  const pageOf = async (theme, ago, status = 'paid') => {
+    await db.query(`UPDATE booking SET theme_slug = $2, on_date = $3, status = $4 WHERE code = $1`, [past.code, theme, inDays(-ago), status])
+    await db.query(`UPDATE booking_line SET on_date = $2, status = 'accepted' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [past.code, inDays(-ago)])
+    const p = await guest.call('GET', `/booking/${past.code}?token=${encodeURIComponent(past.token)}`, undefined, '10.4.0.1')
+    // What is read on the page, not the data its script carries
+    return { status: p.status, words: p.text.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') }
+  }
+  for (const [when, ago, status] of [['the day after', 1, 'paid'], ['three days later', 3, 'paid'], ['completed', 3, 'completed']]) {
+    const out = await pageOf('lake-day-out', ago, status)
+    check(out.status === 200 && /Hope you loved it/.test(out.words), `a day out, ${when}: "Hope you loved it" (got ${out.status} ${[...new Set(out.words.match(LIVELY) ?? [])]})`)
+    const f = await pageOf('funeral-weekend', ago, status)
+    check(f.status === 200 && /Your trip has ended/.test(f.words) && !f.words.match(LIVELY), `a funeral weekend, ${when}: "Your trip has ended", and nothing cheerful (got ${f.status} ${[...new Set(f.words.match(LIVELY) ?? [])].join(', ') || 'none'})`)
+  }
+  const onTheDay = await pageOf('funeral-weekend', 0)
+  check(onTheDay.status === 200 && !onTheDay.words.match(LIVELY), `and nothing cheerful on its day (got ${onTheDay.words.match(LIVELY)})`)
 
   console.log('== a two-night stay on a one-room flat: two at once, one wins')
   const stay = () => ({ theme: 'stay-by-the-volta', date: inDays(45), guests: 2, nights: 2, stops: ['senchi-f2'], idempotencyKey: randomUUID(), contact, acceptTerms: true })
