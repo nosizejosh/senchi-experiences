@@ -12,7 +12,7 @@ const emit = defineEmits<{ done: [] }>()
 const open = defineModel<boolean>('open', { default: false })
 const toast = useToast()
 
-interface Plan { status: string, cancellable: boolean, daysBefore: number, termsApply: boolean, keptPesewas: number, refundPesewas: number, /** What goes back through Paystack: the refund, with a small one rounded up (#981, D390) */ sendsPesewas: number, perPayment: Array<{ reference: string, amountPesewas: number, roundedUpPesewas: number, /** Under what Paystack sends: a person pays it */ tooSmall: boolean }>, /** On credit (#632, D287): the charge, who settles it, and what transfers go back */ credit?: { mode: 'by_hand' | 'invoice', chargePesewas: number, leftPesewas: number, backPesewas: number, dueOn: string | null } | null }
+interface Plan { status: string, cancellable: boolean, daysBefore: number, termsApply: boolean, keptPesewas: number, refundPesewas: number, /** What goes back through Paystack: the refund, with a small one rounded up (#981, D390) */ sendsPesewas: number, /** Of it, owed back before the cancellation (#924) */ owedAlreadyPesewas: number, perPayment: Array<{ reference: string, amountPesewas: number, roundedUpPesewas: number, /** Under what Paystack sends: a person pays it */ tooSmall: boolean }>, /** On credit (#632, D287): the charge, who settles it, and what transfers go back */ credit?: { mode: 'by_hand' | 'invoice', chargePesewas: number, leftPesewas: number, backPesewas: number, dueOn: string | null } | null }
 const why = ref<'guest' | 'full_refund'>('guest')
 const plan = ref<Plan | null>(null)
 const problem = ref<string | null>(null)
@@ -88,6 +88,7 @@ async function confirm() {
             <p v-else class="font-medium text-highlighted">Refund {{ staffCedis(plan.sendsPesewas || plan.refundPesewas) }} · kept {{ staffCedis(plan.keptPesewas) }}</p>
             <p class="text-muted">{{ plan.daysBefore === 0 ? 'The trip is today' : `${plan.daysBefore} ${plan.daysBefore === 1 ? 'day' : 'days'} before the trip` }}{{ plan.termsApply ? '; the cancellation terms apply' : '; everything paid goes back' }}.</p>
             <p v-if="plan.credit?.mode === 'by_hand' && (plan.credit.chargePesewas || plan.credit.backPesewas)" class="mt-2">On credit, settled by hand: the terms keep {{ staffCedis(plan.credit.chargePesewas) }}. {{ plan.credit.leftPesewas ? `Finance invoices the ${staffCedis(plan.credit.leftPesewas)} not paid yet.` : plan.credit.backPesewas ? `Finance pays ${staffCedis(plan.credit.backPesewas)} back by bank.` : 'What is in covers it.' }}</p>
+            <p v-if="plan.owedAlreadyPesewas" class="mt-2">{{ staffCedis(plan.owedAlreadyPesewas) }} of the refund was owed back already, for something ordered in the flat or a cheaper weather change, so the terms keep none of it.</p>
             <ul v-if="plan.perPayment.length" class="mt-2 list-disc pl-5 text-muted">
               <li v-for="p in plan.perPayment" :key="p.reference">
                 <template v-if="p.tooSmall">{{ staffCedis(p.amountPesewas) }} on {{ p.reference }} can't go: Paystack sends nothing under GH₵1. 82Brands pays it by mobile money.</template>

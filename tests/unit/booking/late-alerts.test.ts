@@ -8,7 +8,7 @@ const RULES = { quoteLateHours: 24, balanceAheadDays: 7 }
 const now = new Date('2026-12-15T10:00:00Z')
 const b = (o: Partial<TodayBooking>): TodayBooking => ({
   id: 'x', code: 'SNCH-AAAAAA', status: 'requested', themeName: 'Team day out', onDate: '2027-01-20', guests: 12,
-  contactName: 'Ama Owusu', totalPesewas: null, netPesewas: 0, balanceDueDate: null, holdExpiresAt: null, quoteValidUntil: null,
+  contactName: 'Ama Owusu', totalPesewas: null, leftPesewas: 0, balanceDueDate: null, holdExpiresAt: null, quoteValidUntil: null,
   createdAt: '2026-12-13T09:00:00Z', lines: [], ...o
 } as TodayBooking)
 
@@ -17,8 +17,8 @@ describe('Today items that turn red are told once (#397, D129)', () => {
     b({ code: 'SNCH-REQOLD' }),
     b({ code: 'SNCH-REQNEW', createdAt: '2026-12-15T08:00:00Z' }),
     b({ code: 'SNCH-QUOTE1', status: 'quoted', totalPesewas: 600000, quoteValidUntil: '2026-12-15' }),
-    b({ code: 'SNCH-BALDUE', status: 'balance_due', themeName: 'Romantic weekend', guests: 2, totalPesewas: 140800, netPesewas: 42240, balanceDueDate: '2026-12-14', onDate: '2026-12-21' }),
-    b({ code: 'SNCH-PARTNR', status: 'awaiting_partner', themeName: 'Lake day-out', guests: 2, totalPesewas: 82200, netPesewas: 82200, lines: [{ label: 'Island cruise', asked: true, status: 'requested', partnerDueAt: '2026-12-15T09:30:00Z' }] })
+    b({ code: 'SNCH-BALDUE', status: 'balance_due', themeName: 'Romantic weekend', guests: 2, totalPesewas: 140800, leftPesewas: 98560, balanceDueDate: '2026-12-14', onDate: '2026-12-21' }),
+    b({ code: 'SNCH-PARTNR', status: 'awaiting_partner', themeName: 'Lake day-out', guests: 2, totalPesewas: 82200, leftPesewas: 0, lines: [{ label: 'Island cruise', asked: true, status: 'requested', partnerDueAt: '2026-12-15T09:30:00Z' }] })
   ], now, RULES)
 
   it('raises only the red items, each keyed by what went late and when; a partner\'s answer is left to the partner sweep\'s own email', () => {
@@ -44,7 +44,7 @@ describe('Today items that turn red are told once (#397, D129)', () => {
   })
 
   it('a balance given a new due date is a new alert; the same date is the same one', () => {
-    const moved = todayLists([b({ code: 'SNCH-BALDUE', status: 'balance_due', themeName: 'Romantic weekend', guests: 2, totalPesewas: 140800, netPesewas: 42240, balanceDueDate: '2026-12-12', onDate: '2026-12-21' })], now, RULES)
+    const moved = todayLists([b({ code: 'SNCH-BALDUE', status: 'balance_due', themeName: 'Romantic weekend', guests: 2, totalPesewas: 140800, leftPesewas: 98560, balanceDueDate: '2026-12-12', onDate: '2026-12-21' })], now, RULES)
     expect(lateAlerts(moved).map(a => a.key)).toEqual(['balance:SNCH-BALDUE:2026-12-12'])
     expect(lateAlerts(today).map(a => a.key)).toContain('balance:SNCH-BALDUE:2026-12-14')
   })

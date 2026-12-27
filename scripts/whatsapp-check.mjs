@@ -187,6 +187,12 @@ const waitFor = async (what, ms = 90_000) => {
     await sleep(500)
   }
 }
+/*
+ * The stand-ins keep a message before they answer it, and the server writes down how
+ * it went only after the answer (#976). So a line that reads the ledger or the booking
+ * waits for what it reads, not for the message.
+ */
+const logged1 = (code, kind, ready) => waitFor(async () => ready((await logs(code, kind))[0] ?? {}), 30_000)
 async function hook(value, secret = SECRET) {
   const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: PHONE_ID }, ...value } }] }] })
   const r = await fetch(`${H}/api/whatsapp/webhook`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}` }, body: raw })
@@ -285,6 +291,7 @@ try {
   const waitMsg = await waitFor(() => sent(GUEST, 'booking_received')[0])
   check(!!waitMsg && values(waitMsg)[4].includes('a partner is confirming your day'), 'the guest hears a partner is confirming')
   check(texts(GUEST).length === 0 && texts(PARTNER).length === 0, `no text beside them (got ${texts(GUEST).length}, ${texts(PARTNER).length})`)
+  await logged1(b1.code, 'payment_receipt', m => m.status === 'sent')
   let l = await logs(b1.code, 'payment_receipt')
   check(l.length === 1 && l[0].status === 'sent' && l[0].provider_id === receipt?.id && !!l[0].cover_text, 'the log has it once, with the text kept until it is delivered')
   await status(receipt, 'delivered')
@@ -349,11 +356,13 @@ try {
   await status(second, 'failed', [{ code: 131026, title: 'Message undeliverable' }])
   await sleep(2500)
   check(texts(GUEST).length === 1 && texts(GUEST)[0].message.includes(b2.code) && !texts(GUEST)[0].message.includes('₵'), `Meta says it wasn't delivered: one text, in plain characters (got ${texts(GUEST).length})`)
+  await logged1(b2.code, 'payment_receipt', m => m.cover === 'sent')
   l = await logs(b2.code, 'payment_receipt')
   check(l[0].status === 'failed' && l[0].error_code === 131026 && l[0].cover === 'sent' && l[0].cover_text === null, `the log says why and that a text covered it (${l[0].status}, ${l[0].cover})`)
   const b3 = await book(GUEST_REFUSED, [INSTANT], inDays(32))
   await pay(b3)
   await waitFor(() => texts(GUEST_REFUSED).length >= 2)
+  await logged1(b3.code, 'payment_receipt', m => m.cover === 'sent')
   l = await logs(b3.code, 'payment_receipt')
   check(sent(GUEST_REFUSED).length === 0 && l[0]?.status === 'failed' && l[0].cover === 'sent' && texts(GUEST_REFUSED).filter(t => t.message.includes('paid for')).length === 1, `a number that isn't on WhatsApp gets the receipt by text (${l[0]?.cover})`)
   check(texts(GUEST_REFUSED).some(t => t.message.includes('you\'re booked')), 'and "you\'re booked" by text')
@@ -369,6 +378,7 @@ try {
   const beforeText = texts(PARTNER).length
   await db.query(`UPDATE message_log SET sent_at = now() - interval '31 minutes' WHERE kind = 'partner_ask' AND subject = $1`, [(await lineOf(b6.code)).id])
   await waitFor(() => texts(PARTNER).length > beforeText)
+  await logged1(b6.code, 'partner_ask', m => m.cover === 'sent')
   l = await logs(b6.code, 'partner_ask')
   check(texts(PARTNER).length === beforeText + 1 && l[0].cover === 'sent' && l[0].cover_text === null, `one text to the partner (${texts(PARTNER).length - beforeText}, ${l[0].cover})`)
   check(texted().length <= 1 && !(await logs(b6.code, 'payment_receipt'))[0].cover, 'and none yet for a receipt, which can wait')
@@ -395,6 +405,8 @@ try {
       await waitFor(async () => (await row(w.code)).status === 'confirmed', 15_000)
       await boss.send('booking.weather', {})
       await waitFor(() => news().length === 1, 30_000)
+      // Noted on the stop once Meta has answered: asked to look again before that, the job takes it up again
+      await waitFor(async () => (await lineOf(w.code)).weather_told?.whatsapp === 'sent', 30_000)
       const line = await lineOf(w.code)
       check(news().length === 1 && values(news()[0])[0] === w.code, `the warning goes by WhatsApp (${news().length})`)
       // A day later the forecast is looked at again: they have had the warning
@@ -821,6 +833,8 @@ try {
   check(!people.test(out) && !out.includes(TOKEN) && !out.includes('blurgh') && !out.includes(`Wa Guest ${suffix}`), 'server log')
   const trail = JSON.stringify((await db.query(`SELECT details, target_id FROM audit_log WHERE category = 'messages' AND created_at > now() - interval '15 minutes'`)).rows)
   check(!people.test(trail) && !trail.includes('blurgh'), 'audit rows')
+  // A notice is marked handled after its reply is answered, which the lines above don't wait for
+  await waitFor(async () => (await db.query(`SELECT 1 FROM whatsapp_event WHERE state <> 'processed'`)).rows.length === 0, 30_000)
   const kept = JSON.stringify((await db.query(`SELECT * FROM whatsapp_event`)).rows)
   check(!people.test(kept) && !kept.includes('blurgh') && (await db.query(`SELECT count(*)::int AS n FROM whatsapp_event WHERE state <> 'processed'`)).rows[0].n === 0, 'Meta\'s notices: all handled, no number or words left')
 }

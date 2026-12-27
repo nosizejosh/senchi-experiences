@@ -4,6 +4,7 @@ import { organization, partnerProfile, product, scheduleException, scheduleRule,
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../shared/utils/cancellation'
 import { priceVaries, stayRatesOf } from '../../shared/utils/stayRates'
+import { publicVersion } from './publicCache'
 import { stayRateColumns } from './stayRateColumns'
 import { stayRules } from '../../shared/utils/stayFit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -109,7 +110,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
     }
   }
   return { themes, experiences, partners: [...partners.values()].sort((a, b) => a.name.localeCompare(b.name)) }
-}, { name: 'geo-records', maxAge: 600, swr: true })
+}, { name: 'geo-records', maxAge: 600, swr: true, getKey: publicVersion })
 
 /**
  * The schedule each product's page shows (`GET /api/experiences/:slug`, #179):

@@ -22,13 +22,12 @@ export const bookingSuffix = (link: string) => link.slice(link.indexOf('/booking
 export function receiptWhatsApp(r: ReceiptInput): WhatsAppTemplate {
   const link = bookingSuffix(r.link)
   if (r.kind === 'refund') return template('refund_receipt', [cedis(r.amountPesewas), r.code, r.reference], { link })
-  const net = r.paidPesewas - r.refundedPesewas
-  const left = r.totalPesewas == null ? 0 : r.totalPesewas - net
+  const left = r.leftPesewas ?? 0
   const rest = r.goingBack
     ? r.goingBack === 'late_payment' ? 'The booking had ended, so this is being refunded in full.' : 'This was more than needed, so it is being refunded in full.'
     : r.totalPesewas == null
       ? 'Your booking page has the details.'
-      : `Paid ${cedis(net)} of ${cedis(r.totalPesewas)}.${left > 0 && r.balanceDueDate ? ` ${cedis(left)} due by ${ghanaDate(r.balanceDueDate)}.` : ''}`
+      : `Paid ${cedis(r.towardPesewas)} of ${cedis(r.totalPesewas)}.${left > 0 && r.balanceDueDate ? ` ${cedis(left)} due by ${ghanaDate(r.balanceDueDate)}.` : ''}`
   const team = r.team ? r.team.payer === 'company' ? `Paid by ${r.team.company.slice(0, 40)} for the team. ` : `Your part beyond ${r.team.company.slice(0, 40)}'s allowance. ` : ''
   return template('payment_receipt', [cedis(r.amountPesewas), r.code, r.reference, `${team}${rest}`, r.sellerName.slice(0, 60)], { link })
 }
@@ -46,7 +45,7 @@ export function staffMessageWhatsApp(m: BookingMessageInput): WhatsAppTemplate {
     const inFull = m.depositPesewas != null && m.depositPesewas === m.totalPesewas
     return template('quote_ready', [m.occasion, dayWords(m.date), peopleWords(m.guests), cedis(m.totalPesewas ?? 0), `To book it, pay ${inFull ? 'it in full' : cedis(m.depositPesewas ?? 0)} by ${ghanaDate(m.quoteValidUntil ?? m.date)}.`], { link })
   }
-  const left = Math.max(0, (m.totalPesewas ?? 0) - m.netPaidPesewas)
+  const left = m.leftPesewas
   return template('booking_details', [m.code, m.occasion, dayWords(m.date), peopleWords(m.guests), left > 0 ? `Still to pay: ${cedis(left)}${m.balanceDueDate ? ` by ${ghanaDate(m.balanceDueDate)}` : ''}.` : 'Paid in full.'], { link })
 }
 
