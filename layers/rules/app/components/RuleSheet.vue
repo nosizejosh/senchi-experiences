@@ -109,7 +109,7 @@ async function save() {
         <div v-if="one.fields.length" class="space-y-4">
           <UFormField v-for="f in one.fields" :key="f.key" :label="f.label" :help="f.help" :name="f.key">
             <USelect v-if="isLevel(f)" :model-value="Number(draft[f.key])" :items="levels(f)" class="w-full" @update:model-value="(v: number) => { draft[f.key] = v }" />
-            <USelect v-else-if="f.kind === 'choice'" :model-value="String(draft[f.key])" :items="f.options" class="w-full" @update:model-value="(v: string) => { draft[f.key] = v }" />
+            <USelect v-else-if="f.kind === 'choice'" :model-value="String(draft[f.key])" :items="f.options.map(o => ({ value: o.value, label: o.label }))" class="w-full" @update:model-value="(v: unknown) => { draft[f.key] = String(v) }" />
             <USelect v-else-if="f.unit === 'time'" :model-value="Number(draft[f.key])" :items="times(f)" class="w-32" @update:model-value="(v: number) => { draft[f.key] = v }" />
             <div v-else class="flex items-center gap-2">
               <UInputNumber :model-value="Number(draft[f.key])" :min="f.min" :max="f.max" :step="f.step ?? 1" :step-snapping="false" @update:model-value="(v: number | null) => { draft[f.key] = Number(v) }" />
