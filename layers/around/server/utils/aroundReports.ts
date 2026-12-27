@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { aroundMessage, aroundPerson, aroundReport, booking, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { resendInstance } from '~~/server/utils/drivers'
 import { alertTeam } from '~~/server/utils/teamAlert'
 import { usePgBoss } from '~~/server/plugins/pgboss'
@@ -79,12 +79,12 @@ export async function reportList(): Promise<{ waiting: ReportCard[], read: Repor
 }
 
 export interface ReportChat extends ReportCard { /** Other reports about the same person, on any trip of theirs */ others: number, /** Out of sight now, by this report or another */ hidden: boolean, /** False: this one hides nobody, as the last by the same guest came to nothing */ hides: boolean, messages: Array<{ id: string, from: 'about' | 'by', text: string, left: LeftOut[], at: string, reported: boolean }> }
-/** One report with its chat. Every opening is in the audit log, by id */
+/** One report with its chat. Every opening is in the event log, by id */
 export async function openReport(id: string, adminId: string, o: { /** Just settled by the one reading it: not another reading */ quiet?: boolean } = {}): Promise<ReportChat> {
   const db = getAdminDB()
   const [r] = await rows().where(eq(aroundReport.id, id)).limit(1)
   if (!r) throw refuse(404, 'Not found')
-  if (!o.quiet) await logAuditEvent({ userId: adminId, category: 'platform', action: 'around.report_read', targetType: 'around_report', targetId: id, status: 'success' })
+  if (!o.quiet) await trace({ action: 'around.report_read', kind: 'access', level: 'platform', userId: adminId, subject: { type: 'around_report', id } })
   const messages = r.askId ? await db.select().from(aroundMessage).where(eq(aroundMessage.askId, r.askId)).orderBy(asc(aroundMessage.createdAt), asc(aroundMessage.id)).limit(2000) : []
   const same = (await db.select({ keys: aroundReport.aboutKeys, outcome: aroundReport.outcome, hides: aroundReport.hides, id: aroundReport.id }).from(aroundReport)).filter(x => x.id === id || x.keys.some(k => r.aboutKeys.includes(k)))
   if (!r.openedAt) await db.update(aroundReport).set({ openedAt: new Date() }).where(and(eq(aroundReport.id, id), isNull(aroundReport.openedAt)))
@@ -110,5 +110,5 @@ export async function decideReport(id: string, adminId: string, d: { outcome: 'b
     await tx.update(aroundReport).set({ outcome: d.outcome, note: note.slice(0, 500), decidedAt: new Date(), decidedBy: adminId }).where(eq(aroundReport.id, id))
     return { before: r.outcome }
   })
-  await logAuditEvent({ userId: adminId, category: 'platform', action: 'around.report_settled', targetType: 'around_report', targetId: id, status: 'success', details: JSON.stringify({ outcome: d.outcome, ...(done.before ? { before: done.before } : {}) }) })
+  await trace({ action: 'around.report_settled', level: 'platform', userId: adminId, subject: { type: 'around_report', id }, facts: { result: d.outcome, was: done.before } })
 }

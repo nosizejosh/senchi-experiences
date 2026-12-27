@@ -54,6 +54,8 @@ const WORDS = new Set([
   // Why, when code decided it
   'full_refund', 'late_payment', 'overpaid', 'partner_declined', 'partner_timeout', 'timeout', 'applicant_removed', 'retention', 'request', 'closed', 'too_many',
   'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed', 'day_started', 'unpaid', 'found', 'none',
+  // What becomes of someone reported in People around (#982)
+  'back', 'off',
   // What needed a person (server/database/schema/alerts.ts)
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])

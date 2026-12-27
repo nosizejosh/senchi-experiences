@@ -43,20 +43,7 @@ const stats = computed(() => {
       }"
       class="lg:rounded-none first:rounded-l-lg last:rounded-r-lg hover:z-1"
     >
-      <div class="flex items-center gap-2">
-        <span class="text-2xl font-semibold text-highlighted tabular-nums" :class="stat.title === 'Money needs attention' && figures.attention.count ? 'text-error' : ''">
-          {{ stat.value }}
-        </span>
-        <UBadge
-          v-if="stat.change !== null"
-          :color="stat.change >= 0 ? 'success' : 'error'"
-          variant="subtle"
-          class="text-xs"
-          :aria-label="`${stat.change >= 0 ? 'Up' : 'Down'} ${Math.abs(stat.change)}% on the days before`"
-        >
-          {{ stat.change > 0 ? '+' : '' }}{{ stat.change }}%
-        </UBadge>
-      </div>
+      <HomeStatValue :value="stat.value" :change="stat.change" :danger="stat.title === 'Money needs attention' && figures.attention.count > 0" />
     </UPageCard>
   </UPageGrid>
 </template>

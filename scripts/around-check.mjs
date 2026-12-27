@@ -20,7 +20,7 @@
  *   number, an email or a link in it, closed by a block and by anything that
  *   takes either away, which all read the same
  * - a report hides whoever it is about, on every trip of theirs, until an
- *   admin has read the chat; the queue is the admins', opening it is audited,
+ *   admin has read the chat; the queue is the admins', opening it is in the event log,
  *   and the team is told why and never who
  * - the two messages (D410): once each, held off the allowlist, naming nobody
  *
@@ -375,7 +375,7 @@ try {
   check(erase.status === 409, `nor can her data be cleared from under it (${erase.json?.statusMessage ?? erase.status})`)
   r = await admin('GET', `${REPORTS}/${reports[0].id}`)
   check(r.json.messages.length === 2 && r.json.messages[0].text === 'Hi! First time up there?' && r.json.messages[0].reported && r.json.messages[0].from === 'about' && !NUMBER.test(r.text), 'an admin reads the chat, with the message it is about marked')
-  check((await q(`SELECT 1 FROM audit_log WHERE action = 'around.report_read' AND target_id = $1`, [reports[0].id])).length === 1, 'and that they did is in the audit log')
+  check((await q(`SELECT 1 FROM activity_event WHERE action = 'around.report_read' AND subject_id = $1::text AND actor_user_id IS NOT NULL`, [reports[0].id])).length === 1, 'and that they did is in the event log, with who')
   // The host reads its bookings' events in Settings → Activity (#991)
   const events = await q(`SELECT level, organization_id, booking_code, facts::text AS facts FROM activity_event WHERE subject_type = 'around_report' AND subject_id = $1::text`, [reports[0].id])
   check(events.length >= 2 && events.every(e => e.level === 'platform' && !e.organization_id && !e.booking_code) && !JSON.stringify(events).includes(kojo.code), `the event log has it for 82Brands alone, and not who reported (${events.length})`)

@@ -1,7 +1,7 @@
 import { requireSysAdmin } from '../../../../../../payments/server/utils/requireSysAdmin'
 import { openReport } from '../../../../utils/aroundReports'
 
-/** GET /api/admin/around/reports/:id — sys-admins only (#982, D409): one report and its chat. Each opening is in the audit log */
+/** GET /api/admin/around/reports/:id — sys-admins only (#982, D409): one report and its chat. Each opening is in the event log */
 export default defineEventHandler(async (event) => {
   const admin = await requireSysAdmin(event)
   const id = getRouterParam(event, 'id') ?? ''

@@ -42,6 +42,10 @@ Minute jobs (in `partnerTimeouts.ts`): put a finished stay's orders on its compa
 
 **A guest's own changes (D338):** `guestChange()` (pure) says until when, or why not, from the order's own `change_hours`. `guestCancel()` and the host's `cantDo()` share `takeOff()`; both refund through `refundItem()`. `guestMove()` takes the new slot and frees the old one under both locks, sets `moved_at` and puts the item back to `new`. A tap with a time before `moved_at` is `too_late`, on the server and in `withTaps()`.
 
+## The host app's day
+
+`hostDay()` gives flats, first names, times and how many. How many is the share of the group that flat or stop is for (`groupShares()`, `layers/booking/shared/utils/groupShares.ts`, #915, D363), an airport car's its own people, else everyone.
+
 ## The host app offline
 
 - The page is served with no data, so its worker keeps it (`senchi-host-v1`). A new page replaces it only once every file it needs is kept.

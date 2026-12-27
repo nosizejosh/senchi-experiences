@@ -7,6 +7,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '~~/layers/booking/shared/utils/reminderRules'
 
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
+import { agreedPrices } from '../../../../../../booking/server/utils/rateCards'
 import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/termsFeesRules'
 
 /** GET /api/host/:slug/products/:id — one product with its schedule, publishing checks (#28), the bookable themes whose bundle names it (#428) and the partner's checks on file (#136) */
@@ -62,6 +63,8 @@ export default defineEventHandler(async (event) => {
     checks: CHECK_KIND_KEYS.map(k => ({ kind: k, label: CHECK_KINDS[k].label, expiresOn: latest.get(k) ?? null, status: checkStatus(latest.get(k), today, checkWarnDays) })),
     /** What its price was, who changed it and why (#710) */
     priceHistory: await priceHistory(p.id),
+    /** The companies' cards that price it, today or later (#920, D411): a new unit changes what they agreed too */
+    agreedPrices: await agreedPrices(db, p.id),
     rules,
     exceptions,
     /** Stays (#208): the occasions it may suit, hidden ones included, and the together keys the same supplier's other stays use, with those stays */

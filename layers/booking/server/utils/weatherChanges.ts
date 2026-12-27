@@ -41,11 +41,12 @@ import { receiptSettings } from '../../shared/utils/receipt'
 import { weatherCrosses, weatherHoursDuring, weatherWorst } from '../../shared/utils/weather'
 import { WEATHER_RULES, type WeatherRules } from '../../shared/utils/weatherRules'
 import {
-  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changePartMessage, changeWords, emailOutcome, names, nextDayOf, pickSwaps, SWAP_KINDS, swapRefund, TRY_AGAIN_HOURS, TRY_AGAIN_MINUTES, whenWords,
+  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changePartMessage, changeWords, emailOutcome, endedWhy, names, nextDayOf, nightAskedWhy, pickSwaps, SWAP_KINDS, swapRefund, TRY_AGAIN_HOURS, TRY_AGAIN_MINUTES, whenWords,
   type ChangeKind, type ChangeSummary, type Count,
   statusAfterChange
 } from '../../shared/utils/weatherChange'
 import { attentionRecipients, raiseAttention } from './attention'
+import { emailOnce, needsCall, phoneOnce, raiseUntold, type Sent } from './sendOnce'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 import { refreshBookingTaxes } from './bookingTaxes'
@@ -141,7 +142,7 @@ async function orgNames(ids: string[]) {
 
 export interface NextDayOffer { toDate: string, toTime: string, toDay: number, extraNight: boolean, stayLabel: string | null, rainMm: number | null, windKmh: number | null, addedPesewas: number, refundPesewas: number, differencePesewas: number, /** When the group pays by parts (#642): the organiser's own */ yourPartPesewas: number | null, /** The stop, or the stay's one more night, now takes another number than was booked (#828, D359) */ count: Count | null, nightCount: Count | null, suppliers: string[] }
 export interface SwapOffer { product: string, label: string, toTime: string, pricePesewas: number, refundPesewas: number, differencePesewas: number, yourPartPesewas: number | null, supplier: string }
-export interface ChangeOffers { why: string | null, /** A booking paid in shares (#642, D288): who pays what is more; null for any other */ shares: 'organiser' | 'everyone' | null, nextDay: NextDayOffer | null, swaps: SwapOffer[], nextDayWhy: string | null }
+export interface ChangeOffers { why: string | null, /** A booking paid in shares (#642, D288): who pays what is more; null for any other */ shares: 'organiser' | 'everyone' | null, nextDay: NextDayOffer | null, swaps: SwapOffer[], nextDayWhy: string | null, /** Another stop's change is adding the night this one needs too (#901, D397): said on the guest's card */ nextDayWaits: boolean }
 
 interface Loaded { b: BookingRow, l: LineRow, outdoors: boolean, lat: number | null, lng: number | null, minutes: number | null, rain: number | null, wind: number | null, kind: string | null }
 
@@ -171,6 +172,37 @@ async function whyNot(db: Db | Tx, s: Loaded, now: Date, rules: WeatherRules): P
   })
 }
 
+/** The stop whose open change is adding one more night to this trip; null when none is (#901, D397) */
+async function addingNight(db: Db | Tx, bookingId: string): Promise<{ lineId: string, label: string } | null> {
+  const [c] = await db.select({ lineId: bookingLine.id, label: bookingLine.label }).from(weatherChange).innerJoin(bookingLine, eq(bookingLine.id, weatherChange.lineId))
+    .where(and(eq(weatherChange.bookingId, bookingId), eq(weatherChange.extraNight, true), inArray(weatherChange.status, [...CHANGE_OPEN]))).limit(1)
+  return c ?? null
+}
+
+/**
+ * Whether the trip already has the night this change would add (#901, D397):
+ * another stop's change applied since it was asked, as one paid in time and
+ * verified late can. It never adds a second: the trip would end a day after
+ * the stop, with a night nobody holds.
+ */
+const nightAlreadyAdded = (c: Pick<ChangeRow, 'extraNight' | 'toDay'>, b: Pick<BookingRow, 'nights'>) => c.extraNight && (b.nights ?? 0) >= c.toDay
+
+/**
+ * The other stops' open changes that would add the same night, once one has
+ * added it (#901, D397): each ends, its places go back and any part paid is
+ * refunded (`refundEndedParts()`), so nobody is asked or charged for a change
+ * that can't happen. The stop can then ask to move inside the longer trip.
+ */
+async function endOthersAddingNight(tx: Tx, c: ChangeRow, now: Date) {
+  for (const o of await othersAddingNight(tx, c)) {
+    await releaseHolds(tx, o.id)
+    await tx.update(weatherChange).set({ status: 'ended', endedReason: 'full', endedAt: now, events: addEvent(event('ended', { why: 'night_added' })) }).where(eq(weatherChange.id, o.id))
+  }
+}
+
+const othersAddingNight = (tx: Tx, c: ChangeRow) => tx.select({ id: weatherChange.id }).from(weatherChange)
+  .where(and(eq(weatherChange.bookingId, c.bookingId), ne(weatherChange.id, c.id), eq(weatherChange.extraNight, true), inArray(weatherChange.status, [...CHANGE_OPEN])))
+
 /** The stay a last-day move extends: a night-priced stop on the booking, standing */
 async function stayOf(db: Db | Tx, b: BookingRow) {
   const lines = await db.select().from(bookingLine).where(and(eq(bookingLine.bookingId, b.id), eq(bookingLine.priceBasis, 'night'))).orderBy(asc(bookingLine.sortOrder))
@@ -193,7 +225,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   const rules = await rulesNow(WEATHER_RULES)
   const why = await whyNot(db, s, now, rules)
   const shares = s.b.split && rules.shares !== 'off' ? rules.shares : null
-  if (why) return { why, shares, nextDay: null, swaps: [], nextDayWhy: null, loaded: s, rules, priced }
+  if (why) return { why, shares, nextDay: null, swaps: [], nextDayWhy: null, nextDayWaits: false, loaded: s, rules, priced }
   const { b, l } = s
   const time = hhmm(l.startTime)
   const total = tripTotal(b) ?? 0
@@ -207,6 +239,9 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   const moves = moved?.n ?? 0
   const stay = await stayOf(db, b)
   const nd = nextDayOf({ day: l.day, nights: b.nights, hasStay: !!stay, moves, maxMoves: rules.nextDayMoves })
+  // One more night is added once (#901, D397): while another stop's change is adding it, this one waits, then moves inside the longer trip
+  const adding = nd?.kind === 'extend' ? await addingNight(db, b.id) : null
+  let waits = false
   if (!nd) {
     nextDayWhy = rules.nextDayMoves === 0
       ? 'Moving to the next day isn\'t offered here. Ask us if you\'d like to change the date.'
@@ -229,6 +264,10 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
     if (!dep?.room) nextDayWhy = newStop && newStop.places > booked && dep?.free ? `${time} the next day hasn't room for ${newStop.unitLabel}, which it now takes.` : `${time} the next day is full.`
     else if (!weather) nextDayWhy = 'The forecast doesn\'t reach the next day yet.'
     else if (weatherCrosses(weather, { rainMm: s.rain, windKmh: s.wind })) nextDayWhy = 'The next day looks no better.'
+    else if (adding) {
+      nextDayWhy = nightAskedWhy(adding.label)
+      waits = true
+    }
     else {
       let night: Priced | null = null
       let nightCount: Count | null = null
@@ -286,7 +325,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
     swaps.push({ product: p.slug, label: p.name, toTime: time, pricePesewas: p.pricePesewas!, refundPesewas: refund, differencePesewas: money.differencePesewas, yourPartPesewas: partOf(money.differencePesewas), supplier: sn.get(p.supplierId) ?? '' })
     priced.set(`swap:${p.slug}`, { swap: p.priced! })
   }
-  return { why: null, shares, nextDay, nextDayWhy, swaps, loaded: s, rules, priced }
+  return { why: null, shares, nextDay, nextDayWhy, nextDayWaits: waits, swaps, loaded: s, rules, priced }
 }
 
 /** What the organiser's own part of a dearer change would be, when each payer pays theirs (#642, D288); null for one that isn't dearer */
@@ -305,7 +344,8 @@ const addEvent = (e: WeatherChangeEvent) => sql`events || ${JSON.stringify([e])}
  * The guest asks for a change (D261): the choice is priced again by the
  * server (never the request) and must still be on offer; every supplier whose
  * places change is asked. One change per stop at a time (the unique index
- * refuses a second); nothing is held or charged yet.
+ * refuses a second), and one more night from one stop at a time (#901, D397);
+ * nothing is held or charged yet.
  */
 export async function askChange(bookingId: string, stop: { product: string, day: number }, choice: { kind: 'next_day' } | { kind: 'swap', product: string }, now = new Date()) {
   const offers = await changeOffers(bookingId, stop, now)
@@ -350,7 +390,17 @@ export async function askChange(bookingId: string, stop: { product: string, day:
   row.askedAt = now
   // Forward only (D267, D268): the change keeps the rules it was asked under
   row.rules = offers.rules
-  const [made] = await getAdminDB().insert(weatherChange).values(row).onConflictDoNothing().returning({ id: weatherChange.id })
+  // Under the booking's lock, so two stops asked at the same moment can't each add the night (#901, D397)
+  const made = await getAdminDB().transaction(async (tx) => {
+    const [fresh] = (await tx.execute(sql`select nights from booking where id = ${b.id}::uuid for update`)).rows as Array<{ nights: number | null }>
+    if (row.extraNight) {
+      const adding = await addingNight(tx, b.id)
+      // The same stop asked twice is the unique index's to refuse, in its own words
+      if (adding && adding.lineId !== l.id) throw new BookingError(409, nightAskedWhy(adding.label))
+      if ((fresh!.nights ?? 0) !== (b.nights ?? 0)) throw new BookingError(409, 'Your trip has just become a night longer. Pick again.')
+    }
+    return (await tx.insert(weatherChange).values(row).onConflictDoNothing().returning({ id: weatherChange.id }))[0]
+  })
   if (!made) throw new BookingError(409, 'A change is already asked for this stop. I\'ll show the answer here.')
   await logAuditEvent({ category: 'booking', action: 'booking.weather_change_asked', targetType: 'booking', targetId: b.code, details: JSON.stringify({ kind: row.kind, product: l.productSlug, day: l.day, to: `${row.toDate} ${row.toTime}`, swap: row.swapProductSlug ?? undefined, extraNight: row.extraNight || undefined, differencePesewas: row.differencePesewas }) })
   return { asked: true, id: made.id, kind: row.kind, differencePesewas: row.differencePesewas }
@@ -418,6 +468,15 @@ function changeNeeds(c: ChangeRow, b: BookingRow) {
   return needs
 }
 
+/** A change's places that are still held go back */
+async function releaseHolds(tx: Tx, changeId: string) {
+  const holds = (await tx.execute(sql`select id, slot_id, quantity from hold where weather_change_id = ${changeId}::uuid and status = 'active' order by slot_id`)).rows as Array<{ id: string, slot_id: string, quantity: number }>
+  for (const h of holds) {
+    await tx.execute(sql`update slot set held = greatest(0, held - ${h.quantity}), updated_at = now() where id = ${h.slot_id}::uuid`)
+    await tx.execute(sql`update hold set status = 'released', updated_at = now() where id = ${h.id}::uuid`)
+  }
+}
+
 /**
  * On the last yes (D261): the money is worked out again for today (a swap's
  * refund is the dropped stop's terms on the day of the yes), the new places
@@ -426,16 +485,13 @@ function changeNeeds(c: ChangeRow, b: BookingRow) {
  * nothing to pay, applies at once.
  */
 async function holdChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promise<'held' | 'applied' | 'ended'> {
-  const end = async (reason: 'full' | 'day_started') => {
+  const end = async (reason: 'full' | 'day_started', why?: 'night_added') => {
     // Any places this just held go back
-    const made = (await tx.execute(sql`select id, slot_id, quantity from hold where weather_change_id = ${c.id}::uuid and status = 'active'`)).rows as Array<{ id: string, slot_id: string, quantity: number }>
-    for (const h of made) {
-      await tx.execute(sql`update slot set held = greatest(0, held - ${h.quantity}), updated_at = now() where id = ${h.slot_id}::uuid`)
-      await tx.execute(sql`update hold set status = 'released', updated_at = now() where id = ${h.id}::uuid`)
-    }
-    await tx.update(weatherChange).set({ status: 'ended', endedReason: reason, endedAt: now, events: addEvent(event('ended')) }).where(eq(weatherChange.id, c.id))
+    await releaseHolds(tx, c.id)
+    await tx.update(weatherChange).set({ status: 'ended', endedReason: reason, endedAt: now, events: addEvent(event('ended', why ? { why } : {})) }).where(eq(weatherChange.id, c.id))
     return 'ended' as const
   }
+  if (nightAlreadyAdded(c, b)) return end('full', 'night_added')
   const [l] = await tx.select().from(bookingLine).where(eq(bookingLine.id, c.lineId)).limit(1)
   // The rules it was asked under (D268); a change asked before them has the defaults, which were the code's values
   const rules = rulesAsMade(WEATHER_RULES, c.rules)
@@ -484,14 +540,19 @@ async function holdChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promi
  * the new stop added; on a last day the stay gets one more night as its own
  * line, and the trip ends a day later. Totals, deposit and balance follow;
  * each partner's line keeps its rate (a moved stop), or takes today's (a new
- * night or stop). False, with nothing changed, when a place has gone.
+ * night or stop). False, with nothing changed, when a place has gone or
+ * another stop's change has added this one's night already (#901, D397).
  */
 async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts: { paymentId?: string } = {}): Promise<boolean> {
+  if (nightAlreadyAdded(c, b)) return false
   const holds = (await tx.execute(sql`select id, slot_id, quantity, status, booking_line_id, (status = 'active' and expires_at > now()) as live from hold where weather_change_id = ${c.id}::uuid and status in ('active', 'expired', 'released')`)).rows as Array<{ id: string, slot_id: string, quantity: number, status: string, booking_line_id: string, live: boolean }>
   if (!holds.length) return false
   const [l] = await tx.select().from(bookingLine).where(eq(bookingLine.id, c.lineId)).limit(1)
   const old = (await tx.execute(sql`select id, slot_id, quantity from hold where booking_line_id = ${c.lineId}::uuid and status = 'converted'`)).rows as Array<{ id: string, slot_id: string, quantity: number }>
-  const ids = [...new Set([...holds.map(h => h.slot_id), ...old.map(h => h.slot_id)])].sort()
+  // With the places of the changes this one ends (#901), so every slot is locked in one order
+  const others = c.extraNight ? (await othersAddingNight(tx, c)).map(o => o.id) : []
+  const theirs = others.length ? await tx.select({ slotId: hold.slotId }).from(hold).where(and(inArray(hold.weatherChangeId, others), eq(hold.status, 'active'))) : []
+  const ids = [...new Set([...holds.map(h => h.slot_id), ...old.map(h => h.slot_id), ...theirs.map(h => h.slotId)])].sort()
   await lockSlotsAndKin(tx, ids)
   // A hold that ran out (a payment verified after the deadline but made before it) needs its place still free
   if (!await placesFit(tx, holds.filter(h => !h.live).map(h => ({ slotId: h.slot_id, quantity: h.quantity })))) return false
@@ -558,6 +619,7 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   await tx.update(booking).set({ totalPesewas: total, depositPesewas: split.depositPesewas, balancePesewas: split.balancePesewas, balanceDueDate: split.balanceDueDate, nights, status }).where(eq(booking.id, b.id))
   await refreshBookingTaxes(tx, b.id)
   await tx.update(weatherChange).set({ status: 'applied', appliedAt: now, endedReason: null, totalAfterPesewas: tripAfter, backPesewas: owedBack, backs: shares?.backs ?? null, appliedPaymentId: opts.paymentId ?? null, events: addEvent(event('applied')) }).where(eq(weatherChange.id, c.id))
+  if (c.extraNight) await endOthersAddingNight(tx, c, now)
   await groupLooksAgain(tx, b.id)
   return true
 }
@@ -610,6 +672,8 @@ export async function startChangeCheckout(code: string, changeId: string, callba
     const [{ now }] = (await tx.execute(sql`select now() as now`)).rows as Array<{ now: Date | string }>
     if (c.status !== 'held' || !c.holdUntil || c.holdUntil.getTime() <= new Date(now).getTime()) throw new BookingError(409, c.status === 'applied' ? 'This change is paid and done.' : 'The time to pay for this change has run out, so your plan stays as it was.')
     if (!['confirmed', 'balance_due', 'paid'].includes(b!.status)) throw new BookingError(409, 'This booking isn\'t going ahead.')
+    // Two held before one stop at a time could ask (#901, D397): never paid for once the night is there
+    if (nightAlreadyAdded(c, b!)) throw new BookingError(409, 'Your trip has the extra night already, so there\'s nothing to pay for this one.')
     const [payer] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b!.id), eq(bookingPayer.number, by.payer))).limit(1)
     if (!payer || (by.payer !== 1 && !c.parts)) throw new BookingError(404, 'You have no part to pay of this change.')
     const unpaid = (c.parts ?? []).filter(p => !p.paymentId)
@@ -667,7 +731,8 @@ export async function settleChangePayment(tx: Tx, b: BookingRow, pay: { id: stri
   }
   const applied = await applyChange(tx, b, change, now, { paymentId: pay.id })
   if (!applied) {
-    await tx.update(weatherChange).set({ status: 'ended', endedReason: 'full', endedAt: now, events: addEvent(event('ended')) }).where(eq(weatherChange.id, c.id))
+    await releaseHolds(tx, c.id)
+    await tx.update(weatherChange).set({ status: 'ended', endedReason: 'full', endedAt: now, events: addEvent(event('ended', nightAlreadyAdded(c, b) ? { why: 'night_added' } : {})) }).where(eq(weatherChange.id, c.id))
     return { note: 'weather change places gone; not applied', code: b.code }
   }
   return { note: 'weather change applied', code: b.code }
@@ -840,11 +905,7 @@ export async function endChanges(now = new Date()): Promise<string[]> {
       const [c] = await tx.select().from(weatherChange).where(eq(weatherChange.id, r.id)).for('update')
       if (!c || !(CHANGE_OPEN as readonly string[]).includes(c.status)) return false
       // A payment verified meanwhile applied it under this same lock, so the status above is the truth
-      const holds = (await tx.execute(sql`select id, slot_id, quantity from hold where weather_change_id = ${c.id}::uuid and status = 'active'`)).rows as Array<{ id: string, slot_id: string, quantity: number }>
-      for (const h of holds) {
-        await tx.execute(sql`update slot set held = greatest(0, held - ${h.quantity}), updated_at = now() where id = ${h.slot_id}::uuid`)
-        await tx.execute(sql`update hold set status = 'released', updated_at = now() where id = ${h.id}::uuid`)
-      }
+      await releaseHolds(tx, c.id)
       await tx.update(weatherChange).set({ status: 'ended', endedReason: r.reason, endedAt: now, events: addEvent(event('ended')) }).where(eq(weatherChange.id, c.id))
       return true
     })
@@ -894,6 +955,8 @@ export async function sendChangeRefund(code: string, changeId: string, hostId: s
     return { prepared, amount: c.backPesewas }
   })
   await logAuditEvent({ userId: by.userId, category: 'payment', action: 'payment.weather_change_refund', targetType: 'booking', targetId: code, details: JSON.stringify({ change: changeId, amountPesewas: done.amount }) })
+  // If a person had to be told that it waits (#949, D398), that is done with
+  await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: by.userId }).where(and(eq(moneyAttention.dedupeKey, `untold:refund_due:${changeId}`), eq(moneyAttention.status, 'open')))
   const started: string[] = []
   const notStarted: string[] = []
   const unclear: string[] = []
@@ -965,22 +1028,16 @@ async function emailOwners(orgId: string, msg: { subject: string, text: string }
 /**
  * A change ask to a partner's business number (#715, D339): WhatsApp with Yes
  * and No while it is on; a text when it is off or refused, to a partner with
- * a login, since the text's link needs one. Never throws: the email has gone.
+ * a login, since the text's link needs one. Null with no number on file.
  */
-async function askByPhone(c: ChangeRow, r: { code: string, surprise: boolean }, orgId: string, p: { slug: string, login: boolean, asks: Array<ReturnType<typeof changeAskNotice>> }): Promise<string> {
+async function askByPhone(c: ChangeRow, r: { code: string, surprise: boolean }, orgId: string, p: { slug: string, login: boolean, asks: Array<ReturnType<typeof changeAskNotice>> }): Promise<Sent | null> {
   const [profile] = await getAdminDB().select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, orgId)).limit(1)
-  if (!profile?.phone) return `${p.slug} sms no_address`
+  if (!profile?.phone) return null
   const target = { bookingId: c.bookingId, code: r.code, audience: 'partner' as const, kind: 'partner_change', subject: `${c.id}:${orgId}`, lineId: c.lineId }
   const words = changeTemplate({ changeId: c.id, partnerId: orgId, what: p.asks.map(a => a.what).join(', and '), code: r.code, surprise: r.surprise, slug: p.slug })
-  try {
-    const got = p.login
-      ? await sendToPhone(target, profile.phone, words, p.asks[0]!.sms.replace(p.asks[0]!.short, p.asks.map(a => a.short).join(' and ')))
-      : { channel: 'whatsapp', ...await sendTemplate(target, profile.phone, words, null) }
-    return `${p.slug} ${got.channel} ${got.outcome === 'unclear' ? 'sent' : got.outcome}`
-  }
-  catch (err) {
-    return `${p.slug} failed: ${safeSubject((err as Error).message).slice(0, 80)}`
-  }
+  return phoneOnce(target, async () => p.login
+    ? sendToPhone(target, profile.phone!, words, p.asks[0]!.sms.replace(p.asks[0]!.short, p.asks.map(a => a.short).join(' and ')))
+    : { channel: 'whatsapp', ...await sendTemplate(target, profile.phone!, words, null) })
 }
 
 /**
@@ -990,6 +1047,11 @@ async function askByPhone(c: ChangeRow, r: { code: string, surprise: boolean }, 
  * (`askByPhone()`); without a login the
  * host's owners and admins by email (else the attention addresses), to call
  * the partner or answer for their own stop on the booking's page. No guest details.
+ *
+ * Each message has its own row before it is sent (`sendOnce.ts`, #949, D398):
+ * one a stop or a refusal left out is taken up again, the others aren't.
+ * `notified_at` says nothing is left to try. An ask nobody could be told of
+ * for a day is raised for a person, who calls them.
  */
 export async function notifyChangeAsks(): Promise<string[]> {
   const db = getAdminDB()
@@ -998,18 +1060,19 @@ export async function notifyChangeAsks(): Promise<string[]> {
       exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise
     from weather_change c join booking b on b.id = c.booking_id join booking_line l on l.id = c.line_id join organization h on h.id = c.organization_id
     where c.status = 'asked' and c.notified_at is null and b.status in ('confirmed', 'balance_due', 'paid')
-    order by c.asked_at limit 50`)).rows as Array<{ id: string, code: string, label: string, host_slug: string, surprise: boolean }>
+    order by c.asked_at limit 200`)).rows as Array<{ id: string, code: string, label: string, host_slug: string, surprise: boolean }>
   const s = receiptSettings()
   const out: string[] = []
   for (const r of rows) {
-    const [claimed] = (await db.execute(sql`update weather_change set notified_at = now() where id = ${r.id}::uuid and notified_at is null returning id`)).rows
-    if (!claimed) continue
     const [c] = await db.select().from(weatherChange).where(eq(weatherChange.id, r.id)).limit(1)
     const change = summaryOf(c!, r.label)
     const results: string[] = []
+    // Who each message was for, by organisation: someone reached one way needn't be raised for another that was refused
+    const sent: Array<Sent & { orgId: string }> = []
     // One answer is for everything a partner supplies, so its phone gets one message that names it all
     const phones = new Map<string, { slug: string, login: boolean, asks: Array<ReturnType<typeof changeAskNotice>> }>()
-    for (const sup of c!.suppliers) {
+    // Only who hasn't answered: a yes on their Home or by phone says they know
+    for (const sup of c!.suppliers.filter(x => !x.answer)) {
       const [org] = (await db.execute(sql`
         select o.slug, (o.is_partner and o.id <> ${c!.organizationId}::uuid) as is_partner, (o.id <> ${c!.organizationId}::uuid and o.is_partner and exists (select 1 from member m where m.organization_id = o.id and m.role in ('owner', 'admin'))) as has_login
         from organization o where o.id = ${sup.organizationId}::uuid`)).rows as Array<{ slug: string, is_partner: boolean, has_login: boolean }>
@@ -1018,19 +1081,36 @@ export async function notifyChangeAsks(): Promise<string[]> {
         p.asks.push(changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${org.slug}/partner`, brand: s.brand, surprise: r.surprise }))
         phones.set(sup.organizationId, p)
       }
-      if (org?.has_login) {
-        const msg = changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${org.slug}/partner`, brand: s.brand, surprise: r.surprise })
-        const email = await emailOwners(sup.organizationId, msg, `change-ask-${c!.id}-${sup.role}`, false)
-        results.push(`${sup.role} email ${email}`)
-      }
-      else {
-        const msg = changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, brand: s.brand, surprise: r.surprise, staffFor: sup.organizationId === c!.organizationId ? null : sup.name })
-        results.push(`${sup.role} staff email ${await emailOwners(c!.organizationId, msg, `change-ask-staff-${c!.id}-${sup.role}`, true)}`)
-      }
+      const target = { bookingId: c!.bookingId, code: r.code, audience: org?.has_login ? 'partner' as const : 'staff' as const, kind: 'change_ask', subject: `${c!.id}:${sup.role}`, lineId: c!.lineId }
+      const email = await emailOnce(target, () => org?.has_login
+        ? emailOwners(sup.organizationId, changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${org.slug}/partner`, brand: s.brand, surprise: r.surprise }), `change-ask-${c!.id}-${sup.role}`, false)
+        : emailOwners(c!.organizationId, changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, brand: s.brand, surprise: r.surprise, staffFor: sup.organizationId === c!.organizationId ? null : sup.name }), `change-ask-staff-${c!.id}-${sup.role}`, true))
+      if (email.tried) results.push(`${sup.role} ${org?.has_login ? '' : 'staff '}email ${email.tried}`)
+      sent.push({ ...email, orgId: sup.organizationId })
     }
-    for (const [orgId, p] of phones) results.push(await askByPhone(c!, r, orgId, p))
-    await logAuditEvent({ category: 'booking', action: 'partner.change_told', targetType: 'booking', targetId: r.code, details: JSON.stringify({ change: r.id, told: results }) })
-    out.push(`${r.code}: ${results.join('; ')}`)
+    for (const [orgId, p] of phones) {
+      const phone = await askByPhone(c!, r, orgId, p)
+      if (phone) {
+        if (phone.tried) results.push(`${p.slug} ${phone.tried}`)
+        sent.push({ ...phone, orgId })
+      }
+      else if (p.login && results.length) results.push(`${p.slug} sms no_address`)
+    }
+    if (results.length) {
+      const refused = results.some(x => x.includes('failed'))
+      await logAuditEvent({ category: 'booking', action: 'partner.change_told', targetType: 'booking', targetId: r.code, status: refused ? 'failure' : 'success', details: JSON.stringify({ change: r.id, told: results }) })
+      out.push(`${r.code}: ${results.join('; ')}`)
+    }
+    // Reached one way needn't be raised for another that was refused. One item a supplier, so a second isn't lost behind the first
+    let raised = true
+    for (const orgId of new Set(sent.map(x => x.orgId))) {
+      const theirs = sent.filter(x => x.orgId === orgId)
+      if (theirs.some(x => x.went) || !theirs.some(x => needsCall(x, c!.fromDate))) continue
+      const name = c!.suppliers.find(x => x.organizationId === orgId)!.name
+      if (!await raiseUntold(`ask:${c!.id}:${orgId}`, r.code, `A guest asked for a weather change to ${r.label} on ${whenWords(c!.fromDate, c!.fromTime)}, and ${name} couldn't be told: every message was refused. Call them, then record their yes or no on the booking's page. The ask ends by itself when that day comes.`)) raised = false
+    }
+    if (!raised || sent.some(x => x.state === 'waiting')) continue
+    await db.execute(sql`update weather_change set notified_at = now() where id = ${r.id}::uuid and notified_at is null`)
   }
   return out
 }
@@ -1122,6 +1202,39 @@ async function tellOutcome(c: ChangeRow, code: string, label: string, kind: 'app
   return `${code} suppliers told ${kind}: ${results.join('; ')}`
 }
 
+/** How far back outcomes nobody heard are looked for: a job off for a few days still finds them, older ones are past their day */
+const UNHEARD_DAYS = 4
+
+/**
+ * Every minute: a change's outcome a supplier still hasn't heard after a day of
+ * tries (D361) is raised for a person, who calls them (#949, D398): a partner
+ * whose stop was swapped away may be expecting the guests. News that no longer
+ * stands isn't raised, as it isn't told. Then the round is closed.
+ */
+export async function raiseUntoldOutcomes(): Promise<string[]> {
+  const db = getAdminDB()
+  const round = sql`c.told->('suppliers:' || c.status)`
+  const rows = (await db.execute(sql`
+    select c.id, b.code, l.label, l.supplier_organization_id as dropped_id, o.name as dropped_name from weather_change c join booking b on b.id = c.booking_id join booking_line l on l.id = c.line_id left join organization o on o.id = l.supplier_organization_id
+    where c.status in ('applied', 'ended') and ${round}->>'email' in ('sending', 'failed')
+      and coalesce((${round}->>'since')::timestamptz, c.applied_at, c.ended_at) between now() - make_interval(days => ${UNHEARD_DAYS}) and now() - make_interval(hours => ${TRY_AGAIN_HOURS})
+    order by c.updated_at limit 50`)).rows as Array<{ id: string, code: string, label: string, dropped_id: string | null, dropped_name: string | null }>
+  const out: string[] = []
+  for (const r of rows) {
+    const [c] = await db.select().from(weatherChange).where(eq(weatherChange.id, r.id)).limit(1)
+    const kind = c!.status as 'applied' | 'ended'
+    const stands = await stillStands(c!, kind)
+    const unheard = (key: string) => ['failed', undefined].includes(c!.told[`supplier:${kind}:${key}`]?.email)
+    const who = stands ? c!.suppliers.filter(x => unheard(x.role)).map(x => x.name) : []
+    const lines = who.length ? [`${names(who)}: ${kind === 'applied' ? 'confirmed' : 'not going ahead'}, ${changeWords(summaryOf(c!, r.label))}.`] : []
+    if (kind === 'applied' && c!.kind === 'swap' && unheard('dropped')) lines.push(`${r.dropped_name ?? 'The stop\'s partner'}: cancelled, ${r.label} on ${whenWords(c!.fromDate, c!.fromTime)}.`)
+    if (lines.length && !await raiseUntold(`outcome:${c!.id}:${kind}`, r.code, `Suppliers of a weather change couldn't be told what came of it: the emails couldn't be sent for a day. Call them. ${lines.join(' ')}`)) continue
+    await db.execute(sql`update weather_change set told = jsonb_set(told, array[${`suppliers:${kind}`}::text, 'email'], '"gave_up"'::jsonb) where id = ${r.id}::uuid`)
+    out.push(`${r.code}: outcome not heard after a day${lines.length ? ', raised' : ''}`)
+  }
+  return out
+}
+
 /**
  * Every minute: the guest is told each step of their change once per channel
  * (D261): the ask sent, each yes, a no, the hold with its pay-by time,
@@ -1153,7 +1266,7 @@ export async function tellChangeEvents(): Promise<string[]> {
       const told = c.told[e.key]
       // Again (#831, D362): only a step that still stands, so nobody hears "pay by six" once it has ended
       if (!told || (await takeAgain('weather_change', `${c.id}:${e.key}`, Object.values(told).includes('failed')) && await stepStands(c, e))) {
-        const msg = changeGuestMessage({ kind: e.kind, change, shared: !!b!.split, group: c.parts ? partsView(c.parts) : null, suppliers: c.suppliers.map(x => x.name), supplier: e.supplier, answer: e.answer, payPesewas: c.payPesewas, backPesewas: c.backPesewas, holdUntil: c.holdUntil, endedReason: c.endedReason, link, brand: s.brand })
+        const msg = changeGuestMessage({ kind: e.kind, change, shared: !!b!.split, group: c.parts ? partsView(c.parts) : null, suppliers: c.suppliers.map(x => x.name), supplier: e.supplier, answer: e.answer, payPesewas: c.payPesewas, backPesewas: c.backPesewas, holdUntil: c.holdUntil, endedReason: endedWhy(c), link, brand: s.brand })
         const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
         const { summary } = await notifyGuest({
           kind: 'weather_change',
@@ -1232,27 +1345,38 @@ async function tellSupplier(orgId: string, hostId: string, name: string, msg: { 
   return `staff ${await emailOwners(hostId, { subject: `Tell ${name}: ${msg.subject}`, text: `${name} can't see this here yet: please tell them.\n\n${msg.text}` }, `${key}-staff`, true)}`
 }
 
+/** Not told, or left part way by a stop or a refusal before each email had a row of its own (#949, D398) */
+const leftToTell = (told: SQL) => sql`(${told} is null or ${told}->>'email' in ('sending', 'failed'))`
+
+/** Marks a notice on its change once nothing is left to try, so the job stops looking (#949, D398) */
+async function toldOnceSettled(changeId: string, key: string, sent: Sent) {
+  if (sent.state === 'waiting') return
+  await getAdminDB().execute(sql`update weather_change set told = told || jsonb_build_object(${key}::text, jsonb_build_object('email', ${sent.state === 'gave_up' ? 'gave_up' : sent.tried ?? 'done'}::text)) where id = ${changeId}::uuid`)
+}
+
 /**
  * When owed money back waits to be sent, the host's owners and admins are told
- * once by email (D104: nothing waits silently). A company's bank transfers
+ * once by email (D104: nothing waits silently), and again while it is refused
+ * or a stop left it unsent, for a day; then it is raised for a person (#949, D398). A company's bank transfers
  * can't be sent back from here, so what a cheaper change owes of them goes to
  * whoever pays it by bank (`settleStayOver()`, #846, D360).
  */
 export async function tellRefundsToSend(): Promise<string[]> {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
-    select c.id, c.organization_id, c.back_pesewas, b.code, h.slug from weather_change c join booking b on b.id = c.booking_id join organization h on h.id = c.organization_id
-    where c.status = 'applied' and c.back_pesewas > 0 and c.refund_sent_at is null and c.told->'refund_due' is null
-    order by c.applied_at limit 50`)).rows as Array<{ id: string, organization_id: string, back_pesewas: number, code: string, slug: string }>
+    select c.id, c.booking_id, c.organization_id, c.back_pesewas, b.code, h.slug from weather_change c join booking b on b.id = c.booking_id join organization h on h.id = c.organization_id
+    where c.status = 'applied' and c.back_pesewas > 0 and c.refund_sent_at is null and ${leftToTell(sql`c.told->'refund_due'`)}
+      -- Once the booking has ended, its cancellation decided what goes back, and this can't be sent (sendChangeRefund)
+      and b.status in ('confirmed', 'balance_due', 'paid', 'completed')
+    order by c.applied_at limit 200`)).rows as Array<{ id: string, booking_id: string, organization_id: string, back_pesewas: number, code: string, slug: string }>
   const s = receiptSettings()
   const out: string[] = []
   for (const r of rows) {
-    const [claimed] = (await db.execute(sql`update weather_change set told = told || jsonb_build_object('refund_due', jsonb_build_object('email', 'sending')) where id = ${r.id}::uuid and told->'refund_due' is null returning id`)).rows
-    if (!claimed) continue
     const amount = `GH₵${(r.back_pesewas / 100).toFixed(2)}`
-    const status = await emailOwners(r.organization_id, { subject: `Send a refund of ${amount} (${r.code})`, text: [`A weather change on booking ${r.code} owes the guest ${amount} back under the terms.`, 'An owner or admin sends it from the booking\'s page, with two-step sign-in:', `${s.base}/admin/${r.slug}/bookings/${r.code}`, '', brandSignOff(s.brand)].join('\n') }, `change-refund-due-${r.id}`, true)
-    await db.execute(sql`update weather_change set told = told || jsonb_build_object('refund_due', jsonb_build_object('email', ${status.startsWith('failed') ? 'failed' : status}::text)) where id = ${r.id}::uuid`)
-    out.push(`${r.code}: refund due, email ${status}`)
+    const sent = await emailOnce({ bookingId: r.booking_id, code: r.code, audience: 'staff', kind: 'refund_due', subject: r.id }, () => emailOwners(r.organization_id, { subject: `Send a refund of ${amount} (${r.code})`, text: [`A weather change on booking ${r.code} owes the guest ${amount} back under the terms.`, 'An owner or admin sends it from the booking\'s page, with two-step sign-in:', `${s.base}/admin/${r.slug}/bookings/${r.code}`, '', brandSignOff(s.brand)].join('\n') }, `change-refund-due-${r.id}`, true))
+    if (sent.tried) out.push(`${r.code}: refund due, email ${sent.tried}`)
+    if (sent.state === 'gave_up' && !await raiseUntold(`refund_due:${r.id}`, r.code, `A weather change owes the guest ${amount} back, and the host's staff couldn't be told: the email couldn't be sent for a day. An owner or admin sends it from the booking's page, with two-step sign-in.`, r.back_pesewas)) continue
+    await toldOnceSettled(r.id, 'refund_due', sent)
   }
   // Bank transfers a cheaper change leaves above the total. Marked once the alert is on record, so a stop or a failure in between only looks again
   const byBank = (await db.execute(sql`
@@ -1267,19 +1391,17 @@ export async function tellRefundsToSend(): Promise<string[]> {
   }
   // A payment that bought nothing, left for the host to refund (System → Weather, D268): told once per payment
   const late = (await db.execute(sql`
-    select p.id, p.amount_pesewas, c.id as change_id, c.organization_id, b.code, h.slug from payment p join weather_change c on c.id = p.weather_change_id join booking b on b.id = c.booking_id join organization h on h.id = c.organization_id
-    where p.status = 'success' and p.refund_held_at is not null and not (c.told ? ('late:' || p.id::text))
+    select p.id, p.amount_pesewas, c.id as change_id, c.booking_id, c.organization_id, b.code, h.slug from payment p join weather_change c on c.id = p.weather_change_id join booking b on b.id = c.booking_id join organization h on h.id = c.organization_id
+    where p.status = 'success' and p.refund_held_at is not null and ${leftToTell(sql`c.told->('late:' || p.id::text)`)}
       -- One person's part still waiting, or on its way back by itself, isn't for a person (#642)
       and (not coalesce(c.parts, '[]'::jsonb) @> jsonb_build_array(jsonb_build_object('paymentId', p.id::text)) or exists (select 1 from payment_refund r where r.payment_id = p.id))
-    order by p.paid_at limit 50`)).rows as Array<{ id: string, amount_pesewas: number, change_id: string, organization_id: string, code: string, slug: string }>
+    order by p.paid_at limit 200`)).rows as Array<{ id: string, amount_pesewas: number, change_id: string, booking_id: string, organization_id: string, code: string, slug: string }>
   for (const r of late) {
-    const key = `late:${r.id}`
-    const [claimed] = (await db.execute(sql`update weather_change set told = told || jsonb_build_object(${key}::text, jsonb_build_object('email', 'sending')) where id = ${r.change_id}::uuid and not (told ? ${key}) returning id`)).rows
-    if (!claimed) continue
     const amount = `GH₵${(r.amount_pesewas / 100).toFixed(2)}`
-    const status = await emailOwners(r.organization_id, { subject: `Refund a payment of ${amount} (${r.code})`, text: [`A payment of ${amount} on booking ${r.code} paid for a weather change that had ended or was already paid, so it bought nothing.`, 'System → Weather leaves it for an owner or admin to refund in full from the booking\'s page, with two-step sign-in:', `${s.base}/admin/${r.slug}/bookings/${r.code}`, '', brandSignOff(s.brand)].join('\n') }, `change-late-${r.id}`, true)
-    await db.execute(sql`update weather_change set told = told || jsonb_build_object(${key}::text, jsonb_build_object('email', ${status.startsWith('failed') ? 'failed' : status}::text)) where id = ${r.change_id}::uuid`)
-    out.push(`${r.code}: payment to refund, email ${status}`)
+    const sent = await emailOnce({ bookingId: r.booking_id, code: r.code, audience: 'staff', kind: 'late_payment_due', subject: r.id }, () => emailOwners(r.organization_id, { subject: `Refund a payment of ${amount} (${r.code})`, text: [`A payment of ${amount} on booking ${r.code} paid for a weather change that had ended or was already paid, so it bought nothing.`, 'System → Weather leaves it for an owner or admin to refund in full from the booking\'s page, with two-step sign-in:', `${s.base}/admin/${r.slug}/bookings/${r.code}`, '', brandSignOff(s.brand)].join('\n') }, `change-late-${r.id}`, true))
+    if (sent.tried) out.push(`${r.code}: payment to refund, email ${sent.tried}`)
+    // A day of refusals isn't raised again here: the payment was, as it came in (`change_late`, D268)
+    await toldOnceSettled(r.change_id, `late:${r.id}`, sent)
   }
   return out
 }
@@ -1340,7 +1462,7 @@ export async function changesForBooking(bookingId: string): Promise<Map<string, 
   for (const c of rows) {
     if (out.has(c.lineId)) continue
     out.set(c.lineId, {
-      id: c.id, kind: c.kind as ChangeKind, status: c.status, endedReason: c.endedReason, toDate: c.toDate, toTime: c.toTime, extraNight: c.extraNight, swapLabel: c.swapLabel, ...countsOf(c.priced),
+      id: c.id, kind: c.kind as ChangeKind, status: c.status, endedReason: endedWhy(c), toDate: c.toDate, toTime: c.toTime, extraNight: c.extraNight, swapLabel: c.swapLabel, ...countsOf(c.priced),
       differencePesewas: c.differencePesewas, payPesewas: c.payPesewas, backPesewas: c.backPesewas, holdUntil: c.holdUntil?.toISOString() ?? null, refundSent: !!c.refundSentAt,
       shared: c.backs != null || c.parts != null,
       group: c.parts ? partsView(c.parts) : null,
@@ -1385,7 +1507,7 @@ export async function staffChanges(bookingId: string) {
   const toRefund = (c: ChangeRow) => pays.filter(p => p.weatherChangeId === c.id && p.status === 'success' && p.refundHeldAt && !byItself(c, p.id)).map(p => ({ id: p.id, reference: p.reference, amountPesewas: p.amountPesewas }))
   return rows.map(c => ({
     paymentsToRefund: toRefund(c),
-    id: c.id, kind: c.kind, status: c.status, endedReason: c.endedReason,
+    id: c.id, kind: c.kind, status: c.status, endedReason: endedWhy(c),
     words: changeWords(summaryOf(c, labels.get(c.lineId) ?? '')),
     differencePesewas: c.differencePesewas, payPesewas: c.payPesewas, backPesewas: c.backPesewas, holdUntil: c.holdUntil?.toISOString() ?? null,
     /** Each pays their part (#642, D288): how many parts are in */

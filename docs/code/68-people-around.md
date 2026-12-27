@@ -25,7 +25,7 @@ Decisions [D384](../decisions/D384-people-around-meets-round-something-to-do.md)
 | `POST /api/bookings/:code/around` `{ token, act }` | the same: `on`, `off`, `ups`, `open`, `close`, `ask`, `withdraw`, `answer` |
 | `GET /api/bookings/:code/around/chats/:chat?token=` | the same link, for one of its two people; 404 for anybody else |
 | `POST /api/bookings/:code/around/chats/:chat` `{ token, act }` | the same: `say`, `read`, `block`, `report` |
-| `GET /api/admin/around/reports`, `GET …/:id` | sys-admins; the list has no words, and opening one is audited |
+| `GET /api/admin/around/reports`, `GET …/:id` | sys-admins; the list has no words, and opening one is in the event log |
 | `POST /api/admin/around/reports/:id` `{ outcome, note }` | sys-admins with two-step sign-in, once it has been opened |
 
 ## Things to keep

@@ -32,6 +32,10 @@ const HOUR = 3_600_000
 export const TRY_AGAIN_MINUTES = 10
 /** …and never past this after its first try: Resend drops a repeat by its key for 24 hours (#839, D361) */
 export const TRY_AGAIN_HOURS = 23
+/** With the stop's day too close for a day of tries, a person is asked to call after this many minutes of refusals (#949, D398) */
+export const CALL_AFTER_MINUTES = 60
+/** …too close: a day of tries would end with less than this left before the stop's day, no time to reach someone by day */
+export const CALL_ROOM_HOURS = 12
 
 /**
  * Why a stop can't be changed, in the guest's words; null when it can. The
@@ -81,6 +85,16 @@ export function nextDayOf(o: { day: number, nights: number | null, hasStay: bool
   if (o.hasStay && last > 0) return { kind: 'extend', toDay: o.day + 1 }
   return null
 }
+
+/** Why a second stop of the last day can't ask for the next day yet (#901, D397), in the guest's words */
+export const nightAskedWhy = (label: string) => `One more night is already asked for with ${label}. Once that's settled, I can ask to move this one too, if there's still time.`
+
+/**
+ * Why a change ended, for the guest and staff: `ended_reason`, or that another
+ * stop's change had added its night (#901, D397), which is kept on its last step
+ */
+export const endedWhy = (c: { endedReason: string | null, events: ReadonlyArray<{ kind: string, why?: string }> }): string | null =>
+  (c.endedReason && c.events.findLast(e => e.kind === 'ended')?.why) || c.endedReason
 
 /** Whole days from `today` to `date` */
 export const daysUntil = (date: string, today: string) => Math.floor((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
@@ -354,10 +368,12 @@ export function changeGuestMessage(a: {
         ? a.group ? `Not every part came in time, so ${kept}. The places went back, and everyone who paid their part gets it back in full.` : `The time to pay ran out, so ${kept}. Nothing was charged and the places went back.`
         : a.endedReason === 'day_started'
           ? `The day came before everyone could answer, so ${kept}. Nothing was charged.`
+          : a.endedReason === 'night_added'
+            ? `Your trip has one more night already, with another change, so ${kept} for now. Anything paid for this one goes back in full. You can ask to move it from your booking page, with no other night to pay for.`
           : a.endedReason === 'booking_ended'
             ? `Your booking has ended, so this change won't happen. ${a.group ? 'Any part paid for it goes back in full.' : 'Nothing was charged for it.'}`
             : a.group ? `The places went before the last part was in, so ${kept}. Everyone who paid their part gets it back in full.` : `The places went before everyone answered, so ${kept}. Nothing was charged.`
-      sms = `${brandLead(a.brand)}: ${kept}; ${a.group ? 'any part paid goes back' : 'nothing charged'}.`
+      sms = `${brandLead(a.brand)}: ${kept}; ${a.group ? 'any part paid goes back' : a.endedReason === 'night_added' ? 'anything paid for it goes back' : 'nothing charged'}.`
       break
     default:
       subject = `${ghCedis(a.backPesewas)} on its way back to ${a.shared ? 'your group' : 'you'}`
@@ -400,6 +416,8 @@ export interface GuestOffers {
   shares?: 'organiser' | 'everyone' | null
   nextDay: { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, rainMm: number | null, windKmh: number | null, differencePesewas: number, yourPartPesewas?: number | null, /** The stop, or one more night, now takes another number than was booked (#828, D359) */ count?: Count | null, nightCount?: Count | null, suppliers: string[] } | null
   nextDayWhy: string | null
+  /** Another stop's change is adding the night this one needs (#901, D397): the card says so */
+  nextDayWaits?: boolean
   swaps: Array<{ product: string, label: string, toTime: string, differencePesewas: number, refundPesewas: number, yourPartPesewas?: number | null, supplier: string }>
 }
 

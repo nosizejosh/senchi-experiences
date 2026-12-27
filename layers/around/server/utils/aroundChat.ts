@@ -2,7 +2,7 @@ import { and, asc, count, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from
 import { alias } from 'drizzle-orm/pg-core'
 import { aroundAsk, aroundBlock, aroundMessage, aroundPerson, aroundReport, aroundTable, booking, bookingLine, groupPlan, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { CHAT_MOST, cleanChat, REPORT_REASONS, type LeftOut, type ReportReason } from '../../shared/utils/aroundChat'
 import { AROUND_RULES, type AroundRules } from '../../shared/utils/aroundRules'
@@ -169,7 +169,8 @@ export async function chatAct(bookingId: string, askId: string, a: ChatAct): Pro
     return r?.id ?? null
   })
   if (!made) return
-  await logAuditEvent({ category: 'platform', action: 'around.reported', targetType: 'around_report', targetId: made, status: 'success', details: JSON.stringify({ reason: (a as { reason: string }).reason, by: trip.code }) })
+  // Its reason and whose it is stay on the report: 82Brands' alone, and no host's
+  await trace({ action: 'around.reported', level: 'platform', subject: { type: 'around_report', id: made } })
   await tellReports()
 }
 
