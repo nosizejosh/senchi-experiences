@@ -895,3 +895,28 @@ Phone A is the organiser and Phone B a friend, as in section 0.
 **Steps:** Make Phone B an organiser. On Phone B add a wish and save it, then leave the plan. Look at Phone A.
 
 **Expected:** Phone B's wish is gone; Phone A's stay.
+
+## S. Going with friends? on the home page (#1131)
+
+### S1. From the home page to a shared plan · 5 min · guest
+**Steps:**
+1. On a phone, in a private window, open the home page and scroll to the dark **Going with friends?** box near the end. Tap anywhere on it.
+2. Tap an occasion that isn't marked "Coming soon", then **Plan your day** (or trip) near the top.
+3. Answer the questions, or tap **Show me my day**.
+
+**Expected:** the box reads "Plan it together, vote on the stops, and each pay your own share." with nothing about "soon". 1: the page goes up to **Pick an occasion**, with "Pick one and I'll lay out a day. Then you send it to your friends, and they vote." 3: as the day appears, **Plan it together** opens by itself.
+
+### S2. It opens once · 2 min · guest
+**Steps:** In the sheet from S1 tap **Not now**. Reload the page.
+
+**Expected:** the day stays, the address no longer has `together`, and the sheet doesn't open again. The **Plan it together** button under the day still opens it.
+
+### S3. Without the box · 1 min · guest
+**Steps:** Open the home page afresh and tap an occasion, then **Plan your day** and **Show me my day**.
+
+**Expected:** the heading over the occasions says "Or pick an occasion", and no sheet opens by itself.
+
+### S4. With the keyboard · 2 min · guest
+**Steps:** On a laptop, press Tab until the box has a ring round it. Press Enter, then Tab.
+
+**Expected:** a screen reader says "Going with friends? Pick an occasion to start, link". After Enter the page is at **Pick an occasion**, and Tab goes on to the kinds of occasion.
