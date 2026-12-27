@@ -356,9 +356,11 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   const splitPayers = b.split ? await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)) : []
   // A booking on credit counts the bank transfers a sys-admin recorded too (#583, D254), and what went or is going back as owed again (#899, D342)
   // Any other counts what checkout counted when it asked (#918, D391)
-  const toward = b.split ? paidTowardShares(splitPayers, payments, shareRefunds) : b.onCreditAt ? await receivedFor(tx, b.id) : paidForTrip(payments, refunds, await changesGaveBack(tx, b.id)) + b.inStayPesewas
+  // An order from the flat is paid by itself: no part of a share, and in the total by its own amount (#66, #965)
+  const shareMoney = tripMoney(payments, shareRefunds)
+  const toward = b.split ? paidTowardShares(splitPayers, shareMoney.payments, shareMoney.refunds) + b.inStayPesewas : b.onCreditAt ? await receivedFor(tx, b.id) : paidForTrip(payments, refunds, await changesGaveBack(tx, b.id)) + b.inStayPesewas
   // What a split booking needs before it confirms (#548, D192): every share, or with a deposit split every deposit part
-  const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments, shareRefunds).ready : true
+  const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, shareMoney.payments, shareMoney.refunds).ready : true
   // Past its deadline the split booking has ended, even before the minute sweep marks it (D178): a share then never takes the places
   const [{ past }] = b.split ? (await tx.execute(sql`select (${b.holdExpiresAt?.toISOString() ?? null}::timestamptz <= now()) as past`)).rows as Array<{ past: boolean }> : [{ past: false }]
   // A split quote (#534, D221) is collected the same way, before its own deadline

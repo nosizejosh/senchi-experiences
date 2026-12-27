@@ -329,7 +329,7 @@ async function contentFor(tx: Tx | Db, b: typeof booking.$inferSelect, po: strin
       depositPesewas: null,
       balancePesewas: null,
       balanceDueDate: null,
-      payBy: ['quoted', 'awaiting_payment'].includes(b.status) && b.holdExpiresAt ? b.holdExpiresAt.toISOString().slice(0, 10) : null,
+      payBy: ['quoted', 'awaiting_payment'].includes(b.status) ? b.holdExpiresAt?.toISOString().slice(0, 10) ?? null : ['confirmed', 'balance_due'].includes(b.status) ? b.balanceDueDate /* more to pay after a move (#965) */ : null,
       terms: b.policy?.wording?.summary ?? null,
       note: shareNote(a!.name),
       share: { payer: 1 }
