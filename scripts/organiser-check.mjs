@@ -229,7 +229,7 @@ try {
   const run = (m, path, body, token) => owner(m, path, body, undefined, token ? { 'x-group-member': token } : {})
   r = await call('GET', `/api/groups/${plan.code}`)
   check(r.json?.open === null && r.json.members.length === 1, 'an ordinary shared plan is as it was')
-  check(/content="The plan for [^"]*\. Vote on/.test(await (await fetch(`${H}/g/${plan.code}`)).text()), 'and its link names no place (#1063)')
+  check(/content="The plan for [A-Z][a-z]+,? \d+ [A-Z][a-z]+\. Vote on/.test(await (await fetch(`${H}/g/${plan.code}`)).text()), 'and its link names no place (#1063)')
   check((await run('GET', trip)).status === 404, 'without the plan\'s own key, they can\'t open someone\'s plan (404)')
   r = await run('GET', trip, undefined, plan.token)
   const until = (() => { const d = new Date(`${DAY}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10) })()
