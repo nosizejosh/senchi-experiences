@@ -1,5 +1,5 @@
 {
-  "id": "b31e818a-cff3-474b-97f3-b5a0739bee68",
+  "id": "3b75066e-35f6-4fa4-afe9-26565c4e8a61",
   "prevId": "0bc71350-9208-4cc0-b87d-fe13a44184d2",
   "version": "7",
   "dialect": "postgresql",
@@ -9124,6 +9124,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "price_off_from_pesewas": {
+          "name": "price_off_from_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -9272,7 +9278,7 @@
         },
         "payment_refund_price_off_check": {
           "name": "payment_refund_price_off_check",
-          "value": "\"payment_refund\".\"price_off_pesewas\" is null or (\"payment_refund\".\"price_off_pesewas\" between 0 and \"payment_refund\".\"amount_pesewas\" and \"payment_refund\".\"reason\" = 'admin')"
+          "value": "\"payment_refund\".\"price_off_pesewas\" is null or (\"payment_refund\".\"price_off_pesewas\" between 0 and \"payment_refund\".\"amount_pesewas\" and \"payment_refund\".\"reason\" = 'admin' and \"payment_refund\".\"price_off_from_pesewas\" is not null)"
         },
         "payment_refund_amount_check": {
           "name": "payment_refund_amount_check",

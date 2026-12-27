@@ -524,6 +524,8 @@ export const paymentRefund = pgTable('payment_refund', {
    * booking moved to cheaper days. Null for a goodwill, and for every other refund
    */
   priceOffPesewas: integer('price_off_pesewas'),
+  /** …and the trip's price it comes off below: what the trip cost when it was made, less what earlier ones still wait to take */
+  priceOffFromPesewas: integer('price_off_from_pesewas'),
   /** pending | processed | failed */
   status: text('status').notNull().default('pending'),
   paystackRefundId: bigint('paystack_refund_id', { mode: 'number' }).unique(),
@@ -547,7 +549,7 @@ export const paymentRefund = pgTable('payment_refund', {
   index('payment_refund_payment_idx').on(t.paymentId),
   // Refunds per booking, for the guests list's money in (#424)
   index('payment_refund_booking_idx').on(t.bookingId),
-  check('payment_refund_price_off_check', sql`${t.priceOffPesewas} is null or (${t.priceOffPesewas} between 0 and ${t.amountPesewas} and ${t.reason} = 'admin')`),
+  check('payment_refund_price_off_check', sql`${t.priceOffPesewas} is null or (${t.priceOffPesewas} between 0 and ${t.amountPesewas} and ${t.reason} = 'admin' and ${t.priceOffFromPesewas} is not null)`),
   check('payment_refund_amount_check', sql`${t.amountPesewas} > 0`),
   check('payment_refund_status_check', sql`${t.status} in ('pending', 'processed', 'failed')`),
   check('payment_refund_reason_check', sql`${t.reason} in ('admin', 'late_payment', 'partner_declined', 'cancelled', 'overpaid')`)

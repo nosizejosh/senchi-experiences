@@ -119,7 +119,7 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string, 
         and (l.status in ('held', 'accepted', 'quoted') or (l.status = 'cancelled' and (not l.asked or l.answered_at is not null)))
     ) ls
     where b.organization_id = any(${sql.param([...paid.keys()])}::uuid[]) and (${asIfListed}::uuid is null or b.id = ${asIfListed}::uuid)
-      and (b.status in ('confirmed', 'balance_due', 'paid', 'completed') or (b.status = 'cancelled' and b.cancel_reason = 'guest'))
+      and (b.status in ('confirmed', 'balance_due', 'paid', 'completed') or ((b.status = 'cancelled' or (b.status = 'refunded' and b.id = ${asIfListed}::uuid)) and b.cancel_reason = 'guest'))
       and exists (select 1 from booking_line l where l.booking_id = b.id and l.supplier_organization_id = b.organization_id
         and not exists (select 1 from payout_item i join payout po on po.id = i.payout_id where i.booking_line_id = l.id and po.status not in ('owed', 'failed')))
     order by b.on_date, b.code`)).rows as unknown as Row[]
@@ -130,7 +130,7 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string, 
   for (const id of new Set(rows.map(r => r.organization_id))) charges.set(id, (await hostRulesOverTime(HOST_CHARGE_RULES, id, tx)).at)
   for (const b of rows) {
     const chargePercent = commissionAt(charges.get(b.organization_id)!, new Date(b.created_at))
-    const cancelled = b.status === 'cancelled'
+    const cancelled = b.status === 'cancelled' || b.status === 'refunded'
     // Settled with the company by hand (D287): the host's share is paid by hand too, unless Finance put it on the list (#921, D394)
     const byHand = cancelled && b.on_credit && b.cancel_charge_pesewas == null
     if (byHand && !b.shares_listed && b.id !== asIfListed) continue

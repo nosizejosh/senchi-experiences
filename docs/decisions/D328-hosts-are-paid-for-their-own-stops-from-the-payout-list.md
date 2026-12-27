@@ -21,3 +21,4 @@
   - Paystack's fee on a host's stop: 82Brands carries it, as for partners.
   - Taking money back after a host was paid. A refund after that is 82Brands' cost, as for a partner.
 - **Replaces:** D124's "the host's own stops copy nothing and are never paid out", and D291's "pays by hand" for hosts.
+- **Later (#921, D394):** a company's cancellation settled by hand joins when Finance puts its shares on the list.
