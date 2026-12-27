@@ -298,12 +298,12 @@ export async function exportGuest(q: string, by: string) {
     }))
   }
   await logAuditEvent({ userId: by, category: 'guest_data', action: 'guest.exported', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || (m.signups.length ? 'signups only' : m.plans.length || m.surprises.length ? 'shared plans only' : 'nothing found'), details: JSON.stringify({ bookings: m.bookings.map(b => b.code), signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length }) })
-  await tellHosts('guest.exported', m.bookings, { userId: by })
+  await sayOnBookings('guest.exported', m.bookings, { userId: by })
   return out
 }
 
 /** On each of their bookings, so its host reads that its guest's data was given out or forgotten (#1035): the guest's own event says nobody's */
-async function tellHosts(action: 'guest.exported' | 'guest.forgotten', bookings: Array<{ code: string }>, o: { userId?: string, reason?: string, tx?: Parameters<typeof trace>[1] }) {
+export async function sayOnBookings(action: 'guest.looked_up' | 'guest.exported' | 'guest.forgotten', bookings: Array<{ code: string }>, o: { userId?: string, reason?: string, tx?: Parameters<typeof trace>[1] }) {
   for (const b of bookings) await trace({ action, userId: o.userId, subject: { type: 'booking', id: b.code }, facts: { reason: o.reason } }, o.tx)
 }
 
@@ -400,7 +400,7 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
     }
     // Audited in the same transaction: no guest is forgotten without its entry
     await tx.insert(auditLog).values({ userId: by.userId, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || (m.signups.length ? 'signups only' : 'shared plans only'), status: 'success', details: JSON.stringify({ reason: by.reason, bookings: m.bookings.filter(b => b.organiser).map(b => b.code), asPayer: m.bookings.filter(b => !b.organiser).map(b => b.code), signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length, albumItems: album.items, albumPeople: album.people, fields: FORGOTTEN_FIELDS }) })
-    await tellHosts('guest.forgotten', m.bookings, { userId: by.userId, reason: by.reason, tx })
+    await sayOnBookings('guest.forgotten', m.bookings, { userId: by.userId, reason: by.reason, tx })
   })
 }
 
@@ -538,7 +538,7 @@ export async function retentionSweep(opts: { today?: string, dryRun?: boolean } 
       const codes = rows.filter(r => r.kind === 'booking').map(r => r.code!)
       const asPayer = rows.filter(r => r.kind === 'payer').map(r => r.code!)
       await tx.insert(auditLog).values({ userId: null, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: [...codes, ...asPayer].join(',').slice(0, 200) || 'signups only', status: 'success', details: JSON.stringify({ reason: 'retention', cutoff, bookings: codes, asPayer, signups: ids('signup').length, fields: RETENTION_FIELDS }) })
-      await tellHosts('guest.forgotten', [...codes, ...asPayer].map(code => ({ code })), { reason: 'retention', tx })
+      await sayOnBookings('guest.forgotten', [...codes, ...asPayer].map(code => ({ code })), { reason: 'retention', tx })
       return { bookings: own.length, payers: ids('payer').length, signups: ids('signup').length }
     })
     if (!done) { out.keptCameBack++; continue }

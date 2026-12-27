@@ -138,6 +138,8 @@ export const fieldsChanged = (before: Record<string, unknown>, after: Record<str
 const NO_ID = new Set(['email', 'contact', 'guest', 'cache_key', 'message'])
 /** Subjects known by an address of ours. Any other is an id or one of our references: a flat's label, an affiliate's and a business's own name are addresses too, and can be a person's */
 const BY_SLUG = new Set(['product', 'theme', 'platform_setting', 'job', 'organization'])
+/** A business's address may start with a digit (4syte-lodge). It is only looked up: the event keeps the id */
+const ORG_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 /** One host's own rules: rules.host-bookings@<organisation id> */
 const HOST_RULES = /^(rules\.[a-z_-]+)@([0-9a-f-]{36})$/i
 
@@ -146,7 +148,7 @@ export function activitySubject(type: string | null | undefined, id: string | nu
   if (!t || !id || NO_ID.has(t)) return { type: t, id: null }
   const own = HOST_RULES.exec(id)
   if (own && isActivityId(own[2])) return { type: t, id: own[1]!, organizationId: own[2]!.toLowerCase() }
-  return { type: t, id: TESTS.id(id) || TESTS.reference(id) || TESTS.day(id) || (t === 'booking' && TESTS.code(id)) || (BY_SLUG.has(t) && TESTS.slug(id)) ? id : null }
+  return { type: t, id: TESTS.id(id) || TESTS.reference(id) || TESTS.day(id) || (t === 'booking' && TESTS.code(id)) || (BY_SLUG.has(t) && TESTS.slug(id)) || (t === 'organization' && id.length <= 80 && ORG_SLUG.test(id) && !LONG_NUMBER.test(id)) ? id : null }
 }
 
 /** `booking.confirmed`, `partner.ask_told`; Better-Auth's own addresses become words: /sign-in/email → auth.sign-in.email */
@@ -160,7 +162,7 @@ export function activityAction(action: string): string {
 export function activityKind(action: string, category?: string): ActivityKind {
   if (action.startsWith('team.')) return 'team'
   if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.export(?:ed)?$|\.contact_opened$|^file\.opened$/.test(action)) return 'access'
-  if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|price_adjusted)|^company\.credit_|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
+  if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted)|^company\.credit_|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
   if (/^(?:partner|partner_check|listing)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
   if (/^booking\.(?:message_sent|payers_reminded)$|^push_|^whatsapp\./.test(action)) return 'message'
   const by: Record<string, ActivityKind> = { booking: 'booking', payment: 'money', messages: 'message', email: 'message', catalogue: 'product', settings: 'settings', organization: 'team', user: 'team', user_admin: 'team', auth: 'team', guest_data: 'access' }

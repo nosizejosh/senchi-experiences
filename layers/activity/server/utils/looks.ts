@@ -10,7 +10,7 @@ import { traceContext } from './traceContext'
  * Who looked (#1035, D425): opening a guest's details or a file, and every
  * download, is an event of its own, at the host's or partner's level for what
  * is theirs. Said here by address, in one list, so a route needs nothing and
- * can't forget; `looks.test.ts` fails a staff route that sends a file and
+ * can't forget; `activity-log.test.ts` fails a staff route that sends a file and
  * isn't in it. Written after the answer has gone, so looking is never slower
  * and never fails for it, and only when there was something to see (200).
  *
@@ -45,9 +45,11 @@ export const LOOKS: Look[] = [
 ]
 
 export function lookAt(method: string, path: string): { look: Look, event: ReturnType<Look['event']> } | null {
-  const [address, query] = path.split('?') as [string, string | undefined]
+  // As the router reads it: one slash at the end is nothing, and only the first ? starts the query
+  const at = path.indexOf('?')
+  const [address, query] = at < 0 ? [path, ''] : [path.slice(0, at), path.slice(at + 1)]
   for (const look of LOOKS) {
-    const m = look.method === method ? look.path.exec(address) : null
+    const m = look.method === method ? look.path.exec(address.replace(/(?<=.)\/$/, '')) : null
     const q = new URLSearchParams(query)
     if (m && (!look.file || q.get('format') === 'csv')) return { look, event: look.event([...m], q) }
   }

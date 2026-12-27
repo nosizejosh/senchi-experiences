@@ -42,7 +42,7 @@ Opening the same thing again within the hour is one line. Every download is its 
 
 ## How long it is kept
 
-Money for seven years, who looked for one year, and everything else for two. Then it is removed by itself. Nobody can change or remove a line before that.
+Money for seven years, who looked for one year, and everything else for two, unless 82Brands sets it longer. Then it is removed by itself. Nobody can change or remove a line before that in the app, 82Brands included.
 
 ## Download it
 

@@ -2,7 +2,6 @@ import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { activityDigest, activityEvent } from '../../../../server/database/schema'
 import { getAdminDB } from '../../../../server/utils/db-admin'
 import { rulesEras } from '../../../../server/utils/ruleSettings'
-import { eraAt } from '../../../shared/shared/utils/ruleSettings'
 import { ACTIVITY_CLASSES, ACTIVITY_FLOORS, ACTIVITY_KEEP_RULES, goesOn, monthsKept, type ActivityClass } from '../../shared/utils/activityRules'
 import { dayAfter } from '../../shared/utils/activityPage'
 import { raiseActivityAlert } from './activityAlerts'
@@ -25,6 +24,8 @@ const CHECK_RECENT_DAYS = 31
 const CHECK_OLDER = 200
 /** Most classes of a day cleared in one night: a log many years old catches up over a few */
 const CLEAR_MOST = 400
+/** A day is sealed once it has been over this long: what was being written at midnight has landed by then */
+const SETTLED_MS = 3_600_000
 
 const nextDay = (day: string) => dayAfter(day).slice(0, 10)
 const today = (now: Date) => now.toISOString().slice(0, 10)
@@ -44,12 +45,14 @@ async function totalsOf(tx: Tx, day: string): Promise<Record<ActivityClass, Tota
   return Object.fromEntries(rows.map(r => [r.keptAs, { events: r.events, hash: r.hash }])) as Record<ActivityClass, Totals>
 }
 
-/** A digest for every day that is over and has none. Said in the server's log too, which is kept somewhere else */
-export async function digestDays(now = new Date()): Promise<number> {
+/** A digest for every day that has been over for an hour and has none. Said in the server's log too, which is kept somewhere else */
+export async function digestDays(): Promise<number> {
   const db = getAdminDB()
-  const [first] = (await db.execute(sql`select coalesce((select max(day) + 1 from activity_digest), (select (min(written_at) at time zone 'UTC')::date from activity_event))::text as day`)).rows as Array<{ day: string | null }>
+  // By the database's clock, which is the one that said when each was written
+  const [first] = (await db.execute(sql`select coalesce((select max(day) + 1 from activity_digest), (select (min(written_at) at time zone 'UTC')::date from activity_event))::text as day,
+    ((now() - make_interval(secs => ${SETTLED_MS / 1000})) at time zone 'UTC')::date::text as until`)).rows as Array<{ day: string | null, until: string }>
   let n = 0
-  for (let day = first?.day; day && day < today(now); day = nextDay(day)) {
+  for (let day = first!.day; day && day < first!.until; day = nextDay(day)) {
     const t = await db.transaction(async (tx) => {
       const totals = await totalsOf(tx, day!)
       await tx.insert(activityDigest).values(ACTIVITY_CLASSES.map(keptAs => ({ day: day!, keptAs, ...totals[keptAs] }))).onConflictDoNothing()
@@ -70,6 +73,12 @@ async function doesNotMatch(day: string, keptAs: ActivityClass, was: Totals, fou
   }
 }
 
+/** The day's row, held until the transaction ends, so a check and a clearing never read each other half done; null once it is cleared */
+async function held(tx: Tx, day: string, keptAs: ActivityClass): Promise<Totals | null> {
+  const [d] = await tx.select({ events: activityDigest.events, hash: activityDigest.hash }).from(activityDigest).where(and(eq(activityDigest.day, day), eq(activityDigest.keptAs, keptAs), isNull(activityDigest.clearedAt))).for('update')
+  return d ?? null
+}
+
 const same = (a: Totals, b: Totals) => a.events === b.events && a.hash === b.hash
 
 /** Every day of the last month and the older ones longest unchecked, or every day there is */
@@ -81,32 +90,53 @@ export async function checkDigests(o: { now?: Date, all?: boolean } = {}): Promi
   const rows = await db.select().from(activityDigest).where(and(kept, o.all ? undefined : or(gte(activityDigest.day, since), older.length ? inArray(activityDigest.day, older) : undefined))).orderBy(asc(activityDigest.day))
   let problems = 0
   for (const day of new Set(rows.map(r => r.day))) {
-    const found = await db.transaction(tx => totalsOf(tx, day))
-    const ofDay = rows.filter(r => r.day === day)
-    const right = ofDay.filter(r => same(r, found[r.keptAs])).map(r => r.keptAs)
-    if (right.length) await db.update(activityDigest).set({ checkedAt: new Date(), problemAt: null, problemEvents: null }).where(and(eq(activityDigest.day, day), inArray(activityDigest.keptAs, right)))
-    for (const r of ofDay.filter(r => !right.includes(r.keptAs))) {
-      problems++
-      await doesNotMatch(day, r.keptAs, r, found[r.keptAs])
-    }
+    const wrong = await db.transaction(async (tx) => {
+      const out: Array<{ keptAs: ActivityClass, was: Totals, found: Totals }> = []
+      const sealed = new Map<ActivityClass, Totals>()
+      for (const c of ACTIVITY_CLASSES.filter(c => rows.some(r => r.day === day && r.keptAs === c))) {
+        const d = await held(tx, day, c)
+        if (d) sealed.set(c, d)
+      }
+      const found = await totalsOf(tx, day)
+      for (const [keptAs, was] of sealed) {
+        if (!same(was, found[keptAs])) out.push({ keptAs, was, found: found[keptAs] })
+        else await tx.update(activityDigest).set({ checkedAt: sql`now()`, problemAt: null, problemEvents: null }).where(and(eq(activityDigest.day, day), eq(activityDigest.keptAs, keptAs)))
+      }
+      return out
+    })
+    for (const w of wrong) await doesNotMatch(day, w.keptAs, w.was, w.found)
+    problems += wrong.length
   }
-  return { checked: rows.length, problems }
+  return { checked: rows.length, problems: problems + await clearedStayEmpty() }
+}
+
+/** Nothing can be written on a day that is over, so a day that was cleared stays empty */
+async function clearedStayEmpty(): Promise<number> {
+  const db = getAdminDB()
+  const back = (await db.execute(sql`
+    select d.day::text as day, d.kept_as as "keptAs", count(*)::int as events from activity_event e
+    join activity_digest d on d.day = (e.written_at at time zone 'UTC')::date and d.kept_as = ${KEPT_AS} and d.cleared_at is not null
+    where e.written_at < (select (max(c.day) + 1)::timestamp at time zone 'UTC' from activity_digest c where c.cleared_at is not null) group by 1, 2`)).rows as Array<{ day: string, keptAs: ActivityClass, events: number }>
+  await db.execute(sql`update activity_digest d set problem_at = null, problem_events = null where d.cleared_at is not null and d.problem_at is not null${back.length ? sql` and (d.day::text, d.kept_as) not in (${sql.join(back.map(b => sql`(${b.day}, ${b.keptAs})`), sql`, `)})` : sql``}`)
+  for (const b of back) await doesNotMatch(b.day, b.keptAs, { events: 0, hash: '' }, { events: b.events, hash: '' })
+  return back.length
 }
 
 /**
  * Takes out what is past its time, a class of a day at a time, by the period
- * it was written under. A day that isn't what its digest says stays: it is
+ * it was written under, the longer one when that changed during the day. A day that isn't what its digest says stays: it is
  * evidence. The count and the hash of what went stay for good, and that it
  * went is an event.
  */
 export async function clearOldEvents(now = new Date()): Promise<Record<ActivityClass, number>> {
   const db = getAdminDB()
   const gone: Record<ActivityClass, number> = { money: 0, access: 0, rest: 0 }
-  const days: Partial<Record<ActivityClass, string[]>> = {}
   const eras = await rulesEras(ACTIVITY_KEEP_RULES)
   const soonest = goesOn(today(now), -Math.min(...Object.values(ACTIVITY_FLOORS))).toISOString().slice(0, 10)
   const old = await db.select().from(activityDigest).where(and(isNull(activityDigest.clearedAt), isNull(activityDigest.problemAt), lt(activityDigest.day, soonest))).orderBy(asc(activityDigest.day))
-  const over = old.filter(d => goesOn(d.day, Math.max(ACTIVITY_FLOORS[d.keptAs], monthsKept(eraAt(eras, new Date(dayAfter(d.day))), d.keptAs))) <= now)
+  // A period changed in the middle of a day: the day keeps the longer of the two
+  const months = (day: string, c: ActivityClass) => Math.max(ACTIVITY_FLOORS[c], ...eras.filter(r => (!r.from || r.from < new Date(dayAfter(day))) && (!r.to || r.to > new Date(`${day}T00:00:00Z`))).map(r => monthsKept(r.rules, c)))
+  const over = old.filter(d => goesOn(d.day, months(d.day, d.keptAs)) <= now)
   // Days nothing was written on have nothing to take out: closed together, unless something is there now, which is looked at like any other
   const closed = new Set<string>()
   const empty = over.filter(d => !d.events)
@@ -121,26 +151,27 @@ export async function clearOldEvents(now = new Date()): Promise<Record<ActivityC
   const due = over.filter(d => !closed.has(d.day + d.keptAs)).slice(0, CLEAR_MOST)
   for (const d of due) {
     const found = await db.transaction(async (tx) => {
+      const sealed = await held(tx, d.day, d.keptAs)
+      // Another run got there first
+      if (!sealed) return 'gone'
       const t = (await totalsOf(tx, d.day))[d.keptAs]
-      if (!same(d, t)) return t
+      if (!same(sealed, t)) return t
       // The trigger lets go only for this, only in this transaction, and only past the law's floor
       await tx.execute(sql`select set_config('activity.retention', 'on', true)`)
       const kinds = d.keptAs === 'rest' ? sql`${activityEvent.kind} not in ('money', 'access')` : eq(activityEvent.kind, d.keptAs)
       await tx.delete(activityEvent).where(and(kinds, sql`${activityEvent.writtenAt} >= ${`${d.day}T00:00:00Z`}::timestamptz and ${activityEvent.writtenAt} < ${dayAfter(d.day)}::timestamptz`))
       await tx.update(activityDigest).set({ clearedAt: now }).where(and(eq(activityDigest.day, d.day), eq(activityDigest.keptAs, d.keptAs)))
+      // No day goes without the line that says so
+      await trace({ action: 'activity.cleared', kind: 'system', facts: { keptAs: d.keptAs, items: d.events, date: d.day } }, tx)
       return null
     })
+    if (found === 'gone') continue
     if (found) {
       await doesNotMatch(d.day, d.keptAs, d, found)
       continue
     }
     gone[d.keptAs] += d.events
-    ;(days[d.keptAs] ??= []).push(d.day)
-  }
-  for (const c of ACTIVITY_CLASSES) {
-    if (!gone[c]) continue
-    console.log(`[activity] ${gone[c]} ${c} events past their time went, ${days[c]![0]} to ${days[c]!.at(-1)}`)
-    await trace({ action: 'activity.cleared', kind: 'system', facts: { keptAs: c, items: gone[c], from: days[c]![0], to: days[c]!.at(-1) } })
+    console.log(`[activity] ${d.day}: ${d.events} ${d.keptAs} events went, their time was up`)
   }
   return gone
 }
@@ -156,7 +187,7 @@ export async function lookAfterLog(now = new Date()) {
       return null
     }
   }
-  const counted = await step('counting the days', () => digestDays(now))
+  const counted = await step('counting the days', () => digestDays())
   const checked = await step('checking the days', () => checkDigests({ now }))
   const gone = await step('clearing what is past its time', () => clearOldEvents(now))
   if (failed.length) throw new Error(`Not done: ${failed.join(', ')}`)
@@ -170,7 +201,7 @@ export async function logState() {
     select (select min(day)::text from activity_digest where cleared_at is null) as "from", (select max(day)::text from activity_digest) as "to",
       (select max(checked_at) from activity_digest) as "checkedAt", (select min(checked_at) from activity_digest where cleared_at is null) as "allCheckedSince",
       (select coalesce(sum(events), 0)::int from activity_digest where cleared_at is null) as events, (select coalesce(sum(events), 0)::int from activity_digest where cleared_at is not null) as cleared`)).rows as Array<{ from: string | null, to: string | null, checkedAt: string | Date | null, allCheckedSince: string | Date | null, events: number, cleared: number }>
-  const problems = await db.select({ day: activityDigest.day, keptAs: activityDigest.keptAs, events: activityDigest.events, found: activityDigest.problemEvents, since: activityDigest.problemAt }).from(activityDigest).where(sql`${activityDigest.problemAt} is not null`).orderBy(asc(activityDigest.day)).limit(50)
+  const problems = await db.select({ day: activityDigest.day, keptAs: activityDigest.keptAs, events: sql<number>`case when ${activityDigest.clearedAt} is null then ${activityDigest.events} else 0 end`, found: activityDigest.problemEvents, since: activityDigest.problemAt }).from(activityDigest).where(sql`${activityDigest.problemAt} is not null`).orderBy(asc(activityDigest.day)).limit(50)
   const iso = (v: string | Date | null) => v ? new Date(v).toISOString() : null
   return { from: s!.from, to: s!.to, events: s!.events, cleared: s!.cleared, checkedAt: iso(s!.checkedAt), allCheckedSince: iso(s!.allCheckedSince), problems: problems.map(p => ({ ...p, since: p.since!.toISOString() })) }
 }

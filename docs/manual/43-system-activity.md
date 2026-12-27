@@ -10,7 +10,7 @@ For sys-admins, at **System → Activity** (#1035). Everything that happens on t
 
 ## Is it as it was written?
 
-Nobody can change or delete a line, the site included. Each night at 02:40 the day before is counted and sealed: the site keeps how many lines there were and a fingerprint of all of them. It then checks the last month's days again, and some of the older ones.
+Nobody can change or delete a line in the app, and the site can't either. Each night at 02:40 the day before is counted and sealed: the site keeps how many lines there were and a fingerprint of all of them. It then checks the last month's days again, and some of the older ones.
 
 - **Yes** with a green tick: every day still fits its seal.
 - **A red box** names each day that doesn't, how many lines were written and how many are there now. You also get an email, and a message on the team's phones if they are set. Only someone with the database's own password could have done it.

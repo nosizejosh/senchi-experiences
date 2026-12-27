@@ -235,6 +235,10 @@ describe('the event log is kept as it was written (#1035, D425)', () => {
     // No later migration takes the guard away
     const after = sql.slice(sql.indexOf(made!) + 1)
     expect(after.filter(f => /activity_event_kept|activity_digest_kept|(?:GRANT|REVOKE)[^;]*"?activity_(?:event|digest)"?/i.test(f.text)).map(f => f.file)).toEqual([])
+    expect(after.filter(f => /session_replication_role|disable\s+trigger/i.test(f.text)).map(f => f.file)).toEqual([])
+    // Nor changes what a seal is over: a column may be added empty, never with a value, filled, retyped or dropped
+    const touches = after.flatMap(f => f.text.split(';').filter(x => /ALTER TABLE "?activity_event"?|UPDATE "?activity_event"?/i.test(x)).map(x => ({ file: f.file, x })))
+    expect(touches.filter(t => !/ADD COLUMN "\w+" \w[\w ]*$/.test(t.x.trim()) || /default|not null/i.test(t.x)).map(t => t.file)).toEqual([])
   })
 
   it('one place says the word that lets a row go, and nothing switches a trigger off', () => {
@@ -242,7 +246,7 @@ describe('the event log is kept as it was written (#1035, D425)', () => {
     expect(files.filter(f => /session_replication_role|disable\s+trigger/i.test(f.text)).map(f => f.file)).toEqual([])
     const log = files.find(f => f.file === 'layers/activity/server/utils/activityLog.ts')!.text
     // A day goes only when it is what its digest says, in the same transaction
-    expect(log).toMatch(/if \(!same\(d, t\)\) return t[\s\S]*set_config\('activity\.retention', 'on', true\)[\s\S]*tx\.delete\(activityEvent\)/)
+    expect(log).toMatch(/if \(!same\(sealed, t\)\) return t[\s\S]*set_config\('activity\.retention', 'on', true\)[\s\S]*tx\.delete\(activityEvent\)/)
   })
 })
 

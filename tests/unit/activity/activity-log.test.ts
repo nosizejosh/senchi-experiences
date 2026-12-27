@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
-import { ACTIVITY_KINDS, activityFacts, activityKind, activityPartnerSees } from '../../../layers/activity/shared/utils/activity'
+import { ACTIVITY_KINDS, activityFacts, activityKind, activityPartnerSees, activitySubject } from '../../../layers/activity/shared/utils/activity'
 import { ACTIVITY_CLASSES, ACTIVITY_FLOORS, ACTIVITY_KEEP_DEFAULTS, ACTIVITY_KEEP_RULES, activityClass, goesOn, monthsKept } from '../../../layers/activity/shared/utils/activityRules'
 import { activityAlertWords } from '../../../layers/activity/shared/utils/activityAlerts'
 import { lookAt, LOOKS } from '../../../layers/activity/server/utils/looks'
@@ -64,7 +64,7 @@ describe('how long', () => {
 
 describe('money is kept as money', () => {
   // An amount said, not money moved: the payment, refund, invoice or payout it leads to has its own event
-  const SAID = ['booking.cancelled', 'booking.company_removed', 'booking.company_set', 'booking.date_changed', 'booking.in_stay_cancelled', 'booking.in_stay_refused', 'booking.quoted', 'booking.requoted', 'booking.submitted', 'booking.weather_change_asked',
+  const SAID = ['booking.company_removed', 'booking.company_set', 'booking.date_changed', 'booking.in_stay_refused', 'booking.quoted', 'booking.requoted', 'booking.submitted', 'booking.weather_change_asked',
     'company.added', 'company.card_added', 'company.card_changed', 'company.saved', 'group.budget_cleared', 'group.budget_set']
 
   const withAmount = new Map<string, string>()
@@ -101,6 +101,16 @@ describe('who looked', () => {
     expect(said('GET', `/api/org/files/${id}?slug=senchi`)?.action).toBe('file.opened')
     expect(said('GET', '/api/host/senchi/invoices/inv-2027-0001')?.subject).toEqual({ type: 'invoice', id: 'INV-2027-0001' })
     expect(said('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-03&format=csv')?.facts).toEqual({ from: '2027-01-01', to: '2027-03-01' })
+  })
+
+  it('as the router reads an address: a slash at the end, or a second question mark, hides nothing', () => {
+    expect(lookAt('GET', '/api/host/senchi/bookings/SNCH-7KQ2MD/')?.event.action).toBe('booking.contact_opened')
+    expect(lookAt('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-01&x=?&format=csv')?.event.action).toBe('report.exported')
+  })
+
+  it('a business whose address starts with a digit is found, and a number never is', () => {
+    expect(activitySubject('organization', '4syte-lodge').id).toBe('4syte-lodge')
+    for (const v of ['0240000042', '024-000-0042', '+233240000042', 'Ama Mensah', 'ama@gmail.com']) expect(activitySubject('organization', v).id, v).toBeNull()
   })
 
   it('not a page that shows no one, nor another method', () => {

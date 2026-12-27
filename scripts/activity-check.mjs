@@ -45,6 +45,12 @@ if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
   process.exit(2)
 }
 
+// It switches the log's guard off for itself and clears the seals: only ever a database on this machine
+if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)) {
+  console.error('Refusing to run on a database that isn\'t on this machine')
+  process.exit(2)
+}
+
 const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
@@ -64,6 +70,7 @@ const EMAIL = `yaa-${suffix}@example.com`
 /** Anything the guest or staff gave that must never be in the log */
 const PERSONAL = new RegExp(['Yaa', 'Traceable', '240000095', '24 000 0095', EMAIL.replace('.', '\\.'), '@', 'vegetarian', 'Goodwill'].join('|'), 'i')
 const codes = []
+const started = new Date()
 const eventKeys = []
 const userIds = []
 let partnerId = null
@@ -74,7 +81,7 @@ let ip = 0
 const one = async (q, p) => (await db.query(q, p)).rows[0]
 const eventsOf = async code => (await db.query('SELECT * FROM activity_event WHERE booking_code = $1 ORDER BY at, id', [code])).rows
 const line = es => es.map(e => e.action).join(' → ')
-/** The log refuses to be changed (#1035): the check's own clearing up, and acting out someone who gets round it, switch the triggers off for this connection alone. Only a superuser of a test database can */
+/** The log refuses to be changed (#1035): the check's own clearing up, and acting out someone who gets round it, switch the triggers off for this connection alone */
 const unguarded = async (work) => {
   await db.query('SET session_replication_role = replica')
   try { return await work() }
@@ -352,29 +359,32 @@ try {
   await db.query('UPDATE organization SET is_host = false WHERE id = $1', [partnerId])
 
   console.log('== who looked')
-  const looksAt = async (action, id = hostAdmin.id) => (await db.query('SELECT * FROM activity_event WHERE action = $1 AND actor_user_id = $2 ORDER BY at, id', [action, id])).rows
+  const looksAt = async (action, id = hostAdmin.id) => (await db.query('SELECT * FROM activity_event WHERE action = $1 AND actor_user_id = $2 AND at >= $3 ORDER BY at, id', [action, id, started])).rows
   const settle = (read, ok) => waitFor(read, ok, { ceilingMs: 5_000 })
   // The page above was opened once already: again now is the same look
   r = await hostAdmin.who('GET', `/api/host/senchi/bookings/${b.code}`)
-  await hostAdmin.who('GET', `/api/host/senchi/bookings/${b.code}`)
+  await hostAdmin.who('GET', `/api/host/senchi/bookings/${b.code}/?x=?&y=1`)
   let seen = await settle(() => looksAt('booking.contact_opened'), x => x.length > 0)
   check(seen.length === 1 && seen[0].kind === 'access' && seen[0].level === 'tenant' && seen[0].booking_code === b.code && seen[0].organization_id === host.id && seen[0].supplier_organization_id === null, `a guest's details opened three times in an hour are one look, on that booking, for the host (${seen.length}, ${seen[0]?.kind})`)
   await hostAdmin.who('GET', '/api/host/senchi/guests?q=yaa')
   await hostAdmin.who('GET', '/api/host/senchi/guests')
-  seen = await settle(() => looksAt('guest.list_read'), x => x.length > 0)
-  check(seen.length === 1 && seen[0].organization_id === host.id && !PERSONAL.test(JSON.stringify(seen)), `the list of guests, without what was searched for (${seen.length})`)
+  await settle(() => looksAt('guest.list_read'), x => x.length > 0)
+  await hostAdmin.who('GET', '/api/host/senchi/guests')
   for (const f of ['csv', 'pdf']) await hostAdmin.who('GET', `/api/host/senchi/payouts/statement?partner=${partnerId}&month=2027-01&format=${f}`)
   seen = await settle(() => looksAt('statement.exported'), x => x.length > 1)
   check(seen.length === 2 && seen.every(e => e.kind === 'access' && e.facts.partner === partnerId && e.facts.month === '2027-01'), `every download counts, with whose and which month (${seen.length}, ${JSON.stringify(seen[0]?.facts)})`)
+  // Two later looks are written by now, so a second one of the list would be too
+  seen = await looksAt('guest.list_read')
+  check(seen.length === 1 && seen[0].organization_id === host.id && !PERSONAL.test(JSON.stringify(seen)), `the list of guests, without what was searched for (${seen.length})`)
   await hostAdmin.who('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02')
-  await hostAdmin.who('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02&format=csv')
+  await hostAdmin.who('GET', '/api/host/senchi/reports/monthly/?from=2027-01&to=2027-02&x=?&format=csv')
   seen = await settle(() => looksAt('report.exported'), x => x.length > 0)
   check(seen.length === 1 && seen[0].facts.from === '2027-01-01' && seen[0].facts.to === '2027-02-01', `the totals as a file, not as a page (${seen.length}, ${JSON.stringify(seen[0]?.facts)})`)
   r = await hostAdmin.who('GET', '/api/host/senchi/bookings/SNCH-ZZZZZZ')
   await partnerOwner.who('GET', `/api/host/senchi/bookings/${b.code}`)
   await admin('POST', '/api/admin/guests/find', { q: PHONE })
-  seen = await settle(() => looksAt('guest.looked_up', adminId), x => x.length > 0)
-  check(seen.length >= 1 && seen.every(e => e.level === 'platform') && !PERSONAL.test(JSON.stringify(seen)), `a guest looked up by 82Brands, without the number (${seen.length})`)
+  seen = await settle(() => looksAt('guest.looked_up', adminId), x => x.length > 1)
+  check(seen.filter(e => e.level === 'platform' && !e.booking_id).length === 1 && seen.filter(e => e.booking_code === b.code && e.level === 'tenant' && e.organization_id === host.id).length === 1 && !PERSONAL.test(JSON.stringify(seen)), `a guest looked up by 82Brands, without the number, and said on their booking to its host (${seen.length})`)
   check(r.status === 404 && (await looksAt('booking.contact_opened')).length === 1 && (await looksAt('booking.contact_opened', partnerOwner.id)).length === 0, 'nothing seen, nothing written: not found, or refused')
   // A file, uploaded and opened by the same person, by its real row
   const jar = []
@@ -419,21 +429,23 @@ try {
     await db.query(`DELETE FROM activity_event WHERE actor_ref = $1`, [`check-${suffix}`])
   })
   const rows3 = { oldMoney: await aged('money', '85 months'), midMoney: await aged('money', '3 years'), midLook: await aged('access', '3 years'), midRest: await aged('booking', '3 years'), yearLook: await aged('access', '13 months'), yearRest: await aged('team', '13 months'), changed: await aged('settings', '30 months') }
+  const dayOf3 = {}
+  for (const [k, v] of Object.entries(rows3)) dayOf3[k] = (await one(`SELECT (written_at AT TIME ZONE 'UTC')::date::text AS d FROM activity_event WHERE id = $1`, [v])).d
   // Counted and checked by the button, which clears nothing; then one old day is changed by someone who got round the trigger
   r = await admin('POST', '/api/admin/activity/check')
   const left3 = async () => { const have = new Set((await db.query('SELECT id FROM activity_event WHERE id = ANY($1)', [Object.values(rows3)])).rows.map(x => x.id)); return Object.keys(rows3).filter(k => have.has(rows3[k])) }
   check(r.status === 200 && r.json.problems.length === 0 && r.json.checked > 7000 && (await left3()).length === Object.keys(rows3).length, `every day counted and checked, nothing gone (${r.status}, ${r.json?.checked} parts of days, ${r.json?.problems?.length} wrong)`)
   await unguarded(() => db.query(`UPDATE activity_event SET action = 'activity.other' WHERE id = $1`, [rows3.changed]))
-  await runJob(db, boss, 'activity.log')
+  // The button pressed while the night's work runs: neither sees the other half done
+  await Promise.all([runJob(db, boss, 'activity.log'), ...Array.from({ length: 3 }, () => admin('POST', '/api/admin/activity/check'))])
   const stayed = await left3()
   check(stayed.join() === 'midMoney,yearRest,changed', `past its time goes, money stays seven years, a changed day stays (${stayed})`)
   const gone = (await db.query(`SELECT facts, level FROM activity_event WHERE action = 'activity.cleared' AND at > now() - interval '5 minutes'`)).rows
-  check(['money', 'access', 'rest'].every(k => gone.some(e => e.facts.keptAs === k && e.facts.items >= 1)) && gone.every(e => e.level === 'platform'), `and says what it took out (${JSON.stringify(gone.map(e => e.facts))})`)
+  check(['money', 'access', 'rest'].every(k => gone.some(e => e.facts.keptAs === k && e.facts.items === 1 && /^\d{4}-\d\d-\d\d$/.test(e.facts.date))) && gone.every(e => e.level === 'platform'), `and says what it took out (${JSON.stringify(gone.map(e => e.facts))})`)
   const seal = async id => one(`SELECT d.* FROM activity_digest d WHERE d.day = $1::date AND d.kept_as = $2`, id)
-  const dayOf = async ago => (await one(`SELECT ((now() - $1::interval) AT TIME ZONE 'UTC')::date::text AS d`, [ago])).d
-  const cleared3 = await seal([await dayOf('85 months'), 'money'])
+  const cleared3 = await seal([dayOf3.oldMoney, 'money'])
   check(cleared3.events === 1 && !!cleared3.cleared_at && /^[0-9a-f]{64}$/.test(cleared3.hash), `how many there were, and their seal, stay (${cleared3.events})`)
-  const wrong = await seal([await dayOf('30 months'), 'rest'])
+  const wrong = await seal([dayOf3.changed, 'rest'])
   const told3 = (await db.query(`SELECT * FROM activity_alert WHERE kind = 'digest'`)).rows
   check(!!wrong.problem_at && wrong.problem_events === 1 && !wrong.cleared_at && told3.length === 1 && !!told3[0].notified_at, `the changed day is marked, and the team told (${told3.length}, ${told3[0]?.notified_via})`)
   check(await refused(`UPDATE activity_digest SET hash = 'x' WHERE day = $1`, [wrong.day]) === '42501' && await refused('DELETE FROM activity_digest WHERE day = $1', [wrong.day]) === '42501', 'nor can a seal be changed to fit')
@@ -446,6 +458,12 @@ try {
   check(r.json?.problems?.length === 0, `put right, it fits again (${r.json?.problems?.length})`)
   await runJob(db, boss, 'activity.log')
   check((await left3()).join() === 'midMoney,yearRest', `and then goes, as its time is up (${await left3()})`)
+  const forged = await aged('money', '85 months')
+  r = await admin('POST', '/api/admin/activity/check')
+  check(r.json?.problems?.length === 1 && r.json.problems[0].events === 0 && r.json.problems[0].found === 1, `a row put back on a day that was cleared shows (${JSON.stringify(r.json?.problems)})`)
+  await unguarded(() => db.query('DELETE FROM activity_event WHERE id = $1', [forged]))
+  r = await admin('POST', '/api/admin/activity/check')
+  check(r.json?.problems?.length === 0, 'and is gone once it is')
   r = await hostAdmin.who('GET', '/api/admin/activity/log')
   const pressed = await hostAdmin.who('POST', '/api/admin/activity/check')
   const out = await person(H)('GET', '/api/admin/activity/log')

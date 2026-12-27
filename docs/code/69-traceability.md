@@ -71,9 +71,10 @@ To pull a story in Supabase: `select at, action, actor_kind, facts from activity
 ## Kept as it was written
 
 - **The trigger** `activity_event_kept` (migration 0132) refuses every update and delete. A delete passes only when the transaction has set `activity.retention` **and** the row is past the law's floor. `activity_digest_kept` does the same for the seals. `one-way-doors.test.ts` allows the word in `activityLog.ts` alone.
-- **In a check script,** clear up with `SET session_replication_role = replica` on your own connection, then `DEFAULT` (only a test database's superuser can): `activity-check.mjs` has `unguarded()`. Leaving the rows is fine too.
-- **The night's work** is `lookAfterLog()`, queue `activity.log`, 02:40: `digestDays()` seals each day that is over, `checkDigests()` checks the last 31 days and 200 older parts of days, `clearOldEvents()` takes out what is past its time, a class of a day at a time, in the transaction that has just checked it.
-- **The hash** is over each row as sorted JSON without its empty columns. **A column added with a value on old rows breaks every seal:** add it empty, or seal again in the same migration and say so in its decision.
+- **In a check script,** clear up with `SET session_replication_role = replica` on your own connection, then `DEFAULT`, and refuse a database that isn't on this machine, as `activity-check.mjs` does (`unguarded()`): staging's own user may be able to do it too. Leaving the rows is fine.
+- **A new trigger on the table** needs `GRANT TRIGGER ON "activity_event" TO postgres` first: 0132 took that right from its owner. It would pass in CI, whose owner is a superuser, and fail on Supabase.
+- **The night's work** is `lookAfterLog()`, queue `activity.log`, 02:40: `digestDays()` seals each day that has been over for an hour, `checkDigests()` checks the last 31 days and 200 older parts of days, and that days already cleared are still empty, `clearOldEvents()` takes out what is past its time, a class of a day at a time, in the transaction that has just checked it.
+- **The hash** is over each row as sorted JSON without its empty columns. **A column of `activity_event` may only be added, and empty.** One filled, retyped or dropped breaks every seal, and there is no way to seal again, on purpose: whoever could would be able to hide a change. So `audit_id` stays when the old table goes.
 - **Alerts:** `raiseActivityAlert()` keeps one by its key; `tellActivityAlerts()` sends it, through the outbox.
 
 ## Who looked
