@@ -245,6 +245,28 @@ describe('a name with the shape of a code (KOFI-MENSAH, TRIP-MENSAH-2027)', () =
   })
 })
 
+describe('a checkout, written before its payment is committed (#1161)', () => {
+  /** The booking is there, the payment isn't yet */
+  const db = () => {
+    const written: Array<Record<string, unknown>> = []
+    return { written, execute: async (q: { queryChunks: unknown[] }) => ({ rows: JSON.stringify(q.queryChunks.map(c => (c as { value?: unknown }).value ?? '')).includes('from booking b') ? [{ bookingId: 'b', organizationId: 'o', bookingCode: 'SNCH-7KQ2MD', partnerId: null, paymentReference: null }] : [] }), insert: () => ({ values: (v: Record<string, unknown>) => { written.push(v); return { returning: async () => [{ id: 'x' }] } } }) }
+  }
+  const opened = async (reference: string) => {
+    const d = db()
+    await trace({ action: 'payment.checkout_started', subject: { type: 'booking', id: 'SNCH-7KQ2MD' }, facts: { reference, amountPesewas: 52600 } }, d as never)
+    return d.written[0]
+  }
+
+  it('keeps the reference made of its own booking\'s code', async () => {
+    expect(await opened('SNCH-7KQ2MD-1')).toMatchObject({ paymentReference: 'SNCH-7KQ2MD-1', facts: { reference: 'SNCH-7KQ2MD-1', amountPesewas: 52600 } })
+    expect(await opened('SNCH-7KQ2MD-P2-3')).toMatchObject({ paymentReference: 'SNCH-7KQ2MD-P2-3' })
+  })
+
+  it('and still not one of another booking\'s, or a name of that shape', async () => {
+    for (const other of ['SNCH-ABCDEF-1', 'TRIP-MENSAH-2027']) expect(await opened(other), other).toMatchObject({ paymentReference: null, facts: { amountPesewas: 52600 } })
+  })
+})
+
 describe('one way in', () => {
   const files: string[] = []
   const walk = (d: string) => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|mjs)$/.test(n)) files.push(p) } }

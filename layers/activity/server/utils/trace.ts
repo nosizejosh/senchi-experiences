@@ -1,6 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
-import { activityEvent } from '../../../../server/database/schema'
+import { activityEvent, eventWords } from '../../../../server/database/schema'
 import type { ActivityChange } from '../../../../server/database/schema'
 import { getAdminDB } from '../../../../server/utils/db-admin'
 import {
@@ -38,6 +38,12 @@ export interface TraceInput {
   actor?: { kind: ActivityActorKind, ref?: string | null }
   facts?: Record<string, unknown> | null
   change?: Array<{ field: string, before?: unknown, after?: unknown }> | null
+  /**
+   * Words someone typed, or a provider answered: kept beside the event in
+   * `activity_words`, where forgetting a guest reaches them, never in it. A
+   * contact in them is still the caller's to keep out
+   */
+  words?: { reason?: string | null, error?: string | null }
   auditId?: number | null
   /** When it happened, when that isn't now */
   at?: Date
@@ -48,6 +54,9 @@ type DB = NodePgDatabase<Record<string, unknown>> | { execute: NodePgDatabase['e
 interface Whose { organizationId: string | null, partnerId: string | null, bookingId: string | null, bookingCode: string | null, paymentReference: string | null }
 /** Paystack's own time is used only when this comes well after it */
 const LATE_MS = 5 * 60_000
+
+/** More than any box for a reason takes */
+const MOST_WORDS = 500
 
 const NOBODY: Whose = { organizationId: null, partnerId: null, bookingId: null, bookingCode: null, paymentReference: null }
 
@@ -107,9 +116,12 @@ async function supplierIn(db: DB, bookingId: string, hostId: string, facts: Reco
   return all.length === 1 ? all[0]!.id : null
 }
 
-/** A reference staff typed for a bank transfer can have the shape of a payment's: it is one only when a payment has it */
-async function onlyReal(db: DB, facts: Record<string, string | number | boolean> | null) {
-  if (!looksLikePayment(facts?.reference)) return facts
+/**
+ * A reference staff typed for a bank transfer can have the shape of a payment's: it is one only when a payment has it.
+ * One made of the event's own booking code and a number is ours: a checkout is written before its payment is committed, so looking would find none
+ */
+async function onlyReal(db: DB, facts: Record<string, string | number | boolean> | null, bookingCode: string | null) {
+  if (!looksLikePayment(facts?.reference) || (bookingCode && facts.reference.startsWith(`${bookingCode}-`))) return facts
   if ((await db.execute(sql`select 1 from payment where reference = ${facts.reference} limit 1`)).rows.length) return facts
   const { reference: _typed, ...rest } = facts
   return Object.keys(rest).length ? rest : null
@@ -127,8 +139,8 @@ async function write(input: TraceInput, db: DB): Promise<string> {
   const action = activityAction(input.action)
   const subject = activitySubject(input.subject?.type, input.subject?.id)
   const { facts } = activityFacts(input.facts)
-  const kept = await onlyReal(db, facts)
-  const found = await whose(db, subject.type, subject.id, kept ?? {}, action === 'partner.create' ? input.facts?.host : null)
+  const found = await whose(db, subject.type, subject.id, facts ?? {}, action === 'partner.create' ? input.facts?.host : null)
+  const kept = await onlyReal(db, facts, found.bookingCode)
   // A code or an address is kept only for what it names: a booking that is there, and a business by its id, never its address
   const subjectId = subject.type === 'organization' && !isActivityId(subject.id) ? found.organizationId : (subject.type === 'booking' && !found.bookingId && !isActivityId(subject.id)) || (looksLikePayment(subject.id) && !found.paymentReference) ? null : subject.id
   const organizationId = subject.organizationId ?? found.organizationId
@@ -185,6 +197,8 @@ async function write(input: TraceInput, db: DB): Promise<string> {
     webhookEventId: c.webhookEventId ?? null,
     auditId: input.auditId ?? null
   }).returning({ id: activityEvent.id })
+  const [reason, error] = [input.words?.reason, input.words?.error].map(w => w?.trim().slice(0, MOST_WORDS) || null)
+  if (reason || error) await db.insert(eventWords).values({ eventId: row!.id, bookingId: found.bookingId, reason, error })
   return row!.id
 }
 
