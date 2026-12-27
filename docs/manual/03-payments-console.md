@@ -26,6 +26,13 @@ Shown after you come back from Paystack: the reference, status (success, failed,
 - **Partial refund:** the reference box fills in with your latest payment. Enter an amount of GH₵1 or more and click **Refund**. Paystack sends nothing smaller, so less is refused.
 - References are exact: letters, numbers and dashes only. Never type the example text.
 
+**What it is for** (#1062, D395) matters only if the trip later costs more:
+
+- **A goodwill:** never asked for again.
+- **For a cheaper day:** a booking can't move to a day that costs less than the guest has paid, so refund the difference first with this picked, then change the date. The refund then comes off the price, and is asked for again if the trip later moves to a dearer day.
+
+System → Bookings, **Refunds**, says which one it starts on. **Refund** on a row in card 5 uses the one picked in card 3.
+
 A booking's payment (reference `SNCH-…-1`) can't be refunded for more than is left of it after earlier refunds, and the refund is recorded on the booking (D70). Card 3 shows the refund ID and status (usually `pending`). Paystack confirms later with a `refund.processed` (or `refund.failed`) event in card 5.
 
 **"No clear answer"** means Paystack didn't reply, even when the site asked it for the refund by our own reference, so it may have gone (D318, D368). Don't send it again: look for it in Paystack by the payment's reference. The site refuses another refund of that payment until you mark its item resolved in card 8. If Paystack doesn't have it, refund it in Paystack. The site keeps asking once an hour and closes the item by itself if Paystack has the refund.

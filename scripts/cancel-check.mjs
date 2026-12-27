@@ -275,7 +275,7 @@ try {
   check(r.status === 200 && rows[0]?.status === 'failed' && paystack.state.refunds.length === sent1 && told.length === 1 && /by mobile money, then mark this resolved\.$/.test(told[0]), `less than 1.00 is left: Paystack isn't asked, and card 8 says to pay it by mobile money (${rows[0]?.status}; ${told[0]})`)
 
   const setting = await admin('GET', '/api/admin/rules/refunds')
-  const save = (small, basedOn) => admin('PUT', '/api/admin/rules/refunds', { settings: { small }, reason: 'Cancel check', basedOn })
+  const save = (small, basedOn) => admin('PUT', '/api/admin/rules/refunds', { settings: { ...setting.json.settings, small }, reason: 'Cancel check', basedOn })
   const person1 = await nearly()
   r = await save('by_hand', setting.json.updatedAt)
   check(setting.json.settings.small === 'round_up' && r.status === 200, `rounding up is the default, and a sys-admin can leave it for a person (${setting.json.settings.small}, ${r.status})`)

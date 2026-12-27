@@ -74,7 +74,14 @@ onMounted(() => {
 })
 
 // ── 3. Refund ────────────────────────────────────────────────────────────────
-const refund = reactive({ reference: '', amount: undefined as number | undefined })
+const refund = reactive({ reference: '', amount: undefined as number | undefined, madeFor: 'goodwill' as RefundFor })
+// What it starts on, each time, is a setting: System → Bookings, Refunds (#1062, D395)
+const startsAs = ref<RefundFor>('goodwill')
+const picked = ref(false)
+onMounted(async () => {
+  startsAs.value = (await $fetch<{ settings: { byHand?: RefundFor } }>('/api/admin/rules/refunds').catch(() => null))?.settings.byHand ?? 'goodwill'
+  if (!picked.value) refund.madeFor = startsAs.value
+})
 const refundLoading = ref(false)
 const refundResult = ref<any>(null)
 // Paystack references: letters, digits, - . = _ only
@@ -98,9 +105,11 @@ async function startRefund() {
       method: 'POST',
       body: {
         reference: refund.reference.trim(),
+        madeFor: refund.madeFor,
         ...(refund.amount ? { amountPesewas: Math.round(refund.amount * 100) } : {})
       }
     })
+    refund.madeFor = startsAs.value
     toast.add({ title: 'Refund requested', description: 'Paystack confirms it on the webhook; check the events below.', color: 'success' })
     setTimeout(loadEvents, 5000)
   } catch (e) {
@@ -260,7 +269,10 @@ async function loadEvents() {
           <UInput v-model="refund.reference" placeholder="e.g. TEST-MX1QXZ5A-1" class="w-full font-mono" />
         </UFormField>
         <UFormField label="Amount (GH₵)" help="Leave empty for a full refund">
-          <UInputNumber v-model="refund.amount" :min="0.01" :step="0.5" class="w-full" />
+          <UInputNumber v-model="refund.amount" :min="0.01" :step="0.5" :step-snapping="false" class="w-full" />
+        </UFormField>
+        <UFormField label="What it is for" name="madeFor" help="It matters only if the trip later costs more. Refund on a row below uses it too." class="sm:col-span-2">
+          <URadioGroup v-model="refund.madeFor" :items="REFUND_FOR" @update:model-value="picked = true" />
         </UFormField>
       </div>
       <p v-if="refundResult" class="mt-3 text-sm">
