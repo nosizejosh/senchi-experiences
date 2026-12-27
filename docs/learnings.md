@@ -499,3 +499,10 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | A quote typed as 1,235 became 1,240, a net rate of 120.50 became 121 and a refund of GH₵176.01 became 176, with nothing said | `UInputNumber` rounds what is typed to its `step` when the box is left, counting from `min`, and the step is 1 when none is given. The step was meant for the + and − buttons | `:step-snapping="false"` on amounts and stepped boxes, with two decimals shown so the box never reads finer than what is saved: the buttons keep their step, and `min` and `max` still hold. Where only steps, whole cedis or whole percents are kept, the box says so | `vue-traps.test.ts` reads every page's boxes; `price-change-check.mjs` types into a rate and a quote as a person does, since `fill()` with a round number never showed it |
+
+## Browser checks that looked too soon (27 Dec 2026, #1032, #1058)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| "Tell me: Escape closes it" failed once on a pull request that doesn't touch it | It gave the sheet half a second to close. A page frozen for 0.65 s at that moment fails it every time | `until()`, `sheetGone()`, `awake()` and `atRest()` in `scripts/lib/page.mjs` wait for what the next line reads | `fixed-waits.test.ts`: flow-check's fixed waits went from 24 to 12 |
+| The partner days page failed on contrast right after a date was closed | The date was already closed (#1050's clash of dates, on branches without its fix), so the server said no and the Close button stayed live, pale under the pointer (#1059). The check read the row in the database and called the date closed "from the page" | It waits for the page's own answer and prints the page's reason | The check itself: "days saved and a date closed from the page (Already closed.)" |

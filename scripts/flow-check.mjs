@@ -23,6 +23,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { AxeBuilder } from '@axe-core/playwright'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { waitFor } from './lib/money-test.mjs'
+import { atRest, awake, sheetGone, until } from './lib/page.mjs'
 import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
@@ -219,7 +221,7 @@ try {
     ph.on('response', (r) => { if (/\.js(\?|$)/.test(r.url()) && r.url().startsWith(base)) phoneScripts.push(r.url()) })
     const holding = async (urls, what) => (await Promise.all([...new Set(urls)].map(async u => (await (await fetch(u)).text()).includes(what) ? u : null))).filter(Boolean)
     const sheet = ph.locator('dialog.slide-sheet')
-    const settled = () => ph.waitForTimeout(500)
+    const settled = () => atRest(ph)
 
     // Tell me
     await ph.goto(`${base}/`, { waitUntil: 'networkidle' })
@@ -250,11 +252,13 @@ try {
     expect(outside === 0, `Tell me: Tab never reaches the page behind (${outside} times)`)
     await ph.locator('#tell-again').fill('Something different for my mum\'s retirement')
     await ph.keyboard.press('Enter')
+    await until(ph, () => document.querySelector('dialog.slide-sheet [data-tile]')?.dataset.tile === 'celebrating')
     await settled()
     expect((await sheet.locator('[data-tile]').evaluateAll(els => els.map(e => e.dataset.tile))).slice(0, 2).join() === 'celebrating,escaping', 'Tell me: other words, another answer: nothing fits, so a celebration or a getaway')
     await axeOn(ph, 'Tell me, nothing fits')
     await ph.keyboard.press('Escape')
-    await settled()
+    // All three, however slow the runner: once the sheet was still closing after half a second (#1032)
+    await until(ph, y => !document.querySelector('dialog.slide-sheet') && document.activeElement?.id === 'tell-me' && scrollY === y, wasAt)
     expect(await sheet.count() === 0 && await ph.evaluate(() => document.activeElement?.id) === 'tell-me' && await ph.evaluate(() => scrollY) === wasAt && new URL(ph.url()).pathname === '/', 'Tell me: Escape closes it, back in the box, the page where it was')
     // The mic: what was heard opens the sheet too
     await ph.locator('#tell-me').fill('')
@@ -268,13 +272,14 @@ try {
       const g = await sheet.locator('.sheet-grab').boundingBox()
       await ph.mouse.move(g.x + 20, g.y + 3)
       await ph.mouse.down()
-      for (let i = 1; i <= 8; i++) { await ph.mouse.move(g.x + 20, g.y + 3 + by * i / 8); await ph.waitForTimeout(40) }
+      for (let i = 1; i <= 8; i++) { await ph.mouse.move(g.x + 20, g.y + 3 + by * i / 8); await ph.waitForTimeout(40) } // the pull's own speed
       await ph.mouse.up()
       await settled()
     }
     await pull(40)
     expect(await sheet.count() === 1 && Math.abs((await sheet.boundingBox()).y + (await sheet.boundingBox()).height - 844) < 2, 'Tell me: a short pull on the handle springs back')
     await pull(260)
+    await sheetGone(ph)
     expect(await sheet.count() === 0, 'Tell me: pulling the handle down closes it')
     await ph.locator('#tell-me').fill('A quiet weekend for two in March')
     await ph.keyboard.press('Enter')
@@ -355,7 +360,7 @@ try {
     await priced()
     expect(/2 nights · 2 adults, 2 children and a cot/.test(await summary()) && /^Fri /.test(await summary()), `Stays door: said in words, the sheet is filled ("${await summary()}")`)
     await sheet.locator('.use').tap()
-    await settled()
+    await until(ph, () => !document.querySelector('dialog.slide-sheet') && /guests=4/.test(location.search))
     expect(await sheet.count() === 0 && /2 adults, 2 children and a cot/.test(await line.innerText()) && /guests=4/.test(ph.url()) && /children=2/.test(ph.url()), `Stays door: Show stays puts it on the page and in the address (${new URL(ph.url()).search})`)
     const chosen = await line.innerText()
     await line.tap()
@@ -366,7 +371,7 @@ try {
     await sheet.locator('.answer[aria-pressed="false"]').last().tap()
     expect(await summary() !== before, 'Stays door: another answer changes what the sheet says')
     await sheet.getByRole('button', { name: 'Close' }).tap()
-    await settled()
+    await sheetGone(ph)
     expect(await sheet.count() === 0 && await line.innerText() === chosen, 'Stays door: Close changes nothing')
     await ph.reload({ waitUntil: 'networkidle' })
     expect(await line.innerText() === chosen, 'Stays door: a reload keeps it')
@@ -377,7 +382,11 @@ try {
     await sheet.locator('#ww-say').fill(`two nights from ${new Date(`${far}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}`)
     await ph.keyboard.press('Enter')
     await sheet.locator('[data-pick-dates]').tap()
-    await settled()
+    await until(ph, (d) => {
+      const e = document.querySelector(`dialog.slide-sheet [data-day="${d}"]`)
+      const [c, x] = [e?.closest('.cal-box').getBoundingClientRect(), e?.getBoundingClientRect()]
+      return !!e && x.top >= c.top && x.bottom <= c.bottom
+    }, far)
     expect(await day(far).count() === 1 && await day(far).evaluate(e => { const c = e.closest('.cal-box').getBoundingClientRect(); const r = e.getBoundingClientRect(); return r.top >= c.top && r.bottom <= c.bottom }), 'Stays door: the calendar opens on the day said, however far off')
     // More people than the sheet takes, said in words: it says so and changes nothing
     const was = await summary()
@@ -421,7 +430,7 @@ try {
       if (sent) await early.keyboard.press('Enter')
       go()
       if (sent) await early.locator('#tell-reply').waitFor({ timeout: 8000 }).catch(() => {})
-      else await early.waitForTimeout(2500)
+      else await early.waitForTimeout(2500) // nothing should happen, and nothing says so
       expect(await early.locator('#tell-reply').count() === (sent ? 1 : 0) && await asleep && await early.locator('#tell-me').inputValue() === words, sent ? 'Tell me: an Enter before the page woke up isn\'t lost' : 'Tell me: words still being typed then stay, and nothing opens')
       await fresh.close()
     }
@@ -445,7 +454,7 @@ try {
     const to = await at()
     expect(await sheet.locator('.day[tabindex="0"]').count() === 1 && (Date.parse(to) - Date.parse(from)) / 86_400_000 === 8, `Stays door, laptop: the arrows move a week and a day (${from} to ${to})`)
     await page.mouse.click(5, 5)
-    await page.waitForTimeout(500)
+    await until(page, () => !document.querySelector('dialog.slide-sheet') && document.activeElement?.hasAttribute('data-when-who'))
     expect(await sheet.count() === 0 && await page.evaluate(() => document.activeElement?.hasAttribute('data-when-who')), 'Stays door, laptop: a tap on the page behind closes it, and focus goes back to the line')
   }
 
@@ -687,7 +696,8 @@ try {
     const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
     await phone.route(/images\.unsplash\.com/, r => r.abort())
     await phone.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
-    await phone.waitForTimeout(800)
+    await awake(phone)
+    await atRest(phone)
     const cards = () => phone.locator('ul.stay-grid:not([aria-hidden]) > li').count()
     const first = await cards()
     const more = phone.getByRole('button', { name: /^Show all \d+ stays$/ })
@@ -697,13 +707,14 @@ try {
     else if (await more.count()) {
       const all = Number((await more.innerText()).match(/\d+/)[0])
       expect(first === 4, `Stays door: the first 4 cards show at load (got ${first})`)
-      for (let k = 0; k < 12 && await cards() < all; k++) { await phone.mouse.wheel(0, 500); await phone.waitForTimeout(250) }
+      for (let k = 0; k < 12 && await cards() < all; k++) { const had = await cards(); await phone.mouse.wheel(0, 500); await waitFor(cards, n => n > had, { ceilingMs: 1000, everyMs: 50 }) }
       expect(await cards() === all, `Stays door: scrolling down shows all ${all} stays`)
       await phone.reload({ waitUntil: 'networkidle' })
-      await phone.waitForTimeout(800)
+      await awake(phone)
+      await atRest(phone)
       await phone.getByRole('button', { name: /^Show all/ }).focus()
       await phone.keyboard.press('Enter')
-      await phone.waitForTimeout(500)
+      await waitFor(cards, n => n === all, { ceilingMs: 8000 })
       expect(await cards() === all, `Stays door: "Show all ${all} stays" by keyboard shows them all`)
     }
     else {
@@ -855,7 +866,7 @@ try {
     expect(cell === (n.free ? n.pricePesewas == null ? 'ask' : Math.round(n.pricePesewas / 100).toLocaleString('en-GB') : n.why), `Stay page (${stay.slug}): the calendar opens on the nights in the address, at that stay's own price (${cell})`)
     await axeOn(page, `Stay page (${stay.slug}), sheet open`)
     await page.keyboard.press('Escape')
-    await page.waitForTimeout(500)
+    await sheetGone(page)
   }
   else {
     console.log('skip no published stay, so no stay page to check')
@@ -898,7 +909,8 @@ try {
   const cardSlug = await card.getAttribute('data-theme')
   await card.click()
   await page.waitForURL(`**/${cardSlug}`)
-  await page.waitForTimeout(800)
+  await until(page, () => window.__vt?.length > 0 && !window.__vt.includes('pending'))
+  await atRest(page)
   const hero = await page.evaluate(() => {
     const el = document.querySelector('article .postcard')
     return { name: el ? getComputedStyle(el).viewTransitionName : null, settle: el ? getComputedStyle(el).animationName : null, vt: window.__vt }
@@ -921,7 +933,7 @@ try {
   const lessSwitch = page.getByRole('switch', { name: 'Less motion' })
   await lightSwitch.click()
   await lessSwitch.click()
-  await page.waitForTimeout(300) // the head updates on the next frame
+  await until(page, () => document.documentElement.hasAttribute('data-light') && document.documentElement.hasAttribute('data-less-motion'))
   const html = await page.evaluate(() => ({ light: document.documentElement.hasAttribute('data-light'), less: document.documentElement.hasAttribute('data-less-motion') }))
   expect(html.light && html.less && await lightSwitch.getAttribute('aria-checked') === 'true', `Data and motion: Light on data and Less motion reach <html> (got ${JSON.stringify(html)})`)
   await page.reload({ waitUntil: 'networkidle' })
@@ -1149,7 +1161,7 @@ async function agentTerms() {
     expect(!!sheetTerms && tickWords === `I agree to the booking terms: ${sheetTerms}`, `the tick shows the Book sheet's own terms words (got "${tickWords}", sheet "${sheetTerms}")`)
     const payBtn = p.getByRole('button', { name: /^Pay (the balance, )?GH₵/ })
     await payBtn.click()
-    await p.waitForTimeout(300)
+    await until(p, () => document.activeElement?.getAttribute('aria-invalid') === 'true')
     const asked = await tick.evaluate((el) => {
       const said = document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent?.trim()
       return { focused: el === document.activeElement, invalid: el.getAttribute('aria-invalid'), said }
@@ -1175,7 +1187,7 @@ async function agentTerms() {
     await q.goto(`${base}/booking/${g.code}?token=${encodeURIComponent(g.token)}`, { waitUntil: 'networkidle' })
     const before = await q.getByRole('checkbox', { name: /I agree to the booking terms/ }).count()
     await q.getByRole('button', { name: /^Pay (the balance, )?GH₵/ }).click()
-    await q.waitForTimeout(400)
+    await q.getByRole('checkbox', { name: /I agree to the booking terms/ }).waitFor({ timeout: 8000 }).catch(() => {})
     const after = await q.getByRole('checkbox', { name: /I agree to the booking terms/ }).isVisible()
     const alerts = await q.getByRole('alert').allTextContents()
     expect(before === 0 && after && !alerts.some(t => t.trim()), `a guest's page shows no tick, and the server's "agree first" brings the tick, not an error (got ${JSON.stringify({ before, after, alerts })})`)
@@ -1401,12 +1413,12 @@ async function aiReferral() {
     await c.route(/images\.unsplash\.com/, r => r.abort())
     const p = await c.newPage()
     await p.goto(`${base}/lake-day-out`, { waitUntil: 'networkidle', referer: 'https://chatgpt.com/' })
-    await p.waitForTimeout(500)
+    await waitFor(count, n => n > before, { ceilingMs: 10_000 })
     const kept = JSON.parse(await p.evaluate(() => localStorage.getItem('senchi:came-from')) ?? 'null')
     const once = await count()
     await p.reload({ waitUntil: 'networkidle' })
     await p.goto(`${base}/`, { waitUntil: 'networkidle', referer: 'https://chatgpt.com/' })
-    await p.waitForTimeout(500)
+    await p.waitForTimeout(500) // nothing should be counted, and nothing says so
     const after = await count()
     expect(kept?.source === 'chatgpt.com' && kept.medium === 'ai' && kept.campaign === null, `a guest from chatgpt.com with no tags: kept as source chatgpt.com, medium ai (got ${JSON.stringify(kept)})`)
     expect(once === before + 1 && after === once, `the visit counts once a tab, not again on a reload or the next page (${before} → ${once} → ${after})`)

@@ -411,14 +411,11 @@ try {
     const date = plus(SAT, size === 'phone' ? 9 : 10)
     await tab.getByLabel('First day closed').fill(date)
     await tab.locator('form', { hasText: 'First day closed' }).getByRole('button', { name: 'Close', exact: true }).click()
-    // Wait for this date's own row: the button we counted could already be there from another date (#864)
-    let closed = false
-    for (let tries = 0; tries < 40 && !closed; tries++) {
-      closed = !!(await one(`SELECT 1 FROM schedule_exception WHERE product_id = $1 AND on_date = $2 AND closed AND closed_by_organization_id IS NOT NULL`, [productId, date])) // by the partner, not its host
-      if (!closed) await tab.waitForTimeout(250)
-    }
-    await tab.getByRole('button', { name: /^Open again: / }).nth(size === 'phone' ? 2 : 3).waitFor({ timeout: 10_000 })
-    check(closed, `${size}: days saved and a date closed from the page`)
+    // The page's own answer: it empties the date once it is closed, and keeps it, saying why, when the server says no (#1058).
+    // Then this date's row, closed by the partner and not its host: another date's could already be on the page (#864)
+    const left = await waitFor(() => tab.getByLabel('First day closed').inputValue(), v => !v, { ceilingMs: 10_000 })
+    const closed = await one(`SELECT 1 FROM schedule_exception WHERE product_id = $1 AND on_date = $2 AND closed AND closed_by_organization_id IS NOT NULL`, [productId, date])
+    check(closed && !left, `${size}: days saved and a date closed from the page${left ? ` (${(await tab.locator('main p[role="alert"], p[role="alert"]').allInnerTexts()).join(' ') || 'no answer'})` : ''}`)
     await look('days')
     await ctx.close()
   }
