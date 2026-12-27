@@ -431,16 +431,23 @@ try {
     const sweep = new PgBoss({ connectionString: url })
     sweep.on('error', () => {})
     await sweep.start()
+    // By his own row's last try, not by how often the provider was asked: the server's own sweep runs every five
+    // minutes too and may fall in here (it did in CI, on the minute), and another check's payer may be asked as well
+    const triedAt = async () => (await db.query(`SELECT updated_at FROM payer_reminder WHERE payer_id = ${KWAME} AND round = 'start' AND channel = 'sms'`)).rows[0]?.updated_at?.getTime() ?? 0
     refuseTexts = 0
     await runJob(db, sweep, 'booking.split_reminders')
+    const first = await triedAt()
     await runJob(db, sweep, 'booking.split_reminders')
+    const second = await triedAt()
     him = await row()
-    check(refuseTexts === 2 && await tries() === 'start:sms:failed', `the site's own reminder is refused, and tried again on the next run (${refuseTexts} asked; ${await tries()})`)
+    check(first > 0 && second > first && refuseTexts >= 2 && await tries() === 'start:sms:failed', `the site's own reminder is refused, and tried again on the next run (${refuseTexts} asked; ${await tries()})`)
     check(him.remindedAt === null && !him.unreachable, `while it is being tried the row says nothing (${JSON.stringify([him.remindedAt, him.unreachable])})`)
     await db.query(`UPDATE payer_reminder SET created_at = now() - interval '6 hours 1 minute' WHERE payer_id = ${KWAME}`)
+    const last = await triedAt()
+    await runJob(db, sweep, 'booking.split_reminders')
     await runJob(db, sweep, 'booking.split_reminders')
     him = await row()
-    check(refuseTexts === 2 && await tries() === 'start:sms:failed', `six hours on it isn't tried again (${refuseTexts} asked; ${await tries()})`)
+    check(last >= second && await triedAt() === last && await tries() === 'start:sms:failed', `six hours on it isn't tried again, by two runs (${await tries()})`)
     check(him.remindedAt === null && him.unreachable === true, `and the organisers read that I can't reach him, not nothing (${JSON.stringify([him.remindedAt, him.unreachable])})`)
     const friendSees = (await call('GET', `/api/groups/${splitGroup}`, undefined, friend)).json.booking.payers.find(p => p.number === 2)
     check(!friendSees.unreachable && friendSees.remindedAt === null, 'only the organisers read it')
