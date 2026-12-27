@@ -517,9 +517,9 @@ After a trip, its booking page asks for stars and a few words for each stop. A p
 **Expected:** The walk's page shows no rating.
 
 ### L14. Not after a funeral · 8 min · sysadmin
-**Steps:** In **Funeral weekend**'s planner take off every stop, the stay too, and add the walk. Book it for the same Saturday as L1, 1 person, pay with the test card and accept it for the partner. On the Sunday open its page, then A's from L1.
+**Steps:** In **Funeral weekend**'s planner take off every stop, the stay too, and add the walk. Book it for the same Saturday as L1, 1 person, pay with the test card and accept it for the partner. On the Saturday, once the walk has started, open its page. On the Sunday open it again, then A's from L1. On the Tuesday open both once more.
 
-**Expected:** A asks **How was it?**; the funeral's page doesn't.
+**Expected:** The funeral's page never says "Have a wonderful time", "Hope you loved it", "Thank you for coming" or **Plan another trip**. From three hours after the walk starts (by default) it says "Your trip has ended" and "What was booked and paid stays on this page, if you need it." A says "Hope you loved it" and asks **How was it?**; the funeral's page doesn't ask. On the Tuesday A has **Plan another trip**.
 
 ## M. The platform's name (#870)
 
