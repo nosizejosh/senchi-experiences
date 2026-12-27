@@ -269,7 +269,7 @@ async function loadEvents() {
           <UInput v-model="refund.reference" placeholder="e.g. TEST-MX1QXZ5A-1" class="w-full font-mono" />
         </UFormField>
         <UFormField label="Amount (GH₵)" help="Leave empty for a full refund">
-          <UInputNumber v-model="refund.amount" :min="0.01" :step="0.5" class="w-full" />
+          <UInputNumber v-model="refund.amount" :min="0.01" :step="0.5" :step-snapping="false" class="w-full" />
         </UFormField>
         <UFormField label="What it is for" name="madeFor" help="It matters only if the trip later costs more. Refund on a row below uses it too." class="sm:col-span-2">
           <URadioGroup v-model="refund.madeFor" :items="REFUND_FOR" @update:model-value="picked = true" />
