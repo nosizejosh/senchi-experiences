@@ -23,7 +23,7 @@ import { childSeatsProblem, departureProblem, isClock, normaliseFlight, type Arr
 import { DAY_RULES, PICKUP_RULES, ROAD_RULES } from '../../shared/utils/plannerRules'
 import { carHome, type LayoutStop, type StopKind } from '../../shared/utils/dayLayout'
 import { COMPANY_TOKEN } from '../../../booking/shared/utils/companyLink'
-import { linkPrices, resolveLink, type LinkedCompany } from '../../../booking/server/utils/companyLinks'
+import { linkPrices, resolveLink, type AgreedTrip, type LinkedCompany } from '../../../booking/server/utils/companyLinks'
 
 /** Why a good code doesn't come off a day the host prices (#408) */
 export const HOST_PRICES_CODE = 'Your host prices this day for your group, so a code can\'t come off it.'
@@ -156,8 +156,8 @@ export async function groupSizeOf(slugs: string[]): Promise<number> {
   return (await rulesNow(HOST_BOOKING_RULES, await hostOfDay(slugs, bySlug))).quoteAboveGuests
 }
 
-/** `rides`: and the flights that share its cars, which may each carry their `ride` (#737), and `bagsPerCar` where the product doesn't say. `bookedCars`: a booking being moved keeps the cars it was booked with (D267): by product, each departure's day and time. `exists`: the day belongs to a booking already made, so the first day people can book from doesn't stop it (#916); a booking or a group's plan named in `ignore` says the same */
-export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>>, rides?: Map<string, Array<Ride | null>>, bagsPerCar?: number, exists?: boolean } = {}): Promise<PlannedDay> {
+/** `rides`: and the flights that share its cars, which may each carry their `ride` (#737), and `bagsPerCar` where the product doesn't say. `bookedCars`: a booking being moved keeps the cars it was booked with (D267): by product, each departure's day and time. `exists`: the day belongs to a booking already made, so the first day people can book from doesn't stop it (#916); a booking or a group's plan named in `ignore` says the same. `agreed`: the company a booking is for, priced from the card in force on its trip's first day (#1013, D414); from the booking on the server only, never a request */
+export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>>, rides?: Map<string, Array<Ride | null>>, bagsPerCar?: number, exists?: boolean, agreed?: AgreedTrip | null } = {}): Promise<PlannedDay> {
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)
   // System → Bookings (#657): how far ahead
@@ -255,12 +255,14 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
   if (unknown.length) throw createError({ statusCode: 400, statusMessage: 'One of those stops is not open for planning.', data: { unavailable: unknown } })
 
   // The company's card prices on the day (D256): the card's price per unit is the guest price of its host's stops on it
-  const cardPrices = company ? await linkPrices(company, input.date) : new Map<string, number>()
-  const priceOf = (p: { id: string, organizationId: string, guestPricePesewas: number | null }) => company && p.organizationId === company.organizationId && cardPrices.has(p.id) ? cardPrices.get(p.id)! : p.guestPricePesewas
+  const agreedWith = company ? { ...company, onDate: input.date } : opts.agreed ?? null
+  const cardPrices = agreedWith ? await linkPrices(agreedWith, agreedWith.onDate) : new Map<string, number>()
+  const onCard = (p: { id: string, organizationId: string }) => p.organizationId === agreedWith?.organizationId && cardPrices.has(p.id)
+  const priceOf = (p: { id: string, organizationId: string, guestPricePesewas: number | null }) => onCard(p) ? cardPrices.get(p.id)! : p.guestPricePesewas
   // A company's agreed price is for any night (D256, D313): its card price replaces the weekend and peak prices too
   const ratesOf = (p: Parameters<typeof stayRatesOf>[0] & { id: string, organizationId: string }) => {
     const rates = stayRatesOf(p)
-    return rates && company && p.organizationId === company.organizationId && cardPrices.has(p.id) ? { ...rates, weekendPricePesewas: null, peakPricePesewas: null } : rates
+    return rates && onCard(p) ? { ...rates, weekendPricePesewas: null, peakPricePesewas: null } : rates
   }
   // The link counts only when a stop is its host's: another host's day keeps its own prices and codes
   const companyHere = company && wanted.some(slug => bySlug.get(slug)?.organizationId === company.organizationId) ? company : null

@@ -21,7 +21,10 @@
  * - a group in two flats gets one more night at both or at neither: priced,
  *   asked of each supplier for its own flat, held, paid and booked together,
  *   each flat for its own few (#914, D413);
- * - whoever is asked for a swap reads how many it is for (#900, D412).
+ * - whoever is asked for a swap reads how many it is for (#900, D412);
+ * - on a company's booking the next day, one more night and a swap are at its
+ *   rate card's prices, the card of the trip's first day, and at the
+ *   catalogue's off the card or beside an offer code (#1013, D414).
  *
  * Usage: NODE_ENV=test node scripts/weather-shares-check.mjs http://localhost:3000
  * Needs the environment of split-check.mjs, plus NUXT_WEATHER_API_BASE (a port on
@@ -66,6 +69,7 @@ const eventKeys = []
 const userIds = []
 let ip = 0
 let twoStepWas = null
+let companyId = null
 let rulesWere
 
 // The stand-in forecast: dry every day, so the next day is always better
@@ -418,8 +422,8 @@ try {
   await make('boat', 'experience', 'Wx boat', 'per_person', 10000, 20, deal, 20, true)
   const [FLAT, CABIN, BOAT, TABLE] = ['flat', 'cabin', 'boat', 'table'].map(x => `test-wxs-${x}-${RUN}`)
   /** Five of them: three in Senchi's flat, two in the lodge's cabin; the boat on the last day, over its line */
-  const five = async (boatFor = {}) => {
-    const x = (await call('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(5), guests: 5, nights: 2, stops: [{ product: FLAT, guests: 3 }, { product: CABIN, guests: 2 }, { product: BOAT, day: 2, ...boatFor }], times: { [BOAT]: '14:00' }, idempotencyKey: randomUUID(), contact: { name: 'Weather flats guest', phone: PHONES[0] }, acceptTerms: true })).json
+  const five = async (boatFor = {}, { from = 5, company } = {}) => {
+    const x = (await call('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(from), guests: 5, nights: 2, company, stops: [{ product: FLAT, guests: 3 }, { product: CABIN, guests: 2 }, { product: BOAT, day: 2, ...boatFor }], times: { [BOAT]: '14:00' }, idempotencyKey: randomUUID(), contact: { name: 'Weather flats guest', phone: PHONES[0] }, acceptTerms: true })).json
     if (!x?.code) throw new Error(`not booked: ${JSON.stringify(x).slice(0, 200)}`)
     codes.add(x.code)
     for (let i = 0; i < 2 && (await booking(x.code)).status !== 'paid'; i++) {
@@ -516,6 +520,48 @@ try {
     check(!guestReads.includes('"swapFor"') && !guestReads.includes(words), 'and the guest isn\'t told their own number')
     await says(two, c.suppliers[0].organizationId, 'no', c)
   }
+
+  console.log('== a company\'s booking changes at its agreed prices (#1013, D414)')
+  const boat = productIds.at(-2)
+  companyId = (await call('POST', '/api/host/senchi/companies', { name: `Weather Company ${RUN} Ltd` })).json?.id
+  const agreed = { [boat]: 9000, [cabin]: 36000, [klass]: 9000 }
+  r = await call('POST', `/api/host/senchi/companies/${companyId}/cards`, { validFrom: inDays(0), validTo: inDays(200), reason: 'Weather shares check', prices: Object.entries(agreed).map(([productId, unitPricePesewas]) => ({ productId, unitPricePesewas })) })
+  if (r.status !== 200) throw new Error(`no rate card: ${r.status} ${r.text.slice(0, 200)}`)
+  const company = (await call('POST', `/api/host/senchi/companies/${companyId}/link`)).json.url.split('/c/')[1]
+  const w5 = await five({}, { from: 9, company })
+  // The big flat and the lunch table aren't on the card
+  const W_TOTAL = 2 * 60000 + 2 * 36000 + 5 * 9000
+  check((await booking(w5.code)).total === W_TOTAL, `booked through the company's link: the boat at GH₵90 and the cabin at GH₵360 (${(await booking(w5.code)).total})`)
+  o = await choices(w5)
+  check(o?.nextDay?.addedPesewas === 5 * 9000 + 60000 + 36000 && o.nextDay.differencePesewas === 96000, `the next day: the boat costs what it did, and one more night is the flat's usual price and the cabin's agreed one (${o?.nextDay?.differencePesewas ?? o?.nextDayWhy})`)
+  const swapAt = slug => o?.swaps.find(x => x.product === slug)?.pricePesewas
+  check(swapAt(SWAP) === 5 * 9000 && swapAt(TABLE) === 26000, `a swap on the card is at its price, one that isn't at the usual one (${swapAt(SWAP)}, ${swapAt(TABLE)})`)
+  // The trip was booked on the card of its first day, so rain on a later one doesn't take it off the card
+  await db.query('UPDATE rate_card SET valid_to = $2 WHERE account_id = $1', [companyId, inDays(9)])
+  o = await choices(w5)
+  check(o?.nextDay?.addedPesewas === 5 * 9000 + 60000 + 36000, `a card whose last day is the trip's first: still at the agreed prices (${o?.nextDay?.addedPesewas ?? o?.nextDayWhy})`)
+  await db.query('UPDATE rate_card SET valid_to = $2 WHERE account_id = $1', [companyId, inDays(8)])
+  o = await choices(w5)
+  check(o?.nextDay?.addedPesewas === 5 * 10000 + 60000 + 40000, `one that ended before the trip: the usual prices (${o?.nextDay?.addedPesewas ?? o?.nextDayWhy})`)
+  await db.query('UPDATE rate_card SET valid_to = $2 WHERE account_id = $1', [companyId, inDays(200)])
+  // A weekend or peak price gives way to the agreed one, as when booking (D313)
+  await db.query(`UPDATE product SET peak_guest_price_pesewas = 45000, peak_rate_pesewas = 30000, peak_dates = $2::jsonb WHERE id = $1`, [cabin, JSON.stringify([{ from: inDays(11), to: inDays(11), name: 'Check peak' }])])
+  o = await choices(w5)
+  check(o?.nextDay?.addedPesewas === 5 * 9000 + 60000 + 36000, `a peak night: the cabin is still at its agreed price (${o?.nextDay?.addedPesewas ?? o?.nextDayWhy})`)
+  // With an offer code's money off, the agreed prices don't come off on top (D256)
+  await db.query(`UPDATE booking SET promo_code = 'WXS-CHECK', discount_pesewas = 100 WHERE code = $1`, [w5.code])
+  o = await choices(w5)
+  check(o?.nextDay?.addedPesewas === 5 * 10000 + 60000 + 45000, `beside an offer code: the usual prices, the peak night's too (${o?.nextDay?.addedPesewas ?? o?.nextDayWhy})`)
+  await db.query('UPDATE booking SET promo_code = NULL, discount_pesewas = 0 WHERE code = $1', [w5.code])
+  await db.query(`UPDATE product SET peak_guest_price_pesewas = NULL, peak_rate_pesewas = NULL, peak_dates = '[]'::jsonb WHERE id = $1`, [cabin])
+  r = await askFor(w5, { kind: 'next_day' })
+  c = await change(w5.code)
+  for (const supplier of [deal.partner, host, lodge.partner]) await says(w5, supplier, 'yes', c)
+  r = await call('POST', `/api/bookings/${w5.code}/weather-change/pay`, { token: w5.token, change: c.id })
+  await paid(r.json.reference, r.json.amountPesewas)
+  b = await booking(w5.code)
+  const at = (await db.query(`SELECT l.unit_price_pesewas AS p FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND (l.product_slug = $2 OR (l.product_slug = $3 AND l.day = 2)) ORDER BY l.product_slug = $2 DESC`, [w5.code, BOAT, CABIN])).rows.map(x => x.p).join()
+  check(r.json.amountPesewas === 96000 && b.status === 'paid' && b.total === W_TOTAL + 96000 && at === '9000,36000', `asked, agreed and paid at those prices: GH₵960 more (${r.json.amountPesewas}, ${b.total}, ${at})`)
 }
 catch (err) {
   check(false, `crashed: ${err.stack ?? err}`)
@@ -531,6 +577,10 @@ finally {
     await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [ids])
     await db.query('DELETE FROM stay_order WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids])
     await db.query('DELETE FROM booking WHERE code = ANY($1)', [ids]).catch(err => console.error('left behind:', err.message))
+  }
+  if (companyId) {
+    for (const t of ['company_link', 'rate_card_price', 'rate_card']) await db.query(t === 'rate_card_price' ? 'DELETE FROM rate_card_price WHERE rate_card_id IN (SELECT id FROM rate_card WHERE account_id = $1)' : `DELETE FROM ${t} WHERE account_id = $1`, [companyId])
+    await db.query('DELETE FROM corporate_account WHERE id = $1', [companyId])
   }
   for (const g of groups) await db.query('DELETE FROM group_plan WHERE code = $1', [g]).catch(() => {})
   for (const id of productIds) {
