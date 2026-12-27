@@ -12,6 +12,7 @@ npm run lint         # ESLint: errors fail, and warnings may not rise above the 
 npm run test:run     # unit tests
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
+node scripts/ready.mjs <pull request>  # before marking it ready: suite, lint, docs guard, trial merges; its lines go in Proof (#964)
 ```
 
 ## Before any task

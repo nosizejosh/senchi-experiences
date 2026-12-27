@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, corporateAccount, groupMember, groupPlan, groupTraveller, invoice, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { neverOwned, paymentNet, tripTotal } from '../../shared/utils/payments'
+import { neverOwned, paymentNet, tripTotal, tripMoney } from '../../shared/utils/payments'
 import { sentPesewas } from '../../shared/utils/refundRules'
 import { allowanceOf, allowanceShares, choicesShares, coverShare, customShares, dropShare, equalShares, paysWhenSplit, splitDeadline, splitDue, splitProgress, type PayerChange, type SplitAsk, type SplitMethod, type SplitPays } from '../../shared/utils/split'
 import { getSplitSettings } from './splitSettings'
@@ -35,8 +35,8 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 const ENDED = ['cancelled', 'refunded', 'expired', 'completed']
 
-/** How this booking's split is paid (#548, D192): from its policy as booked; all at once when it doesn't say */
-export const splitPaysOf = (b: { policy: unknown }): SplitPays => (b.policy as { splitPays?: string } | null)?.splitPays === 'deposit' ? 'deposit' : 'full'
+/** How this booking's split is paid (#548, D192): from its policy as booked; all at once when it doesn't say. Once it is confirmed, whatever is left is the rest of each share, by the balance date: a split paid all at once has some left only after a move to a dearer day (#965, D393) */
+export const splitPaysOf = (b: { policy: unknown, status?: string }): SplitPays => b.status === 'confirmed' || b.status === 'balance_due' || (b.policy as { splitPays?: string } | null)?.splitPays === 'deposit' ? 'deposit' : 'full'
 
 /**
  * What payer `number` of a split booking owes now (#548, D192): their deposit
@@ -47,7 +47,9 @@ export const splitPaysOf = (b: { policy: unknown }): SplitPays => (b.policy as {
  */
 export async function splitDueNow(db: Db | Tx, b: Parameters<typeof splitDue>[0] & { id: string, policy: unknown }, number: number, payments: Parameters<typeof splitDue>[3], refunds: Parameters<typeof splitDue>[4]) {
   const payers = await db.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id))
-  return splitDue(b, splitPaysOf(b), payers, payments, [...refunds, ...await changesOwedBack(db, b.id)], (await getSplitSettings()).minSharePesewas).rows.find(r => r.number === number)?.nowPesewas ?? 0
+  // What someone ordered in their flat is theirs, never part of a share (#66, #965)
+  const trip = tripMoney(payments, refunds)
+  return splitDue(b, splitPaysOf(b), payers, trip.payments, [...trip.refunds, ...await changesOwedBack(db, b.id)], (await getSplitSettings()).minSharePesewas).rows.find(r => r.number === number)?.nowPesewas ?? 0
 }
 
 /** The group's booking still in play, newest first: one that ended doesn't stop the group booking again */
@@ -233,8 +235,9 @@ export async function changeShare(groupId: string, number: number, kind: 'cover'
     const collecting = b.status === 'awaiting_payment' || b.status === 'quoted' ? !!b.holdExpiresAt && b.holdExpiresAt.getTime() > now.getTime() : splitPaysOf(b) === 'deposit' && ['confirmed', 'balance_due'].includes(b.status)
     if (!collecting) throw new BookingError(409, 'The shares can\'t change now: the booking is paid, or its time to pay ran out.')
     const payers = await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)).orderBy(asc(bookingPayer.number))
-    const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
-    const refunds = [...await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id)), ...await changesOwedBack(tx, b.id)]
+    const trip = tripMoney(await tx.select().from(payment).where(eq(payment.bookingId, b.id)), await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id)))
+    const payments = trip.payments
+    const refunds = [...trip.refunds, ...await changesOwedBack(tx, b.id)]
     const r = kind === 'cover' ? coverShare(payers, payments, refunds, number) : dropShare(payers, payments, refunds, number, b.split as SplitMethod)
     if ('error' in r) throw new BookingError(409, r.error)
     await applyChanges(tx, r.changes)

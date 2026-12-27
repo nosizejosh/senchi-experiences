@@ -33,6 +33,8 @@ export interface MoveMoneyInput {
   keepPrice: boolean
   /** Paid in, less refunds paid or on their way */
   netPaidPesewas: number
+  /** What counts as paid for the trip, as checkout counts it (`paidForTrip()`, or the shares'): a goodwill given back since is still paid (#918) */
+  countsPesewas: number
   policy: { depositPercent: number, balanceDaysBefore: number | null } | null
   newDate: string
   today: string
@@ -66,7 +68,7 @@ export function moveMoney(i: MoveMoneyInput): MoveMoney {
   }
   const split = total == null ? { depositPesewas: null, balancePesewas: null, balanceDueDate: null } : splitPayment(total, { date: i.newDate, depositPercent: i.policy?.depositPercent ?? 100, balanceDaysBefore: i.policy?.balanceDaysBefore ?? null, today: i.today })
   let status = i.status
-  if (booked && total != null) status = i.netPaidPesewas >= total ? 'paid' : (i.status === 'paid' ? 'confirmed' : i.status)
+  if (booked && total != null) status = i.countsPesewas >= total ? 'paid' : (i.status === 'paid' ? 'confirmed' : i.status)
   // A quote can't be paid after its day
   const quoteValidUntil = i.status === 'quoted' && i.quoteValidUntil ? (i.quoteValidUntil > i.newDate ? i.newDate : i.quoteValidUntil) : i.quoteValidUntil
   return { ok: true, totalPesewas: total, ...split, status, quoteValidUntil, changePesewas: (total ?? 0) - (i.totalPesewas ?? 0) }

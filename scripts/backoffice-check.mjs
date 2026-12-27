@@ -23,6 +23,9 @@ const fails = []
 const expect = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what) }
 
 // The design system's back-office primary and page colours (D36), as the browser reports them
+// A click before the page has hydrated is lost
+const hydrated = page => page.waitForFunction(() => document.querySelector('#__nuxt')?.__vue_app__?.$nuxt?.isHydrating === false)
+
 const tokens = JSON.parse(readFileSync(new URL('../layers/themes/design/tokens.json', import.meta.url), 'utf8'))
 const hex = s => s && s.toLowerCase()
 const tokenFor = name => tokens.color.tokens.find(t => t.name === name).dark.backoffice
@@ -35,7 +38,7 @@ try {
     if (!signIn.ok()) { expect(false, `signed in as a sys-admin (${signIn.status()})`); continue }
     const page = await ctx.newPage()
     await page.goto(`${base}/admin/senchi/catalogue`, { waitUntil: 'networkidle' })
-    await page.waitForTimeout(400)
+    await hydrated(page)
     const look = await page.evaluate(() => {
       const cs = getComputedStyle(document.documentElement)
       return { dark: document.documentElement.classList.contains('dark'), primary: cs.getPropertyValue('--ui-primary').trim(), dsPrimary: cs.getPropertyValue('--ds-primary').trim(), bg: getComputedStyle(document.body).backgroundColor }
@@ -45,7 +48,7 @@ try {
 
     if (scheme === 'light') {
       await page.getByRole('button', { name: /admin/ }).last().click()
-      await page.waitForTimeout(400)
+      await page.locator('[role^=menuitem]').first().waitFor()
       const items = await page.locator('[role^=menuitem]').allInnerTexts()
       const labels = items.map(s => s.trim())
       const offered = labels.filter(s => /^(Theme|Primary|Neutral)$/.test(s))
@@ -54,7 +57,8 @@ try {
       // Choose Dark in the menu (#143, D303)
       await page.getByRole('menuitem', { name: 'Appearance' }).click()
       await page.getByRole('menuitemcheckbox', { name: 'Dark' }).click()
-      await page.waitForTimeout(400)
+      // A choice that never takes is said by the check below
+      await page.waitForFunction(() => document.documentElement.classList.contains('dark') && document.cookie.includes('bo-appearance=dark')).catch(() => {})
       const dark = tokenFor('surface')
       const chosen = () => page.evaluate(() => {
         const cs = getComputedStyle(document.documentElement)
@@ -75,10 +79,11 @@ try {
       expect(!guest.dark && hex(guest.surface) !== hex(dark), `a guest page stays light with Dark chosen (${JSON.stringify(guest)})`)
       // Choose Light in the menu: at once, and kept after a reload
       await page.goto(`${base}/admin/senchi/catalogue`, { waitUntil: 'networkidle' })
+      await hydrated(page)
       await page.getByRole('button', { name: /admin/ }).last().click()
       await page.getByRole('menuitem', { name: 'Appearance' }).click()
       await page.getByRole('menuitemcheckbox', { name: 'Light' }).click()
-      await page.waitForTimeout(400)
+      await page.waitForFunction(() => !document.documentElement.classList.contains('dark') && document.cookie.includes('bo-appearance=light')).catch(() => {})
       now = await chosen()
       expect(!now.dark && hex(now.surface) !== hex(dark), `choosing Light turns it back at once (${JSON.stringify(now)})`)
       await page.reload({ waitUntil: 'networkidle' })
@@ -106,7 +111,10 @@ try {
       const label = (await first.innerText().catch(() => '')).replace(/\s+/g, ' ')
       expect(label.trim().startsWith('Cancelling') && /two-step sign-in/.test(label), `Help search: the first result is Cancelling, with its sentence (${label.slice(0, 120)})`)
       await first.click().catch(() => {})
-      await page.waitForTimeout(800)
+      await page.waitForFunction(() => {
+        const at = document.getElementById('cancelling')?.getBoundingClientRect().top
+        return location.hash === '#cancelling' && at !== undefined && at >= 0 && at < 400
+      }, null, { timeout: 10_000 }).catch(() => {})
       const top = await page.evaluate(() => document.getElementById('cancelling')?.getBoundingClientRect().top ?? null)
       expect(page.url().endsWith('/help/bookings#cancelling') && top !== null && top >= 0 && top < 400, `Help search: the result opens Bookings at Cancelling (${page.url()}, section at ${top} px)`)
     }

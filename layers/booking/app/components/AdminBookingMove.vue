@@ -13,7 +13,7 @@ const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ done: [] }>()
 const toast = useToast()
 
-interface Preview { from: string, to: string, totalBeforePesewas: number | null, totalPesewas: number | null, changePesewas: number, paidPesewas: number, leftPesewas: number | null, depositPesewas: number | null, balanceDueDate: string | null, quoteValidUntil: string | null, status: string, priceKept: boolean, needsPartners: boolean, stops: Array<{ label: string, from: string, to: string }>, counts?: Array<{ label: string, from: string, to: string }>, partnerPay?: Array<{ label: string, fromPesewas: number, toPesewas: number }>, flights?: string[], orders?: { going: Array<{ label: string, from: string, to: string, time: string }>, off: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number }> } }
+interface Preview { /** Paid in shares: whose changes (#965) */ shares?: Array<{ number: number, name: string, organiser: boolean, changePesewas: number }>, from: string, to: string, totalBeforePesewas: number | null, totalPesewas: number | null, changePesewas: number, paidPesewas: number, leftPesewas: number | null, depositPesewas: number | null, balanceDueDate: string | null, quoteValidUntil: string | null, status: string, priceKept: boolean, needsPartners: boolean, stops: Array<{ label: string, from: string, to: string }>, counts?: Array<{ label: string, from: string, to: string }>, partnerPay?: Array<{ label: string, fromPesewas: number, toPesewas: number }>, flights?: string[], orders?: { going: Array<{ label: string, from: string, to: string, time: string }>, off: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number }> } }
 
 const today = new Date().toISOString().slice(0, 10)
 const to = ref('')
@@ -63,15 +63,16 @@ async function save() {
   if (!ready.value) return
   saving.value = true
   try {
-    const r = await $fetch<{ refunds: 'none' | 'sent' | 'owed' | 'unclear' }>(`/api/host/${props.slug}/bookings/${props.code}/move`, { method: 'POST', body: { date: to.value, reason: reason.value.trim(), keepPrice: keepPrice.value || undefined, partnersAgreed: partnersAgreed.value || undefined, ordersOff: off.value.length ? off.value.map(i => i.id) : undefined } })
+    const r = await $fetch<{ refunds: 'none' | 'sent' | 'owed' | 'unclear' }>(`/api/host/${props.slug}/bookings/${props.code}/move`, { method: 'POST', body: { date: to.value, reason: reason.value.trim(), keepPrice: keepPrice.value || undefined, partnersAgreed: partnersAgreed.value || undefined, ordersOff: off.value.length ? off.value.map(i => i.id) : undefined, shares: preview.value?.shares?.length ? Object.fromEntries(preview.value.shares.map(s => [s.number, s.changePesewas])) : undefined } })
     toast.add({ title: `Moved to ${to.value}`, description: `${REFUNDS[r.refunds]}Tell the guest: WhatsApp them or send their link. Their page already shows the new day.`, color: r.refunds === 'owed' || r.refunds === 'unclear' ? 'warning' : 'success' })
     open.value = false
     emit('done')
   }
   catch (e) {
     toast.add({ title: 'Not moved', description: fetchProblem(e).message, color: 'error' })
-    // The guest's orders changed meanwhile: the box says what would happen now
-    if ((e as { data?: { data?: { orders?: boolean } } }).data?.data?.orders) await look()
+    // The guest's orders or the group's shares changed meanwhile: the box says what would happen now
+    const changed = (e as { data?: { data?: { orders?: boolean, shares?: boolean } } }).data?.data
+    if (changed?.orders || changed?.shares) await look()
   }
   finally {
     saving.value = false
@@ -126,6 +127,13 @@ async function save() {
             </ul>
           </div>
           <p v-for="(p, i) in preview.partnerPay" :key="`pay:${i}`" class="text-sm"><b>{{ p.label }}: the partner is paid {{ staffCedis(p.toPesewas) }}, not {{ staffCedis(p.fromPesewas) }}.</b></p>
+          <div v-if="preview.shares?.length" class="text-sm">
+            <b>The group pays in shares, so {{ preview.shares.length === 1 ? 'one changes' : 'these change' }}:</b>
+            <ul class="text-xs text-muted">
+              <li v-for="(s, i) in preview.shares" :key="`share:${i}`">{{ s.name }}{{ s.organiser ? ' (the organiser)' : '' }}: {{ s.changePesewas > 0 ? 'pays' : 'pays less, by' }} {{ staffCedis(Math.abs(s.changePesewas)) }}{{ s.changePesewas > 0 ? ' more' : '' }}</li>
+            </ul>
+            <p v-if="preview.shares.some(s => s.changePesewas > 0)" class="mt-1">Each sees it on the group's page and pays it there{{ preview.balanceDueDate ? `, by ${preview.balanceDueDate}` : '' }}. Tell them yourself{{ preview.balanceDueDate ? ': the app only reminds whoever still owes in the week before that day' : ': the app sends no reminder of its own, but the organiser can tap Remind' }}.</p>
+          </div>
           <p v-if="preview.flights?.length" class="text-sm">
             <b>Check the flights for the new day.</b> The booking keeps {{ preview.flights.length === 1 ? 'this one' : 'these' }} as {{ preview.flights.length === 1 ? 'it is' : 'they are' }}: {{ preview.flights.join('; ') }}. If one changes, cancel and book again, or tell the driver.
           </p>

@@ -401,6 +401,25 @@ export function refundByPayer(amount: number, payers: Array<{ payerId: string, r
   return out
 }
 
+/** Amounts Paystack can take, the organiser's first: one under the smallest share goes to the organiser, and if theirs is then too small the largest takes it. Same sum */
+function chargeable(amounts: number[], min: number): number[] {
+  const out = [...amounts]
+  for (let i = 1; i < out.length; i++) {
+    if (out[i]! < min) {
+      out[0]! += out[i]!
+      out[i] = 0
+    }
+  }
+  if (out[0]! > 0 && out[0]! < min && out.length > 1) {
+    const largest = out.indexOf(Math.max(...out.slice(1)), 1)
+    if (out[largest]! > 0) {
+      out[largest]! += out[0]!
+      out[0] = 0
+    }
+  }
+  return out
+}
+
 /**
  * Each payer's part of a dearer weather change (#642, D288), in proportion
  * to their share, adding up to `more` to the pesewa. Only payers still in the
@@ -410,20 +429,7 @@ export function refundByPayer(amount: number, payers: Array<{ payerId: string, r
  */
 export function changeParts(payers: SplitPayer[], more: number, min = SPLIT_MIN_PESEWAS): Array<{ payerId: string, number: number, payPesewas: number }> {
   const order = payers.filter(p => p.number === 1 || (p.status === 'due' && effectiveShare(p) > 0)).sort((a, b) => a.number - b.number)
-  const amounts = scaleTo(order.map(p => effectiveShare(p)), more)
-  for (let i = 1; i < amounts.length; i++) {
-    if (amounts[i]! < min) {
-      amounts[0]! += amounts[i]!
-      amounts[i] = 0
-    }
-  }
-  if (amounts[0]! > 0 && amounts[0]! < min && amounts.length > 1) {
-    const largest = amounts.indexOf(Math.max(...amounts.slice(1)), 1)
-    if (amounts[largest]! > 0) {
-      amounts[largest]! += amounts[0]!
-      amounts[0] = 0
-    }
-  }
+  const amounts = chargeable(scaleTo(order.map(p => effectiveShare(p)), more), min)
   return order.map((p, i) => ({ payerId: p.id, number: p.number, payPesewas: amounts[i]! })).filter(p => p.payPesewas > 0)
 }
 
@@ -456,5 +462,47 @@ export function sharesAfterChange(payers: SplitPayer[], all: SplitPayment[], ref
       const back = Math.min(over, was[i]! - now[i]!)
       return back > 0 ? [{ payerId: p.id, amountPesewas: back }] : []
     })
+  }
+}
+
+/** Who pays what a group's new date costs more (#965, D393): the organiser who booked, or each payer by share as for a weather change (D288) */
+export type MoveSharesBy = 'organiser' | 'everyone'
+
+/**
+ * The shares once staff move the booking to another day (#965, D393), adding
+ * up to the trip's new total to the pesewa. Dearer: what is more goes on the
+ * organiser's share, or on everyone's in proportion (`changeParts()`: only
+ * payers still in the split). Cheaper: it comes off what is still to pay, in
+ * proportion; nobody's share falls below what they have paid, since a move
+ * refunds nothing. `parts`: each payer's change, for staff to read first.
+ */
+export function sharesAfterMove(payers: SplitPayer[], all: SplitPayment[], refunds: RefundRow[], newTotal: number, by: MoveSharesBy, min = SPLIT_MIN_PESEWAS): { changes: PayerChange[], parts: Array<{ number: number, changePesewas: number }> } | { error: string } {
+  const payments = ownedAmounts(all, refunds)
+  const order = [...payers].sort((a, b) => a.number - b.number)
+  const was = order.map(p => effectiveShare(p))
+  const more = newTotal - was.reduce((n, x) => n + x, 0)
+  let now = was
+  if (more > 0) {
+    const parts = by === 'everyone' ? changeParts(payers, more, min) : [{ payerId: order[0]!.id, payPesewas: more }]
+    now = was.map((s, i) => s + parts.filter(p => p.payerId === order[i]!.id).reduce((n, p) => n + p.payPesewas, 0))
+  }
+  else if (more < 0) {
+    const left = order.map((p, i) => p.status === 'due' ? Math.max(0, was[i]! - paidBy(payments, p.id)) : 0)
+    const open = left.reduce((n, x) => n + x, 0)
+    if (open + more < 0) return { error: 'The new day costs less than the group has paid. Keep the price, or cancel with the refund the terms allow.' }
+    // What Paystack couldn't take from one goes to whoever has most still to pay: never to someone who has paid
+    const rest = scaleTo(left, open + more)
+    const most = rest.indexOf(Math.max(...rest))
+    for (let i = 0; i < rest.length; i++) {
+      if (i !== most && rest[i]! < min) {
+        rest[most]! += rest[i]!
+        rest[i] = 0
+      }
+    }
+    now = was.map((s, i) => s - left[i]! + rest[i]!)
+  }
+  return {
+    changes: order.flatMap((p, i) => now[i] === was[i] ? [] : [{ id: p.id, sharePesewas: now[i]! > 0 ? now[i]! : null }]),
+    parts: order.flatMap((p, i) => now[i] === was[i] ? [] : [{ number: p.number, changePesewas: now[i]! - was[i]! }])
   }
 }
