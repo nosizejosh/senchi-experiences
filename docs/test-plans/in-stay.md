@@ -55,15 +55,15 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 **Steps:**
 1. Read the menu from A1.
 
-**Expected:** groups in this order, each only if it has something: Evenings (Celebration set-up GH₵1,200, Chef dinner GH₵250 a person), Mornings (Breakfast GH₵150 a person), Out and about (Car back to Accra GH₵1,200 a car). Each says when it's next offered and how far ahead to order. Something too late or full for the whole stay says so and has no plus.
+**Expected:** groups in this order, each only if it has something: Evenings (Celebration set-up GH₵1,200, Chef dinner GH₵250 a person), Mornings (Breakfast GH₵150 a person), Out and about (Car back to Accra GH₵1,200 a car, for up to 4). Each says when it's next offered and how far ahead to order. Something too late or full for the whole stay says so and has no plus.
 
 ### B2. Order for two · 5 min · guest
 **Steps:**
-1. Tap plus on **Breakfast**, then **See my order**.
+1. Tap plus on **Breakfast**. Tap its plus again for a second person, then **See my order**.
 2. Choose 08:30, write "No fish, please", and tap **Pay GH₵300**.
 3. Pay with Paystack's test card.
 
-**Expected:** the bar says Breakfast for 2 and GH₵300. After paying you come back to the menu. Within a few seconds: "Paid. I'm letting your host know", with Paid, Seen, On its way, Done and only Paid filled. Nothing is still picked.
+**Expected:** the bar says Breakfast for 1 and GH₵150, then Breakfast for 2 and GH₵300. After paying you come back to the menu. Within a few seconds: "Paid. I'm letting your host know", with Paid, Seen, On its way, Done and only Paid filled. Nothing is still picked.
 
 ### B3. Leave without paying · 4 min · guest
 **Steps:**
@@ -86,7 +86,7 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 
 ### B6. Two mornings at once · 3 min · guest
 **Steps:**
-1. Add **Breakfast**, open the order, and under **Which days** tap a second day.
+1. Add **Breakfast** for 2, open the order, and under **Which days** tap a second day.
 
 **Expected:** "Breakfast for 2, 2 days" and GH₵600, with one time for both days, and one payment.
 
@@ -96,6 +96,15 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 2. Pay on both, then try the same time again on either.
 
 **Expected:** 4 places a time: the third order is refused, says so, and asks you to choose a time. It never moves you to another time by itself.
+
+### B8. A car for five · 4 min · guest
+**Steps:**
+1. Tap plus on **Car back to Accra**, then its plus four more times.
+2. Tap minus once.
+3. Add **Celebration set-up**.
+4. Take everything but the car off, tap plus once so it is for 5 again, and pay GH₵2,400. Look at the host app, or Home.
+
+**Expected:** 1: it starts at "1 person" (1 car, GH₵1,200), whatever the booking says, and at "5 people" it says "2 cars, GH₵2,400". 2: "4 people", "1 car, GH₵1,200". 3: the set-up has no number of people to choose. 4: the host reads "Car back to Accra for 5 people (2 cars)".
 
 ## C. What the guest sees next
 
