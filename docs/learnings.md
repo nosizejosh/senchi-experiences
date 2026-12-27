@@ -456,3 +456,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | Money going back covered a new order on credit | It had been promised, not sent, and only sent refunds were taken off | What is owed back has left from the moment it is owed (`changesUnsent()`) | `credit-check.mjs` |
 | Cancelling kept GH₵50 of a refused order's GH₵200 | All payments were one sum against the terms, though the order's money was never the trip's | Owed back already is set aside first, by payment (D392) | `cancel-check.mjs` (#924) |
 | A group moved to a dearer day owed money nobody was asked for | The total changed and the shares didn't: two records of the same amount, saved in two places | `sharesAfterMove()` in the same save (D393) | `split-check.mjs` (#965) |
+
+## A ticket's edge ran across its cutout (27 Dec 2026, #1072)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| On occasion pages the card's border ran straight across each notch, from the day the page was built; the planner's pass had notches and the booking and group passes had none | No shared ticket: four files each drew their own, and the design system described only a filled ticket on a tint, so an outlined one was improvised from a bordered card and two half-clipped circles | One component, `DsTicket`, whose notch is a real hole and whose outline goes round it; every pass gets notches | `tests/unit/themes/ticket.test.ts`: no other file hangs a circle on an edge, half-clips one or draws a dashed stub edge |
