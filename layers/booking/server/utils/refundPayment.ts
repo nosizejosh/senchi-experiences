@@ -5,7 +5,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { findRefund, refundOnce, RefundUnclear, verifyTransaction, type CreateRefundResult, type RefundOutcome } from '../../../payments/server/utils/paystack'
 import { NEVER_OWNED, paymentNet } from '../../shared/utils/payments'
 import { rulesFrom, rulesKey } from '../../../shared/shared/utils/ruleSettings'
-import { MIN_REFUND_PESEWAS, REFUND_RULES, roundedUp, sentPesewas, TOO_SMALL } from '../../shared/utils/refundRules'
+import { MIN_REFUND_PESEWAS, REFUND_RULES, roundedUp, sentPesewas, TOO_SMALL, type RefundFor } from '../../shared/utils/refundRules'
 import { BookingError } from './submitBooking'
 import { auditCreditPaid, matchCreditPaid, settleRefundRow } from './refundSettle'
 import { creditCardForRefund } from './giftCardLedger'
@@ -77,7 +77,7 @@ async function waitsForAnswer(tx: Tx, paymentId: string): Promise<boolean> {
  * Any other refund under GH₵1 is rounded up, as System → Bookings says
  * (#981, D390): `amount` is what goes, and the row keeps both parts.
  */
-export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string, byHand?: boolean }): Promise<PreparedRefund> {
+export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string, byHand?: boolean, /** By hand: a goodwill, or so that a cheaper day can be chosen (#1062, D395) */ madeFor?: RefundFor }): Promise<PreparedRefund> {
   await tx.execute(sql`select id from payment where id = ${paymentId}::uuid for update`)
   const [p] = await tx.select().from(payment).where(eq(payment.id, paymentId)).limit(1)
   if (!p) throw new BookingError(404, 'Payment not found')
@@ -100,7 +100,13 @@ export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPes
   if (refused) await tx.update(paymentRefund).set({ weatherChangeId: null }).where(eq(paymentRefund.id, refused.id))
   // By hand again, one that was never the booking's (paid late or twice) and Paystack refused: still that, so nothing counts it as a goodwill (#997)
   const again = opts.byHand ? refunds.find(r => r.status === 'failed' && NEVER_OWNED.has(r.reason) && r.amountPesewas === amount) : undefined
+  // By hand for a cheaper day (#1062, D395). One Paystack refused after its price had come down is that refund again, whatever is picked.
+  // Not an order's from the flat, which has its own price, nor on a company's credit, where every refund is owed again (D342)
+  const cheaper = opts.byHand && !again ? refunds.find(r => r.status === 'failed' && !!r.priceOffPesewas && r.amountPesewas === amount) : undefined
+  if (cheaper) await tx.update(paymentRefund).set({ priceOffPesewas: 0 }).where(eq(paymentRefund.id, cheaper.id))
+  const forDay = cheaper || (opts.byHand && !again && !refused && opts.madeFor === 'cheaper_day' && !p.stayOrderId && !(await tx.select({ at: booking.onCreditAt }).from(booking).where(eq(booking.id, p.bookingId)).limit(1))[0]?.at)
   const [r] = await tx.insert(paymentRefund).values({
+    priceOffPesewas: forDay ? cheaper?.priceOffPesewas ?? 0 : null,
     weatherChangeId: refused?.weatherChangeId ?? null,
     organizationId: p.organizationId,
     bookingId: p.bookingId,
@@ -368,7 +374,7 @@ export async function finishCardRefund(r: { refundId: string, reference: string,
  * is written `pending` before Paystack is asked, and stays pending until
  * Paystack's refund.processed or refund.failed (#37).
  */
-export async function refundPayment(paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string, byHand?: boolean }) {
+export async function refundPayment(paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string, byHand?: boolean, madeFor?: RefundFor }) {
   const prepared = await getAdminDB().transaction(async (tx) => {
     // The booking first, then the payment, as everywhere: a partner's no holds the booking while it reserves its refunds, and the other order would deadlock with it (#792)
     await tx.execute(sql`select id from booking where id = (select booking_id from payment where id = ${paymentId}::uuid) for update`)

@@ -487,7 +487,9 @@ export function sharesAfterMove(payers: SplitPayer[], all: SplitPayment[], refun
     now = was.map((s, i) => s + parts.filter(p => p.payerId === order[i]!.id).reduce((n, p) => n + p.payPesewas, 0))
   }
   else if (more < 0) {
-    const left = order.map((p, i) => p.status === 'due' ? Math.max(0, was[i]! - paidBy(payments, p.id)) : 0)
+    // Someone who has paid, and was refunded so that a cheaper day could be chosen, has room for it too (#1062, D395)
+    const madeRoom = (p: SplitPayer) => refunds.some(r => (r.priceOffPesewas ?? 0) > 0 && all.some(x => x.id === r.paymentId && x.payerId === p.id))
+    const left = order.map((p, i) => p.status === 'due' || madeRoom(p) ? Math.max(0, was[i]! - paidBy(payments, p.id)) : 0)
     const open = left.reduce((n, x) => n + x, 0)
     if (open + more < 0) return { error: 'The new day costs less than the group has paid. Keep the price, or cancel with the refund the terms allow.' }
     // What Paystack couldn't take from one goes to whoever has most still to pay: never to someone who has paid

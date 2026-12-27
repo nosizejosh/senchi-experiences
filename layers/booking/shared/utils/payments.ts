@@ -31,6 +31,8 @@ export interface RefundRow {
   reason?: string
   /** A weather change lowered the payer's share by this much (#642, D288): see `ownedAmounts` */
   weatherChangeId?: string | null
+  /** Made by hand for a cheaper day (#1062, D395): how much of it has come off the price so far; null for a goodwill and any other */
+  priceOffPesewas?: number | null
 }
 
 /**
@@ -125,14 +127,33 @@ export function ownedPayments<T extends { id: string, amountPesewas: number, ref
  * only part of a payment (their share rose between two checkouts, D178), and
  * that part was never their share's. A weather change that lowered their share
  * takes its refund off too, sent or not (#642, D288): the share it paid is gone.
+ * So does what came off the price of a refund made for a cheaper day (#1062).
  */
 export function ownedAmounts<T extends { id: string, amountPesewas: number, refundHeldAt?: Date | string | null }>(payments: T[], refunds: RefundRow[]): T[] {
-  const back = (p: T) => refunds.filter(r => r.paymentId === p.id && (neverOwned(r) || !!r.weatherChangeId)).reduce((n, r) => n + r.amountPesewas, 0)
+  const back = (p: T) => refunds.filter(r => r.paymentId === p.id).reduce((n, r) => n + (neverOwned(r) || r.weatherChangeId ? r.amountPesewas : offThePrice(r)), 0)
   return payments.filter(p => !p.refundHeldAt).map(p => ({ ...p, amountPesewas: Math.max(0, p.amountPesewas - back(p)) })).filter(p => p.amountPesewas > 0)
 }
 
 /** A refund (sent, or on its way) of money that never belonged to the booking */
 export const neverOwned = (r: RefundRow) => NEVER_OWNED.has(r.reason ?? '') && (r.status === 'processed' || r.status === 'pending')
+
+/** What has come off the price of a refund made for a cheaper day (#1062, D395): no longer part of what was paid. Nothing while Paystack has refused it: that money never went */
+const offThePrice = (r: RefundRow) => r.status === 'processed' || r.status === 'pending' ? r.priceOffPesewas ?? 0 : 0
+
+/**
+ * A booking moves to a day that costs `fellPesewas` less (#1062, D395): what
+ * refunds made for that now have off the price, the oldest first, never more
+ * than the price fell. So the guest is asked for what the new day costs, and
+ * for the rise if it later costs more, and never for more than before the move.
+ */
+export function takeOffPrice<R extends RefundRow & { id: string }>(refunds: R[], fellPesewas: number): { id: string, priceOffPesewas: number, tookPesewas: number }[] {
+  let left = Math.max(0, fellPesewas)
+  return refunds.filter(r => r.priceOffPesewas != null && r.status !== 'failed').flatMap((r) => {
+    const tookPesewas = Math.min(left, r.amountPesewas - r.priceOffPesewas!)
+    left -= tookPesewas
+    return tookPesewas > 0 ? [{ id: r.id, priceOffPesewas: r.priceOffPesewas! + tookPesewas, tookPesewas }] : []
+  })
+}
 
 /** Payments not given back whole, whatever the reason: one that has is nobody's to send back again (#997) */
 export const notGivenBack = <T extends { id: string, amountPesewas: number }>(payments: T[], refunds: RefundRow[]): T[] =>
@@ -143,11 +164,13 @@ export const notGivenBack = <T extends { id: string, amountPesewas: number }>(pa
  * before refunds, so a goodwill isn't asked for again, and without money that
  * was never the booking's (`ownedPayments()`), in-stay orders', and what
  * cheaper weather changes gave back, sent or not (`changesBackPesewas`): that
- * came off the price, so a later rise in it is owed in full.
+ * came off the price, so a later rise in it is owed in full. So did what a
+ * refund made for a cheaper day took off (#1062, D395).
  */
 export function paidForTrip(payments: PaymentRow[], refunds: RefundRow[], changesBackPesewas = 0): number {
   const trip = tripMoney(payments, refunds)
-  const paid = ownedPayments(trip.payments, trip.refunds).filter(p => p.status === 'success').reduce((n, p) => n + p.amountPesewas, 0)
+  const owned = ownedPayments(trip.payments, trip.refunds).filter(p => p.status === 'success')
+  const paid = owned.reduce((n, p) => n + p.amountPesewas, 0) - trip.refunds.filter(r => owned.some(p => p.id === r.paymentId)).reduce((n, r) => n + offThePrice(r), 0)
   return Math.max(0, paid - changesBackPesewas)
 }
 
