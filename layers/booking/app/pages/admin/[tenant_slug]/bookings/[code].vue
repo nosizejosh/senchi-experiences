@@ -52,6 +52,7 @@ interface Staff {
   /** The same as it goes: a refund under GH₵1 is rounded up (#981, D390) */
   onItsWayPesewas: number
   netPesewas: number
+  leftPesewas: number | null
   history: Array<{ at: string, action: string, by: string | null, details: Record<string, unknown> | null, note: string | null }>
   canEdit: boolean
   guestLink: string | null
@@ -81,8 +82,8 @@ const quoteLines = computed(() => (b.value?.lines ?? []).map((l) => {
 }))
 const status = computed(() => STATUS_LABEL[b.value?.status ?? ''] ?? { label: b.value?.status ?? '', color: 'neutral' as const })
 // Nothing is owed on a booking that has ended
-// A booking on credit counts the bank transfers recorded on it too (#583, D254); any other that is paid owes nothing, whatever was given back since (#846, D360)
-const left = computed(() => b.value?.totalPesewas != null && !['cancelled', 'refunded', 'expired'].includes(b.value.status) ? (b.value.credit?.leftPesewas ?? (b.value.status === 'paid' ? 0 : Math.max(0, b.value.totalPesewas - b.value.netPesewas))) : b.value?.credit?.chargePesewas ? b.value.credit.leftPesewas : null)
+// The server's one sum (#918, D391): bank transfers count on credit (D254), and any other's goodwill isn't asked for again
+const left = computed(() => b.value?.totalPesewas != null && !['cancelled', 'refunded', 'expired'].includes(b.value.status) ? (b.value.credit?.leftPesewas ?? b.value.leftPesewas) : b.value?.credit?.chargePesewas ? b.value.credit.leftPesewas : null)
 // What a no would send back: paid, less refunds already paid or on their way
 const refundable = computed(() => b.value ? Math.max(0, b.value.netPesewas - b.value.refundPendingPesewas) : 0)
 const dayPassed = computed(() => !!b.value && b.value.date < new Date().toISOString().slice(0, 10))

@@ -7,12 +7,14 @@ import { taxBreakdown, taxesFor } from '../../../catalogue/shared/utils/tax'
 import { units } from '../../../catalogue/shared/utils/quote'
 import { accountProblems, belowFloor, cardOn, cardProblems, floorPrice, invoiceEmail, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, INVOICE_RESEND_MINUTES, chargeInvoice, shareInvoice, shareNote, tidyAccount, type AccountInput, type CardInput, type FloorInput } from '../../shared/utils/corporate'
 import { groupShares } from '../../shared/utils/groupShares'
-import { bookingMoney } from '../../shared/utils/payments'
+import { bookingMoney, ownedAmounts, paidForTrip, tripMoney } from '../../shared/utils/payments'
+import { paidBy } from '../../shared/utils/split'
 import { cedis, ghanaDate, receiptSettings } from '../../shared/utils/receipt'
 import { bookingTaxTerms } from './bookingTaxes'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
-import { transfersPesewas } from './transfers'
+import { receivedFor } from './transfers'
+import { changesGaveBack, changesOwedBack, unsentSql } from './changesOwedBack'
 import { keepCardChange, type CardSaid } from './rateCards'
 import { resendInstance } from '~~/server/utils/drivers'
 import { sendStatus } from '~~/server/utils/outbox'
@@ -127,7 +129,8 @@ export async function tripsOf(orgId: string, accountId: string) {
       coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and (f.status = 'processed' or (f.status = 'pending' and b.on_credit_at is not null))), 0))
         from payment p where p.booking_id = b.id and p.status = 'success' and p.stay_order_id is null and p.refund_held_at is null
           and (b.team_budget is null or b.split is null or p.payer_id = (select y.id from booking_payer y where y.booking_id = b.id and y.number = 1))), 0)::int
-      + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)::int as paid,
+      + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)::int
+      - case when b.on_credit_at is null then 0 else ${unsentSql(sql`b.id`)} end as paid,
       b.on_credit_at is not null as on_credit, b.credit_due_on::text as credit_due_on
     from booking b where b.corporate_account_id = ${accountId}::uuid and b.organization_id = ${orgId}::uuid
     order by b.on_date desc, b.created_at desc limit 100`)
@@ -331,7 +334,7 @@ async function contentFor(tx: Tx | Db, b: typeof booking.$inferSelect, po: strin
       depositPesewas: null,
       balancePesewas: null,
       balanceDueDate: null,
-      payBy: ['quoted', 'awaiting_payment'].includes(b.status) && b.holdExpiresAt ? b.holdExpiresAt.toISOString().slice(0, 10) : null,
+      payBy: ['quoted', 'awaiting_payment'].includes(b.status) ? b.holdExpiresAt?.toISOString().slice(0, 10) ?? null : ['confirmed', 'balance_due'].includes(b.status) ? b.balanceDueDate /* more to pay after a move (#965) */ : null,
       terms: b.policy?.wording?.summary ?? null,
       note: shareNote(a!.name),
       share: { payer: 1 }
@@ -506,21 +509,31 @@ export async function voidInvoice(orgId: string, number: string, reason: string,
   return { number, status: 'void' as const }
 }
 
-/** What a booking has received, less refunds; on credit less those on their way too, as its pay link asks for them again (#844, D342); with `payer`, only that payer's payments (a company's share, #614, D253) */
+/**
+ * What counts as paid on an invoice, as checkout counts it (#918, D391): what
+ * was paid for the trip, a goodwill given back since included, never an order
+ * from the flat (#66); with `payer`, that payer's payments towards their share
+ * (a company's, #614, D253); on credit what is in by Paystack and by bank
+ * after every refund, sent or on its way, as its pay link asks for it (D342).
+ */
 async function received(bookingId: string, payer: number | null = null) {
   const db = getAdminDB()
-  const [all, refunds, payers, [b]] = await Promise.all([
+  const [b] = await db.select({ at: booking.onCreditAt, inStay: booking.inStayPesewas, status: booking.status }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+  // Orders the guest paid for themselves aren't on the company's invoice, nor in its total
+  if (b?.at && payer == null) return await receivedFor(db, bookingId) - b.inStay
+  const [payments, refunds] = await Promise.all([
     db.select().from(payment).where(eq(payment.bookingId, bookingId)),
-    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId)),
-    payer == null ? Promise.resolve([]) : db.select({ id: bookingPayer.id }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer))),
-    db.select({ at: booking.onCreditAt }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId))
   ])
-  // What a guest ordered in their flat is their own (#66), never the company's
-  const payments = (payer == null ? all : all.filter(p => payers.some(x => x.id === p.payerId))).filter(p => !p.stayOrderId)
-  // The whole booking's: bank transfers a sys-admin recorded on credit count too (#583, D254)
-  const transfers = payer == null ? await transfersPesewas(db, bookingId) : 0
-  const m = bookingMoney(payments, refunds.filter(r => payments.some(p => p.id === r.paymentId)))
-  return m.netPesewas - (b?.at ? m.refundPendingPesewas : 0) + transfers
+  // Once it has ended nothing is asked for: what is still in, after every refund
+  if (payer == null && b && ENDED.includes(b.status)) {
+    const trip = tripMoney(payments, refunds)
+    return bookingMoney(trip.payments, trip.refunds).netPesewas
+  }
+  if (payer == null) return paidForTrip(payments, refunds, await changesGaveBack(db, bookingId))
+  const [p] = await db.select({ id: bookingPayer.id }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer))).limit(1)
+  const trip = tripMoney(payments, [...refunds, ...await changesOwedBack(db, bookingId)])
+  return p ? paidBy(ownedAmounts(trip.payments, trip.refunds), p.id) : 0
 }
 
 /** A booking's invoices for staff, newest first, with where the one in force stands */

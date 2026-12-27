@@ -55,7 +55,7 @@ const OTHER = `test-group-other-${suffix}`
 const THEME = 'lake-day-out'
 const HOST = '/api/host/senchi/rules/host-bookings'
 const PLATFORM = '/api/admin/rules/host-bookings'
-const D = { quoteAboveGuests: 10, quoteLateHours: 24, balanceAheadDays: 7 }
+const D = { quoteAboveGuests: 10, quoteLateHours: 24, balanceAheadDays: 7, groupMoves: 'organiser' }
 const codes = []
 const orgIds = []
 const productIds = []
@@ -137,7 +137,7 @@ try {
   check(r.json?.hostPrices === true && r.json.totalPesewas === 330_000, `11 ask, with every price known (${r.json?.hostPrices} ${r.json?.totalPesewas})`)
 
   console.log('== Senchi sets its own')
-  const want = { quoteAboveGuests: 4, quoteLateHours: 2, balanceAheadDays: 20 }
+  const want = { ...D, quoteAboveGuests: 4, quoteLateHours: 2, balanceAheadDays: 20 }
   r = await admin('PUT', HOST, { settings: { ...want, quoteAboveGuests: 1 }, reason: 'Group size check', basedOn: null })
   check(r.status === 422, `below 2 → 422 (${r.status})`)
   r = await admin('PUT', HOST, { settings: want, reason: 'Group size check', basedOn: null })

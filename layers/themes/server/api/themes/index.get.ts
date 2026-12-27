@@ -1,6 +1,7 @@
 import { asc, ne } from 'drizzle-orm'
 import { theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { publicVersion } from '../../../../catalogue/server/utils/publicCache'
 
 /**
  * GET /api/themes — public (#25). The bookable and interest-list themes with
@@ -30,4 +31,4 @@ export default defineCachedEventHandler(async () => {
     tagline: typeof content?.tagline === 'string' ? content.tagline : null,
     summary: typeof content?.summary === 'string' ? content.summary : null
   }))
-}, { name: 'themes-list', maxAge: 300, swr: true })
+}, { name: 'themes-list', maxAge: 300, swr: true, getKey: publicVersion })
