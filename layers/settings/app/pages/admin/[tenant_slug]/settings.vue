@@ -7,6 +7,9 @@ const tenantSlug = route.params.tenant_slug
 // A host's own business rules (#658, D267) and its brand add-on (#142): only a host has them
 const { profile } = useOrgProfile()
 
+// Lines with four columns need the room; a form doesn't
+const wide = computed(() => route.path.endsWith('/settings/activity'))
+
 const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('settings.profile'),
   icon: 'i-lucide-user',
@@ -29,6 +32,11 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('settings.roles'),
   icon: 'i-lucide-shield-check',
   to: `/admin/${tenantSlug}/settings/roles`
+}, {
+  // What happened in this organisation (#991, D403)
+  label: t('settings.activity'),
+  icon: 'i-lucide-history',
+  to: `/admin/${tenantSlug}/settings/activity`
 }, ...(profile.value?.isHost
   ? [{
       label: t('settings.bookingRules'),
@@ -65,7 +73,7 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     </template>
 
     <template #body>
-      <div class="flex flex-col gap-4 sm:gap-6 lg:gap-12 w-full lg:max-w-2xl mx-auto">
+      <div class="flex flex-col gap-4 sm:gap-6 lg:gap-12 w-full mx-auto" :class="wide ? 'lg:max-w-5xl' : 'lg:max-w-2xl'">
         <NuxtPage />
       </div>
     </template>

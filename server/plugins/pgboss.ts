@@ -9,6 +9,7 @@
 
 // pg-boss 12 has no default export: use the named export
 import { PgBoss } from 'pg-boss'
+import { traceJobs } from '../../layers/activity/server/utils/traceContext'
 
 let _boss: PgBoss | undefined
 
@@ -57,6 +58,8 @@ export default defineNitroPlugin(async (nitroApp) => {
     return
   }
   _boss = boss
+  // Every job's events carry its queue and run (#990): wrapped before any layer registers one
+  traceJobs(boss)
 
   console.log('[pg-boss] Worker started')
   // Layers register their queues and schedules on this hook (the slots job, #34)

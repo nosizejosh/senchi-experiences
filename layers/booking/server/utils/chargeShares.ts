@@ -64,7 +64,7 @@ export async function clearShares(tx: Tx, b: Pick<Booking, 'id' | 'chargeSharesA
 
 /** Its line in the history, after the change is saved; `why` when nobody asked for it */
 export const auditSharesOff = async (by: string, code: string, r: Awaited<ReturnType<typeof clearShares>>, why?: string) => {
-  if (r) await logAuditEvent({ userId: by, category: 'payment', action: 'booking.charge_shares_taken_off', targetType: 'booking', targetId: code, details: JSON.stringify({ ...(why ? { reason: why } : {}), ...(r.off.length ? { payout: r.off.join(', ') } : {}), ...(r.left.length ? { paidAlready: r.left.join(', ') } : {}) }) })
+  if (r) await logAuditEvent({ userId: by, category: 'payment', action: 'booking.charge_shares_taken_off', targetType: 'booking', targetId: code, details: JSON.stringify({ ...(why ? { reason: r.left.length ? `${why}. Already sent or paid: ${r.left.join(' and ')}` : why } : {}), ...(r.off.length ? { reference: r.off[0] } : {}) }) })
 }
 
 /**
