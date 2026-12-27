@@ -24,7 +24,7 @@ const confirmingPay = ref<{ c: Change, p: LatePay } | null>(null)
 const role = (r: Supplier['role']) => r === 'stay' ? 'one more night' : r === 'swap' ? 'the swap' : 'the stop on the next day'
 const money = (c: Change) => c.differencePesewas > 0 ? `${staffCedis(c.differencePesewas)} more` : c.differencePesewas < 0 ? `${staffCedis(-c.differencePesewas)} less` : 'Same price'
 const STATUS: Record<string, string> = { asked: 'Waiting for answers', held: 'Held: the guest pays', applied: 'Done', declined: 'A supplier said no', ended: 'Ended' }
-const ENDED: Record<string, string> = { unpaid: 'not paid in time', full: 'the places went', day_started: 'the day came first', booking_ended: 'the booking ended' }
+const ENDED: Record<string, string> = { unpaid: 'not paid in time', full: 'the places went', day_started: 'the day came first', night_added: 'another change added the night', booking_ended: 'the booking ended' }
 const when = (iso: string | null) => iso ? new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' }) : ''
 
 async function record(c: Change, s: Supplier, answer: 'yes' | 'no') {
