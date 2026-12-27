@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { slips } from '../../../scripts/type-slips.mjs'
 
@@ -22,5 +23,11 @@ describe('type errors that mean the code can\'t work (#771, #772)', () => {
 
   it('a known file with another slip still fails', () => {
     expect(slips('server/utils/drivers.ts(1,1): error TS2304: Cannot find name \'q\'.')).toHaveLength(1)
+  })
+
+  it('runs the vue-tsc the lockfile holds, never a release nobody has looked at (#910)', () => {
+    const { devDependencies } = JSON.parse(readFileSync('package.json', 'utf8'))
+    expect(devDependencies['vue-tsc'], 'vue-tsc in devDependencies, at one version').toMatch(/^\d+\.\d+\.\d+$/)
+    expect(readFileSync('scripts/type-slips.mjs', 'utf8'), 'npx must not fetch it').toContain("'--no-install', 'vue-tsc'")
   })
 })
