@@ -291,6 +291,8 @@ try {
 
   // A business's own application (#68, D291): its members only
   for (const org of [A, B]) await client.query(`INSERT INTO org_application (id, organization_id, about) VALUES ($1, $2, 'RLS check')`, [id(), org])
+  // A tour organiser's page (#892): only the server reads it
+  for (const org of [A, B]) await client.query(`INSERT INTO organiser_profile (organization_id, line) VALUES ($1, 'RLS check')`, [org])
 
   // A partner's listings (#138, D292): both for the partner, only the sent one for the host
   // …and the photos uploaded to each (#744, D324): the same
@@ -310,6 +312,7 @@ try {
   // Who sees what: [table, A's member, B's member, P's member, no organisation]
   const expected = [
     ['org_application', 1, 1, 0, 0],
+    ['organiser_profile', 0, 0, 0, 0],
     ['partner_listing', 1, 0, 2, 0],
     ['product_photo', 1, 0, 2, 0],
     ['product', 2, 1, 1, 0],
