@@ -139,6 +139,7 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | | A surprise's stop opens before it starts | 30 minutes | 0 to 240 minutes |
 | | Who can join a new plan, to begin with (#1130) | Anyone with the link | or Ask to join; its organiser can pick the other |
 | | People who may wait to be let in to one plan | 30 | 5 to 200 |
+| | The organisers are messaged about requests at most once in | 60 minutes | 5 to 1,440 |
 | | Plans one phone number may be waiting on at once | 5 | 1 to 20 |
 | | Requests this close together go as one message | 5 minutes | 1 to 120 minutes |
 | | A no keeps the person's first name for | 14 days | 1 to 60 days; the no itself lasts as long as the plan |

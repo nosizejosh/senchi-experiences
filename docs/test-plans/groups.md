@@ -963,3 +963,8 @@ Use three browsers, each with its own number: **Kojo**, who shares the plan (+44
 **Steps:** On a plan set to **Ask to join**, tap **Make it a surprise** for Kofi with his number (+44 7700 900604). Open the link in a private window, and ask to join with Kofi's number.
 
 **Expected:** the page shows no name, day or stops, only a way to ask. Kofi is told "That code didn't work. Check the message, or ask for a new code."
+
+### R13. The guest of honour asked first · 4 min · guest
+**Steps:** On a plan set to **Ask to join** that isn't a surprise, ask to join as Kofi (+44 7700 900605) in a private window. As the organiser, see Kofi under "1 person wants to join". Then tap **Make it a surprise** for Kofi with that number.
+
+**Expected:** Kofi's request is gone from the organiser's page, and nobody can let him in. His page shows no name, day or stops, and asking again says "That code didn't work. Check the message, or ask for a new code."
