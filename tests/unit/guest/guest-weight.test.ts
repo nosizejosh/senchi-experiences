@@ -4,7 +4,7 @@
  * guest files never use Nuxt UI's colour utilities (they'd be unstyled), and
  * guest files use the guest toast, not Nuxt UI's.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -58,6 +58,24 @@ describe('guest pages without Nuxt UI', () => {
       if (/\buseToast\(/.test(s)) offenders.push(`${f}: useToast()`)
     }
     expect(offenders).toEqual([])
+  })
+  it('guest files use no Nuxt UI component: one icon brings its helpers to every guest page (#1166)', () => {
+    // Drawn on the server and never hydrated (`<Lazy… hydrate-never>`), so the browser downloads neither the piece nor its icon
+    const serverOnly = ['layers/catalogue/app/components/ExperienceQuestions.vue', 'layers/themes/app/components/ThemeDetails.vue']
+    const template = (f: string) => read(f).slice(read(f).indexOf('<template>'))
+    const uses = (f: string) => [...template(f).matchAll(/<((?:Lazy)?U[A-Z][A-Za-z]+|(?:lazy-)?u-[a-z-]+)/g)].map(m => m[1])
+    for (const f of serverOnly) {
+      expect(uses(f), f).toEqual(['UIcon'])
+      const drawn = guestFiles.filter(g => g.endsWith('.vue')).flatMap(g => [...template(g).matchAll(new RegExp(`<(?:Lazy)?${componentName(f)}\\b[^>]*>`, 'g'))].map(m => m[0]))
+      expect(drawn.length, f).toBeGreaterThan(0)
+      expect(drawn.filter(t => !/^<Lazy.*\bhydrate-never\b/s.test(t)), f).toEqual([])
+    }
+    // And every page that says it is a guest page, in any layer (booking, groups, trails, organisers…)
+    const pages = readdirSync(join(root, 'layers')).filter(l => existsSync(join(root, 'layers', l, 'app/pages'))).flatMap(l => files(join('layers', l, 'app/pages')))
+      .filter(f => f.endsWith('.vue') && /layout: 'guest'/.test(read(f)))
+    expect(pages.length).toBeGreaterThan(20)
+    const checked = [...new Set([...guestFiles.filter(f => f.endsWith('.vue')), ...pages])].filter(f => !serverOnly.includes(f))
+    expect(checked.flatMap(f => uses(f).map(u => `${f}: <${u}>`))).toEqual([])
   })
   it('the laptop calendar is loaded only on a tap: reka-ui and the date library are named nowhere else, and the calendar is only ever imported dynamically (#297, D186)', () => {
     const offenders: string[] = []
