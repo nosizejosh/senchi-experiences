@@ -13,7 +13,7 @@ A figure nobody has entered is **missing**, not 0. The box at the top lists what
 ## Fixed costs, once a month
 
 1. Choose the month.
-2. Type each line: people, scouts, marketing, tools, legal, one-offs. Put 0 on a line with none. Ads by channel don't go here: they are under **Ad spend**.
+2. Type each line: people, scouts, marketing, tools, legal, one-offs. Put 0 on a line with none. Ads by channel don't go here: they are under **Ad spend**, and count as a cost from there.
 3. Press **Save the month**.
 
 A month counts once all six lines have an amount. You can save some now and the rest later.
@@ -52,9 +52,9 @@ The rules count a change from the next morning. They put right the last 35 days,
 
 | Rule | What it works out |
 | --- | --- |
-| R2 | Three months of fixed costs, as a share of what we kept |
+| R2 | Three months of fixed costs and ads, as a share of what we kept |
 | R3 | How many months the cash would last, with a share of guest spend set aside |
 | R8 | What a booking cost to win, by channel, campaign and kind of trip |
-| R30, R31 | Months above break-even, and the guest spend a month needs, counting ads |
+| R30, R31 | Months above break-even, and the guest spend a month needs, for fixed costs and ads |
 
 These are the platform's own costs. The Senchi build has its own tracker.

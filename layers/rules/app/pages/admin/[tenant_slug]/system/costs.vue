@@ -123,7 +123,7 @@ const missing = computed(() => {
       <div class="space-y-1">
         <h1 class="text-xl font-semibold text-highlighted">Costs and cash</h1>
         <p class="max-w-3xl text-sm text-muted">
-          What the money rules need and the app can't know: fixed costs (R2), cash (R3) and what ads cost (R8). A figure nobody has entered is missing, never 0: type 0 where there was none.
+          What the money rules need and the app can't know: fixed costs and ads (R2, R8) and cash (R3). A figure nobody has entered is missing, never 0: type 0 where there was none.
         </p>
       </div>
       <UButton icon="i-lucide-refresh-cw" variant="ghost" :loading="pending" aria-label="Refresh" @click="refresh()" />
@@ -145,7 +145,7 @@ const missing = computed(() => {
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <UFormField v-for="(label, key) in COST_LINES" :key="key" :label="label"><UInput v-model="costs[key]" inputmode="decimal" autocomplete="off" class="w-full" :ui="{ base: 'ps-13' }"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput></UFormField>
           </div>
-          <p class="text-xs text-muted">A month counts once every line has an amount, 0 included. Ads by channel go under Ad spend, not here.</p>
+          <p class="text-xs text-muted">A month counts once every line has an amount, 0 included. Ads go under Ad spend, not here: they count as a cost from there.</p>
           <p v-if="problem" class="text-sm text-error" role="alert">{{ problem }}</p>
           <UButton type="submit" label="Save the month" :loading="busy" :disabled="!month || !changed.length" />
         </form>

@@ -8,6 +8,7 @@ import { daysBetween } from '../../../booking/shared/utils/payouts'
 import { creditOwed } from '../../../booking/server/utils/credit'
 import { unsentSql } from '../../../booking/server/utils/changesOwedBack'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
+import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
 import { deskFingerprint, lastRun } from '../../../concierge/server/lib/deskProof'
@@ -69,27 +70,30 @@ export async function keptShare30d(a: Ask): Promise<Worked[]> {
   const m = await a.money(dates)
   return [keptOf('', m.keptPesewas, m), keptOf('once_listed', m.keptPesewas - await notListedYet(a.org, dates), m)]
 }
-/** What each of some whole months cost, or null when a line of one of them was never entered */
-async function costsOf(a: Ask, dates: Dates): Promise<number | null> {
-  const { known, missing } = costsByMonth(await a.entries(), monthsIn(dates))
-  return missing.length ? null : [...known.values()].reduce((n, x) => n + x, 0)
+/** What some whole months cost, fixed costs and ads together (D432), or what that waits for when a line of one or a day of ads was never entered */
+async function costsOf(a: Ask, dates: Dates): Promise<{ pesewas: number } | { why: 'needs_costs' | 'needs_spend' }> {
+  const entries = await a.entries()
+  const { known, missing } = costsByMonth(entries, monthsIn(dates))
+  const ads = adsIn(entries, dates)
+  if (missing.length) return { why: 'needs_costs' }
+  return ads == null ? { why: 'needs_spend' } : { pesewas: [...known.values()].reduce((n, x) => n + x, ads) }
 }
-/** R2: the last three whole months' fixed costs over what was kept in them */
+/** R2: the last three whole months' costs, ads included, over what was kept in them */
 export async function fixedCostShareQuarter(a: Ask): Promise<Worked[]> {
   const dates = wholeMonths(a.day, 3)
   const costs = await costsOf(a, dates)
-  return [costs == null ? no('', 'bp', 'needs_costs') : share('', costs, (await a.money(dates)).keptPesewas, 'no_margin')]
+  return ['why' in costs ? no('', 'bp', costs.why) : share('', costs.pesewas, (await a.money(dates)).keptPesewas, 'no_margin')]
 }
-/** R3: months of fixed costs in hand (an average of the last three whole months'), after R3's share of last month's guest spend is set aside */
+/** R3: months of costs in hand, ads included (an average of the last three whole months'), after R3's share of last month's guest spend is set aside */
 export async function cashReserve(a: Ask): Promise<Worked[]> {
   const three = wholeMonths(a.day, 3)
   const [costs, { cashDays }, { spendPercent }, last] = [await costsOf(a, three), await rulesOn(RAISING_GROUP, a.day), await ruleLimitsOn('R3', a.day), await a.money(wholeMonths(a.day, 1))]
   const { pesewas: cash } = cashOn(await a.entries(), a.day, Number(cashDays))
-  if (costs == null) return [no('', 'hundredths', 'needs_costs')]
+  if ('why' in costs) return [no('', 'hundredths', costs.why)]
   if (cash == null) return [no('', 'hundredths', 'needs_cash')]
-  if (costs === 0) return [no('', 'hundredths', 'no_costs')]
+  if (costs.pesewas === 0) return [no('', 'hundredths', 'no_costs')]
   const free = Math.round(cash - Math.max(0, last.spentPesewas) * Number(spendPercent) / 100)
-  const month = Math.round(costs / 3)
+  const month = Math.round(costs.pesewas / 3)
   return [{ part: '', unit: 'hundredths', value: Math.round(free * 100 / month), top: free, bottom: month }]
 }
 /** Each whole month since costs were first entered, oldest first: whether more was kept in it than its fixed costs and its ads came to, or null and what it waits for */
@@ -99,13 +103,11 @@ async function monthsAbove(a: Ask): Promise<Array<{ month: string, above: boolea
   const first = entries.filter(e => e.kind === 'cost').map(e => e.day).sort()[0]
   if (!first || first > last.from) return []
   const months = monthsIn({ from: first, to: last.to })
-  const { known } = costsByMonth(entries, months)
   const out: Awaited<ReturnType<typeof monthsAbove>> = []
   for (const month of months) {
     const dates = wholeMonths(monthEnd(month), 1)
-    const [cost, ads] = [known.get(month), adsIn(entries, dates)]
-    if (cost == null || ads == null) out.push({ month, above: null, why: cost == null ? 'needs_costs' : 'needs_spend' })
-    else out.push({ month, above: (await a.money(dates)).keptPesewas > cost + ads })
+    const costs = await costsOf(a, dates)
+    out.push('why' in costs ? { month, above: null, why: costs.why } : { month, above: (await a.money(dates)).keptPesewas > costs.pesewas })
   }
   return out
 }
@@ -153,17 +155,29 @@ export async function companyConcentration12m(a: Ask): Promise<Worked[]> {
   const all = [...kept.values()].reduce((n, x) => n + x, 0)
   return mine.length && all <= 0 ? [no('', 'bp', 'no_margin')] : sharesOf('company', each, all, 'no_sales')
 }
-/** R13: leads aren't in the app yet */
-export async function leadNextStepAge(_: Ask): Promise<Worked[]> {
-  return [no('', 'days', 'not_built')]
+/** R13, now: the longest any open lead has gone without a dated next step, as the pipeline works it out (D439), and how many have none ahead */
+export async function leadNextStepAge(_now: Ask): Promise<Worked[]> {
+  const { nextStep } = await pipelineMeasures()
+  return [is('', 'days', nextStep.oldestDays), is('without', 'count', nextStep.without)]
 }
-/** R14, now: hours the longest quote request has waited (0: none waits), and how long those sent in the last 30 days took on average */
+/**
+ * R14, now: hours the longest quote request has waited (0: none waits), and how
+ * long those first sent in the last 30 days took on average. One linked to a
+ * lead runs from when they asked to its first quote (D440); the others know
+ * only when the request came and the last quote went. `leads`: the pipeline's
+ * own middle time, over the days its setting says.
+ */
 export async function quoteTurnaround(a: Ask): Promise<Worked[]> {
   const { from, to } = lastDays(a.day, LOOKS_BACK.quotes)
   const [r] = await rowsOf<{ waiting: string | null, took: string | null }>(sql`
-    select (select extract(epoch from now() - min(created_at)) / 3600 from booking where status = 'requested') as waiting,
-      (select avg(extract(epoch from quoted_at - created_at)) / 3600 from booking where (quoted_at at time zone 'UTC')::date between ${from}::date and ${to}::date) as took`)
-  return [is('waiting', 'hours', Math.floor(Number(r!.waiting ?? 0))), r!.took == null ? no('sent', 'hours', 'no_quotes') : is('sent', 'hours', Math.round(Number(r!.took)))]
+    with quote as (select b.status, coalesce(q.asked_at, b.created_at) as asked, coalesce(q.quoted_at, b.quoted_at) as quoted from booking b left join pipeline_quote q on q.booking_id = b.id)
+    select (select extract(epoch from now() - min(asked)) / 3600 from quote where status = 'requested') as waiting,
+      (select avg(extract(epoch from quoted - asked)) / 3600 from quote where (quoted at time zone 'UTC')::date between ${from}::date and ${to}::date) as took`)
+  const { middleHours, answered } = (await pipelineMeasures()).quotes
+  return [
+    is('waiting', 'hours', Math.floor(Number(r!.waiting ?? 0))), r!.took == null ? no('sent', 'hours', 'no_quotes') : is('sent', 'hours', Math.round(Number(r!.took))),
+    middleHours == null ? no('leads', 'hours', 'no_quotes') : { ...is('leads', 'hours', Math.round(middleHours)), bottom: answered }
+  ]
 }
 /** R15: companies' quotes sent this month so far. What it is measured against is the rule's own target */
 export async function quoteCoverage(a: Ask): Promise<Worked[]> {
@@ -387,16 +401,16 @@ async function soFar(a: Ask) {
   return { bookings: paid.length, companyDays }
 }
 /** The guest spend a month needs for what is kept of it to cover fixed costs and ads, at the last three whole months' own rates */
-function breakEven(costs: number | null, ads: number | null, m: Money): Worked {
-  if (costs == null || ads == null) return no('break_even_sales', 'pesewas', costs == null ? 'needs_costs' : 'needs_spend')
+function breakEven(costs: Awaited<ReturnType<typeof costsOf>>, m: Money): Worked {
+  if ('why' in costs) return no('break_even_sales', 'pesewas', costs.why)
   if (m.spentPesewas <= 0) return no('break_even_sales', 'pesewas', 'no_sales')
   if (m.keptPesewas <= 0) return no('break_even_sales', 'pesewas', 'no_margin')
-  return is('break_even_sales', 'pesewas', Math.round((costs + ads) / 3 * m.spentPesewas / m.keptPesewas))
+  return is('break_even_sales', 'pesewas', Math.round(costs.pesewas / 3 * m.spentPesewas / m.keptPesewas))
 }
 /** R30: how far each gate's own numbers have come */
 export async function gates(a: Ask): Promise<Worked[]> {
   const three = wholeMonths(a.day, 3)
-  const [costs, ads, quarter, above, { g2Months }] = [await costsOf(a, three), adsIn(await a.entries(), three), await a.money(three), await monthsAbove(a), await ruleLimitsOn('R30', a.day)]
+  const [costs, quarter, above, { g2Months }] = [await costsOf(a, three), await a.money(three), await monthsAbove(a), await ruleLimitsOn('R30', a.day)]
   // In a row, up to the last whole month. One stopped by a month nobody can say about is only known to be enough
   let run = 0
   let stop: typeof above[number] | undefined
@@ -410,7 +424,7 @@ export async function gates(a: Ask): Promise<Worked[]> {
   return [
     is('g1_bookings', 'count', far.bookings), is('g1_company_days', 'count', far.companyDays), is('g1_ratings', 'count', ratings), { ...kept!, part: 'g1_kept' },
     !above.length || (stop?.why && run < Number(g2Months)) ? no('g2_months', 'count', stop?.why ?? 'needs_costs') : is('g2_months', 'count', run), is('g2_partners', 'count', partners), is('g2_companies', 'count', companies),
-    is('g3_sales', 'pesewas', sales.spentPesewas), no('g3_days_without_owner', 'days', 'not_kept'), breakEven(costs, ads, quarter)
+    is('g3_sales', 'pesewas', sales.spentPesewas), no('g3_days_without_owner', 'days', 'not_kept'), breakEven(costs, quarter)
   ]
 }
 /** R31: what its dates and lines are held against */
@@ -499,7 +513,7 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   codes_budget: { work: codesBudget },
   repeat_rate_12m: { work: repeatRate12m, once: true },
   group_loop_6m: { work: groupLoop6m, once: true },
-  lead_next_step_age: { work: leadNextStepAge },
+  lead_next_step_age: { work: leadNextStepAge, now: true },
   quote_turnaround: { work: quoteTurnaround, now: true },
   quote_coverage: { work: quoteCoverage, once: true },
   partner_concentration_90d: { work: partnerConcentration90d },

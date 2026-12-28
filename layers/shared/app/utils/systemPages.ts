@@ -1,12 +1,12 @@
 /**
- * Every System page, in two groups (#296): the one list the System tab bar
+ * Every System page, in groups (#296): the one list the System tab bar
  * (`system.vue`) and the sidebar (`layers/shell/app/layouts/admin.vue`) both
  * read, so a new page can't be left out of either. Addresses stay
  * `/admin/<platform>/system/<path>`; the server's System guard (D27) is
  * unchanged. Add a new System page here.
  */
 export interface SystemPage { label: string, icon: string, /** after /system/; '' is the audit log */ path: string }
-export interface SystemGroup { key: 'maintenance' | 'configuration', label: string, icon: string, pages: SystemPage[] }
+export interface SystemGroup { key: 'maintenance' | 'configuration' | 'sales', label: string, icon: string, pages: SystemPage[] }
 
 export const SYSTEM_GROUPS: SystemGroup[] = [
   {
@@ -46,6 +46,15 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'Concierge', icon: 'i-lucide-message-circle', path: 'concierge' },
       { label: 'AI desks', icon: 'i-lucide-bot-message-square', path: 'ai-desks' },
       { label: 'Test Lab', icon: 'i-lucide-flask-conical', path: 'test-lab' }
+    ]
+  },
+  {
+    // Winning companies, institutions, organisers and sponsors (#1095, D439)
+    key: 'sales',
+    label: 'Sales',
+    icon: 'i-lucide-handshake',
+    pages: [
+      { label: 'Pipeline', icon: 'i-lucide-kanban', path: 'pipeline' }
     ]
   }
 ]

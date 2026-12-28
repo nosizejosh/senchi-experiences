@@ -107,7 +107,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R2', area: 'money', name: 'Fixed costs against what we keep',
-    measure: 'fixed_cost_share_quarter', measures: 'The quarter\'s fixed costs, as a share of what 82Brands kept in it.',
+    measure: 'fixed_cost_share_quarter', measures: 'The quarter\'s fixed costs, ads included, as a share of what 82Brands kept in it.',
     limits: [
       { key: 'max2028Percent', kind: 'number', label: 'At most, in 2028', help: 'There is no limit before 2028; the share is still worked out.', unit: 'percent', min: 20, max: 200 },
       { key: 'max2029Percent', kind: 'number', label: 'At most, from 2029', unit: 'percent', min: 20, max: 200 }
@@ -118,11 +118,11 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R3', area: 'money', name: 'Cash in reserve',
-    measure: 'cash_reserve', measures: 'Cash in the bank and at Paystack, in months of fixed costs, once a share of last month\'s guest spend is set aside.',
+    measure: 'cash_reserve', measures: 'Cash in the bank and at Paystack, in months of fixed costs and ads, once a share of last month\'s guest spend is set aside.',
     limits: [
-      { key: 'months', kind: 'number', label: 'Keep at least', help: 'Months of fixed costs.', unit: 'months', min: 1, max: 12 },
+      { key: 'months', kind: 'number', label: 'Keep at least', help: 'Months of fixed costs and ads.', unit: 'months', min: 1, max: 12 },
       { key: 'spendPercent', kind: 'number', label: '…and of last month\'s guest spend', unit: 'percent', min: 0, max: 100 },
-      { key: 'pauseMonths', kind: 'number', label: 'Ads pause under', help: 'Months of fixed costs.', unit: 'months', min: 1, max: 12 }
+      { key: 'pauseMonths', kind: 'number', label: 'Ads pause under', help: 'Months of fixed costs and ads.', unit: 'months', min: 1, max: 12 }
     ],
     defaults: { months: 2, spendPercent: 10, pauseMonths: 1 },
     cross: s => Number(s.pauseMonths) > Number(s.months) ? 'Ads can\'t pause above the reserve to keep.' : null,
@@ -224,7 +224,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R13', area: 'selling', name: 'Every lead has a next step',
-    waits: '#1095',
     measure: 'lead_next_step_age', measures: 'Days each open lead has gone without a dated next step: since its day passed, or since the step was last changed if it has no day.',
     limits: [{ key: 'days', kind: 'number', label: 'At most', unit: 'days', min: 1, max: 60 }],
     defaults: { days: 7 },

@@ -1,12 +1,12 @@
 ## 2026-12-27 — D431: The rules' measures are worked out on a schedule, equal Reports, and say why when they can't be
 
 - **Decision (#1087, D430):** each measure the rules name has one function. The jobs keep its answer in a new table, `rule_measure`, by organisation, day and part, with what a share is of and when it was worked out.
-  - **Two kinds.** Those over dates are worked out each morning at 06:37, after Monday's payout list, to the end of the day before. Those of how things stand (R6, R9, R14, R17, R26, R32, R33) are read each hour for today.
+  - **Two kinds.** Those over dates are worked out each morning at 06:37, after Monday's payout list, to the end of the day before. Those of how things stand (R6, R9, R13, R14, R17, R26, R32, R33) are read each hour for today.
   - **The last 35 days are done again,** a setting (7 to 120) in System → Rules, How the rules work, and so are the ends of the last 12 months. A refund or a bank transfer entered late so puts right the days it touches. For any other day a sys-admin can ask by hand.
   - **Some keep their first answer** (R11, R12, R15, R21, and R30's partners and companies): what they read changes later without a correction. A group's people are forgotten 60 days after its trip, so doing R12's past again would wear it down to nothing.
   - **A setting a measure reads is the one of that day,** so a change applies forward (D267).
   - **The money is Reports' (D370):** the same dating and the same sum, `totalsRows()`, so over whole months the two give the same pesewas. "What guests spent" is takings less refunds.
-  - **No value has a reason, never 0,** and the database refuses a row with both or neither. Rules with a part nothing works out say **Partly measured** (R19, R30). Nine still say **Pending a measure** because the part of the app they count isn't built (#1095, #1102, #1109, #1110, #1112, #1113, #1125, #1126).
+  - **No value has a reason, never 0,** and the database refuses a row with both or neither. Rules with a part nothing works out say **Partly measured** (R19, R30). Eight still say **Pending a measure** because the part of the app they count isn't built (#1102, #1109, #1110, #1112, #1113, #1125, #1126).
   - **For the whole platform,** and for each host too where Reports has the figure (what is kept, refunds). Only sys-admins read it, through the server.
 - **What the plan left open, chosen here:**
   - R4: sales leave out the taxes in them; "on margin" also leaves out what partners and hosts are owed. For the accountant to confirm.
@@ -16,6 +16,7 @@
   - R30 and R31: a company day counts once it is over, paid for or run on credit.
   - R11: a guest is a phone number, else an email. R12: only trips whose people are still kept count, on both sides, so it is really the last two months.
   - R34 counts, for each AI desk, the last 30 days' calls the gateway refused for something its list doesn't allow (D435), from the event log. One refused because the desk was off, had no key or was at its cap isn't one. R33 reads the test run on file for the model in use (D436); with none, it says so.
+  - R13 and R14's time for leads are the pipeline's own numbers (D439, D440). A quote linked to a lead runs from when they asked to its first quote; any other request knows only when it came and when its last quote went.
   - R18 and R16 are over 90 days; R20 counts from the stop's day, still waiting ones included.
   - R36: Airbnb's and other calendars' bookings count, from the nights they show (D316), a night Booking.com doesn't explain included. A booking an assistant made is the channel `agent`. One with no source, or by a link the app itself makes (a friend's invite), is direct.
 - **To know when reading R1:** partners' money counts once a stop is on a payout, the Monday after, as in Reports. The newest days so look better than they are; the part `once_listed` takes off what is still to be listed, and is the one to test the rule on (#1089). And until a host is paid from the payout list (D328, off by default), all of its own stays' money counts as kept, as it does in Reports. R1 then looks better than it is.

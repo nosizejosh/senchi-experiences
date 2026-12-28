@@ -25,7 +25,7 @@ export const WHY_NOT = {
   nothing_on_sale: 'Nothing is on sale',
   no_companies: 'No company has credit',
   no_bookings: 'Money was spent and no booking came of it',
-  no_costs: 'There were no fixed costs in these months',
+  no_costs: 'There were no costs in these months',
   needs_costs: 'Waits for a month\'s fixed costs to be entered',
   needs_cash: 'Waits for a cash balance to be entered',
   needs_spend: 'Waits for a day\'s ad spend to be entered',
