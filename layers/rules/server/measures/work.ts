@@ -10,7 +10,10 @@ import { unsentSql } from '../../../booking/server/utils/changesOwedBack'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
-import { getConciergeSettings } from '../../../concierge/server/utils/conciergeService'
+import { deskFingerprint, lastRun } from '../../../concierge/server/lib/deskProof'
+import { conciergeEnv } from '../../../concierge/server/utils/conciergeEnv'
+import { getConciergeSettings } from '../../../concierge/server/utils/conciergeSettings'
+import { AI_DESK_IDS, STAFF_DESK_IDS } from '../../../concierge/shared/utils/aiDesks'
 import { RAISING_GROUP } from '../../shared/utils/rulebook'
 import { cashOn, costOfWinning, costsByMonth, monthsIn, spendGaps, type Entry } from '../../shared/measures/entries'
 import { liveEntries } from '../entries/entries'
@@ -419,15 +422,34 @@ export async function stopRules(a: Ask): Promise<Worked[]> {
 export async function aiSpend(a: Ask): Promise<Worked[]> {
   const { settings } = await getConciergeSettings()
   const spent = async (t: ReturnType<typeof sql>) => microUsdToPesewas(await count(sql`select coalesce(sum(cost_micro_usd), 0) as n from ${t} where month = ${`${monthOf(a.day)}-01`}::date`), settings)
-  return [is('concierge', 'pesewas', await spent(sql`concierge_spend`)), is('ask_help', 'pesewas', await spent(sql`help_spend`))]
+  const desks = new Map((await rowsOf<{ desk: string, n: string }>(sql`select desk, cost_micro_usd as n from ai_desk_spend where month = ${`${monthOf(a.day)}-01`}::date`)).map(r => [r.desk, Number(r.n)]))
+  return [
+    is('concierge', 'pesewas', await spent(sql`concierge_spend`)), is('ask_help', 'pesewas', await spent(sql`help_spend`)),
+    ...STAFF_DESK_IDS.map(d => is(`desk:${d}`, 'pesewas', microUsdToPesewas(desks.get(d) ?? 0, settings)))
+  ]
 }
-/** R33: a desk's test runs aren't kept yet */
+/**
+ * R33, now: the share of each desk's test set it passed, from the run on file
+ * for its instructions and tools as they are and the model in use (D436), and
+ * how many answers had a wrong price. A run made before a change doesn't count.
+ */
 export async function aiTests(_: Ask): Promise<Worked[]> {
-  return [no('', 'bp', 'not_built')]
+  const { provider, model } = conciergeEnv()
+  return AI_DESK_IDS.flatMap((d) => {
+    const run = lastRun(d, `${provider}:${model}`)
+    const counts = run && run.fingerprint === deskFingerprint(d) ? run : null
+    return counts
+      ? [share(`desk:${d}`, counts.passed, counts.cases, 'not_tested'), is(`wrong_prices:${d}`, 'count', counts.wrongPrices)]
+      : [no(`desk:${d}`, 'bp', 'not_tested'), no(`wrong_prices:${d}`, 'count', 'not_tested')]
+  })
 }
-/** R34: refused calls aren't counted yet */
-export async function agentActions(_: Ask): Promise<Worked[]> {
-  return [no('', 'count', 'not_built')]
+/** R34: over the last 30 days, what each desk tried that its list doesn't allow and was refused, from the event log. A desk refused for its switch, its key or its cap isn't one */
+export async function agentActions(a: Ask): Promise<Worked[]> {
+  const { from, to } = lastDays(a.day, LOOKS_BACK.refused)
+  const each = new Map((await rowsOf<{ desk: string, n: string }>(sql`
+    select subject_id as desk, count(*) as n from activity_event where action = 'ai.refused' and (at at time zone 'UTC')::date between ${from}::date and ${to}::date
+      and facts->>'reason' in ('not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools') group by 1`)).map(r => [r.desk, Number(r.n)]))
+  return [is('', 'count', [...each.values()].reduce((n, x) => n + x, 0)), ...AI_DESK_IDS.map(d => is(`desk:${d}`, 'count', each.get(d) ?? 0))]
 }
 /** R35: nothing to count: the details are out before a model sees them */
 export async function personalData(_: Ask): Promise<Worked[]> {
@@ -489,7 +511,7 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   gates: { work: gates, once: ['g2_partners', 'g2_companies'] },
   stop_rules: { work: stopRules },
   ai_spend: { work: aiSpend, now: true },
-  ai_tests: { work: aiTests },
+  ai_tests: { work: aiTests, now: true },
   agent_actions: { work: agentActions },
   personal_data: { work: personalData },
   channel_dependency: { work: channelDependency },

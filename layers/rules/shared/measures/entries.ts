@@ -8,7 +8,7 @@ import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { is, monthOf, no, realDay, share, type Dates, type TripKind, type Worked } from './sums'
 
 export type EntryKind = 'cost' | 'cash' | 'spend'
-export const COST_LINES = { people: 'People', scouts: 'Scouts', marketing: 'Marketing, besides ads', tools: 'Tools', legal: 'Legal', one_offs: 'One-offs' } as const
+export const COST_LINES = { people: 'People', scouts: 'Scouts', marketing: 'Marketing (not ads)', tools: 'Tools', legal: 'Legal', one_offs: 'One-offs' } as const
 export const CASH_ACCOUNTS = { bank: 'Bank', paystack: 'Paystack' } as const
 export interface Entry { kind: EntryKind, day: string, line: string, campaign: string, amountPesewas: number }
 /** One as the page lists it: who entered it, how and when, and when it stopped counting */

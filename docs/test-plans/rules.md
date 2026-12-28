@@ -1,6 +1,6 @@
 # Senchi test plan: rules
 
-Tests for System → Rules (#1086, D430). Expected results were worked out by running the code: `scripts/rulebook-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
+Tests for System → Rules (#1086, D430) and System → Costs and cash (#1091, D432). Expected results were worked out by running the code: `scripts/rulebook-check.mjs`, `scripts/rule-entries-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
 
 ## 0. Test data
 
@@ -23,7 +23,7 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 1. Type `R17`. Clear it and type `refunds`.
 2. Clear it and choose **Not enforced yet**.
 
-**Expected:** Only R17, **Blocked in code** and **Block**. Then the rules that speak of refunds, R5 among them. Then R9 and R33 only, and opening R9 says **Not enforced yet** above what is meant to happen.
+**Expected:** Only R17, **Blocked in code** and **Block**. Then the rules that speak of refunds, R5 among them. Then R9 only, and opening it says **Not enforced yet** above what is meant to happen.
 
 ### A3. A limit kept elsewhere · 2 min · sysadmin
 **Steps:**
@@ -41,7 +41,7 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 **Steps:**
 1. Choose **Pending a measure**, then **Measured**.
 
-**Expected:** Twelve wait: R2, R3, R8, R13, R22, R23, R24, R25, R27, R28, R37 and R38. Twelve are measured, R1, R4 and R5 among them. **Partly measured** has R19, R30 and R31, and each says which part when opened.
+**Expected:** Nine wait: R13, R22, R23, R24, R25, R27, R28, R37 and R38. Sixteen are measured, R1, R2, R3 and R8 among them. **Partly measured** has R19 and R30, and each says which part when opened.
 
 ## B. Changing one
 
@@ -83,3 +83,61 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 2. Try 121.
 
 **Expected:** Both saves are in its history. 121 isn't taken: the most is 120 days.
+
+## C. Costs and cash
+
+Use months and days nobody has entered yet, and take off what you entered when you are done. No two-step sign-in is needed.
+
+### C1. A month of fixed costs · 4 min · sysadmin
+**Steps:**
+1. Open **System → Costs and cash**. Read **Missing**.
+2. Choose last month. Type `1,234.50` for People and `300` for Tools, and press **Save the month**.
+3. Type `0` on the four other lines and save.
+
+**Expected:** Before, last month is among what is missing. After step 2 the table has People GH₵1,234.50, Tools GH₵300, a total of GH₵1,534.50 and **Missing** on the other four, and **Missing** at the top names those four. After step 3 last month is missing nothing. The table has your name and the time.
+
+### C2. What it refuses · 2 min · sysadmin
+**Steps:**
+1. For last month's Tools type `1.234,50`, then `-5`, saving each.
+2. Under **Cash**, choose tomorrow in the day's box.
+
+**Expected:** Each is refused, such as "-5" isn't an amount in cedis, such as 1234.50, and Tools stays as it was. Tomorrow can't be chosen.
+
+### C3. Put one right · 3 min · sysadmin
+**Steps:**
+1. Enter last month's Tools again as `350`.
+2. Press the cross beside Legal and **Take it off**.
+3. Open **Corrected or taken off**.
+
+**Expected:** Tools says GH₵350. Legal is **Missing**, in the table and at the top, not GH₵0. The list at the bottom has GH₵300 for Tools and GH₵0 for Legal, with your name and when each stopped counting.
+
+### C4. A cash balance · 2 min · sysadmin
+**Steps:**
+1. Under **Cash**, enter today's balance for Bank only.
+2. Enter Paystack's.
+
+**Expected:** After step 1 only Paystack is missing: "Paystack: no balance in the last 7 days". After step 2 neither is.
+
+### C5. Ad spend, and a channel that stops · 4 min · sysadmin
+**Steps:**
+1. Under **Ad spend**, enter `20` for the channel `testads` three days ago.
+2. Enter `0` for `testads` two days ago.
+
+**Expected:** After step 1 the two days since, yesterday's included, are missing for testads. After step 2 nothing is: it has stopped.
+
+### C6. A CSV with mistakes in it · 4 min · sysadmin
+**Steps:**
+1. Under **Ad spend**, open **Import a CSV** and paste these lines, with days that have been:
+   `date,channel,campaign,amount`
+   `2026-12-01,testads,easter,12.50`
+   `2026-12-32,testads,easter,5`
+   `2026-12-02,testads,easter`
+2. Press **Check it**, then **Save 1 row**.
+
+**Expected:** 1 row can be saved. Lines 3 and 4 can't: "2026-12-32" isn't a day on the calendar, and 3 columns, not 4. Nothing is listed until you save; then the first row is, **from a CSV**, and the two that weren't read stay on screen. testads' days up to the next one entered are now missing: take the row off again.
+
+### C7. On a phone · 2 min · sysadmin
+**Steps:**
+1. Open the page on a phone and go through the three tabs.
+
+**Expected:** Nothing runs off the side; the table of months scrolls inside its own box. Amounts open the number keyboard.

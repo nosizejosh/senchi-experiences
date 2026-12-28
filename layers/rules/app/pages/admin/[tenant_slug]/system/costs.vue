@@ -136,7 +136,7 @@ const missing = computed(() => {
         <form class="space-y-3 rounded-lg border border-default p-4" @submit.prevent="saveCosts">
           <UFormField label="Month"><UInput v-model="month" type="month" :max="data.today.slice(0, 7)" class="w-full sm:w-48" /></UFormField>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <UFormField v-for="(label, key) in COST_LINES" :key="key" :label="label"><UInput v-model="costs[key]" inputmode="decimal" autocomplete="off" class="w-full"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput></UFormField>
+            <UFormField v-for="(label, key) in COST_LINES" :key="key" :label="label"><UInput v-model="costs[key]" inputmode="decimal" autocomplete="off" class="w-full" :ui="{ base: 'ps-13' }"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput></UFormField>
           </div>
           <p class="text-xs text-muted">A month counts once every line has an amount, 0 included. Ads by channel go under Ad spend, not here.</p>
           <p v-if="problem" class="text-sm text-error" role="alert">{{ problem }}</p>
@@ -169,7 +169,7 @@ const missing = computed(() => {
         <form class="space-y-3 rounded-lg border border-default p-4" @submit.prevent="saveCash">
           <div class="grid gap-3 sm:grid-cols-3">
             <UFormField label="Balance on"><UInput v-model="cash.day" type="date" :max="data.today" class="w-full" /></UFormField>
-            <UFormField v-for="(label, key) in CASH_ACCOUNTS" :key="key" :label="label"><UInput v-model="cash[key]" inputmode="decimal" autocomplete="off" class="w-full"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput></UFormField>
+            <UFormField v-for="(label, key) in CASH_ACCOUNTS" :key="key" :label="label"><UInput v-model="cash[key]" inputmode="decimal" autocomplete="off" class="w-full" :ui="{ base: 'ps-13' }"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput></UFormField>
           </div>
           <p class="text-xs text-muted">Once a week is enough: a balance counts for {{ data.missing.cashDays }} days.</p>
           <p v-if="problem" class="text-sm text-error" role="alert">{{ problem }}</p>
@@ -185,7 +185,7 @@ const missing = computed(() => {
             <UFormField label="Day"><UInput v-model="spend.day" type="date" :max="data.today" class="w-full" /></UFormField>
             <UFormField label="Channel" help="As its links have it (utm_source)"><UInput v-model="spend.line" list="rule-channels" autocapitalize="none" autocomplete="off" class="w-full" /></UFormField>
             <UFormField label="Campaign" help="As its links have it, or empty"><UInput v-model="spend.campaign" autocapitalize="none" autocomplete="off" class="w-full" /></UFormField>
-            <UFormField label="Spent that day"><UInput v-model="spend.amount" inputmode="decimal" autocomplete="off" class="w-full"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput></UFormField>
+            <UFormField label="Spent that day"><UInput v-model="spend.amount" inputmode="decimal" autocomplete="off" class="w-full" :ui="{ base: 'ps-13' }"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput></UFormField>
           </div>
           <datalist id="rule-channels"><option v-for="c in data.channels" :key="c" :value="c" /></datalist>
           <p class="text-xs text-muted">Every day a channel runs needs an amount. When it stops, enter 0 for that day: the days after it count as 0 until you enter an amount again.</p>

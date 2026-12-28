@@ -208,6 +208,10 @@ try {
   await enter('spend', '2019-04-11', 'instagram', 1_000, 'easter')
   await enter('spend', '2019-04-12', 'instagram', 0)
   await enter('spend', '2019-04-29', 'tiktok', 500)
+  // Two calls the AI gateway refused (#1093): a tool that isn't the desk's counts for R34, a desk that is off doesn't. An event is never deleted (D402), so the ones from an earlier run are counted first
+  const refusedBefore = Number((await one(`SELECT count(*) AS n FROM activity_event WHERE action = 'ai.refused' AND at < '2019-05-01' AND facts->>'reason' = 'not_its_tool'`)).n)
+  for (const reason of ['not_its_tool', 'switched_off']) await q(`INSERT INTO activity_event (id, at, level, kind, actor_kind, action, subject_type, subject_id, facts) VALUES (gen_random_uuid(), '2019-04-28T10:00:00Z', 'platform', 'system', 'system', 'ai.refused', 'ai_desk', 'sales', $1)`, [{ desk: 'sales', reason }])
+
   r = await work('2019-04-01', '2019-05-15')
   const ran45 = await one(`SELECT outcome, facts, actor_user_id FROM activity_event WHERE action = 'rules.measured' ORDER BY at DESC LIMIT 1`)
   check(r.json.days === 45 && ran45?.outcome === 'success' && ran45.facts.days === 45 && ran45.facts.byHand === true && ran45.facts.skipped === 0 && !!ran45.actor_user_id, `45 days asked for and worked out, none failed, and the event log says who asked (${JSON.stringify(ran45?.facts)})`)
@@ -277,6 +281,8 @@ try {
   same((await read('gates', '2019-04-29')).g2_months, 0, 'none the month before')
   const stop = await read('stop_rules', '2019-04-30')
   same(`${stop.months_above_break_even} ${stop.reserve}`, '1 463', 'the stop rules read the same')
+  const [tried, triedBefore] = [await read('agent_actions', '2019-04-30'), await read('agent_actions', '2019-04-27')]
+  check(tried[''] === refusedBefore + 1 && tried['desk:sales'] === refusedBefore + 1 && tried['desk:finance'] === 0 && triedBefore[''] === 0, `calls an AI desk's own list refused, not one refused because it was off (${tried['']} of ${refusedBefore + 1}, and ${triedBefore['']} before)`)
 
   console.log('== no value says why, never 0')
   await workNow()
@@ -316,8 +322,8 @@ try {
   console.log('== how things stand now')
   const now = async () => {
     await workNow()
-    const [waits, quotes, late, sale, ads, ai] = await Promise.all(['stops_confirmed_by', 'quote_turnaround', 'company_overdue', 'product_on_sale', 'ads_need_ratings', 'ai_spend'].map(m => at(m, today)))
-    return { waits: waits[''], quotes: quotes.waiting, late, sale: sale[''], ads, ai: ai.concierge }
+    const [waits, quotes, late, sale, ads, ai, tests] = await Promise.all(['stops_confirmed_by', 'quote_turnaround', 'company_overdue', 'product_on_sale', 'ads_need_ratings', 'ai_spend', 'ai_tests'].map(m => at(m, today)))
+    return { waits: waits[''], quotes: quotes.waiting, late, sale: sale[''], ads, ai: ai.concierge, desk: ai['desk:finance'], tests }
   }
   const was = await now()
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
@@ -327,6 +333,8 @@ try {
   const month = `${today.slice(0, 7)}-01`
   made.spend = (await one('SELECT cost_micro_usd AS n FROM concierge_spend WHERE month = $1', [month]))?.n ?? null
   await q(`INSERT INTO concierge_spend (month, cost_micro_usd) VALUES ($1, 1000000) ON CONFLICT (month) DO UPDATE SET cost_micro_usd = concierge_spend.cost_micro_usd + 1000000`, [month])
+  made.desk = (await one(`SELECT cost_micro_usd AS n FROM ai_desk_spend WHERE desk = 'finance' AND month = $1`, [month]))?.n ?? null
+  await q(`INSERT INTO ai_desk_spend (desk, month, cost_micro_usd) VALUES ('finance', $1, 2000000) ON CONFLICT (desk, month) DO UPDATE SET cost_micro_usd = ai_desk_spend.cost_micro_usd + 2000000`, [month])
   const rate = (await admin('GET', '/api/admin/concierge')).json?.settings?.usdToCedis ?? 12.8
   const is = await now()
   check(is.waits.top === was.waits.top + 1 && is.waits.bottom === was.waits.bottom + 2, `tomorrow's stops waiting for a yes: ${was.waits.top} of ${was.waits.bottom}, then ${is.waits.top} of ${is.waits.bottom}`)
@@ -336,6 +344,8 @@ try {
   check(is.sale.top === was.sale.top + 1 && is.sale.bottom === was.sale.bottom, `a product on sale without a paper it needs: ${was.sale.top}, then ${is.sale.top} of ${is.sale.bottom}`)
   same(is.ads[`product:${boat}`].value, 2, 'ratings a product on sale has')
   check(Math.abs(is.ai.value - was.ai.value - rate * 100) <= 1, `a dollar of the concierge at today's rate: ${was.ai.value}, then ${is.ai.value}`)
+  check(Math.abs(is.desk.value - was.desk.value - rate * 200) <= 1, `and two dollars of the Finance desk: ${was.desk.value}, then ${is.desk.value}`)
+  check(Object.keys(is.tests).length === 14 && Object.values(is.tests).every(t => t.why === 'not_tested' ? t.value === null : t.value !== null), `each AI desk's tests, or that none is on file: ${is.tests['desk:finance'].words}`)
 
   console.log('== the jobs')
   const clocks = Object.fromEntries((await q(`SELECT name, cron, timezone FROM pgboss.schedule WHERE name LIKE 'rules.%'`)).map(x => [x.name, `${x.cron} ${x.timezone}`]))
@@ -363,6 +373,8 @@ finally {
     const month = `${new Date().toISOString().slice(0, 7)}-01`
     if (made.spend === null) await q('DELETE FROM concierge_spend WHERE month = $1', [month])
     else await q('UPDATE concierge_spend SET cost_micro_usd = $2 WHERE month = $1', [month, made.spend])
+    if (made.desk === null) await q(`DELETE FROM ai_desk_spend WHERE desk = 'finance' AND month = $1`, [month])
+    else if (made.desk !== undefined) await q(`UPDATE ai_desk_spend SET cost_micro_usd = $2 WHERE desk = 'finance' AND month = $1`, [month, made.desk])
   }
   if (made.feed) await q('DELETE FROM channel_feed WHERE id = $1', [made.feed])
   await q('DELETE FROM payment WHERE booking_id = ANY($1)', [ids])

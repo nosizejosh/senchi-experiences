@@ -49,8 +49,8 @@ const SEED: Record<string, { limits: Record<string, number | string>, checked: s
   R29: { limits: { replyHours: 48 }, checked: 'daily', level: [2, 3] },
   R30: { limits: { g1Bookings: 40, g1CompanyDays: 4, g1Ratings: 20, g1KeptPercent: 20, g2Months: 3, g2Partners: 25, g2Companies: 12, g3SalesCedis: 400000, g3DaysWithoutOwner: 30 }, checked: 'weekly', level: [0] },
   R31: { limits: { firstDay: '2027-09-30', firstBookings: 40, firstCompanyDays: 4, secondDay: '2028-06-30', keptPercent: 18, reserveMonths: 1 }, checked: 'weekly', level: [1] },
-  R32: { limits: { deskCapCedis: 0 }, checked: 'live', level: [2] },
-  R33: { limits: { passPercent: 95 }, checked: 'event', level: 'block' },
+  R32: { limits: {}, checked: 'live', level: [2] },
+  R33: { limits: {}, checked: 'event', level: 'block' },
   R34: { limits: {}, checked: 'live', level: 'block' },
   R35: { limits: {}, checked: 'event', level: 'block' },
   R36: { limits: { outsidePercent: 30, directPercent: 60 }, checked: 'weekly', level: [1] },
@@ -176,17 +176,18 @@ describe('a rule as a setting (D267)', () => {
 describe('what the page says', () => {
   it('says where each rule stands, and never that something is stopped when it isn\'t', () => {
     const by = (s: string) => RULEBOOK.filter(r => rulebookState(r) === s).map(r => r.id).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))
-    expect(by('blocked')).toEqual(['R17'])
+    expect(by('blocked')).toEqual(['R17', 'R33', 'R34'])
     expect(rule('R17').except).toMatch(/until they are next edited/)
-    expect(by('part')).toEqual(['R6', 'R10', 'R14', 'R18', 'R29', 'R32', 'R34', 'R35'])
-    expect(by('unbuilt')).toEqual(['R9', 'R33'])
+    expect(by('part')).toEqual(['R6', 'R10', 'R14', 'R18', 'R29', 'R35'])
+    expect(by('built')).toEqual(['R32'])
+    expect(by('unbuilt')).toEqual(['R9'])
     expect(by('pending')).toEqual(['R13', 'R22', 'R23', 'R24', 'R25', 'R27', 'R28', 'R37', 'R38'])
     expect(by('partly')).toEqual(['R19', 'R30'])
     expect(by('measured')).toHaveLength(16)
   })
   it('says Not set where the plan names a limit and gives no figure', () => {
     const open = RULEBOOK.flatMap(r => (r.notSet ?? []).map(k => `${r.id}.${k}`))
-    expect(open).toEqual(['R10.budgetCedis', 'R15.companyDays', 'R25.rewardCapCedis', 'R32.deskCapCedis'])
+    expect(open).toEqual(['R10.budgetCedis', 'R15.companyDays', 'R25.rewardCapCedis'])
     const r10 = rule('R10')
     expect(ruleLimitWords(r10, r10.limits[0]!, 0)).toBe('Not set')
     expect(ruleLimitWords(r10, r10.limits[0]!, 500)).toBe('GH₵500')
@@ -197,7 +198,7 @@ describe('docs/code/71-rulebook.md lists the rules', () => {
   const doc = readFileSync(join(root, 'docs/code/71-rulebook.md'), 'utf8')
   const row = (r: BusinessRule) => `| ${[
     r.id, r.name, [r.measure, r.also].filter(Boolean).map(m => `\`${m}\``).join(', '),
-    r.limits.map(f => `${f.label}: ${ruleLimitWords(r, f, r.defaults[f.key])}${f.kind === 'number' ? ` (${ruleLimitWords(r, f, f.min)} to ${ruleLimitWords(r, f, f.max)})` : ''}`).join('; ') || 'none: yes or no',
+    r.limits.map(f => `${f.label}: ${ruleLimitWords(r, f, r.defaults[f.key])}${f.kind === 'number' ? ` (${ruleLimitWords(r, f, f.min)} to ${ruleLimitWords(r, f, f.max)})` : ''}`).join('; ') || (r.kept ? `none of its own: ${r.kept.map(k => k.label).join('; ')}` : 'none: yes or no'),
     checkedWords(r), r.level === 'block' ? 'block' : r.level.map(b => b.target).join(', '), RULEBOOK_STATES[rulebookState(r)].label
   ].join(' | ')} |`
   it('has each as the registry has it, and none besides (paste the row it asks for)', () => {

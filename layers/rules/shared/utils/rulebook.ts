@@ -82,8 +82,8 @@ export interface BusinessRule {
   gap?: string
   /** What gets past a rule that is otherwise built, said on the rule */
   except?: string
-  /** A limit kept in another setting, shown here and changed there: one number, one place */
-  kept?: { key: 'partnerAnswers' | 'conciergeCap' | 'askHelpCap' | 'quoteLate' | 'reviewAsked', label: string, page: string, where: string }[]
+  /** A limit kept in another setting, or in code (`page` null), shown here and changed there: one number, one place */
+  kept?: { key: 'partnerAnswers' | 'conciergeCap' | 'askHelpCap' | 'staffDeskCaps' | 'aiTestMark' | 'quoteLate' | 'reviewAsked', label: string, page: string | null, where: string }[]
   cross?: (s: RuleValues) => string | null
 }
 
@@ -225,7 +225,7 @@ export const RULEBOOK: BusinessRule[] = [
   {
     id: 'R13', area: 'selling', name: 'Every lead has a next step',
     waits: '#1095',
-    measure: 'lead_next_step_age', measures: 'Days since each open lead last had something done, or a next step agreed.',
+    measure: 'lead_next_step_age', measures: 'Days each open lead has gone without a dated next step: since its day passed, or since the step was last changed if it has no day.',
     limits: [{ key: 'days', kind: 'number', label: 'At most', unit: 'days', min: 1, max: 60 }],
     defaults: { days: 7 },
     checked: 'daily', response: 'Draft the follow-up for whoever holds the lead.',
@@ -441,26 +441,28 @@ export const RULEBOOK: BusinessRule[] = [
   {
     id: 'R32', area: 'ai', name: 'What AI may spend',
     measure: 'ai_spend', measures: 'What each AI desk\'s models cost this month, against its cap.',
-    limits: [{ key: 'deskCapCedis', kind: 'number', label: 'Any other desk, a month', help: 'What a new desk starts with. The plan asks for a cap for each and names a figure only for the concierge.', unit: 'cedis', min: 0, max: 20_000 }],
-    defaults: { deskCapCedis: 0 }, notSet: ['deskCapCedis'],
+    limits: [], defaults: {},
     checked: 'live', response: 'The desk stops until next month or until its cap is raised, and the owner is told.',
     level: [on('level', 'A desk at its cap', 2)], owner: PLATFORM_OWNER,
     kept: [
       { key: 'conciergeCap', label: 'The concierge, a month', page: 'concierge', where: 'System → Concierge' },
-      { key: 'askHelpCap', label: 'Ask Help, a month', page: 'concierge', where: 'System → Concierge' }
+      { key: 'askHelpCap', label: 'Ask Help, a month', page: 'concierge', where: 'System → Concierge' },
+      { key: 'staffDeskCaps', label: 'Each other desk, a month', page: 'ai-desks', where: 'System → AI desks' }
     ],
     built: [
-      { what: 'The concierge stops at its cap, with an email before and at it', code: 'layers/concierge/server/utils/conciergeService.ts', decision: 'D251' },
-      { what: 'Ask Help stops at its cap', code: 'layers/manual/shared/utils/askHelp.ts', decision: 'D269' }
+      { what: 'The concierge and Ask Help stop at their caps, with an email before and at them', code: 'layers/concierge/server/utils/conciergeService.ts', decision: 'D251, D269' },
+      { what: 'So does every other desk, whose work then waits for a person: no call reaches a model any other way', code: 'layers/concierge/server/utils/aiGateway.ts', decision: 'D435', whole: true }
     ]
   },
   {
     id: 'R33', area: 'ai', name: 'AI passes its tests first',
     measure: 'ai_tests', measures: 'The share of a desk\'s test set that passes, and prices it gave that the engine didn\'t.',
-    limits: [{ key: 'passPercent', kind: 'number', label: 'Passes, at least', help: 'A price the engine didn\'t give always fails: that isn\'t a setting.', unit: 'percent', min: 80, max: 100 }],
-    defaults: { passPercent: 95 },
-    checked: 'event', checkedWords: 'when a prompt or a model changes', response: 'The change can\'t be merged.',
-    level: 'block', owner: PLATFORM_OWNER
+    limits: [], defaults: {},
+    checked: 'event', checkedWords: 'when a prompt, a tool or a model changes', response: 'The change can\'t be merged, and a staff desk can\'t be switched on or work.',
+    level: 'block', owner: PLATFORM_OWNER,
+    kept: [{ key: 'aiTestMark', label: 'Passes, at least', page: null, where: 'It is part of the code, so a pull request changes it' }],
+    built: [{ what: 'A desk works only with a passing run on file for its instructions, its tools and the model in use', code: 'layers/concierge/server/lib/deskProof.ts', decision: 'D436, D437', whole: true }],
+    except: 'The concierge and Ask Help were taken as they were built and have no run on file yet: only a change to them needs one. Test them before they are switched on.'
   },
   {
     id: 'R34', area: 'ai', name: 'AI uses only its own tools',
@@ -468,7 +470,7 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [], defaults: {},
     checked: 'live', response: 'The call is refused and kept on record.',
     level: 'block', owner: PLATFORM_OWNER,
-    built: [{ what: 'The concierge is refused any tool that isn\'t on its list, and each one it uses is kept with the conversation', code: 'layers/concierge/server/utils/conciergeTools.ts', decision: 'D249' }]
+    built: [{ what: 'Every desk is refused a tool that isn\'t on its list, one that needs a person\'s yes, and one that does more than read while it reads someone else\'s words. Each refusal is one line in the event log', code: 'layers/concierge/server/utils/aiGateway.ts', decision: 'D435, D437', whole: true }]
   },
   {
     id: 'R35', area: 'ai', name: 'Personal data stays in',
