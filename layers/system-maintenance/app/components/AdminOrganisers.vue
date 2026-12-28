@@ -48,7 +48,7 @@ async function remove() {
   problem.value = ''
   try {
     const r = await $fetch<{ accounts: number, kept: string[], plans: number }>(`/api/admin/organizations/${o.id}/remove-application`, { method: 'POST', body: { confirmSlug: typed.value.trim() } })
-    toast.add({ title: 'Their details are removed', description: `${r.accounts ? 'Their account is deleted' : `Their account stays: ${r.kept.join(', ')}`}${r.plans ? `, and ${r.plans === 1 ? '1 past trip' : `${r.plans} past trips`} no longer name them` : ''}.`, color: 'success' })
+    toast.add({ title: 'Their details are removed', description: `${r.accounts ? 'Their account is deleted' : `Their account stays: ${r.kept.join(', ')}`}${r.plans ? `, and ${r.plans === 1 ? '1 trip no longer names' : `${r.plans} trips no longer name`} them` : ''}.`, color: 'success' })
     removing.value = null
     await refresh()
   }
@@ -123,7 +123,7 @@ async function remove() {
     <UModal :open="!!removing" title="Remove their details for good?" :description="removing?.name" @update:open="v => { if (!v) removing = null }">
       <template #body>
         <div class="flex flex-col gap-4 text-sm">
-          <p>Do this when they ask us to. It deletes their page, photo, line, number, what they sent us and their account. Their past trips stay for the people who went, without their name. It can't be undone.</p>
+          <p>Do this when they ask us to. It deletes their page, photo, line, number, what they sent us and their account, and their own photos in their trips' albums. Those trips stay for the people who went, without them. It can't be undone.</p>
           <p>If people are still going on a trip of theirs, it is refused until the trip is over.</p>
           <p v-if="removing?.phone">What they booked or joined as a guest is kept under their number. To forget that too, copy it now, {{ removing.phone }}, and search for it in <b>Guests and data</b>.</p>
           <UFormField :label="`Type ${removing?.slug} to confirm`" name="remove-slug">

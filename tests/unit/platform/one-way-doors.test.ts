@@ -215,12 +215,13 @@ describe('hard blocks in the code (D88)', () => {
     expect(route).toMatch(/requireSysAdmin\(event\)[\s\S]*requireTwoStep\([\s\S]*removeApplicant\(/)
     const util = readFileSync(join(root, 'server/utils/removeApplicant.ts'), 'utf8')
     // Every refusal, then the stored copies, then the rows, in one locked transaction
-    expect(util).toMatch(/\.transaction[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, 'organization', orgId\)[\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
+    expect(util).toMatch(/transaction\(look\)[\s\S]*\.transaction\([\s\S]*const now = await look\(tx\)\s+if \('no' in now\) return now/)
+    expect(util).toMatch(/const look = async \(tx: Tx\)[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, 'organization', orgId, [\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
     // Only what an applicant can have goes with it: anything else that points at the business refuses it
     expect(util).toMatch(/organization: \['file', 'invitation', 'member', 'org_application', 'organiser_profile', 'session'\],\s*user: \['account', 'member', 'session', 'two_factor'\]/)
     // A tour organiser taken on (#1071, D459): paused first, with nobody on a trip still to come, and their plans let go of only after every refusal
     expect(util).toMatch(/const organiser = a\?\.kind === 'organiser' && a\.status === 'approved'\s+if \(org\.isPlatform \|\| org\.isHost \|\| org\.isPartner \|\| \(a\?\.status === 'approved' && !organiser\)\) return/)
-    expect(util).toMatch(/if \(organiser && !page\?\.pausedAt\) return[\s\S]*if \(trips\.toCome\) return[\s\S]*heldBy\(tx, 'organization', orgId\)[\s\S]*store\.delete\(f\.path\)[\s\S]*await leavePlans\(tx, trips\)/)
+    expect(util).toMatch(/if \(organiser && !page\?\.pausedAt\) return[\s\S]*if \(trips\.toCome\) return[\s\S]*heldBy\(tx, 'organization', orgId, [\s\S]*forgetAlbumPeople\(first\.trips\.members[\s\S]*const now = await look\(tx\)[\s\S]*await leavePlans\(tx, trips, org\.name\)[\s\S]*store\.delete\(f\.path\)/)
     // The audit row stands or falls with it
     expect(util).toMatch(/trace\(\{ action: 'application\.removed', userId: by,.*\}, tx\)/)
   })
