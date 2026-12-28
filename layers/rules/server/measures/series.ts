@@ -131,7 +131,7 @@ export async function runMeasuresNow(signal?: AbortSignal) {
 }
 
 /** Names for the ids in parts: a business, a product, a company */
-async function namesOf(parts: string[]): Promise<Map<string, string>> {
+export async function namesOf(parts: string[]): Promise<Map<string, string>> {
   const ids = (kinds: string[]) => [...new Set(parts.flatMap(p => kinds.includes(p.split(':')[0]!) ? [p.split(':')[1]!] : []))]
   const [orgs, products, companies] = [ids(['partner']), ids(['product']), ids(['company', 'used'])]
   const db = getAdminDB()
@@ -143,9 +143,9 @@ async function namesOf(parts: string[]): Promise<Map<string, string>> {
   return new Map(rows.map(r => [r.id, r.name]))
 }
 
-const shown = (r: Row, names: Map<string, string>) => ({ part: r.part, name: names.get(r.part.split(':')[1] ?? '') ?? null, value: r.value, unit: r.unit, top: r.top, bottom: r.bottom, why: r.why, words: measureWords({ value: r.value, unit: r.unit as Worked['unit'], why: (r.why ?? undefined) as WhyNot | undefined }) })
+export const shown = (r: Row, names: Map<string, string>) => ({ part: r.part, name: names.get(r.part.split(':')[1] ?? '') ?? null, value: r.value, unit: r.unit, top: r.top, bottom: r.bottom, why: r.why, words: measureWords({ value: r.value, unit: r.unit as Worked['unit'], why: (r.why ?? undefined) as WhyNot | undefined }) })
 const ruleOf = (measure: string) => RULEBOOK.find(r => r.measure === measure || r.also === measure)?.id ?? null
-const platformId = async () => (await whose())[0]?.id ?? null
+export const platformId = async () => (await whose())[0]?.id ?? null
 
 /** The latest answer of every measure, for the whole platform */
 export async function latestMeasures() {
