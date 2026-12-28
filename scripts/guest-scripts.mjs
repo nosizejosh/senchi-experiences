@@ -4,7 +4,8 @@
  * JavaScript the browser fetched and its compressed size, and fails when any
  * of it holds back-office text: a settings group's words (`intro` in a
  * RuleGroup, System pages only), the tax settings' names (`tax.ts`) or
- * a check's (`shared/utils/*Check.ts`, the forms and the server only). One shared file that a page uses for one
+ * a check's (`shared/utils/*Check.ts`, the forms and the server only); and
+ * when it holds the icon library, which guest pages draw nothing with (#1175). One shared file that a page uses for one
  * line comes whole, so such text is how a page quietly nears its limit; the
  * limit itself is Lighthouse's (`lighthouserc.cjs`). Used by the smoke test;
  * runs locally against any base URL.
@@ -21,9 +22,14 @@ import { waitFor } from './lib/money-test.mjs'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
-// A stay's page (/stays/senchi-f2) joins once #1174 takes the company settings' words out of it
-const PAGES = ['/', '/?start=stays', '/lake-day-out', '/plan/lake-day-out', '/plan/lake-day-out?with=test-kotoka-pickup', '/saved']
+const PAGES = ['/', '/?start=stays', '/lake-day-out', '/plan/lake-day-out', '/plan/lake-day-out?with=test-kotoka-pickup', '/stays/senchi-f2', '/partners/test-gorge-guides', '/saved']
 const pages = process.argv.length > 3 ? process.argv.slice(3) : PAGES
+
+/** A staff page, which does load the icon library: it proves the words looked for are still the library's */
+const STAFF = '/signin'
+if (!pages.includes(STAFF)) pages.push(STAFF)
+/** From the list of icons @nuxt/icon bundles with the library */
+const ICON_LIBRARY = '"prefix":"lucide"'
 
 /**
  * Back-office sentences by the file that holds them. A group whose intro has a value in it goes by its labels.
@@ -76,10 +82,14 @@ for (const path of pages) {
   const got = Object.values(files).sort((a, b) => b.bytes - a.bytes)
   const total = got.reduce((n, f) => n + f.bytes, 0)
   const held = []
+  let library = false
   for (const { name, text, unread } of await Promise.all(bodies)) {
+    library ||= !!text?.includes(ICON_LIBRARY)
     if (unread) held.push(`${name} could not be read: ${unread}`)
-    else for (const s of sentences) if (text.includes(s.text)) held.push(`${s.file} in ${name}: "${s.text.slice(0, 60)}"`)
+    else if (path !== STAFF) for (const s of sentences) if (text.includes(s.text)) held.push(`${s.file} in ${name}: "${s.text.slice(0, 60)}"`)
   }
+  if (library && path !== STAFF) held.push('the icon library: draw the icon as an <svg> (app/plugins/guest-icons.client.ts)')
+  if (!library && path === STAFF) held.push('no icon library on a staff page: ICON_LIBRARY no longer finds it, so the guest pages above prove nothing')
   if (pending.size) held.push(`${pending.size} scripts still loading after 20 seconds`)
   // A stop that isn't in the seeds would leave the planner's page as it is without one, and pass: the guest must see it
   if (path.includes('with=test-kotoka-pickup') && !/kotoka/i.test(await page.locator('body').innerText())) held.push('the pick-up from Kotoka isn\'t on the page: is it in the seeds?')

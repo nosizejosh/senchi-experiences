@@ -20,7 +20,7 @@ import { computed, ref, watch } from 'vue'
 import { useAuth } from './useAuth'
 
 // Role hierarchy (lower index = higher privilege)
-const ROLE_HIERARCHY = ['owner', 'admin', 'member', 'viewer'] as const
+const ROLE_HIERARCHY = ['owner', 'admin', 'member', 'viewer', 'scout'] as const
 type RoleName = typeof ROLE_HIERARCHY[number]
 
 // Permission definitions matching server-side
@@ -59,6 +59,10 @@ const ROLE_PERMISSIONS: Record<RoleName, Record<string, string[]>> = {
     project: ['read'],
     file: ['read'],
     settings: ['read']
+  },
+  // Finds partners in the field (#1102, D441): their own prospects and packs, nothing else
+  scout: {
+    prospect: ['create', 'read', 'update']
   }
 }
 
