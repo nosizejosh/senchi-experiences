@@ -52,6 +52,8 @@ const ALL = 'all'
 const pick = (k: Filter) => (v: string) => set({ [k]: v === ALL ? undefined : v })
 const whoItems = computed(() => [{ value: ALL, label: 'Anyone' }, ...PLATFORM_WHO, ...(asked.value.who && !PLATFORM_WHO.some(w => w.value === asked.value.who) ? [{ value: asked.value.who, label: 'One person' }] : [])])
 const orgItems = computed(() => [{ value: ALL, label: 'Every business' }, ...(data.value?.organizations ?? []).map(o => ({ value: o.id, label: o.name }))])
+const outcomeItems: Array<{ value: string, label: string }> = [{ value: ALL, label: 'Any' }, ...PLATFORM_OUTCOMES]
+const levelItems: Array<{ value: string, label: string }> = [{ value: ALL, label: 'Anyone' }, ...PLATFORM_LEVELS]
 const search = ref(asked.value.q ?? '')
 watch(() => asked.value.q, (q) => { search.value = q ?? '' })
 
@@ -95,10 +97,10 @@ async function download() {
         <USelect :model-value="asked.who ?? ALL" :items="whoItems" value-key="value" class="w-full" aria-label="Who" @update:model-value="pick('who')" />
       </UFormField>
       <UFormField label="Outcome" name="outcome" class="w-[calc(50%-0.25rem)] sm:w-36">
-        <USelect :model-value="asked.outcome ?? ALL" :items="[{ value: ALL, label: 'Any' }, ...PLATFORM_OUTCOMES]" value-key="value" class="w-full" aria-label="Outcome" @update:model-value="pick('outcome')" />
+        <USelect :model-value="asked.outcome ?? ALL" :items="outcomeItems" value-key="value" class="w-full" aria-label="Outcome" @update:model-value="pick('outcome')" />
       </UFormField>
       <UFormField label="Seen by" name="level" class="w-[calc(50%-0.25rem)] sm:w-48">
-        <USelect :model-value="asked.level ?? ALL" :items="[{ value: ALL, label: 'Anyone' }, ...PLATFORM_LEVELS]" value-key="value" class="w-full" aria-label="Seen by" @update:model-value="pick('level')" />
+        <USelect :model-value="asked.level ?? ALL" :items="levelItems" value-key="value" class="w-full" aria-label="Seen by" @update:model-value="pick('level')" />
       </UFormField>
       <UFormField label="From" name="from" class="w-[calc(50%-0.25rem)] sm:w-40">
         <UInput type="date" :model-value="asked.from ?? ''" :max="asked.to" class="w-full" @change="set({ from: ($event.target as HTMLInputElement).value || undefined })" />
