@@ -87,7 +87,7 @@ const nearYou = computed(() => {
 const together = computed(() => route.query.together === '1')
 const occasionsHeading = ref<HTMLElement | null>(null)
 /** The keyboard and the screen reader go where the page goes */
-const toOccasions = () => setTimeout(() => occasionsHeading.value?.focus({ preventScroll: true }), 50)
+const toOccasions = () => occasionsHeading.value?.focus({ preventScroll: true })
 const stayCards = computed(() => experiences.value.filter(e => e.kind === 'stay_night'))
 
 const inMood = (m: Mood) => themes.value.filter(t => moodOf(t.slug) === m)
@@ -165,7 +165,7 @@ useSeoMeta({
 })
 // Who we are, for search and AI assistants (#117)
 const site = useGeoSite()
-useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
+useHead(() => ({ titleTemplate: null, link: [{ rel: 'canonical', href: `${site.origin}${door.value === 'stays' ? '/?start=stays' : '/'}` }], script: ldScript(organizationLd(site)) }))
 </script>
 
 <template>
@@ -221,11 +221,11 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
     </section>
 
     <section id="occasions" ref="tabsSection" class="mx-auto mt-9 max-w-5xl scroll-mt-16" aria-labelledby="occasions-heading">
-      <h2 id="occasions-heading" ref="occasionsHeading" :tabindex="together ? -1 : undefined" class="px-4" :class="together ? 'font-heading text-[1.375rem] font-extrabold tracking-[-0.02em]' : 'text-sm font-semibold text-ds-ink-muted'">
+      <h2 id="occasions-heading" ref="occasionsHeading" tabindex="-1" class="px-4" :class="together ? 'font-heading text-[1.375rem] font-extrabold tracking-[-0.02em]' : 'text-sm font-semibold text-ds-ink-muted'">
         {{ together ? 'Pick an occasion' : 'Or pick an occasion' }}
       </h2>
       <p v-if="together" class="mt-1 px-4 text-base">
-        Pick one and I'll lay out a day. Then you send it to your friends, and they vote.
+        Pick one that's open and I'll lay out a day. Then you send it to your friends, and they vote.
       </p>
       <TransitionGroup
         ref="tablist"
@@ -338,14 +338,14 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
           <span class="-ml-2.5 size-9 rounded-full border-2 border-ds-ink bg-ds-hibiscus" />
           <span class="-ml-2.5 size-9 rounded-full border-2 border-ds-ink bg-ds-lagoon" />
         </span>
-        <span class="min-w-0 flex-1">
+        <div class="min-w-0 flex-1">
           <h2 id="friends-heading" class="font-bold">
             Going with friends?
           </h2>
           <span class="mt-0.5 block text-sm text-white">
             Plan it together, vote on the stops, and each pay your own share.
           </span>
-        </span>
+        </div>
         <span class="sr-only">Pick an occasion to start.</span>
         <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
       </NuxtLink>

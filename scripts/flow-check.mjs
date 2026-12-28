@@ -1535,11 +1535,22 @@ async function goingWithFriends() {
     expect(opened && await sheet.getByRole('heading', { name: 'Plan it together' }).isVisible(), 'Planner: once the day is there, Plan it together opens by itself')
     await shot('friends-3-planner')
     await sheet.getByRole('button', { name: 'Not now' }).click()
-    expect(!/together/.test(p.url()), `Planner: the wish leaves the address (${new URL(p.url()).search})`)
+    expect(!new URL(p.url()).search, `Planner: the wish and the chat leave the address (${new URL(p.url()).search})`)
     // The day is there once it asks for its price: the sheet would be open by then
     const priced = () => p.waitForResponse(r => /\/api\/plan\/quote/.test(r.url()), { timeout: 15_000 })
     await Promise.all([priced(), p.reload({ waitUntil: 'networkidle' })])
     expect(await sheet.count() === 0, 'Planner: it opens once, not again on a reload')
+    // By way of the ideas, and a day built from nothing: the wish goes along
+    await p.goto(`${base}/lake-day-out?together=1`, { waitUntil: 'networkidle' })
+    await p.getByRole('link', { name: 'Or build your own from ideas' }).first().click()
+    await p.waitForURL(/\/ideas\?together=1/, { timeout: 15_000 })
+    await p.getByRole('link', { name: 'Back to my plan' }).click()
+    expect(await sheet.waitFor({ timeout: 15_000 }).then(() => true, () => false), 'Planner: reached by way of the ideas, the sheet opens too')
+    await sheet.getByRole('button', { name: 'Not now' }).click()
+    await p.goto(`${base}/plan?mood=celebrating&together=1`, { waitUntil: 'networkidle' })
+    await p.getByRole('button', { name: 'Show me my day' }).click({ timeout: 15_000 })
+    await p.waitForURL(u => !u.search.includes('chat='), { timeout: 8000 })
+    expect(await sheet.count() === 0 && /together=1/.test(p.url()), 'Planner: an empty day of their own waits for its stops')
     await Promise.all([priced(), p.goto(`${base}/plan/lake-day-out?together=1&g=abcdefghjkmn`, { waitUntil: 'networkidle' })])
     expect(await sheet.count() === 0, 'Planner: and not on a plan that is shared already')
   }
