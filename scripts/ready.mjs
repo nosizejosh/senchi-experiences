@@ -8,6 +8,8 @@
  *   every open pull request then failed);
  * - `db:generate` finds nothing to write (two branches each adding a
  *   migration can leave the newest snapshot without one of the columns);
+ * - a secret in any of the branch's commits, and new code patterns or flawed
+ *   dependencies to look at (#1115, scripts/security-scan.mjs);
  * - the docs guard, on the pull request's own description;
  * - a trial merge with its base and with every other open pull request
  *   (#897, #913 and #955 clashed, seen only after CI had run on each).
@@ -24,6 +26,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
+import { readyLines, scan } from './security-scan.mjs'
 
 const MIGRATIONS = 'supabase/migrations'
 
@@ -91,7 +94,7 @@ async function main(number) {
     for (const m of ok ? [] : more) console.log(`     ${m}`)
   }
 
-  console.log('The whole unit suite, lint, db:generate, the docs guard and the trial merges. A few minutes.')
+  console.log('The whole unit suite, lint, db:generate, the security scans, the docs guard and the trial merges. A few minutes.')
   const t = run('npm', ['run', 'test:run'], { env })
   const { totals, failed } = testLines(t.out)
   note(t.status === 0, `\`npm run test:run\`: ${totals.join(', ') || 'no totals: it didn\'t run'}`, failed)
@@ -111,6 +114,8 @@ async function main(number) {
 
   const base = pr.base.ref
   git('fetch', '-q', 'origin', base)
+  for (const { ok, line, more } of readyLines(scan({ since: `origin/${base}` }))) note(ok, line, more)
+
   const dir = mkdtempSync(join(tmpdir(), 'ready-'))
   try {
     writeFileSync(join(dir, 'body.md'), withLines(pr.body ?? '', proof))
