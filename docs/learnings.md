@@ -499,3 +499,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | A quote typed as 1,235 became 1,240, a net rate of 120.50 became 121 and a refund of GH₵176.01 became 176, with nothing said | `UInputNumber` rounds what is typed to its `step` when the box is left, counting from `min`, and the step is 1 when none is given. The step was meant for the + and − buttons | `:step-snapping="false"` on amounts and stepped boxes, with two decimals shown so the box never reads finer than what is saved: the buttons keep their step, and `min` and `max` still hold. Where only steps, whole cedis or whole percents are kept, the box says so | `vue-traps.test.ts` reads every page's boxes; `price-change-check.mjs` types into a rate and a quote as a person does, since `fill()` with a round number never showed it |
+
+## The planner over its limit again, with settings text inside (28 Dec 2026, #1166)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The planner opened from a shared link went to 206,222 bytes of JavaScript, over its 204,800 (D53), so every full pull request into develop failed | Pull requests that each passed alone added up. About 4 KB of the page was the back office's: the Partner answers settings (two numbers were read out of the group as the file loaded, so the bundler kept it all), the checks on photos and peak dates, the tax settings, and Nuxt UI's icon helpers for one WhatsApp icon | What guests use sits apart from settings and checks; the icon is drawn in the page. 201,941 bytes, and 2 to 4 KB less on the other guest pages | `scripts/guest-scripts.mjs` in the smoke test finds back-office text in guest scripts and prints each page's size; `guest-weight.test.ts` refuses a Nuxt UI component in a guest file |
