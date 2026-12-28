@@ -64,6 +64,8 @@ export const activityEvent = pgTable('activity_event', {
   index('activity_event_supplier_idx').on(t.supplierOrganizationId, t.at).where(sql`${t.supplierOrganizationId} is not null`),
   index('activity_event_payment_idx').on(t.paymentReference).where(sql`${t.paymentReference} is not null`),
   index('activity_event_request_idx').on(t.requestId).where(sql`${t.requestId} is not null`),
+  index('activity_event_actor_idx').on(t.actorUserId).where(sql`${t.actorUserId} is not null`),
+  index('activity_event_subject_idx').on(t.subjectId).where(sql`${t.subjectId} is not null`),
   index('activity_event_audit_idx').on(t.auditId).where(sql`${t.auditId} is not null`),
   index('activity_event_at_idx').on(t.at),
   index('activity_event_written_idx').on(t.writtenAt),
@@ -75,6 +77,25 @@ export const activityEvent = pgTable('activity_event', {
   check('activity_event_kind_check', sql`${t.kind} in ('booking', 'money', 'partner', 'message', 'product', 'settings', 'team', 'access', 'system')`),
   check('activity_event_actor_check', sql`${t.actorKind} in ('user', 'partner', 'guest', 'agent', 'job', 'system')`),
   check('activity_event_outcome_check', sql`${t.outcome} in ('success', 'failure', 'pending', 'held')`)
+])
+
+/**
+ * The words staff typed beside an event, and what went wrong in a provider's
+ * words (#1036, D426): why a refund was given, which stop was taken off.
+ * They can hold a guest's name, so they are never in the log: this table can
+ * be changed, forgetting a guest clears its bookings' rows, and a row goes
+ * with its event. 82Brands and, on a booking's own page, its host read them.
+ */
+export const eventWords = pgTable('activity_words', {
+  /** The event they are about. No foreign key, as the log has none (D330) */
+  eventId: uuid('event_id').primaryKey(),
+  bookingId: uuid('booking_id'),
+  /** What it was about when only words say it: a stop staff typed, a company */
+  about: text('about'),
+  reason: text('reason'),
+  error: text('error')
+}, t => [
+  index('activity_words_booking_idx').on(t.bookingId).where(sql`${t.bookingId} is not null`)
 ])
 
 /**

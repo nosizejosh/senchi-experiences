@@ -140,7 +140,7 @@ describe('who looked', () => {
     return m ? { method: m[2]!.toUpperCase(), path: `/api/${m[1]!.replace(/\[[^\]]+\]/g, 'x')}` } : null
   }
   /** Writes its own event, or has nothing about anyone in it */
-  const OWN = ['/api/org/activity', '/api/admin/lab/pay']
+  const OWN = ['/api/org/activity', '/api/admin/activity/export', '/api/admin/lab/pay']
 
   it('a new route of staff\'s that sends a file is an event too', () => {
     const senders = server.filter(f => /content-disposition/i.test(readFileSync(f, 'utf8'))).map(routeOf).filter(r => r && /^\/api\/(?:host|partner|admin|org)\//.test(r.path)) as Array<{ method: string, path: string }>

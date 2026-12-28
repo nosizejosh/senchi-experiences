@@ -1,6 +1,6 @@
 # 69 Traceability: the one event log
 
-Decisions D402, D403 and D425 (#989, #990, #991, #1035). Everything that happens leaves one row in `activity_event`, written by `trace()`. Hosts and partners read their own in Settings → Activity, 82Brands reads all of it, and a booking's **History** is drawn from it. The starter's audit log ([04](04-audit-logging.md)) runs beside it until its callers have moved (#989, slice 5).
+Decisions D402, D403, D425 and D426 (#989, #990, #991, #1035, #1036). Everything that happens leaves one row in `activity_event`, written by `trace()`. Hosts and partners read their own in Settings → Activity, 82Brands reads all of it, and a booking's **History** is drawn from it. The starter's audit log ([04](04-audit-logging.md)) runs beside it until its callers have moved (#989, slice 5).
 
 ## Write an event
 
@@ -20,6 +20,7 @@ await trace({
 - **`level: 'platform'`** keeps an event from the host. You can't ask for the opposite: an event reaches a tenant only when `trace()` finds whose it is.
 - **`change`** for a setting or a field: `[{ field, before, after }]`. A field about a person, and any value that isn't a number, yes or no, a day or one of our own words, says only that it changed.
 
+- **`words`** for what someone typed or a provider answered: `{ about, reason, error }`. They go to `activity_words`, never into the event: a table that can be changed, whose rows go with their event. Keep contacts out of them all the same.
 - **`at`** when it happened earlier than now. `tracePaymentIn()` writes a payment once, whichever of Paystack's notice, its retry or our own check gets there.
 
 ## What an event may hold
@@ -81,11 +82,21 @@ To pull a story in Supabase: `select at, action, actor_kind, facts from activity
 
 `LOOKS` in `layers/activity/server/utils/looks.ts` lists the addresses, and `traceLook()` writes the event after a 200 has gone. **A new staff route that shows a guest's phone or email, or sends a file, gets a line there** (the test finds the second kind by itself). A route that knows more than its address says (whose chat, how many numbers) writes its own event and says so in the test's `OWN`.
 
+## System → Activity
+
+`GET /api/admin/activity`, its file `POST …/export`, and `PlatformActivity.vue`.
+
+- **Its reader is its own:** `platformFeed()` has no `mayRead()`, so only a route that has checked for a sys-admin may call it (a test lists them). Never widen the tenants' reader instead.
+- **A story** is `storyKey()` (what was pasted) and `story()` (what it pulls). Each key is looked up by its own index (`anyOf()`), never in one long `or`. A payment also brings what its own request or notice did, for its booking or for none, and of a job run only its booking's, so a sweep that touched fifty bookings brings one.
+- **Words** go beside an event with `trace({ words })`, both or neither. `forgetWords()` takes a booking's when its guest is forgotten; words about no booking stay until their event goes, so ask staff to leave names out.
+- **`request_id` is at the end of each line of the server's log,** so a line in Railway and a story here find each other.
+- **Jumps:** `lookForJumps()`, queue `activity.jumps`, at 17 minutes past each hour: today and yesterday, each against the average of the 28 days before it, in `WHAT` by what counts as one. The key `kind:day` keeps it from being told twice. A new kind goes there, in `ACTIVITY_ALERT_RULES`, in `JUMPS` (its words) and in the table's check.
+- **AI agents' reads** are `agent_call_day`, a number a day for each way in and assistant, counted in the plugin that wraps every request. The monthly counts in System → AI and agents (D113) are as they were.
+
 ## Checks
 
 `tests/unit/activity/`; `scripts/activity-check.mjs` (a booking booked, paid, answered, messaged, cancelled and forgotten, with every row read for personal data; the log refusing every insert while a booking is made); `scripts/rls-cross-tenant.mjs` (each organisation reads its own rows and columns, and writes none); `scripts/api-cross-tenant.mjs` (another organisation's activity, as a page and a file).
 
 ## Still to come (#989)
 
-- **Slice 4:** System → Activity, the API, alerts.
 - **Slice 5:** the callers of `logAuditEvent()` and the direct inserts into `audit_log` move over.
