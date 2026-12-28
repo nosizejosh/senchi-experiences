@@ -414,6 +414,14 @@ describe('the guard knows what sends and what moves money (#715, #723)', () => {
     expect(senders).toEqual(expect.arrayContaining(['sendTemplate', 'notifyGuest', 'coverBySms']))
     expect(senders.filter(n => !lines.test(`await ${n}(x)`)), 'add these to the messages door in scripts/pr-guard.mjs').toEqual([])
   })
+  it('a tour organiser\'s share is money, and is earned only while their page is open (#992, D429)', () => {
+    const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
+    expect(paths.some(r => r.test('layers/organisers/server/utils/organiserShare.ts'))).toBe(true)
+    const share = readFileSync(join(root, 'layers/organisers/server/utils/organiserShare.ts'), 'utf8')
+    expect(share).toMatch(/return o && row && isLive\(o, on\) && \(row\.shareValue \?\? rules\.shareBp\) > 0 \? row\.id : null/)
+    // Their own only: who it is comes from the session, never the request
+    for (const f of ['earnings', 'statement']) expect(readFileSync(join(root, `layers/organisers/server/api/organiser/${f}.get.ts`), 'utf8'), f).toMatch(/organiserOf\(/)
+  })
   it('in-stay orders, their refunds and cancelling a booking are money', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
     for (const f of ['inStayOrders', 'inStayHost', 'cancelBooking']) expect(paths.some(r => r.test(`layers/booking/server/utils/${f}.ts`)), f).toBe(true)
