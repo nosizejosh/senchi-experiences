@@ -125,8 +125,8 @@ describe('what is kept', () => {
 })
 
 describe('which filter, whose, and what a partner may see', () => {
-  it.each([['booking.submitted', 'booking', 'booking'], ['payment.received', undefined, 'money'], ['booking.payment_refunded', 'booking', 'money'], ['partner.ask_told', 'booking', 'partner'], ['booking.line_accepted', 'booking', 'partner'], ['quote_ready', 'messages', 'message'], ['guest.exported', 'guest_data', 'access'], ['whatsapp.chat_read', 'messages', 'access'], ['product.create', 'catalogue', 'product'], ['rules.settings_changed', 'settings', 'settings'], ['redis_get_failed', 'infra', 'system']])('%s', (action, category, kind) => {
-    expect(activityKind(action, category)).toBe(kind)
+  it.each([['booking.submitted', 'booking'], ['payment.received', 'money'], ['booking.payment_refunded', 'money'], ['partner.ask_told', 'partner'], ['booking.line_accepted', 'partner'], ['push_trip_reminder', 'message'], ['reset_password', 'message'], ['guest.exported', 'access'], ['organiser.numbers_read', 'access'], ['whatsapp.chat_read', 'access'], ['product.create', 'product'], ['rules.settings_changed', 'settings'], ['auth.sign-in.email', 'team'], ['redis_get_failed', 'system']])('%s', (action, kind) => {
+    expect(activityKind(action)).toBe(kind)
   })
 
   it('82Brands\' own checks stay with 82Brands', () => {

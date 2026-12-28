@@ -54,7 +54,7 @@ export const activityEvent = pgTable('activity_event', {
   jobRunId: uuid('job_run_id'),
   /** The stored notice (`payment_event.id`) being worked through */
   webhookEventId: uuid('webhook_event_id'),
-  /** The starter's audit row written beside it (`logAuditEvent()`), until every caller has moved (#989, slice 5) */
+  /** The old audit log's row written beside it, before #1037. The seals are over it, so it stays */
   auditId: integer('audit_id'),
   /** When it was written, by the database's own clock (a trigger sets it): its day is the day it is checked and kept by. `at` can be earlier, for a payment found late */
   writtenAt: timestamp('written_at', { withTimezone: true }).defaultNow().notNull()

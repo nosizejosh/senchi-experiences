@@ -4,7 +4,7 @@ import { activityEvent, eventWords } from '../../../../server/database/schema'
 import type { ActivityChange } from '../../../../server/database/schema'
 import { getAdminDB } from '../../../../server/utils/db-admin'
 import {
-  activityAction, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, changeForPartner, factsForPartner, isActivityId, looksLikePayment,
+  activityAction, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, changeForPartner, factsForPartner, isActivityId, looksLikePayment, wordsBeside,
   type ActivityActorKind, type ActivityKind, type ActivityLevel, type ActivityOutcome
 } from '../../shared/utils/activity'
 import { actorFrom, orgInPath, traceContext } from './traceContext'
@@ -25,8 +25,7 @@ import { actorFrom, orgInPath, traceContext } from './traceContext'
  */
 export interface TraceInput {
   action: string
-  /** The starter's category, which picks the filter when the action doesn't (`logAuditEvent()`) */
-  category?: string
+  /** Its filter, when the action doesn't say it (`activityKind()`) */
   kind?: ActivityKind
   /** `platform` keeps it from the host and partner. `tenant` is asked for by default and given only when it is known whose it is */
   level?: ActivityLevel
@@ -41,7 +40,8 @@ export interface TraceInput {
   /**
    * Words someone typed, or a provider answered: kept beside the event in
    * `activity_words`, where forgetting a guest reaches them, never in it. A
-   * contact in them is still the caller's to keep out
+   * `reason`, `error`, `stop` or `company` given as a fact goes there by
+   * itself when it isn't one of our own words. Contacts are masked
    */
   words?: { about?: string | null, reason?: string | null, error?: string | null }
   auditId?: number | null
@@ -54,9 +54,6 @@ type DB = NodePgDatabase<Record<string, unknown>> | { execute: NodePgDatabase['e
 interface Whose { organizationId: string | null, partnerId: string | null, bookingId: string | null, bookingCode: string | null, paymentReference: string | null }
 /** Paystack's own time is used only when this comes well after it */
 const LATE_MS = 5 * 60_000
-
-/** More than any box for a reason takes */
-const MOST_WORDS = 500
 
 const NOBODY: Whose = { organizationId: null, partnerId: null, bookingId: null, bookingCode: null, paymentReference: null }
 
@@ -102,8 +99,9 @@ export async function trace(input: TraceInput, tx?: DB): Promise<string | null> 
   if (tx) return write(input, tx)
   try {
     const db = getAdminDB()
-    // The words are half of it: both or neither
-    return input.words ? await db.transaction(async tx => await write(input, tx)) : await write(input, db)
+    // Its words are half of it: both or neither
+    const beside = wordsBeside(input.words, input.facts, activityFacts(input.facts).left)
+    return Object.values(beside).some(Boolean) ? await db.transaction(async tx => await write(input, tx)) : await write(input, db)
   }
   catch (err) {
     notKept(input.action, err)
@@ -118,7 +116,7 @@ async function supplierIn(db: DB, bookingId: string, hostId: string, facts: Reco
     ? sql`id = ${String(facts.line)}::uuid`
     : facts?.product ? sql`product_slug = ${String(facts.product)}` : null
   if (stop) return (await of(sql`select supplier_organization_id as id from booking_line where booking_id = ${bookingId}::uuid and ${stop} and supplier_organization_id is not null limit 1`))[0]?.id ?? null
-  if (!facts?.change) return null
+  if (!isActivityId(facts?.change)) return null
   const all = await of(sql`select distinct s->>'organizationId' as id from weather_change c cross join jsonb_array_elements(c.suppliers) s where c.id = ${String(facts.change)}::uuid and c.booking_id = ${bookingId}::uuid and s->>'organizationId' <> ${hostId}`)
   return all.length === 1 ? all[0]!.id : null
 }
@@ -146,7 +144,7 @@ async function write(input: TraceInput, db: DB): Promise<string> {
   const c = traceContext()
   const action = activityAction(input.action)
   const subject = activitySubject(input.subject?.type, input.subject?.id)
-  const { facts } = activityFacts(input.facts)
+  const { facts, left } = activityFacts(input.facts)
   const found = await whose(db, subject.type, subject.id, facts ?? {}, action === 'partner.create' ? input.facts?.host : null)
   const kept = await onlyReal(db, facts, found.bookingCode)
   // A code or an address is kept only for what it names: a booking that is there, and a business by its id, never its address
@@ -183,7 +181,7 @@ async function write(input: TraceInput, db: DB): Promise<string> {
   const [row] = await db.insert(activityEvent).values({
     ...(input.at ? { at: input.at } : {}),
     level,
-    kind: input.kind ?? activityKind(action, input.category),
+    kind: input.kind ?? activityKind(action),
     organizationId,
     supplierOrganizationId: supplier,
     actorKind: actor.kind,
@@ -205,7 +203,7 @@ async function write(input: TraceInput, db: DB): Promise<string> {
     webhookEventId: c.webhookEventId ?? null,
     auditId: input.auditId ?? null
   }).returning({ id: activityEvent.id })
-  const [about, reason, error] = [input.words?.about, input.words?.reason, input.words?.error].map(w => w?.trim().slice(0, MOST_WORDS) || null)
+  const { about, reason, error } = wordsBeside(input.words, input.facts, left)
   if (about || reason || error) await db.insert(eventWords).values({ eventId: row!.id, bookingId: found.bookingId, about, reason, error })
   return row!.id
 }

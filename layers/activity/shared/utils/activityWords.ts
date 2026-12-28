@@ -105,8 +105,8 @@ export function activityWords(action: string, statusWords: Record<string, { labe
 }
 
 /** Detail keys in words; flags and internal fields left out */
-const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', kind: 'what', channel: 'by', result: 'result', outcome: null, totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by', code: null, line: null, item: null, change: null, order: null, group: null, verified: 'Paystack took', notice: 'its notice said', partnersPesewas: 'to partners', priceOffPesewas: 'refund off the price', amountPesewas: null, keptAs: 'kept as', itemsBefore: 'items then' }
-const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no', admin: 'by staff', late_payment: 'paid too late', overpaid: 'paid twice' }
+const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', about: 'about', kind: 'what', channel: 'by', result: 'result', outcome: null, totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by', code: null, line: null, item: null, change: 'what', order: null, group: null, verified: 'Paystack took', verifiedPesewas: 'Paystack took', notice: 'its notice said', noticePesewas: 'its notice said', partnersPesewas: 'to partners', priceOffPesewas: 'refund off the price', amountPesewas: null, keptAs: 'kept as', itemsBefore: 'items then' }
+const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no', admin: 'by staff', late_payment: 'paid too late', overpaid: 'paid twice', hold_ran_out: 'not paid while we held it', quote_ran_out: 'the quote ran out unpaid', shares_unpaid: 'the group\'s shares weren\'t all in by the deadline', all_said_yes: 'every partner said yes', nothing_to_charge: 'cancelled, nothing to charge' }
 
 /** An event's details in a line: amounts in cedis, statuses in staff's words. The amount itself stands on its own (`timelineAmount()`) */
 export function timelineDetails(d: Record<string, unknown> | null, words: { cedis: (pesewas: number) => string, status: Record<string, { label: string }> }): string {
@@ -129,7 +129,7 @@ export function changedFieldWords(change: TimelineEntry['change'], cedis: (pesew
   const value = (field: string, v: unknown) => v == null ? 'none' : typeof v === 'boolean' ? (v ? 'yes' : 'no') : typeof v === 'number' && /Pesewas$/.test(field) ? cedis(v) : String(v).replace(/_/g, ' ')
   return (change ?? []).map((c) => {
     const name = c.field.replace(/Pesewas$/, '').replace(/[._]/g, ' ').replace(/([A-Z])/g, ' $1').toLowerCase()
-    return c.kept === false ? `${name} changed` : `${name}: ${value(c.field, c.before)} → ${value(c.field, c.after)}`
+    return c.kept === false || isActivityId(c.before) || isActivityId(c.after) ? `${name} changed` : `${name}: ${value(c.field, c.before)} → ${value(c.field, c.after)}`
   }).join(' · ')
 }
 

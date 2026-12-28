@@ -57,6 +57,8 @@ const WORDS = new Set([
   'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed', 'day_started', 'unpaid', 'found', 'none',
   // What becomes of someone reported in People around (#982)
   'back', 'off',
+  // What code did, or why, that was a sentence in the old log (#1037)
+  'stay_moved', 'booking_page', 'transfer_paid_back', 'transfer_reversed', 'in_stay_off', 'in_stay_on_credit', 'refund', 'quote_ran_out', 'shares_unpaid', 'all_said_yes', 'nothing_to_charge', 'guest_forgotten',
   // How long an event is kept (#1035)
   'money', 'access', 'rest',
   // An AI desk: its switch, and why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093)
@@ -71,20 +73,22 @@ const FACTS: Record<string, FactKind[]> = {
   // States and times
   from: ['word', 'when'], to: ['word', 'when'], status: ['word'], was: ['word'], result: ['word'], outcome: ['word'], reason: ['word'], why: ['word'],
   // By what way, by whom (never who)
-  channel: ['word'], email: ['word'], sms: ['word'], whatsapp: ['word'], via: ['word'], through: ['word'], by: ['word'], kind: ['word'], purpose: ['word'], method: ['word'], how: ['word'], split: ['word'], keptAs: ['word'],
+  channel: ['word'], email: ['word'], sms: ['word'], whatsapp: ['word'], via: ['word'], through: ['word'], by: ['word'], kind: ['word'], when: ['word'], purpose: ['word'], method: ['word'], how: ['word'], split: ['word'], keptAs: ['word'],
   // What it is about
   product: ['slug'], swap: ['slug'], partner: ['id'], host: ['id'], reference: ['reference'], invoice: ['reference'], booking: ['code'],
   // A person in the team, by id; their role
   person: ['id'], role: ['word'], roleBefore: ['word'],
-  item: ['id'], line: ['id'], change: ['id'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], affiliate: ['id'], version: ['count', 'day'],
+  item: ['id'], line: ['id'], change: ['id', 'word'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], photo: ['id'], tester: ['id'], affiliate: ['id'], version: ['count', 'day'],
   // An AI desk's call (#1093, D435): the desk, its instructions and their version, the model, a tool of ours, how many times the model was asked
   desk: ['slug'], prompt: ['slug'], promptVersion: ['count'], model: ['slug'], tool: ['slug'], calls: ['count'],
   // Days
-  date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'], month: ['month'],
+  date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'], cutoff: ['day'], month: ['month'],
   // How many
   day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], bookings: ['count'], items: ['count'], itemsBefore: ['count'], treasures: ['count'], photos: ['count'], days: ['count'],
+  signups: ['count'], plans: ['count'], surprises: ['count'], testers: ['count'], teams: ['count'], made: ['count'], files: ['count'], accounts: ['count'], albums: ['count'], refused: ['count'], added: ['count'], updated: ['count'], retired: ['count'], issueNumber: ['count'],
+  sent: ['count'], held: ['count'], failed: ['count'], gone: ['count'],
   // Yes or no
-  termsApply: ['yes'], late: ['yes'], onCredit: ['yes'], priceKept: ['yes'], inStay: ['yes'], weatherChange: ['yes'], cancellationCharge: ['yes'], extraNight: ['yes'], paidBack: ['yes'], byHand: ['yes'], active: ['yes'], replaced: ['yes'], document: ['yes']
+  termsApply: ['yes'], late: ['yes'], onCredit: ['yes'], priceKept: ['yes'], inStay: ['yes'], weatherChange: ['yes'], cancellationCharge: ['yes'], extraNight: ['yes'], paidBack: ['yes'], byHand: ['yes'], active: ['yes'], replaced: ['yes'], document: ['yes'], staff: ['yes']
 }
 const AMOUNT = /^[a-z][A-Za-z]*Pesewas$/
 
@@ -118,14 +122,18 @@ export function activityFacts(given: Record<string, unknown> | null | undefined)
 
 /** A field's name in code: guestPricePesewas, quote_note, holdMinutes */
 const FIELD = /^[a-z][A-Za-z0-9_.]{0,60}$/
-/** What a changed field may show: numbers, yes or no, days, times and our own words. Anything else says only that it changed */
-const showable = (v: unknown) => v === null || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || TESTS.word(v) || TESTS.when(v)
+/** A limit for each of something about people is a number, not one of them: holdsPerContact */
+const A_LIMIT = /^[a-z]+Per[A-Z][A-Za-z]*$/
+/** What a changed field may show: numbers, yes or no, days, times, ids and our own words. Anything else says only that it changed */
+const showable = (v: unknown) => v === null || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || TESTS.word(v) || TESTS.when(v) || TESTS.id(v)
 /** A field about a person never shows its values, whatever they look like: a phone kept as a number is still a phone */
 const PERSONAL = /name|phone|mobile|email|contact|address|birth|\bid_?number|passport|tin\b|tax_?id|account|note|word|message|comment|body|flight|token|secret|code$/i
 
 export function activityChange(given: Array<{ field: string, before?: unknown, after?: unknown }> | null | undefined) {
   const out = (given ?? []).filter(c => FIELD.test(c.field)).map((c) => {
-    if (PERSONAL.test(c.field) || !showable(c.before ?? null) || !showable(c.after ?? null)) return { field: c.field, kept: false as const }
+    // Named alone: that it changed is all there is to say
+    if (!('before' in c) && !('after' in c)) return { field: c.field, kept: false as const }
+    if ((PERSONAL.test(c.field) && !A_LIMIT.test(c.field)) || !showable(c.before ?? null) || !showable(c.after ?? null)) return { field: c.field, kept: false as const }
     return { field: c.field, before: (c.before ?? null) as string | number | boolean | null, after: (c.after ?? null) as string | number | boolean | null }
   })
   return out.length ? out : null
@@ -162,16 +170,40 @@ export function activityAction(action: string): string {
   return 'other'
 }
 
-/** Which filter an event is under. The action says it best; the starter's category is the fallback */
-export function activityKind(action: string, category?: string): ActivityKind {
+/** The filter of an action that no rule of `activityKind()` names, by the part before its first dot */
+const KIND_OF: Record<string, ActivityKind> = {
+  booking: 'booking', company: 'booking', referral: 'booking', rating: 'booking',
+  product: 'product', schedule: 'product', trail: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product',
+  rules: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
+  auth: 'team', brand: 'team', organiser: 'team', org: 'team', profile: 'team', user: 'team', application: 'team', created_by_platform: 'team', host_requested: 'team', kind_changed: 'team', change_email: 'team',
+  reset_password: 'message', verification: 'message', change_email_link: 'message', change_email_notice: 'message', in_stay_order_late: 'message'
+}
+
+/** Which filter an event is under: its action says it, whoever writes it (#1037). A message to a guest is named by its kind alone, so its two senders say `message` */
+export function activityKind(action: string): ActivityKind {
+  if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.numbers_read$|\.export(?:ed)?$|\.contact_opened$|^file\.opened$/.test(action)) return 'access'
   if (action.startsWith('team.')) return 'team'
-  if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.export(?:ed)?$|\.contact_opened$|^file\.opened$/.test(action)) return 'access'
   if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted)|^company\.credit_|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
   if (/^(?:partner|partner_check|listing)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
   if (/^booking\.(?:message_sent|payers_reminded)$|^push_|^whatsapp\./.test(action)) return 'message'
-  const by: Record<string, ActivityKind> = { booking: 'booking', payment: 'money', messages: 'message', email: 'message', catalogue: 'product', settings: 'settings', organization: 'team', user: 'team', user_admin: 'team', auth: 'team', guest_data: 'access' }
-  return by[category ?? ''] ?? 'system'
+  return KIND_OF[action.split('.')[0]!] ?? 'system'
 }
+
+/** Keys whose value is often typed, or a provider's own words: one of our words is a fact, anything else is kept beside the event (`trace()`) */
+const BESIDE = { about: ['stop', 'company', 'product'], reason: ['reason', 'why'], error: ['error', 'failure', 'note'] } as const
+/** An email address, or enough digits in a row to be a phone. Our own references (INV-2027-00012) aren't one */
+const CONTACT = /\S+@\S+|(?<![\w-])\+?\d(?:[ .-]?\d){8,}/g
+
+/** The words that go beside an event: those given as words, else those given as facts that no fact may hold. Contacts masked, whoever typed them */
+export function wordsBeside(words: { about?: string | null, reason?: string | null, error?: string | null } | undefined, facts: Record<string, unknown> | null | undefined, left: string[]) {
+  const of = (k: keyof typeof BESIDE) => {
+    const said = words?.[k] ?? BESIDE[k].filter(f => left.includes(f)).map(f => facts?.[f]).find(v => typeof v === 'string')
+    return typeof said === 'string' ? said.replace(CONTACT, w => w.includes('@') ? '[email]' : '[number]').trim().slice(0, MOST_WORDS) || null : null
+  }
+  return { about: of('about'), reason: of('reason'), error: of('error') }
+}
+/** More than any box for a reason takes */
+const MOST_WORDS = 500
 
 /** Kept from the tenant even on its own booking or organisation: 82Brands' own checks and tools */
 const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.)/
