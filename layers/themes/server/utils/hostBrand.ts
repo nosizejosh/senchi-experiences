@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { brandInvoice, hostBrand, organization, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { taxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { CorporateError } from '../../../booking/server/utils/corporate'
@@ -35,7 +35,7 @@ export async function saveBrand(orgId: string, input: BrandInput, by: string) {
   const values = { ...b, updatedBy: by, updatedAt: new Date() }
   await db.insert(hostBrand).values({ organizationId: orgId, ...values }).onConflictDoUpdate({ target: hostBrand.organizationId, set: values })
   const changed = (Object.keys(b) as Array<keyof typeof b>).filter(k => (before?.[k] ?? null) !== b[k])
-  if (changed.length) await logAuditEvent({ userId: by, category: 'organization', action: 'brand.saved', targetType: 'organization', targetId: orgId, details: JSON.stringify({ changed, live: !!before?.enabled }) })
+  if (changed.length) await trace({ action: 'brand.saved', userId: by, subject: { type: 'organization', id: orgId }, facts: { active: !!before?.enabled }, change: changed.map(field => ({ field })) })
   return { changed }
 }
 
@@ -51,7 +51,7 @@ export async function switchBrand(orgId: string, on: boolean, reason: string, by
   }
   if (row.enabled === on) throw new CorporateError(409, `The add-on is already ${on ? 'on' : 'off'}.`)
   await getAdminDB().update(hostBrand).set({ enabled: on }).where(eq(hostBrand.organizationId, orgId))
-  await logAuditEvent({ userId: by, category: 'organization', action: on ? 'brand.switched_on' : 'brand.switched_off', targetType: 'organization', targetId: orgId, details: JSON.stringify({ reason: why }) })
+  await trace({ action: on ? 'brand.switched_on' : 'brand.switched_off', userId: by, subject: { type: 'organization', id: orgId }, facts: { reason: why } })
   return { enabled: on }
 }
 
@@ -128,7 +128,7 @@ export async function issueBrandInvoice(orgId: string, input: BrandInvoiceInput,
     await tx.insert(brandInvoice).values({ organizationId: orgId, year, seq: seq!, number, content, totalPesewas: content.totalPesewas, issuedBy: by })
     return { number, totalPesewas: content.totalPesewas }
   })
-  await logAuditEvent({ userId: by, category: 'organization', action: 'brand.invoice_issued', targetType: 'organization', targetId: orgId, details: JSON.stringify({ invoice: out.number, totalPesewas: out.totalPesewas }) })
+  await trace({ action: 'brand.invoice_issued', userId: by, subject: { type: 'organization', id: orgId }, facts: { invoice: out.number, totalPesewas: out.totalPesewas } })
   return out
 }
 
@@ -141,7 +141,7 @@ export async function payBrandInvoice(orgId: string, number: string, paid: { pai
   const [done] = await getAdminDB().update(brandInvoice).set({ status: 'paid', paidOn: paid.paidOn, paidReference: reference, paidBy: by })
     .where(and(eq(brandInvoice.number, number), eq(brandInvoice.organizationId, orgId), eq(brandInvoice.status, 'issued'))).returning({ total: brandInvoice.totalPesewas })
   if (!done) throw new CorporateError(409, 'That invoice isn\'t waiting for payment. Look again.')
-  await logAuditEvent({ userId: by, category: 'organization', action: 'brand.invoice_paid', targetType: 'organization', targetId: orgId, details: JSON.stringify({ invoice: number, totalPesewas: done.total, paidOn: paid.paidOn }) })
+  await trace({ action: 'brand.invoice_paid', userId: by, subject: { type: 'organization', id: orgId }, facts: { invoice: number, totalPesewas: done.total, paidOn: paid.paidOn } })
   return { number, status: 'paid' as const }
 }
 
@@ -152,7 +152,7 @@ export async function voidBrandInvoice(orgId: string, number: string, reason: st
   const [done] = await getAdminDB().update(brandInvoice).set({ status: 'void', voidedAt: new Date(), voidedBy: by, voidReason: why })
     .where(and(eq(brandInvoice.number, number), eq(brandInvoice.organizationId, orgId), eq(brandInvoice.status, 'issued'))).returning({ id: brandInvoice.id })
   if (!done) throw new CorporateError(409, 'Only an unpaid invoice can be voided. Look again.')
-  await logAuditEvent({ userId: by, category: 'organization', action: 'brand.invoice_voided', targetType: 'organization', targetId: orgId, details: JSON.stringify({ invoice: number, reason: why }) })
+  await trace({ action: 'brand.invoice_voided', userId: by, subject: { type: 'organization', id: orgId }, facts: { invoice: number, reason: why } })
   return { number, status: 'void' as const }
 }
 
