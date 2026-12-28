@@ -6,7 +6,7 @@ import { D9_SCALE } from '../database/schema/organization'
 import { applicationProblems, APPLICATION_WORDS, applicationWords, APPROVAL_CHECKS, canEditApplication, type ApplicationFields, type ApplicationKind, type ApplicationStatus, type ApprovalCheck } from '../../layers/shared/shared/utils/orgApplication'
 import { normalisePhone } from '../../layers/themes/shared/utils/contact'
 import { attentionRecipients } from '../../layers/booking/server/utils/attention'
-import { logAuditEvent } from './auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 import { getAdminDB } from './db-admin'
 import { emailAboutOrg, ownersAndAdmins } from './orgEmail'
 import { setOrgKinds } from './orgKinds'
@@ -148,7 +148,7 @@ export async function submitApplication(org: { id: string, name: string, slug: s
     return done!
   })
   if (!row) throw await notEditable(org.id)
-  await logAuditEvent({ userId, category: 'organization', action: 'application.submitted', targetType: 'organization', targetId: org.id, status: 'success', details: JSON.stringify({ kind: row.kind }) })
+  await trace({ action: 'application.submitted', userId, subject: { type: 'organization', id: org.id }, facts: { kind: row.kind } })
   await emailAboutOrg(attentionRecipients(), `${org.name} applied to sell on the site`, [`${org.name} has sent its application to become a ${row.kind === 'creator' ? 'partner' : 'host'}.`, '', 'Read it in System, Organisations:', '{base}/admin/82brands/system/organizations'], { orgId: org.id, action: 'application.platform_told' })
   return applicationView(row)
 }
@@ -201,7 +201,7 @@ export async function decideApplication(orgId: string, d: Decision, readAt: stri
     if (now?.status === 'submitted') throw fail(409, 'They sent it again since you opened it. Reload the page and read it first.')
     throw now ? fail(409, `This application isn't waiting for a decision (${APPLICATION_WORDS[now.status as ApplicationStatus].label.toLowerCase()}).`) : fail(404, 'No application from this organisation')
   }
-  await logAuditEvent({ userId: by, category: 'organization', action: `application.${status}`, targetType: 'organization', targetId: orgId, status: 'success', details: JSON.stringify({ kind: row.kind, ...(d.action === 'approve' ? { checked: APPROVAL_CHECKS.map(c => c.key), ...(through ? { host: through.id } : {}) } : {}) }) })
+  await trace({ action: `application.${status}`, userId: by, subject: { type: 'organization', id: orgId }, facts: { kind: row.kind, ...(d.action === 'approve' ? { ...(through ? { host: through.id } : {}) } : {}) }, words: { about: d.action === 'approve' ? `checked: ${APPROVAL_CHECKS.map(c => c.key).join(', ')}` : null } })
   const w = applicationWords(kind, status)
   await emailAboutOrg(await ownersAndAdmins(orgId), `${org.name}: ${w.title}`, [w.text, ...(row.decisionNote ? ['', 'Our note:', row.decisionNote] : []), '', kind === 'organiser' ? '{base}/organise' : `{base}/admin/${org.slug}`], { orgId, action: 'application.owner_told' })
   return { status }

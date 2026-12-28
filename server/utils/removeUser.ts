@@ -2,7 +2,7 @@ import { and, count, eq, ne, sql } from 'drizzle-orm'
 import { member, session as sessionTable, tester, user as userTable } from '~~/server/database/schema'
 import { cacheClient } from '~~/server/utils/drivers'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 import { deleteStaffPhoto } from '~~/layers/files/server/utils/staffPhoto'
 
 export class RemoveUserError extends Error {
@@ -27,7 +27,7 @@ export async function removeUserAccount(by: string, input: { userId: string, con
   if (!u) throw new RemoveUserError(404, 'No such person', 'not_found')
 
   const refuse = async (statusCode: number, message: string, reason: string) => {
-    await logAuditEvent({ userId: by, category: 'user_admin', action: 'user.remove', targetType: 'user', targetId: u.id, status: 'failure', details: JSON.stringify({ reason }) })
+    await trace({ action: 'user.remove', userId: by, subject: { type: 'user', id: u.id }, outcome: 'failure', facts: { reason } })
     return new RemoveUserError(statusCode, message, reason)
   }
   if (u.id === by) throw await refuse(409, 'You cannot delete your own account', 'self')
@@ -72,9 +72,11 @@ export async function removeUserAccount(by: string, input: { userId: string, con
   // Sessions live in the cache too (secondaryStorage); drop theirs so a signed-in tab stops at once
   for (const t of tokens) await cacheClient.delete(t).catch(() => {})
   await cacheClient.delete(`active-sessions-${u.id}`).catch(() => {})
-  await logAuditEvent({
-    userId: by, category: 'user_admin', action: 'user.remove', targetType: 'user', targetId: u.id, status: 'success',
-    details: JSON.stringify({ role: u.role, banned: !!u.banned, memberships, createdOn: u.createdAt?.toISOString().slice(0, 10) })
+  await trace({
+    action: 'user.remove',
+    userId: by,
+    subject: { type: 'user', id: u.id },
+    facts: { role: u.role, banned: !!u.banned, memberships, createdOn: u.createdAt?.toISOString().slice(0, 10) }
   })
   return { success: true }
 }

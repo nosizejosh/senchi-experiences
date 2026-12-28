@@ -12,7 +12,7 @@ import { member, organization, orgKindRequest } from '../database/schema'
 import { getAdminDB } from './db-admin'
 import { requireAuth } from './auth'
 import { isSystemAdmin } from './isSystemAdmin'
-import { logAuditEvent } from './auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 
 export type OrgKindFlags = { isHost?: boolean, isPartner?: boolean }
 export type JoinedAs = 'platform' | 'host' | 'partner' | 'organiser'
@@ -34,14 +34,11 @@ export async function setOrgKinds(orgId: string, flags: OrgKindFlags, actorId: s
   }
   if (!Object.keys(update).length) return org
   await db.update(organization).set(update).where(eq(organization.id, orgId))
-  await logAuditEvent({
-    userId: actorId ?? undefined,
-    category: 'organization',
+  await trace({
     action: 'kind_changed',
-    targetType: 'organization',
-    targetId: orgId,
-    status: 'success',
-    details: JSON.stringify({ from: { isHost: org.isHost, isPartner: org.isPartner }, to: flags, reason })
+    userId: actorId ?? undefined,
+    subject: { type: 'organization', id: orgId },
+    facts: { from: { isHost: org.isHost, isPartner: org.isPartner }, to: flags, reason }
   })
   return { ...org, ...update }
 }
