@@ -54,9 +54,9 @@ The level is the rule's own: open the rule to change it. **1** writes a task. **
 - **Decline** asks why, and keeps it.
 - **It runs out** after 72 hours, or 48 for money, by default. Nothing is done after that. **How long they wait** changes it, for what is asked from then on.
 - **You can't approve money you asked for.** Somebody else does. **Take it back** withdraws it.
-- **May have been done** means the answer was lost or the server stopped half way. Look where it says before you ask again: nothing does it a second time.
+- **May have been done** means the answer was lost or the server stopped half way. Don't ask for it again. The payment checks look for it at Paystack, and it changes to **Approved** or **Didn't work** when they know.
 
-The team is told by email, and on the attention phones if there are any, when something is asked, and when it runs out or needs a look.
+The team and the rule's owner are told by email, and the attention phones if there are any, when something is asked, and when it runs out or needs a look.
 
 ## Ask for a refund
 

@@ -57,12 +57,14 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 
 - `door` as for an action. `money` keeps whoever asked from approving it.
 - `look()` changes nothing, and returns the words and `now`: everything a yes stands on that could change. Leave something out of `now` and a yes can be given to a state nobody read.
+- `hold()`, for money: runs in the yes's own transaction, takes the locks and reserves. Throw `ChangedSince` when anything isn't as it was sealed.
 - `act()` is called once, by the approval that claimed it. Say `unsure` when it may have been done.
+- `outcome()` reads what came of one whose answer was lost, from its own record. It does nothing.
 - `edit()` checks what an approver may change. It never makes money more.
 
 A playbook's action needs no kind of its own: `perform()` asks for the approval it is done under, claimed for that run (`claimedFor()`).
 
-**The run and its approval move together.** Declined, run out or withdrawn closes both in one transaction. One cut off by a stop is finished by the playbooks' look when it had begun, and asked for again when it hadn't.
+**The run and its approval move together.** Declined, run out or withdrawn closes both in one transaction. One cut off by a stop is finished by the playbooks' look when it had begun, and asked for again when it hadn't. One with nothing to do by the time it is asked for ends as **Nothing to do**, so it can't hold a later breach back. Another line of its rule crossed while it waits is added to the approval, and the team is told.
 
 ## Routes
 
@@ -84,4 +86,4 @@ All sys-admins; doing and undoing with two-step sign-in.
 
 `tests/unit/rules/playbooks.test.ts`, `tests/unit/catalogue/instant-pause.test.ts`, "what the app may do by itself" in `one-way-doors.test.ts`; `scripts/playbooks-check.mjs` on the running server (each level, one run a breach, the pause everywhere a guest looks, undo, a stop half way, two rules on one partner, credit off and back, a banner up and down).
 
-Approvals: `tests/unit/rules/approvals.test.ts`; "a yes does what was shown" in `one-way-doors.test.ts`; `scripts/approvals-check.mjs` with a stand-in Paystack (a stale page, something changed since, two yeses at once, running out, one's own money, a change, a lost answer, a stop half way).
+Approvals: `tests/unit/rules/approvals.test.ts`; "a yes does what was shown" in `one-way-doors.test.ts`; `scripts/approvals-check.mjs` with a stand-in Paystack (a stale page, something changed since, two yeses at once, two requests on one payment at once, running out, one's own money, a change, a lost answer, a stop half way).
