@@ -41,6 +41,13 @@ Tests for planning together: sharing a plan, joining, votes, comments, suggestio
 
 **Expected:** the phone's share sheet opens (WhatsApp listed) with "Help plan <name>, <date>: see the day, vote and comment." and the group page's link. On a laptop: "Link copied".
 
+### A5. The link names the town · 3 min · guest
+**Steps:**
+1. Send the link from A4 to yourself on WhatsApp and wait for its preview.
+2. Start a new plan with **Plan it together** from `/plan/funeral-weekend`, and send that link too.
+
+**Expected:** the first preview says "The plan for <day> in Akosombo and Senchi. Vote on the choices and comment." (the cruise, then lunch); the second "The plan for <day> in Senchi. Vote on the choices and comment." Neither says Accra, where only the car starts. If you changed the stops, it names the towns of the ones you kept, and "and more" after two.
+
 ## B. A friend joins
 
 ### B1. Reading without joining · 2 min · guest

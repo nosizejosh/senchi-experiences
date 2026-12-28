@@ -48,6 +48,10 @@ The token is 32 random bytes, kept in `localStorage` under `senchi:group:<code>`
 
 Once `opened_at` is set, the first column above no longer holds: `groupView()` gives anyone without a member's token the day alone, with no names, votes, comments or meeting points. Joining takes places (`changeRosterIn()`, inside the join's own transaction), the last organiser hands over before leaving, and a member can let the organiser have their number (`act`: `share`). See [70](70-organisers.md).
 
+## The words under its link (#1198)
+
+WhatsApp and search show the page's description: "The plan for <day> in <town>. Vote on the choices and comment." `groupView().town` comes from `planTown()` (`layers/groups/server/utils/planTown.ts`): the towns of the stops' own places, each within System → Planner's `outKm` (5 km) of a town in `ghanaTowns.ts`, in the day's order and never a ride's. Two are both named, more end in "and more". With no stop on the map it is the town the hosts' other listings are in, when that is one town; otherwise no town is said. A trip open to join names it too (a town isn't where to meet, D416); a locked surprise never does (D180). Tests: `tests/unit/groups/plan-town.test.ts`, `scripts/group-check.mjs`.
+
 ## Versions
 
 - `version` goes up on every change (a vote, a comment, a join). Open pages ask `GET …?since=<version>` every 15 seconds while on screen and fetch the plan only when it moved.
