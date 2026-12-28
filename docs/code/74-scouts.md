@@ -1,6 +1,6 @@
-# 74 Scouts: a role refused by default, areas and prospects
+# 74 Scouts: a role refused by default, areas, prospects, packs and the phone
 
-Decisions D441 and D442 (#1102). The layer is `layers/field/`; its tables are in `server/database/schema/field.ts` (migration 0145).
+Decisions D441 and D442 (#1102), D443 and D444 (#1103). The layer is `layers/field/`; its tables are in `server/database/schema/field.ts` (migrations 0145 and 0146).
 
 ## Who is on the team
 
@@ -30,23 +30,45 @@ Better-Auth compares ids as Postgres does, which reads capitals, braces and miss
 | Route | Does |
 | --- | --- |
 | `GET /api/scout/me` | where the person signed in scouts, or null |
-| `GET /api/scout/:slug/home` | their areas and prospects with visits |
+| `GET /api/scout/:slug/home` | their areas, and prospects with visits, packs and photos; the numbers the phone checks by |
 | `POST /api/scout/:slug/prospects` | adds one; `id` is the phone's |
-| `GET`, `PATCH /api/scout/:slug/prospects/:id` | reads or changes one; `version` is the copy it was made on |
+| `GET`, `PATCH /api/scout/:slug/prospects/:id` | reads or changes one: `change`, and `was`, what the phone showed for those answers |
 | `POST /api/scout/:slug/prospects/:id/visits` | logs a visit; `id` is the phone's |
+| `PATCH /api/scout/:slug/prospects/:id/pack` | changes some answers of the pack, with `change` and `was` |
+| `POST …/pack/send`, `POST …/pack/take-back` | sends it when nothing is missing; opens it again |
+| `POST …/photos`, `GET`, `DELETE …/photos/:photoId` | one photo of it or its papers; `id` is the phone's |
 
-Every query in `prospects.ts` is by organisation **and** scout, so another scout's id is a 404. A pin put right keeps its area while it is still in it, closed or not; the status is worked out from all the visits in the order they were made; a change sent twice isn't a conflict. **Settings are read before the transaction**, never in it: with a cold cache that needs a second connection, and the pool has five. Refusals carry `data.reason`: `duplicate`, `outside`, `area_closed`, `changed` (with `now`), `day`, `check`, `id`. The phone decides what to show by it.
+Every query in `prospects.ts` and `packs.ts` is by organisation **and** scout, so another scout's id is a 404. A pin put right keeps its area while it is still in it, closed or not; the status is worked out from all the visits in the order they were made; a change sent twice isn't a conflict. **Settings are read before the transaction**, never in it: with a cold cache that needs a second connection, and the pool has five. Refusals carry `data.reason`: `duplicate`, `outside`, `area_closed`, `changed` (with `now`, the answers that clash and nothing else), `day`, `check`, `id`, `sent`, `many`, `incomplete` (with `missing`), `declined`. The phone decides what to show by it. A request with an `x-scout` header is refused (403 `person`) from anyone but that person: what waits on a phone carries it.
 
-Sys-admins: `/api/admin/scouts` (areas, people, prospects) through `scoutOffice.ts`.
+Sys-admins: `/api/admin/scouts` (areas, people, prospects with their packs, photos) through `scoutOffice.ts`.
+
+## The pack
+
+`layers/field/shared/utils/packs.ts` is the whole of it: the answers (`checkPack()`), what is there and what is missing (`packItems()`, both the phone's meter and `sendPack()`'s check), and which answers clash (`clashes()`). A new answer is a column, a line in `CHECKS`, and a part in `packItems()`. What is needed is `PACK_RULES`.
+
+Photos go through `layers/files` (`fieldPhoto.ts`): drawn again, kept at `org/<organisation>/scout/<prospect>/<photo>.webp`. The row in `field_photo` makes one readable; taking it off deletes the copy first, so one the store refuses is tried again.
+
+## The phone
+
+| File | Does |
+| --- | --- |
+| `shared/utils/phoneQueue.ts` | what can wait (`DO`), what waits for what (`holds`), and the list with it done (`withWaiting`) |
+| `app/utils/scoutStore.ts` | IndexedDB `senchi-scout`: `home`, `queue`, `photos`, `stuck` |
+| `app/composables/useScoutPhone.ts` | keeps, sends, refreshes |
+| `public/scout/sw.js` | keeps the page, and sends the same queue with the app closed |
+| `app/plugins/scoutPage.server.ts` | leaves the session out of the page, which is kept |
+| `app/pages/scout/[slug].vue`, `app/components/Scout*.vue`, `app/assets/scout.css` | the screens, each a step in the phone's own history |
+
+The worker is plain JavaScript and repeats `holds`, `isLater` and the store's name and version; `phone-queue.test.ts` fails when they differ. One sender at a time (a Web Lock), so a pack sent and taken back can't arrive the wrong way round. Everything can be sent twice: the phone makes the ids, and a change that is already so is no change.
 
 ## Locks, in order
 
-`addProspect()`: the scout, then the phone number (advisory locks). `changeProspect()`: the prospect's row, then the phone number. `logVisit()`: the prospect's row. Nothing takes a row after a phone number.
+`addProspect()`: the scout, then the phone number (advisory locks). `changeProspect()`: the prospect's row, then the phone number. `logVisit()`, the pack and its photos: the prospect's row. Nothing takes a row after a phone number.
 
 ## What happened
 
-`trace()` writes `prospect.added`, `.changed`, `.visited` and `field_area.opened`, `.changed`, `.closed`, `.reopened`, `.scouts_set`: ids, the category, the outcome and the status. A changed prospect names the fields only; a pin is where somebody works.
+`trace()` writes `prospect.added`, `.changed`, `.visited`, `.pack_changed`, `.pack_sent`, `.pack_taken_back`, `.photo_added`, `.photo_removed` and `field_area.opened`, `.changed`, `.closed`, `.reopened`, `.scouts_set`: ids, the category, the outcome and the status. A changed prospect or pack names the fields only; a pin is where somebody works.
 
 ## Checks
 
-`tests/unit/field/scouts.test.ts`; `scripts/scout-check.mjs` (every route as a scout, with the same person as a member for a control); `scripts/rls-cross-tenant.mjs` (every tenant table as a scout).
+`tests/unit/field/`; `scripts/scout-check.mjs` (every route as a scout, with the same person as a member for a control); `scripts/rls-cross-tenant.mjs` (every tenant table as a scout); `scripts/lib/scout-phone.mjs`, part of `scripts/offline-check.mjs` (a day in the field with no signal, in a real browser: `--only=scout` runs it alone, `SCOUT_SHOTS=<folder>` keeps a picture of every screen).

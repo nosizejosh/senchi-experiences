@@ -26,9 +26,36 @@ Everything is in **System → Scouts**.
 
 Only an owner or admin of 82Brands can invite, and the email can't be one already on your team. **Remove** ends their access at once; what they found stays here with their name on it. Another scout can't take those over yet (#1140), and adding the same business again is refused. Invited again later, they start on no area.
 
+## In the field
+
+A scout's page is **Scout**, on their phone. It works with no signal: everything is kept on the phone and sent when the signal is back.
+
+1. **Add a prospect.** Tap what they offer, type the name and tap **I'm standing here**. A photo, who to ask for and a note are extra. It takes under a minute.
+2. **Log a visit.** Open the business, tap **Log a visit** and say what came of it.
+3. **Fill the pack.** The bar shows how much is there, and the button at the bottom always opens the next missing part.
+4. **Send the pack.** The button appears once nothing is missing. **Take it back** opens it again.
+
+| It says | It means |
+| --- | --- |
+| No signal | Carry on. Everything is kept |
+| 3 waiting to send | They go by themselves. Keep the phone on |
+| It was changed somewhere else | Both answers are shown. Choose **Use mine** or **Keep what's there** |
+| … wasn't added | Read why, then **Change it** or **Take it off** |
+| Waiting from someone else who used this phone | It goes when they sign in on that phone again |
+
+Signing out clears the phone. If something hasn't been sent, it says so first.
+
+## What a pack holds
+
+What a guest would buy and how it is booked, every price, what is included, the days and how many they take, the notice they need, where guests meet them, and three to six photos with who took them. For something on the water, or a tour, photos of the licence and the insurance as well.
+
+A scout never asks how to pay a partner. They give that themselves once they have joined.
+
+You decide what is needed under **What a pack needs** at the bottom of **System → Scouts**.
+
 ## Prospects
 
-The table shows the newest 200 businesses: what it offers, its contact, the area, who found it, where it stands and how often it was visited. **Map** opens its pin, and the number of visits opens each visit and the scout's note.
+The table shows the newest 200 businesses: what it offers, its contact, the area, who found it, where it stands and how often it was visited. **Map** opens its pin, and the number of visits opens each visit and the scout's note. **Pack** says how much of it is there or when it was sent, and opens every answer and photo.
 
 | Status | It means |
 | --- | --- |
