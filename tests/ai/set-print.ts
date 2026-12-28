@@ -1,6 +1,6 @@
 /**
- * A fingerprint of a desk's cases, the checks they are held to and the code
- * between a case and the model (#1199, D438). A run on file counts only for
+ * A fingerprint of a desk's cases, the checks they are held to, the code
+ * between a case and the model, and the words its tools answer in (#1199, D438). A run on file counts only for
  * the ones it ran, so a case or a check changed since asks for a new run.
  * Read from the files, from the repository's root: `scripts/ai-test.mjs` and
  * the unit tests both run there.
@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { AiDeskId } from '../../layers/concierge/shared/utils/aiDesks'
 
-const SHARED = ['tests/ai/cases.ts', 'tests/ai/run.ts', 'tests/ai/engine.ts', 'tests/ai/sets/build.ts', 'layers/concierge/server/utils/conciergeModels.ts', 'layers/concierge/server/utils/deskCall.ts']
+const SHARED = ['tests/ai/cases.ts', 'tests/ai/run.ts', 'tests/ai/engine.ts', 'tests/ai/sets/build.ts', 'layers/concierge/server/utils/conciergeModels.ts', 'layers/concierge/server/utils/deskCall.ts', 'layers/concierge/server/utils/conciergeTools.ts', 'layers/concierge/server/utils/deskTools.ts', 'layers/concierge/server/lib/quoteWords.ts']
 export const setFiles = (desk: AiDeskId) => [...SHARED, `tests/ai/sets/${desk}.ts`]
 
 /** Windows checks files out with other line endings: the same words are the same set */
