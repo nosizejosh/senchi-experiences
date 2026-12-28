@@ -310,6 +310,8 @@ export async function conciergeWhatsAppTurn(input: { introduced: boolean, contac
   if (!on.on) return { ended: on.why === 'cap' ? 'limit' : 'off' }
   const env = conciergeEnv()
   const { settings } = await getConciergeSettings()
+  // Read fresh, as the planner's chat does: at the cap a person answers, not "try again" (#1200)
+  if (capState(microUsdToPesewas((await monthSpend(conciergeMonth(new Date()))).costMicroUsd, settings), settings) === 'over') return { ended: 'limit' }
   const lim = await rulesNow(CONCIERGE_LIMIT_RULES)
   const db = getAdminDB()
   let c: typeof conciergeConversation.$inferSelect | undefined

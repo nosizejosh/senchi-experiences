@@ -3,7 +3,7 @@
  * `askDesk()` (layers/concierge/server/utils/aiGateway.ts). This fails a call
  * made anywhere else: a provider's address or SDK, its key, or the model
  * module used without the gateway. Nitro auto-imports `server/utils`, so a
- * call needs no import: names are looked for as well.
+ * call needs no import: the names are looked for, called, renamed or passed on.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,16 +16,21 @@ const ENV = 'layers/concierge/server/utils/conciergeEnv.ts'
 /** The model test is a tool run by hand, not the site; it takes the same turn loop (D252) */
 const BY_HAND = ['scripts/concierge-model-test.mjs']
 
+/** `.key` of what conciergeEnv() gives, straight away, by its variable, or taken out of it */
+const KEY_READ = /conciergeEnv\(\)\s*(?:\.key\b|\[)|\{[^{}]*\bkey\b[^{}]*\}\s*=\s*conciergeEnv\(|\b(\w+)\s*=\s*conciergeEnv\(\)[\s\S]*?\b\1\s*(?:\.key\b|\[)/
+
 const RULES: Array<{ what: string, finds: RegExp, only: string[] }> = [
-  { what: 'an AI provider\'s address', finds: /api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|api\.mistral\.ai|openrouter\.ai|api\.groq\.com|api\.deepseek\.com|api\.x\.ai|bedrock-runtime|aiplatform\.googleapis/, only: [MODELS] },
+  { what: 'an AI provider\'s address', finds: /api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|api\.mistral\.ai|openrouter\.ai|api\.groq\.com|api\.deepseek\.com|api\.x\.ai|bedrock-runtime|aiplatform\.googleapis|api\.cohere\.|api\.perplexity\.ai|api\.together\.|api\.fireworks\.ai|huggingface\.co|api\.replicate\.com/, only: [MODELS] },
   { what: 'a model\'s route', finds: /\/v1\/messages\b|\/chat\/completions\b|\/v1\/responses\b|:generateContent\b/, only: [MODELS] },
-  { what: 'an AI SDK', finds: /from\s+['"](?:@anthropic-ai\/|openai['"/]|@google\/gen|@ai-sdk\/|ai['"]|langchain|@langchain\/|@mistralai\/|groq-sdk)|import\(\s*['"](?:@anthropic-ai\/|openai|@google\/gen|@ai-sdk\/|ai['"]|langchain)/, only: [] },
+  { what: 'an AI SDK', finds: /from\s+['"](?:@anthropic-ai\/|openai['"/]|@google\/gen|@ai-sdk\/|ai['"]|langchain|@langchain\/|@mistralai\/|groq-sdk|cohere-ai|replicate['"])|import\(\s*['"](?:@anthropic-ai\/|openai|@google\/gen|@ai-sdk\/|ai['"]|langchain)/, only: [] },
   { what: 'the model\'s key', finds: /env(?:\.|\[['"])NUXT_CONCIERGE_API_KEY/, only: [ENV] },
-  { what: '`modelCall()`', finds: /\bmodelCall\s*\(/, only: [MODELS, GATEWAY, ...BY_HAND] },
-  { what: '`runTurn()`', finds: /\brunTurn\s*\(/, only: [MODELS, DESK_CALL, ...BY_HAND] },
-  { what: '`runDeskWork()`', finds: /\brunDeskWork\s*\(/, only: [DESK_CALL, GATEWAY] }
+  { what: 'the model\'s key, from `conciergeEnv()`', finds: KEY_READ, only: [ENV, GATEWAY] },
+  { what: '`modelCall()`', finds: /\bmodelCall\b/, only: [MODELS, GATEWAY, ...BY_HAND] },
+  { what: '`runTurn()`', finds: /\brunTurn\b/, only: [MODELS, DESK_CALL, ...BY_HAND] },
+  { what: '`runDeskWork()`', finds: /\brunDeskWork\b/, only: [DESK_CALL, GATEWAY] }
 ]
-const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1')
+/** Without its comments. Strings are stepped over whole, so '/api/**' or a web address opens none */
+const code = (s: string) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, t => (/^\/[/*]/.test(t) ? '' : t))
 
 /** Every rule a file breaks */
 export function outsideTheDoor(file: string, text: string): string[] {
@@ -64,9 +69,20 @@ describe('every model call goes through the gateway (#1093)', () => {
     ['the turn loop', 'await runTurn({ call, model })'],
     ['the gateway\'s inside, without its switch and cap', 'await runDeskWork(work, { call })'],
     ['an SDK', 'import OpenAI from \'openai\''],
-    ['the key', 'const key = process.env.NUXT_CONCIERGE_API_KEY']
+    ['the key', 'const key = process.env.NUXT_CONCIERGE_API_KEY'],
+    ['a renamed import', 'import { modelCall as ask, runTurn as go } from \'../../concierge/server/utils/conciergeModels\''],
+    ['the call given another name', 'const call = modelCall'],
+    ['the turn loop with a type', 'await runTurn<Answer>({ call })'],
+    ['the key from the settings', 'fetch(url, { headers: { authorization: conciergeEnv().key } })'],
+    ['the key by its variable', 'const env = conciergeEnv()\nawait fetch(url, { headers: { \'x-api-key\': env.key } })'],
+    ['the key taken out', 'const { key, model } = conciergeEnv()'],
+    ['another provider', 'await fetch(\'https://api.cohere.com/v2/chat\')'],
+    ['a call after a path with stars', 'const all = \'/api/**\'\nconst a = await modelCall({})(req)\n/* the end */']
   ])('catches %s', (_, line) => {
     expect(outsideTheDoor('layers/booking/server/utils/x.ts', line).length).toBeGreaterThan(0)
+  })
+  it('whether a key is set may be read: it isn\'t the key', () => {
+    expect(outsideTheDoor('layers/booking/server/utils/x.ts', 'const env = conciergeEnv()\nreturn { keySet: env.keySet, model: env.model }')).toEqual([])
   })
   it('leaves askDesk() and words about it alone', () => {
     expect(outsideTheDoor('layers/booking/server/utils/x.ts', '// modelCall() is the gateway\'s\nawait askDesk({ desk: \'sales\' })')).toEqual([])
