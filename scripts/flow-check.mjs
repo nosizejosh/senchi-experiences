@@ -1514,7 +1514,7 @@ async function goingWithFriends() {
   const shot = n => process.env.SHOTS ? p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }) : null
   try {
     await p.goto(base, { waitUntil: 'networkidle' })
-    const box = p.getByRole('link', { name: 'Going with friends? Pick an occasion to start' })
+    const box = p.getByRole('link', { name: /^Going with friends\? Plan it together.*Pick an occasion to start/ })
     await box.scrollIntoViewIfNeeded()
     const size = await box.boundingBox()
     expect(await box.count() === 1 && size.height >= 44 && /Plan it together, vote on the stops, and each pay your own share\./.test(await box.innerText()) && !/Soon you'll/.test(await p.locator('body').innerText()), `Home: Going with friends? is one link, and says it is here (${Math.round(size.height)} px)`)
@@ -1536,11 +1536,11 @@ async function goingWithFriends() {
     await shot('friends-3-planner')
     await sheet.getByRole('button', { name: 'Not now' }).click()
     expect(!/together/.test(p.url()), `Planner: the wish leaves the address (${new URL(p.url()).search})`)
-    await p.reload({ waitUntil: 'networkidle' })
-    await p.waitForTimeout(1500)
+    // The day is there once it asks for its price: the sheet would be open by then
+    const priced = () => p.waitForResponse(r => /\/api\/plan\/quote/.test(r.url()), { timeout: 15_000 })
+    await Promise.all([priced(), p.reload({ waitUntil: 'networkidle' })])
     expect(await sheet.count() === 0, 'Planner: it opens once, not again on a reload')
-    await p.goto(`${base}/plan/lake-day-out?together=1&g=abcdefghjkmn`, { waitUntil: 'networkidle' })
-    await p.waitForTimeout(1500)
+    await Promise.all([priced(), p.goto(`${base}/plan/lake-day-out?together=1&g=abcdefghjkmn`, { waitUntil: 'networkidle' })])
     expect(await sheet.count() === 0, 'Planner: and not on a plan that is shared already')
   }
   finally {

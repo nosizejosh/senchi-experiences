@@ -919,4 +919,4 @@ Phone A is the organiser and Phone B a friend, as in section 0.
 ### S4. With the keyboard · 2 min · guest
 **Steps:** On a laptop, press Tab until the box has a ring round it. Press Enter, then Tab.
 
-**Expected:** a screen reader says "Going with friends? Pick an occasion to start, link". After Enter the page is at **Pick an occasion**, and Tab goes on to the kinds of occasion.
+**Expected:** a screen reader says a link: "Going with friends? Plan it together, vote on the stops, and each pay your own share. Pick an occasion to start." After Enter the page is at **Pick an occasion**, and Tab goes on to the kinds of occasion.

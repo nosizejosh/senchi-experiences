@@ -332,7 +332,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
 
     <section class="mx-auto mt-12 max-w-5xl px-4" aria-labelledby="friends-heading">
       <!-- A shared plan starts from a plan (D160), so the box goes to the occasions and carries the wish along (#1131) -->
-      <NuxtLink to="/?together=1#occasions" class="friends flex items-center gap-4 rounded-ds-xl bg-ds-ink p-5 text-white sm:max-w-xl" aria-labelledby="friends-heading friends-go" aria-describedby="friends-line" @click="toOccasions">
+      <NuxtLink to="/?together=1#occasions" class="friends flex items-center gap-4 rounded-ds-xl bg-ds-ink p-5 text-white sm:max-w-xl" @click="toOccasions">
         <span class="flex shrink-0" aria-hidden="true">
           <span class="size-9 rounded-full border-2 border-ds-ink bg-ds-sun" />
           <span class="-ml-2.5 size-9 rounded-full border-2 border-ds-ink bg-ds-hibiscus" />
@@ -342,11 +342,11 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
           <h2 id="friends-heading" class="font-bold">
             Going with friends?
           </h2>
-          <span id="friends-line" class="mt-0.5 block text-sm text-white">
+          <span class="mt-0.5 block text-sm text-white">
             Plan it together, vote on the stops, and each pay your own share.
           </span>
         </span>
-        <span id="friends-go" class="sr-only">Pick an occasion to start</span>
+        <span class="sr-only">Pick an occasion to start.</span>
         <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
       </NuxtLink>
     </section>
