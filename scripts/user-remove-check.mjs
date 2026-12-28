@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -32,6 +33,7 @@ if (!url || !adminEmails || !adminPassword) {
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const anon = person(H)
 const suffix = randomUUID().slice(0, 6)
@@ -127,7 +129,6 @@ finally {
     await db.query(`DELETE FROM session WHERE user_id = $1`, [id]).catch(() => {})
     await db.query(`DELETE FROM "user" WHERE id = $1`, [id]).catch(() => {})
   }
-  await db.query(`DELETE FROM audit_log WHERE action = 'user.remove' AND target_id = ANY($1)`, [ids]).catch(() => {})
   await db.end()
 }
 if (failures.length) {

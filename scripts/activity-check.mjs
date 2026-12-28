@@ -610,7 +610,7 @@ try {
   let b3 = null
   try { b3 = await book() }
   finally { await db.query('ALTER TABLE activity_event DROP CONSTRAINT activity_check_refuses') }
-  check(!!b3?.code && (await eventsOf(b3.code)).length === 0 && !!(await one('SELECT id FROM audit_log WHERE target_id = $1', [b3.code])), `booked all the same (${b3?.code})`)
+  check(!!b3?.code && (await eventsOf(b3.code)).length === 0 && !!(await one('SELECT id FROM booking WHERE code = $1', [b3.code])), `booked all the same (${b3?.code})`)
 }
 catch (err) {
   console.error(err)

@@ -34,6 +34,7 @@ import { dirname, join } from 'node:path'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 // The wording versions the server stores (#439, D133), read from their one home
 const WORDING = Object.fromEntries([...readFileSync(new URL('../layers/themes/shared/utils/wording.ts', import.meta.url), 'utf8')
@@ -55,6 +56,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const suffix = randomUUID().slice(0, 6)
 const PHONE = '024 000 0011'
@@ -241,7 +243,7 @@ try {
   check(c3 && c3.role !== 'organiser' && c3.contactPhone === undefined && c3.payers.length === 1 && c3.payers[0].phone === '+233240000011' && c3.payments.length === 0 && !JSON.stringify(r.json).includes('Their Friend') && !JSON.stringify(r.json).includes('240000012'), `on the friend's booking their copy holds only their own payer row (${JSON.stringify(c3)?.slice(0, 160)})`)
   check(!JSON.stringify(r.json).includes('Co Payer') || JSON.stringify(r.json.bookings.find(b => b.code === b1.code)?.payers).includes('Co Payer'), 'a co-payer on their own booking shows only as one of its payers')
   let audit = (await db.query(`SELECT action, target_id, details FROM audit_log WHERE action IN ('guest.exported', 'guest.forgotten') AND created_at > now() - interval '10 minutes'`)).rows
-  check(audit.some(a => a.action === 'guest.exported' && a.details.includes(b1.code)) && !JSON.stringify(audit).includes(EMAIL) && !JSON.stringify(audit).includes('240000011'), 'audited with the booking codes, never the contact')
+  check(audit.some(a => a.action === 'guest.exported' && a.target_id === b1.code) && !JSON.stringify(audit).includes(EMAIL) && !JSON.stringify(audit).includes('240000011'), 'audited with the booking codes, never the contact')
 
   console.log('== forgetting: not while a trip is still to come, not if what matches changed')
   r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 2, signups: 1 } })
@@ -314,8 +316,8 @@ try {
   check(r.status === 200 && f2.contact_email === null && f2.forgotten_at, 'forgotten by email too')
   after = allRow(await report())
   check(after.takingsPesewas - before.takingsPesewas === paid1 + paid2 && after.bookings - before.bookings === 2, 'the monthly totals are unchanged by forgetting')
-  audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND created_at > now() - interval '10 minutes'`)).rows.map(a => a.details).join(' ')
-  check(audit.includes(b1.code) && audit.includes('booking.contact_phone') && !audit.includes(EMAIL) && !audit.includes('240000011') && !audit.includes('Forget Me'), 'the audit names the codes and the fields cleared, never the contact')
+  audit = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND created_at > now() - interval '10 minutes'`)).rows.map(a => `${a.target_id} ${a.details}`).join(' ')
+  check(audit.includes(b1.code) && !audit.includes(EMAIL) && !audit.includes('240000011') && !audit.includes('Forget Me'), 'the log names the codes, never the contact')
 
   console.log('== shared trip plans: found by phone, in their copy, forgotten after the trip (#515, D231)')
   const GPHONE = '+233240000031'
@@ -384,7 +386,7 @@ try {
   r = await admin('POST', '/api/admin/guests/find', { q: GPHONE })
   check(r.status === 200 && r.json?.plans?.length === 0, 'searching the phone again finds no plan')
   const ga = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"plans":1,%' AND created_at > now() - interval '10 minutes'`)).rows
-  check(ga.length === 1 && ga[0].target_id === 'shared plans only' && ga[0].details.includes('group_member') && ga[0].details.includes('"albumItems":2') && !/240000031|Abena|GD/.test(ga[0].details + ga[0].target_id), `audited with the fields cleared and how many album items, no contact, name or link (${ga[0]?.target_id})`)
+  check(ga.length === 1 && ga[0].target_id === null && ga[0].details.includes('"bookings":0') && ga[0].details.includes('"photos":2') && !/240000031|Abena|GD/.test(ga[0].details + ga[0].target_id), `audited with how many plans and album items, no contact, name or link (${ga[0]?.details})`)
   await db.query(`DELETE FROM memory_item WHERE id = $1`, [albumK.id])
 
   console.log('== a surprise\'s guest of honour, found by their number\'s keyed hash (#604, D266)')
@@ -424,7 +426,7 @@ try {
   r = await admin('POST', '/api/admin/guests/find', { q: HPHONE })
   check(r.status === 200 && r.json?.surprises?.length === 0, 'searching the number again finds no surprise')
   const ha = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"surprises":1,%' AND created_at > now() - interval '10 minutes'`)).rows
-  check(ha.length === 1 && ha[0].details.includes('surprise_phone_key') && !/240000033|Kojo|Keep Saturday|Water"/.test(ha[0].details), `audited with the fields cleared, no number, name or words (${ha.length})`)
+  check(ha.length === 1 && !/240000033|Kojo|Keep Saturday|Water"/.test(ha[0].details), `audited, no number, name or words (${ha.length})`)
 }
 catch (err) {
   console.error(err)

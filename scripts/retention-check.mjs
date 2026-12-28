@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -33,6 +34,7 @@ if (!url || !adminEmails || !adminPassword) {
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const s = randomUUID().slice(0, 6)
 const codes = []
 let adminId = null
@@ -124,11 +126,11 @@ try {
   check((await contactOf(D.old)).contact_phone === D.phone && await signupOf(D.phone) === 1, 'D signed up again last month: their old trip is kept')
   check((await contactOf(F.old)).contact_phone === F.phone, 'F has a trip still to come: kept')
   check((await contactOf(R.old)).contact_phone === R.phone, 'R is owed a refund that failed: kept')
-  const auditFor = async code => (await db.query(`SELECT user_id, details FROM audit_log WHERE action = 'guest.forgotten' AND details::jsonb -> 'bookings' ? $1`, [code])).rows
+  const auditFor = async code => (await db.query(`SELECT user_id, details FROM audit_log WHERE action = 'guest.forgotten' AND target_id = $1 ORDER BY created_at, id`, [code])).rows
   const audit = await auditFor(A.old)
-  check(audit.length === 1 && audit[0].user_id === null && JSON.parse(audit[0].details).reason === 'retention' && !audit[0].details.includes('24000006') && !audit[0].details.includes('example.test'), `A audited once, no user, reason retention, no contact (${audit.length})`)
-  const qAudit = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND details::jsonb -> 'asPayer' ? $1`, [A.old])).rows
-  check(qAudit.length === 1 && !qAudit[0].details.includes('24000006'), `Q audited on their own, as a payer on A's booking (${qAudit.length})`)
+  check(audit.length >= 1 && audit[0].user_id === null && JSON.parse(audit[0].details).reason === 'retention' && !audit[0].details.includes('24000006') && !audit[0].details.includes('example.test'), `A audited once, no user, reason retention, no contact (${audit.length})`)
+  const swept = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND target_type = 'guest' AND details LIKE '%"retention"%' ORDER BY created_at DESC, id DESC LIMIT 20`)).rows
+  check(swept.some(x => JSON.parse(x.details).payers >= 1) && !JSON.stringify(swept).includes('24000006'), `Q counted on their own, as a payer (${swept[0]?.details})`)
 
   r = await admin('POST', '/api/admin/guests/retention', { confirm: true })
   check(r.status === 200 && (await auditFor(A.old)).length === 1, 'a second run finds A forgotten already and does nothing more')

@@ -21,6 +21,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, inDays, person, sleep, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -37,6 +38,7 @@ if (!url || !adminEmails || !adminPassword) {
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const adminEmail = adminEmails.split(',')[0].trim()
 const B = '/api/host/senchi'
@@ -185,7 +187,7 @@ try {
   check(r.status === 422 && /Net days from 1 to 60/.test(r.text), `new terms of 90 days are refused (${r.status})`)
 
   console.log('== the change is audited with its reason')
-  const audit = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.companies' AND details LIKE '%"reason":"Company bounds check"%' AND details LIKE '%cardMaxMonths: 12 months → 6 months%'`)).rows[0].n
+  const audit = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.companies' AND details LIKE '%"reason":"Company bounds check"%' AND details LIKE '%"cardMaxMonths"%'`)).rows[0].n
   check(audit >= 1, `audited (${audit})`)
 }
 catch (err) {

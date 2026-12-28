@@ -391,7 +391,8 @@ try {
         `UPDATE product SET weekend_nights = $1, weekend_rate_pesewas = $2, weekend_guest_price_pesewas = $3, peak_rate_pesewas = $4, peak_guest_price_pesewas = $5, peak_dates = $6
          WHERE organization_id = $7 AND slug = $8 AND price_basis = 'night' AND net_rate_pesewas = $9 AND guest_price_pesewas = $10
            AND weekend_rate_pesewas IS NULL AND peak_rate_pesewas IS NULL AND peak_dates = '[]'::jsonb
-           AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.target_type = 'product' AND a.target_id = product.id::text AND a.details LIKE '%weekendRatePesewas%')`,
+           AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.target_type = 'product' AND a.target_id = product.id::text AND a.details LIKE '%weekendRatePesewas%')
+           AND NOT EXISTS (SELECT 1 FROM activity_event e WHERE e.subject_type = 'product' AND e.subject_id = product.id::text AND e.change::text LIKE '%weekendRatePesewas%')`,
         [r.weekendNights, r.weekendRatePesewas, r.weekendGuestPricePesewas, r.peakRatePesewas, r.peakGuestPricePesewas, json(r.peakDates), host.id, p.slug, p.netRatePesewas, p.guestPricePesewas]
       )
       count.stayRates += res.rowCount

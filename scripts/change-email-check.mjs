@@ -38,6 +38,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 import { checker, person, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -94,6 +95,7 @@ const exited = new Promise(resolve => server.once('exit', resolve))
 
 const db = new pg.Client({ connectionString: dbUrl })
 await db.connect()
+await readTheLog(db)
 const q = (text, values) => db.query(text, values).then(r => r.rows)
 let ip = 0
 const from = () => `10.99.0.${++ip}`

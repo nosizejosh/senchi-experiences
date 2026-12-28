@@ -53,6 +53,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, paidOrder, person, refundNotice, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -70,6 +71,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const RUN = randomUUID().slice(0, 6)
 const WX = `test-wxc-cruise-${RUN}`
@@ -878,7 +880,7 @@ try {
   r = await put({ ...R0.settings, payHours: 6, beforeStopHours: 3, latePayment: 'raise', swapRefund: 'full' })
   const R1 = r.json
   const savedAudit = (await db.query(`SELECT details FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.weather' ORDER BY created_at DESC LIMIT 1`)).rows[0]?.details ?? ''
-  check(r.status === 200 && R1.changes.length === 4 && savedAudit.includes('"reason":"Weather check"') && savedAudit.includes('payHours: 24 hours → 6 hours'), `saved with a reason, audited (${r.status} ${JSON.stringify(R1?.changes)}; ${savedAudit.slice(0, 120)})`)
+  check(r.status === 200 && R1.changes.length === 4 && savedAudit.includes('"reason":"Weather check"') && JSON.parse(savedAudit).change.some(c => c.field === 'payHours' && c.before === 24 && c.after === 6), `saved with a reason, audited (${r.status} ${JSON.stringify(R1?.changes)}; ${savedAudit.slice(0, 120)})`)
   r = await admin('GET', '/api/admin/rules/weather')
   check(r.json?.history?.[0]?.reason === 'Weather check' && r.json.settings.payHours === 6, 'the history keeps who and why')
   let ch1 = await change(h1.code)

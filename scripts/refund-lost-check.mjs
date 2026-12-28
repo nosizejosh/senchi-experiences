@@ -57,6 +57,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -74,6 +75,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
 boss.on('error', () => {})
 await boss.start()
@@ -556,7 +558,7 @@ try {
     said = await textFor(g, from, 'paid for')
     check(v.status === 'paid' && v.leftPesewas === 0, `the rest paid: paid, nothing left (${v.status}, ${v.leftPesewas})`)
     check(said.includes(`Paid GHS ${gh(v.totalPesewas)} of GHS ${gh(v.totalPesewas)}.`) && !said.includes('due by'), `its receipt asks for nothing (${said.slice(0, 160)})`)
-    await db.query(`UPDATE audit_log SET created_at = created_at - interval '10 minutes' WHERE target_id = $1 AND action = 'booking.message_sent'`, [g.code])
+    await db.query(`UPDATE booking SET messages_sent = NULL WHERE code = $1`, [g.code])
     from = texts.length
     await admin('POST', `/api/host/senchi/bookings/${g.code}/messages`, { kind: 'booking' })
     said = await textFor(g, from, 'booking')
