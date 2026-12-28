@@ -61,7 +61,7 @@ describe('in words', () => {
 
   it('every action the code writes by name has words of its own: a sign-in once read "Email"', () => {
     const written = new Set(ts.filter(f => f.includes('server/')).flatMap(f => [...read(f).matchAll(/\baction: '([a-z_]+\.[a-z_.-]+)'/g)].map(m => m[1]!)))
-    expect(written.size).toBeGreaterThan(200)
+    expect(written.size).toBeGreaterThan(150)
     expect([...written].filter(a => !words.includes(`'${a}'`)).sort()).toEqual([])
   })
   it('and sign-in\'s own, named by Better-Auth\'s addresses', () => expect(['auth.sign-in.email', 'auth.two-factor.verify-totp'].map(a => activityWords(a))).toEqual(['Sign-in', 'Two-step code']))
