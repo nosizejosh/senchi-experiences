@@ -9,6 +9,7 @@ Someone approved to run group trips has a public page and shared plans open to j
 - `isLive()` is the one test: the switch on, approved, not paused. Each request asks it.
 - Approval is `decideApplication()`; for this kind it doesn't call `setOrgKinds()`. The pause is `POST /api/admin/organisers/:id/pause` (sys-admin, two-step sign-in, a reason they are emailed). Opening, closing, pausing and each look at the numbers call `trace()` ([69](69-traceability.md)), without the words of a reason or a number.
 - Photos are drawn again as 480-pixel WebP and stored at `organisers/<org>/<id>.webp`. `GET /api/organiser-photo/…` serves one to anyone while the page is live, else to them and sys-admins. Removing an applicant deletes it (#729).
+- **Removing an approved one (#1071, D459):** the same route and function as an applicant (`POST /api/admin/organizations/:id/remove-application`, `removeApplicant()`), only while paused (`not_paused`) and with nobody else on a trip still to come (`trips_to_come`). `leavePlans()` takes `organiser_id` off their plans, closes them, and clears the opener's own member, list row and comments, in the same transaction and after every refusal.
 
 | Route | Who |
 |---|---|
@@ -34,11 +35,9 @@ Someone approved to run group trips has a public page and shared plans open to j
 
 ## Before it goes live
 
-The lawyer reads the organiser agreement and the privacy notice's paragraph, and #1071 is built. New words in the agreement need a new `ORGANISER_AGREEMENT`.
+The lawyer reads the organiser agreement and the privacy notice's paragraph. New words in the agreement need a new `ORGANISER_AGREEMENT`.
 
 ## Known limits
-
-- An approved organiser can be paused but not removed: `removeApplicant()` refuses anyone taken on. It must be possible before the switch goes on (#1071).
 
 - A number outside Ghana joins unchecked (D161). Someone who types another person's foreign number is told if it is in the trip.
 - An organiser can take a person off the list, but not out of the plan (#1065).
