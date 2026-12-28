@@ -91,6 +91,6 @@ VP=phone PAGES=/admin/senchi/catalogue SHOTS=/tmp/verify node scripts/ui-sweep.m
 node scripts/ready.mjs <pull request number>
 ```
 
-It runs the whole unit suite and lint without the smoke test's settings, `db:generate` (expecting no schema changes), the docs guard on the description, and a trial merge with the base and every other open pull request. Paste its lines into Proof. A clash with another pull request doesn't fail it: say in both which merges first.
+It runs the whole unit suite and lint without the smoke test's settings, the type check as CI counts it, `db:generate` (expecting no schema changes), the docs guard on the description, and a trial merge with the base and every other open pull request. Paste its lines into Proof. A clash with another pull request doesn't fail it: say in both which merges first.
 
 Stop the server when done (`pkill -f .output/server/index.mjs`).
