@@ -1,5 +1,5 @@
 {
-  "id": "36c249c1-c55d-40b0-a8a2-2e2a277c5032",
+  "id": "84d8546b-9913-494c-8aaf-c889617dde64",
   "prevId": "e29cd856-f8ca-4da1-bba8-974230727079",
   "version": "7",
   "dialect": "postgresql",
@@ -21859,6 +21859,12 @@
         },
         "season_note": {
           "name": "season_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "access_note": {
+          "name": "access_note",
           "type": "text",
           "primaryKey": false,
           "notNull": false

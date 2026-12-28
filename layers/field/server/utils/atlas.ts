@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { atlasApart, atlasCategory, atlasEntry, fieldArea, fieldPack, fieldPhoto, fieldProspect, fieldVisit, product, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -9,6 +9,7 @@ import { ATLAS_TEXT, atlasCoverage, atlasFacts, atlasNext, atlasOff, atlasStage,
 import { ATLAS_RULES } from '../../shared/utils/atlasRules'
 import type { ProspectStatus, ScoutArea } from '../../shared/utils/scouts'
 import { SCOUT_RULES } from '../../shared/utils/scoutRules'
+import { sameAnswer } from '../../shared/utils/packs'
 import { packView, type FieldTx } from './prospects'
 import { platformOrg } from './scoutAccess'
 
@@ -25,6 +26,7 @@ import { platformOrg } from './scoutAccess'
 type Db = Pick<FieldTx, 'select'>
 export const atlasRefusal = (statusCode: number, statusMessage: string, data?: Record<string, unknown>) => createError({ statusCode, statusMessage, data })
 const lockAtlas = (tx: FieldTx, orgId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`atlas:${orgId}`}))`)
+const NOBODY = '00000000-0000-0000-0000-000000000000'
 const today = () => new Date().toISOString().slice(0, 10)
 
 export async function atlasCategories(db: Db = getAdminDB()): Promise<AtlasCategory[]> {
@@ -40,16 +42,17 @@ async function readRows(orgId: string, db: Db): Promise<AtlasRow[]> {
   const rows = await db.select({
     e: atlasEntry, p: fieldProspect, k: fieldPack, scout: user.name,
     visited: sql<boolean>`exists (select 1 from ${fieldVisit} v where v.prospect_id = ${fieldProspect.id} and v.outcome in ('met', 'agreed'))`,
+    visitedOn: sql<string | null>`(select max(v.visited_at)::date::text from ${fieldVisit} v where v.prospect_id = ${fieldProspect.id})`,
     product: { id: product.id, slug: product.slug, name: product.name, status: product.status, inStay: product.inStay, testedOn: product.testedOn, lat: product.lat, lng: product.lng }
   }).from(atlasEntry)
     .leftJoin(fieldProspect, eq(fieldProspect.id, atlasEntry.prospectId)).leftJoin(fieldPack, eq(fieldPack.prospectId, fieldProspect.id)).leftJoin(user, eq(user.id, fieldProspect.scoutId)).leftJoin(product, eq(product.id, atlasEntry.productId))
     .where(eq(atlasEntry.organizationId, orgId)).orderBy(asc(atlasEntry.createdAt), asc(atlasEntry.id))
   const shots = await db.select({ id: fieldPhoto.prospectId, kind: fieldPhoto.kind, n: sql<number>`count(*)::int` }).from(fieldPhoto).where(eq(fieldPhoto.organizationId, orgId)).groupBy(fieldPhoto.prospectId, fieldPhoto.kind)
   const of = new Map(shots.map(s => [`${s.id} ${s.kind}`, s.n]))
-  return rows.map(({ e, p, k, scout, visited, product: g }) => ({
+  return rows.map(({ e, p, k, scout, visited, visitedOn, product: g }) => ({
     ...e, source: e.source as AtlasSource, consent: e.consent as AtlasConsent, photoRights: e.photoRights as AtlasPhotoRights, triedResult: e.triedResult as AtlasTried | null, mergedHow: e.mergedHow as AtlasRow['mergedHow'], createdAt: e.createdAt.toISOString(),
     prospect: p && {
-      id: p.id, name: p.name, category: p.category, areaId: p.areaId, lat: p.lat, lng: p.lng, contactName: p.contactName, contactPhone: p.contactPhone, status: p.status as ProspectStatus, visited, pack: k && packView(k), scout,
+      id: p.id, name: p.name, category: p.category, areaId: p.areaId, lat: p.lat, lng: p.lng, contactName: p.contactName, contactPhone: p.contactPhone, status: p.status as ProspectStatus, visited, visitedOn, pack: k && packView(k), scout,
       photos: of.get(`${p.id} photo`) ?? 0, licences: of.get(`${p.id} licence`) ?? 0, insurances: of.get(`${p.id} insurance`) ?? 0
     },
     // On sale as the public site has it (docs/code/22)
@@ -78,11 +81,12 @@ async function apartIn(orgId: string, db: Db) {
  * Merges an entry into the one it surely is (`sameExperience()`), the oldest
  * first. Read the settings before the transaction, as prospects do.
  */
-async function settle(tx: FieldTx, orgId: string, id: string, by: string | null, rules: { near: Parameters<typeof sameExperience>[2], edgeMetres: number }): Promise<string> {
+async function settle(tx: FieldTx, orgId: string, id: string, by: string | null, rules: { near: Parameters<typeof sameExperience>[2], edgeMetres: number, /** By its scout: what was merged by itself is looked at again */ corrected?: boolean }): Promise<string> {
   await lockAtlas(tx, orgId)
   const { known } = await readAtlas(orgId, rules.edgeMetres, tx)
   const mine = known.find(k => k.group.some(r => r.id === id))
   if (!mine) return id
+  if (rules.corrected && await noLongerOne(tx, mine.group, id, by, rules)) return await settle(tx, orgId, id, by, { ...rules, corrected: false })
   const apart = await apartIn(orgId, tx)
   for (const other of known) {
     if (other === mine || apart(mine, other)) continue
@@ -96,6 +100,21 @@ async function settle(tx: FieldTx, orgId: string, id: string, by: string | null,
   }
   return mine.id
 }
+
+/** A scout put right what an entry was merged by: a merge nobody chose is undone when the two halves are no longer surely one, and is then asked about or merged elsewhere */
+async function noLongerOne(tx: FieldTx, group: AtlasGroup, id: string, by: string | null, rules: { near: Parameters<typeof sameExperience>[2] }): Promise<boolean> {
+  let undone = false
+  for (const edge of group.filter(r => r.mergedInto && r.mergedHow !== 'person' && (r.id === id || r.mergedInto === id))) {
+    // The entry with what was merged into it, and the rest
+    const half = groupAtlas(group.map(r => r === edge ? { ...r, mergedInto: null } : r))
+    const [a, b] = [half.find(g => g[0].id === edge.id)!, half.find(g => g[0].id !== edge.id)!]
+    if (sameExperience(atlasFacts(a), atlasFacts(b), rules.near)?.sure) continue
+    await tx.update(atlasEntry).set({ mergedInto: null, mergedHow: null }).where(eq(atlasEntry.id, edge.id))
+    await trace({ action: 'atlas.separated', level: 'platform', userId: by, subject: { type: 'atlas_entry', id: edge.id }, facts: { into: edge.mergedInto, how: edge.mergedHow } }, tx)
+    undone = true
+  }
+  return undone
+}
 export async function atlasSettings() {
   const [near, scouts] = await Promise.all([rulesNow(ATLAS_RULES), rulesNow(SCOUT_RULES)])
   return { near, edgeMetres: scouts.edgeMetres }
@@ -103,9 +122,9 @@ export async function atlasSettings() {
 type Settings = Awaited<ReturnType<typeof atlasSettings>>
 
 /** After a scout adds or changes a prospect: its entry is there already (a trigger); this merges it where it belongs. Inside the scout's own transaction */
-export async function settleProspect(tx: FieldTx, orgId: string, prospectId: string, by: string, settings: Settings) {
+export async function settleProspect(tx: FieldTx, orgId: string, prospectId: string, by: string, settings: Settings, corrected = false) {
   const [e] = await tx.select({ id: atlasEntry.id }).from(atlasEntry).where(eq(atlasEntry.prospectId, prospectId)).limit(1)
-  if (e) await settle(tx, orgId, e.id, by, settings)
+  if (e) await settle(tx, orgId, e.id, by, { ...settings, corrected })
 }
 
 /* ---- System → Atlas ---- */
@@ -183,7 +202,7 @@ export async function atlasPage(id: string) {
   const [categories, apart, by, products] = await Promise.all([
     atlasCategories(db), apartIn(org.id, db),
     db.select({ verified: sql<string | null>`(select name from "user" where id = atlas_entry.verified_by)`, tried: sql<string | null>`(select name from "user" where id = atlas_entry.tried_by)` }).from(atlasEntry).where(eq(atlasEntry.id, k.id)).limit(1),
-    db.select({ id: product.id, name: product.name, status: product.status }).from(product).where(and(ne(product.inStay, 'only'), sql`not exists (select 1 from ${atlasEntry} e where e.product_id = ${product.id} and e.id <> ${k.id})`)).orderBy(asc(product.name))
+    db.select({ id: product.id, name: product.name, status: product.status }).from(product).where(and(ne(product.inStay, 'only'), or(sql`not exists (select 1 from ${atlasEntry} e where e.product_id = ${product.id})`, eq(product.id, k.facts.product?.id ?? NOBODY)))).orderBy(asc(product.name))
   ])
   const { contactName, contactPhone, ...facts } = k.facts
   return {
@@ -202,7 +221,7 @@ const taken = (err: unknown): never => {
 }
 /** Things that aren't columns of an entry's own, checked against what is there */
 async function mustExist(tx: FieldTx, orgId: string, f: AtlasChange) {
-  if (f.category && !(await tx.select({ key: atlasCategory.key }).from(atlasCategory).where(eq(atlasCategory.key, f.category)).limit(1)).length) throw atlasRefusal(422, 'Choose what it is.')
+  if (f.category && !(await tx.select({ key: atlasCategory.key }).from(atlasCategory).where(and(eq(atlasCategory.key, f.category), isNull(atlasCategory.retiredAt))).limit(1)).length) throw atlasRefusal(422, 'Choose what it is.')
   if (f.areaId && !(await tx.select({ id: fieldArea.id }).from(fieldArea).where(and(eq(fieldArea.id, f.areaId), eq(fieldArea.organizationId, orgId))).limit(1)).length) throw atlasRefusal(422, 'Choose an area.')
   if (f.productId && !(await tx.select({ id: product.id }).from(product).where(and(eq(product.id, f.productId), ne(product.inStay, 'only'))).limit(1)).length) throw atlasRefusal(422, 'Choose a product.')
 }
@@ -230,12 +249,24 @@ export async function addEntry(by: string, given: AtlasChange & { source: 'offic
 }
 
 /** What an entry's page can change: only what is sent, so a page left open never puts back what someone else wrote since */
-const FIELDS = ['name', 'category', 'sourceNote', 'areaId', 'lat', 'lng', 'contactName', 'contactPhone', 'about', 'rates', 'rateInWriting', 'days', 'places', 'papers', 'meetingLat', 'meetingLng', 'meetingNote', 'months', 'seasonNote', 'consentWho', 'consent', 'consentOn', 'notForSale', 'notSold', 'notPhotographed', 'photoRights', 'photoRightsNote', 'verifiedOn', 'triedOn', 'triedResult', 'triedNote', 'productId']
+const FIELDS = ['name', 'category', 'sourceNote', 'areaId', 'lat', 'lng', 'contactName', 'contactPhone', 'about', 'rates', 'rateInWriting', 'days', 'places', 'papers', 'meetingLat', 'meetingLng', 'meetingNote', 'months', 'seasonNote', 'accessNote', 'consentWho', 'consent', 'consentOn', 'notForSale', 'notSold', 'notPhotographed', 'photoRights', 'photoRightsNote', 'verifiedOn', 'triedOn', 'triedResult', 'triedNote', 'productId']
+
+/** What an entry says for one of `FIELDS`, all its reports taken together */
+function said(f: AtlasFacts, key: string): unknown {
+  if (key === 'lat' || key === 'lng') return f.pin?.[key] ?? null
+  if (key === 'meetingLat' || key === 'meetingLng') return f.meeting?.[key === 'meetingLat' ? 'lat' : 'lng'] ?? null
+  if (key === 'productId') return f.product?.id ?? null
+  return f[key as keyof AtlasFacts] ?? null
+}
+const NOT_ASKED = new Set<unknown>([null, false, 'not_asked', ''])
+const says = (v: unknown) => Array.isArray(v) ? v.length > 0 : !NOT_ASKED.has(v)
+const RULES_GIVEN = ['notSold', 'notPhotographed'] as const
 
 export async function changeEntry(by: string, id: string, given: AtlasChange) {
   const checked = checkAtlas(given, today())
   if ('problem' in checked) throw atlasRefusal(422, checked.problem)
   const f = checked.fields
+  const sent = { ...f }
   const settings = await atlasSettings()
   const org = await platformOrg()
   return await getAdminDB().transaction(async (tx) => {
@@ -243,19 +274,32 @@ export async function changeEntry(by: string, id: string, given: AtlasChange) {
     const { k } = await oneKnown(org.id, id, tx, settings)
     // An entry merged since the page was opened: its answers are the other's now
     if (k.id !== id) throw atlasRefusal(409, 'It was merged with another entry since you opened it. Reload the page.')
+    // Lines another report gave are shown with this one's; they stay that report's own
+    for (const key of RULES_GIVEN) {
+      const theirs = new Set(k.group.filter(r => r.id !== id).flatMap(r => r[key]?.split('\n') ?? []))
+      if (key in f && theirs.size) f[key] = f[key]?.split('\n').filter(l => !theirs.has(l)).join('\n') || null
+    }
     const [was] = await tx.select().from(atlasEntry).where(eq(atlasEntry.id, id)).for('update').limit(1)
     const own = was!.prospectId !== null
     // Emptied: a scout's entry reads its scout's answer again; any other must keep a name and a kind
     if (!own && (f.name === null || f.category === null)) throw atlasRefusal(422, f.name === null ? 'Give it a name.' : 'Choose what it is.')
     await mustExist(tx, org.id, f)
     const change = fieldsChanged(was as unknown as Record<string, unknown>, { ...was, ...f } as unknown as Record<string, unknown>, FIELDS)
-    if (!change.length) return { id, changed: false }
     // Nothing nobody may sell is tied to something on sale: here, and below with what was merged into it
     const next = { ...was!, ...f }
     if (next.notForSale && next.productId) throw atlasRefusal(422, f.notForSale ? 'It is tied to something guests can book. Take that off first.' : 'It is marked not for sale. Change that first.')
-    await tx.update(atlasEntry).set({ ...f, ...('verifiedOn' in f ? { verifiedBy: f.verifiedOn ? by : null } : {}), ...('triedOn' in f ? { triedBy: f.triedOn ? by : null } : {}) }).where(eq(atlasEntry.id, id))
+    if (change.length) await tx.update(atlasEntry).set({ ...f, ...('verifiedOn' in f ? { verifiedBy: f.verifiedOn ? by : null } : {}), ...('triedOn' in f ? { triedBy: f.triedOn ? by : null } : {}) }).where(eq(atlasEntry.id, id))
     const after = (await oneKnown(org.id, id, tx, settings)).k
     if ((after.facts.product && after.facts.notForSale) || after.group.filter(r => r.product).length > 1) throw atlasRefusal(422, 'An entry merged into this one is on sale already, or not for sale. Separate it first.')
+    // Another report's answer stands over what was sent: say so, rather than "Saved" with nothing changed
+    const over = after.group.find(r => r.id !== id && Object.keys(given).some((key) => {
+      const theirs = key === 'productId' ? r.product?.id ?? null : r[key as keyof AtlasRow]
+      if (!says(theirs)) return false
+      if ((RULES_GIVEN as readonly string[]).includes(key)) return String(theirs).split('\n').some(l => !(sent[key as 'notSold'] ?? '').split('\n').includes(l))
+      return sameAnswer(said(after.facts, key), theirs) && !sameAnswer(theirs, sent[key as keyof AtlasChange])
+    }))
+    if (over) throw atlasRefusal(422, `${over.name ?? over.prospect?.name}, merged into this one, says something else. Separate it first, or change it there.`)
+    if (!change.length) return { id, changed: false }
     // Which answers, never what they say: a rate, a pin and a contact are what the atlas is for keeping
     await trace({ action: 'atlas.changed', level: 'platform', userId: by, subject: { type: 'atlas_entry', id }, facts: after.stage !== k.stage ? { from: k.stage, to: after.stage } : null, change: change.map(c => ({ field: c.field, before: '-', after: '-' })) }, tx)
     const about = change.some(c => ['name', 'category', 'lat', 'lng', 'contactPhone'].includes(c.field))

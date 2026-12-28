@@ -42,6 +42,7 @@ CREATE TABLE "atlas_entry" (
 	"meeting_note" text,
 	"months" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"season_note" text,
+	"access_note" text,
 	"consent_who" text,
 	"consent" text DEFAULT 'not_asked' NOT NULL,
 	"consent_on" date,
@@ -119,7 +120,7 @@ BEGIN
 END
 $$;--> statement-breakpoint
 CREATE TRIGGER "atlas_entry_for_prospect" AFTER INSERT ON "field_prospect" FOR EACH ROW EXECUTE FUNCTION "public"."atlas_entry_for_prospect"();--> statement-breakpoint
--- A business that is cleared (#1139) takes its entry with it. One that is on sale stays, under its own name and kind, without its pin or contact. The lock is the one every merge takes
+-- A business that is cleared (#1139) takes its entry with it. Of something on sale, by this entry or one it is merged with, the entry stays under its own name and kind, without its pin or contact. The lock is the one every merge takes
 CREATE FUNCTION "public"."atlas_entry_outlives_prospect"() RETURNS trigger LANGUAGE plpgsql
 SET search_path = public, pg_temp
 AS $$
@@ -128,8 +129,16 @@ BEGIN
 	UPDATE atlas_entry SET
 		name = coalesce(name, OLD.name),
 		category = coalesce(category, (SELECT key FROM atlas_category WHERE key = OLD.category), (SELECT key FROM atlas_category ORDER BY position LIMIT 1)),
-		prospect_id = NULL
-	WHERE prospect_id = OLD.id AND product_id IS NOT NULL;
+		prospect_id = NULL, contact_name = NULL, contact_phone = NULL, lat = NULL, lng = NULL
+	WHERE prospect_id = OLD.id AND EXISTS (
+		-- UNION, not UNION ALL: what is found twice is not walked again
+		WITH RECURSIVE one(id, merged_into) AS (
+			SELECT e.id, e.merged_into FROM atlas_entry e WHERE e.prospect_id = OLD.id
+			UNION
+			SELECT e.id, e.merged_into FROM atlas_entry e JOIN one ON e.id = one.merged_into OR e.merged_into = one.id
+		)
+		SELECT 1 FROM one JOIN atlas_entry e ON e.id = one.id WHERE e.product_id IS NOT NULL
+	);
 	RETURN OLD;
 END
 $$;--> statement-breakpoint

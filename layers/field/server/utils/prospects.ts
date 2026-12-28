@@ -154,7 +154,7 @@ export async function changeProspect(me: ScoutMe, id: string, change: Partial<Pr
     await tx.update(fieldProspect).set({ ...f, areaId, version: now.version + 1 }).where(eq(fieldProspect.id, id))
     // Which fields, never what they say: a pin is where somebody works
     await trace({ action: 'prospect.changed', subject: { type: 'field_prospect', id }, userId: me.userId, facts: { area: areaId }, change: changed.map(field => ({ field, before: '-', after: '-' })) }, tx)
-    if (changed.some(k => k !== 'note' && k !== 'contactName')) await settleProspect(tx, me.orgId, id, me.userId, atlas)
+    if (changed.some(k => k !== 'note' && k !== 'contactName')) await settleProspect(tx, me.orgId, id, me.userId, atlas, true)
     return await one(me, id, tx)
   })
 }

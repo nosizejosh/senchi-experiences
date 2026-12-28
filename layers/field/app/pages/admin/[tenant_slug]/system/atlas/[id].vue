@@ -30,7 +30,8 @@ const changed = computed(() => draft.value && was.value ? draftChanged(draft.val
 watch(data, (d) => {
   if (!d) return
   // What someone is typing stays; the other boxes take what is saved now
-  const mine = Object.fromEntries(changed.value.map(k => [k, draft.value![k]]))
+  const typed = copyDraft(draft.value!)
+  const mine = Object.fromEntries(changed.value.map(k => [k, typed[k]]))
   was.value = atlasDraft(d.facts)
   draft.value = { ...atlasDraft(d.facts), ...mine }
 })
@@ -46,7 +47,7 @@ async function save() {
   const r = atlasBody(draft.value!, was.value!)
   problem.value = 'problem' in r ? r.problem : ''
   if ('problem' in r) return
-  const sent = structuredClone(toRaw(draft.value!))
+  const sent = copyDraft(draft.value!)
   busy.value = 'save'
   try {
     // What is typed while this is on its way is still a change afterwards
@@ -60,18 +61,21 @@ async function save() {
   finally { busy.value = '' }
 }
 function undo() {
-  draft.value = structuredClone(toRaw(was.value!))
+  draft.value = copyDraft(was.value!)
   problem.value = ''
 }
 const toggle = (list: number[], n: number) => list.includes(n) ? list.filter(x => x !== n) : [...list, n].sort((a, b) => a - b)
 
 /* ---- the contact ---- */
 const contact = ref<{ name: string, phone: string } | null>(null)
+/** As it was opened: only a box that was changed is sent, so the scout's phone never becomes a copy of ours */
+const opened = ref({ name: '', phone: '' })
 async function openContact() {
   busy.value = 'contact'
   try {
     const c = data.value!.hasContact ? await $fetch<{ contactName: string | null, contactPhone: string | null }>(`/api/admin/atlas/${id.value}/contact`, { method: 'POST' }) : null
-    contact.value = { name: c?.contactName ?? '', phone: c?.contactPhone ?? '' }
+    opened.value = { name: c?.contactName ?? '', phone: c?.contactPhone ?? '' }
+    contact.value = { ...opened.value }
   }
   catch (e) { failed(e, 'Not opened') }
   finally { busy.value = '' }
@@ -79,7 +83,9 @@ async function openContact() {
 async function saveContact() {
   busy.value = 'contact'
   try {
-    await send({ contactName: contact.value!.name.trim() || null, contactPhone: contact.value!.phone.trim() || null })
+    const { name, phone } = contact.value!
+    const body = { ...(name !== opened.value.name ? { contactName: name.trim() || null } : {}), ...(phone !== opened.value.phone ? { contactPhone: phone.trim() || null } : {}) }
+    if (Object.keys(body).length) await send(body)
     contact.value = null
     toast.add({ title: 'Contact saved', color: 'success' })
   }
@@ -174,6 +180,7 @@ const mapLink = computed(() => data.value?.pin ? `https://www.google.com/maps/se
                 <UFormField label="Guests they take each time"><UInput v-model="draft.places" inputmode="numeric" class="w-full" /></UFormField>
                 <UFormField label="Where guests meet them" help="A pin, as two numbers."><UInput v-model="draft.meeting" placeholder="6.20361, 0.08912" class="w-full" /></UFormField>
                 <UFormField label="What to look for there"><UInput v-model="draft.meetingNote" :maxlength="PACK_LIMITS.meetingNote" class="w-full" /></UFormField>
+                <UFormField label="Getting there" help="The road, the steps, the path when it rains, and who would struggle." class="sm:col-span-2"><UTextarea v-model="draft.accessNote" :rows="2" autoresize :maxlength="ATLAS_TEXT.accessNote" class="w-full" /></UFormField>
               </div>
               <fieldset class="space-y-2">
                 <legend class="mb-1 text-sm font-medium text-highlighted">Papers we have seen</legend>

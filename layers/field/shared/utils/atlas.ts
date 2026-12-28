@@ -29,17 +29,17 @@ export const ATLAS_PAPERS = { licence: 'Licence', insurance: 'Insurance', other:
 export interface AtlasPaper { kind: keyof typeof ATLAS_PAPERS, until: string | null }
 export const ATLAS_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
 
-export const ATLAS_TEXT = { name: 100, sourceNote: 300, contactName: 80, about: 2000, seasonNote: 200, consentWho: 120, notSold: 500, notPhotographed: 500, photoRightsNote: 300, triedNote: 2000, papers: 10, category: 40 } as const
+export const ATLAS_TEXT = { name: 100, sourceNote: 300, contactName: 80, about: 2000, seasonNote: 200, accessNote: 500, consentWho: 120, notSold: 500, notPhotographed: 500, photoRightsNote: 300, triedNote: 2000, papers: 10, category: 40 } as const
 
 /** What the office typed on one entry */
 export interface AtlasOwn {
   name: string | null, category: string | null, sourceNote: string | null, areaId: string | null, lat: number | null, lng: number | null, contactName: string | null, contactPhone: string | null, about: string | null
-  rates: PackRate[], rateInWriting: boolean, days: number[], places: number | null, papers: AtlasPaper[], meetingLat: number | null, meetingLng: number | null, meetingNote: string | null, months: number[], seasonNote: string | null
+  rates: PackRate[], rateInWriting: boolean, days: number[], places: number | null, papers: AtlasPaper[], meetingLat: number | null, meetingLng: number | null, meetingNote: string | null, months: number[], seasonNote: string | null, accessNote: string | null
   consentWho: string | null, consent: AtlasConsent, consentOn: string | null, notForSale: boolean, notSold: string | null, notPhotographed: string | null, photoRights: AtlasPhotoRights, photoRightsNote: string | null
   verifiedOn: string | null, triedOn: string | null, triedResult: AtlasTried | null, triedNote: string | null
 }
 /** The scout's prospect an entry is */
-export interface AtlasProspect extends Pin { id: string, name: string, category: string, areaId: string, contactName: string | null, contactPhone: string | null, status: ProspectStatus, /** Somebody there talked to the scout */ visited: boolean, pack: PackView | null, photos: number, licences: number, insurances: number, scout: string | null }
+export interface AtlasProspect extends Pin { id: string, name: string, category: string, areaId: string, contactName: string | null, contactPhone: string | null, status: ProspectStatus, /** Somebody there talked to the scout */ visited: boolean, /** The day of the last visit */ visitedOn: string | null, pack: PackView | null, photos: number, licences: number, insurances: number, scout: string | null }
 /** What guests can book of it; `live` when they can */
 export interface AtlasProduct { id: string, slug: string, name: string, live: boolean, testedOn: string | null, lat: number | null, lng: number | null }
 export interface AtlasRow extends AtlasOwn { id: string, source: AtlasSource, mergedInto: string | null, mergedHow: 'phone' | 'name' | 'person' | null, createdAt: string, prospect: AtlasProspect | null, product: AtlasProduct | null }
@@ -67,7 +67,7 @@ export function groupAtlas(rows: AtlasRow[]): AtlasGroup[] {
 
 export interface AtlasFacts {
   name: string, category: string, about: string | null, pin: Pin | null, contactName: string | null, contactPhone: string | null, areaId: string | null, sourceNote: string | null
-  rates: PackRate[], rateInWriting: boolean, days: number[], places: number | null, papers: AtlasPaper[], meeting: Pin | null, meetingNote: string | null, months: number[], seasonNote: string | null
+  rates: PackRate[], rateInWriting: boolean, days: number[], places: number | null, papers: AtlasPaper[], meeting: Pin | null, meetingNote: string | null, months: number[], seasonNote: string | null, /** The way there, the steps, the path when it rains */ accessNote: string | null
   consentWho: string | null, consent: AtlasConsent, consentOn: string | null, notForSale: boolean, /** Every part anyone said isn't for sale */ notSold: string | null, notPhotographed: string | null, photoRights: AtlasPhotoRights, photoRightsNote: string | null
   verifiedOn: string | null, /** Its pack is in and the scout talked to them */ packIn: boolean, triedOn: string | null, triedResult: AtlasTried | null, triedNote: string | null
   product: AtlasProduct | null, /** Every scout who found it was told no */ declined: boolean, photos: number, licences: number, insurances: number
@@ -87,28 +87,31 @@ export function atlasFacts(group: AtlasGroup, areas: ScoutArea[] = [], edgeMetre
   const contact = contacts.find(c => c.phone) ?? contacts.find(c => c.name)
   const rated = group.find(r => r.rates.length || r.prospect?.pack?.rates.length)
   const met = group.find(r => pinOf({ lat: r.meetingLat, lng: r.meetingLng }) || r.prospect?.pack?.meeting)
-  const asked = group.find(r => r.consent !== 'not_asked')
-  const rights = group.find(r => r.photoRights !== 'not_asked')
+  // The newest answer stands; of two on one day, or with no day, the no. A no to a photo stands whoever else said yes
+  const asked = group.filter(r => r.consent !== 'not_asked').sort((a, b) => (b.consentOn ?? '').localeCompare(a.consentOn ?? '') || Number(b.consent === 'no') - Number(a.consent === 'no'))[0]
+  const rights = group.find(r => r.photoRights === 'refused') ?? group.find(r => r.photoRights !== 'not_asked')
   const tried = group.filter(r => r.triedOn).sort((a, b) => b.triedOn!.localeCompare(a.triedOn!))[0]
   const product = first(r => r.product)
   const typed = first(r => pinOf(r) ? { pin: pinOf(r)!, areaId: null } : r.prospect ? { pin: pinOf(r.prospect)!, areaId: r.prospect.areaId } : null)
   const pin = typed?.pin ?? pinOf(product)
+  const filedIn = (id: string | null | undefined) => !!id && areas.find(a => a.id === id)?.open !== false
   const prospects = group.flatMap(r => r.prospect ? [r.prospect] : [])
+  const lastVisit = prospects.map(p => p.visitedOn ?? '').sort().at(-1) ?? ''
   const sum = (f: (p: AtlasProspect) => number) => prospects.reduce((n, p) => n + f(p), 0)
   return {
     name: first(r => r.name ?? r.prospect?.name) ?? '', category: first(r => r.category ?? r.prospect?.category) ?? '', about: first(r => r.about), sourceNote: group[0].sourceNote,
     pin, contactName: contact?.name ?? null, contactPhone: contact?.phone ?? null,
-    // A scout's own filing stands until the pin is typed over; no pin at all: where somebody said it roughly is
-    areaId: typed?.areaId ?? (pin ? areaFor(pin, areas, edgeMetres)?.id : null) ?? (pin ? null : first(r => r.areaId)),
+    // A scout's own filing stands until the pin is typed over or that area is closed; no pin at all: where somebody said it roughly is
+    areaId: (filedIn(typed?.areaId) ? typed!.areaId : null) ?? (pin ? areaFor(pin, areas, edgeMetres)?.id ?? typed?.areaId : first(r => r.areaId)) ?? null,
     rates: filled(rated?.rates) ?? rated?.prospect?.pack?.rates ?? [], rateInWriting: !!rated?.rateInWriting,
     days: first(r => filled(r.days) ?? filled(r.prospect?.pack?.days)) ?? [], places: first(r => r.places ?? r.prospect?.pack?.places),
     papers: first(r => filled(r.papers)) ?? [], meeting: met ? pinOf({ lat: met.meetingLat, lng: met.meetingLng }) ?? met.prospect!.pack!.meeting : null, meetingNote: first(r => r.meetingNote ?? r.prospect?.pack?.meetingNote),
-    months: first(r => filled(r.months)) ?? [], seasonNote: first(r => r.seasonNote),
+    months: first(r => filled(r.months)) ?? [], seasonNote: first(r => r.seasonNote), accessNote: first(r => r.accessNote),
     consentWho: asked?.consentWho ?? first(r => r.consentWho), consent: asked?.consent ?? 'not_asked', consentOn: asked?.consentOn ?? null,
     notForSale: group.some(r => r.notForSale), notSold: every(r => r.notSold), notPhotographed: every(r => r.notPhotographed), photoRights: rights?.photoRights ?? 'not_asked', photoRightsNote: rights?.photoRightsNote ?? first(r => r.photoRightsNote),
     verifiedOn: first(r => r.verifiedOn), packIn: prospects.some(p => p.status !== 'declined' && p.visited && p.pack?.status === 'submitted'),
     triedOn: tried?.triedOn ?? product?.testedOn ?? null, triedResult: tried?.triedResult ?? (product?.testedOn ? 'good' : null), triedNote: tried?.triedNote ?? null,
-    product, declined: prospects.length > 0 && prospects.every(p => p.status === 'declined') && asked?.consent !== 'yes',
+    product, declined: prospects.length > 0 && prospects.every(p => p.status === 'declined') && !(asked?.consent === 'yes' && (asked.consentOn ?? '') >= lastVisit),
     photos: sum(p => p.photos), licences: sum(p => p.licences), insurances: sum(p => p.insurances)
   }
 }
@@ -198,9 +201,9 @@ export function atlasCoverage(entries: CoverEntry[], areas: Array<Pick<ScoutArea
 }
 
 /** R23's measure, `atlas_coverage`, part by part: the share of cells with enough, then each cell's two counts. A share is in hundredths of a percent, as every measure's (D431) */
-export function coverageParts(c: AtlasCoverage): Array<{ part: string, unit: 'bp' | 'count', value: number | null, top?: number, bottom?: number }> {
+export function coverageParts(c: AtlasCoverage): Array<{ part: string, unit: 'bp' | 'count', value: number | null, top?: number, bottom?: number, /** No value has a reason, never 0 */ why?: 'no_areas' }> {
   return [
-    { part: '', unit: 'bp', value: c.cells ? Math.round(c.covered * 10_000 / c.cells) : null, top: c.covered, bottom: c.cells },
+    c.cells ? { part: '', unit: 'bp', value: Math.round(c.covered * 10_000 / c.cells), top: c.covered, bottom: c.cells } : { part: '', unit: 'bp', value: null, why: 'no_areas' },
     ...c.rows.flatMap(r => r.cells.flatMap(x => [{ part: `located:${r.areaId}:${x.category}`, unit: 'count' as const, value: x.located }, { part: `bookable:${r.areaId}:${x.category}`, unit: 'count' as const, value: x.bookable }]))
   ]
 }
@@ -211,7 +214,7 @@ export type AtlasChange = Partial<AtlasOwn> & { productId?: string | null }
 const words = (v: string | null | undefined) => (v ?? '').replace(/[^\S\n]+/g, ' ').trim() || null
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const isDay = (d: unknown): d is string => typeof d === 'string' && DAY.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d)
-const SAID: Partial<Record<keyof AtlasOwn, string>> = { name: 'the name', sourceNote: 'where we heard of it', contactName: 'the contact\'s name', about: 'what it is', seasonNote: 'the note on the season', consentWho: 'who may say yes', notSold: 'what isn\'t for sale', notPhotographed: 'what must not be photographed', photoRightsNote: 'the note on the photos', triedNote: 'the notes on trying it' }
+const SAID: Partial<Record<keyof AtlasOwn, string>> = { name: 'the name', sourceNote: 'where we heard of it', contactName: 'the contact\'s name', about: 'what it is', seasonNote: 'the note on the season', accessNote: 'the notes on getting there', consentWho: 'who may say yes', notSold: 'what isn\'t for sale', notPhotographed: 'what must not be photographed', photoRightsNote: 'the note on the photos', triedNote: 'the notes on trying it' }
 
 /** Each answer sent, as it is kept, or the first thing to put right. What wasn't sent is left out */
 export function checkAtlas(given: AtlasChange, today: string): { fields: AtlasChange } | { problem: string } {
@@ -238,8 +241,8 @@ export function checkAtlas(given: AtlasChange, today: string): { fields: AtlasCh
   const pack = checkPack(Object.fromEntries((['rates', 'days', 'places', 'meetingNote'] as const).filter(k => k in given).map(k => [k, given[k]])))
   if ('problem' in pack) return pack
   Object.assign(out, pack.fields)
-  // An answer taken back has no day
-  if (given.consent === 'not_asked') out.consentOn = null
+  // An answer has a day, today's unless another is given, so the newest can stand; one taken back has none
+  if (given.consent) out.consentOn = given.consent === 'not_asked' ? null : given.consentOn ?? today
   if (given.months) {
     if (!given.months.every(m => Number.isInteger(m) && m >= 1 && m <= 12)) return { problem: 'Choose the months.' }
     out.months = [...new Set(given.months)].sort((a, b) => a - b)

@@ -26,7 +26,7 @@ Areas are opened in **System → Scouts**. The first is **Senchi to Akosombo**.
 | Tried | Somebody went, and the verdict was **Good to sell** |
 | Bookable | Guests can book it today |
 
-You never choose a stage. It moves when you fill in what it waits for, and the line under the name says what that is. Taken off sale, it goes back to tried by itself.
+You never choose a stage. It moves when you fill in what it waits for, and the line under the name says what that is. Taken off sale, it goes back by itself to what the rest of its page says.
 
 ## Add one
 
@@ -38,7 +38,7 @@ Things already on sale are listed under **On sale, and not in the atlas**. Say w
 
 ## Who may say yes
 
-Write down who can allow guests to come, such as an owner, a chief or a family, with their answer and the day. Say what isn't for sale and what must not be photographed. **None of it is for sale** keeps an entry here, so nobody asks again, and it can never be listed.
+Write down who can allow guests to come, such as an owner, a chief or a family, with their answer and the day. If two people answered, the newest answer stands. Say what isn't for sale and what must not be photographed. **None of it is for sale** keeps an entry here, so nobody asks again, and it can't be tied to anything on sale.
 
 ## Who to ask for
 
@@ -48,7 +48,7 @@ A contact isn't on the page. **Show contact** opens it, and each time is written
 
 An entry with the very same name and kind as another, at the same place or with the same phone, is merged with it by itself. When it only might be the same, the two are listed under **The same thing twice?**: tap **One** or **Two**.
 
-Merging loses nothing. An entry's page lists everyone who told us, and **Separate** gives each its own page and answers again. Two you called two are never asked about again. How close, and how alike, is at the bottom of the page.
+Merging loses nothing. An entry's page lists everyone who told us, and **Separate** gives each its own page and answers again. An answer that came with a merged one is changed after you separate it, and the page says which one that is. Two you called two are never asked about again. How close, and how alike, is at the bottom of the page.
 
 ## Download
 

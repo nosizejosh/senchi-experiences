@@ -12,7 +12,7 @@ Decisions D453 to D455 (#1109). The files are `atlas*` in `layers/field/`; the t
 
 Row-level security is on with no policy: only the server reads them.
 
-**Two triggers on `field_prospect`:** `atlas_entry_for_prospect` makes the entry when a prospect is added, so no code has to remember; `atlas_entry_outlives_prospect` runs before one is deleted and keeps the entry of something on sale, by its name and kind. The foreign key takes every other with it.
+**Two triggers on `field_prospect`:** `atlas_entry_for_prospect` makes the entry when a prospect is added, so no code has to remember; `atlas_entry_outlives_prospect` runs before one is deleted and keeps the entry of something on sale (its own product, or one it is merged with), by its name and kind, without pin or contact. **Clear one prospect a transaction:** each delete takes the atlas lock after its row, so a second row in the same one could wait for somebody holding it. The foreign key takes every other with it.
 
 ## One experience, out of its reports
 
@@ -34,6 +34,8 @@ Row-level security is on with no policy: only the server reads them.
 ## The server: `layers/field/server/utils/atlas.ts`
 
 - `settle()` merges an entry into the one it surely is. `addEntry()` and `changeEntry()` call it, and `settleProspect()` calls it inside a scout's own transaction.
+- **An edit is refused** (422) when a merged report's own answer would still be what the entry says: `changeEntry()` reads the entry again after writing.
+- `noLongerOne()` undoes a merge nobody chose when a scout corrects their prospect and the halves are no longer surely one.
 - **One lock,** `atlas:<organisation>`, is held by every write to an entry, by the trigger that clears one, and by nothing else. It is taken after a prospect's row and phone number, before any entry's row.
 - **Settings, kinds and the organisation are read before a transaction,** never in it: a second connection inside one can use up the pool ([74](74-scouts.md)).
 - A tip (#1110) or a lead (#1111) inserts with its `source` and calls `settle()`.

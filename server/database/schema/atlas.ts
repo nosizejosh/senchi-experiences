@@ -75,6 +75,8 @@ export const atlasEntry = pgTable('atlas_entry', {
   /** The months it is on, 1 to 12; none: not said */
   months: jsonb('months').$type<number[]>().notNull().default([]),
   seasonNote: text('season_note'),
+  /** The road, the steps, the path when it rains, who would struggle */
+  accessNote: text('access_note'),
   /** Who may say yes to guests coming: an owner, a chief, a family */
   consentWho: text('consent_who'),
   /** not_asked | yes | no */

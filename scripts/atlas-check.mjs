@@ -180,8 +180,22 @@ try {
   check(r.status === 200 && !(await entryOf(twin)).into && (await entry(a)).reports.length === 1 && (await entry(a)).facts.rates.length === 1, `separated, each has its own answers again (${r.status})`)
   await ama.who('PATCH', `/api/scout/82brands/prospects/${twin}`, { change: north(50), was: north(60) })
   check(!(await entryOf(twin)).into && !(await office()).pairs.some(x => [x.a.id, x.b.id].includes(p.id) && [x.a.id, x.b.id].includes(a)), 'and is never merged or asked about again, however it changes')
+  const fix = randomUUID()
+  await prospect(ama.who, { id: fix, name: NAME, ...north(20), contactPhone: null })
+  const was = await entryOf(fix)
+  r = await ama.who('PATCH', `/api/scout/82brands/prospects/${fix}`, { change: { name: `Atlas ferry kiosk ${s}` }, was: { name: NAME } })
+  check(was.into === a && r.status === 200 && !(await entryOf(fix)).into, 'a scout who corrects the name it was merged by has an entry of its own again')
+  await ama.who('POST', `/api/scout/82brands/prospects/${fix}/visits`, { id: randomUUID(), outcome: 'declined' })
   r = await admin('POST', `${A}/${p.id}/merge`, { into: a }); check(r.status === 200 && (await entryOf(twin)).how === 'person', `until somebody says so (${r.status})`)
   r = await admin('POST', `${A}/${a}/merge`, { into: p.id }); check(r.status === 200 && !(await one('SELECT merged_into FROM atlas_entry WHERE id = $1', [a])).merged_into, `merged the other way round as well, nothing goes round in a ring (${r.status})`)
+  const rules = (await add({ name: `Atlas rules ${s}`, category: 'farm', ...north(-300), contactName: 'Kofi', notForSale: true, notPhotographed: 'The drums', consent: 'no' })).json.id
+  const loom = (await add({ name: `Atlas harvest ${s}`, category: 'farm', ...north(-2000), contactName: 'Efua', consent: 'yes', consentOn: '2026-01-01', notPhotographed: 'The well' })).json.id
+  await admin('POST', `${A}/${rules}/merge`, { into: loom }); e = await entry(loom)
+  check(e.off && e.facts.consent === 'no' && e.facts.notPhotographed === 'The well\nThe drums', `merged, the newer no and every rule still stand (${e.facts.consent}, ${JSON.stringify(e.facts.notPhotographed)})`)
+  const tries = [await change(loom, { notForSale: false }), await change(loom, { notPhotographed: 'The well' })]
+  check(tries.every(x => x.status === 422 && x.json?.statusMessage.includes(`Atlas rules ${s}, merged into this one`)), `an edit it would hide is refused, naming it (${tries.map(x => x.status)})`)
+  r = await change(loom, { notPhotographed: 'The well and its rope\nThe drums' })
+  check(r.status === 200 && (await one('SELECT not_photographed AS t FROM atlas_entry WHERE id = $1', [loom])).t === 'The well and its rope', 'and a line that is its own is changed, the other left where it was')
   const both = await Promise.all(Array.from({ length: 6 }, () => add({ name: `Atlas twins ${s}`, category: 'food', ...north(900), contactPhone: '0201112223' })))
   const roots = (await q(`SELECT count(*) FILTER (WHERE merged_into IS NULL)::int AS roots, count(*)::int AS n FROM atlas_entry WHERE name = $1`, [`Atlas twins ${s}`]))[0]
   check(both.every(x => x.status === 200) && roots.n === 6 && roots.roots === 1, `six at once are one entry with six reports (${roots.roots} of ${roots.n})`)
@@ -257,6 +271,7 @@ try {
   const spa = randomUUID()
   r = await prospect(ama.who, { id: spa, name: `Atlas spa ${s}`, category: key, ...north(-800) }); check(r.status === 200 && (await entry((await entryOf(spa)).id)).category === key, `and can be chosen (${r.status})`)
   r = await admin('PATCH', `${A}/categories/${key}`, { retired: true })
+  check((await add({ name: `Atlas late ${s}`, category: key })).status === 422, 'retired, it can\'t be chosen here')
   const grid = (await office()).coverage.rows.find(x => x.areaId === area).cells.find(c => c.category === key)
   check(r.status === 200 && grid && grid.gap === null, 'retired, what is in it stays and nothing more is asked for')
 
@@ -274,6 +289,22 @@ try {
   e = await entry(kept)
   check(e?.name === `Atlas sold ${s}` && e.stage === 'bookable' && !e.hasContact, `one that is on sale stays, by its name, without its contact (${e?.stage}, ${e?.hasContact})`)
   await change(kept, { productId: null })
+  // The scout's entry first, with an answer and a contact typed on it, and what is on sale merged into it
+  const first = randomUUID()
+  await prospect(kojo.who, { id: first, name: `Atlas first ${s}`, ...north(-2500), contactPhone: '0209998886' })
+  const root = (await entryOf(first)).id
+  entries.push(root)
+  await change(root, { contactName: WHO, ...north(-2490), notPhotographed: 'The altar' })
+  const onSale = (await add({ name: `Atlas listed ${s}`, category: 'craft', productId: kente.id })).json.id
+  await admin('POST', `${A}/${onSale}/merge`, { into: root })
+  check((await entry(root)).products.some(x => x.id === kente.id), 'what a merged entry is sold as can be seen in the menu')
+  r = await change(root, { productId: null }); check(r.status === 422, `and isn't taken off from the first one → 422 (got ${r.status})`)
+  await q('DELETE FROM field_prospect WHERE id = $1', [first])
+  const left = await one('SELECT name, contact_name, contact_phone, lat, not_photographed AS rule FROM atlas_entry WHERE id = $1', [root])
+  check(left?.name === `Atlas first ${s}` && left.rule === 'The altar' && !left.contact_name && !left.contact_phone && left.lat === null && (await entry(root)).stage === 'bookable', `cleared while something merged into it is on sale, it keeps its rules and loses contact and pin (${JSON.stringify(left)})`)
+  await change(onSale, { productId: null })
+  await admin('POST', `${A}/${onSale}/apart`, { from: root })
+  await change(onSale, { productId: null })
   await change(a, { productId: kente.id })
 
   console.log('== on the screen')
@@ -310,11 +341,19 @@ try {
     await page.getByRole('button', { name: 'Show contact' }).click()
     await page.getByLabel('Phone', { exact: true }).waitFor()
     check(await page.getByLabel('Phone', { exact: true }).inputValue() === PHONE && (await events('atlas.contact_opened', a)).length === had + 1, `${size}: a tap shows it, and is written down`)
+    // Typed and not saved, then the contact is saved: what was typed is still there, and still saves
+    await page.getByLabel('Price 1 in cedis').fill('150.50')
+    await page.getByLabel('Name', { exact: true }).last().fill(`${WHO} ${size}`)
+    await page.locator('form').filter({ has: page.getByLabel('Phone', { exact: true }) }).getByRole('button', { name: 'Save', exact: true }).click()
+    await waitFor(async () => (await one('SELECT contact_name AS n FROM atlas_entry WHERE id = $1', [a])).n, v => v === `${WHO} ${size}`, { ceilingMs: 10_000 })
+    await page.getByRole('button', { name: 'Show contact' }).waitFor()
     const about = `Weaving since 1962, ${size} ${s}`
     await page.getByLabel('What happens there').fill(about)
     await page.getByRole('button', { name: 'Save', exact: true }).last().click()
     const saved = await waitFor(async () => (await one('SELECT about, name FROM atlas_entry WHERE id = $1', [a])).about, v => v === about, { ceilingMs: 10_000 })
-    check(saved === about, `${size}: what is typed is saved (${saved})`)
+    const rate = (await one('SELECT rates FROM atlas_entry WHERE id = $1', [a])).rates[0].pesewas
+    check(saved === about && rate === 15_050, `${size}: what is typed is saved, a price typed before the contact was saved too (${saved}, ${rate})`)
+    await change(a, { rates: [{ label: RATE, pesewas: 12_345, basis: 'per_person' }] })
     await page.getByRole('button', { name: 'Undo' }).waitFor({ state: 'hidden', timeout: 10_000 }).then(() => check(true, `${size}: and there is nothing left to save`), () => check(false, `${size}: Save goes away once saved`))
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size}-an-entry-whole.png`, fullPage: true })
     await ctx.close()

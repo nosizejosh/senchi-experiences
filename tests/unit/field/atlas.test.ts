@@ -12,10 +12,10 @@ const north = (m: number) => ({ lat: SENCHI.lat + m / 111_195, lng: SENCHI.lng }
 let made = 0
 const row = (over: Partial<AtlasRow> = {}): AtlasRow => ({
   id: `e${++made}`, source: 'office', mergedInto: null, mergedHow: null, createdAt: `2027-01-01T00:00:${String(made % 60).padStart(2, '0')}.000Z`, prospect: null, product: null,
-  name: 'Zongo Kente', category: 'craft', sourceNote: null, areaId: null, lat: null, lng: null, contactName: null, contactPhone: null, about: null, rates: [], rateInWriting: false, days: [], places: null, papers: [], meetingLat: null, meetingLng: null, meetingNote: null, months: [], seasonNote: null,
+  name: 'Zongo Kente', category: 'craft', sourceNote: null, areaId: null, lat: null, lng: null, contactName: null, contactPhone: null, about: null, rates: [], rateInWriting: false, days: [], places: null, papers: [], meetingLat: null, meetingLng: null, meetingNote: null, months: [], seasonNote: null, accessNote: null,
   consentWho: null, consent: 'not_asked', consentOn: null, notForSale: false, notSold: null, notPhotographed: null, photoRights: 'not_asked', photoRightsNote: null, verifiedOn: null, triedOn: null, triedResult: null, triedNote: null, ...over
 })
-const prospect = (over: Partial<AtlasProspect> = {}): AtlasProspect => ({ id: 'p1', name: 'Zongo Kente', category: 'craft', areaId: 'senchi', ...SENCHI, contactName: 'Maame', contactPhone: '+233555010203', status: 'talking', visited: true, pack: null, photos: 0, licences: 0, insurances: 0, scout: 'Ama', ...over })
+const prospect = (over: Partial<AtlasProspect> = {}): AtlasProspect => ({ id: 'p1', name: 'Zongo Kente', category: 'craft', areaId: 'senchi', ...SENCHI, contactName: 'Maame', contactPhone: '+233555010203', status: 'talking', visited: true, visitedOn: '2027-01-02', pack: null, photos: 0, licences: 0, insurances: 0, scout: 'Ama', ...over })
 const scouted = (p: Partial<AtlasProspect> = {}, over: Partial<AtlasRow> = {}) => row({ source: 'scout', name: null, category: null, prospect: prospect(p), ...over })
 const product = (over = {}) => ({ id: 'g1', slug: 'kente', name: 'Weave a strip', live: true, testedOn: '2027-01-04', lat: null, lng: null, ...over })
 const area = (id: string, at: { lat: number, lng: number }, radiusMetres = 3000, open = true): ScoutArea => ({ id, name: id, ...at, radiusMetres, open })
@@ -55,6 +55,9 @@ describe('one experience, out of what everybody said', () => {
     expect(facts(scouted({ areaId: 'filed' }, north(100))).areaId).toBe('senchi')
     expect(facts(row({ ...north(20_000), areaId: 'senchi' })).areaId).toBeNull()
     expect(facts(row({ areaId: 'senchi' })).areaId).toBe('senchi')
+    // Filed under an area that is closed now, inside one that is open; and outside any
+    const shut = [area('filed', SENCHI, 3000, false), area('senchi', SENCHI)]
+    expect([atlasFacts([scouted({ areaId: 'filed' })], shut, 300).areaId, atlasFacts([scouted({ areaId: 'filed' })], shut.slice(0, 1), 300).areaId]).toEqual(['senchi', 'filed'])
   })
 })
 
@@ -88,7 +91,16 @@ describe('how far it has come', () => {
     const off = (...rows: AtlasRow[]) => atlasOff(facts(...rows))
     expect([off(row({ notForSale: true })), off(row({ consent: 'no' })), off(scouted({ status: 'declined' }))]).toEqual([true, true, true])
     // Another scout got a yes, or the office did
-    expect([off(scouted({ status: 'declined' }), scouted({ id: 'p2', status: 'agreed' })), off(scouted({ status: 'declined' }, { consent: 'yes' })), off(row())]).toEqual([false, false, false])
+    expect([off(scouted({ status: 'declined' }), scouted({ id: 'p2', status: 'agreed' })), off(scouted({ status: 'declined' }, { consent: 'yes', consentOn: '2027-01-03' })), off(row())]).toEqual([false, false, false])
+  })
+  it('a no is never hidden by a merge: the newest answer stands, and a no to photos always', () => {
+    const consent = (...rows: Partial<AtlasRow>[]) => facts(...rows.map(row) as [AtlasRow]).consent
+    expect(consent({ consent: 'yes', consentOn: '2027-01-01' }, { consent: 'no', consentOn: '2027-02-01' })).toBe('no')
+    expect(consent({ consent: 'yes', consentOn: '2027-03-01' }, { consent: 'no', consentOn: '2027-02-01' })).toBe('yes')
+    expect(consent({ consent: 'yes', consentOn: '2027-02-01' }, { consent: 'no', consentOn: '2027-02-01' })).toBe('no')
+    expect(facts(row({ photoRights: 'allowed' }), row({ photoRights: 'refused' })).photoRights).toBe('refused')
+    // The scout heard no after the office's yes
+    expect(atlasOff(facts(scouted({ status: 'declined', visitedOn: '2027-01-05' }, { consent: 'yes', consentOn: '2027-01-03' })))).toBe(true)
   })
   it('says what the next stage waits for', () => {
     expect(atlasNext(facts(row()))).toBe('Needs a pin and a contact.')
@@ -152,7 +164,7 @@ describe('the grid', () => {
   it('is a measure: the share covered, then each cell\'s two counts', () => {
     const parts = coverageParts(atlasCoverage([e('bookable', 'craft'), e('located', 'craft'), e('located', 'craft')], areas, kinds.slice(0, 2), limits))
     expect(parts).toEqual([{ part: '', unit: 'bp', value: 5000, top: 1, bottom: 2 }, { part: 'located:a:water', unit: 'count', value: 0 }, { part: 'bookable:a:water', unit: 'count', value: 0 }, { part: 'located:a:craft', unit: 'count', value: 3 }, { part: 'bookable:a:craft', unit: 'count', value: 1 }])
-    expect(coverageParts(atlasCoverage([], [], kinds, limits))).toEqual([{ part: '', unit: 'bp', value: null, top: 0, bottom: 0 }])
+    expect(coverageParts(atlasCoverage([], [], kinds, limits))).toEqual([{ part: '', unit: 'bp', value: null, why: 'no_areas' }])
   })
 })
 
@@ -162,6 +174,7 @@ describe('what is typed', () => {
     expect(check({ name: '  Zongo   Kente ', contactPhone: '024 123 4567', months: [8, 3, 8] })).toEqual({ fields: { name: 'Zongo Kente', contactPhone: '+233241234567', months: [3, 8] } })
     expect(check({ contactPhone: ' ', lat: null, lng: null })).toEqual({ fields: { contactPhone: null, lat: null, lng: null } })
     expect(check({ consent: 'not_asked' })).toEqual({ fields: { consent: 'not_asked', consentOn: null } })
+    expect(check({ consent: 'no' })).toEqual({ fields: { consent: 'no', consentOn: '2027-01-10' } })
   })
   it('says what to put right', () => {
     const wrong = [{ name: 'a' }, { contactPhone: '0241' }, { lat: 91, lng: 0 }, { lat: 6 }, { months: [13] }, { triedOn: '2027-01-11', triedResult: 'good' as const }, { triedOn: '2027-01-09', triedResult: null }, { verifiedOn: '2027-02-30' }, { rates: [{ label: '', pesewas: 100, basis: 'group' as const }] }, { papers: [{ kind: 'licence' as const, until: 'soon' }] }, { about: 'x'.repeat(2001) }]
@@ -176,5 +189,6 @@ describe('what is typed', () => {
     expect(atlasBody({ ...was, name: 'New', pin: '6.3, 0.05', triedResult: 'good', rates: [{ label: 'Adult', cedis: '1,250.50', basis: 'per_person' }, { label: '', cedis: '', basis: 'group' }] }, was))
       .toEqual({ body: { name: 'New', lat: 6.3, lng: 0.05, triedOn: '2027-01-02', triedResult: 'good', rates: [{ label: 'Adult', pesewas: 125_050, basis: 'per_person' }] } })
     expect(atlasBody({ ...was, pin: 'Senchi' }, was)).toHaveProperty('problem')
+    expect(atlasBody({ ...was, pin: '' }, was)).toEqual({ body: { lat: null, lng: null, areaId: 'senchi' } })
   })
 })
