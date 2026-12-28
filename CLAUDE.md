@@ -12,6 +12,7 @@ npm run lint         # ESLint: errors fail, and warnings may not rise above the 
 npm run test:run     # unit tests
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
+node scripts/ai-test.mjs --desk all   # the AI desks' test sets with a real model (needs its key): pass rate, wrong prices, cost (D436)
 node scripts/ready.mjs <pull request>  # before marking it ready: suite, lint, docs guard, trial merges; its lines go in Proof (#964)
 ```
 
@@ -62,6 +63,8 @@ If you need to know which env vars exist, read `.env.example`.
 
 **The platform's name comes from `siteBrand()` (server) or `useSiteBrand()` (pages), never written in code** (D355, `site-brand.test.ts`): `name` where there is room, `short` in texts and tight places; never test which brand it is.
 
+**A model is asked only through `askDesk()`** (D435, `docs/code/72-ai-gateway.md`; `tests/ai/one-door.test.ts`), for a named desk and with only the tools on its list. Text written by someone else (a page, a message, a partner's words) goes in `outside`, never in the question (D437). A changed prompt is a new version's file, and its desk's test set passes first (D436).
+
 **What happens is written with `trace()`** (D402, `docs/code/69-traceability.md`): ids, codes and amounts, never words; new code doesn't call `logAuditEvent()`.
 
 **No guest contact details in logs, audit logs or stored webhook payloads** (the smoke test greps the server log for its guests).
@@ -107,7 +110,8 @@ nuxt.config.ts extends: [
   layers/trails,         # AR treasure trails /trail/<product>, their editor and clips (D306, D307, docs/code/56); Go hunts /hunt/<plan code> (D383, D386, docs/code/67)
   layers/around,         # People around /around/<booking code>: what guests are up for, open tables, a chat after a yes (D384, D387, D388, D409, docs/code/68); off, and on the live site only once System → Planner has the lawyer's yes too
   layers/organisers,     # tour organisers /o/<slug>, /organise; shared plans open to join by link (D415 to D418, docs/code/70); off by default
-  layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set
+  layers/pipeline,       # 82Brands' own leads, their quotes' times, won as Companies (D439, D440, docs/code/73)
+  layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set; the AI gateway every model call goes through, System → AI desks (D435, docs/code/72)
   layers/activity,       # the one event log, trace(), a booking's history (D402, docs/code/69)
   layers/messaging,      # WhatsApp: templates, notices, partners' Yes/No, chats (D299 to D302, docs/code/58); off unless its switch and settings are there
   layers/auth            # Better-Auth (must be last)
