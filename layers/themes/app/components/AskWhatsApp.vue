@@ -2,8 +2,8 @@
 /**
  * Ask on WhatsApp (#189): a person to ask, on every guest page. Opens a chat
  * with the support number (site configuration) naming the page the guest is
- * on. Hidden when no number is set. Its icon is drawn here: Nuxt UI's icon
- * component would come to every guest page with it (#1166).
+ * on. Hidden when no number is set. Its icon is drawn here: Nuxt UI's
+ * UIcon would bring its helpers to every guest page (#1166).
  */
 const config = useRuntimeConfig().public
 const number = config.supportWhatsapp as string | undefined
