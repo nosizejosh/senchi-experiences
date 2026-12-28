@@ -19,7 +19,7 @@ const no = computed(() => props.prospect.status === 'declined')
   <div class="page">
     <header class="bar">
       <button type="button" class="icon" aria-label="Back" @click="emit('close')"><ScoutIcon name="back" /></button>
-      <h1>The pack <span class="sub">{{ prospect.name }}</span></h1>
+      <h1 tabindex="-1">The pack <span class="sub">{{ prospect.name }}</span></h1>
     </header>
 
     <section class="top" aria-label="How far it is">

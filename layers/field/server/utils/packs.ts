@@ -111,24 +111,24 @@ export async function addFieldPhoto(me: ScoutMe, id: string, photo: PhotoInput, 
     })
   }
   finally {
-    if (!there) await destroyFieldPhoto(at).catch(() => {})
+    if (!there) await destroyFieldPhoto(at)
   }
   return await oneProspect(me, id)
 }
 
-/** Takes a photo off: the stored copy, then the record, so one the store refuses is tried again and never left behind unseen */
+/** Takes a photo off: the record first, then its copy, outside the lock so a slow store holds nothing up */
 export async function removeFieldPhoto(me: ScoutMe, id: string, photoId: string): Promise<ProspectView> {
-  return await getAdminDB().transaction(async (tx) => {
+  const gone = await getAdminDB().transaction(async (tx) => {
     const { pack } = await theirs(tx, me, id)
     const [row] = await tx.select().from(fieldPhoto).where(and(eq(fieldPhoto.id, photoId), eq(fieldPhoto.prospectId, id))).limit(1)
-    if (row) {
-      if (pack?.status === 'submitted') throw scoutRefusal(409, SENT, { reason: 'sent' })
-      await destroyFieldPhoto(row)
-      await tx.delete(fieldPhoto).where(eq(fieldPhoto.id, photoId))
-      await trace({ action: 'prospect.photo_removed', subject: { type: 'field_prospect', id }, userId: me.userId, facts: { kind: row.kind } }, tx)
-    }
-    return await oneProspect(me, id, tx)
+    if (!row) return null
+    if (pack?.status === 'submitted') throw scoutRefusal(409, SENT, { reason: 'sent' })
+    await tx.delete(fieldPhoto).where(eq(fieldPhoto.id, photoId))
+    await trace({ action: 'prospect.photo_removed', subject: { type: 'field_prospect', id }, userId: me.userId, facts: { kind: row.kind } }, tx)
+    return row
   })
+  if (gone) await destroyFieldPhoto(gone)
+  return await oneProspect(me, id)
 }
 
 /** One photo of a prospect of theirs; the same 404 for another scout's, and for none */

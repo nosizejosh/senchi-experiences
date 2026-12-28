@@ -92,6 +92,7 @@ async function guestChecks() {
 
 try {
   const only = process.argv.find(a => a.startsWith('--only='))?.slice(7)
+  if (only && only !== 'scout') throw new Error(`--only=${only}: there is only --only=scout`)
   if (!only) await guestChecks()
   if (!only || only === 'scout') await scoutPhoneChecks({ browser, base, expect })
 }

@@ -44,11 +44,35 @@ export const DO = {
 /**
  * Whether something held up holds up a later thing done to the same prospect:
  * one not added holds everything; two changes to the same kind of thing stay
- * in order; and a pack is never sent while a part of it is held up.
+ * in order; a pack is never sent while a part of it is held up; and nothing
+ * done to a pack goes ahead of sending it or taking it back.
  */
-export const holds = (held: QueueKind, later: QueueKind) => held === 'add' || later === 'send' || (held === later && held !== 'photo')
+export const holds = (held: QueueKind, later: QueueKind) => held === 'add' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
 
 /** Answers that mean "later", not "no": no signal to speak of, signed out, too many at once, or us being down */
+export type Delivered = /** Taken, or nothing left to send */ 'done' | /** Refused, and kept for the scout to settle */ 'refused' | /** Not now: this one waits, the rest go on */ 'held' | /** Nothing gets through */ 'stop'
+/** We may be down: after this many in a row nothing more is tried this time */
+const FAILS_IN_A_ROW = 3
+
+/**
+ * Sends what waits, in order, past what is held up. Something skipped holds
+ * up what comes after it as well, so a pack sent and then taken back can't
+ * arrive the wrong way round. A pack the server refused to take holds up
+ * nothing: what is missing can then be added.
+ */
+export async function inOrder(waiting: Queued[], refused: Queued[], deliver: (e: Queued) => Promise<Delivered>): Promise<void> {
+  const held = refused.filter(e => e.kind !== 'send')
+  let failed = 0
+  for (const e of waiting) {
+    if (held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
+    const went = await deliver(e)
+    if (went === 'stop') return
+    failed = went === 'held' ? failed + 1 : 0
+    if (failed === FAILS_IN_A_ROW) return
+    if (went === 'held' || (went === 'refused' && e.kind !== 'send')) held.push(e)
+  }
+}
+
 export const isLater = (status: number) => status === 401 || status === 403 || status === 408 || status === 425 || status === 429 || status >= 500
 
 export type ShownProspect = ProspectView & { waiting?: boolean }
@@ -107,6 +131,20 @@ export function clashRows(s: Stuck): Array<{ label: string, mine: string, now: s
   const rows = Object.keys(s.now).filter(k => k !== 'lat' && k !== 'lng').map(k => ({ label: LABELS[k] ?? k, mine: answerWords(k, change[k]), now: answerWords(k, s.now![k]) }))
   if (pin) rows.push({ label: 'Pin', mine: 'Where you put it', now: 'Somewhere else' })
   return rows
+}
+
+type Clashed = Queued & { kind: 'change' | 'pack' }
+const clashed = (s: Stuck): s is Stuck & { entry: Clashed } => !!s.now && (s.entry.kind === 'change' || s.entry.kind === 'pack')
+/** Theirs, over the answers that are there now */
+export const overClash = (s: Stuck): Queued => clashed(s) ? { ...s.entry, send: { ...s.entry.send, body: { ...s.entry.send.body, was: { ...s.entry.send.body.was, ...s.now } } } } as Queued : s.entry
+/** What they wrote but for the answers that clashed, which stay as they are now; null when that was all of it */
+export function withoutClash(s: Stuck): Queued | null {
+  if (!clashed(s)) return null
+  // A pin is one answer in two halves
+  const off = 'lat' in s.now! || 'lng' in s.now! ? [...Object.keys(s.now!), 'lat', 'lng'] : Object.keys(s.now!)
+  const keep = (o: object) => Object.fromEntries(Object.entries(o).filter(([k]) => !off.includes(k)))
+  const change = keep(s.entry.send.body.change)
+  return Object.keys(change).length ? { ...s.entry, send: { ...s.entry.send, body: { change, was: keep(s.entry.send.body.was) } } } as Queued : null
 }
 
 const WHAT: Record<QueueKind, (name: string) => string> = {

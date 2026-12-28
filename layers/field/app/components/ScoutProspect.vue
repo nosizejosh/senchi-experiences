@@ -19,7 +19,7 @@ const way = computed(() => `https://www.google.com/maps/dir/?api=1&destination=$
   <div class="page">
     <header class="bar">
       <button type="button" class="icon" aria-label="Back to your prospects" @click="$emit('close')"><ScoutIcon name="back" /></button>
-      <h1>{{ prospect.name }}</h1>
+      <h1 tabindex="-1">{{ prospect.name }}</h1>
     </header>
 
     <section class="about" aria-label="About them">

@@ -8,8 +8,8 @@ import { checkPack, emptyPack, noticeWords, PACK_BASES, PACK_DAYS, PACK_KINDS, P
 import type { ShownProspect } from '../../shared/utils/phoneQueue'
 import type { ScoutHome } from '../utils/scoutStore'
 
-const props = defineProps<{ item: PackItemKey, prospect: ShownProspect, home: ScoutHome, slug: string }>()
-const emit = defineEmits<{ close: [], save: [answers: Partial<PackFields>], photo: [photo: FieldPhotoView, blob: Blob], off: [photo: FieldPhotoView] }>()
+const props = defineProps<{ item: PackItemKey, prospect: ShownProspect, home: ScoutHome, slug: string, /** A photo is being made ready */ taking: boolean }>()
+const emit = defineEmits<{ close: [], save: [answers: Partial<PackFields>], photo: [file: Blob, kind: FieldPhotoKind, takenBy: string | null], off: [photo: FieldPhotoView] }>()
 
 const pack = computed(() => props.prospect.pack ?? emptyPack(props.prospect.category))
 const locked = computed(() => pack.value.status === 'submitted')
@@ -48,13 +48,11 @@ function answers(): Partial<Record<keyof PackFields, unknown>> | string {
   if (props.item === 'notice') return { noticeHours: notice.value === '' ? null : notice.value }
   return { meeting: meeting.value, meetingNote: meetingNote.value }
 }
-let saved = false
 function save() {
   const a = answers()
   const c = typeof a === 'string' ? { problem: a } : checkPack(a)
   problem.value = 'problem' in c ? c.problem : ''
-  if ('problem' in c || saved) return
-  saved = true
+  if ('problem' in c) return
   emit('save', c.fields)
 }
 
@@ -69,8 +67,7 @@ const shots = computed(() => props.prospect.photos.filter(p => p.kind === about.
 const most = computed(() => about.value?.kind === 'photo' ? props.home.pack.mostPhotos : props.home.pack.mostPapers)
 const by = ref<'me' | 'them'>('me')
 const taker = ref('')
-const taking = ref(false)
-async function pick(e: Event) {
+function pick(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
@@ -78,10 +75,7 @@ async function pick(e: Event) {
   problem.value = ''
   const takenBy = about.value.kind === 'photo' && by.value === 'them' ? taker.value.replace(/\s+/g, ' ').trim() : null
   if (takenBy === '') { problem.value = 'Say who took it first.'; return }
-  taking.value = true
-  try { emit('photo', { id: crypto.randomUUID(), kind: about.value.kind, takenBy }, await smallerPhoto(file)) }
-  catch { problem.value = 'That photo didn\'t open. Try another.' }
-  taking.value = false
+  emit('photo', file, about.value.kind, takenBy)
 }
 </script>
 
@@ -89,7 +83,7 @@ async function pick(e: Event) {
   <form class="page" novalidate @submit.prevent="save" @input="problem = ''">
     <header class="bar">
       <button type="button" class="icon" aria-label="Back to the pack" @click="emit('close')"><ScoutIcon name="back" /></button>
-      <h1>{{ label }} <span class="sub">{{ prospect.name }}</span></h1>
+      <h1 tabindex="-1">{{ label }} <span class="sub">{{ prospect.name }}</span></h1>
     </header>
     <p v-if="locked" class="card">You've sent this pack. Take it back to change it.</p>
 
@@ -117,7 +111,7 @@ async function pick(e: Event) {
     </template>
 
     <template v-else-if="item === 'rates'">
-      <p class="sub">What they charge a guest today, in Ghana cedis. One line for each price they have.</p>
+      <p class="sub">What they charge a guest today, in Ghana cedis. One line for each price they have.<template v-if="pack.bookingMode === 'quote'"> Their price changes each time, so write where it starts and what for, like "From, for 4 people".</template></p>
       <fieldset v-for="(l, i) in lines" :key="i" class="card rate" :disabled="locked">
         <legend class="sr-only">Price {{ i + 1 }}</legend>
         <label class="field"><span>What for</span><input v-model="l.label" type="text" autocomplete="off" :maxlength="PACK_LIMITS.rateLabel" placeholder="Adult"></label>

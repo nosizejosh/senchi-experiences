@@ -29,14 +29,17 @@ watch(photo, (b) => {
   photoUrl.value = b ? URL.createObjectURL(b) : ''
 })
 onBeforeUnmount(() => { if (photoUrl.value) URL.revokeObjectURL(photoUrl.value) })
-async function pick(e: Event) {
+function pick(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
   photoProblem.value = ''
-  try { photo.value = await smallerPhoto(file) }
-  catch { photoProblem.value = 'That photo didn\'t open. Take it again.' }
+  photo.value = file
+}
+function unopened() {
+  photo.value = null
+  photoProblem.value = 'That photo didn\'t open. Take it again.'
 }
 
 const problem = ref('')
@@ -46,13 +49,10 @@ const already = computed(() => {
   const me = { ...pin.value, phone: c.fields.contactPhone }
   return props.prospects.find(p => p.id !== props.from?.id && sameProspect(me, { lat: p.lat, lng: p.lng, phone: p.contactPhone }, props.home.duplicateMetres)) ?? null
 })
-let saved = false
 function save() {
   const c = checkProspect({ name: name.value, category: category.value, lat: pin.value?.lat ?? Number.NaN, lng: pin.value?.lng ?? Number.NaN, contactName: contactName.value, contactPhone: contactPhone.value, note: note.value })
   problem.value = 'problem' in c ? c.problem : already.value ? `You already have this one: ${already.value.name}.` : !area.value && !props.there ? 'That pin is outside your open areas.' : ''
-  // One tap, one prospect, however fast the taps
-  if (problem.value || !('fields' in c) || saved) return
-  saved = true
+  if (problem.value || !('fields' in c)) return
   emit('save', c.fields, photo.value)
 }
 </script>
@@ -61,7 +61,7 @@ function save() {
   <form class="page" novalidate @submit.prevent="save" @input="problem = ''">
     <header class="bar">
       <button type="button" class="icon" aria-label="Back" @click="emit('close')"><ScoutIcon name="back" /></button>
-      <h1>{{ from ? 'Change it' : 'Add a prospect' }}</h1>
+      <h1 tabindex="-1">{{ from ? 'Change it' : 'Add a prospect' }}</h1>
     </header>
 
     <fieldset>
@@ -84,7 +84,7 @@ function save() {
     <section v-if="!from" aria-labelledby="photo-h">
       <h2 id="photo-h">A photo <span class="opt">if you can</span></h2>
       <div v-if="photoUrl" class="shot">
-        <img :src="photoUrl" alt="The photo you took">
+        <img :src="photoUrl" alt="The photo you took" @error="unopened">
         <button type="button" class="link" @click="photo = null">Take it off</button>
       </div>
       <label v-else class="wide"><ScoutIcon name="camera" />Take a photo<input type="file" accept="image/*" capture="environment" class="sr-only" @change="pick"></label>

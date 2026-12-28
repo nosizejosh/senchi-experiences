@@ -22,7 +22,17 @@ const keyOf = (p: FieldPhotoAt) => {
   return key
 }
 export const storeFieldPhoto = async (p: FieldPhotoAt, bytes: Buffer) => { await (await orgFileStorage()).upload(bytes, keyOf(p), 'image/webp') }
-export const destroyFieldPhoto = async (p: FieldPhotoAt) => { await (await orgFileStorage()).delete(keyOf(p)) }
+/** Deletes a copy nothing points at any more. Tried three times and never throws: one left behind can't be opened by anyone, and is logged by its key so it can be cleared by hand */
+export async function destroyFieldPhoto(p: FieldPhotoAt) {
+  const key = keyOf(p)
+  for (let i = 1; ; i++) {
+    try { return await (await orgFileStorage()).delete(key) }
+    catch (e) {
+      if (i < 3) { await new Promise(r => setTimeout(r, 250 * i)); continue }
+      return console.warn(`[scout photos] ${key} not deleted: ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+    }
+  }
+}
 
 /** Sends one the caller has already checked may be seen. The browser asks again each time, so losing access ends it at once */
 export async function sendFieldPhoto(event: H3Event, p: FieldPhotoAt) {

@@ -7,8 +7,8 @@
  * elsewhere is shown side by side and settled by the scout; a business
  * another scout has is refused, put right and sent, and the visit made to it
  * follows. With the app closed the browser sends it. Another scout on the same
- * phone never sends the first one's work as their own, and signing out leaves
- * nothing. Every screen is checked with axe, for buttons too small to tap,
+ * phone never sends the first one's work as their own, nor loses it by signing
+ * out elsewhere, and scout mode's own Sign out leaves nothing. Every screen is checked with axe, for buttons too small to tap,
  * and for words cut off or a page wider than the phone.
  */
 import { randomUUID } from 'node:crypto'
@@ -22,7 +22,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 export async function scoutPhoneChecks({ browser, base, expect }) {
   const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: admins, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
-  if (!url || !admins || !adminPassword) { console.log('skip scout mode: needs the database and the sys-admin'); return }
+  if (!url || !admins || !adminPassword) { expect(false, 'scout mode needs NUXT_DATABASE_URL and the sys-admin\'s email and password'); return }
   const db = new pg.Client({ connectionString: url })
   await db.connect()
   const q = async (sql, params) => (await db.query(sql, params)).rows
@@ -35,7 +35,7 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
   const NAME = `Volta Canoes ${s}`
   const shotsDir = process.env.SCOUT_SHOTS
   if (shotsDir) mkdirSync(shotsDir, { recursive: true })
-  const picture = colour => sharp({ create: { width: 1200, height: 900, channels: 3, background: colour } }).jpeg().toBuffer()
+  const picture = (colour, width = 1200) => sharp({ create: { width, height: Math.round(width * 0.75), channels: 3, background: colour } }).jpeg().toBuffer()
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['geolocation', 'background-sync'], geolocation: { latitude: HERE.lat, longitude: HERE.lng, accuracy: 9 }, hasTouch: true })
   try {
     /* ---- two scouts on one area */
@@ -111,7 +111,7 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     await page.getByLabel('Name', { exact: true }).fill(NAME)
     await tap(page, 'I\'m standing here')
     await page.waitForSelector('text=Your phone is sure to within 9 m')
-    await page.locator('input[type=file]').setInputFiles({ name: 'gate.jpg', mimeType: 'image/jpeg', buffer: await picture('#2f6f8f') })
+    await page.locator('input[type=file]').setInputFiles({ name: 'gate.jpg', mimeType: 'image/jpeg', buffer: await picture('#2f6f8f', 3000) })
     await page.waitForSelector('img[alt="The photo you took"]')
     await page.getByLabel('Their name').fill('Efo Kwame')
     await page.getByLabel('Their phone').fill('024 555 1100')
@@ -209,7 +209,8 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     await seen(page, 'the list')
     await page.getByRole('button', { name: NAME }).click()
     await page.waitForFunction(() => document.querySelector('.about img')?.naturalWidth > 0, null, { timeout: 10_000 }).catch(() => {})
-    expect(await page.evaluate(() => document.querySelector('.about img')?.naturalWidth > 0), 'its photo is shown from the server now')
+    const wide = await page.evaluate(() => document.querySelector('.about img')?.naturalWidth)
+    expect(wide === 2048, `its photo is shown from the server now, as wide as a licence needs (${wide})`)
     await page.goBack()
     expect(await page.getByRole('heading', { name: 'Your prospects' }).isVisible(), 'the phone\'s Back goes to the list, not out of the app')
 
@@ -219,10 +220,12 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     await tap(page, 'Take it back')
     await page.getByRole('button', { name: /^What they charge/ }).waitFor()
     await page.waitForFunction(() => document.querySelector('.dock')?.textContent.includes('Send the pack'))
-    await sleep(1500)
+    const packNow = () => one('SELECT status, places, days, notice_hours, meeting_note, included FROM field_pack WHERE prospect_id = $1', [p.id])
+    for (let i = 0; i < 40 && (await packNow()).status !== 'draft'; i++) await sleep(250)
     await ctx.setOffline(true)
     await page.getByRole('button', { name: /^Days and places/ }).click()
     await page.locator('input[type=number]').fill('10')
+    await page.getByText('Mon', { exact: true }).click()
     await tap(page, 'Save')
     await page.getByRole('button', { name: /^Notice they need/ }).click()
     await page.getByText('3 days', { exact: true }).click()
@@ -237,12 +240,61 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     const card = await page.locator('.stuck').innerText()
     expect(/Places/.test(card) && /You wrote\s*10/.test(card) && /It says now\s*6/.test(card), `both answers are shown side by side (${card.replace(/\s+/g, ' ').slice(0, 160)})`)
     await seen(page, 'a clash')
-    let k = await one('SELECT places, notice_hours, meeting_note FROM field_pack WHERE prospect_id = $1', [p.id])
+    let k = await packNow()
     expect(k.places === 6, 'and the one there isn\'t written over')
     await tap(page, 'Use mine')
     await settled(page).catch(() => {})
-    k = await one('SELECT places, notice_hours, meeting_note FROM field_pack WHERE prospect_id = $1', [p.id])
+    k = await packNow()
     expect(k.places === 10 && k.notice_hours === 72 && k.meeting_note === 'By the new jetty', `Use mine saves it, and the rest stays (${JSON.stringify(k)})`)
+
+    // Kept as it is there: only that answer. The days saved with it still go. Sent and taken back behind it, it isn't sent
+    await ctx.setOffline(true)
+    await page.getByRole('button', { name: NAME }).click()
+    await page.getByRole('button', { name: /of 9 there/ }).click()
+    await page.getByRole('button', { name: /^Days and places/ }).click()
+    await page.locator('input[type=number]').fill('12')
+    await page.getByText('Tue', { exact: true }).click()
+    await tap(page, 'Save')
+    await tap(page, 'Send the pack')
+    await tap(page, 'Take it back')
+    await page.waitForFunction(() => document.querySelector('.dock')?.textContent.includes('Send the pack'))
+    await q(`UPDATE field_pack SET places = 7 WHERE prospect_id = $1`, [p.id])
+    await page.goBack()
+    await page.goBack()
+    await ctx.setOffline(false)
+    await page.waitForSelector('text=changed somewhere else')
+    await tap(page, 'Keep what\'s there')
+    await settled(page).catch(() => {})
+    k = await packNow()
+    expect(k.places === 7 && String(k.days) === '0,1,2,5,6' && k.status === 'draft', `Keep what's there keeps that answer, loses none beside it, and a pack taken back stays back (${JSON.stringify(k)})`)
+
+    // A form open while the same thing changes: what it was filled from is what it names
+    await page.getByRole('button', { name: NAME }).click()
+    await tap(page, 'Change it')
+    await page.getByLabel('Note to yourself').fill('Ask for Efo')
+    await q(`UPDATE field_prospect SET contact_name = 'Efo Yao' WHERE id = $1`, [p.id])
+    await Promise.all([page.waitForResponse(x => x.url().endsWith('/home')), page.evaluate(() => window.dispatchEvent(new Event('online')))])
+    await tap(page, 'Save')
+    await page.waitForSelector('text=Ask for Efo Yao')
+    await page.goBack()
+    await settled(page).catch(() => {})
+    const after = await one('SELECT note, contact_name FROM field_prospect WHERE id = $1', [p.id])
+    expect(after.note === 'Ask for Efo' && after.contact_name === 'Efo Yao', `a form left open doesn't write over what changed behind it (${JSON.stringify(after)})`)
+
+    /* ---- the signal goes again right after something was sent */
+    await ctx.setOffline(true)
+    await page.getByRole('button', { name: NAME }).click()
+    await tap(page, 'Log a visit')
+    await page.getByText('Talked to them', { exact: true }).click()
+    await page.getByLabel('Note').fill('Sent on one bar')
+    await tap(page, 'Save the visit')
+    await page.route('**/api/scout/82brands/home', r => r.abort())
+    await ctx.setOffline(false)
+    for (let i = 0; i < 40 && !(await one(`SELECT id FROM field_visit WHERE note = 'Sent on one bar' AND prospect_id = $1`, [p.id])); i++) await sleep(250)
+    await page.waitForFunction(() => !document.body.textContent.includes('Something here is waiting')).catch(() => {})
+    expect(await page.getByText('Sent on one bar').isVisible(), 'sent, and the signal lost before the list came back: it is still there')
+    await page.unroute('**/api/scout/82brands/home')
+    await page.goBack()
 
     /* ---- a business another scout has */
     await q(`INSERT INTO field_prospect (id, organization_id, area_id, scout_id, name, category, lat, lng, contact_phone, found_at) VALUES ($1, $2, $3, $4, 'Kojo has it', 'food', $5, $6, '+233245552200', now())`, [randomUUID(), org, area, users.kojo, HERE.lat, HERE.lng])
@@ -312,10 +364,11 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     await tap(other, 'Log a visit')
     await other.getByText('Nobody there', { exact: true }).click()
     await tap(other, 'Save the visit')
-    await sleep(500)
+    await other.waitForSelector('text=Nobody there')
     // Signed out while there is still no signal: with signal first it would rightly go as Ama's own
     await ctx.clearCookies()
     await ctx.setOffline(false)
+    // Time for it to be sent as nobody's, if it would be: there is nothing to see when it rightly isn't
     await sleep(1500)
     expect(await signIn(ctx, people.kojo, password), 'Kojo signs in on Ama\'s phone')
     await other.goto(APP, { waitUntil: 'domcontentloaded' })
@@ -325,6 +378,19 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     expect(his.includes('Kojo has it') && !his.includes(NAME) && !his.includes('Chop Bar'), 'he sees his own list and nothing of hers but that it waits')
     await seen(other, 'another scout on the phone')
     expect((await one(`SELECT count(*)::int AS n FROM field_visit WHERE outcome = 'away' AND organization_id = $1 AND created_at > now() - interval '1 minute' AND scout_id = ANY($2)`, [org, Object.values(users)])).n === 0, 'her visit isn\'t sent as his')
+    // Kojo signs out of the back office, not here: hers must not go with it
+    // In a tab of its own: one tab doesn't leave the sign-out page twice in ten seconds (Nuxt's reload guard)
+    const office = await ctx.newPage()
+    await office.goto(`${base}/logout`)
+    await office.waitForURL(/signin/)
+    await office.close()
+    const stays = await other.evaluate(() => new Promise((r) => { const o = indexedDB.open('senchi-scout'); o.onsuccess = () => { const tx = o.result.transaction(['home', 'queue']); const n = [tx.objectStore('home').count(), tx.objectStore('queue').count()]; tx.oncomplete = () => { o.result.close(); r(n.map(x => x.result)) } } }))
+    expect(String(stays) === '0,1', `signing out elsewhere clears his list and leaves what she hasn't sent (${stays})`)
+    expect(await signIn(ctx, people.ama, password), 'Ama signs in on it again')
+    await other.goto(APP, { waitUntil: 'domcontentloaded' })
+    await settled(other).catch(() => {})
+    const late = await one(`SELECT count(*)::int AS n FROM field_visit v JOIN field_prospect p ON p.id = v.prospect_id WHERE v.outcome = 'away' AND p.name = $1 AND v.scout_id = $2`, [`Chop Bar ${s}`, users.ama])
+    expect(late.n === 1, `and it is sent, as hers (${late.n})`)
     await other.getByRole('button', { name: 'Sign out' }).click()
     await other.waitForURL(/signin/)
     const left = await other.evaluate(async () => ({ dbs: (await indexedDB.databases()).map(d => d.name).filter(n => n.startsWith('senchi-scout')), caches: (await caches.keys()).filter(n => n.startsWith('senchi-scout')) }))

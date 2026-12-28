@@ -60,10 +60,21 @@ export const scoutStore = {
     for (const p of photos) tx.objectStore('photos').put(p)
     for (const e of entries) tx.objectStore('queue').add(plain(e))
   }),
-  /** Sent, or not wanted any more: its picture goes with it */
-  done: (e: Queued) => write(['queue', 'photos'], (tx) => {
+  /**
+   * Sent, or not wanted any more: its picture goes with it. What the server
+   * answered takes its place in the list in the same step, so a signal lost
+   * right after never makes the phone forget what was sent
+   */
+  done: (e: Queued, now?: ProspectView) => write(['queue', 'photos', 'home'], (tx) => {
     tx.objectStore('queue').delete(e.seq)
     if (e.kind === 'photo') tx.objectStore('photos').delete(e.send.photo.id)
+    if (!now) return
+    const store = tx.objectStore('home')
+    const r = store.get(e.slug) as IDBRequest<{ slug: string, home: ScoutHome } | undefined>
+    r.onsuccess = () => {
+      const kept = r.result
+      if (kept?.home.user === e.user) store.put({ ...kept, home: { ...kept.home, prospects: [now, ...kept.home.prospects.filter(p => p.id !== now.id)] } })
+    }
   }),
   refused: (s: Stuck) => write(['queue', 'stuck'], (tx) => {
     tx.objectStore('queue').delete(s.seq)
@@ -85,5 +96,7 @@ export const scoutStore = {
       }
     })
   },
+  /** Still waiting: not taken off, nor sent by the worker, since the list was read */
+  waits: async (seq: number) => (await run(['queue'], 'readonly', tx => tx.objectStore('queue').count(seq))) === 1,
   photo: async (id: string) => (await run(['photos'], 'readonly', tx => tx.objectStore('photos').get(id) as IDBRequest<KeptPhoto | undefined>))?.blob ?? null
 }

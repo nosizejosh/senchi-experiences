@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm'
-import { fieldArea, fieldAreaScout, fieldPhoto, fieldProspect, fieldVisit, invitation, member, user } from '~~/server/database/schema'
+import { fieldArea, fieldAreaScout, fieldPack, fieldPhoto, fieldProspect, fieldVisit, invitation, member, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isScoutRole, isTeamRole } from '~~/server/utils/permissions'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -28,8 +28,8 @@ export async function scoutOffice() {
     db.select({ id: invitation.id, email: invitation.email, role: invitation.role, expiresAt: invitation.expiresAt }).from(invitation).where(and(eq(invitation.organizationId, org.id), eq(invitation.status, 'pending'), gt(invitation.expiresAt, new Date()))),
     db.select({ areaId: fieldProspect.areaId, scoutId: fieldProspect.scoutId, n: sql<number>`count(*)::int` }).from(fieldProspect).where(eq(fieldProspect.organizationId, org.id)).groupBy(fieldProspect.areaId, fieldProspect.scoutId),
     db.select({ scoutId: fieldVisit.scoutId, last: sql<string>`max(${fieldVisit.visitedAt})` }).from(fieldVisit).where(eq(fieldVisit.organizationId, org.id)).groupBy(fieldVisit.scoutId),
-    db.select({ p: fieldProspect, area: fieldArea.name, scout: user.name }).from(fieldProspect).innerJoin(fieldArea, eq(fieldArea.id, fieldProspect.areaId)).leftJoin(user, eq(user.id, fieldProspect.scoutId))
-      .where(eq(fieldProspect.organizationId, org.id)).orderBy(desc(fieldProspect.createdAt), desc(fieldProspect.id)).limit(PROSPECTS_SHOWN)
+    db.select({ p: fieldProspect, area: fieldArea.name, scout: user.name }).from(fieldProspect).innerJoin(fieldArea, eq(fieldArea.id, fieldProspect.areaId)).leftJoin(user, eq(user.id, fieldProspect.scoutId)).leftJoin(fieldPack, eq(fieldPack.prospectId, fieldProspect.id))
+      .where(eq(fieldProspect.organizationId, org.id)).orderBy(sql`coalesce(${fieldPack.status} = 'submitted', false) desc`, desc(fieldProspect.createdAt), desc(fieldProspect.id)).limit(PROSPECTS_SHOWN)
   ])
   const of = await prospectRest(prospects.map(x => x.p.id), db)
   const total = (keep: (c: typeof counts[number]) => boolean) => counts.filter(keep).reduce((n, c) => n + c.n, 0)

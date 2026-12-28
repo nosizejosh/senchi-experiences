@@ -1,5 +1,6 @@
 import type { FieldPhotoView } from '../../shared/utils/packs'
-import { DO, holds, isLater, withWaiting, type Doing, type Queued, type Stuck, type Undone } from '../../shared/utils/phoneQueue'
+import { DO, inOrder, isLater, withWaiting, type Delivered, type Doing, type Queued, type Stuck, type Undone } from '../../shared/utils/phoneQueue'
+import type { ProspectView } from '../../shared/utils/scouts'
 import type { KeptPhoto, ScoutHome } from '../utils/scoutStore'
 
 /**
@@ -23,7 +24,8 @@ export function useScoutPhone(slug: string) {
   const queue = computed(() => allQueued.value.filter(q => q.user === home.value?.user))
   const stuck = computed(() => allStuck.value.filter(q => q.user === home.value?.user))
   /** Another scout's, on the same phone: sent only once they sign in here again */
-  const others = computed(() => home.value ? allQueued.value.length + allStuck.value.length - queue.value.length - stuck.value.length : 0)
+  const unsent = computed(() => allQueued.value.length + allStuck.value.length)
+  const others = computed(() => unsent.value - queue.value.length - stuck.value.length)
   const prospects = computed(() => withWaiting(home.value?.prospects ?? [], queue.value))
 
   async function reread() {
@@ -31,12 +33,12 @@ export function useScoutPhone(slug: string) {
     allStuck.value = await scoutStore.stuck(slug)
   }
 
+  /** One thing as the request it is; null when its picture is no longer on the phone */
   async function request(e: Queued): Promise<Response | null> {
     const headers: Record<string, string> = { 'x-scout': e.user }
     let body: string | FormData | undefined
     if (e.kind === 'photo') {
       const blob = await scoutStore.photo(e.send.photo.id)
-      // Its picture is gone from the phone: nothing is left to send
       if (!blob) return null
       body = new FormData()
       body.set('id', e.send.photo.id)
@@ -51,24 +53,33 @@ export function useScoutPhone(slug: string) {
     return await fetch(`${API}/${e.send.path}`, { method: e.send.method, headers, body, signal: AbortSignal.timeout(e.kind === 'photo' ? 90_000 : 30_000) })
   }
 
-  /** Sends what waits, in order. A refusal is kept for the scout to settle, never dropped; no answer leaves it waiting. The same as public/scout/sw.js */
+  /** A refusal is kept for the scout to settle, never dropped; no answer leaves it waiting. The same as `deliver` in public/scout/sw.js */
+  async function deliver(e: Queued): Promise<Delivered> {
+    if (!await scoutStore.waits(e.seq)) return 'done'
+    let res: Response | null
+    try { res = await request(e) }
+    catch (err) {
+      // A photo too big for this signal waits; the rest still go
+      if (e.kind === 'photo' && (err as Error).name === 'TimeoutError') return 'held'
+      throw err
+    }
+    if (res?.ok || (e.kind === 'photo-off' && res?.status === 404)) {
+      await scoutStore.done(e, res.ok ? await res.json().catch(() => undefined) as ProspectView | undefined : undefined)
+      return 'done'
+    }
+    const answer: Answer = res ? await res.json().catch(() => ({})) : { statusMessage: 'Its picture is no longer on this phone. Take it again.', data: { reason: 'gone' } }
+    if (res && isLater(res.status)) {
+      if (res.status === 401 || res.status === 403) return 'stop'
+      held.value = res.status === 429 ? answer.statusMessage ?? '' : 'We couldn\'t take it just now. It\'s tried again every minute.'
+      return 'held'
+    }
+    await scoutStore.refused({ seq: e.seq, slug, user: e.user, entry: e, said: answer.statusMessage || 'We couldn\'t take this one.', reason: answer.data?.reason ?? '', now: answer.data?.now ?? null, theirs: answer.data?.prospect ?? null })
+    return 'refused'
+  }
   async function send(user: string) {
     held.value = ''
-    const holding: Queued[] = (await scoutStore.stuck(slug)).filter(s => s.user === user).map(s => s.entry)
-    for (const e of (await scoutStore.queue(slug)).filter(q => q.user === user)) {
-      if (holding.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) continue
-      const res = await request(e)
-      if (!res || res.ok || (e.kind === 'photo-off' && res.status === 404)) { await scoutStore.done(e); continue }
-      const answer = await res.json().catch(() => ({})) as Answer
-      if (res.status === 429) {
-        held.value = answer.statusMessage ?? ''
-        holding.push(e)
-        continue
-      }
-      if (isLater(res.status)) return
-      holding.push(e)
-      await scoutStore.refused({ seq: e.seq, slug, user, entry: e, said: answer.statusMessage || 'We couldn\'t take this one.', reason: answer.data?.reason ?? '', now: answer.data?.now ?? null, theirs: answer.data?.prospect ?? null })
-    }
+    const own = <T extends { user: string }>(list: T[]) => list.filter(x => x.user === user)
+    await inOrder(own(await scoutStore.queue(slug)), own(await scoutStore.stuck(slug)).map(x => x.entry), deliver)
   }
 
   let busy = false
@@ -99,14 +110,18 @@ export function useScoutPhone(slug: string) {
         await scoutStore.dropHome(slug)
       }
       else state.value = 'offline'
-      await reread().catch(() => {})
+      // What did get through is in the kept list; it leaves the queue and joins the list on the screen together
+      const kept = home.value ? await scoutStore.home(slug).catch(() => null) : null
+      const seen = await Promise.all([scoutStore.queue(slug), scoutStore.stuck(slug)]).catch(() => null)
+      if (kept) home.value = kept
+      if (seen) [allQueued.value, allStuck.value] = seen
     }
     busy = false
     // Asked for meanwhile, by the signal coming back or something new: once more, whatever this one met
     if (again) await refresh()
   }
 
-  /** Kept on the phone first, with its pictures, then sent */
+  /** Kept on the phone first, with its pictures, then sent. Throws when the phone can't keep it: the screen says so and leaves the form as it is */
   async function act(prospect: { id: string, name: string }, doing: Doing[], photos: Array<Omit<KeptPhoto, 'prospect'>> = []) {
     const user = home.value?.user
     if (!user || !doing.length) return
@@ -130,7 +145,7 @@ export function useScoutPhone(slug: string) {
     await settled()
   }
   async function settled() {
-    await reread()
+    await reread().catch(() => {})
     // Sent by the browser when the signal returns, even with the app closed, where it can
     const reg = await navigator.serviceWorker?.getRegistration('/scout/').catch(() => undefined) as (ServiceWorkerRegistration & { sync?: { register: (tag: string) => Promise<void> } }) | undefined
     if (allQueued.value.length) await reg?.sync?.register(SEND_TAG).catch(() => {})
@@ -139,6 +154,8 @@ export function useScoutPhone(slug: string) {
 
   /** The page's worker: it opens with no signal, and sends with the app closed */
   async function setUpPhone() {
+    // So the phone doesn't clear it to make room
+    void navigator.storage?.persist?.().catch(() => {})
     if (!('serviceWorker' in navigator)) return
     try {
       const reg = await navigator.serviceWorker.register('/scout/sw.js', { scope: '/scout/' })
@@ -171,6 +188,6 @@ export function useScoutPhone(slug: string) {
     window.removeEventListener('online', wake)
   })
 
-  return { home, queue, stuck, others, prospects, state, held, act, photoOff, sendAgain, takeOff }
+  return { home, queue, stuck, others, unsent, prospects, state, held, act, photoOff, sendAgain, takeOff }
 }
 export type ScoutPhone = ReturnType<typeof useScoutPhone>

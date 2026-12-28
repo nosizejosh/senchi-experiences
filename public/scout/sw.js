@@ -107,15 +107,29 @@ self.addEventListener('sync', (event) => {
   if (event.tag === TAG) event.waitUntil(self.navigator.locks ? self.navigator.locks.request(TAG, send) : send())
 })
 
-const holds = (held, later) => held === 'add' || later === 'send' || (held === later && held !== 'photo')
+const holds = (held, later) => held === 'add' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
 const isLater = status => status === 401 || status === 403 || status === 408 || status === 425 || status === 429 || status >= 500
+const FAILS_IN_A_ROW = 3
+
+/** In order, past what is held up: the page's own (phoneQueue.ts), tried by the same tests */
+async function inOrder(waiting, refused, deliver) {
+  const held = refused.filter(e => e.kind !== 'send')
+  let failed = 0
+  for (const e of waiting) {
+    if (held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
+    const went = await deliver(e)
+    if (went === 'stop') return
+    failed = went === 'held' ? failed + 1 : 0
+    if (failed === FAILS_IN_A_ROW) return
+    if (went === 'held' || (went === 'refused' && e.kind !== 'send')) held.push(e)
+  }
+}
 
 async function request(db, e) {
   const headers = { 'x-scout': e.user }
   let body
   if (e.kind === 'photo') {
     const kept = await done(db.transaction('photos').objectStore('photos').get(e.send.photo.id))
-    // Its picture is gone from the phone: nothing is left to send
     if (!kept) return null
     body = new FormData()
     body.set('id', e.send.photo.id)
@@ -133,37 +147,52 @@ async function request(db, e) {
 async function send() {
   const db = await open().catch(() => null)
   if (!db) return
-  try {
-    const held = (await done(db.transaction('stuck').objectStore('stuck').getAll())).map(s => s.entry)
-    // Whose things wait until they are signed in here again
-    const others = new Set()
-    for (const e of await done(db.transaction('queue').objectStore('queue').getAll())) {
-      if (others.has(e.user) || held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) continue
-      // No answer throws, and the browser tries again later
-      const res = await request(db, e)
-      const answer = res && !res.ok ? await res.json().catch(() => ({})) : {}
-      const why = (answer.data && answer.data.reason) || ''
-      if (res && !res.ok && isLater(res.status)) {
-        if (why === 'person') others.add(e.user)
-        // Too many for now holds up its own prospect; anything else holds up everything, and the page says why
-        else if (res.status === 429) held.push(e)
-        else break
-        continue
-      }
-      const tx = db.transaction(['queue', 'photos', 'stuck'], 'readwrite')
-      tx.objectStore('queue').delete(e.seq)
-      if (!res || res.ok || (e.kind === 'photo-off' && res.status === 404)) {
-        if (e.kind === 'photo') tx.objectStore('photos').delete(e.send.photo.id)
-      }
-      else {
-        held.push(e)
-        tx.objectStore('stuck').put({ seq: e.seq, slug: e.slug, user: e.user, entry: e, said: answer.statusMessage || 'We couldn\'t take this one.', reason: why, now: (answer.data && answer.data.now) || null, theirs: (answer.data && answer.data.prospect) || null })
-      }
-      await written(tx)
+  // Something we couldn't take now: thrown at the end, so the browser tries again later
+  let later = false
+  async function deliver(e) {
+    if (!await done(db.transaction('queue').objectStore('queue').count(e.seq))) return 'done'
+    let res
+    try { res = await request(db, e) }
+    catch (err) {
+      if (e.kind !== 'photo' || err.name !== 'TimeoutError') throw err
+      later = true
+      return 'held'
     }
+    const taken = res && (res.ok || (e.kind === 'photo-off' && res.status === 404))
+    // What the server has now, put in the phone's list in the same step (scoutStore.done)
+    const view = taken && res.ok ? await res.json().catch(() => null) : null
+    const answer = taken ? {} : res ? await res.json().catch(() => ({})) : { statusMessage: 'Its picture is no longer on this phone. Take it again.', data: { reason: 'gone' } }
+    const about = answer.data || {}
+    if (res && !taken && isLater(res.status)) {
+      // Signed out, or someone else is signed in: it waits for the page, which says so
+      if (res.status === 401 || res.status === 403) return 'stop'
+      later = true
+      return 'held'
+    }
+    const tx = db.transaction(['queue', 'photos', 'stuck', 'home'], 'readwrite')
+    tx.objectStore('queue').delete(e.seq)
+    if (taken && e.kind === 'photo') tx.objectStore('photos').delete(e.send.photo.id)
+    if (view) {
+      const homes = tx.objectStore('home')
+      const r = homes.get(e.slug)
+      r.onsuccess = () => {
+        const kept = r.result
+        if (kept && kept.home.user === e.user) homes.put({ ...kept, home: { ...kept.home, prospects: [view, ...kept.home.prospects.filter(p => p.id !== view.id)] } })
+      }
+    }
+    if (!taken) tx.objectStore('stuck').put({ seq: e.seq, slug: e.slug, user: e.user, entry: e, said: answer.statusMessage || 'We couldn\'t take this one.', reason: about.reason || '', now: about.now || null, theirs: about.prospect || null })
+    await written(tx)
+    return taken ? 'done' : 'refused'
+  }
+  try {
+    const waiting = await done(db.transaction('queue').objectStore('queue').getAll())
+    const refused = (await done(db.transaction('stuck').objectStore('stuck').getAll())).map(s => s.entry)
+    // Each person's on their own: another's wait until they are signed in here again
+    for (const user of new Set(waiting.map(e => e.user))) await inOrder(waiting.filter(e => e.user === user), refused.filter(e => e.user === user), deliver)
     for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ type: 'sent' })
   }
   finally {
     db.close()
   }
+  if (later) throw new Error('not all of it could go')
 }

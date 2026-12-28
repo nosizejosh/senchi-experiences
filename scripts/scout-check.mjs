@@ -311,7 +311,14 @@ try {
   check(copy.status === 200 && copy.headers.get('content-type') === 'image/webp' && kept.width === 2048 && !kept.exif, `the copy is ours, no wider than 2048 and with nothing hidden in it (${kept.format} ${kept.width}, ${kept.exif ? 'exif' : 'no exif'})`)
   check(/private/.test(copy.headers.get('cache-control') ?? ''), `and nobody between keeps it (${copy.headers.get('cache-control')})`)
   for (const [who, name] of [[kojo, 'Kojo'], [admin, 'a sys-admin, by the scout\'s address']]) { r = await who('GET', `${PHOTOS}/${photoId}`); check([403, 404].includes(r.status), `${name} → refused (got ${r.status})`) }
-  r = await nobody('GET', `${PHOTOS}/${photoId}`); check(r.status === 401, `signed out → 401 (got ${r.status})`)
+  const routes = [['GET', '/api/scout/82brands/home'], ['PATCH', PACK, { change: { places: 1 }, was: {} }], ['POST', `${PACK}/send`], ['POST', `${PACK}/take-back`], ['POST', PHOTOS], ['GET', `${PHOTOS}/${photoId}`], ['DELETE', `${PHOTOS}/${photoId}`]]
+  const out = []
+  for (const [m, path, body] of routes) out.push((await nobody(m, path, body)).status)
+  out.push((await nobody('GET', `/api/admin/scouts/photos/${photoId}`)).status)
+  check(out.every(x => x === 401), `signed out, every one of them → 401 (${out})`)
+  const his = []
+  for (const [m, path, body] of routes.slice(1).filter(([m, path]) => m !== 'POST' || path !== PHOTOS)) his.push((await kojo(m, path, body)).status)
+  check(his.every(x => x === 404), `Kojo, by the ids of hers → 404 (${his})`)
   r = await admin('GET', `/api/admin/scouts/photos/${photoId}`); check(r.status === 200, `a sys-admin sees it from System → Scouts (got ${r.status})`)
   r = await ama('GET', `/api/admin/scouts/photos/${photoId}`); check(r.status === 403, `a scout doesn't (got ${r.status})`)
 

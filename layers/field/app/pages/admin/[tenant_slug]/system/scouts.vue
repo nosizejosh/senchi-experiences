@@ -143,7 +143,7 @@ const photoWords = (x: OfficeProspect['photos'][number]) => x.kind === 'photo' ?
         <template #header><h2 class="font-semibold text-highlighted">Prospects<template v-if="data?.prospectsInAll"> ({{ data.prospectsInAll }})</template></h2></template>
         <p v-if="!data?.prospects.length" class="text-sm text-muted">None found yet.</p>
         <template v-else>
-          <p v-if="data.prospectsInAll > data.prospects.length" class="mb-3 text-sm text-muted">The newest {{ data.prospects.length }}.</p>
+          <p v-if="data.prospectsInAll > data.prospects.length" class="mb-3 text-sm text-muted">{{ data.prospects.length }} shown: packs sent to us first, then the newest.</p>
           <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Prospects">
             <UTable :data="data.prospects" :columns="columns" class="min-w-[44rem]">
               <template #name-cell="{ row }">

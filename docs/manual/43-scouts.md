@@ -43,7 +43,7 @@ A scout's page is **Scout**, on their phone. It works with no signal: everything
 | … wasn't added | Read why, then **Change it** or **Take it off** |
 | Waiting from someone else who used this phone | It goes when they sign in on that phone again |
 
-Signing out clears the phone. If something hasn't been sent, it says so first.
+**Sign out**, at the bottom of the list, clears the phone. If something hasn't been sent, it says so first. When somebody else signs out on that phone, in the host app or the back office, what the scout hasn't sent stays on it until the scout signs in there again.
 
 ## What a pack holds
 
@@ -55,7 +55,7 @@ You decide what is needed under **What a pack needs** at the bottom of **System 
 
 ## Prospects
 
-The table shows the newest 200 businesses: what it offers, its contact, the area, who found it, where it stands and how often it was visited. **Map** opens its pin, and the number of visits opens each visit and the scout's note. **Pack** says how much of it is there or when it was sent, and opens every answer and photo.
+The table shows 200 businesses, packs sent to you first and then the newest: what it offers, its contact, the area, who found it, where it stands and how often it was visited. **Map** opens its pin, and the number of visits opens each visit and the scout's note. **Pack** says how much of it is there or when it was sent, and opens every answer and photo.
 
 | Status | It means |
 | --- | --- |

@@ -8,11 +8,8 @@ const outcomes = Object.entries(VISIT_OUTCOMES) as Array<[VisitOutcome, { label:
 const outcome = ref<VisitOutcome | ''>('')
 const note = ref('')
 const problem = ref('')
-let saved = false
 function save() {
   if (!outcome.value) { problem.value = 'Say what came of it.'; return }
-  if (saved) return
-  saved = true
   emit('save', outcome.value, note.value.trim() || null)
 }
 </script>
@@ -21,7 +18,7 @@ function save() {
   <form class="page" novalidate @submit.prevent="save" @input="problem = ''">
     <header class="bar">
       <button type="button" class="icon" aria-label="Back" @click="emit('close')"><ScoutIcon name="back" /></button>
-      <h1>Log a visit <span class="sub">{{ prospect.name }}</span></h1>
+      <h1 tabindex="-1">Log a visit <span class="sub">{{ prospect.name }}</span></h1>
     </header>
     <fieldset>
       <legend>What came of it?</legend>

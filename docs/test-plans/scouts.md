@@ -60,7 +60,7 @@ Tests for scouts, their areas, the businesses they find and their packs (#1102, 
 **Steps:**
 1. After B4, find the business under **Prospects** and tap its **Pack** button.
 2. In the **What a pack needs** card, set **Fewest photos** to 7 and leave **Most photos** at 6. Save.
-3. Set **Photos of the licence and the insurance** to **If they have them** and save with a reason. Look at the scout's phone. Put it back.
+3. Set **Photos of the licence and the insurance** to **If they have them** and save with a reason. On the scout's phone open the pack and take it back if it was sent. Put the setting back, and reload the phone.
 
 **Expected:** 1: every answer as the scout wrote it, the price in cedis, and each photo with who took it; a photo opens large. 2: "The fewest photos can't be more than the most." 3: on the phone the licence and the insurance now say "if they have it" and the bar counts 7 parts, not 9; put back, 9 again.
 

@@ -46,20 +46,20 @@ Sys-admins: `/api/admin/scouts` (areas, people, prospects with their packs, phot
 
 `layers/field/shared/utils/packs.ts` is the whole of it: the answers (`checkPack()`), what is there and what is missing (`packItems()`, both the phone's meter and `sendPack()`'s check), and which answers clash (`clashes()`). A new answer is a column, a line in `CHECKS`, and a part in `packItems()`. What is needed is `PACK_RULES`.
 
-Photos go through `layers/files` (`fieldPhoto.ts`): drawn again, kept at `org/<organisation>/scout/<prospect>/<photo>.webp`. The row in `field_photo` makes one readable; taking it off deletes the copy first, so one the store refuses is tried again.
+Photos go through `layers/files` (`fieldPhoto.ts`): drawn again, kept at `org/<organisation>/scout/<prospect>/<photo>.webp`. The row in `field_photo` makes one readable; taking it off deletes the row, then the copy, outside the lock. A copy the store won't delete after three tries is logged by its key.
 
 ## The phone
 
 | File | Does |
 | --- | --- |
-| `shared/utils/phoneQueue.ts` | what can wait (`DO`), what waits for what (`holds`), and the list with it done (`withWaiting`) |
+| `shared/utils/phoneQueue.ts` | what can wait (`DO`), what waits for what (`holds`, `inOrder`), and the list with it done (`withWaiting`) |
 | `app/utils/scoutStore.ts` | IndexedDB `senchi-scout`: `home`, `queue`, `photos`, `stuck` |
 | `app/composables/useScoutPhone.ts` | keeps, sends, refreshes |
 | `public/scout/sw.js` | keeps the page, and sends the same queue with the app closed |
 | `app/plugins/scoutPage.server.ts` | leaves the session out of the page, which is kept |
 | `app/pages/scout/[slug].vue`, `app/components/Scout*.vue`, `app/assets/scout.css` | the screens, each a step in the phone's own history |
 
-The worker is plain JavaScript and repeats `holds`, `isLater` and the store's name and version; `phone-queue.test.ts` fails when they differ. One sender at a time (a Web Lock), so a pack sent and taken back can't arrive the wrong way round. Everything can be sent twice: the phone makes the ids, and a change that is already so is no change.
+The worker is plain JavaScript and repeats `holds`, `isLater`, `inOrder` and the store's name and version; `phone-queue.test.ts` runs the same tests on both. One sender at a time (a Web Lock), so a pack sent and taken back can't arrive the wrong way round. Each answer from the server is the prospect as it is now, and takes the sent thing's place in the kept list in one step, so a signal lost right after a send never makes the phone forget it. Everything can be sent twice: the phone makes the ids, and a change that is already so is no change.
 
 ## Locks, in order
 
