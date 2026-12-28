@@ -141,7 +141,7 @@ From the trip's first day to the day after its last, the guest's booking page le
 
 ## How was it?
 
-The day after a trip (System → Reminders sets the day), the booking page asks **How was it?** (#742). The guest gives each stop 1 to 5 stars and a few words if they like, and can change them for 30 days by default (System → Bookings). Nobody's name shows: a product's page has the average and the number of ratings, once there are 5 by default, and the words its host has read ([09 Ratings](09-catalogue.md#ratings)). After a **Funeral weekend** nobody is asked, on the page or on WhatsApp, and the page only says "Your trip has ended": no "Hope you loved it", and no next trip offered.
+The day after a trip (System → Reminders sets the day), the booking page asks **How was it?** (#742). The guest gives each stop 1 to 5 stars and a few words if they like, and can change them for 30 days by default (System → Bookings). Nobody's name shows: a product's page has the average and the number of ratings, once there are 5 by default, and the words its host has read; the stays list, the home page's cards, the planner's ideas and the partner's page have the average and the number (#774) ([09 Ratings](09-catalogue.md#ratings)). After a **Funeral weekend** nobody is asked, on the page or on WhatsApp, and the page only says "Your trip has ended": no "Hope you loved it", and no next trip offered.
 
 ## People around
 

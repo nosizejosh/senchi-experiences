@@ -12,15 +12,15 @@ Where guests' ratings show beyond the product's own page (#774, D464): the stays
 ### A1. The planner's ideas · 3 min · guest
 **Steps:** Open `/plan/lake-day-out/ideas`. Skip until the walk is on top, then tap **Tell me more**. Then show the ideas as a list.
 
-**Expected:** Beside the partner's name: a yellow star, "4.3 (3)", on the card's front, its back and in the list. An idea nobody has rated has no star and no words about it. A new rating can take ten minutes to show here.
+**Expected:** Beside the partner's name: a yellow star, "4.3 (3)", on the card's front, its back and in the list. An idea nobody has rated has no star and no words about it. On the home page, under **Near you**, the walk's card has the star too.
 
 ### A2. The partner's page · 3 min · guest
 **Steps:** On the walk's page tap the partner's name.
 
 **Expected:** Under its name: "4.3 out of 5, from 3 ratings of what they run. Only someone who booked it and went can rate it." The walk's line has the star and "4.3 (3)"; products too few have rated have none, and don't count in the partner's.
 
-### A3. A stay · 10 min · sysadmin
-**Steps:** Book F2 for one night in the past week three times as L1 does, and rate it 5, 5 and 4. Open the home page's **Stays** for next weekend.
+### A3. A stay · 15 min · sysadmin
+**Steps:** Book F2 three times, for the next three nights, one night each, and pay with the test card. The day after the third, rate them 5, 5 and 4. Open the home page's **Stays** for the weekend after.
 
 **Expected:** F2's card has the star and "4.7 (3)" beside who runs it. The stays are in the same order as before.
 
