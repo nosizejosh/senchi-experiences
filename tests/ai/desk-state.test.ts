@@ -28,8 +28,11 @@ describe('the gate on its tests is asked (#1200)', () => {
     expect(route.indexOf('if (refused) throw')).toBeGreaterThan(0)
     expect(route.indexOf('if (refused) throw')).toBeLessThan(route.indexOf('saveRules('))
   })
-  it('by the gateway, on every call', () => {
-    expect(code('layers/concierge/server/utils/aiGateway.ts')).toMatch(/staffState\(rules, \{ keySet: env\.keySet, tested: deskTested\(desk, env\) \}/)
+  it('by the gateway, on every call, and any reason it gives stops the call before the model', () => {
+    const gateway = code('layers/concierge/server/utils/aiGateway.ts')
+    expect(gateway).toMatch(/const problem: DeskProblem \| null = deskProblem\(ask\) \?\? await deskState\(desk\)\.then\(s => \(s\.why \? \{ why: s\.why \} : null\)\)\s+if \(problem\) \{/)
+    expect(gateway.indexOf('return { refused: problem.why')).toBeLessThan(gateway.indexOf('runDeskWork(ask,'))
+    expect(gateway).toMatch(/staffState\(rules, \{ keySet: env\.keySet, tested: deskTested\(desk, env\) \}/)
   })
 })
 

@@ -16,21 +16,24 @@ const ENV = 'layers/concierge/server/utils/conciergeEnv.ts'
 /** The model test is a tool run by hand, not the site; it takes the same turn loop (D252) */
 const BY_HAND = ['scripts/concierge-model-test.mjs']
 
-/** `.key` of what conciergeEnv() gives, straight away, by its variable, or taken out of it */
-const KEY_READ = /conciergeEnv\(\)\s*(?:\.key\b|\[)|\{[^{}]*\bkey\b[^{}]*\}\s*=\s*conciergeEnv\(|\b(\w+)\s*=\s*conciergeEnv\(\)[\s\S]*?\b\1\s*(?:\.key\b|\[)/
+/** The files that may ask whether the model is set up: the settings pages, the switches and the gateway. A new one is added here, by a person who looked */
+const MAY_ASK = [ENV, GATEWAY, 'layers/concierge/server/utils/conciergeService.ts', 'layers/concierge/server/lib/deskProof.ts', 'layers/concierge/server/api/admin/concierge/index.get.ts', 'layers/concierge/server/api/admin/ai-desks/index.get.ts', 'layers/concierge/server/api/concierge/status.get.ts', 'layers/manual/server/utils/askHelpEnv.ts']
+/** `.key` of what conciergeEnv() gives, straight away, by its variable (typed or not), or taken out of either */
+const KEY_READ = /conciergeEnv\([^)]*\)\s*(?:\??\.key\b|\[)|\{[^{}]*\bkey\b[^{}]*\}\s*=\s*conciergeEnv\(|\b(\w+)\s*(?::[^=;\n]+)?=\s*conciergeEnv\([^)]*\)[\s\S]*?(?:\b\1\s*(?:\??\.key\b|\[)|\{[^{}]*\bkey\b[^{}]*\}\s*=\s*\1\b)/
 
 const RULES: Array<{ what: string, finds: RegExp, only: string[] }> = [
   { what: 'an AI provider\'s address', finds: /api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|api\.mistral\.ai|openrouter\.ai|api\.groq\.com|api\.deepseek\.com|api\.x\.ai|bedrock-runtime|aiplatform\.googleapis|api\.cohere\.|api\.perplexity\.ai|api\.together\.|api\.fireworks\.ai|huggingface\.co|api\.replicate\.com/, only: [MODELS] },
   { what: 'a model\'s route', finds: /\/v1\/messages\b|\/chat\/completions\b|\/v1\/responses\b|:generateContent\b/, only: [MODELS] },
   { what: 'an AI SDK', finds: /from\s+['"](?:@anthropic-ai\/|openai['"/]|@google\/gen|@ai-sdk\/|ai['"]|langchain|@langchain\/|@mistralai\/|groq-sdk|cohere-ai|replicate['"])|import\(\s*['"](?:@anthropic-ai\/|openai|@google\/gen|@ai-sdk\/|ai['"]|langchain)/, only: [] },
   { what: 'the model\'s key', finds: /env(?:\.|\[['"])NUXT_CONCIERGE_API_KEY/, only: [ENV] },
+  { what: '`conciergeEnv()`', finds: /\bconciergeEnv\b/, only: MAY_ASK },
   { what: 'the model\'s key, from `conciergeEnv()`', finds: KEY_READ, only: [ENV, GATEWAY] },
   { what: '`modelCall()`', finds: /\bmodelCall\b/, only: [MODELS, GATEWAY, ...BY_HAND] },
   { what: '`runTurn()`', finds: /\brunTurn\b/, only: [MODELS, DESK_CALL, ...BY_HAND] },
   { what: '`runDeskWork()`', finds: /\brunDeskWork\b/, only: [DESK_CALL, GATEWAY] }
 ]
-/** Without its comments. Strings are stepped over whole, so '/api/**' or a web address opens none */
-const code = (s: string) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, t => (/^\/[/*]/.test(t) ? '' : t))
+/** Without its comments. Strings are stepped over whole, so '/api/**' opens none; `//` opens one only after a space or at a line's start, so a web address or a pattern doesn't */
+const code = (s: string) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/[^\n]*/gm, t => (/^\/[/*]/.test(t) ? '' : t))
 
 /** Every rule a file breaks */
 export function outsideTheDoor(file: string, text: string): string[] {
@@ -76,13 +79,19 @@ describe('every model call goes through the gateway (#1093)', () => {
     ['the key from the settings', 'fetch(url, { headers: { authorization: conciergeEnv().key } })'],
     ['the key by its variable', 'const env = conciergeEnv()\nawait fetch(url, { headers: { \'x-api-key\': env.key } })'],
     ['the key taken out', 'const { key, model } = conciergeEnv()'],
+    ['the key by a typed variable', 'const env: Env = conciergeEnv()\nask(env?.key)'],
+    ['the key taken out of the variable', 'const env = conciergeEnv()\nconst { key } = env'],
+    ['the settings under another name', 'import { conciergeEnv as settings } from \'./conciergeEnv\''],
+    ['a call after a pattern with slashes', 'const s = u.replace(/^https?:\\/\\//, \'\'); const a = await modelCall({})(s)'],
+    ['a provider inside a template in a template', 'const u = `${x ? `https://api.openai.com/v1/${y}` : \'\'}`'],
     ['another provider', 'await fetch(\'https://api.cohere.com/v2/chat\')'],
     ['a call after a path with stars', 'const all = \'/api/**\'\nconst a = await modelCall({})(req)\n/* the end */']
   ])('catches %s', (_, line) => {
     expect(outsideTheDoor('layers/booking/server/utils/x.ts', line).length).toBeGreaterThan(0)
   })
   it('whether a key is set may be read: it isn\'t the key', () => {
-    expect(outsideTheDoor('layers/booking/server/utils/x.ts', 'const env = conciergeEnv()\nreturn { keySet: env.keySet, model: env.model }')).toEqual([])
+    expect(outsideTheDoor('layers/concierge/server/api/admin/concierge/index.get.ts', 'const env = conciergeEnv()\nreturn { keySet: env.keySet, model: env.model }')).toEqual([])
+    expect(outsideTheDoor('layers/concierge/server/api/admin/concierge/index.get.ts', 'const env: Env = conciergeEnv()\nask(env?.key)')).toHaveLength(1)
   })
   it('leaves askDesk() and words about it alone', () => {
     expect(outsideTheDoor('layers/booking/server/utils/x.ts', '// modelCall() is the gateway\'s\nawait askDesk({ desk: \'sales\' })')).toEqual([])
