@@ -71,6 +71,8 @@ export interface GeoExperience {
   /** The same for each vehicle of one ride (#1083, D419); null for anything else */
   ride?: string | null
   vehicle?: string | null
+  /** What guests who went gave it, once enough have (#774, D464; optional for older fixtures) */
+  rating?: { average: number, count: number } | null
 }
 
 export interface GeoPartner {
@@ -80,6 +82,8 @@ export interface GeoPartner {
   updatedAt: string
   /** A host selling only its own products: listed, with no page at /partners/<slug> (#750) */
   noPage?: boolean
+  /** From its products that show theirs (#774, D464; optional for older fixtures) */
+  rating?: { average: number, count: number } | null
 }
 
 export interface GeoRecords {

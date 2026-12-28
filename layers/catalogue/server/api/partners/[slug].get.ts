@@ -2,6 +2,8 @@ import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { organization, partnerCheck, partnerProfile, product } from '~~/server/database/schema'
 import { priceVaries } from '../../../shared/utils/stayRates'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { starTotals } from '../../../../booking/server/utils/ratings'
+import { partnerRating, ratingBrief } from '../../../../booking/shared/utils/ratings'
 
 /**
  * GET /api/partners/:slug — public (#26). A partner's public page: name,
@@ -26,7 +28,7 @@ export default defineEventHandler(async (event) => {
   if (!partner) throw createError({ statusCode: 404, statusMessage: 'Not found' })
 
   const products = await db
-    .select({ slug: product.slug, name: product.name, kind: product.kind, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, status: product.status, hostId: product.organizationId })
+    .select({ id: product.id, slug: product.slug, name: product.name, kind: product.kind, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, status: product.status, hostId: product.organizationId })
     .from(product)
     .where(preview ? eq(product.supplierOrganizationId, partner.id) : and(eq(product.supplierOrganizationId, partner.id), and(eq(product.status, 'published'), ne(product.inStay, 'only'))))
     .orderBy(asc(product.name))
@@ -39,11 +41,14 @@ export default defineEventHandler(async (event) => {
       .where(and(eq(partnerCheck.partnerOrganizationId, partner.id), inArray(partnerCheck.organizationId, hostIds), isNull(partnerCheck.archivedAt)))
     : []
   const { checks } = trustFacts({ testedOn: null, needsLicence: false, requiredChecks: [], checks: kept }, new Date().toISOString().slice(0, 10))
+  // Its products on sale, by the rules of each one's own page (#774, D464)
+  const { rules, totals } = await starTotals(products.filter(p => p.status === 'published').map(p => p.id))
   const { id: _id, ...publicPartner } = partner
   return {
     ...publicPartner,
     checks,
+    rating: partnerRating([...totals.values()], rules),
     draft: !products.some(p => p.status === 'published'),
-    products: products.map(({ status, hostId: _host, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, ...p }) => ({ ...p, priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), draft: status !== 'published' }))
+    products: products.map(({ id, status, hostId: _host, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, ...p }) => ({ ...p, priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), draft: status !== 'published', rating: ratingBrief(totals.get(id), rules) }))
   }
 })

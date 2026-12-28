@@ -110,7 +110,7 @@ describe('v1 mappers', () => {
 
   it('a partner is a name, a type and an address', () => {
     const p = v1Partner({ slug: 'dodi-world', name: 'Dodi World', partnerType: 'cruise', contactPhone: '+233…' } as never, origin)
-    expect(p).toEqual({ slug: 'dodi-world', name: 'Dodi World', type: 'cruise', url: 'https://example.test/partners/dodi-world' })
+    expect(p).toEqual({ slug: 'dodi-world', name: 'Dodi World', type: 'cruise', rating: null, url: 'https://example.test/partners/dodi-world' })
   })
 
   it('an availability day keeps the engine line without its label or unit price', () => {
@@ -206,5 +206,14 @@ describe('the agent path (#119, D85)', () => {
     expect(q.lines[0]!.ownTerms).toEqual([{ minDaysBefore: 3, refundPercent: 50 }])
     expect(q.policy?.cancellation).toBe('Cancel 14 or more days before for a full refund.')
     expect(q.planUrl).toBe('https://example.test/plan/lake-day-out')
+  })
+})
+
+describe('ratings (#774, 1.7.0)', () => {
+  it('gives the average and the number, never a guest\'s words, and null while too few have rated it', () => {
+    const e = { slug: 'cruise', name: 'Cruise', partnerName: 'Dodi World', partnerSlug: 'dodi-world', guestPricePesewas: 1000, priceBasis: 'per_person', durationMinutes: 60, minGuests: 1, maxGuests: null, bookingMode: 'instant', included: [], excluded: [], photos: [] }
+    expect(v1Experience({ ...e, rating: { average: 4.6, count: 5, words: ['Secret'] } } as never, 'https://x.test').rating).toEqual({ average: 4.6, count: 5 })
+    expect(v1Experience(e as never, 'https://x.test').rating).toBeNull()
+    expect(v1Partner({ slug: 'dodi-world', name: 'Dodi World', partnerType: 'cruise', rating: { average: 4.8, count: 45 } }, 'https://x.test').rating).toEqual({ average: 4.8, count: 45 })
   })
 })

@@ -4,9 +4,10 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
+import { clearPublicCaches } from '../../../catalogue/server/utils/publicCache'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
-import { cleanWords, lastDayOf, namesGuest, NOT_TAKEN, RATING_RULES, ratingSummary, ratingWindow, wordsStateAfter, type PrivateReason, type RatingSummary, type WordsState } from '../../shared/utils/ratings'
+import { cleanWords, lastDayOf, namesGuest, NOT_TAKEN, RATING_RULES, ratingSummary, ratingWindow, wordsStateAfter, type PrivateReason, type RatingRules, type RatingSummary, type StarTotal, type WordsState } from '../../shared/utils/ratings'
 import { BookingError } from './submitBooking'
 
 /**
@@ -86,6 +87,18 @@ export async function productRating(productId: string): Promise<RatingSummary | 
   return ratingSummary(rows, rules)
 }
 
+/** The stars of several products at once, for lists, partners' pages and the public API (#774, D464), with the rules that say what may show. Those left out aren't in it */
+export async function starTotals(productIds: string[]): Promise<{ rules: RatingRules, totals: Map<string, StarTotal> }> {
+  const [rules, rows] = await Promise.all([
+    rulesNow(RATING_RULES),
+    productIds.length
+      ? getAdminDB().select({ id: tripRating.productId, stars: sql<number>`sum(${tripRating.stars})::int`, count: sql<number>`count(*)::int` }).from(tripRating)
+          .where(and(inArray(tripRating.productId, productIds), isNull(tripRating.leftOutAt))).groupBy(tripRating.productId)
+      : []
+  ])
+  return { rules, totals: new Map(rows.map(r => [r.id, { stars: Number(r.stars), count: Number(r.count) }])) }
+}
+
 /** Catalogue → Ratings: words waiting to be read first, then the newest; with how each product stands */
 export async function hostRatings(organizationId: string) {
   const db = getAdminDB()
@@ -122,6 +135,8 @@ export async function leaveOut(organizationId: string, id: string, reason: strin
   const done = await getAdminDB().update(tripRating).set({ leftOutAt: reason ? new Date() : null, leftOutReason: reason })
     .where(and(eq(tripRating.id, id), eq(tripRating.organizationId, organizationId))).returning({ bookingId: tripRating.bookingId })
   if (!done.length) throw await gone(organizationId, id, '')
+  // The lists and the public API keep theirs for ten minutes (#774)
+  await clearPublicCaches()
   await audited(done[0]!.bookingId, reason ? 'rating.left_out' : 'rating.counted_again', reason ? { reason } : {}, userId)
 }
 

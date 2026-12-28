@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanWords, lastDayOf, namesGuest, RATING_RULES, ratingSummary, ratingWindow, wordsStateAfter } from '../../../layers/booking/shared/utils/ratings'
+import { cleanWords, lastDayOf, namesGuest, RATING_RULES, partnerRating, ratingBrief, ratingSummary, ratingWindow, wordsStateAfter } from '../../../layers/booking/shared/utils/ratings'
 import { experienceLd } from '../../../layers/catalogue/shared/utils/geo'
 
 /** Ratings from guests who went (#742, D334) */
@@ -85,5 +85,22 @@ describe('structured data', () => {
   it('never carries a guest\'s words, or a rating on a trip with no price', () => {
     expect(JSON.stringify(node({ rating: { average: 4.6, count: 12, words: ['Secret'] } }))).not.toContain('Secret')
     expect(node({ guestPricePesewas: null, rating: { average: 4.6, count: 12 } })).not.toHaveProperty('aggregateRating')
+  })
+})
+
+describe('in lists and for a partner (#774, D464)', () => {
+  const r = { minRatings: 5 }
+  it('shows the average and the number once enough have rated it, as its page does', () => {
+    expect(ratingBrief({ stars: 23, count: 5 }, r)).toEqual({ average: 4.6, count: 5 })
+    expect(ratingBrief({ stars: 20, count: 4 }, r)).toBeNull()
+    expect(ratingBrief(undefined, r)).toBeNull()
+  })
+  it('counts every rating alike, not an average of averages', () => {
+    expect(partnerRating([{ stars: 200, count: 40 }, { stars: 15, count: 5 }], r)).toEqual({ average: 4.8, count: 45 })
+  })
+  it('leaves out a product too few have rated, so nobody can take the others away and read one guest\'s', () => {
+    expect(partnerRating([{ stars: 25, count: 5 }, { stars: 1, count: 1 }], r)).toEqual({ average: 5, count: 5 })
+    expect(partnerRating([{ stars: 12, count: 3 }, { stars: 12, count: 3 }], r)).toBeNull()
+    expect(partnerRating([], r)).toBeNull()
   })
 })

@@ -51,7 +51,7 @@ const { data: options } = await useFetch('/api/experiences', {
   default: () => [] as DeckOption[],
   transform: (list: DeckOption[]): DeckOption[] => list
     .filter(o => o.kind !== 'stay_night' || own.has(o.slug))
-    .map(o => ({ slug: o.slug, name: o.name, kind: o.kind, partnerName: o.partnerName, guestPricePesewas: o.guestPricePesewas, ...(o.priceFrom ? { priceFrom: true } : {}), priceBasis: o.priceBasis, durationMinutes: o.durationMinutes, maxGuests: o.maxGuests ?? null, bookingMode: o.bookingMode, included: o.included ?? [], excluded: o.excluded ?? [], photo: o.photo ?? null }))
+    .map(o => ({ slug: o.slug, name: o.name, kind: o.kind, partnerName: o.partnerName, guestPricePesewas: o.guestPricePesewas, ...(o.priceFrom ? { priceFrom: true } : {}), priceBasis: o.priceBasis, durationMinutes: o.durationMinutes, maxGuests: o.maxGuests ?? null, bookingMode: o.bookingMode, included: o.included ?? [], excluded: o.excluded ?? [], photo: o.photo ?? null, ...(o.rating ? { rating: o.rating } : {}) }))
 })
 
 const cards = computed<DeckCard[]>(() => buildDeck({ bundle: t.value.bundle, options: options.value ?? [], max: plannerRules.value.deck.deckMax }))
@@ -300,7 +300,7 @@ useHead({ titleTemplate: null })
                 <div class="body">
                   <p class="kind">{{ KIND_WORD[top.kind ?? 'experience'] }}</p>
                   <h2 class="name">{{ top.name }}</h2>
-                  <p class="by">{{ byLine(top) }}</p>
+                  <p class="by">{{ byLine(top) }}<RatedMark v-if="top.rating" :rating="top.rating" class="ml-2" /></p>
                   <p class="price">{{ priceWords(top) }}</p>
                   <p class="note">{{ confirmWords(top) }}</p>
                 </div>
@@ -309,7 +309,7 @@ useHead({ titleTemplate: null })
                 <div class="body">
                   <p class="kind">{{ KIND_WORD[top.kind ?? 'experience'] }}</p>
                   <h2 class="name">{{ top.name }}</h2>
-                  <p class="by">{{ byLine(top) }}</p>
+                  <p class="by">{{ byLine(top) }}<RatedMark v-if="top.rating" :rating="top.rating" class="ml-2" /></p>
                   <template v-if="top.included.length">
                     <h3 class="mt-4 text-sm font-bold">What's in it</h3>
                     <ul class="facts"><li v-for="x in top.included" :key="x">{{ x }}</li></ul>
@@ -357,7 +357,7 @@ useHead({ titleTemplate: null })
             <li v-for="c in g.items" :key="c.slug" class="row">
               <div class="min-w-0">
                 <p class="font-bold">{{ c.name }}</p>
-                <p class="text-sm text-theme-muted">{{ byLine(c) }}. {{ priceWords(c) }}</p>
+                <p class="text-sm text-theme-muted">{{ byLine(c) }}. {{ priceWords(c) }}<RatedMark v-if="c.rating" :rating="c.rating" class="ml-2 text-theme-ink" /></p>
               </div>
               <button type="button" class="pick" :aria-pressed="state.kept.includes(c.slug)" :aria-label="`${state.kept.includes(c.slug) ? 'Kept' : 'Keep'} ${c.name}`" @click="toggle(c)">{{ state.kept.includes(c.slug) ? 'Kept' : 'Keep' }}</button>
             </li>
