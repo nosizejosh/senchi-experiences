@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import type { Door } from '../playbooks/registry'
 
 /** The same words whatever order the keys come in: Postgres gives jsonb's back in its own */
-const inOrder = (v: unknown): string => JSON.stringify(v ?? null, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => a < b ? -1 : 1)) : x)
+export const inOrder = (v: unknown): string => JSON.stringify(v ?? null, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => a < b ? -1 : 1)) : x)
 
 export interface Shown { kind: string, input: unknown, title: string, will: string, /** What it stands on: what is left on a payment, which stops are booked at once */ now: unknown }
 /**

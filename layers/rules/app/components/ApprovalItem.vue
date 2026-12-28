@@ -77,7 +77,7 @@ async function send(what: 'approve' | 'edit' | 'decline') {
         </div>
       </div>
       <div v-else-if="mode === 'decline'" class="space-y-2">
-        <UFormField label="Why not" help="Kept with it"><UTextarea v-model="reason" class="w-full" :rows="2" maxlength="300" autofocus /></UFormField>
+        <UFormField label="Why not" help="Kept with it. Leave a guest's name and number out."><UTextarea v-model="reason" class="w-full" :rows="2" maxlength="300" autofocus /></UFormField>
         <div class="flex gap-2">
           <UButton label="Decline" color="neutral" :loading="doing === 'decline'" :disabled="reason.trim().length < 3" @click="send('decline')" />
           <UButton label="Back" color="neutral" variant="ghost" @click="mode = 'read'" />
@@ -88,7 +88,7 @@ async function send(what: 'approve' | 'edit' | 'decline') {
         <div class="flex flex-wrap gap-2">
           <UButton v-if="!item.cannot" label="Approve" :loading="doing === 'approve'" @click="send('approve')" />
           <UButton v-if="item.fields.length" label="Change" color="neutral" variant="outline" :disabled="!!doing" @click="change" />
-          <UButton :label="item.cannot ? 'Take it back' : 'Decline'" color="neutral" variant="outline" :disabled="!!doing" @click="mode = 'decline'" />
+          <UButton :label="item.mine && item.door ? 'Take it back' : 'Decline'" color="neutral" variant="outline" :disabled="!!doing" @click="mode = 'decline'" />
         </div>
       </div>
     </template>

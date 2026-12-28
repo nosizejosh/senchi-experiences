@@ -7,7 +7,7 @@ import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { businessRule, RULE_LEVELS, type RuleLevel } from '../../shared/utils/rulebook'
 import { accraToday } from '../measures/series'
 import { MEASURES } from '../measures/work'
-import { askForRun, nudge, withdrawFor } from '../approvals/approvals'
+import { askForRun, beingApproved, nudge, showAgainFor, withdrawFor } from '../approvals/approvals'
 import { ruleLimits, ruleOwnerEmail } from '../utils/rulebook'
 import { ACTIONS, nameOf, perform, putBack, type Run } from './actions'
 import { judge, newlyCrossed, type Crossed, type Part } from './judge'
@@ -119,6 +119,8 @@ async function goOn(run: Run, p: Playbook, crossed: Crossed[], level: RuleLevel)
     const more = fresh.map(c => ({ ...c, says: c.says.replaceAll('{name}', name) }))
     const [r] = await db.update(ruleRun).set({ crossed: [...run.crossed, ...more], toldAt: null }).where(and(eq(ruleRun.id, run.id), eq(ruleRun.status, run.status), isNull(ruleRun.endedAt))).returning()
     if (r) await say('task', r, { facts: { status: r.status }, crossed: more })
+    // What waits for a yes says it too, or the first yes would be to reasons that are old
+    if (r?.status === 'waiting') await showAgainFor(r.id)
     return false
   }
   if (level < 1) return false
@@ -158,7 +160,7 @@ async function finish(run: Run, by: string | null, approvalId: string | null = n
     const ours = e as { statusCode?: number, statusMessage?: string, message?: string }
     const words = ours.statusCode && ours.statusCode < 500 ? String(ours.statusMessage ?? ours.message).slice(0, 300) : 'Something went wrong on our side. Try it again.'
     if (!ours.statusCode || ours.statusCode >= 500) console.error(`[rules] ${run.playbook} didn't act: ${(e as { cause?: { code?: string } })?.cause?.code ?? (e as Error)?.name}`);
-    [done] = await db.update(ruleRun).set({ status: 'failed', result: words, toldAt: null }).where(and(eq(ruleRun.id, run.id), eq(ruleRun.status, 'acting'))).returning()
+    [done] = await db.update(ruleRun).set({ status: 'failed', result: words, ...(approvalId ? {} : { toldAt: null }) }).where(and(eq(ruleRun.id, run.id), eq(ruleRun.status, 'acting'))).returning()
     if (done) await say('failed', done, { userId: by, words: { error: words } })
   }
   return done ?? run
@@ -168,8 +170,11 @@ const BACK = 'The number came back inside its limit before anyone answered.'
 /** The number is back inside its limit: a task nobody answered closes, a banner comes down, and what was done stays for a person to undo */
 async function end(run: Run) {
   if (run.status === 'waiting') {
-    // Being approved this moment: the next look ends it, as what it is by then
-    if (!await withdrawFor(run.id, BACK)) return
+    if (!await withdrawFor(run.id, BACK)) {
+      // Being approved this moment: the next look ends it, as what it is by then. Never asked for: it ends here
+      if (await beingApproved(run.id)) return
+      await runNotApproved(getAdminDB(), run.id, 'withdrawn', BACK)
+    }
     run = { ...run, status: 'nothing' }
     const [r] = await getAdminDB().update(ruleRun).set({ status: 'passed', result: BACK, endedAt: new Date() }).where(and(eq(ruleRun.id, run.id), eq(ruleRun.status, 'nothing'), isNull(ruleRun.endedAt))).returning()
     if (r) await say('over', r, { facts: { status: r.status } })
@@ -203,7 +208,8 @@ export async function acceptRun(id: string, userId: string) {
     const [again] = await getAdminDB().update(ruleRun).set({ status: 'waiting' }).where(and(eq(ruleRun.id, id), eq(ruleRun.status, 'failed'))).returning()
     if (again) await askForRun(again)
     await nudge()
-    return { status: 'waiting' as const, result: 'It waits for a yes in Approvals.' }
+    const now = await runOf(id)
+    return now.status === 'waiting' ? { status: now.status, result: 'It waits for a yes in Approvals.' } : { status: now.status, result: now.result }
   }
   const p = playbook(r.playbook)
   if (!p) throw createError({ statusCode: 409, statusMessage: 'The app doesn\'t do this any more. Decline it, and do it by hand.' })
@@ -243,7 +249,8 @@ export async function declineRun(id: string, reason: string, userId: string) {
 
 /** What an approval did for its run (`kinds.ts`): claimed by it, so it is done once, and counted as done as it was written */
 export async function approveRunFor(id: string, by: string, approvalId: string): Promise<{ status: 'approved' | 'failed', result: string }> {
-  const [mine] = await getAdminDB().update(ruleRun).set({ status: 'acting', decidedBy: by, decidedAt: new Date(), accepted: true }).where(and(eq(ruleRun.id, id), eq(ruleRun.status, 'waiting'))).returning()
+  // Told already: the inbox says what waits, and what didn't work
+  const [mine] = await getAdminDB().update(ruleRun).set({ status: 'acting', decidedBy: by, decidedAt: new Date(), accepted: true, toldAt: new Date() }).where(and(eq(ruleRun.id, id), eq(ruleRun.status, 'waiting'))).returning()
   if (!mine) return { status: 'failed', result: ALREADY[(await runOf(id)).status] ?? 'The rule doesn\'t ask for it any more.' }
   const done = await finish(mine, by, approvalId)
   return { status: done.status === 'done' ? 'approved' : 'failed', result: done.result ?? '' }
@@ -285,6 +292,7 @@ async function tellOwners(org: string) {
   const news = await db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), isNull(ruleRun.toldAt), inArray(ruleRun.status, ['open', 'failed', 'done']))).orderBy(ruleRun.createdAt).limit(50)
   if (!news.length) return
   const acted = news.filter(r => r.status === 'done').length
+  const itself = news.some(r => r.status === 'done' && !r.decidedBy)
   const waiting = news.length - acted
   const words = (rows: Run[]) => rows.map(r => `${r.ruleId} · ${r.title}\n${r.crossed.map(c => c.says).join('\n')}\n${r.status === 'done' ? `Done: ${r.result} You can undo it.` : r.status === 'failed' ? `It didn't work: ${r.result}` : r.will}`).join('\n\n')
   const owners = new Map<string, Run[]>()
@@ -293,7 +301,7 @@ async function tellOwners(org: string) {
     if (email) owners.set(email, [...(owners.get(email) ?? []), r])
   }
   const told = await tellTeam({
-    name: 'playbooks', ids: news.map(r => `${r.id} ${r.status}`), title: waiting ? `${waiting} ${waiting === 1 ? 'rule needs' : 'rules need'} you` : 'A rule acted by itself',
+    name: 'playbooks', ids: news.map(r => `${r.id} ${r.status}`), title: waiting ? `${waiting} ${waiting === 1 ? 'rule needs' : 'rules need'} you` : itself ? 'A rule acted by itself' : 'Another of a rule\'s limits was crossed',
     what: `${[...new Set(news.map(r => r.ruleId))].join(', ')}.`, path: '82brands/system/rules', text: words(news), also: [...owners].map(([to, rows]) => ({ to, text: words(rows) }))
   })
   if (told) await db.update(ruleRun).set({ toldAt: new Date() }).where(inArray(ruleRun.id, news.map(r => r.id)))

@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import { approval, organization, ruleRun, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { usePgBoss } from '~~/server/plugins/pgboss'
@@ -7,7 +7,8 @@ import { trace } from '../../../activity/server/utils/trace'
 import { DOOR_WORDS } from '../playbooks/registry'
 import { runNotApproved } from '../playbooks/run'
 import { tellTeam } from '../playbooks/tell'
-import { ASKED_BY_PEOPLE, kindOf, type Approval, type KindKey } from './kinds'
+import { ruleOwnerEmail } from '../utils/rulebook'
+import { ASKED_BY_PEOPLE, ChangedSince, kindOf, type Approval, type KindKey, type Looked } from './kinds'
 import { cannotApprove, sealOf } from './seal'
 import { APPROVAL_RULES } from './settings'
 
@@ -42,7 +43,8 @@ export async function askApproval(ask: Ask): Promise<Approval | null> {
   const db = getAdminDB()
   const kind = kindOf(ask.kind)
   const shown = await kind.look(ask.input)
-  if (shown.nothing) throw no(409, shown.nothing)
+  if (shown.nothing) throw no(409, shown.nothing, { nothing: true })
+  if (shown.cant) throw no(409, shown.cant)
   const [org] = await db.select({ id: organization.id }).from(organization).where(eq(organization.isPlatform, true)).limit(1)
   const { hours, moneyHours } = await rulesNow(APPROVAL_RULES)
   const [a] = await db.insert(approval).values({
@@ -60,10 +62,26 @@ export async function askForRun(run: typeof ruleRun.$inferSelect): Promise<void>
     await askApproval({ kind: run.action as KindKey, input: { run: run.id }, why: run.crossed.map(c => c.says), source: 'playbook', runId: run.id })
     await nudge()
   }
-  catch (e) { console.error(`[approvals] ${run.playbook} not asked for: ${(e as { statusMessage?: string })?.statusMessage ?? (e as { cause?: { code?: string } })?.cause?.code ?? (e as Error)?.name}`) }
+  catch (e) {
+    // Nothing to do by now: the run says so and is over, or it would wait for a yes nobody is asked for, and hold every later breach back
+    const x = e as { statusMessage?: string, data?: { nothing?: boolean } }
+    if (x.data?.nothing) return runNotApproved(getAdminDB(), run.id, 'withdrawn', x.statusMessage ?? null)
+    console.error(`[approvals] ${run.playbook} not asked for: ${(e as { statusMessage?: string })?.statusMessage ?? (e as { cause?: { code?: string } })?.cause?.code ?? (e as Error)?.name}`)
+  }
+}
+/** More of its rule was crossed while it waited: shown again with that, and the team told */
+export async function showAgainFor(runId: string): Promise<void> {
+  const [a] = await getAdminDB().select().from(approval).where(and(eq(approval.runId, runId), eq(approval.status, 'waiting'))).limit(1)
+  if (!a) return
+  const shown = await kindOf(a.kind).look(a.input)
+  if (shown.nothing) await close(a, 'withdrawn', shown.nothing)
+  else if (await showAgain(a, shown, { toldAt: null })) await nudge()
 }
 /** Asks the inbox's job to look now, so nobody waits for its next turn; its turn comes anyway */
-export const nudge = async () => { await (await usePgBoss()).send(APPROVALS_QUEUE, {}).catch(() => {}) }
+export const nudge = async () => {
+  try { await (await usePgBoss()).send(APPROVALS_QUEUE, {}) }
+  catch { /* No worker here: what was asked is kept, and the job's own turn tells of it */ }
+}
 
 /** What a person asks for from the page */
 export async function askAsPerson(kind: string, input: unknown, why: string, userId: string) {
@@ -108,21 +126,27 @@ async function close(a: Approval, to: 'declined' | 'expired' | 'withdrawn', resu
   })
 }
 
+/** Keeps it as it is now, one version up, if it is still as it was read */
+async function showAgain(a: Approval, shown: Looked, more: { toldAt?: null } = {}): Promise<boolean> {
+  const seal = sealOf({ kind: a.kind, input: a.input, ...shown })
+  const [next] = await getAdminDB().update(approval).set({ title: shown.title, will: shown.will, ...(shown.why ? { why: shown.why } : {}), now: shown.now as Record<string, unknown>, seal, version: sql`${approval.version} + 1`, ...more }).where(and(eq(approval.id, a.id), eq(approval.status, 'waiting'), eq(approval.seal, a.seal))).returning()
+  if (next) await say('shown_again', next)
+  return !!next
+}
 /** What it is now, against what was shown. Changed: kept as it is now, and the caller stops */
-async function unchanged(a: Approval, seal: string): Promise<void> {
+async function unchanged(a: Approval, seal: string): Promise<Looked> {
   const shown = await kindOf(a.kind).look(a.input)
   if (shown.nothing) {
     await close(a, 'withdrawn', shown.nothing)
     throw no(409, shown.nothing)
   }
-  const now = sealOf({ kind: a.kind, input: a.input, ...shown })
-  if (now !== a.seal) {
-    const [next] = await getAdminDB().update(approval).set({ title: shown.title, will: shown.will, ...(shown.why ? { why: shown.why } : {}), now: shown.now as Record<string, unknown>, seal: now, version: sql`${approval.version} + 1` }).where(and(eq(approval.id, a.id), eq(approval.status, 'waiting'), eq(approval.seal, a.seal))).returning()
-    if (next) await say('shown_again', next)
+  if (sealOf({ kind: a.kind, input: a.input, ...shown }) !== a.seal) {
+    await showAgain(a, shown)
     throw no(409, AGAIN, { changed: true })
   }
   // The page is older than the row: somebody changed it, or it was shown again to somebody else
   if (seal !== a.seal) throw no(409, AGAIN, { changed: true })
+  return shown
 }
 
 /**
@@ -135,12 +159,24 @@ export async function approve(id: string, seal: string, userId: string) {
   const kind = kindOf(a.kind)
   const refused = cannotApprove({ door: kind.door, requestedBy: a.requestedBy, editedBy: a.editedBy }, userId)
   if (refused) throw no(403, refused)
-  await unchanged(a, seal)
+  const { cant } = await unchanged(a, seal)
+  if (cant) throw no(409, cant)
   const db = getAdminDB()
-  const [mine] = await db.update(approval).set({ status: 'doing', decidedBy: userId, decidedAt: new Date() }).where(and(eq(approval.id, id), eq(approval.status, 'waiting'), eq(approval.seal, seal), gt(approval.expiresAt, sql`now()`))).returning()
-  if (!mine) throw no(409, SAID[(await read(id)).status] || AGAIN)
+  // Held first, then claimed, in one transaction: a yes that loses, or finds something moved, gives back what it held
+  const { mine, held } = await db.transaction(async (tx) => {
+    const held = await kind.hold?.(tx, a, userId) ?? null
+    const [mine] = await tx.update(approval).set({ status: 'doing', decidedBy: userId, decidedAt: new Date(), refundId: held?.refundId ?? null }).where(and(eq(approval.id, id), eq(approval.status, 'waiting'), eq(approval.seal, seal), gt(approval.expiresAt, sql`now()`))).returning()
+    if (!mine) throw new ChangedSince()
+    return { mine, held }
+  }).catch(async (e: unknown) => {
+    // Somebody answered it, it ran out, or what it stands on moved: said as it is now
+    const now = await open(id)
+    if (!(e instanceof ChangedSince)) throw e
+    await unchanged(now, seal)
+    throw no(409, AGAIN, { changed: true })
+  })
   let out: { status: 'approved' | 'failed' | 'unsure', result: string }
-  try { out = await kind.act(mine, userId) }
+  try { out = await kind.act(mine, userId, held) }
   catch (e) {
     console.error(`[approvals] ${mine.kind} threw: ${(e as { cause?: { code?: string } })?.cause?.code ?? (e as Error)?.name}`)
     // Nobody can say how far it got
@@ -160,7 +196,7 @@ export async function edit(id: string, seal: string, change: unknown, userId: st
   await unchanged(a, seal)
   const input = kind.edit(a.input, change)
   const shown = await kind.look(input)
-  if (shown.nothing) throw no(409, shown.nothing)
+  if (shown.nothing || shown.cant) throw no(409, (shown.nothing ?? shown.cant)!)
   const next = sealOf({ kind: a.kind, input, ...shown })
   if (next === a.seal) throw no(400, 'Nothing changed.')
   const [done] = await getAdminDB().update(approval).set({ input, firstInput: a.firstInput ?? a.input, title: shown.title, will: shown.will, now: shown.now as Record<string, unknown>, seal: next, version: a.version + 1, editedBy: userId })
@@ -183,32 +219,52 @@ export async function withdrawFor(runId: string, why: string): Promise<boolean> 
   return !!a && !!await close(a, 'withdrawn', why)
 }
 
+/** What came of one that was cut off, or whose answer was lost. Only as it was read; a bad end is news */
+async function settle(a: Approval, out: { status: 'approved' | 'failed' | 'unsure', result: string }): Promise<boolean> {
+  const [done] = await getAdminDB().update(approval).set({ ...out, ...(out.status === 'approved' ? {} : { toldAt: null }) }).where(and(eq(approval.id, a.id), eq(approval.status, a.status))).returning()
+  if (done) await say(out.status, done, { userId: done.decidedBy })
+  return !!done
+}
+
+/** Somebody said yes to it, and it is being done */
+export const beingApproved = async (runId: string) => await getAdminDB().$count(approval, and(eq(approval.runId, runId), eq(approval.status, 'doing'))) > 0
+
 /** The inbox's own job: closes what ran out, says so of one cut off half way, and tells the team what is new */
 export async function lookAtApprovals() {
   const db = getAdminDB()
   let expired = 0
   for (const a of await db.select().from(approval).where(and(eq(approval.status, 'waiting'), lte(approval.expiresAt, sql`now()`))).limit(200)) if (await close(a, 'expired', SAID.expired)) expired++
-  // A stop while it was being done. A rule's action finds what it did and is finished by the playbooks' look, which knows what came of it
-  for (const { a, run } of await db.select({ a: approval, run: ruleRun }).from(approval).innerJoin(ruleRun, eq(ruleRun.id, approval.runId)).where(and(eq(approval.status, 'doing'), lte(approval.decidedAt, CUT_OFF), inArray(ruleRun.status, ['done', 'failed', 'waiting'])))) {
+  // A stop while it was being done. A rule's action finds what it did and is finished by the playbooks' look, which knows what came of it, whatever became of the run since
+  for (const { a, run } of await db.select({ a: approval, run: ruleRun }).from(approval).innerJoin(ruleRun, eq(ruleRun.id, approval.runId)).where(and(or(eq(approval.status, 'unsure'), and(eq(approval.status, 'doing'), lte(approval.decidedAt, CUT_OFF))), ne(ruleRun.status, 'acting')))) {
     // Still waiting: the stop came before it began, and the playbooks' look asks for it again
-    const [done] = await db.update(approval).set({ status: run.status === 'done' ? 'approved' : 'failed', result: run.status === 'waiting' ? 'The server stopped before it was done. It is asked for again.' : run.result }).where(and(eq(approval.id, a.id), eq(approval.status, 'doing'))).returning()
-    if (done) await say(run.status === 'done' ? 'approved' : 'failed', done, { userId: done.decidedBy })
+    await settle(a, run.status === 'waiting' ? { status: 'failed', result: 'The server stopped before it was done. It is asked for again.' } : run.doneAt ? { status: 'approved', result: run.status === 'done' ? run.result ?? '' : `It was done. Since then: ${run.result ?? 'it is over.'}` } : { status: 'failed', result: run.result ?? 'It wasn\'t done.' })
   }
-  // Anything else: nobody can say whether it was done, so nothing does it again
-  const cut = await db.update(approval).set({ status: 'unsure', result: 'The server stopped while this was being done, so it may have been. Look before you ask for it again.', toldAt: null }).where(and(eq(approval.status, 'doing'), isNull(approval.runId), lte(approval.decidedAt, CUT_OFF))).returning()
-  for (const a of cut) await say('unsure', a)
+  // Anything else: what came of it is read from its own record, and nothing does it again from here
+  let cut = 0
+  for (const a of await db.select().from(approval).where(and(isNull(approval.runId), or(eq(approval.status, 'unsure'), and(eq(approval.status, 'doing'), lte(approval.decidedAt, CUT_OFF))))).orderBy(desc(approval.decidedAt)).limit(100)) {
+    const out = await kindOf(a.kind).outcome?.(a)
+    if (out) await settle(a, out)
+    else if (a.status === 'doing' && await settle(a, { status: 'unsure', result: 'The server stopped while this was being done, so it may have been. Don\'t ask for it again: the payment checks look for it, and this says what they find.' })) cut++
+  }
   const news = await db.select().from(approval).where(and(isNull(approval.toldAt), or(eq(approval.status, 'waiting'), inArray(approval.status, ['expired', 'failed', 'unsure'])))).orderBy(approval.createdAt).limit(50)
   if (news.length) {
     const waiting = news.filter(a => a.status === 'waiting').length
     const title = waiting ? `${waiting} ${waiting === 1 ? 'thing waits' : 'things wait'} for a yes` : 'Something in the approvals needs a look'
+    const words = (rows: Approval[]) => rows.map(a => `${a.title}\n${a.why.join('\n')}\n${a.status === 'waiting' ? `${a.will}\nIt runs out ${a.expiresAt.toISOString().slice(0, 16).replace('T', ' ')} (Ghana time).` : a.result}`).join('\n\n')
+    // The rule's owner hears of what their rule asks for, as at levels 1 and 2 (D449)
+    const owners = new Map<string, Approval[]>()
+    for (const r of await db.select({ id: ruleRun.id, rule: ruleRun.ruleId }).from(ruleRun).where(inArray(ruleRun.id, news.flatMap(a => a.runId ?? [])))) {
+      const email = await ruleOwnerEmail(r.rule)
+      if (email) owners.set(email, [...(owners.get(email) ?? []), ...news.filter(a => a.runId === r.id)])
+    }
     const told = await tellTeam({
       name: 'approvals', ids: news.map(a => `${a.id} ${a.status} ${a.version}`), title, what: [...new Set(news.map(a => kindOf(a.kind).label))].join('. ').slice(0, 200), path: '82brands/system/approvals',
-      text: news.map(a => `${a.title}\n${a.why.join('\n')}\n${a.status === 'waiting' ? `${a.will}\nIt runs out ${a.expiresAt.toISOString().slice(0, 16).replace('T', ' ')} (Ghana time).` : a.result}`).join('\n\n')
+      text: words(news), also: [...owners].map(([to, rows]) => ({ to, text: words(rows) }))
     })
     // Only what it was when it was told: one that ran out meanwhile is news again
     if (told) for (const a of news) await db.update(approval).set({ toldAt: new Date() }).where(and(eq(approval.id, a.id), eq(approval.status, a.status)))
   }
-  return { expired, cut: cut.length }
+  return { expired, cut }
 }
 
 export const APPROVAL_WORDS: Record<Approval['status'], string> = { waiting: 'Waits for a yes', doing: 'Being done', approved: 'Approved', failed: 'Didn\'t work', unsure: 'May have been done', declined: 'Declined', expired: 'Ran out', withdrawn: 'Nothing left to do' }
@@ -229,7 +285,7 @@ export async function inbox(userId: string) {
       from: a.source === 'playbook' ? `${rule}'s playbook` : a.source === 'desk' ? `The ${a.desk} desk` : who(a.requestedBy) ?? 'Someone who has left',
       status: over ? 'expired' as const : a.status, words: APPROVAL_WORDS[over ? 'expired' : a.status], result: over ? SAID.expired : a.result, reason: a.reason, by: who(a.decidedBy), editedBy: who(a.editedBy),
       fields: (k.fields ?? []).map(f => ({ ...f, value: Number(a.input[f.key]), was: a.firstInput ? Number(a.firstInput[f.key]) : null })),
-      cannot: cannotApprove({ door: k.door, requestedBy: a.requestedBy, editedBy: a.editedBy }, userId),
+      cannot: cannotApprove({ door: k.door, requestedBy: a.requestedBy, editedBy: a.editedBy }, userId) ?? (a.now?.short ? 'It can\'t go as it is.' : null), mine: a.requestedBy === userId,
       at: a.createdAt.toISOString(), expiresAt: a.expiresAt.toISOString(), decidedAt: a.decidedAt?.toISOString() ?? null
     }
   }

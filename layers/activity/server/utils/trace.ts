@@ -94,6 +94,10 @@ export async function forgetWords(codes: string[], tx: DB): Promise<void> {
   if (!codes.length) return
   const theirs = sql`any(${sql.param(codes)}::text[])`
   await tx.execute(sql`delete from activity_words w using booking b where w.booking_id = b.id and b.code = ${theirs}`)
+  // A refund somebody asked for (#1090): why, and why not, were typed too
+  const asked = sql`a.source = 'person' and a.input->>'reference' in (select p.reference from payment p join booking b on b.id = p.booking_id where b.code = ${theirs})`
+  await tx.execute(sql`delete from activity_words w using activity_event e, approval a where e.id = w.event_id and e.subject_type = 'approval' and e.subject_id = a.id::text and ${asked}`)
+  await tx.execute(sql`update approval a set why = '["Forgotten with the guest."]'::jsonb, reason = null where ${asked}`)
   const old = (await tx.execute(sql`
     select a.id, a.details from audit_log a where a.details is not null and (
       (a.target_type = 'booking' and (a.target_id = ${theirs} or a.target_id in (select b.id::text from booking b where b.code = ${theirs})))

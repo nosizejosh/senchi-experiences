@@ -14,6 +14,7 @@ import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { organization } from './organization'
+import { paymentRefund } from './booking'
 
 export const ruleMeasure = pgTable('rule_measure', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
@@ -138,6 +139,8 @@ export const approval = pgTable('approval', {
   source: text('source').notNull(),
   runId: uuid('run_id').references(() => ruleRun.id, { onDelete: 'restrict' }),
   desk: text('desk'),
+  /** The refund a yes reserved, in the same transaction: what came of it is read from there */
+  refundId: uuid('refund_id').references(() => paymentRefund.id, { onDelete: 'set null' }),
   requestedBy: uuid('requested_by').references(() => user.id, { onDelete: 'set null' }),
   editedBy: uuid('edited_by').references(() => user.id, { onDelete: 'set null' }),
   status: text('status').$type<typeof APPROVAL_STATUSES[number]>().notNull().default('waiting'),

@@ -22,7 +22,7 @@ import type { ActionKey, Door, Playbook } from './registry'
  *   left as they made it, and said.
  */
 export type Run = typeof ruleRun.$inferSelect
-export interface Ready { title: string, /** What acting on it does */ will: string, /** Why there is nothing to do */ nothing?: string }
+export interface Ready { title: string, /** What acting on it does */ will: string, /** What it stands on that its words may leave out: sealed with them (#1090) */ stands?: unknown, /** Why there is nothing to do */ nothing?: string }
 export interface Action {
   label: string
   door: Door | null
@@ -72,7 +72,7 @@ export const ACTIONS: Record<ActionKey, Action> = {
       if (await instantIsPaused(id)) return { title: `Keep ${name}'s instant booking paused`, will: 'It is paused already, from an earlier task. This keeps it paused when that one is undone.' }
       const stops = await instantProducts(id)
       if (!stops.length) return { title, will: '', nothing: 'None of its stops is booked at once: each asks the partner first.' }
-      return { title, will: `${list(stops.map(s => s.name))} ${stops.length === 1 ? 'is' : 'are'} sold on request: the partner says yes to each before it is confirmed. Bookings already made stay as they are.` }
+      return { title, stands: stops.map(s => s.id).sort(), will: `${list(stops.map(s => s.name))} ${stops.length === 1 ? 'is' : 'are'} sold on request: the partner says yes to each before it is confirmed. Bookings already made stay as they are.` }
     },
     async act(run) {
       return await pauseInstant(idIn(run.subject, 'partner')) ? 'Paused. New bookings ask the partner first.' : 'It was paused already.'

@@ -1,5 +1,5 @@
 {
-  "id": "15b04262-d9ea-4865-8215-bf2fc3a9811a",
+  "id": "ad450f6f-fc21-4d7d-aa65-69b91b7f1f8f",
   "prevId": "6ad5fb40-99fb-4e3a-b07e-eec6bbad021b",
   "version": "7",
   "dialect": "postgresql",
@@ -21629,6 +21629,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "refund_id": {
+          "name": "refund_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "requested_by": {
           "name": "requested_by",
           "type": "uuid",
@@ -21762,6 +21768,19 @@
             "id"
           ],
           "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "approval_refund_id_payment_refund_id_fk": {
+          "name": "approval_refund_id_payment_refund_id_fk",
+          "tableFrom": "approval",
+          "tableTo": "payment_refund",
+          "columnsFrom": [
+            "refund_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "approval_requested_by_user_id_fk": {
