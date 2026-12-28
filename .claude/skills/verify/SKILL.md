@@ -45,7 +45,7 @@ Pick from the smoke test's steps; each script takes the base URL. Wait 11 s betw
 | Two-step sign-in, money routes | `NODE_ENV=test node scripts/two-factor-check.mjs http://localhost:3000` |
 | Test Lab | `NODE_ENV=test node scripts/test-lab-check.mjs http://localhost:3000` |
 | Tenants, RLS, API access | `rls-cross-tenant.mjs`, `api-cross-tenant.mjs` |
-| Guest flows | `node scripts/flow-check.mjs`, `node scripts/offline-check.mjs` (planner) |
+| Guest flows | `node scripts/flow-check.mjs`, `node scripts/offline-check.mjs` (planner; scout mode alone: `--only=scout`) |
 | Guest UI (speed, accessibility) | `node scripts/axe-check.mjs http://localhost:3000` and `npx lhci autorun` (`docs/code/30-quality-gates.md`) |
 | Any step of the smoke test | `node scripts/smoke-step.mjs "words from its name"` (`--list` names them all, `--print` shows what runs). It brings the smoke test's env, and what this shell sets wins |
 | One smoke line | Copy it from `--print "Smoke checks"` with its `check` and `nogrep` helpers |

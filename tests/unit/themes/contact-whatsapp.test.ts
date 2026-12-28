@@ -13,6 +13,11 @@ describe('whatsappLink (#189)', () => {
     expect(whatsappLink('+44 7700 900123')?.startsWith('https://wa.me/447700900123')).toBe(true)
   })
 
+  it('takes a number set in digits alone, which Nuxt hands over as a number (#1176)', () => {
+    expect(whatsappLink(233242706972)).toBe('https://wa.me/233242706972?text=Hi!%20I%20have%20a%20question.')
+    expect(whatsappLink(12345)).toBeNull()
+  })
+
   it('gives no link without a usable number', () => {
     expect(whatsappLink('')).toBeNull()
     expect(whatsappLink(undefined)).toBeNull()

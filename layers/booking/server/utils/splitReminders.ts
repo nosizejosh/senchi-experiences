@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { booking, bookingPayer, groupMember, groupPlan, messageLog, payerReminder, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { MessageRetry, notifyGuest, type Ledger } from '~~/server/utils/notify'
 import { gsmText } from '~~/server/utils/sms'
 import { receiptSettings } from '../../shared/utils/receipt'
@@ -11,6 +11,7 @@ import { changesOwedBack } from './changesOwedBack'
 import { COLLECTING, nextNudge, nudgeAllowed, reminderGot, splitReminderMessage, roundDue, type ReminderGot, type ReminderRound } from '../../shared/utils/splitReminders'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
+import { reminderReach, refusedMayStillGo } from '../../shared/utils/reminderReach'
 import { getSplitSettings } from './splitSettings'
 import { groupBooking, splitPaysOf } from './splitPayment'
 import { BookingError } from './submitBooking'
@@ -168,7 +169,7 @@ export async function remindSplitPayers(now = new Date()): Promise<string[]> {
       const mine = sent.filter(s => s.payerId === p.id)
       // A round whose channel the provider refused is tried again on the next runs for six hours (the ledger sends only what failed),
       // then counts as done; one not configured counts as done at once, so a missing setting isn't tried every five minutes
-      const fresh = (s: { createdAt: Date }) => now.getTime() - s.createdAt.getTime() < 6 * 3_600_000
+      const fresh = (s: { createdAt: Date }) => refusedMayStillGo(s.createdAt, now)
       const retry = mine.find(s => !s.round.startsWith('nudge:') && s.status === 'failed' && fresh(s))
       const rounds = new Set(mine.filter(s => s.status !== 'failed' || !fresh(s)).map(s => s.round))
       const startAt = mine.filter(s => s.round === 'start').reduce<Date | null>((a, s) => !a || s.createdAt < a ? s.createdAt : a, null)
@@ -222,7 +223,7 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
     if (r.got === 'reached') sent.push(p.number)
     else (r.got === 'refused' ? refused : unreachable).push(p.name ?? 'Guest')
   }
-  await logAuditEvent({ category: 'booking', action: 'booking.payers_reminded', targetType: 'booking', targetId: b.code, details: JSON.stringify({ payers: sent, skipped: later.length, unreachable: unreachable.length, ...(refused.length ? { refused: refused.length } : {}), by: by.id.slice(0, 8) }) })
+  await trace({ action: 'booking.payers_reminded', subject: { type: 'booking', id: b.code }, facts: { payers: sent, skipped: later.length, unreachable: unreachable.length, ...(refused.length ? { refused: refused.length } : {}), by: by.id.slice(0, 8) } })
   // A number with no way to it (outside Ghana while WhatsApp is off, or not on it) and no email: say so rather than "sent"
   if (who !== 'all' && unreachable.length) throw new BookingError(409, `${unreachable[0]} couldn't be reached by message or email. Tell them yourself.`)
   // No job sends an organiser's reminder later, so they are told, and nothing keeps them from trying again now (#928, D399)
@@ -233,19 +234,14 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
 /**
  * For the organisers' view: when each payer was last reminded (any round, a
  * channel that went or was held), and the payers no reminder can reach
- * (every row had no route or address, or WhatsApp didn't deliver it and no
- * text could go: a number outside Ghana that isn't on WhatsApp)
+ * (every row had no route or address, WhatsApp didn't deliver it and no
+ * text could go: a number outside Ghana that isn't on WhatsApp; or it was
+ * refused until the tries ended, #1004, D421: `reminderReach()`)
  */
-export async function lastReminded(bookingId: string): Promise<{ at: Map<string, Date>, unreachable: Set<string> }> {
+export async function lastReminded(bookingId: string, now = new Date()): Promise<{ at: Map<string, Date>, unreachable: Set<string> }> {
   const all = await getAdminDB().select({ payerId: payerReminder.payerId, round: payerReminder.round, channel: payerReminder.channel, status: payerReminder.status, createdAt: payerReminder.createdAt }).from(payerReminder)
     .where(eq(payerReminder.bookingId, bookingId))
   const lost = all.some(r => r.channel === 'whatsapp') ? await undelivered(bookingId) : new Set<string>()
   const rows = all.map(r => r.channel === 'whatsapp' && lost.has(`${r.payerId}:${r.round}`) ? { ...r, status: 'no_address' } : r)
-  const at = new Map<string, Date>()
-  const reached = new Set<string>()
-  for (const r of rows) {
-    if (!['not_configured', 'no_address'].includes(r.status)) reached.add(r.payerId)
-    if (['sent', 'held', 'sending'].includes(r.status) && (!at.get(r.payerId) || r.createdAt > at.get(r.payerId)!)) at.set(r.payerId, r.createdAt)
-  }
-  return { at, unreachable: new Set(rows.map(r => r.payerId).filter(id => !reached.has(id))) }
+  return reminderReach(rows, now)
 }

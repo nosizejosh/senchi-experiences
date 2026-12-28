@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { returnCardPayments } from './giftCards'
 
 export const HOLD_SWEEP_QUEUE = 'bookings.holds'
@@ -43,10 +43,10 @@ export async function sweepExpiredHolds() {
     return { slots: expired, codes: bookings.map(b => b.code), quotes: quotes.map(q => ({ code: q.code, split: q.split })) }
   })
   for (const code of result.codes) {
-    await logAuditEvent({ category: 'booking', action: 'booking.expired', targetType: 'booking', targetId: code, details: JSON.stringify({ from: 'awaiting_payment', reason: 'holds ran out before payment' }) })
+    await trace({ action: 'booking.expired', subject: { type: 'booking', id: code }, facts: { from: 'awaiting_payment', reason: 'hold_ran_out' } })
   }
   for (const q of result.quotes) {
-    await logAuditEvent({ category: 'booking', action: 'booking.expired', targetType: 'booking', targetId: q.code, details: JSON.stringify({ from: 'quoted', reason: q.split ? 'the group\'s shares weren\'t all in by the split\'s deadline' : 'the quote ran out unpaid' }) })
+    await trace({ action: 'booking.expired', subject: { type: 'booking', id: q.code }, facts: { from: 'quoted', reason: q.split ? 'shares_unpaid' : 'quote_ran_out' } })
   }
   // A gift card that paid part of a deposit gets its money back once the booking ended unpaid (#62, D170)
   await returnCardPayments()

@@ -28,6 +28,7 @@ import pg from 'pg'
 import { checker, person as call } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { signupServer } from './lib/signup-server.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -46,6 +47,7 @@ const { person } = server
 
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const q = (text, values) => db.query(text, values).then(r => r.rows)
 const one = (text, values) => q(text, values).then(r => r[0])
 const suffix = randomUUID().slice(0, 6)
@@ -253,7 +255,7 @@ try {
   check((await removal(admin, m.id, slug('m'))).status === 404, 'asked again: nothing there (404)')
   const kept = await q(`SELECT action, status, details FROM audit_log WHERE target_id = $1 AND action = 'application.removed'`, [m.id])
   check(kept.filter(k => k.status === 'success').length === 1 && kept.some(k => k.status === 'failure'), `the audit log keeps it, refusals too (${kept.length})`)
-  const words = JSON.stringify(await q(`SELECT details FROM audit_log WHERE target_id = $1 OR target_id = ANY($2)`, [m.id, [live.id, archived.id]]))
+  const words = JSON.stringify(await q(`SELECT target_id, details FROM audit_log WHERE target_id = $1 OR target_id = ANY($2)`, [m.id, [live.id, archived.id]]))
   check(words.includes(m.id) && !words.includes(suffix) && !words.includes(CONTACT), 'by its id: no name, address, file name or contact anywhere in its rows')
   // One with an account of its own: the account goes too, and its sign-in with it
   const leaver = person()
@@ -262,11 +264,11 @@ try {
   await signIn(leaver, 'l')
   await leaver('POST', '/api/auth/organization/set-active', { organizationId: (await orgOf('l')).id })
   const leaverId = (await one(`SELECT id FROM "user" WHERE email = $1`, [email('l')])).id
-  await q(`INSERT INTO audit_log (category, action, target_type, target_id, ip_address, user_agent, created_at) VALUES ('auth', '/sign-up/email', 'email', $1, '10.9.9.9', 'x', now())`, [email('l').toUpperCase()])
+  await q(`INSERT INTO public.audit_log (user_id, category, action, target_type, target_id, ip_address, user_agent, created_at) VALUES ($2, 'auth', '/sign-up/email', 'email', $1, '10.9.9.9', 'x', now())`, [email('l').toUpperCase(), leaverId])
   r = await removal(admin, (await orgOf('l')).id, slug('l'))
   check(r.status === 200 && r.json.accounts === 1 && !(await orgOf('l')) && !(await one(`SELECT 1 FROM "user" WHERE email = $1`, [email('l')])), `one never sent goes too, with its account (${r.text})`)
-  const traces = await q(`SELECT 1 FROM audit_log WHERE target_id ILIKE '%' || $1 || '%' OR details ILIKE '%' || $1 || '%'`, [`signup-l-${suffix}`])
-  const rows = await q(`SELECT ip_address, user_agent FROM audit_log WHERE user_id::text = $1`, [leaverId])
+  const traces = await q(`SELECT 1 FROM (SELECT target_id, details FROM audit_log UNION ALL SELECT target_id, details FROM public.audit_log) a WHERE target_id ILIKE '%' || $1 || '%' OR details ILIKE '%' || $1 || '%'`, [`signup-l-${suffix}`])
+  const rows = await q(`SELECT ip_address, user_agent FROM public.audit_log WHERE user_id::text = $1`, [leaverId])
   check(!traces.length && rows.length > 0 && rows.every(x => !x.ip_address && !x.user_agent), `its email is nowhere in the audit log, nor where it signed in from (${traces.length} traces, ${rows.length} rows kept)`)
   check((await leaver('GET', '/api/org/application?slug=' + slug('l'))).status === 401 && (await signIn(person(), 'l')).status === 401, 'its tab is signed out, and it can\'t sign in')
   check(!(await one(`SELECT 1 FROM audit_log WHERE target_id ILIKE '%@%' AND target_id ILIKE '%' || $1 || '%'`, [suffix])), 'nor does trying keep the address: no email of anyone here is in the audit log')

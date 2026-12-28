@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { cleanPhotos, ownPhotoAddress, ownPhotoId, photoAbsolute, photoSrc, photoSrcset } from '../../../layers/catalogue/shared/utils/photos'
+import { ownPhotoAddress, ownPhotoId, photoAbsolute, photoSrc, photoSrcset } from '../../../layers/catalogue/shared/utils/photos'
+import { cleanPhotos } from '../../../layers/catalogue/shared/utils/photosCheck'
 
 describe('cleanPhotos (#193)', () => {
   it('keeps https photos with alt text and trims them', () => {

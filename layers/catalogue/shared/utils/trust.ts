@@ -5,7 +5,7 @@
  * Only what is on file and still in date is said; every sentence a guest
  * reads comes from CHECK_KINDS, never typed by staff.
  */
-import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
+import { REMINDER_DEFAULTS } from '../../../booking/shared/utils/reminderRules'
 import { formatDate } from './intlFormat'
 
 export const CHECK_KIND_KEYS = ['gta_licence', 'boat_registration', 'life_jackets', 'insurance', 'vehicle_roadworthy', 'food_hygiene'] as const
@@ -41,7 +41,7 @@ export const CHECK_KINDS: Record<CheckKind, CheckKindInfo> = {
 export const isCheckKind = (k: string): k is CheckKind => (CHECK_KIND_KEYS as readonly string[]).includes(k)
 
 /** A check runs out "soon" this many days before its last day (D167): System → Reminders, 30 by default (#660, D274) */
-const WARN_DAYS = REMINDER_RULES.defaults.checkWarnDays
+const WARN_DAYS = REMINDER_DEFAULTS.checkWarnDays
 
 export type CheckStatus = 'valid' | 'expiring' | 'expired' | 'missing'
 

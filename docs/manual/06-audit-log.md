@@ -6,7 +6,9 @@ audience: [sys-admin]
 
 # Audit log (System → Audit log)
 
-For sys-admins, at `/admin/82brands/system`. Every recorded action on the platform: sign-ins and account changes, organisation changes (created, kind changed, host requested), payments, refunds and payout approvals, emails.
+**This is the old log.** Nothing has been written to it since System → Activity took over (D427). Look there first: [System → Activity](43-system-activity.md). This page is for what happened before.
+
+For sys-admins, at `/admin/82brands/system`. Every recorded action until then: sign-ins and account changes, organisation changes (created, kind changed, host requested), payments, refunds and payout approvals, emails.
 
 ## Reading it
 
@@ -31,5 +33,4 @@ Click the **⌄** at the start of a row for details: the event ID, IP address, f
 
 ## When to look
 
-- After anything unexpected: an unknown user, a role or organisation change you didn't make, a payout you don't recognise.
-- After an incident (see [Security](05-security.md)).
+- For something that happened before Activity began. For anything since, and after an incident ([Security](05-security.md)), use System → Activity.

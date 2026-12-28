@@ -470,7 +470,7 @@ System → Groups and split payment (#548, D191, D193) and an occasion that pays
 ### J4. Saving · 3 min · sysadmin
 **Steps:**
 1. Tap **Undo changes** (J3's numbers weren't saved), then set the hours to pay to 48 and the group booking hold to 30, and tap **Save**.
-2. Open System → Audit log.
+2. Open System → Activity.
 
 **Expected:** after 1: "Saved" with "payHours: 24 → 48, chooseMinutes: 15 → 30" and "Last saved …". After 2: an entry `split.settings.update` with the same changes.
 

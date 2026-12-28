@@ -14,7 +14,7 @@ Decisions: D24 (model), D25 (join history, host requests, menus), D27 (page and 
 | `partnership` | `host_organization_id`, `partner_organization_id`, `status`, `signed_on`; agreement terms attach here in slice 1 |
 | `org_kind_request` | Partner → host requests: `pending` → `approved` \| `declined`, with `requested_by`, `decided_by`, `decided_at` |
 | `org_application` | A business that signed itself up applying to sell (#68, D291), one per organisation: `draft` → `submitted` → `approved` \| `changes` \| `declined`, its answers, its licence (its own file), who decided and the note. RLS: its members read it |
-| `member.role` | Tenant role per organisation: `owner` \| `admin` \| `member` |
+| `member.role` | Tenant role per organisation: `owner` \| `admin` \| `member`; `scout` is in it but not on its team (D441, [74](74-scouts.md)) |
 | `user.role` | Platform role: `sys-admin` \| `user` |
 
 **Rule for every new business table (slice 1 on):** add `organization_id` (the owning tenant) and RLS policies on membership (`rls.is_org_member/admin/owner`). Themes and policy presets are platform-wide. Booking lines name the supplying organisation; payouts go to organisations.
@@ -83,4 +83,4 @@ Invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`:
   - Inbox and Customers only for hosts;
   - Your application only while the organisation has one that isn't approved.
 - **System pages** are enforced server-side; see `16-security-baseline.md`.
-- **System menus** (#296): `layers/shared/app/utils/systemPages.ts` lists every System page in two groups (System maintenance, System configuration). The tab bar (`system.vue`) and the sidebar (`layers/shell/app/layouts/admin.vue`) both read it; `tests/unit/system-pages.test.ts` fails if a page file under `system/` isn't on it. A new System page goes on that list.
+- **System menus** (#296): `layers/shared/app/utils/systemPages.ts` lists every System page in three groups (System maintenance, System configuration, Sales). The tab bar (`system.vue`) and the sidebar (`layers/shell/app/layouts/admin.vue`) both read it; `tests/unit/system-pages.test.ts` fails if a page file under `system/` isn't on it. A new System page goes on that list.

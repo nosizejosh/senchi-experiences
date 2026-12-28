@@ -233,7 +233,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 ## Sending the quote or the booking again (#378, D146)
 
 - `POST /api/host/:slug/bookings/:code/messages` `{ kind }` (host owners and admins or a sys-admin) runs `sendBookingMessage()` (`layers/booking/server/utils/bookingMessages.ts`). The words are `bookingMessage()` / `bookingSms()` in `layers/booking/shared/utils/bookingMessage.ts` (pure, `tests/unit/booking/booking-message.test.ts`); `messageKindFor()` says which kind a status allows.
-- Email through `resendInstance` (outbox), else `sendSms()` (outbox). Settings from `receiptSettings()` (503 when missing). A repeat of the kind within `RESEND_GAP_MINUTES` (2) is found in the audit log and refused (429). Audited `booking.message_sent` `{ kind, channel, result }`; a failure is audited, then 502.
+- Email through `resendInstance` (outbox), else `sendSms()` (outbox). Settings from `receiptSettings()` (503 when missing). A repeat of the kind within `RESEND_GAP_MINUTES` (2) is found on the booking (`messages_sent`, #1037) and refused (429). Traced `booking.message_sent` `{ kind, channel, result }`; a failure is audited, then 502.
 - **Tests:** `scripts/message-check.mjs` (smoke, with the stand-in Arkesel), `scripts/api-cross-tenant.mjs`.
 
 ## Bookings by where they came from (#431)
@@ -348,7 +348,7 @@ All four are in `layers/booking/server/utils/staffBookings.ts`, use `requireHost
 - **Paid** in the list and Today is one SQL expression (`netSql`): successful payments less processed refunds. It spells out `"booking"."id"`, because Drizzle prints `${booking.id}` as a bare `"id"`, which inside a subquery means the payment's own id (`docs/learnings.md`).
 - **Search** matches code, name and email with `ILIKE` (with `%`, `_` and `\` escaped), and the phone by its digits once at least 6 are typed (a leading 0 dropped). The search words stay out of the URL (`sessionStorage` for the tab): they can be a guest's name, phone or email.
 - **The guest's link and WhatsApp** (`guestLink`, `whatsapp`) are filled only for `canEdit` (owners, admins, sys-admins), with `bookingToken()` like the guest's own page. There's no message for a request. A quote's message names the deposit, or the whole amount when the deposit is the total (D57).
-- **History** comes from `audit_log` rows for the booking, with the person's name. `safeDetails()` drops any detail key that could hold contact details, and the page words every action and status.
+- **History** comes from the booking's events, with the words typed beside each ([69](69-traceability.md)). Lines from before the event log come from the old `audit_log`; `safeDetails()` drops any detail key of theirs that could hold contact details. The page words every action and status.
 - **Actions** use the existing routes. Three things changed with #45:
     - `quote.post.ts` asks for `reason` on each line whose price differs from the line's last amount (else its unit price × units) and audits `booking.price_adjusted`;
     - `cancel.post.ts` asks for `reason` with `full_refund` and audits `booking.refund_override`;

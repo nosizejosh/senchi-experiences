@@ -1,7 +1,7 @@
 import { and, eq, isNull, lte, sql } from 'drizzle-orm'
 import { groupMember, groupPlan, memoryInvite, memoryItem, memoryMember, memoryReminder, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { pushHeldLine, pushSettings, sendPush } from '~~/server/utils/push'
 import { eraAt } from '../../../shared/shared/utils/ruleSettings'
 import { memoryKeptUntil, retentionCutoff } from '../../../booking/shared/utils/retention'
@@ -67,7 +67,7 @@ export async function runMemoryRetention(today = new Date().toISOString().slice(
     }
   }
   if (ended.length) {
-    await logAuditEvent({ category: 'memories', action: 'albums_ended', targetType: 'memory_album', targetId: today, status: failed ? 'failure' : 'success', details: JSON.stringify({ albums: ended.length, items, failed }) })
+    await trace({ action: 'albums_ended', subject: { type: 'memory_album', id: today }, outcome: failed ? 'failure' : 'success', facts: { albums: ended.length, items, failed } })
   }
   return { albums: ended.length, items, failed }
 }
@@ -126,6 +126,6 @@ export async function runMemoryAnniversary(now = new Date()) {
     if (outcome === 'gone') await db.delete(memoryReminder).where(eq(memoryReminder.id, r.id))
     else await db.update(memoryReminder).set({ outcome }).where(eq(memoryReminder.id, r.id))
   }
-  await logAuditEvent({ category: 'messages', action: 'push_memories_anniversary', targetType: 'memory_album', targetId: today, status: notSent ? 'failure' : held && !sent ? 'held' : 'success', details: JSON.stringify({ due: due.length, sent, held, notSent }) })
+  await trace({ action: 'push_memories_anniversary', subject: { type: 'memory_album', id: today }, outcome: notSent ? 'failure' : held && !sent ? 'held' : 'success', facts: { due: due.length, sent, held, notSent } })
   return { due: due.length, sent, held, notSent }
 }

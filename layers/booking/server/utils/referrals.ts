@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { affiliate, affiliateEarning, booking, giftCard, organization, payout, promoCode, settingChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { affiliateShare, afterRefund, countedOf, marginOfKept, taxesLessCardPart, cardTerms, giftCardCode, offerProblem, referralCode, showReferralCode, type CodeSettings, type OfferInput, type PartRefund, type ShareKind } from '../../shared/utils/codes'
 import { getCodeSettings } from './codeSettings'
 import { bookingTaxTerms } from './bookingTaxes'
@@ -133,7 +133,7 @@ async function issueReferralCodes(s: CodeSettings) {
         .onConflictDoNothing({ target: promoCode.code }).returning({ id: promoCode.id })
       if (row) {
         made++
-        await logAuditEvent({ category: 'booking', action: 'referral.code_issued', targetType: 'booking', targetId: r.id, details: JSON.stringify({ code }) })
+        await trace({ action: 'referral.code_issued', subject: { type: 'booking', id: r.id } })
         break
       }
     }
@@ -196,11 +196,11 @@ async function rewardReferrers(s: CodeSettings) {
     })
     if (typeof result === 'object') {
       given++
-      await logAuditEvent({ category: 'payment', action: 'referral.rewarded', targetType: 'booking', targetId: d.code, details: JSON.stringify({ code: t.code, amountPesewas: result.amountPesewas, ...(result.amountPesewas < t.referrerRewardPesewas ? { keptPesewas: Number(d.kept), ofPesewas: Number(d.total) } : {}) }) })
+      await trace({ action: 'referral.rewarded', subject: { type: 'booking', id: d.code }, facts: { amountPesewas: result.amountPesewas, ...(result.amountPesewas < t.referrerRewardPesewas ? { keptPesewas: Number(d.kept), ofPesewas: Number(d.total) } : {}) } })
       await sendCard(result.cardId)
     }
     else if (result !== 'already settled') {
-      await logAuditEvent({ category: 'booking', action: 'referral.not_rewarded', targetType: 'booking', targetId: d.code, details: JSON.stringify({ code: t.code, why: result }) })
+      await trace({ action: 'referral.not_rewarded', subject: { type: 'booking', id: d.code }, facts: { why: result } })
     }
   }
   return given
@@ -274,7 +274,7 @@ async function recordAffiliateEarnings() {
       .onConflictDoNothing({ target: affiliateEarning.bookingId }).returning({ id: affiliateEarning.id })
     if (row) {
       made++
-      await logAuditEvent({ category: 'payment', action: 'affiliate.earned', targetType: 'booking', targetId: d.code, details: JSON.stringify({ marginPesewas: margin, amountPesewas: amount }) })
+      await trace({ action: 'affiliate.earned', subject: { type: 'booking', id: d.code }, facts: { marginPesewas: margin, amountPesewas: amount } })
     }
   }
   return made
@@ -393,7 +393,7 @@ export async function saveAffiliate(id: string | null, input: AffiliateInput, op
     await tx.insert(settingChange).values({ key: `affiliate:${row!.id}`, before: before ? noTin(before) : null, after: noTin(row!), reason: opts.reason, changedBy: opts.userId })
     return row!
   })
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: id ? 'affiliate.changed' : 'affiliate.added', targetType: 'affiliate', targetId: out.slug, details: JSON.stringify({ reason: opts.reason }) })
+  await trace({ action: id ? 'affiliate.changed' : 'affiliate.added', userId: opts.userId, subject: { type: 'affiliate', id: out.id }, facts: { reason: opts.reason } })
   return { id: out.id }
 }
 
@@ -449,7 +449,7 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
     else await rewithholdAffiliate(tx, id)
     return { total, count: owed.length, whtRateBp: w.rateBp, withheld, sent: total - withheld }
   })
-  await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'affiliate.paid', targetType: 'affiliate', targetId: id, details: JSON.stringify({ amountPesewas: out.total, withheldPesewas: out.withheld, earnings: out.count, reference: opts.reference }) })
+  await trace({ action: 'affiliate.paid', userId: opts.userId, subject: { type: 'affiliate', id }, facts: { amountPesewas: out.total, withheldPesewas: out.withheld, earnings: out.count, reference: opts.reference } })
   return out
 }
 
@@ -488,6 +488,6 @@ export async function saveOfferCode(code: string, input: OfferInput, opts: { use
     else await tx.insert(promoCode).values({ code, kind: 'offer', ...values })
     await tx.insert(settingChange).values({ key: `promo:${code}`, before: before ? { ...before } : null, after: { code, ...values }, reason: opts.reason, changedBy: opts.userId })
   })
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: opts.create ? 'promo.added' : 'promo.changed', targetType: 'promo_code', targetId: code, details: JSON.stringify({ reason: opts.reason }) })
+  await trace({ action: opts.create ? 'promo.added' : 'promo.changed', userId: opts.userId, subject: { type: 'promo_code' }, facts: { reason: opts.reason }, words: { about: code } })
   return { code }
 }

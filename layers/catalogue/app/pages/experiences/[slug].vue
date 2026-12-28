@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { brandStyle } from '../../../../themes/shared/utils/hostBrand'
+import { brandStyle } from '../../../../themes/shared/utils/hostBrandStyle'
 /**
  * One product's public page, /experiences/<slug> (#26, TRD routes).
  * Published products only; a sys-admin can preview a draft with ?preview=1.

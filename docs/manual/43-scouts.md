@@ -1,0 +1,71 @@
+---
+title: "Scouts: people who find partners"
+order: 43
+audience: [sys-admin]
+---
+
+# 43 Scouts
+
+A scout goes out and finds businesses that could sell with us: a weaver, a cook, a boat. They work the areas you put them on and see only the prospects they found. They never see guests, bookings, money, partners' rates, companies, the team, or another scout's work (#1102).
+
+Everything is in **System → Scouts**.
+
+## Open an area
+
+1. Tap **Open an area** and give it a name.
+2. In Google Maps, right-click the middle of the area and click the two numbers at the top: that copies them. Paste them in **Pin**.
+3. Set the radius in km, and tap **Open the area**.
+
+**Close** stops new prospects there. The ones already in it stay, and are still worked on. **Open again** undoes it.
+
+## Invite a scout
+
+1. Under **People**, type their email and tap **Send the invitation**.
+2. They open the link, make an account and are taken to their own page. It works for 7 days.
+3. On an area, choose them in the list beside it. Until then they can't add anything.
+
+Only an owner or admin of 82Brands can invite, and the email can't be one already on your team. **Remove** ends their access at once; what they found stays here with their name on it. Another scout can't take those over yet (#1140), and adding the same business again is refused. Invited again later, they start on no area.
+
+## In the field
+
+A scout's page is **Scout**, on their phone. It works with no signal: everything is kept on the phone and sent when the signal is back. Scouts can't open this manual yet, so send them this section (#1196).
+
+1. **Add a prospect.** Tap what they offer, type the name and tap **I'm standing here**. A photo, who to ask for and a note are extra. It takes under a minute.
+2. **Log a visit.** Open the business, tap **Log a visit** and say what came of it.
+3. **Fill the pack.** The bar shows how much is there, and the button at the bottom always opens the next missing part.
+4. **Send the pack.** The button appears once nothing is missing. It won't go while they last said no: log a new visit first. **Take it back** opens it again.
+
+| It says | It means |
+| --- | --- |
+| No signal | Carry on. Everything is kept |
+| 3 waiting to send | They go by themselves when the signal is back. On an iPhone, open the page and leave it open until this is gone |
+| It was changed somewhere else | Both answers are shown. Choose **Use mine** or **Keep what's there** |
+| … wasn't added | Read why, then **Change it** or **Take it off** |
+| Waiting from someone else who used this phone | It goes when they sign in on that phone again |
+
+**Sign out**, at the bottom of the list, clears the phone. If something hasn't been sent, it says so first. When somebody else signs out on that phone, in the host app or the back office, what the scout hasn't sent stays on it until the scout signs in there again.
+
+## What a pack holds
+
+What a guest would buy and how it is booked, every price, what is included, the days and how many they take, the notice they need, where guests meet them, and photos with who took them: three to six by default. For something on the water, or a tour, photos of the licence and the insurance as well, by default.
+
+A scout never asks how to pay a partner. They give that themselves once they have joined.
+
+You decide what is needed under **What a pack needs** at the bottom of **System → Scouts**.
+
+## Prospects
+
+The table shows 200 businesses, packs sent to you first and then the newest: what it offers, its contact, the area, who found it, where it stands and how often it was visited. **Map** opens its pin, and the number of visits opens each visit and the scout's note. **Pack** says how much of it is there or when it was sent, and opens every answer and photo.
+
+| Status | It means |
+| --- | --- |
+| Found | Added, nobody has talked to them yet |
+| Talking | A scout talked to them |
+| Agreed | They want to join |
+| Said no | They said no |
+
+A visit moves the status by itself. Nobody there changes nothing.
+
+## When two scouts find the same business
+
+The same phone number within 50 metres, by default, is the same business, so the second one is refused. The scout is told that we have it, not who found it. You can change the distance under **Scouts** at the bottom of the page, with how far past an area's edge a pin still counts and how many prospects a scout can add in a day. Changes need two-step sign-in and a reason.

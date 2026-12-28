@@ -6,7 +6,7 @@ import { quoteBody, sendQuote } from '../../../../../utils/sendQuote'
 import { BookingError } from '../../../../../utils/submitBooking'
 import { booking, bookingLine } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { cardPricesFor } from '../../../../../utils/corporate'
 import { cardPrefill } from '../../../../../../shared/utils/corporate'
 
@@ -61,7 +61,7 @@ export default defineEventHandler(async (event) => {
   try {
     const result = await sendQuote(code, parsed.data, { userId: access.user.id, organizationId: access.org.id })
     for (const l of changed) {
-      await logAuditEvent({ userId: access.user.id, category: 'booking', action: 'booking.price_adjusted', targetType: 'booking', targetId: code, details: JSON.stringify({ product: l.product, fromPesewas: was.get(l.product)!.pesewas, toPesewas: l.amountPesewas, reason: l.reason }) })
+      await trace({ action: 'booking.price_adjusted', userId: access.user.id, subject: { type: 'booking', id: code }, facts: { product: l.product, fromPesewas: was.get(l.product)!.pesewas, toPesewas: l.amountPesewas, reason: l.reason } })
     }
     return result
   }

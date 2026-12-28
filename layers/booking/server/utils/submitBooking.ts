@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { booking, bookingLine, bookingNote, bookingPayer, hold, product, slot } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { foundingStays, planDay, planRequest, promoUses } from '../../../catalogue/server/utils/planQuote'
 import type { PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
@@ -334,7 +334,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         return b.id
       })
       const [row] = await db.select({ code: booking.code }).from(booking).where(eq(booking.id, id)).limit(1)
-      await logAuditEvent({ userId: who.userId, category: 'booking', action: 'booking.submitted', targetType: 'booking', targetId: row!.code, details: JSON.stringify({ status, totalPesewas: quote.totalPesewas, via: who.via, ...(promo ? { promoCode: promo.code || undefined, discountPesewas: promo.discountPesewas } : {}), ...(affiliateId ? { affiliate: true } : {}), ...(from ?? {}) }) })
+      await trace({ action: 'booking.submitted', userId: who.userId, subject: { type: 'booking', id: row!.code }, facts: { status, totalPesewas: quote.totalPesewas, via: who.via, ...(promo ? { promoCode: promo.code || undefined, discountPesewas: promo.discountPesewas } : {}), ...(affiliateId ? { affiliate: true } : {}), ...(from ?? {}) } })
       return {
         bookingId: id,
         created: true,

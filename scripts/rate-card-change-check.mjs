@@ -24,6 +24,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 import { checker, inDays, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -39,6 +40,7 @@ if (!url || !adminEmails || !adminPassword) {
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const q = (text, values) => db.query(text, values).then(r => r.rows)
 const one = (text, values) => q(text, values).then(r => r[0])
 const adminEmail = adminEmails.split(',')[0].trim()
@@ -138,7 +140,7 @@ try {
   check(h[2].changes[0].label === 'New card' && h[2].changes.some(c => c.before === 'none' && c.after === 'GH₵250 a person'), 'the card\'s start is the first of them')
   check((await page(member)).priceHistory.length === 3, 'a member reads it, as they do the prices')
   const audit = JSON.parse((await one(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'company.card_changed' ORDER BY created_at DESC LIMIT 1`, [accountId])).details)
-  check(audit.reason === 'The boat is out of the deal' && audit.changes.includes('Card check boat: GH₵260 a person → none'), `the audit log too (${JSON.stringify(audit.changes)})`)
+  check(audit.reason === 'The boat is out of the deal' && audit.items === 1, `the event log too, with the reason (${JSON.stringify(audit)})`)
 
   // Next year's prices are a card of their own (D223): the history says which one changed
   r = await admin('POST', `${at}/cards`, card(21_000, null, { validFrom: inDays(151), validTo: inDays(300), reason: 'Next year' }))
