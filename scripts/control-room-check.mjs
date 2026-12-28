@@ -60,6 +60,8 @@ const day = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10
 const same = (got, want, label) => check(got === want, `${label}: ${got}${got === want ? '' : ` (wanted ${want})`}`)
 const put = (measure, on, part, unit, value, more = {}) => q('INSERT INTO rule_measure (id, organization_id, measure, day, part, unit, value, top, bottom, why, worked_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)', [platform, measure, on, part, unit, value, more.top ?? null, more.bottom ?? null, more.why ?? null, more.at ?? new Date()])
 
+/** Puts the sys-admin's own place in the host's team back, if this took it */
+let putBack = null
 let nth = 0
 async function booking(o) {
   const id = randomUUID()
@@ -82,15 +84,19 @@ async function booking(o) {
   return b
 }
 
+// The server's own runs, at 7 past each hour and at 06:37, write the rows this one does: keep clear of them
+for (let m = new Date().getUTCMinutes(), h = new Date().getUTCHours(); (m >= 5 && m <= 8) || (h === 6 && m >= 35 && m <= 40); m = new Date().getUTCMinutes(), h = new Date().getUTCHours()) await new Promise(done => setTimeout(done, 5000))
 await q('CREATE TEMP TABLE control_measures AS SELECT * FROM rule_measure')
 await q('CREATE TEMP TABLE control_entries AS SELECT * FROM rule_entry')
-await q(`CREATE TEMP TABLE control_settings AS SELECT * FROM platform_setting WHERE key IN ('rules.r16', 'rules.control-room')`)
-await q(`CREATE TEMP TABLE control_changes AS SELECT * FROM setting_change WHERE key IN ('rules.r16', 'rules.control-room')`)
+await q(`CREATE TEMP TABLE control_settings AS SELECT * FROM platform_setting WHERE key IN ('rules.r16', 'rules.r31', 'rules.control-room')`)
+await q(`CREATE TEMP TABLE control_changes AS SELECT * FROM setting_change WHERE key IN ('rules.r16', 'rules.r31', 'rules.control-room')`)
 try {
-  await q(`DELETE FROM platform_setting WHERE key IN ('rules.r16', 'rules.control-room')`)
-  await q(`DELETE FROM setting_change WHERE key IN ('rules.r16', 'rules.control-room')`)
+  await q(`DELETE FROM platform_setting WHERE key IN ('rules.r16', 'rules.r31', 'rules.control-room')`)
+  await q(`DELETE FROM setting_change WHERE key IN ('rules.r16', 'rules.r31', 'rules.control-room')`)
   await q('DELETE FROM rule_measure')
   await q('DELETE FROM rule_entry')
+  // The stop dates as far off as they go, so the day this runs on doesn't matter
+  await q(`INSERT INTO platform_setting (key, value) VALUES ('rules.r31', '{"firstDay": "2029-03-31", "secondDay": "2029-06-30", "firstBookings": 40, "firstCompanyDays": 4, "keptPercent": 18, "reserveMonths": 1, "level": 1}')`)
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
   for (const k of ['plain', 'host']) {
@@ -127,30 +133,36 @@ try {
   await put('partner_concentration_90d', y, '', 'bp', 4500)
   await put('partner_concentration_90d', y, `partner:${p1}`, 'bp', 4500)
   await put('partner_concentration_90d', day(-2), '', 'bp', 3000)
+  await put('partner_concentration_90d', day(-2), `partner:${p1}`, 'bp', 3000)
   await put('refund_share_60d', y, '', 'bp', 100)
   await put('refund_share_60d', y, `partner:${p1}`, 'bp', 480)
   await put('cash_reserve', y, '', 'hundredths', null, { why: 'needs_cash' })
   await put('bookings_per_partner', day(-9), '', 'count', 0)
   await put('ai_spend', day(0), 'concierge', 'pesewas', 60_000)
+  await put('stops_confirmed_by', day(0), '', 'count', 0, { top: 0, bottom: 2, at: new Date(Date.now() - 4 * 3_600_000) })
   await put('gates', y, 'g1_bookings', 'count', 10)
   await put('gates', y, 'break_even_sales', 'pesewas', 9_000_000)
   await put('stop_rules', y, 'bookings', 'count', 10)
   await put('stop_rules', y, 'company_days', 'count', 0)
   made.task = randomUUID()
-  await q(`INSERT INTO ai_desk_task (id, desk, work_key, why, title) VALUES ($1, 'sales', $2, 'at_cap', 'Control room check')`, [made.task, made.task])
+  await q(`INSERT INTO ai_desk_task (id, desk, work_key, why, title) VALUES ($1, 'sales', $2, 'over_cap', 'Control room check')`, [made.task, made.task])
   room = (await admin('GET', API)).json
-  same(`${rule('R16').state} ${rule('R16').lines[0].value} ${rule('R16').lines[0].limit}`, 'red 45.0% At most 40.0%', 'R16')
+  same(`${rule('R16').state} ${rule('R16').lines[0].label} ${rule('R16').lines[0].value} ${rule('R16').lines[0].limit}`, 'red The largest partner, Dodi World 45.0% At most 40.0%', 'R16')
   check(rule('R16').response.startsWith('Put the next best partner first'), 'R16 says what to do')
   same(rule('R16').trend.days.map(d => d.value).join(), '3000,4500', 'its trend, oldest first')
   same(rule('R16').trend.limitAt, 4000, 'and its limit')
   same(`${rule('R5').state} ${rule('R5').lines[0].label}`, 'amber Refunds, Dodi World', 'R5 names who is close')
   same(`${rule('R3').state} ${rule('R3').lines[0].value}`, 'none Waits for a cash balance to be entered', 'R3')
   check(rule('R21').state === 'none' && rule('R21').stale && /out of date/.test(rule('R21').lines[0].why), `nine days old: ${rule('R21').state}, ${rule('R21').lines[0].why}`)
+  check(rule('R26').state === 'none' && rule('R26').stale, `read each hour, four hours old: ${rule('R26').state}, ${rule('R26').lines[0].why}`)
   same(rule('R32').state, 'red', 'the concierge past its cap')
   check(rule('R32').tasks.some(t => t.to === 'ai-desks' && /waits? for a person/.test(t.label)), `its button: ${rule('R32').tasks[0]?.label}`)
   same(room.gates[0].needs[0].have, '10', 'Gate 1, paid bookings')
   same(room.stops[0].state, 'watch', 'the first stop date, not near yet')
   same(room.sales.breakEvenPesewas, 9_000_000, 'break-even')
+  await q(`UPDATE rule_measure SET day = $1 WHERE measure IN ('gates', 'stop_rules')`, [day(-9)])
+  room = (await admin('GET', API)).json
+  check(room.gates.every(g => g.needs.every(n => !n.done && n.have === 'Not known')) && room.sales.breakEvenPesewas === null && room.stops.every(x => x.state === 'none'), `gates, break-even and stop rules nine days old have no numbers: ${room.sales.why}`)
   same((await admin('GET', '/admin/82brands/system/control-room')).text.includes('Put the next best partner first'), true, 'the page says what to do about a red one')
 
   console.log('== the week, by the limits of its day')
@@ -228,6 +240,8 @@ try {
   const mine = (await one(`SELECT u.id FROM "user" u WHERE u.email = $1`, [adminEmails.split(',')[0].trim()])).id
   const held = await one('SELECT * FROM member WHERE user_id = $1 AND organization_id = $2', [mine, host])
   if (held) await q('DELETE FROM member WHERE id = $1', [held.id])
+  putBack = async () => { await q('INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, $5)', [held.id, host, mine, held.role, held.created_at]); putBack = null }
+  if (!held) putBack = null
   b = await behind('sales')
   const code = b.sections[0].rows[0].label
   let opened = await admin('GET', b.sections[0].rows[0].to)
@@ -240,7 +254,20 @@ try {
   check(opened.status === 200 && b.sections[0].rows[0].to === `/admin/senchi/bookings/${code}`, `in it, the booking itself: ${b.sections[0].rows[0].to} ${opened.status}`)
   check(b.more.some(x => x.to === '/admin/senchi/reports'), 'and Reports')
   await q('DELETE FROM member WHERE id = $1', [made.member])
-  if (held) await q('INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, $5)', [held.id, host, mine, held.role, held.created_at])
+  if (held) await putBack()
+  // Counts, where the measure is one: a booking with two stops is one, a settled one isn't owed
+  const p2Bookings = await row('bookings_per_partner', `partner:${p2}`).catch(() => null)
+  if (p2Bookings) same((await behind('bookings_per_partner', `partner:${p2}`)).sections[0].all, p2Bookings.value, 'a partner\'s bookings in the month (R21)')
+  await q(`UPDATE booking SET on_credit_at = created_at, credit_due_on = '2018-04-20' WHERE id = ANY($1)`, [[b2.id, b3.id]])
+  await q('UPDATE booking SET corporate_account_id = $1 WHERE id = $2', [made.company, b2.id])
+  b = await behind('company_overdue', `company:${made.company}`)
+  same(`${b.sections[1].all} ${b.sections[1].rows[0]?.label} ${sum(b, 'Owed', 1)}`, `1 ${b2.code} 20000`, 'on credit, only what is still owed (R6)')
+  await q('UPDATE booking SET corporate_account_id = NULL, on_credit_at = NULL, credit_due_on = NULL WHERE id = $1', [b2.id])
+  // Ads first entered on the 10th: the booking of the 5th was won before anyone said what they cost
+  await q(`INSERT INTO rule_entry (id, organization_id, kind, day, line, amount_pesewas, how) VALUES (gen_random_uuid(), $1, 'spend', '2018-04-10', 'instagram', 5000, 'typed')`, [platform])
+  same((await behind('cost_to_win', 'channel:instagram')).sections[1].all, 0, 'bookings before a channel\'s first spend aren\'t behind its cost (R8)')
+  await q(`UPDATE rule_entry SET day = '2018-04-01' WHERE kind = 'spend' AND day = '2018-04-10'`)
+  same(`${(await behind('cost_to_win', 'day_out:instagram')).sections[1].all} ${(await behind('cost_to_win', 'weekend:instagram')).sections[1].all}`, '1 0', 'and of one kind of trip, only its own')
   // Every other figure answers too, for its whole
   const every = (await q('SELECT DISTINCT measure, part FROM rule_measure WHERE day = $1 AND organization_id = $2 AND value IS NOT NULL', [D, platform]))
   for (const e of every) await behind(e.measure, e.part)
@@ -253,29 +280,24 @@ try {
 
   console.log('== its settings')
   r = (await admin('GET', '/api/admin/rules/control-room')).json
-  same(`${r.settings.nearPercent} ${r.settings.trendDays} ${r.settings.staleDays} ${r.settings.stopSoonDays} ${r.settings.weekEnds}`, '10 90 2 60 6', 'the defaults')
+  same(`${r.settings.nearPercent} ${r.settings.trendDays} ${r.settings.staleDays} ${r.settings.staleHours} ${r.settings.stopSoonDays} ${r.settings.weekEnds}`, '10 90 2 3 60 6', 'the defaults')
   r = await admin('PUT', '/api/admin/rules/control-room', { settings: { ...r.settings, nearPercent: 20 }, reason: 'control-room-check', basedOn: null })
   same(r.status, 403, 'a change without two-step sign-in')
 }
 finally {
+  // Each on its own, so one that fails doesn't keep the rest from being put back; what was here before goes first
+  const undo = async (what, f) => { try { await f() } catch (e) { failures.push(what); console.error(`FAIL not put back: ${what}: ${e.message}`) } }
+  for (const [t, kept] of [['rule_measure', 'control_measures'], ['rule_entry', 'control_entries']]) await undo(t, async () => { await q(`DELETE FROM ${t}`); await q(`INSERT INTO ${t} SELECT * FROM ${kept}`) })
+  for (const [t, kept] of [['platform_setting', 'control_settings'], ['setting_change', 'control_changes']]) await undo(t, async () => { await q(`DELETE FROM ${t} WHERE key IN ('rules.r16', 'rules.r31', 'rules.control-room')`); await q(`INSERT INTO ${t} SELECT * FROM ${kept}`) })
+  if (made.member) await undo('the check\'s membership', () => q('DELETE FROM member WHERE id = $1', [made.member]))
+  if (putBack) await undo('the sys-admin\'s membership', putBack)
   const ids = made.bookings.map(b => b.id)
-  for (const t of ['trip_rating', 'message_log', 'payment_refund']) await q(`DELETE FROM ${t} WHERE booking_id = ANY($1)`, [ids])
-  await q('DELETE FROM payout_item WHERE payout_id = ANY($1)', [made.payouts])
-  await q('DELETE FROM payout WHERE id = ANY($1)', [made.payouts])
-  await q('DELETE FROM payment WHERE booking_id = ANY($1)', [ids])
-  await q('DELETE FROM booking WHERE id = ANY($1)', [ids])
-  if (made.member) await q('DELETE FROM member WHERE id = $1', [made.member])
-  if (made.company) await q('DELETE FROM corporate_account WHERE id = $1', [made.company])
-  if (made.task) await q('DELETE FROM ai_desk_task WHERE id = $1', [made.task])
-  await q('DELETE FROM "user" WHERE id = ANY($1)', [made.users.filter(Boolean)])
-  for (const [t, kept] of [['rule_measure', 'control_measures'], ['rule_entry', 'control_entries']]) {
-    await q(`DELETE FROM ${t}`)
-    await q(`INSERT INTO ${t} SELECT * FROM ${kept}`)
-  }
-  for (const [t, kept] of [['platform_setting', 'control_settings'], ['setting_change', 'control_changes']]) {
-    await q(`DELETE FROM ${t} WHERE key IN ('rules.r16', 'rules.control-room')`)
-    await q(`INSERT INTO ${t} SELECT * FROM ${kept}`)
-  }
+  for (const t of ['trip_rating', 'message_log', 'payment_refund']) await undo(t, () => q(`DELETE FROM ${t} WHERE booking_id = ANY($1)`, [ids]))
+  await undo('payouts', async () => { await q('DELETE FROM payout_item WHERE payout_id = ANY($1)', [made.payouts]); await q('DELETE FROM payout WHERE id = ANY($1)', [made.payouts]) })
+  await undo('bookings', async () => { await q('DELETE FROM payment WHERE booking_id = ANY($1)', [ids]); await q('DELETE FROM booking WHERE id = ANY($1)', [ids]) })
+  if (made.company) await undo('the company', () => q('DELETE FROM corporate_account WHERE id = $1', [made.company]))
+  if (made.task) await undo('the task', () => q('DELETE FROM ai_desk_task WHERE id = $1', [made.task]))
+  await undo('people', () => q('DELETE FROM "user" WHERE id = ANY($1)', [made.users.filter(Boolean)]))
   await db.end()
 }
 if (failures.length) {

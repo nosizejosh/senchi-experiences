@@ -1,24 +1,27 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm'
-import { platformSetting, ruleMeasure } from '~~/server/database/schema'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { aiDeskTask, platformSetting, ruleMeasure } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { whatsappOn } from '~~/server/utils/whatsapp'
+import type { RuleGroup, RuleValues } from '../../../shared/shared/utils/ruleSettings'
 import { rulesKey } from '../../../shared/shared/utils/ruleSettings'
 import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { AI_DESK_RULES } from '../../../concierge/shared/utils/aiDeskRules'
 import { AI_DESKS, AI_TEST_MARK, STAFF_DESK_IDS, type AiDeskId } from '../../../concierge/shared/utils/aiDesks'
 import { getConciergeSettings } from '../../../concierge/server/utils/conciergeSettings'
-import { waitingCounts } from '../../../concierge/server/utils/deskTasks'
+import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { ASK_HELP_RULES } from '../../../manual/shared/utils/askHelpRules'
 import { missingEntries } from '../entries/entries'
 import { moneyFor } from '../measures/money'
 import { accraToday, namesOf, platformId, shown } from '../measures/series'
+import { MEASURES } from '../measures/work'
 import { monthOf, monthSoFar } from '../../shared/measures/sums'
 import { limitsToUse, RULEBOOK, ruleGroupFor, RULE_AREAS, type BusinessRule } from '../../shared/utils/rulebook'
 import {
   CONTROL_JUDGES, CONTROL_ROOM_RULES, CONTROL_STATES, controlLines, controlWeek, daysApart, gatesOf, ruleControl, stopsOf,
   type ControlAsk, type ControlLimits, type ControlLine, type ControlPart, type ControlRoomRules, type ControlState
 } from '../../shared/utils/controlRoom'
-import { ruleLimitsOn, theRulebook } from './rulebook'
+import { ruleLimitsOn, rulesOn, theRulebook } from './rulebook'
 
 /**
  * The control room on the server (#1088, D446). It reads the measures' series
@@ -62,18 +65,21 @@ async function limitsOf(day: string, today: string): Promise<Map<string, Control
   return new Map(RULEBOOK.map(r => [r.id, limitsToUse(r, saved.get(key(r)))]))
 }
 
-/** What each AI desk may spend this month, by its part of `ai_spend`: as set now, whichever day is asked about */
-async function deskCaps(): Promise<Record<string, number>> {
-  const [{ settings }, help, ...desks] = await Promise.all([getConciergeSettings(), rulesNow(ASK_HELP_RULES), ...STAFF_DESK_IDS.map(async d => [`desk:${d}`, Number((await rulesNow(AI_DESK_RULES[d]!)).capCedis) * 100] as const)])
+/** What each AI desk might spend a month, by its part of `ai_spend`, as it was on the day. The concierge's keeps no history that can be read by day, so its is today's (D446) */
+async function deskCaps(day: string, today: string): Promise<Record<string, number>> {
+  const of = <T extends RuleValues>(g: RuleGroup<T>) => day < today ? rulesOn(g, day) : rulesNow(g)
+  const [{ settings }, help, ...desks] = await Promise.all([getConciergeSettings(), of(ASK_HELP_RULES), ...STAFF_DESK_IDS.map(async d => [`desk:${d}`, Number((await of(AI_DESK_RULES[d]!)).capCedis) * 100] as const)])
   return { concierge: settings.capCedis * 100, ask_help: Number(help.capCedis) * 100, ...Object.fromEntries(desks) }
 }
+/** Whether How was it? goes at all: its setting, and WhatsApp, the only way it goes (D372) */
+const asksGuests = async (day: string, today: string) => whatsappOn() && (day < today ? await rulesOn(MESSAGE_RULES, day) : await rulesNow(MESSAGE_RULES)).reviews === 'on'
 
 const minuteOf = (d: Date) => d.getUTCHours() * 60 + d.getUTCMinutes()
-export interface JudgedRule { id: string, state: ControlState, lines: ControlLine[], day: string | null, workedAt: string | null, /** Its number is older than it counts for */ stale: boolean }
+export interface JudgedRule { id: string, state: ControlState, lines: ControlLine[], day: string | null, workedAt: string | null, /** Its number is older than it counts for */ stale: boolean, /** A part of it isn't measured yet */ partly: boolean }
 
 /** Every rule judged as of the end of a day, or as things stand when it is today */
 async function judge(id: string, day: string, today: string, s: ControlRoomRules) {
-  const [as, limits, caps] = await Promise.all([asOf(id, day), limitsOf(day, today), deskCaps()])
+  const [as, limits, caps, asking] = await Promise.all([asOf(id, day), limitsOf(day, today), deskCaps(day, today), asksGuests(day, today)])
   const stop = limits.get('R31')!
   const stops = as.get('stop_rules')
   const passed = [stop.firstDay, stop.secondDay].map(String).filter(d => stops && d < stops.day)
@@ -86,46 +92,55 @@ async function judge(id: string, day: string, today: string, s: ControlRoomRules
   const onDate = (d: string) => new Map(then).get(d) ?? null
   const ask = (r: BusinessRule, found: { day: string, workedAt: Date, parts: ControlPart[] }): ControlAsk => ({
     limits: limits.get(r.id)!, parts: found.parts, day: found.day, minute: minuteOf(found.workedAt), nearPercent: s.nearPercent, stopSoonDays: s.stopSoonDays,
-    caps, mark: AI_TEST_MARK, onDate, ...(r.id === 'R8' ? { days: recent } : {})
+    caps, mark: AI_TEST_MARK, onDate, asking, today: day, ...(r.id === 'R8' ? { days: recent } : {})
   })
+  const waits = (r: BusinessRule) => `Waits for a part of the app that isn't built yet (${r.waits})`
+  /** Old: worked out too many mornings ago; or, for one read each hour, too many hours ago, or for a past day not read on it */
+  const oldOne = (measure: string, found: { day: string, workedAt: Date }) => !MEASURES[measure]?.now ? daysApart(found.day, day) > s.staleDays
+    : day < today ? found.day !== day : Date.now() - found.workedAt.getTime() > s.staleHours * 3_600_000
+  const said = (measure: string, found: { day: string, workedAt: Date }) => `Last worked out ${MEASURES[measure]?.now ? found.workedAt.toISOString().slice(0, 16).replace('T', ' ') : `for ${found.day}`}, so it is out of date`
   const rules = RULEBOOK.map((r): JudgedRule => {
-    // R29's first measure waits for the part of the app that answers reviews; the second is worked out (D431)
+    // R29 has two: the first waits for the part of the app that answers reviews, so the second leads and the first is its `reply` (D431)
     const measure = r.also && as.get(r.also) ? r.also : r.measure
     const found = as.get(measure)
-    if (!found) return { id: r.id, state: 'none', lines: [{ part: '', label: r.name, state: 'none', value: 'Not worked out yet', limit: null, at: null, limitAt: null, why: r.waits ? `Waits for a part of the app that isn't built yet (${r.waits})` : 'The next run works it out' }], day: null, workedAt: null, stale: false }
-    const stale = daysApart(found.day, day) > s.staleDays
-    const lines = controlLines(r.id, ask(r, found)).map(l => stale ? { ...l, state: 'none' as const, why: `Last worked out for ${found.day}, so it is out of date` } : l)
-    return { id: r.id, state: ruleControl(lines), lines, day: found.day, workedAt: found.workedAt.toISOString(), stale }
+    if (!found || r.waits) return { id: r.id, state: 'none', lines: [{ part: '', label: r.name, state: 'none', value: 'Not worked out yet', limit: null, at: null, limitAt: null, why: r.waits ? waits(r) : 'The next run works it out' }], day: null, workedAt: null, stale: false, partly: false }
+    const reply = measure === r.also ? as.get(r.measure)?.parts.filter(p => p.part === '').map(p => ({ ...p, part: 'reply' })) ?? [] : []
+    const stale = oldOne(measure, found)
+    const lines = controlLines(r.id, ask(r, { ...found, parts: [...found.parts, ...reply] })).map(l => stale ? { ...l, state: 'none' as const, why: said(measure, found) } : l)
+    return { id: r.id, state: ruleControl(lines), lines, day: found.day, workedAt: found.workedAt.toISOString(), stale, partly: lines.some(l => l.unbuilt) && lines.some(l => !l.unbuilt) }
   })
   const gates = as.get('gates')
-  const old = rules.find(r => r.id === 'R31')!.stale
+  const old = (rule: string, measure: string) => rules.find(r => r.id === rule)!.stale ? said(measure, as.get(measure)!) : null
+  const [oldGates, oldStops, oldSpend] = [old('R30', 'gates'), old('R31', 'stop_rules'), old('R32', 'ai_spend')]
   return {
-    rules, as, caps,
-    gates: gatesOf(limits.get('R30')!, gates?.parts ?? []), gatesDay: gates?.day ?? null,
-    stops: stopsOf({ limits: stop, parts: stops?.parts ?? [], day: stops?.day ?? day, nearPercent: s.nearPercent, stopSoonDays: s.stopSoonDays, onDate })
-      .map(x => old ? { ...x, state: 'none' as const, why: `Last worked out for ${stops!.day}, so it is out of date` } : x)
+    rules, as, caps, oldGates, oldSpend,
+    gates: gatesOf(limits.get('R30')!, gates?.parts ?? [], oldGates), gatesDay: gates?.day ?? null,
+    stops: stopsOf({ limits: stop, parts: stops?.parts ?? [], day: stops?.day ?? day, today: day, nearPercent: s.nearPercent, stopSoonDays: s.stopSoonDays, onDate })
+      .map(x => oldStops ? { ...x, state: 'none' as const, why: oldStops } : x)
   }
 }
 type Judged = Awaited<ReturnType<typeof judge>>
 
 /** This month's sales so far, up to `day`, against what a month needs to cover its costs (R30's break-even, at the last three whole months' own rates) */
-async function sales(as: AsOf, day: string) {
+async function sales(j: Judged, day: string) {
   const { spentPesewas } = await moneyFor(null, monthSoFar(day))
-  const even = as.get('gates')?.parts.find(p => p.part === 'break_even_sales')
-  return { month: monthOf(day), to: day, salesPesewas: spentPesewas, breakEvenPesewas: even?.value ?? null, why: even?.value == null ? even?.words ?? 'Not worked out yet' : null }
+  const even = j.as.get('gates')?.parts.find(p => p.part === 'break_even_sales')
+  const known = j.oldGates ? null : even?.value ?? null
+  return { month: monthOf(day), to: day, salesPesewas: spentPesewas, breakEvenPesewas: known, why: known == null ? j.oldGates ?? even?.words ?? 'Not worked out yet' : null }
 }
-/** Each AI desk's month against its cap (R32) */
-const desksOf = (j: Judged) => (j.as.get('ai_spend')?.parts ?? []).map(p => ({ part: p.part, name: p.name ?? p.part, spentPesewas: p.value ?? 0, capPesewas: j.caps[p.part] ?? null, state: j.rules.find(r => r.id === 'R32')!.lines.find(l => l.part === p.part)?.state ?? 'none' }))
+/** Each AI desk's month against its cap (R32); no amount when what is kept is out of date, which on the 1st is last month's */
+const desksOf = (j: Judged) => (j.as.get('ai_spend')?.parts ?? []).map(p => ({ part: p.part, name: p.name ?? p.part, spentPesewas: j.oldSpend ? null : p.value ?? 0, capPesewas: j.caps[p.part] ?? null, state: j.rules.find(r => r.id === 'R32')!.lines.find(l => l.part === p.part)?.state ?? 'none' }))
 
 export interface ControlTask { label: string, to: string }
 /**
  * What a rule has already opened for a person: the tasks and approvals its
- * tile leads to. AI work a desk couldn't do waits in System → AI desks today
- * (D435). The playbooks (#1089) and the approvals inbox (#1090) add theirs
+ * tile leads to. Work an AI desk couldn't do because it was at its cap waits
+ * in System → AI desks today (D435). The playbooks (#1089) and the approvals inbox (#1090) add theirs
  * here, by the rule's id, and nothing else has to change.
  */
 export async function controlRoomTasks(): Promise<Record<string, ControlTask[]>> {
-  const waiting = Object.values(await waitingCounts()).reduce((n, x) => n + x, 0)
+  const [w] = await getAdminDB().select({ n: sql<number>`count(*)::int` }).from(aiDeskTask).where(and(isNull(aiDeskTask.doneAt), eq(aiDeskTask.why, 'over_cap')))
+  const waiting = w!.n
   return waiting ? { R32: [{ label: waiting === 1 ? '1 piece of AI work waits for a person' : `${waiting} pieces of AI work wait for a person`, to: 'ai-desks' }] } : {}
 }
 
@@ -162,7 +177,7 @@ export async function theControlRoom() {
   })
   return {
     today, states: CONTROL_STATES, areas: RULE_AREAS, trendDays: s.trendDays,
-    rules, gates: j.gates, gatesDay: j.gatesDay, stops: j.stops, sales: await sales(j.as, today), desks: desksOf(j),
+    rules, gates: j.gates, gatesDay: j.gatesDay, stops: j.stops, sales: await sales(j, today), desks: desksOf(j),
     missing: missing.costs.length + missing.cash.length + missing.spend.length
   }
 }
@@ -183,8 +198,8 @@ export async function controlRoomWeek(day?: string) {
     const b = RULEBOOK.find(x => x.id === r.id)!
     const top = r.lines[0]
     const was = before.rules.find(x => x.id === r.id)!.state
-    return { id: r.id, name: b.name, state: r.state, was, changed: was !== r.state, says: top ? { label: top.label, value: top.value, limit: top.limit, why: top.why } : null, day: r.day, ...(r.state === 'red' ? { response: b.response } : {}) }
+    return { id: r.id, name: b.name, state: r.state, was, changed: was !== r.state, says: top ? { label: top.label, value: top.value, limit: top.limit, why: top.why } : null, day: r.day, ...(r.partly ? { partly: true } : {}), ...(r.state === 'red' ? { response: b.response } : {}) }
   })
   const count = (x: Array<{ state: ControlState }>) => Object.fromEntries((Object.keys(CONTROL_STATES) as ControlState[]).map(k => [k, x.filter(r => r.state === k).length])) as Record<ControlState, number>
-  return { ...week, counts: count(rules), before: count(before.rules), rules, gates: now.gates, stops: now.stops, sales: await sales(now.as, week.to), desks: desksOf(now) }
+  return { ...week, counts: count(rules), before: count(before.rules), rules, gates: now.gates, stops: now.stops, sales: await sales(now, week.to), desks: desksOf(now) }
 }

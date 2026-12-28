@@ -30,9 +30,9 @@ const open = ref<string | null>(null)
                 </div>
                 <ControlRoomState :state="l.state" />
               </div>
-              <template v-if="rule.day && l.at != null">
+              <template v-if="rule.day && (l.at != null || l.state === 'red')">
                 <UButton :label="open === l.part + l.label ? 'Hide what is behind it' : 'What is behind it'" color="neutral" variant="link" size="sm" class="px-0" :aria-expanded="open === l.part + l.label" @click="open = open === l.part + l.label ? null : l.part + l.label" />
-                <ControlRoomBehind v-if="open === l.part + l.label" :measure="rule.measure" :part="l.part" :day="rule.day" />
+                <ControlRoomBehind v-if="open === l.part + l.label" :measure="rule.measure" :part="l.part" :day="l.day ?? rule.day" />
               </template>
             </li>
           </ul>
@@ -43,7 +43,8 @@ const open = ref<string | null>(null)
         <section class="space-y-2" aria-label="What to do">
           <h3 class="font-medium text-highlighted">{{ rule.block ? 'What it stops' : 'What to do when it is crossed' }}</h3>
           <p data-control-response>{{ rule.response }}</p>
-          <p v-if="rule.except" class="text-muted">{{ rule.except }}</p>
+          <p v-if="rule.partly" class="text-muted">A part of this rule isn't measured yet: its line says which.</p>
+          <p v-if="rule.except && rule.except !== ''" class="text-muted">{{ rule.except }}</p>
           <p v-if="rule.tasks.length" class="flex flex-wrap gap-2">
             <UButton v-for="t in rule.tasks" :key="t.label" :to="`${system}/${t.to}`" :label="t.label" size="sm" trailing-icon="i-lucide-arrow-right" />
           </p>

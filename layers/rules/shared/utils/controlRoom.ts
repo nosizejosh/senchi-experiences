@@ -10,7 +10,7 @@
  */
 import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
 import type { MeasureUnit } from '../measures/sums'
-import { measureWords } from '../measures/sums'
+import { measureWords, wholeMonths } from '../measures/sums'
 
 export type ControlState = 'red' | 'amber' | 'green' | 'watch' | 'none'
 export const CONTROL_STATES: Record<ControlState, { label: string, says: string }> = {
@@ -23,7 +23,9 @@ export const CONTROL_STATES: Record<ControlState, { label: string, says: string 
 /** Worst first */
 export const CONTROL_ORDER: ControlState[] = ['red', 'amber', 'green', 'watch', 'none']
 /** Reasons for no number that mean a rule can't be told to be inside, rather than that nothing happened to count */
-const CANT_SAY = new Set(['needs_costs', 'needs_cash', 'needs_spend', 'not_kept', 'not_tested'])
+const CANT_SAY = new Set(['needs_costs', 'needs_cash', 'needs_spend', 'not_tested'])
+/** Reasons that mean a part of the rule isn't built: said on its tile, and no fault of anyone's figures */
+const UNBUILT = new Set(['not_kept', 'not_built'])
 /** A line's place: one nobody can say about comes before the ones inside, so it is never hidden by them */
 const rank = (l: Pick<ControlLine, 'state' | 'cantSay'>) => l.state === 'none' && l.cantSay ? 1.5 : CONTROL_ORDER.indexOf(l.state)
 /** A rule's colour is its worst line's; it is inside only when every line that should say so does */
@@ -34,6 +36,7 @@ export interface ControlRoomRules {
   nearPercent: number
   trendDays: number
   staleDays: number
+  staleHours: number
   stopSoonDays: number
   weekEnds: string
 }
@@ -47,11 +50,12 @@ export const CONTROL_ROOM_RULES: RuleGroup<ControlRoomRules> = {
   fields: [
     { key: 'nearPercent', kind: 'number', label: 'Amber within', help: 'Of the limit; for a share, of the limit or of what is left to 100%, whichever is smaller. A 40% limit turns amber at 36%, and one of 90% at least does under 91%.', unit: 'percent', min: 0, max: 50 },
     { key: 'trendDays', kind: 'number', label: 'A trend goes back', unit: 'days', min: 14, max: 365 },
-    { key: 'staleDays', kind: 'number', label: 'A number counts for', help: 'After that it is out of date, and its rule says so instead of a colour.', unit: 'days', min: 1, max: 14 },
+    { key: 'staleDays', kind: 'number', label: 'A number worked out each morning counts for', help: 'After that it is out of date, and its rule says so instead of a colour.', unit: 'days', min: 1, max: 14 },
+    { key: 'staleHours', kind: 'number', label: 'One read each hour counts for', help: 'Quotes waiting, tomorrow\'s stops, AI spend and the others of how things stand.', unit: 'hours', min: 2, max: 24 },
     { key: 'stopSoonDays', kind: 'number', label: 'A stop date is close within', help: 'Amber from then on while its numbers aren\'t there.', unit: 'days', min: 7, max: 365 },
     { key: 'weekEnds', kind: 'choice', label: 'The week\'s summary ends on', help: 'Saturday has it ready for a Sunday brief.', options: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((label, i) => ({ value: String(i), label })) }
   ],
-  defaults: { nearPercent: 10, trendDays: 90, staleDays: 2, stopSoonDays: 60, weekEnds: '6' }
+  defaults: { nearPercent: 10, trendDays: 90, staleDays: 2, staleHours: 3, stopSoonDays: 60, weekEnds: '6' }
 }
 
 /** One part of a measure's answer, as the series gives it */
@@ -69,6 +73,10 @@ export interface ControlLine {
   why: string | null
   /** No number because something is missing, so the rule can't be called inside */
   cantSay?: boolean
+  /** A part of the rule nothing measures yet */
+  unbuilt?: boolean
+  /** The day its number is of, when it isn't the measure's own (a stop date that has passed) */
+  day?: string
 }
 
 export type ControlLimits = Record<string, number | string | null>
@@ -84,6 +92,10 @@ export interface ControlAsk {
   days?: ControlPart[][]
   /** The parts as they were on a stop date that has passed (R31) */
   onDate?: (day: string) => ControlPart[] | null
+  /** Whether guests are asked how it was at all: the setting, and WhatsApp (R29) */
+  asking?: boolean
+  /** Today, which a date's days are counted from: the measure's own day is yesterday's */
+  today?: string
   /** AI desks' monthly caps in pesewas (R32), and the mark their tests pass at (R33) */
   caps?: Record<string, number>
   mark?: { percent: number, wrongPrices: number }
@@ -98,8 +110,8 @@ export function nearBand(limit: number, nearPercent: number, whole: number | nul
 const unitWords = (n: number, unit: string) => measureWords({ value: n, unit: unit as MeasureUnit, why: undefined })
 
 type Words = (n: number) => string
-interface Against { label: string, limit: number | null, whole?: number | null, words?: Words, limitWords?: string, /** At the limit is already over it */ atIsOver?: boolean, floor?: number }
-const bare = (p: ControlPart, label: string, more: Partial<ControlLine> = {}): ControlLine => ({ part: p.part, label, state: p.value == null ? 'none' : 'watch', value: p.words, limit: null, at: p.value, limitAt: null, why: p.value == null ? p.words : null, ...(p.value == null && CANT_SAY.has(p.why ?? '') ? { cantSay: true } : {}), ...more })
+interface Against { label: string, limit: number | null, whole?: number | null, words?: Words, limitWords?: string, /** At the limit is already over it */ atIsOver?: boolean, /** A second line past the first, named once it is crossed (R1's floor) */ further?: { limit: number, words: string } }
+const bare = (p: ControlPart, label: string, more: Partial<ControlLine> = {}): ControlLine => ({ part: p.part, label, state: p.value == null ? 'none' : 'watch', value: p.words, limit: null, at: p.value, limitAt: null, why: p.value == null ? p.words : null, ...(p.value == null && CANT_SAY.has(p.why ?? '') ? { cantSay: true } : {}), ...(p.value == null && UNBUILT.has(p.why ?? '') ? { unbuilt: true } : {}), ...more })
 
 function held(p: ControlPart | undefined, a: Against, near: number, side: 'most' | 'least'): ControlLine[] {
   if (!p) return []
@@ -112,7 +124,8 @@ function held(p: ControlPart | undefined, a: Against, near: number, side: 'most'
   const band = nearBand(a.limit, near, a.whole === undefined ? (p.unit === 'bp' ? WHOLE : null) : a.whole)
   const over = side === 'most' ? (a.atIsOver ? p.value >= a.limit : p.value > a.limit) : p.value < a.limit
   const close = band > 0 && (side === 'most' ? p.value >= a.limit - band : p.value < a.limit + band)
-  return [{ part: p.part, label: a.label, state: over ? 'red' : close ? 'amber' : 'green', value, limit, at: p.value, limitAt: a.limit, why: null }]
+  const past = a.further && (side === 'most' ? p.value > a.further.limit : p.value < a.further.limit) ? a.further : null
+  return [{ part: p.part, label: a.label, state: over ? 'red' : close ? 'amber' : 'green', value, limit: past?.words ?? limit, at: p.value, limitAt: past?.limit ?? a.limit, why: null }]
 }
 
 const num = (l: ControlLimits, k: string) => l[k] == null ? null : Number(l[k])
@@ -130,22 +143,37 @@ type Judge = (x: ControlAsk & { of: (part: string) => ControlPart | undefined, e
 
 /** R8's kinds of trip, and the limit each has until its share can be measured */
 const KINDS: Array<[string, string, string]> = [['day_out', 'A day out', 'dayOutCedis'], ['weekend', 'A weekend', 'weekendCedis'], ['group_trip', 'A group trip', 'groupTripCedis'], ['company_day', 'A company day', 'companyDayCedis'], ['hunt', 'A hunt', 'huntCedis']]
-/** One day of R8: each channel's share of what its bookings leave us, each kind in cedis while it has no share, and a channel that spent and won nothing */
+/**
+ * One day of R8. Each channel, and each kind of trip it won, by its share of
+ * what those bookings leave us; a kind whose share can't be measured by its
+ * limit in cedis; bookings that lost money, and ads that won none, are over.
+ * A campaign has no limit of its own, and is shown because it is what gets paused.
+ */
 function winning(parts: ControlPart[], limits: ControlLimits, near: number): ControlLine[] {
   const of = (part: string) => parts.find(p => p.part === part)
-  return parts.filter(p => p.part.startsWith('channel:')).flatMap((c) => {
-    const channel = c.part.slice('channel:'.length)
-    if (c.why === 'no_bookings') return held({ ...c, value: c.top, words: unitWords(c.top ?? 0, 'pesewas') }, { label: `Ads on ${channel}, with no booking won`, limit: cedis(limits, 'dayOutCedis'), limitWords: `At most ${unitWords(cedis(limits, 'dayOutCedis') ?? 0, 'pesewas')} before one is won` }, near, 'most')
-    if (c.value == null) return [bare(c, `Ads on ${channel}`)]
-    const kinds = KINDS.flatMap(([kind, name, key]) => {
-      const cost = of(`${kind}:${channel}`)
-      return cost && of(`${kind}_share:${channel}`)?.value == null ? held(cost, { label: `${name}, by ${channel}`, limit: cedis(limits, key) }, near, 'most') : []
-    })
-    const whole = of(`share:${channel}`)
-    return [...(whole?.value != null ? held(whole, { label: `Ads on ${channel}, of what a booking leaves us`, limit: percent(limits, 'maxPercent') }, near, 'most') : []), ...kinds]
-  })
+  const share = (p: ControlPart | undefined, label: string): ControlLine[] => {
+    if (!p) return []
+    // Nothing kept, and less than nothing: there is no share of it to give
+    if (p.value == null) return (p.bottom ?? 0) < 0 ? [bare(p, label, { state: 'red', value: 'These bookings lost money', limit: `At most ${num(limits, 'maxPercent')}%`, limitAt: percent(limits, 'maxPercent'), why: null })] : []
+    return held(p, { label, limit: percent(limits, 'maxPercent') }, near, 'most')
+  }
+  return [
+    ...parts.filter(p => p.part.startsWith('channel:')).flatMap((c) => {
+      const channel = c.part.slice('channel:'.length)
+      if (c.why === 'no_bookings') return held({ ...c, value: c.top }, { label: `Ads on ${channel}, with no booking won`, limit: cedis(limits, 'dayOutCedis'), limitWords: `At most ${unitWords(cedis(limits, 'dayOutCedis') ?? 0, 'pesewas')} before one is won` }, near, 'most')
+      if (c.value == null) return [bare(c, `Ads on ${channel}`)]
+      return [...share(of(`share:${channel}`), `Ads on ${channel}, of what a booking leaves us`), ...KINDS.flatMap(([kind, name, key]) => {
+        const cost = of(`${kind}:${channel}`)
+        const known = share(of(`${kind}_share:${channel}`), `${name} by ${channel}, of what it leaves us`)
+        return known.length ? known : held(cost, { label: `${name} by ${channel}`, limit: cedis(limits, key) }, near, 'most')
+      })]
+    }),
+    ...parts.filter(p => p.part.startsWith('campaign:')).map(p => bare(p, `Campaign ${p.part.split(':').slice(1).reverse().join(' on ')}, for each booking`))
+  ]
 }
 
+/** The one a whole is the largest, or the lowest, of: named, and leading to its own bookings */
+const whose = (whole: ControlPart | undefined, ps: ControlPart[]) => whole && (ps.find(p => p.value != null && p.value === whole.value) ?? whole)
 const each = (ps: ControlPart[], f: (p: ControlPart) => ControlLine[]) => ps.flatMap(f)
 
 /**
@@ -155,13 +183,17 @@ const each = (ps: ControlPart[], f: (p: ControlPart) => ControlLine[]) => ps.fla
  */
 export const CONTROL_JUDGES: Record<string, { /** The part whose days are the trend while no line has a number */ trend: string, /** What the trend is of, when it isn't the line's own number */ trendOf?: string, judge: Judge }> = {
   // The stops partners are still to be paid for are taken off, or the newest days look better than they are (D431)
-  R1: { trend: 'once_listed', judge: x => held(x.of('once_listed'), { label: 'Kept of what guests spent', limit: percent(x.limits, 'minPercent') }, x.nearPercent, 'least') },
+  R1: { trend: 'once_listed', judge: x => held(x.of('once_listed'), { label: 'Kept of what guests spent', limit: percent(x.limits, 'minPercent'), further: { limit: percent(x.limits, 'floorPercent') ?? 0, words: `Never under ${num(x.limits, 'floorPercent')}%: the floor` } }, x.nearPercent, 'least') },
+  // The limit is of the year the quarter's last month is in: a quarter of 2027 has none, whenever it is looked at
   R2: { trend: '', judge: (x) => {
-    const year = Number(x.day.slice(0, 4))
+    const year = Number(wholeMonths(x.day, 1).to.slice(0, 4))
     if (year < 2028) return x.parts.slice(0, 1).map(p => bare(p, 'Costs, of what we keep', { limit: 'No limit before 2028' }))
-    return held(x.of(''), { label: 'Costs, of what we keep', limit: percent(x.limits, year === 2028 ? 'max2028Percent' : 'max2029Percent'), whole: null }, x.nearPercent, 'most')
+    const p = x.of('')
+    // Costs, and nothing kept to cover them
+    if (p?.why === 'no_margin') return [bare(p, 'Costs, of what we keep', { state: 'red', limit: `At most ${num(x.limits, year === 2028 ? 'max2028Percent' : 'max2029Percent')}%` })]
+    return held(p, { label: 'Costs, of what we keep', limit: percent(x.limits, year === 2028 ? 'max2028Percent' : 'max2029Percent'), whole: null }, x.nearPercent, 'most')
   } },
-  R3: { trend: '', judge: x => held(x.of(''), { label: 'Costs the cash would cover', limit: percent(x.limits, 'months'), words: months }, x.nearPercent, 'least') },
+  R3: { trend: '', judge: x => held(x.of(''), { label: 'Costs the cash would cover', limit: percent(x.limits, 'months'), words: months, further: { limit: percent(x.limits, 'pauseMonths') ?? 0, words: `Ads pause under ${months((num(x.limits, 'pauseMonths') ?? 0) * 100)}` } }, x.nearPercent, 'least') },
   R4: { trend: 'guest_price', judge: (x) => {
     const [line, first, second] = [cedis(x.limits, 'thresholdCedis')!, num(x.limits, 'firstPercent')!, num(x.limits, 'secondPercent')!]
     return ([['guest_price', 'Sales on the whole guest price'], ['margin', 'Sales on what we keep']] as const).flatMap(([part, label]) => {
@@ -175,14 +207,14 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
     ...each(x.each('partner'), p => held(p, { label: `Refunds, ${nameOf(p)}`, limit: percent(x.limits, 'partnerPercent') }, x.nearPercent, 'most'))
   ] },
   R6: { trend: '', judge: x => [
-    ...held(x.of(''), { label: 'The latest invoice, past its day', limit: num(x.limits, 'days') }, x.nearPercent, 'most'),
+    ...(x.each('company').length ? [] : held(x.of(''), { label: 'The latest invoice, past its day', limit: num(x.limits, 'days') }, x.nearPercent, 'most')),
     ...each(x.each('company'), p => held(p, { label: `${nameOf(p)}, past its day`, limit: num(x.limits, 'days') }, x.nearPercent, 'most')),
     // Owing with no limit any more is over it
     ...each(x.each('used'), p => p.why === 'no_limit'
       ? [{ ...bare(p, `${nameOf(p)}, of its credit`), state: 'red', limit: 'No credit' }]
       : p.value == null ? [] : held(p, { label: `${nameOf(p)}, of its credit`, limit: WHOLE, whole: null, limitWords: 'At most all of it' }, x.nearPercent, 'most'))
   ] },
-  R7: { trend: '', judge: x => held(x.of(''), { label: 'The largest company', limit: percent(x.limits, 'maxPercent') }, x.nearPercent, 'most') },
+  R7: { trend: '', judge: (x) => { const p = whose(x.of(''), x.each('company')); return held(p, { label: p?.name ? `The largest company, ${p.name}` : 'The largest company', limit: percent(x.limits, 'maxPercent') }, x.nearPercent, 'most') } },
   R8: { trend: '', judge: (x) => {
     const today = winning(x.parts, x.limits, x.nearPercent)
     const wait = num(x.limits, 'days') ?? 1
@@ -212,25 +244,27 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
     const today = month == null ? null : Math.floor(month * Number(x.day.slice(8, 10)) / daysIn(x.day))
     return held(x.of(''), { label: 'Company quotes out this month', limit: today, limitWords: `At least ${today} by now, ${month} in the month` }, x.nearPercent, 'least')
   } },
-  R16: { trend: '', judge: x => held(x.of(''), { label: 'The largest partner', limit: percent(x.limits, 'maxPercent') }, x.nearPercent, 'most') },
+  R16: { trend: '', judge: (x) => { const p = whose(x.of(''), x.each('partner')); return held(p, { label: p?.name ? `The largest partner, ${p.name}` : 'The largest partner', limit: percent(x.limits, 'maxPercent') }, x.nearPercent, 'most') } },
   R17: { trend: '', judge: x => held(x.of(''), { label: 'On sale untried, or without a paper', limit: 0, limitWords: 'None' }, 0, 'most') },
   // An ask nobody answered in time is a no (D80), so a late one is in the share already
   R18: { trend: '', judge: x => [
     ...held(x.of(''), { label: 'Said yes to', limit: percent(x.limits, 'acceptedPercent') }, x.nearPercent, 'least'),
     ...each(x.each('partner'), p => held(p, { label: `Said yes to by ${nameOf(p)}`, limit: percent(x.limits, 'acceptedPercent') }, x.nearPercent, 'least'))
   ] },
-  R19: { trend: '', judge: x => [
-    ...held(x.of(''), { label: 'The lowest average', limit: (num(x.limits, 'minTenths') ?? 0) * 10, whole: 500, words: stars }, x.nearPercent, 'least'),
-    ...each(x.each('product'), p => held(p, { label: nameOf(p), limit: (num(x.limits, 'minTenths') ?? 0) * 10, whole: 500, words: stars }, x.nearPercent, 'least'))
-  ] },
-  R20: { trend: '', judge: x => [
-    ...held(x.of(''), { label: 'The longest wait to be paid', limit: num(x.limits, 'days') }, x.nearPercent, 'most'),
-    ...each(x.each('partner'), p => held(p, { label: `${nameOf(p)}, to be paid`, limit: num(x.limits, 'days') }, x.nearPercent, 'most'))
-  ] },
-  R21: { trend: '', judge: x => [
-    ...held(x.of(''), { label: 'The fewest a partner had last month', limit: num(x.limits, 'perMonth') }, x.nearPercent, 'least'),
-    ...each(x.each('partner'), p => held(p, { label: `${nameOf(p)}, last month`, limit: num(x.limits, 'perMonth') }, x.nearPercent, 'least'))
-  ] },
+  R19: { trend: '', judge: (x) => {
+    const line = { limit: (num(x.limits, 'minTenths') ?? 0) * 10, whole: 500, words: stars, further: { limit: (num(x.limits, 'pauseTenths') ?? 0) * 10, words: `Think of a pause under ${stars((num(x.limits, 'pauseTenths') ?? 0) * 10)}` } }
+    const triage = x.of('triage')
+    return [
+      ...(x.each('product').length ? each(x.each('product'), p => held(p, { ...line, label: nameOf(p) }, x.nearPercent, 'least')) : held(x.of(''), { ...line, label: 'The lowest average' }, x.nearPercent, 'least')),
+      ...(triage ? [bare(triage, 'One or two stars, read by a person', { limit: `Within ${num(x.limits, 'triageHours')} hours` })] : [])
+    ]
+  } },
+  R20: { trend: '', judge: x => x.each('partner').length
+    ? each(x.each('partner'), p => held(p, { label: `${nameOf(p)}, to be paid`, limit: num(x.limits, 'days') }, x.nearPercent, 'most'))
+    : held(x.of(''), { label: 'The longest wait to be paid', limit: num(x.limits, 'days') }, x.nearPercent, 'most') },
+  R21: { trend: '', judge: x => x.each('partner').length
+    ? each(x.each('partner'), p => held(p, { label: `${nameOf(p)}, last month`, limit: num(x.limits, 'perMonth') }, x.nearPercent, 'least'))
+    : held(x.of(''), { label: 'The fewest a partner had last month', limit: num(x.limits, 'perMonth') }, x.nearPercent, 'least') },
   // Until the time to confirm by, a stop with no yes is only close
   R26: { trend: '', judge: (x) => {
     const p = x.of('')
@@ -238,12 +272,16 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
     const by = num(x.limits, 'by') ?? 0
     return [{ ...bare(p, 'Tomorrow\'s stops with no yes'), state: p.value === 0 ? 'green' : x.minute >= by ? 'red' : 'amber', value: `${p.value} of ${p.bottom ?? p.value}`, limit: `None by ${controlClock(by)}`, limitAt: 0 }]
   } },
-  R29: { trend: '', judge: x => held(x.of(''), { label: 'Guests asked how it was', limit: WHOLE, limitWords: 'All of them' }, 0, 'least') },
+  // Switched off, or with no WhatsApp to go by, nobody is asked: that is a choice, not a guest missed. `reply` is the rule's other measure (D431)
+  R29: { trend: '', judge: x => [
+    ...(x.asking === false ? x.parts.filter(p => p.part === '').map(p => bare(p, 'Guests asked how it was', { limit: 'Asking is switched off' })) : held(x.of(''), { label: 'Guests asked how it was', limit: WHOLE, limitWords: 'All of them' }, 0, 'least')),
+    ...x.parts.filter(p => p.part === 'reply').map(p => p.value == null ? bare(p, 'Reviews answered', { limit: `Within ${num(x.limits, 'replyHours')} hours` }) : held(p, { label: 'The longest a review has waited', limit: num(x.limits, 'replyHours') }, x.nearPercent, 'most')[0]!)
+  ] },
   R30: { trend: 'g1_bookings', trendOf: 'Paid bookings', judge: x => gatesOf(x.limits, x.parts).map((g) => {
     const [done, all] = [g.needs.filter(n => n.done).length, g.needs.length]
     return { part: g.needs[0]!.part ?? '', label: g.name, state: 'watch' as const, value: `${done} of ${all} met`, limit: null, at: done, limitAt: null, why: null }
   }) },
-  R31: { trend: 'bookings', judge: x => stopsOf(x).map(s => ({ part: s.part, label: s.label, state: s.state, value: s.value, limit: s.limit, at: s.at, limitAt: s.limitAt, why: s.why, cantSay: s.state === 'none' })) },
+  R31: { trend: 'bookings', judge: x => stopsOf(x).map(s => ({ part: s.part, label: s.label, state: s.state, value: s.value, limit: s.limit, at: s.at, limitAt: s.limitAt, why: s.why, cantSay: s.state === 'none', ...(s.day ? { day: s.day } : {}) })) },
   // A desk with a cap of nothing never runs, so it isn't at its cap
   R32: { trend: 'concierge', judge: x => x.parts.flatMap(p => x.caps?.[p.part] === 0 ? [bare(p, p.name ?? p.part, { limit: 'It may spend nothing' })] : held(p, { label: p.name ?? p.part, limit: x.caps?.[p.part] ?? null, atIsOver: true }, x.nearPercent, 'most')) },
   R33: { trend: 'desk:guests', judge: x => [
@@ -277,11 +315,11 @@ export interface GateNeed { label: string, have: string, need: string, /** 0 to 
 export interface ControlGate { id: string, name: string, needs: GateNeed[], /** The mean of its parts, one nobody can say about as none of it */ far: number, met: boolean }
 
 /** Each gate and how far each thing it needs has come. All met never opens one: that is a person's decision (R30) */
-export function gatesOf(limits: ControlLimits, parts: ControlPart[]): ControlGate[] {
+export function gatesOf(limits: ControlLimits, parts: ControlPart[], /** Why none of them counts any more */ old: string | null = null): ControlGate[] {
   const need = (label: string, part: string, target: number, words?: Words): GateNeed => {
-    const p = parts.find(x => x.part === part)
+    const p = old ? undefined : parts.find(x => x.part === part)
     const say = words ?? (n => unitWords(n, p?.unit ?? 'count'))
-    if (!p || p.value == null) return { label, have: 'Not known', need: say(target), far: null, done: false, part, why: p?.words ?? 'Not worked out yet' }
+    if (!p || p.value == null) return { label, have: 'Not known', need: say(target), far: null, done: false, part, why: old ?? p?.words ?? 'Not worked out yet' }
     return { label, have: say(p.value), need: say(target), far: target <= 0 ? 1 : Math.min(1, Math.max(0, p.value / target)), done: p.value >= target, part, why: null }
   }
   const n = (k: string) => Number(limits[k] ?? 0)
@@ -295,34 +333,35 @@ export function gatesOf(limits: ControlLimits, parts: ControlPart[]): ControlGat
 
 // ---------------------------------------------------------------- the stop rules
 
-export interface ControlStop { key: 'first' | 'second' | 'quarter' | 'reserve', part: string, label: string, state: ControlState, value: string, limit: string, /** The date, for the two that have one, and days to it (below 0: past) */ date: string | null, daysLeft: number | null, at: number | null, limitAt: number | null, why: string | null }
+export interface ControlStop { key: 'first' | 'second' | 'quarter' | 'reserve', part: string, label: string, state: ControlState, value: string, limit: string, /** The date, for the two that have one, and days to it (below 0: past) */ date: string | null, daysLeft: number | null, at: number | null, limitAt: number | null, why: string | null, /** The day its value is of, when a passed date was judged on it */ day: string | null }
 
 /**
  * R31's two dates and two lines. A date that has passed is judged on what was
  * there that day: bookings that came later don't undo a stop. Moving the
  * date in System → Rules, with a reason, is how it is answered.
  */
-export function stopsOf(x: Pick<ControlAsk, 'limits' | 'parts' | 'day' | 'nearPercent' | 'stopSoonDays' | 'onDate'>): ControlStop[] {
+export function stopsOf(x: Pick<ControlAsk, 'limits' | 'parts' | 'day' | 'today' | 'nearPercent' | 'stopSoonDays' | 'onDate'>): ControlStop[] {
   const l = x.limits
   const dated = (key: 'first' | 'second', date: string, label: string, needs: Array<[part: string, least: number, name: string]>): ControlStop => {
-    const daysLeft = daysApart(x.day, date)
-    const passed = daysLeft <= 0
-    const then = passed && daysLeft < 0 ? x.onDate?.(date) ?? null : null
+    // Judged on the day the numbers are of; the days left are counted from today
+    const left = daysApart(x.day, date)
+    const passed = left <= 0
+    const then = left < 0 ? x.onDate?.(date) ?? null : null
     const from = then ?? x.parts
     const got = needs.map(([part, least, name]) => ({ part, least, name, p: from.find(p => p.part === part) }))
     const short = got.filter(g => g.p?.value != null && g.p.value < g.least)
     const unknown = got.filter(g => g.p?.value == null)
-    const state: ControlState = short.length ? (passed ? 'red' : daysLeft <= x.stopSoonDays ? 'amber' : 'watch') : unknown.length ? 'none' : 'green'
+    const state: ControlState = short.length ? (passed ? 'red' : left <= x.stopSoonDays ? 'amber' : 'watch') : unknown.length ? 'none' : 'green'
     const first = short[0] ?? unknown[0] ?? got[0]!
     return {
-      key, part: first.part, label, state, date, daysLeft,
+      key, part: first.part, label, state, date, daysLeft: daysApart(x.today ?? x.day, date), day: then ? date : null,
       value: got.map(g => g.p?.value == null ? `${g.name[0]!.toUpperCase()}${g.name.slice(1)}: not known` : `${g.p.value} of ${g.least} ${g.name}`).join(', '), limit: `All of it by ${date}`, at: first.p?.value ?? null, limitAt: first.least,
-      why: unknown.length ? unknown[0]!.p?.words ?? 'Not worked out yet' : passed && daysLeft < 0 && !then ? 'As it is now: nothing was kept for the date itself' : null
+      why: unknown.length ? unknown[0]!.p?.words ?? 'Not worked out yet' : left < 0 && !then ? 'As it is now: nothing was kept for the date itself' : null
     }
   }
   const line = (key: 'quarter' | 'reserve', part: string, label: string, limit: number, words?: Words): ControlStop => {
     const [h] = held(x.parts.find(p => p.part === part), { label, limit, words }, x.nearPercent, 'least')
-    return { key, part, label, date: null, daysLeft: null, state: h?.state ?? 'none', value: h?.value ?? 'Not known', limit: h?.limit ?? '', at: h?.at ?? null, limitAt: limit, why: h ? h.why : 'Not worked out yet' }
+    return { key, part, label, date: null, daysLeft: null, day: null, state: h?.state ?? 'none', value: h?.value ?? 'Not known', limit: h?.limit ?? '', at: h?.at ?? null, limitAt: limit, why: h ? h.why : 'Not worked out yet' }
   }
   return [
     dated('first', String(l.firstDay), 'First stop date', [['bookings', Number(l.firstBookings), 'paid bookings'], ['company_days', Number(l.firstCompanyDays), 'company days']]),

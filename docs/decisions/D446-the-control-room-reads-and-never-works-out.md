@@ -2,22 +2,24 @@
 
 - **Decision (#1088, D430, D431):** System → Control room shows each rule's number against its limit, from the measures' series and the rulebook alone. One pure function a rule (`CONTROL_JUDGES`) gives the colour. Only this month's sales so far are asked for live, from the same sum as the measures.
   - **Five states, not three.** Red is a limit crossed, in the rulebook's own words. Amber is close to one. Green is inside every limit it has. **Watched** has a number and nothing to hold it to (no limit set, none before 2028, the gates). **No number** says why. The last two are never green: a missing figure isn't good news.
-  - **A rule isn't inside while a part of it can't be said** (a cost, a balance or a day of ads nobody entered, an AI desk with no test on file). A breach still shows over it. A partner nobody asked, or a company that bought nothing, doesn't count as missing.
+  - **A rule isn't inside while a part of it can't be said** (a cost, a balance or a day of ads nobody entered, an AI desk with no test on file). A breach still shows over it. A partner nobody asked, or a company that bought nothing, doesn't count as missing. A part the app doesn't measure yet (when a bad rating was read, how long a review waited) doesn't take the colour either, or R19 and R29 would never have one: the tile says a part isn't measured, and the rule says which.
   - **Close is a tenth of the limit,** a setting (0 to 50%). For a share it is a tenth of what is left to 100% when that is less, or "at least 90%" would be amber at 98%.
-  - **A number older than two days is out of date** and loses its colour, a setting (1 to 14 days).
+  - **A number older than two days is out of date** and loses its colour, a setting (1 to 14 days). One read each hour is after three hours, a setting (2 to 24). The gates, break-even and the AI desks' amounts go with their rule: old ones show no number and no tick.
   - **A stop date that has passed is judged on what was there that day.** Bookings that come later don't undo it; moving the date in System → Rules, with a reason, answers it. It is amber within 60 days, a setting (7 to 365), while its numbers aren't there.
   - **What is behind a figure** is a second reading of the same rows over the same dates (`controlRoomBehind.ts`), and the check adds it up to the measure's own top and bottom. Bookings are codes: no guest is named.
   - **A link goes only where the reader can go.** A host's own pages open for its team alone, sys-admins included (D27). One who isn't in it gets a booking's story in System → Activity, and is told why there is no other link. The guard isn't changed.
-  - **The week** ends on Saturday, a setting, so it is ready for a Sunday brief. Each rule is judged by the limits of the week's last day and of the one before, except the AI caps, which keep no history in one place and are read as they are now.
+  - **The week** ends on Saturday, a setting, so it is ready for a Sunday brief. Each rule is judged by the limits of the week's last day and of the one before. The concierge's cap is the exception: it has no history that can be read by day, so today's is used.
 - **Chosen here, for Josh to read:**
   - **R1** is tested on the figure with partners' unlisted stops taken off, as D431 asks.
+  - **R2**'s limit is that of the year its quarter ended in, so January isn't held to a limit October didn't have. Costs with nothing kept to cover them are over it.
   - **R4** is red from its first warning: the rulebook calls passing one a breach.
-  - **R8** needs its days in a row, and is amber until then. Ads that won nothing are held to a day out's limit.
+  - **R8** needs its days in a row, and is amber until then. Each kind of trip is held to the share too, since one can cost too much while its channel doesn't. Ads that won nothing are held to a day out's limit, and bookings that lost money are over any.
   - **R9** is only watched. No campaign says which product it is for, so nothing can say one ran too soon.
   - **R15** is held to the part of the month that has gone, or it would be red on the 1st of every month.
   - **R18**: an ask nobody answered in time is already a no (D80), so a late one counts there, and isn't a breach of its own.
   - **R26** is amber until the time to confirm by, then red.
+  - **R29** is only watched while asking is switched off or WhatsApp isn't on. Nobody was missed: nobody is asked.
   - **R34** is amber when a desk was refused something. The rule held, and somebody should read why.
-- **Left for the issues that build it:** the task or approval a red rule opens comes from the playbooks (#1089) and the approvals inbox (#1090), which add it in `controlRoomTasks()`. AI work a desk left for a person is there now. VAT settled and days run without the owner aren't kept, so Gate 3 never says it is met.
+- **Left for the issues that build it:** the task or approval a red rule opens comes from the playbooks (#1089) and the approvals inbox (#1090), which add it in `controlRoomTasks()`. So do buttons for what a person may do about it: the playbooks hold the fixed list of actions. AI work a desk at its cap left for a person is there now. VAT settled and days run without the owner aren't kept, so Gate 3 never says it is met.
 - **Why:** a page that worked numbers out again would sooner or later disagree with the rule it is about, and a green that means "nobody knows" is worse than no page.
 - **Replaces:** nothing.

@@ -70,6 +70,7 @@ const said = computed(() => {
       <span v-if="read" class="pointer-events-none absolute top-0 z-10 rounded bg-inverted px-2 py-1 text-xs whitespace-nowrap text-inverted" :class="x(read.day) > 50 ? '-translate-x-full' : ''" :style="{ left: `${x(read.day)}%` }"><b>{{ words(read.value) }}</b> {{ dayWords(read.day) }}</span>
     </div>
     <template v-if="large">
+      <p class="sr-only" aria-live="polite">{{ read ? `${dayWords(read.day)}: ${words(read.value)}` : '' }}</p>
       <div class="mt-1 flex justify-between gap-2 text-xs text-muted">
         <span>{{ words(range.low) }}</span><span>{{ back }} days to {{ dayWords(today) }}</span>
       </div>

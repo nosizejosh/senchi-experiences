@@ -28,11 +28,11 @@ If a box at the top says figures are missing, some rules wait for you: enter the
 | **Watched** | There is a number, and nothing to hold it to today |
 | **No number** | Nothing can be said yet. The rule says why, such as a cost nobody has entered |
 
-A rule with a part nobody can say about isn't called **Inside**. A number more than 2 days old says it is out of date.
+A rule waiting for a figure of yours isn't called **Inside**. One with a part the app doesn't measure yet says so. A number too old to count says it is out of date: by default after 2 days, or 3 hours for those read each hour.
 
 ## Open a rule
 
-Tap it for each of its numbers against its limit, what to do, and its last 90 days. The dashed line is the limit. Drag a finger along the line, or use the arrow keys, to read a day; every day is in the table under it. **Its limits and history** opens the rule in **System → Rules**, where a limit is changed.
+Tap it for each of its numbers against its limit, what to do, and its last days, 90 by default. The dashed line is the limit. Drag a finger along the line, or use the arrow keys, to read a day; every day is in the table under it. **Its limits and history** opens the rule in **System → Rules**, where a limit is changed.
 
 ## See what is behind a number
 
@@ -42,4 +42,4 @@ A host's pages open only for its team. If you aren't in it, a booking opens its 
 
 ## Change how it reads
 
-At the bottom: how close counts as **Close**, how many days a trend shows, how old a number may be, when a stop date counts as close, and the day the week's summary ends on. It needs two-step sign-in and a reason. The limits themselves are in **System → Rules** ([71](71-rules.md)).
+At the bottom: how close counts as **Close**, how many days a trend shows, how old a number may be, how old one read each hour may be, when a stop date counts as close, and the day the week's summary ends on. It needs two-step sign-in and a reason. The limits themselves are in **System → Rules** ([71](71-rules.md)).
