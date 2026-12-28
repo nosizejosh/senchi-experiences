@@ -56,10 +56,7 @@ async function open(c: { areaId: string, category: string }) {
   await navigateTo({ query: { area: c.areaId, kind: c.category } }, { replace: true })
   find.value = ''
   await nextTick()
-  // The System panel scrolls (#78), not the window: scrollIntoView() would push the app's own header off the screen as well
-  let panel = list.value?.parentElement
-  while (panel && !/auto|scroll/.test(getComputedStyle(panel).overflowY)) panel = panel.parentElement
-  if (list.value) panel?.scrollBy({ top: list.value.getBoundingClientRect().top - panel.getBoundingClientRect().top - 16 })
+  list.value?.scrollIntoView({ block: 'start' })
   list.value?.focus({ preventScroll: true })
 }
 
@@ -164,7 +161,8 @@ const areaItems = computed(() => (data.value?.areas ?? []).map(a => ({ value: a.
               <tr v-for="k in rows" :key="k.key">
                 <th scope="row" class="px-2 text-left font-medium text-highlighted">{{ k.name }}<span v-if="k.retired" class="block text-xs font-normal text-muted">Retired</span></th>
                 <td v-for="c in k.cells" :key="c.areaId" class="p-0">
-                  <button type="button" class="flex w-full flex-wrap items-baseline justify-between gap-x-3 rounded-md border px-3 py-2 text-left hover:border-inverted focus-visible:outline-2 focus-visible:outline-primary" :class="c.gap ? 'border-warning/40 bg-warning/10' : 'border-default'" @click="open(c)">
+                  <!-- relative: the words for a screen reader stay in the cell, or they stretch the page past its panel -->
+                  <button type="button" class="relative flex w-full flex-wrap items-baseline justify-between gap-x-3 rounded-md border px-3 py-2 text-left hover:border-inverted focus-visible:outline-2 focus-visible:outline-primary" :class="c.gap ? 'border-warning/40 bg-warning/10' : 'border-default'" @click="open(c)">
                     <span class="text-highlighted"><span class="sr-only">{{ k.name }}, {{ c.area }}: </span><b class="tabular-nums">{{ c.located }}</b> located · <b class="tabular-nums">{{ c.bookable }}</b> bookable</span>
                     <span class="text-muted">{{ k.retired ? '' : gapWords(c) }}{{ c.heard ? `${k.retired ? '' : ' · '}${c.heard} heard of` : '' }}</span>
                   </button>
@@ -189,7 +187,7 @@ const areaItems = computed(() => (data.value?.areas ?? []).map(a => ({ value: a.
         </ul>
       </UCard>
 
-      <section ref="list" tabindex="-1" aria-labelledby="entries-h" class="space-y-3 outline-none">
+      <section ref="list" tabindex="-1" aria-labelledby="entries-h" class="scroll-mt-4 space-y-3 outline-none">
         <h2 id="entries-h" class="font-semibold text-highlighted">Experiences ({{ filtered ? `${shown.length} of ${data.entries.length}` : data.entries.length }})</h2>
         <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <UInput v-model="find" type="search" icon="i-lucide-search" placeholder="Find by name" aria-label="Find by name" class="col-span-2 sm:w-56" />
