@@ -62,6 +62,7 @@ A group's review before a save says what follows a change: "New bookings and ask
 | Treasure trails: a treasure opens within (25 metres; 300 on a boat trip) and shows from (400), the camera closes near water within (30, never under 20) and while walking faster than (2 km/h, never over 4), a clip's length (20 seconds), treasures on a trail (12) | `layers/trails/shared/utils/trailRules.ts` `TRAIL_RULES` | System → Planner (`rules.trails`); owner platform; a trail kept for a walk keeps its own | D306, D307 (#128) |
 | Go hunts: minutes between a team's finds (10), people in a team (4), people one marshal looks after (6), ends before sunset by (60 minutes), the longest (3 hours) | `layers/trails/shared/utils/huntRules.ts` `HUNT_RULES` | System → Planner (`rules.hunts`); owner platform; kept on a hunt (`hunt.rules`) | D386 (#934) |
 | The business limits, rules R1 to R38, what level 2 asks first, and how many days the measures are worked out again each night (35): listed in [71](71-rulebook.md) | `layers/rules/shared/utils/rulebook.ts` `RULEBOOK`, `RAISING_GROUP` | System → Rules (`rules.r1` onward); owner platform | D430, D431 (#1086, #1087) |
+| What the rules do by themselves: a switch for each playbook, all off | `layers/rules/server/playbooks/registry.ts` `PLAYBOOK_RULES`, `PLAYBOOKS` | System → Rules → Playbooks (`rules.playbooks`); owner platform. Their limits and levels are the rulebook's | D449 (#1089) |
 | People around: on or off (off), the lawyer has said yes (not yet; the live site needs both, D409), message guests when someone asks or says yes (on, D410), others can see a guest from (3 days before), things to be up for (3), a number shows from (3 people), seats at a table (4), tables open (2), asks waiting (3), cleared after the trip by (30 days; chats too) | `layers/around/shared/utils/aroundRules.ts` `AROUND_RULES` | System → Planner (`rules.people-around`); owner platform | D387 (#935), D409, D410 (#982) |
 | People around, for one host's guests: offered or not (offered) | `layers/around/shared/utils/aroundRules.ts` `AROUND_HOST_RULES` | Settings → Booking rules (`rules.people-around-stays`); owner host | D387 (#935) |
 | Tour organisers: on or off (off), the largest group one can plan (40), trips open at once (10), places one person can take (10), joining closes before the trip by (7 days), shared numbers seen after it for (1 day) | `layers/organisers/shared/utils/organiserRules.ts` `ORGANISER_RULES` | System → Groups and split payment (`rules.organisers`); owner platform | D415 to D418 (#892) |
@@ -187,6 +188,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | How far back a measure looks when its name doesn't say: partners' answers (90 days), days to pay a partner, quotes sent and guests asked (30) | `layers/rules/shared/measures/sums.ts` `LOOKS_BACK` | technical: part of what each measure is, as 30d is of `kept_share_30d`; another length would be another measure (D431) |
 | Month ends the measures work out again each night, beyond the days the setting says (12) | `layers/rules/shared/measures/sums.ts` `MONTH_ENDS_AGAIN` | technical: keeps a year of months equal to Reports |
 | How long a run of the measures may take (2 hours a night, 15 minutes an hour's), and how many failing in a row end it (5) | `layers/rules/server/plugins/measures.ts` `RUN_SECONDS`, `layers/rules/server/measures/series.ts` `GIVE_UP` | technical |
+| What a playbook may do | `layers/rules/server/playbooks/actions.ts` `ACTIONS` | the fixed list (D449); its numbers are answers' codes and how a list of names reads, not rules |
 | The most days one run of the measures works out again (120) | `layers/rules/shared/utils/rulebook.ts` `AGAIN_MAX` | technical: keeps a run to minutes; how many a night does is the rulebook's own setting (D431) |
 
 ## 5. Spans of time written inline
@@ -195,6 +197,7 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 
 | File | Count | What |
 | --- | --- | --- |
+| `layers/rules/server/playbooks/run.ts` | 1 | a playbook's action still going after 5 minutes was cut off, and is taken up again (technical, D449) |
 | `layers/booking/server/api/admin/platform/home.get.ts` | 1 | a report covers at most 400 days (technical) |
 | `layers/booking/server/api/host/[slug]/home.get.ts` | 1 | the same |
 | `layers/catalogue/server/api/host/[slug]/assistants.get.ts` | 1 | the same |

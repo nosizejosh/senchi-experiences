@@ -146,7 +146,7 @@
   },
   "rules": {
     "name": "Senchi test plan: rules",
-    "numbers": ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "B5", "0", "A5", "B6"],
+    "numbers": ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "B5", "0", "A5", "B6", "D1", "D2", "D3", "D4"],
     "retired": []
   },
   "scouts": {
