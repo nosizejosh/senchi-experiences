@@ -851,6 +851,8 @@ jobs:
             nogrep -qi 'photograph\|branded banner' <(jq -c '.content.faqs // .content' /tmp/body)
           done
           echo "== System pages' data: audit log sorting, paging and search; users banned and promoted; sys-admin counts; database numbers (#339, feature map S1, S3, S4, S5)"
+          # Nothing is written there since #1037 (D427): a dozen rows from before, as production has
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into audit_log (category, action, target_type, created_at) select 'auth', case when n = 1 then 'reset_password' else '/sign-in/email' end, 'user', now() - make_interval(hours => n) from generate_series(1, 12) n"
           A=$H/api/admin/audit-logs
           check -b /tmp/cj "$A?limit=100&sortBy=createdAt&sortDir=asc"; [ "$code" = 200 ]
           jq -e '.total >= 10 and (.data | length) > 1 and ((.data | map(.createdAt)) == (.data | map(.createdAt) | sort))' /tmp/body > /dev/null
