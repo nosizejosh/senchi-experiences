@@ -52,7 +52,7 @@ const ACTION: Record<string, string> = {
   'team.invited': 'Invited someone', 'team.invitation_cancelled': 'Invitation cancelled', 'team.invitation_declined': 'An invitation was declined', 'team.joined': 'Joined the team', 'team.left': 'Left the team', 'team.role_changed': 'Role changed',
   'product.create': 'Product added', 'product.update': 'Product changed', 'product.publish': 'Put on sale', 'product.unpublish': 'Taken off sale', 'product.draft': 'Back to a draft',
   'schedule.rule.add': 'Start times added', 'schedule.rule.remove': 'Start times taken off', 'schedule.exception.set': 'A day changed', 'schedule.exception.remove': 'A day put back', 'schedule.partner_days': 'Days and times changed', 'schedule.partner_closed': 'Dates closed', 'schedule.partner_opened': 'A date opened again',
-  'listing.submitted': 'Experience sent to the host', 'listing.accepted': 'Experience accepted', 'listing.changes': 'Changes asked for', 'listing.declined': 'Experience declined', 'listing.photo_added': 'Photo added',
+  'partner.booking_off': 'Off for the partner too', 'partner.booking_moved': 'Moved for the partner too', 'listing.withdrawn': 'Taken back by the partner', 'listing.submitted': 'Experience sent to the host', 'listing.accepted': 'Experience accepted', 'listing.changes': 'Changes asked for', 'listing.declined': 'Experience declined', 'listing.photo_added': 'Photo added',
   'trail.save': 'Trail saved', 'trail.publish': 'Trail published', 'trail.unpublish': 'Trail taken down',
   'partner.create': 'Partner added', 'partner.update': 'Partner changed', 'partner_check.add': 'Partner check recorded', 'partner_check.archive': 'Partner check taken off', 'partner.answer_hours_changed': 'Answering hours changed',
   'payout.marked_paid': 'Payout marked paid', 'payout.recipient_registered': 'Mobile money for payouts set', 'payout.account_told': 'Told that the payout account changed', 'payout.statement_sent': 'Statement sent',
@@ -87,6 +87,8 @@ const ACTION: Record<string, string> = {
 /** The same, said to the partner it is about */
 const TO_PARTNER: Record<string, string> = {
   'partner.ask_told': 'The host asked for a stop', 'booking.line_accepted': 'Said yes', 'booking.line_declined': 'Said no', 'booking.line_timed_out': 'Not answered in time',
+  'partner.booking_off': 'A booking you were on was cancelled', 'partner.booking_moved': 'A booking you are on moved to another day', 'listing.withdrawn': 'Taken back from the host',
+  'partner.in_stay_told': 'A guest in a flat ordered from you', 'partner.in_stay_moved': 'An order moved', 'partner.in_stay_off': 'An order is off',
   'partner.move_told': 'Told a guest asked to move (weather)', 'payout.marked_paid': 'Payout sent to you', 'listing.partner_told': 'Told the answer about your experience'
 }
 
@@ -135,8 +137,8 @@ export function changedFieldWords(change: TimelineEntry['change'], cedis: (pesew
 
 export const timelineAmount = (d: Record<string, unknown> | null): number | null => typeof d?.amountPesewas === 'number' ? d.amountPesewas : null
 
-/** A message's own row in WhatsApp's ledger, and the line that already says it was sent */
-const SAID_BY: Record<string, string> = { partner_ask: 'partner.ask_told', partner_move: 'partner.move_told', partner_change: 'partner.change_told', booking_details: 'booking.message_sent', quote_ready: 'booking.message_sent' }
+/** A message's own row in WhatsApp's ledger, or a partner's own line of a booking (#1034), and the line that already says it to the host */
+const SAID_BY: Record<string, string> = { 'partner.booking_off': 'booking.cancelled', 'partner.booking_moved': 'booking.date_changed', partner_ask: 'partner.ask_told', partner_move: 'partner.move_told', partner_change: 'partner.change_told', booking_details: 'booking.message_sent', quote_ready: 'booking.message_sent' }
 const SAME_TIME_MS = 2 * 60_000
 
 /** One telling, one line: a message's own row goes when the line about it is there */

@@ -423,9 +423,9 @@ export async function setUnit(organizationId: string, productId: string, input: 
 
 /** A new code: the printed card, and every phone that opened the menu with it, stop at once */
 export async function renewUnitCode(organizationId: string, productId: string, userId: string) {
-  const [u] = await getAdminDB().update(stayUnit).set({ code: newUnitCode(), codeChangedAt: new Date() }).where(and(eq(stayUnit.productId, productId), eq(stayUnit.organizationId, organizationId))).returning({ label: stayUnit.label })
+  const [u] = await getAdminDB().update(stayUnit).set({ code: newUnitCode(), codeChangedAt: new Date() }).where(and(eq(stayUnit.productId, productId), eq(stayUnit.organizationId, organizationId))).returning({ id: stayUnit.id })
   if (!u) throw new BookingError(404, 'Flat not found')
-  await trace({ action: 'in_stay.code_changed', userId, subject: { type: 'stay_unit', id: u.label } })
+  await trace({ action: 'in_stay.code_changed', userId, subject: { type: 'stay_unit', id: u.id } })
 }
 
 /** Puts a thing on the menu: not at all, as well as on the site, or only in the flats (then no public page, plan or API shows it) */

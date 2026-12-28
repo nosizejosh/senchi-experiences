@@ -190,7 +190,7 @@ export function activityKind(action: string): ActivityKind {
 }
 
 /** Keys whose value is often typed, or a provider's own words: one of our words is a fact, anything else is kept beside the event (`trace()`) */
-const BESIDE = { about: ['stop', 'company', 'product'], reason: ['reason', 'why'], error: ['error', 'failure', 'note'] } as const
+const BESIDE = { about: ['stop', 'company', 'product', 'label'], reason: ['reason', 'why'], error: ['error', 'failure', 'note'] } as const
 /** An email address, or enough digits in a row to be a phone. Our own references (INV-2027-00012) aren't one */
 const CONTACT = /\S+@\S+|(?<![\w-])\+?\d(?:[ .-]?\d){8,}/g
 
@@ -210,7 +210,7 @@ const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|t
 export const activityPlatformOnly = (action: string) => PLATFORM_ONLY.test(action)
 
 /** What a supplying partner may see of a host's events: what it was asked, what it answered, its own days, listings and payouts */
-const PARTNER_SEES = /^(?:partner\.(?:ask_told|move_told|change_told)|booking\.(?:contact_opened|line_(?:accepted|declined|timed_out)|move_(?:asked|accepted|declined)|weather_change_(?:asked|accepted|declined|ended))|schedule\.[a-z_.]+|listing\.[a-z_]+|payout\.[a-z_]+)$/
+const PARTNER_SEES = /^(?:partner\.(?:ask_told|move_told|change_told|booking_off|booking_moved|in_stay_told|in_stay_moved|in_stay_off)|booking\.(?:contact_opened|line_(?:accepted|declined|timed_out)|move_(?:asked|accepted|declined)|weather_change_(?:asked|accepted|declined|ended))|schedule\.[a-z_.]+|listing\.[a-z_]+|payout\.[a-z_]+)$/
 export const activityPartnerSees = (action: string) => PARTNER_SEES.test(action)
 
 /** On a row a partner can read there is no money but its own payout's (D402): the host's prices and margin never travel with it, in a fact or in a change */

@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 import { activityEvent } from '../../../server/database/schema'
-import { activityAction, ACTIVITY_KINDS, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, changeForPartner, factsForPartner, fieldsChanged } from '../../../layers/activity/shared/utils/activity'
+import { activityAction, ACTIVITY_KINDS, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, changeForPartner, factsForPartner, fieldsChanged, wordsBeside } from '../../../layers/activity/shared/utils/activity'
 import { activityByDay, activityWho, activityWords, changedFieldWords, timelineAmount, timelineDetails, withoutTwice, type TimelineEntry } from '../../../layers/activity/shared/utils/activityWords'
 import { activityGroups, activityLine, dayAfter, isActivityDay } from '../../../layers/activity/shared/utils/activityPage'
 import { viewOf } from '../../../layers/activity/server/utils/activityFeed'
@@ -124,6 +124,21 @@ describe('what is kept', () => {
   })
 })
 
+describe('words go beside an event, never in it (#1037, D427)', () => {
+  const beside = (facts: Record<string, unknown>, words?: Parameters<typeof wordsBeside>[0]) => wordsBeside(words, facts, activityFacts(facts).left)
+  it('one of our own words is a fact; what someone typed is beside it', () => {
+    expect(beside({ reason: 'late_payment' })).toEqual({ about: null, reason: null, error: null })
+    expect(beside({ reason: 'Goodwill for Yaa', error: 'Refused', stop: 'Bonfire' })).toEqual({ about: 'Bonfire', reason: 'Goodwill for Yaa', error: 'Refused' })
+    expect(beside({ company: 'GCB', why: 'Asked by phone' })).toMatchObject({ about: 'GCB', reason: 'Asked by phone' })
+  })
+  it('contacts are masked, and our references are not', () => {
+    expect(beside({ reason: 'Call 024 000 0012 or +233240000012, yaa@example.com; replaced by INV-2027-00012, PO-20270104-01, SNCH-7KQ2MD-1' }).reason).toBe('Call [number] or [number], [email] replaced by INV-2027-00012, PO-20270104-01, SNCH-7KQ2MD-1')
+  })
+  it('a field named alone says only that it changed; a limit for each contact is a number, and a contact never is', () => {
+    expect(activityChange([{ field: 'whatsappContact' }, { field: 'holdsPerContact', before: 3, after: 1 }, { field: 'contact', before: 1, after: 2 }])).toEqual([{ field: 'whatsappContact', kept: false }, { field: 'holdsPerContact', before: 3, after: 1 }, { field: 'contact', kept: false }])
+  })
+})
+
 describe('which filter, whose, and what a partner may see', () => {
   it.each([['booking.submitted', 'booking'], ['payment.received', 'money'], ['booking.payment_refunded', 'money'], ['partner.ask_told', 'partner'], ['booking.line_accepted', 'partner'], ['push_trip_reminder', 'message'], ['reset_password', 'message'], ['guest.exported', 'access'], ['organiser.numbers_read', 'access'], ['whatsapp.chat_read', 'access'], ['product.create', 'product'], ['rules.settings_changed', 'settings'], ['auth.sign-in.email', 'team'], ['redis_get_failed', 'system']])('%s', (action, kind) => {
     expect(activityKind(action)).toBe(kind)
@@ -203,6 +218,12 @@ describe('the timeline\'s words', () => {
   it('newest first, under their days', () => {
     const e = (at: string) => ({ at }) as TimelineEntry
     expect(activityByDay([e('2027-01-04T08:44:00Z'), e('2027-01-04T09:14:00Z'), e('2027-01-06T10:05:00Z')]).map(d => [d.day, d.entries.map(x => x.at.slice(11, 16))])).toEqual([['2027-01-06', ['10:05']], ['2027-01-04', ['09:14', '08:44']]])
+  })
+
+  it('a partner\'s own line of a booking is the partner\'s to read: the host has read it already (#1034)', () => {
+    const e = (action: string) => ({ at: '2027-01-04T08:44:00Z', action, bookingCode: 'SNCH-7KQ2MD' })
+    expect(withoutTwice([e('partner.booking_off'), e('booking.cancelled'), e('partner.booking_moved')]).map(x => x.action)).toEqual(['booking.cancelled', 'partner.booking_moved'])
+    expect(['partner.booking_off', 'partner.booking_moved', 'partner.in_stay_told', 'listing.withdrawn'].map(a => [activityPartnerSees(a), activityKind(a), activityWords(a, {}, 'partner') !== activityWords(a)])).toEqual(Array(4).fill([true, 'partner', true]))
   })
 
   it('one telling is one line, and a message nobody else mentions stays', () => {

@@ -78,6 +78,7 @@ async function whose(db: DB, type: string | null, id: string | null, facts: Reco
   if (id && uuid && type === 'booking_line') return one(sql`select b.organization_id as "organizationId", b.id as "bookingId", b.code as "bookingCode" from booking_line l join booking b on b.id = l.booking_id where l.id = ${id}::uuid`)
   if (id && type === 'invoice') return one(sql`select b.organization_id as "organizationId", b.id as "bookingId", b.code as "bookingCode" from invoice i join booking b on b.id = i.booking_id where i.number = ${id}`)
   if (id && uuid && type === 'file') return one(sql`select organization_id as "organizationId" from file where id = ${id}::uuid`)
+  if (id && uuid && type === 'stay_unit') return one(sql`select organization_id as "organizationId" from stay_unit where id = ${id}::uuid`)
   // A partner a host added: the host's event, about the partner
   if (id && uuid && type === 'organization' && typeof addedBy === 'string') return one(sql`select id as "organizationId" from organization where slug = ${addedBy} limit 1`)
   if (id && type === 'organization') return one(sql`select id as "organizationId" from organization where ${uuid ? sql`id = ${id}::uuid` : sql`slug = ${id}`} limit 1`)
@@ -99,9 +100,9 @@ export async function trace(input: TraceInput, tx?: DB): Promise<string | null> 
   if (tx) return write(input, tx)
   try {
     const db = getAdminDB()
-    // Its words are half of it: both or neither
+    // Its words, and its partners' lines, are half of it: all or none
     const beside = wordsBeside(input.words, input.facts, activityFacts(input.facts).left)
-    return Object.values(beside).some(Boolean) ? await db.transaction(async tx => await write(input, tx)) : await write(input, db)
+    return Object.values(beside).some(Boolean) || CONCERNS[input.action] ? await db.transaction(async tx => await write(input, tx)) : await write(input, db)
   }
   catch (err) {
     notKept(input.action, err)
@@ -115,7 +116,11 @@ async function supplierIn(db: DB, bookingId: string, hostId: string, facts: Reco
   const stop = facts?.line
     ? sql`id = ${String(facts.line)}::uuid`
     : facts?.product ? sql`product_slug = ${String(facts.product)}` : null
-  if (stop) return (await of(sql`select supplier_organization_id as id from booking_line where booking_id = ${bookingId}::uuid and ${stop} and supplier_organization_id is not null limit 1`))[0]?.id ?? null
+  if (stop) {
+    const [l] = await of(sql`select supplier_organization_id as id from booking_line where booking_id = ${bookingId}::uuid and ${stop} and supplier_organization_id is not null limit 1`)
+    // What a guest ordered in the flat is a line of its order (#1034)
+    return (l ?? (facts?.line ? (await of(sql`select supplier_organization_id as id from stay_order_item where id = ${String(facts.line)}::uuid and booking_id = ${bookingId}::uuid`))[0] : undefined))?.id ?? null
+  }
   if (!isActivityId(facts?.change)) return null
   const all = await of(sql`select distinct s->>'organizationId' as id from weather_change c cross join jsonb_array_elements(c.suppliers) s where c.id = ${String(facts.change)}::uuid and c.booking_id = ${bookingId}::uuid and s->>'organizationId' <> ${hostId}`)
   return all.length === 1 ? all[0]!.id : null
@@ -130,6 +135,17 @@ async function onlyReal(db: DB, facts: Record<string, string | number | boolean>
   if ((await db.execute(sql`select 1 from payment where reference = ${facts.reference} limit 1`)).rows.length) return facts
   const { reference: _typed, ...rest } = facts
   return Object.keys(rest).length ? rest : null
+}
+
+/** A booking off, or on another day, is news to each partner with a stop on it: a line of its own for each (#1034), since one event names one partner */
+const CONCERNS: Record<string, string> = { 'booking.cancelled': 'partner.booking_off', 'booking.date_changed': 'partner.booking_moved' }
+/** Until it is paid for, no partner has heard of it */
+const HEARD = ['awaiting_partner', 'confirmed', 'balance_due', 'paid']
+
+/** The partners a booking concerns: a stop that wasn't swapped away, nor turned down by them */
+async function partnersOn(db: DB, bookingId: string, hostId: string): Promise<string[]> {
+  return ((await db.execute(sql`select distinct l.supplier_organization_id as id from booking_line l
+    where l.booking_id = ${bookingId}::uuid and l.supplier_organization_id <> ${hostId}::uuid and l.swapped_at is null and l.decline_reason is null and l.status <> 'declined'`)).rows as Array<{ id: string }>).map(r => r.id)
 }
 
 /** Paystack's news of a refund names the refund; the story is pulled by the payment it came from */
@@ -178,7 +194,7 @@ async function write(input: TraceInput, db: DB): Promise<string> {
   if (level === 'platform') supplier = null
   const reference = typeof kept?.reference === 'string' ? kept.reference : await refundedPayment(db, input.facts?.paystackRefundId)
   const change = activityChange(input.change) as ActivityChange[] | null
-  const [row] = await db.insert(activityEvent).values({
+  const row = {
     ...(input.at ? { at: input.at } : {}),
     level,
     kind: input.kind ?? activityKind(action),
@@ -202,10 +218,20 @@ async function write(input: TraceInput, db: DB): Promise<string> {
     jobRunId: c.jobRunId ?? null,
     webhookEventId: c.webhookEventId ?? null,
     auditId: input.auditId ?? null
-  }).returning({ id: activityEvent.id })
+  }
+  const [written] = await db.insert(activityEvent).values(row).returning({ id: activityEvent.id })
   const { about, reason, error } = wordsBeside(input.words, input.facts, left)
-  if (about || reason || error) await db.insert(eventWords).values({ eventId: row!.id, bookingId: found.bookingId, about, reason, error })
-  return row!.id
+  if (about || reason || error) await db.insert(eventWords).values({ eventId: written!.id, bookingId: found.bookingId, about, reason, error })
+  const news = CONCERNS[action]
+  if (news && level === 'tenant' && organizationId && found.bookingId && row.outcome === 'success') {
+    const was = action === 'booking.cancelled' ? kept?.from : ((await db.execute(sql`select status from booking where id = ${found.bookingId}::uuid`)).rows[0] as { status: string } | undefined)?.status
+    if (HEARD.includes(String(was))) {
+      for (const id of await partnersOn(db, found.bookingId, organizationId)) {
+        await db.insert(activityEvent).values({ ...row, action: news, kind: activityKind(news), supplierOrganizationId: id, facts: action === 'booking.date_changed' ? factsForPartner(news, { from: kept?.from ?? '', to: kept?.to ?? '' }) : null, change: null, paymentReference: null, auditId: null })
+      }
+    }
+  }
+  return written!.id
 }
 
 /**

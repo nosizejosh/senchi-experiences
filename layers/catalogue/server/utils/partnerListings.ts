@@ -190,10 +190,11 @@ export async function submitListing(partner: { id: string, name: string }, id: s
 }
 
 /** Back to a draft before the host decides */
-export async function withdrawListing(partnerId: string, id: string) {
+export async function withdrawListing(partnerId: string, id: string, userId: string) {
   await own(partnerId, id)
   const [l] = await getAdminDB().update(partnerListing).set({ status: 'draft', submittedAt: null }).where(and(eq(partnerListing.id, id), eq(partnerListing.partnerOrganizationId, partnerId), eq(partnerListing.status, 'submitted'))).returning()
   if (!l) throw fail(409, 'Your host has already answered. Open it again.')
+  await trace({ action: 'listing.withdrawn', userId, subject: { type: 'partner_listing', id: l.id }, facts: { kind: l.kind } })
   return await view(l)
 }
 

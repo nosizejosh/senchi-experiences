@@ -393,7 +393,7 @@ export async function saveAffiliate(id: string | null, input: AffiliateInput, op
     await tx.insert(settingChange).values({ key: `affiliate:${row!.id}`, before: before ? noTin(before) : null, after: noTin(row!), reason: opts.reason, changedBy: opts.userId })
     return row!
   })
-  await trace({ action: id ? 'affiliate.changed' : 'affiliate.added', userId: opts.userId, subject: { type: 'affiliate', id: out.slug }, facts: { reason: opts.reason } })
+  await trace({ action: id ? 'affiliate.changed' : 'affiliate.added', userId: opts.userId, subject: { type: 'affiliate', id: out.id }, facts: { reason: opts.reason } })
   return { id: out.id }
 }
 
