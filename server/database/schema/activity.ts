@@ -64,6 +64,8 @@ export const activityEvent = pgTable('activity_event', {
   index('activity_event_supplier_idx').on(t.supplierOrganizationId, t.at).where(sql`${t.supplierOrganizationId} is not null`),
   index('activity_event_payment_idx').on(t.paymentReference).where(sql`${t.paymentReference} is not null`),
   index('activity_event_request_idx').on(t.requestId).where(sql`${t.requestId} is not null`),
+  index('activity_event_actor_idx').on(t.actorUserId).where(sql`${t.actorUserId} is not null`),
+  index('activity_event_subject_idx').on(t.subjectId).where(sql`${t.subjectId} is not null`),
   index('activity_event_audit_idx').on(t.auditId).where(sql`${t.auditId} is not null`),
   index('activity_event_at_idx').on(t.at),
   index('activity_event_written_idx').on(t.writtenAt),

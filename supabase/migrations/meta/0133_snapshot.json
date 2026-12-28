@@ -1,5 +1,5 @@
 {
-  "id": "f34c2a56-0ab0-4488-98e7-3a70b7a3bd5f",
+  "id": "f872e3aa-9156-4377-9224-7df4a0e64a88",
   "prevId": "23ae09df-b1ca-4f56-9c3d-bb39f3704c8d",
   "version": "7",
   "dialect": "postgresql",
@@ -20366,6 +20366,38 @@
           ],
           "isUnique": false,
           "where": "\"activity_event\".\"request_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "activity_event_actor_idx": {
+          "name": "activity_event_actor_idx",
+          "columns": [
+            {
+              "expression": "actor_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"activity_event\".\"actor_user_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "activity_event_subject_idx": {
+          "name": "activity_event_subject_idx",
+          "columns": [
+            {
+              "expression": "subject_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"activity_event\".\"subject_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
