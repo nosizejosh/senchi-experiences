@@ -33,7 +33,7 @@ A reason someone typed, or what an email or payment service answered, is under i
 
 ## Download it
 
-**Download CSV** takes the lines your filters show, up to 10,000. It needs two-step sign-in and a reason. That you did it is a line under **Who looked**, with your reason beside it. Leave guests' names out of the reason: forgetting a guest doesn't reach it.
+**Download CSV** takes the lines your filters show, up to 10,000. It needs two-step sign-in and a reason. That you did it is a line under **Who looked**, with your reason beside it. What people typed on a booking isn't in the file, because it can name the guest: it says **on the page**. Leave guests' names out of the reason: forgetting a guest doesn't reach it.
 
 ## When something jumps
 

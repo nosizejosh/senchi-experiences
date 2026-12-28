@@ -181,7 +181,7 @@ try {
   r = await hostAdmin.who('POST', `/api/host/senchi/bookings/${b.code}/messages`, { kind: 'booking' })
   check(r.status === 200, `the booking sent again (${r.status} ${r.json?.result})`)
   await withTwoStep(db, adminEmail, async () => {
-    r = await admin('POST', `/api/host/senchi/bookings/${b.code}/cancel`, { why: 'full_refund', expectRefundPesewas: c.json.amountPesewas, reason: 'Goodwill for Yaa, a vegetarian' })
+    r = await admin('POST', `/api/host/senchi/bookings/${b.code}/cancel`, { why: 'full_refund', expectRefundPesewas: c.json.amountPesewas, reason: 'Goodwill for Yaa, a vegetarian, on 024 000 0095' })
   })
   check(r.status === 200, `cancelled, everything back, with a reason staff typed (${r.status} ${r.text.slice(0, 120)})`)
   es = await eventsOf(b.code)
@@ -396,7 +396,8 @@ try {
   const failed82 = await waitFor(() => all82('outcome=failure&q=auth.'), f => f.lines.length > 0, { ceilingMs: 5_000 }), only82 = await all82('level=platform'), theirs82 = await all82(`org=${partnerId}`)
   check(failed82.lines.length > 0 && failed82.lines.every(l => l.outcome === 'failure') && got(failed82, 'auth.sign-in.email')?.by === 'someone not signed in' && only82.lines.length > 0 && only82.lines.every(l => l.level === 'platform') && theirs82.lines.length > 0 && theirs82.lines.every(l => l.partner === `Activity partner ${suffix}` || l.organization?.name === `Activity partner ${suffix}`), `by outcome, by who sees it, by business (${failed82.lines.length}, ${only82.lines.length}, ${theirs82.lines.length})`)
   check((await all82('q=%25')).lines.length === 0 && (await all82('q=zzz%5C')).lines.length === 0, 'a % finds a %, and a backslash breaks nothing')
-  check(!/240000095|Traceable|vegetarian|yaa-/i.test(JSON.stringify(whole)), 'no guest in any of it')
+  check(got(whole, 'booking.refund_override')?.reason === 'Goodwill for Yaa, a vegetarian, on [number]', `the reason staff typed, its phone number masked (${got(whole, 'booking.refund_override')?.reason})`)
+  check(!PERSONAL.test(JSON.stringify(whole.lines.map(l => ({ ...l, reason: null })))), 'and no guest in anything but what they typed')
   for (const [who, name, want] of [[hostAdmin.who, 'a host', 403], [partnerOwner.who, 'a partner', 403], [person(H), 'nobody signed in', 401]]) {
     const said = [await who('GET', '/api/admin/activity'), await who('POST', '/api/admin/activity/export', { reason: 'Let me' }), await who('GET', '/api/admin/activity/agents')].map(x => x.status)
     check(said.every(x => x === want), `${name} → ${want} (${said})`)
@@ -412,7 +413,7 @@ try {
     const taken = await file82({ filter: { q: b.code }, reason: `Asked by the auditor ${suffix}` })
     const rows82 = taken.text.trim().split('\r\n')
     check(plain82.status === 403 && r.status === 400 && taken.status === 200 && rows82.length === (await all82(`q=${b.code}`)).lines.length + 1 && rows82.some(x => x.includes('Payment received') && x.includes(cedis) && x.includes(c.json.reference)), `refused without two-step, refused without a reason, then the lines (${plain82.status}, ${r.status}, ${taken.status}, ${rows82.length} rows)`)
-    check(!PERSONAL.test(taken.text), 'and no guest in it')
+    check(!PERSONAL.test(taken.text), 'and no guest in it, nor what staff typed on a booking')
   })
   const took = (await db.query(`SELECT e.*, w.reason FROM activity_event e JOIN activity_words w ON w.event_id = e.id WHERE e.action = 'activity.exported' AND e.actor_user_id = $1 AND e.at >= $2`, [adminId, started])).rows
   check(took.length === 1 && took[0].level === 'platform' && took[0].reason === `Asked by the auditor ${suffix}` && !JSON.stringify({ ...took[0], reason: null }).includes('auditor'), `the download is a line, the reason beside it and not in it (${took.length})`)

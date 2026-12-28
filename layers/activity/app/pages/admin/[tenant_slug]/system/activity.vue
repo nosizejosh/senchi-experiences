@@ -14,7 +14,7 @@ const view = computed(() => route.query.view === 'log' ? 'log' : 'lines')
   <div class="space-y-4 p-4">
     <div class="space-y-1">
       <h1 class="text-xl font-semibold text-highlighted">Activity</h1>
-      <p class="max-w-3xl text-sm text-muted">Everything that happens on the site leaves one line: what it was, who did it and when, in Accra time, never a guest's name or number.</p>
+      <p class="max-w-3xl text-sm text-muted">Everything that happens on the site leaves one line: what it was, who did it and when, in Accra time. No line holds a guest's name or number; a reason someone typed beside one can, so the file leaves out those on bookings.</p>
     </div>
     <nav class="flex gap-2" aria-label="Activity">
       <UButton v-for="v in VIEWS" :key="v.value" :label="v.label" :to="{ query: v.value === 'log' ? { view: 'log' } : {} }" :active="view === v.value" active-variant="subtle" variant="ghost" color="neutral" class="min-h-11 sm:min-h-0" :aria-current="view === v.value ? 'page' : undefined" />

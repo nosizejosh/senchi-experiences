@@ -15,14 +15,15 @@ const body = z.object({ filter: z.record(z.string(), z.unknown()).default({}), r
  * POST /api/admin/activity/export { filter, reason } — the lines the filters
  * give, as a file (#1036, D426; Josh, 27 December): a sys-admin with two-step
  * sign-in, who says why. The download is an event, with the reason beside it,
- * written before the file is given: no line, no file.
+ * written before the file is given: no line, no file. A reason staff typed on
+ * a booking can name its guest, so the file doesn't have it (D427).
  */
 export default defineEventHandler(async (event) => {
   const admin = await requireMoneyAdmin(event)
   const b = body.safeParse(await readBody(event).catch(() => null))
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'Say why, in a few words (up to 300 characters).' })
   const { after: _page, ...filter } = platformQuery(b.data.filter)
-  const { lines, next } = await platformFeed(filter, { limit: ACTIVITY_CSV_MOST })
+  const { lines, next } = await platformFeed(filter, { limit: ACTIVITY_CSV_MOST, file: true })
   if (next) throw createError({ statusCode: 400, statusMessage: `That is more than ${ACTIVITY_CSV_MOST.toLocaleString('en-GH')} lines. Choose fewer days and try again.` })
   const kept = await trace({ action: 'activity.exported', level: 'platform', userId: admin.id, facts: { items: lines.length, from: filter.from, to: filter.to }, words: { reason: b.data.reason } })
   if (!kept) throw createError({ statusCode: 503, statusMessage: 'The download couldn\'t be recorded, so there is none. Try again.' })
