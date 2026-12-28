@@ -68,7 +68,7 @@ const least = (key: string, label: string, max: number) => ({ key, kind: 'number
 export const ACTIVITY_ALERT_RULES: RuleGroup<ActivityAlertRules> = {
   key: 'activity-alerts',
   title: 'When to tell us something jumped',
-  intro: 'Every hour the site compares today with a usual day of the last four weeks. A jump is emailed to the attention addresses, and sent to the team\'s phones when they are set, once a day for each.',
+  intro: 'Every hour the site compares today, and the day before, with a usual day of the four weeks before. A jump is emailed to the attention addresses, and sent to the team\'s phones when they are set, once for each day.',
   inSentence: 'when to tell us something jumped',
   appliesTo: 'The next hour follows them.',
   applies: 'The next hour follows it.',

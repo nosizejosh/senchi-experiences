@@ -29,13 +29,14 @@ export async function lookForJumps(): Promise<Array<{ kind: JumpKind, count: num
   for (const kind of JUMP_KINDS) {
     const { of, one } = WHAT[kind]
     for (const ago of [1, 0]) {
-      const start = sql`date_trunc('day', now(), 'UTC') - make_interval(days => ${ago})`
+      const daysBack = (n: number) => sql`(date_trunc('day', now(), 'UTC') - make_interval(days => ${n}))`
+      const [start, end] = [daysBack(ago), daysBack(ago - 1)]
       const [r] = (await db.execute(sql`
-        select ((${start}) at time zone 'UTC')::date::text as day,
+        select (${start} at time zone 'UTC')::date::text as day,
           (count(distinct ${one}) filter (where at >= ${start}))::int as count,
           (count(distinct ${one}) filter (where at < ${start}))::int as before,
-          (select greatest(1, least(${USUAL_DAYS}, ceil(extract(epoch from (${start}) - min(f.at)) / 86400)))::int from activity_event f) as days
-        from activity_event where at >= ${start} - make_interval(days => ${USUAL_DAYS}) and at < ${start} + interval '1 day' and ${of}`)).rows as Array<{ day: string, count: number, before: number, days: number }>
+          (select greatest(1, least(${USUAL_DAYS}, (${start} at time zone 'UTC')::date - (min(f.at) at time zone 'UTC')::date))::int from activity_event f) as days
+        from activity_event where at >= ${start} - make_interval(days => ${USUAL_DAYS}) and at < ${end} and ${of}`)).rows as Array<{ day: string, count: number, before: number, days: number }>
       const usual = r!.before / r!.days
       if (r!.count < jumpAt(kind, usual, rules)) continue
       if (await raiseActivityAlert({ key: `${kind}:${r!.day}`, kind, day: r!.day, count: r!.count, usual: Math.round(usual) })) jumped.push({ kind, count: r!.count, usual: Math.round(usual) })
