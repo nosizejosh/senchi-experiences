@@ -73,6 +73,7 @@ As the owner, the day after P1's trip.
 | `pipeline.md` | Senchi test plan: pipeline | 19 |
 | `payouts.md` | Senchi test plan: payouts | 70 |
 | `planner.md` | Senchi test plan: the planner | 387 |
+| `ratings.md` | Senchi test plan: ratings | 7 |
 | `reminders-offline.md` | Senchi test plan: reminders and offline | 49 |
 | `reports-guest-data.md` | Senchi test plan: reports and guest data | 46 |
 | `search-structured-data.md` | Senchi test plan: search and structured data | 17 |
