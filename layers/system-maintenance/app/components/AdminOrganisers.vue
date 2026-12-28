@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * System → Organisations: the approved tour organisers (#892, D415), how many
- * trips each has open, and the pause. docs/manual/41-tour-organisers.md
+ * trips each has open, the pause, and removing one who asks us to (#1071). docs/manual/41-tour-organisers.md
  */
 interface Row { id: string, name: string, slug: string, photo: string | null, phone: string | null, paused: boolean, reason: string | null, trips: number }
 const toast = useToast()
@@ -28,6 +28,33 @@ async function decide() {
   catch (caught) {
     const e = asApiError(caught)
     problem.value = e?.data?.message ?? e?.data?.statusMessage ?? e?.message ?? 'Could not save. Try again.'
+  }
+  finally {
+    busy.value = false
+  }
+}
+
+// They asked us to remove what we hold (#1071, D459): a one-way door, so their address is typed
+const removing = ref<Row | null>(null)
+const typed = ref('')
+function startRemove(o: Row) {
+  typed.value = ''
+  problem.value = ''
+  removing.value = o
+}
+async function remove() {
+  const o = removing.value!
+  busy.value = true
+  problem.value = ''
+  try {
+    const r = await $fetch<{ accounts: number, kept: string[], plans: number }>(`/api/admin/organizations/${o.id}/remove-application`, { method: 'POST', body: { confirmSlug: typed.value.trim() } })
+    toast.add({ title: 'Their details are removed', description: `${r.accounts ? 'Their account is deleted' : `Their account stays: ${r.kept.join(', ')}`}${r.plans ? `, and ${r.plans === 1 ? '1 past trip' : `${r.plans} past trips`} no longer name them` : ''}.`, color: 'success' })
+    removing.value = null
+    await refresh()
+  }
+  catch (caught) {
+    const e = asApiError(caught)
+    problem.value = e?.data?.message ?? e?.data?.statusMessage ?? e?.message ?? 'Could not remove them. Try again.'
   }
   finally {
     busy.value = false
@@ -64,7 +91,10 @@ async function decide() {
             </p>
           </div>
         </div>
-        <UButton :label="o.paused ? 'Open again' : 'Pause'" :aria-label="`${o.paused ? 'Open' : 'Pause'} ${o.name}`" size="sm" :color="o.paused ? 'primary' : 'neutral'" variant="outline" @click="start(o)" />
+        <div class="flex flex-wrap gap-2">
+          <UButton v-if="o.paused" label="Remove their details" :aria-label="`Remove ${o.name}'s details`" size="sm" color="error" variant="ghost" @click="startRemove(o)" />
+          <UButton :label="o.paused ? 'Open again' : 'Pause'" :aria-label="`${o.paused ? 'Open' : 'Pause'} ${o.name}`" size="sm" :color="o.paused ? 'primary' : 'neutral'" variant="outline" @click="start(o)" />
+        </div>
       </li>
     </ul>
 
@@ -86,6 +116,28 @@ async function decide() {
         <div class="flex w-full justify-end gap-2">
           <UButton label="Not now" color="neutral" variant="ghost" @click="asked = null" />
           <UButton :label="asked?.paused ? 'Open again' : 'Pause'" :color="asked?.paused ? 'primary' : 'warning'" :disabled="reason.trim().length < 10" :loading="busy" @click="decide" />
+        </div>
+      </template>
+    </UModal>
+
+    <UModal :open="!!removing" title="Remove their details for good?" :description="removing?.name" @update:open="v => { if (!v) removing = null }">
+      <template #body>
+        <div class="flex flex-col gap-4 text-sm">
+          <p>Do this when they ask us to. It deletes their page, photo, line, number, what they sent us and their account. Their past trips stay for the people who went, without their name. It can't be undone.</p>
+          <p>If people are still going on a trip of theirs, it is refused until the trip is over.</p>
+          <p v-if="removing?.phone">What they booked or joined as a guest is kept under their number. To forget that too, copy it now, {{ removing.phone }}, and search for it in <b>Guests and data</b>.</p>
+          <UFormField :label="`Type ${removing?.slug} to confirm`" name="remove-slug">
+            <UInput v-model="typed" autocomplete="off" autocapitalize="none" spellcheck="false" class="w-full" />
+          </UFormField>
+          <p v-if="problem" class="text-error" role="alert">
+            {{ problem }}
+          </p>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Keep them" color="neutral" variant="ghost" @click="removing = null" />
+          <UButton label="Remove for good" color="error" :disabled="typed.trim().toLowerCase() !== removing?.slug" :loading="busy" @click="remove" />
         </div>
       </template>
     </UModal>

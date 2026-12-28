@@ -218,6 +218,9 @@ describe('hard blocks in the code (D88)', () => {
     expect(util).toMatch(/\.transaction[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, 'organization', orgId\)[\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
     // Only what an applicant can have goes with it: anything else that points at the business refuses it
     expect(util).toMatch(/organization: \['file', 'invitation', 'member', 'org_application', 'organiser_profile', 'session'\],\s*user: \['account', 'member', 'session', 'two_factor'\]/)
+    // A tour organiser taken on (#1071, D459): paused first, with nobody on a trip still to come, and their plans let go of only after every refusal
+    expect(util).toMatch(/const organiser = a\?\.kind === 'organiser' && a\.status === 'approved'\s+if \(org\.isPlatform \|\| org\.isHost \|\| org\.isPartner \|\| \(a\?\.status === 'approved' && !organiser\)\) return/)
+    expect(util).toMatch(/if \(organiser && !page\?\.pausedAt\) return[\s\S]*if \(trips\.toCome\) return[\s\S]*heldBy\(tx, 'organization', orgId\)[\s\S]*store\.delete\(f\.path\)[\s\S]*await leavePlans\(tx, trips\)/)
     // The audit row stands or falls with it
     expect(util).toMatch(/trace\(\{ action: 'application\.removed', userId: by,.*\}, tx\)/)
   })

@@ -19,6 +19,9 @@
  *   the trip, counted and never written in the audit log;
  * - a pause closes the page, the photo and joining at once, and people in keep
  *   their plan;
+ * - one who asks is removed (#1071, D459): paused first, nobody still going on
+ *   a trip of theirs, their address typed; page, photo, number and account go,
+ *   and past plans keep their travellers and lose the organiser;
  * - on a phone: the organiser page, a ticket, taking two places and the way
  *   back out, and the planner's larger groups; pages with no axe problems
  *   (SHOTS=<folder> keeps pictures).
@@ -32,8 +35,9 @@
  * pages to .organiser-page for Lighthouse. Refuses NODE_ENV=production.
  */
 import { createHmac, randomUUID } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
@@ -317,6 +321,7 @@ try {
   const orgB = await one(`SELECT id FROM organization WHERE slug = $1`, [r.json?.slug])
   made.orgs.push(orgB.id)
   check((await other('GET', trip)).status === 403, 'someone still applying can\'t open or read a trip (403)')
+  await upload(await cookieOf('b'), face)
   await q(`UPDATE org_application SET status = 'approved' WHERE organization_id = $1`, [orgB.id])
   const as = (m, path, b) => other(m, path, b, undefined, { 'x-group-member': ticked.json.token })
   const theirs = [await as('GET', trip), await as('GET', `${trip}/numbers`), await as('PUT', trip, { open: false, places: 6, until, listed: true })].map(x => x.status)
@@ -402,6 +407,46 @@ try {
   const left = (await call('GET', `/api/groups/${gone.code}`, undefined, heir.json.token)).json
   check(left.roster.map(x => x.firstName).join() === 'Written,Heir' && left.open.state === 'closed' && left.open.runs === false, `whoever opened it leaves: the people they wrote down stay, and it takes nobody new (${left.roster.map(x => x.firstName).join()} ${left.open.state})`)
   check((await set2({})).status === 404 && (await run('GET', `/api/organiser/trips/${gone.code}/numbers`, undefined, gone.token)).status === 404, 'and they can\'t open it again or read a number')
+
+  console.log('== removed because they ask (#1071)')
+  {
+    const b = await one(`SELECT o.slug, o.name, p.photo_id, a.contact_phone FROM organization o JOIN organiser_profile p ON p.organization_id = o.id JOIN org_application a ON a.organization_id = o.id WHERE o.id = $1`, [orgB.id])
+    const face2 = join(process.env.NUXT_LOCAL_UPLOAD_DIR ?? './uploads', `organisers/${orgB.id}/${b.photo_id}.webp`)
+    const removal = (who, confirmSlug = b.slug) => who('POST', `/api/admin/organizations/${orgB.id}/remove-application`, { confirmSlug })
+    const why = x => `${x.status} ${x.json?.data?.reason ?? ''}`
+    const hers = '+447700901777'
+    const trips = [await newPlan('Bee goes', hers), await newPlan('Nobody came', hers)]
+    for (const t of trips) r = await other('PUT', `/api/organiser/trips/${t.code}`, { open: true, places: 6, until, listed: true }, undefined, { 'x-group-member': t.token })
+    await act(trips[0].code, trips[0].token, { do: 'coming' })
+    await act(trips[0].code, trips[0].token, { do: 'comment', target: `stop:${WALK}`, body: 'beewashere' })
+    const friend = await joinTrip(trips[0].code, { firstName: 'Zfriend' })
+    check(r.status === 200 && friend.status === 200 && existsSync(face2) && (await call('GET', `/api/organisers/${b.slug}`)).json?.trips.length === 2, `a second organiser, with a photo, a trip someone joined and one nobody did (${r.status} ${friend.status})`)
+    await q(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
+    const doors = [await removal(person()), await removal(other), await removal(admin)].map(x => x.status)
+    check(doors.join() === '401,403,403', `only 82Brands, with two-step sign-in (${doors})`)
+    const asAdmin = (...a) => withTwoStep(db, adminEmail, () => removal(admin, ...a))
+    r = await asAdmin()
+    check(r.status === 409 && r.json?.data?.reason === 'not_paused', `an open page is paused first (${why(r)})`)
+    await withTwoStep(db, adminEmail, () => admin('POST', `/api/admin/organisers/${orgB.id}/pause`, { paused: true, reason: 'They asked us to remove them' }))
+    r = await asAdmin()
+    check(r.status === 409 && r.json?.data?.reason === 'trips_to_come' && existsSync(face2) && (await one(`SELECT count(*) n FROM group_plan WHERE organiser_id = $1`, [orgB.id])).n === '2', `while someone is still going on a trip of theirs it is refused, and nothing is touched (${why(r)})`)
+    await q(`UPDATE group_plan SET on_date = current_date - 3, ends_on = current_date - 3, open_until = current_date - 9 WHERE code = $1`, [trips[0].code])
+    r = await asAdmin('somebody-else')
+    check(r.status === 400 && existsSync(face2), `another address typed: refused (${why(r)})`)
+    await q(`INSERT INTO activity_words (event_id, reason) SELECT id, 'Zz Bee asked' FROM activity_event WHERE subject_id = $1 AND action = 'organiser.paused' LIMIT 1`, [orgB.id])
+    r = await asAdmin()
+    const gone = await one(`SELECT (SELECT count(*) FROM organization WHERE id = $1) + (SELECT count(*) FROM organiser_profile WHERE organization_id = $1) + (SELECT count(*) FROM org_application WHERE organization_id = $1) + (SELECT count(*) FROM "user" WHERE email = $2) n`, [orgB.id, email('b')])
+    check(r.status === 200 && r.json.accounts === 1 && r.json.plans === 2 && gone.n === '0' && !existsSync(face2), `removed: page, application, account and photo (${r.text})`)
+    check((await call('GET', `/api/organisers/${b.slug}`)).status === 404 && (await signIn(person(), 'b')).status === 401 && (await other('GET', '/api/organiser/me')).json?.signedIn === false, 'their page is not found, and they are signed out')
+    const plans = await q(`SELECT organiser_id, open_now FROM group_plan WHERE code = ANY($1)`, [trips.map(t => t.code)])
+    const them = await q(`SELECT m.first_name, m.phone, m.token_hash FROM group_member m JOIN group_plan g ON g.id = m.group_id WHERE g.code = ANY($1) AND m.role = 'organiser'`, [trips.map(t => t.code)])
+    const after = (await call('GET', `/api/groups/${trips[0].code}`, undefined, friend.json.token)).json
+    check(plans.length === 2 && plans.every(p => !p.organiser_id && !p.open_now) && them.length === 2 && them.every(m => m.first_name === 'Guest' && !m.phone && !m.token_hash), 'their plans stay, without them: no link, name, number or key')
+    check(after.me?.firstName === 'Zfriend' && after.roster.map(x => x.firstName).join() === 'Guest,Zfriend' && !/beewashere/.test(JSON.stringify(after)) && after.open?.organiser === null, `the friend still has the trip (${after.roster?.map(x => x.firstName)})`)
+    const log = JSON.stringify([await q(`SELECT * FROM activity_event WHERE subject_id = $1`, [orgB.id]), await q(`SELECT w.* FROM activity_words w JOIN activity_event e ON e.id = w.event_id WHERE e.subject_id = $1`, [orgB.id])])
+    check(/application\.removed/.test(log) && /"plans":2/.test(log) && !log.includes(b.name) && !log.includes(b.slug) && !log.includes('Bee asked') && !log.includes(b.contact_phone), 'the log says it was done, by an id, and holds nothing of theirs')
+    check((await asAdmin()).status === 404, 'asked again: nothing there (404)')
+  }
 
   console.log('== on a phone')
   await set({ places: 24 })
