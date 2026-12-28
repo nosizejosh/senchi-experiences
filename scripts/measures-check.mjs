@@ -310,7 +310,7 @@ try {
   // A lead nobody has given a next step in 4,000 days, and its quote: asked 60 hours ago, first sent 50 ago (10 hours), sent again an hour ago
   const [lead] = await q(`INSERT INTO pipeline_lead (id, organization_id, kind, name, stage, next_changed_at) VALUES (gen_random_uuid(), $1, 'company', 'Measures check', 'talking', now() - interval '4000 days') RETURNING id`, [platform])
   made.lead = lead.id
-  const requoted = await booking({ at: new Date(Date.now() - 60 * 3_600_000), onDate: tomorrow, total: 1_000, phone: '+233200005555', status: 'awaiting_payment', quotedAt: new Date(Date.now() - 3_600_000), lines: [] })
+  const requoted = await booking({ at: new Date(Date.now() - 60 * 3_600_000), onDate: tomorrow, total: 1_000, phone: '+233200005555', status: 'expired', quotedAt: new Date(Date.now() - 3_600_000), lines: [] })
   await q(`INSERT INTO pipeline_quote (id, organization_id, lead_id, booking_id, asked_at, quoted_at) VALUES (gen_random_uuid(), $1, $2, $3, now() - interval '60 hours', now() - interval '50 hours')`, [platform, lead.id, requoted.id])
   const month = `${today.slice(0, 7)}-01`
   made.spend = (await one('SELECT cost_micro_usd AS n FROM concierge_spend WHERE month = $1', [month]))?.n ?? null
