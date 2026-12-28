@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { brandStyle } from '../../../../themes/shared/utils/hostBrand'
+import { brandStyle } from '../../../../themes/shared/utils/hostBrandStyle'
 /**
  * A partner's public page, /partners/<slug> (#26): who they are and what
  * they run for our guests. Shown once they have a published product; a

@@ -25,7 +25,9 @@ vi.mock('../../server/utils/permissions', () => ({
   ac: { newRole: vi.fn() },
   roles: {},
   isRoleAtLeast: vi.fn(),
-  getHighestRole: vi.fn()
+  getHighestRole: vi.fn(),
+  isTeamRole: () => true,
+  isScoutRole: () => false
 }))
 
 // Import after mocks

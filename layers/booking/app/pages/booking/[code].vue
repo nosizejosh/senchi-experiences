@@ -569,7 +569,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <b class="block text-base">{{ v.around.waiting ? `${v.around.waiting === 1 ? 'Someone wants' : `${v.around.waiting} people want`} to join your table` : v.around.unread ? `${v.around.unread} new ${v.around.unread === 1 ? 'message' : 'messages'} in People around` : 'People around' }}</b>
           <span class="underline">{{ v.around.waiting ? 'Say yes, or not this time' : v.around.unread ? 'Read and answer' : v.around.on ? 'See what others are up for' : v.around.chats ? 'Your chats, closed now' : 'Meet others on a trip nearby. It\'s off until you turn it on.' }}</span>
         </NuxtLink>
-        <LazyReferralShare v-if="v.referral" hydrate-on-visible :referral="v.referral" class="mt-3" />
+        <!-- Not on a quiet occasion's page (#1006): the code is still theirs, and shows on their other bookings -->
+        <LazyReferralShare v-if="v.referral && !quiet" hydrate-on-visible :referral="v.referral" class="mt-3" />
       </section>
 
       <section id="panel-help" role="tabpanel" aria-labelledby="tab-help" class="panel" :class="{ 'is-active': tab === 'help' }">

@@ -2,7 +2,7 @@
 /**
  * System → Activity (#1035, D425): whether the event log is as it was
  * written, and how long it is kept. Sys-admins only (the server's System
- * guard refuses everyone else, D27). docs/manual/43-system-activity.md
+ * guard refuses everyone else, D27). docs/manual/44-system-activity.md
  */
 </script>
 

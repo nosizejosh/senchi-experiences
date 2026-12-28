@@ -1,10 +1,10 @@
 ---
 title: "System → Activity: the log itself, and how long it is kept"
-order: 43
+order: 44
 audience: [sys-admin]
 ---
 
-# 43 System → Activity
+# 44 System → Activity
 
 For sys-admins, at **System → Activity** (#1035). Everything that happens on the site leaves one line: what it was, who did it and when. Hosts and partners read their own in **Settings → Activity** ([42 Activity](42-activity.md)).
 
