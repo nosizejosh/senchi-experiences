@@ -194,7 +194,7 @@ try {
   r = await add({ name: `Atlas twins ${s}`, category: 'food', ...north(5000), contactPhone: '0201112224' }); check(!r.json.merged, 'the same name 4 km away with another phone is another one')
 
   console.log('== on sale')
-  const kente = await one(`SELECT p.id, p.slug, p.name, o.slug AS partner FROM product p JOIN organization o ON o.id = p.supplier_organization_id WHERE p.status = 'published' AND p.in_stay <> 'only' AND p.kind = 'experience' AND NOT EXISTS (SELECT 1 FROM atlas_entry e WHERE e.product_id = p.id) ORDER BY p.slug LIMIT 1`)
+  const kente = await one(`SELECT p.id, p.slug, p.name, o.slug AS partner FROM product p JOIN organization o ON o.id = p.supplier_organization_id WHERE p.status = 'published' AND p.in_stay <> 'only' AND p.kind IN ('experience', 'meal', 'day_pass') AND NOT EXISTS (SELECT 1 FROM atlas_entry e WHERE e.product_id = p.id) ORDER BY p.slug LIMIT 1`)
   if (!kente) throw new Error('no published product to tie an entry to')
   check((await office()).unlisted.some(x => x.id === kente.id), `${kente.name} is on sale and in no entry, so it is asked for`)
   const count = async () => { const c = (await office()).coverage; const x = c.rows.find(y => y.areaId === area).cells.find(y => y.category === 'craft'); return [x.located, x.bookable, x.gap].join(' ') }
