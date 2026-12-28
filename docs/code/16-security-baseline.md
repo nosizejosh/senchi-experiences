@@ -51,7 +51,7 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 Three open-source scanners, run by `scripts/security-scan.mjs`:
 
 - **Every Monday at 04:41 GMT** (`.github/workflows/security-scan.yml`; also Actions → **Weekly security scan** → Run workflow). It scans the whole repository, and every branch's history for secrets, then opens one issue with what is new, or none. Never on a push or a pull request (D68).
-- **Before a pull request is ready**, in `scripts/ready.mjs`: only what the branch adds. A secret in any of its commits stops it, and so does a secret scan that can't run. New code patterns and flawed dependencies are named for a person to read and don't stop it.
+- **Before a pull request is ready**, in `scripts/ready.mjs`: only what the branch adds. A secret in any of its commits, merges included, stops it, and so does a secret scan that can't run. What it can't tell is named beside it. New code patterns and flawed dependencies are named for a person to read and don't stop it.
 - **By hand:** `node scripts/security-scan.mjs` (add `--since origin/develop` for a branch). `--self-test` plants a flaw for each scanner and checks that it is found; the weekly run starts with it, so a scanner that has gone blind is reported as not run.
 
 ### The tools, checked 28 December 2026
@@ -65,25 +65,25 @@ Three open-source scanners, run by `scripts/security-scan.mjs`:
 
 - **Betterleaks, not Gitleaks** (Josh, 28 Dec 2026). #1115's plan named Gitleaks. Its README now says it is finished, with security patches only, and its author has moved to Betterleaks. Gitleaks' last release was March 2026, and it has no rule for a Supabase or Resend key; Betterleaks has.
 - **Semgrep's rules** (Josh, 28 Dec 2026). Opengrep comes with none, and its own copy of them hasn't changed since January 2025. Because of the licence they are fetched on each machine at the pinned commit, never copied into the repository, and an issue shows a rule's name and never its words.
-- **Our own rules:** `scripts/security-rules.yml` (eval, `v-html`, `sql.raw`, shell commands made from text, certificate checks turned off) and `scripts/security-secrets.toml` (a database address with its password). A new one goes there, with a try of it in `--self-test` when nothing else covers it.
+- **Our own rules:** `scripts/security-rules.yml` (eval, `v-html`, `sql.raw`, shell commands made from text, certificate checks turned off) and `scripts/security-secrets.toml` (a database address with its password; one of our own secret settings with a value). A new one goes there, with a flaw for it planted in `--self-test`.
 - **Pins.** Each download is checked against a sha256 in the script every time, and a file that differs isn't run. To move one up: read its release notes, check the licence and maintainer again, change the version and every sha256 from the release's own checksums (Opengrep publishes signatures instead: check them), update this table, run `--self-test`.
 - **Actions** in every workflow are pinned by commit, with the version beside it (`security-scan.test.ts`). A tag can be moved to other code; a commit can't. Dependabot moves both together.
 
 ### What keeps it safe
 
 - The job that runs the scanners has a read-only token and no secrets, and git keeps no token in it. A second job, which runs no scanner, opens the issue.
-- The scanners get none of our environment's keys. Betterleaks can try a secret it finds at its provider: that is never switched on, and settings that would are taken out.
+- The scanners see only what a program needs to start and reach the network (`scannerEnv()`, a list of names), so none of our keys. Betterleaks can try a secret it finds at its provider: that is never switched on, and settings that would are taken out.
 - A secret's value is never printed, stored or put in the issue: only its file, line and commit.
 - While the repository is public, so are the issue and the run's report. They say nothing a stranger couldn't learn by running the same scanners. A flaw that is a real danger today goes to Josh first, and into an issue once it is closed.
 
 ### When an issue arrives
 
 1. **A secret:** if it is real, replace it at its provider at once (Railway, Paystack, Supabase…). Taking it out of the code isn't enough: it stays in the history.
-2. **Anything else:** open a `bug` for each finding worth fixing. The scan's issue is labelled `one-way-door` when one is in payments, sign-in or the AI gateway, or behind another door in `35-one-way-doors.md`.
+2. **Anything else:** open a `bug` for each finding worth fixing. The scan's issue is labelled `one-way-door` when one is in payments, sign-in or the AI gateway (by the words in the file's path), or behind another door in `35-one-way-doors.md`.
 3. **Close it as completed** once everything on it is fixed: a finding that is still there is told again the week after. **Close it as not planned** when what is left is no danger to us: the scan then leaves those out. A finding is remembered by the hidden list at the end of an issue with the label `security-scan`, so keep both.
-4. **"Didn't run"** means nothing is known about that part this week. The run is red as well; its log says why.
+4. **"Didn't run"** means nothing is known about that part this week. The run is red as well; its log says why. It is told once while that issue is open, and again if it is closed and the scan still can't run.
 
-Its limits are in the script (`LIMITS`), not settings in the app (D267): nothing in the app reads them. Below **medium** confidence a finding is counted in the run's log and not listed (171 on the first run, nearly all test passwords and our own checks). At most **50** are listed in an issue; the rest come the week after. `docs/` and `tests/` are scanned for secrets, not for code patterns.
+Its limits are in the script (`LIMITS`), not settings in the app (D267): nothing in the app reads them. Below **medium** confidence a finding is counted in the run's log and not listed (about 500 places on the first run, nearly all test passwords and our own checks). At most **50** are listed in an issue, the worst first; the rest come the week after. `docs/` and `tests/` are scanned for secrets, not for code patterns. Workflows' longer shell steps are only partly read by Opengrep; the log says how many files. The pinned builds are for Windows and Linux, and Macs with Apple's own chip.
 
 A session that can't reach `api.osv.dev` can scan dependencies against a copy of the advisories: set `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY` to a folder laid out as [OSV-Scanner's offline mode](https://google.github.io/osv-scanner/usage/offline-mode/) says.
 

@@ -1,4 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
@@ -59,16 +61,29 @@ describe('the weekly workflow', () => {
 
 describe('a scanner', () => {
   it('sees none of our keys, and no setting that would send a found secret out', () => {
-    expect(scannerEnv({ PATH: '/bin', HTTPS_PROXY: 'p', GH_TOKEN: 'x', GITHUB_REPOSITORY: 'o/r', NUXT_SITE_ENV: 'x', NUXT_PAYSTACK_SECRET_KEY: 'x', BETTERLEAKS_VALIDATE: 'true', SUPABASE_DATABASE_URL: 'x', OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: '/db' })).toEqual({ PATH: '/bin', HTTPS_PROXY: 'p', OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: '/db' })
+    expect(scannerEnv({ PATH: '/bin', SMTP_PASS: 'x', REDIS_URL: 'x', SOMETHING_NEW: 'x', HTTPS_PROXY: 'p', GH_TOKEN: 'x', GITHUB_REPOSITORY: 'o/r', NUXT_SITE_ENV: 'x', NUXT_PAYSTACK_SECRET_KEY: 'x', BETTERLEAKS_VALIDATE: 'true', SUPABASE_DATABASE_URL: 'x', OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: '/db' })).toEqual({ PATH: '/bin', HTTPS_PROXY: 'p', OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: '/db' })
   })
   it('is never run for a machine it has no pinned build for', () => {
     expect(() => install('betterleaks', { platform: 'sunos-x64' })).toThrow(/no pinned build/)
   })
+  it('that isn\'t the pinned file is refused and thrown away', () => {
+    const cache = mkdtempSync(join(tmpdir(), 'scan-test-'))
+    const sha = createHash('sha256').update('the real one').digest('hex')
+    const tools = { tool: { version: '1.0.0', from: 'https://localhost/', bin: 'tool', files: { 'linux-x64': ['tool', sha] } } }
+    const dir = join(cache, `tool-${sha.slice(0, 12)}`)
+    const put = (words: string) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'tool'), words) }
+    put('something else')
+    expect(() => install('tool', { platform: 'linux-x64', cache, tools })).toThrow(/isn't the pinned file/)
+    expect(existsSync(dir)).toBe(false)
+    put('the real one')
+    expect(install('tool', { platform: 'linux-x64', cache, tools })).toBe(join(dir, 'tool'))
+  })
   it('that misses a planted flaw is noticed', () => {
     const at = (path: string, line: number) => ({ path, line, packages: [] })
-    const all = { secrets: { findings: [at('paystack.ts', 1), at('database.ts', 1)] }, code: { findings: [at('app/Page.vue', 2), at('app/Page.vue', 6)] }, dependencies: { findings: [{ packages: ['lodash 4.17.15'] }] } }
+    const server = [1, 2, 3].map(n => at('app/server.ts', n))
+    const all = { secrets: { findings: ['paystack.ts', 'database.ts', 'env.ts', 'merged.ts'].map(f => at(f, 1)) }, code: { findings: [at('app/Page.vue', 2), at('app/Page.vue', 6), ...server] }, dependencies: { findings: [{ packages: ['lodash 4.17.15'] }] } }
     expect(missed(all)).toEqual({ secrets: [], code: [], dependencies: [] })
-    expect(missed({ ...all, code: { findings: [at('app/Page.vue', 6)] }, dependencies: { findings: [] } })).toEqual({ secrets: [], code: ['app/Page.vue:2'], dependencies: ['lodash 4.17.15'] })
+    expect(missed({ ...all, code: { findings: [at('app/Page.vue', 6), ...server] }, dependencies: { findings: [] } })).toEqual({ secrets: [], code: ['app/Page.vue:2'], dependencies: ['lodash 4.17.15'] })
   })
 })
 
@@ -79,6 +94,7 @@ describe('what a scanner reports', () => {
     expect(findings).toHaveLength(1)
     expect(findings[0]).toMatchObject({ path: 'a.ts', line: 4, commit: 'a'.repeat(40), places: 2 })
     expect(lower).toBe(1)
+    expect(secretFindings({ findings: [f('c'.repeat(40), '2026-12-03', 'c.ts', 'low')] }).unsure).toEqual(['stripe-access-token at c.ts:4'])
     expect(JSON.stringify(findings)).not.toMatch(/LEAKED|f1|someone/)
   })
 
@@ -90,7 +106,8 @@ describe('what a scanner reports', () => {
     expect(moved[0].id).toBe(first[0].id)
     // The same line twice is two findings; another scan's folder, style rules and unsure ones are none
     expect(new Set(codeFindings({ results: [r(2), r(9)] }, 'head', () => 'eval(x)').findings.map((f: { id: string }) => f.id)).size).toBe(2)
-    expect(codeFindings({ results: [r(2, 'base/a.ts'), r(2, 'head/a.ts', { category: 'correctness' }), r(2, 'head/a.ts', { confidence: 'LOW' })] }, 'head', () => 'x')).toEqual({ findings: [], lower: 1 })
+    expect(codeFindings({ results: [r(2, 'base/a.ts'), r(2, 'head/a.ts', { category: 'correctness' }), r(2, 'head/a.ts', { confidence: 'LOW' })] }, 'head', () => 'x')).toEqual({ findings: [], lower: 1, partial: 0 })
+    expect(codeFindings({ results: [], errors: [{ path: 'head/a.ts' }, { path: 'head/a.ts' }, { path: 'base/b.ts' }] }, 'head', () => 'x').partial).toBe(1)
   })
 
   it('and never Semgrep\'s own words, which its licence keeps from being passed on', () => {
@@ -106,6 +123,14 @@ describe('what a scanner reports', () => {
     expect(findings[0]).toMatchObject({ rule: 'GHSA-aaaa', severity: 'high', packages: ['a 1.0.0', 'b 1.0.0'], fixed: ['1.0.1'], dev: false })
   })
 
+  it('the same flaw in a newer version isn\'t news, and one of two advisories that is ours keeps both', () => {
+    const p = (version: string, fixes: string[]) => ({ results: [{ packages: [{ package: { name: 'a', version }, groups: [{ ids: fixes.map((_, i) => `GHSA-${i}`), max_severity: '5' }], vulnerabilities: fixes.map((fixed, i) => ({ id: `GHSA-${i}`, summary: 's', affected: [{ package: { name: 'a' }, ranges: [{ events: [{ introduced: '0' }, { fixed }] }] }] })) }] }] })
+    const ids = (r: unknown) => dependencyFindings(r).findings.map((f: { id: string }) => f.id)
+    expect(ids(p('1.0.0', ['2.0.0']))).toEqual(ids(p('1.0.1', ['2.0.0'])))
+    expect(ids(p('1.5.0', ['1.0.0', '2.0.0']))).toHaveLength(1)
+    expect(ids(p('1.5.0', ['1.0.0', '1.2.0']))).toHaveLength(0)
+  })
+
   it('leaves out Nuxt 4 for a flaw GitHub says ends below it (28 Dec 2026, GHSA-f3x9-2chm-73c8)', () => {
     const range = (from: string, fixed?: string, note?: string) => ({ package: { name: 'nuxt' }, ranges: [{ type: 'ECOSYSTEM', events: [{ introduced: from }, ...(fixed ? [{ fixed }] : [])] }], ...(note && { database_specific: { last_known_affected_version_range: note } }) })
     const real = [range('4.0.0', '4.6.4'), range('3.0.0', undefined, '< 4.0.0')]
@@ -117,6 +142,8 @@ describe('what a scanner reports', () => {
     expect(outside([range('3.0.0', undefined, 'before four')], 'nuxt', '4.7.1')).toBe(false)
     expect(outside([{ ...range('3.0.0', '4.0.0'), versions: ['4.7.1'] }], 'nuxt', '4.7.1')).toBe(false)
     expect(outside([], 'nuxt', '4.7.1')).toBe(false)
+    // 2.0.0-rc.24 comes before 2.0.0, so a fix in 2.0.0 isn't in it
+    expect(outside([range('0', '2.0.0')], 'nuxt', '2.0.0-rc.24')).toBe(false)
     // A version one step past "<= 11.0.9", and that version itself
     expect(outside([range('11.0.6', undefined, '<= 11.0.9')], 'nuxt', '11.0.10')).toBe(true)
     expect(outside([range('11.0.6', undefined, '<= 11.0.9')], 'nuxt', '11.0.9')).toBe(false)
@@ -150,7 +177,10 @@ describe('the weekly issue', () => {
 
   it('is a one-way door when a finding is in payments, sign-in or the AI gateway', () => {
     const labels = (f: unknown) => issueOf(report([f]))!.labels
-    for (const path of ['layers/payments/app/x.vue', 'layers/auth/app/pages/signin/index.vue', 'layers/concierge/server/utils/x.ts', 'server/utils/auth.ts', 'layers/booking/server/utils/settleCharge.ts']) expect(labels(finding({ path })), path).toContain('one-way-door')
+    for (const path of ['layers/payments/app/x.vue', 'layers/auth/app/pages/signin/index.vue', 'layers/concierge/server/utils/x.ts', 'server/utils/auth.ts', 'layers/booking/server/utils/settleCharge.ts',
+      // Files the docs guard's own list leaves out (the fresh review of #1167)
+      'server/api/auth/[...all].ts', 'server/database/schema/auth.ts', 'server/plugins/bootstrap.ts', 'server/api/permissions/check.post.ts', 'server/api/org/invite.post.ts', 'layers/settings/app/components/settings/TwoFactorCard.vue',
+      'layers/booking/server/api/host/[slug]/in-stay/items/[id]/refund.post.ts', 'layers/booking/server/api/in-stay/[code]/orders/[id]/pay.post.ts', 'layers/booking/server/api/admin/host-payouts/[slug]/write-off.post.ts', 'layers/booking/server/plugins/payouts.ts', 'layers/booking/server/utils/chargeShares.ts', 'layers/booking/server/utils/moneyIn.ts']) expect(labels(finding({ path })), path).toContain('one-way-door')
     expect(labels(finding({ path: 'layers/themes/app/pages/index.vue' }))).toEqual(['bug', 'area:platform', LABEL])
     expect(doorsOf({ scan: 'secrets', path: 'docs/x.md' })).toEqual(['Secrets and env'])
     expect(doorsOf({ scan: 'dependencies', packages: ['better-auth 1.7.30'] })).toEqual(['Auth, permissions and RLS'])
@@ -163,6 +193,13 @@ describe('the weekly issue', () => {
     expect(known([{ state: 'open', labels: [LABEL], body: issue.body }]).size).toBe(2)
   })
 
+  it('lists the worst first when there are more than fit, whichever scanner found it', () => {
+    const worst = { scan: 'dependencies', id: `d-${'b'.repeat(16)}`, rule: 'GHSA-worst', severity: 'critical', packages: ['better-auth 1.0.0'], fixed: [], path: 'package-lock.json', line: 0, places: 1 }
+    const issue = issueOf(report([1, 2, 3].map(n => finding({ id: id(n), severity: 'low', path: 'layers/themes/a.ts' })), { dependencies: { findings: [worst] } }), new Set(), 1)!
+    expect(issue.body).toContain('GHSA-worst')
+    expect(issue.labels).toContain('one-way-door')
+  })
+
   it('says when a scanner didn\'t run, once while that issue is open', () => {
     const r = report([], { dependencies: { findings: [], failed: 'no answer from api.osv.dev' } })
     const issue = issueOf(r)!
@@ -171,6 +208,7 @@ describe('the weekly issue', () => {
     const labels = [{ name: LABEL }]
     expect(issueOf(r, known([{ state: 'open', labels, body: issue.body }]))).toBeNull()
     expect(issueOf(r, known([{ state: 'closed', state_reason: 'completed', labels, body: issue.body }]))).not.toBeNull()
+    expect(issueOf(r, known([{ state: 'closed', state_reason: 'not_planned', labels, body: issue.body }]))).not.toBeNull()
     // The scan job stopped before it wrote a report
     expect(issueOf({ scans: {} })!.title).toContain('secrets and code and dependencies didn\'t run')
   })
@@ -206,6 +244,10 @@ describe('before a pull request is ready', () => {
   it('a pattern or a dependency is named for a person to read', () => {
     const lines = readyLines({ scans: { secrets: none, code: { findings: [finding()] }, dependencies: { ...none, failed: 'refused' } } })
     expect(lines[1]).toMatchObject({ ok: true, line: 'code scan of the changed files: 1 to look at: ours-eval at app/x.ts:3' })
-    expect(lines[2].line).toContain('didn\'t run here')
+    expect(lines[2].line).toBe('dependency scan: didn\'t run here, the weekly scan covers it (refused)')
+  })
+  it('what the secret scan can\'t tell is shown, not passed as nothing', () => {
+    const [line] = readyLines({ scans: { secrets: { ...none, unsure: ['generic-password at a.ts:3'] }, code: none, dependencies: none } })
+    expect(line).toMatchObject({ ok: true, line: 'secret scan of this branch\'s commits: none found, and 1 it can\'t tell, to look at: generic-password at a.ts:3' })
   })
 })
