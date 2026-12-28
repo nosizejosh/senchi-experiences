@@ -13,7 +13,8 @@ import { raiseAttention } from './attention'
 import { changesOwedBack } from './changesOwedBack'
 import { groupChanges } from './weatherChanges'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
-import { guestTaxes, sharesIncluded, taxesIncluded, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
+import { guestTaxes, sharesIncluded, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
+import { taxesIncluded } from '../../../catalogue/shared/utils/taxIncluded'
 
 /**
  * Split payment (#101, D177, D178, D179): a booking made from a shared plan

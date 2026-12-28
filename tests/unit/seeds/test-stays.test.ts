@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { guestPricePesewas } from '../../../layers/catalogue/shared/utils/pricing'
-import { cleanPhotos } from '../../../layers/catalogue/shared/utils/photos'
+import { cleanPhotos } from '../../../layers/catalogue/shared/utils/photosCheck'
 
 const file = JSON.parse(readFileSync(join(__dirname, '../../../seeds/test-stays.json'), 'utf8'))
 const stock = JSON.parse(readFileSync(join(__dirname, '../../../seeds/stock-photos.json'), 'utf8'))

@@ -1,8 +1,9 @@
 import { v1Availability, v1ExperienceBySlug, v1Experiences, v1ThemeBySlug, v1Themes } from '../../../catalogue/server/utils/v1Read'
-import { planDay, planRequest, PLAN_REQUEST_HELP, type PlannedDay } from '../../../catalogue/server/utils/planQuote'
+import { planDay, planRequest, PLAN_REQUEST_HELP } from '../../../catalogue/server/utils/planQuote'
 import { planShareUrl } from '../../../catalogue/shared/utils/tripShare'
 import { searchExperiences } from '../../../booking/server/mcp/tools'
 import { availabilityDaysFor, cedisText } from '../../shared/utils/concierge'
+import { AVAILABILITY_WORDS, SOLD_OUT, quoteForModel, short } from '../lib/quoteWords'
 
 /**
  * What each concierge tool does (#61, D249): the same functions the planner,
@@ -39,11 +40,6 @@ export interface ToolContext {
 const KIND_WORDS: Record<string, string> = { experience: 'experience', meal: 'meal', day_pass: 'day pass', stay_night: 'stay', transfer: 'transfer', add_on: 'extra' }
 const BASIS_WORDS: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
 const MODE_WORDS: Record<string, string> = { instant: 'confirmed at once', on_request: 'the partner confirms within hours', quote: 'priced by the host for the group', mixed: 'confirmed at once, or on request when busy' }
-const AVAILABILITY_WORDS: Record<string, string> = { open: 'open', on_request: 'on request (the partner confirms)', closed: 'closed that day', full: 'full that day', too_short: 'needs more nights' }
-const SOLD_OUT = 'sold out that day'
-
-const short = (s: unknown, n = 240) => (typeof s === 'string' ? (s.length > n ? `${s.slice(0, n - 1)}…` : s) : null)
-
 /** A stop list as the quote engine takes it: slugs, or { product, day } */
 function stopsFrom(raw: unknown): ConciergeStop[] | null {
   if (!Array.isArray(raw)) return null
@@ -56,36 +52,6 @@ function stopsFrom(raw: unknown): ConciergeStop[] | null {
     }
   }
   return out
-}
-
-/** A priced day, in words and GH₵, for the model */
-export function quoteForModel(d: PlannedDay) {
-  const q = d.quote
-  return {
-    occasion: d.theme.slug,
-    date: q.date,
-    guests: q.guests,
-    ...(q.nights && q.lines.some(l => l.kind === 'stay_night') ? { nights: q.nights } : {}),
-    stops: q.lines.map(l => ({
-      product: l.product,
-      name: l.label,
-      ...(l.day ? { day: l.day, date: l.date } : {}),
-      for: l.unitLabel,
-      price: cedisText(l.amountPesewas) ?? 'to confirm',
-      availability: l.soldOut ? SOLD_OUT : AVAILABILITY_WORDS[l.availability] ?? l.availability,
-      ...(l.startTimes.length ? { startTimes: l.startTimes } : {}),
-      ...(l.fullTimes && l.availability !== 'full' ? { timesWithoutRoom: l.fullTimes } : {}),
-      ...(l.note ? { note: l.note } : {})
-    })),
-    total: cedisText(q.totalPesewas) ?? `${cedisText(q.pricedTotalPesewas) ?? 'GH₵0'} so far, some prices to confirm`,
-    ...(q.perPersonPesewas != null ? { perPerson: cedisText(q.perPersonPesewas) } : {}),
-    ...(q.depositPesewas != null ? { payNow: cedisText(q.depositPesewas) } : {}),
-    ...(q.balancePesewas ? { balance: cedisText(q.balancePesewas), balanceDue: q.balanceDueDate } : {}),
-    hostPricesIt: d.hostPrices,
-    ...(d.hostPrices && q.guests > d.quoteAboveGuests ? { whyHostPricesIt: `groups over ${d.quoteAboveGuests} are priced by the host` } : {}),
-    canBook: q.bookable,
-    cancellation: short(d.policy?.wording?.cancellation, 400)
-  }
 }
 
 /** A refusal the model can read and pass on in its own words */
