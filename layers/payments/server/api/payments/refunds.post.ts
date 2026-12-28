@@ -7,7 +7,7 @@ import { refundPayment } from '../../../../booking/server/utils/refundPayment'
 import { MIN_REFUND_PESEWAS, REFUND_RULES } from '../../../../booking/shared/utils/refundRules'
 import { tellAttention } from '../../../../booking/server/utils/attention'
 import { rulesNow } from '~~/server/utils/ruleSettings'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { refundOnce, RefundUnclear, verifyTransaction, type RefundOutcome } from '../../utils/paystack'
 import { requireMoneyAdmin } from '../../utils/requireSysAdmin'
 import { paystackError } from '../../utils/paystackError'
@@ -104,14 +104,12 @@ export default defineEventHandler(async (event) => {
   }
   await answered()
 
-  await logAuditEvent({
-    userId: user.id,
-    category: 'payment',
+  await trace({
     action: 'refund_requested',
-    targetType: 'payment',
-    targetId: body.reference,
-    status: 'pending',
-    details: JSON.stringify({ refundId: refund.id, amountPesewas: amount, status: refund.status, ...(refund.how === 'sent' ? {} : { how: refund.how }) })
+    userId: user.id,
+    subject: { type: 'payment', id: body.reference },
+    outcome: 'pending',
+    facts: { refundId: refund.id, amountPesewas: amount, status: refund.status, ...(refund.how === 'sent' ? {} : { how: refund.how }) }
   })
 
   const { how: _how, ...answer } = refund

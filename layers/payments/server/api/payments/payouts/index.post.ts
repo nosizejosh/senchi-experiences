@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { requireMoneyAdmin } from '../../../utils/requireSysAdmin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { usePayoutService } from '../../../utils/payouts'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PAYSTACK_RULES } from '../../../../../booking/shared/utils/termsFeesRules'
@@ -61,15 +61,12 @@ export default defineEventHandler(async (event) => {
     recipientName: body.partnerName
   })
 
-  await logAuditEvent({
-    userId: currentUser.id,
-    category: 'payment',
+  await trace({
     action: 'partner_payout',
-    targetType: 'payout',
-    targetId: reference,
-    status: result.success ? 'pending' : 'failure',
-    // No phone number or recipient details in the audit log
-    details: JSON.stringify({ provider: result.provider, amountPesewas: body.amountPesewas, status: result.status, error: result.error })
+    userId: currentUser.id,
+    subject: { type: 'payout', id: reference },
+    outcome: result.success ? 'pending' : 'failure',
+    facts: { provider: result.provider, amountPesewas: body.amountPesewas, status: result.status, error: result.error }
   })
 
   return { reference, ...result }
