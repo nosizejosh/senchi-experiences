@@ -23,6 +23,7 @@ describe('what someone pastes', () => {
     ['SNCH-7KQ2MD-1', 'payment', 'SNCH-7KQ2MD-1'],
     ['ref: snch-7kq2md-p2-1.', 'payment', 'SNCH-7KQ2MD-P2-1'],
     ['SNCH-7KQ2MD-1-GC', 'payment', 'SNCH-7KQ2MD-1-GC'],
+    ['gc-1a2b3c4d-1', 'payment', 'GC-1A2B3C4D-1'],
     ['#4099260516', 'number', '4099260516'],
     ['01A2B3C4-d5e6-7f80-9a0b-1c2d3e4f5a6b', 'id', '01a2b3c4-d5e6-7f80-9a0b-1c2d3e4f5a6b'],
     ['7KQ2MD', 'words', '7KQ2MD'],
@@ -40,9 +41,11 @@ describe('a jump', () => {
   })
 
   it('says how many, how many is usual, and opens on those lines', () => {
-    expect(activityAlertWords({ kind: 'refunds', day: '2027-03-06', count: 14, usual: 2 })).toEqual({ title: 'More refunds than usual', what: '14 refunds so far on Saturday, 6 March 2027. A usual day has 2. Look at who asked for them and why, under Money.' })
+    expect(activityAlertWords({ kind: 'refunds', day: '2027-03-06', count: 14, usual: 2 })).toEqual({ title: 'More refunds than usual', what: '14 refunds on Saturday, 6 March 2027. A usual day has 2. Look at who asked for them and why, under Money.' })
     expect(activityAlertWords({ kind: 'sign_ins', day: '2027-03-06', count: 20, usual: 0 }).what).toContain('A usual day has none.')
     expect(alertPath('exports', '2027-03-06')).toBe('82brands/system/activity?kind=access&q=export&from=2027-03-06&to=2027-03-06')
+    // Better-Auth writes auth.sign-in.email, whose words are Sign-in: the link looks for the action
+    expect(alertPath('sign_ins', '2027-03-06')).toContain('q=auth.&outcome=failure')
     expect(alertPath('digest', '2027-03-06')).toBe('82brands/system/activity?view=log')
   })
 

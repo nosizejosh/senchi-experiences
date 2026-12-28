@@ -372,8 +372,10 @@ try {
   const other = await book()
   await db.query(`UPDATE booking SET status = 'expired', hold_expires_at = NULL, on_date = current_date - 3 WHERE code = $1`, [other.code])
   await db.query(`INSERT INTO activity_event (id, level, kind, organization_id, actor_kind, action, booking_id, booking_code, job_run_id) SELECT gen_random_uuid(), 'tenant', 'booking', $1, 'job', 'booking.expired', id, code, $3 FROM booking WHERE code = $2`, [host.id, other.code, paid.job_run_id])
+  // Money put back on a gift card names the payment alone: another booking's, in the same run, isn't this one's either
+  await db.query(`INSERT INTO activity_event (id, level, kind, actor_kind, action, payment_reference, job_run_id) VALUES (gen_random_uuid(), 'platform', 'money', 'job', 'gift_card.refund_back', $1, $2)`, [`${other.code}-1-GC`, paid.job_run_id])
   const byPayment = await all82(`q=${encodeURIComponent(`ref: ${c.json.reference}.`)}`)
-  check(['payment.checkout_started', 'payment.received', 'booking.awaiting_partner', 'payment.refund_requested'].every(a => acts82(byPayment).includes(a)) && byPayment.lines.every(l => l.bookingCode === b.code || l.bookingCode === null), `a payment, and what its own run did, for its booking alone (${[...new Set(acts82(byPayment))].join(', ')})`)
+  check(['payment.checkout_started', 'payment.received', 'booking.awaiting_partner', 'payment.refund_requested'].every(a => acts82(byPayment).includes(a)) && byPayment.lines.every(l => l.bookingCode === b.code || l.bookingCode === null) && !acts82(byPayment).includes('gift_card.refund_back'), `a payment, and what its own run did, for its booking alone (${[...new Set(acts82(byPayment))].join(', ')})`)
   check(JSON.stringify(acts82(await all82(`q=${id}`))) === JSON.stringify(acts82(byPayment)), `the same by Paystack's own number (${id})`)
   await db.query(`UPDATE payment_refund SET paystack_refund_id = 77${id} WHERE booking_id = $1`, [own.id])
   check(JSON.stringify(acts82(await all82(`q=%2377${id}`))) === JSON.stringify(acts82(byPayment)), 'and by a refund\'s')
@@ -382,9 +384,11 @@ try {
     const f = await all82(`q=${key}`)
     check(f.lines.length > 0 && f.lines.every(l => l.keys.some(k => k.value === key)), `${what} pulls its own (${f.lines.length})`)
   }
-  check((await all82(`q=${encodeURIComponent(`activity partner ${suffix}`)}`)).lines.some(l => l.partner === `Activity partner ${suffix}`) && (await all82('q=Activity%20Esi')).lines.every(l => l.by?.startsWith('Activity Esi')) && (await all82('q=activity%20check%20lunch')).lines.length > 0, 'a business, a person and a product by name')
-  const failed82 = await all82('outcome=failure'), only82 = await all82('level=platform'), theirs82 = await all82(`org=${partnerId}`)
-  check(failed82.lines.every(l => l.outcome === 'failure') && only82.lines.length > 0 && only82.lines.every(l => l.level === 'platform') && theirs82.lines.length > 0 && theirs82.lines.every(l => l.partner === `Activity partner ${suffix}` || l.organization?.name === `Activity partner ${suffix}`), `by outcome, by who sees it, by business (${failed82.lines.length}, ${only82.lines.length}, ${theirs82.lines.length})`)
+  const esi82 = await all82('q=Activity%20Esi')
+  check((await all82(`q=${encodeURIComponent(`activity partner ${suffix}`)}`)).lines.some(l => l.partner === `Activity partner ${suffix}`) && esi82.lines.length > 0 && esi82.lines.every(l => l.by?.startsWith('Activity Esi')) && (await all82('q=activity%20check%20lunch')).lines.length > 0, 'a business, a person and a product by name')
+  await person(H)('POST', '/api/auth/sign-in/email', { email: adminEmail, password: 'Not-the-passw0rd!' }, `10.92.1.${++ip}`)
+  const failed82 = await waitFor(() => all82('outcome=failure&q=auth.'), f => f.lines.length > 0, { ceilingMs: 5_000 }), only82 = await all82('level=platform'), theirs82 = await all82(`org=${partnerId}`)
+  check(failed82.lines.length > 0 && failed82.lines.every(l => l.outcome === 'failure') && only82.lines.length > 0 && only82.lines.every(l => l.level === 'platform') && theirs82.lines.length > 0 && theirs82.lines.every(l => l.partner === `Activity partner ${suffix}` || l.organization?.name === `Activity partner ${suffix}`), `by outcome, by who sees it, by business (${failed82.lines.length}, ${only82.lines.length}, ${theirs82.lines.length})`)
   check((await all82('q=%25')).lines.length === 0 && (await all82('q=zzz%5C')).lines.length === 0, 'a % finds a %, and a backslash breaks nothing')
   check(!/240000095|Traceable|vegetarian|yaa-/i.test(JSON.stringify(whole)), 'no guest in any of it')
   for (const [who, name, want] of [[hostAdmin.who, 'a host', 403], [partnerOwner.who, 'a partner', 403], [person(H), 'nobody signed in', 401]]) {
@@ -409,12 +413,12 @@ try {
   check(got(await all82('q=activity.exported'), 'activity.exported')?.reason === `Asked by the auditor ${suffix}`, 'and 82Brands reads both')
 
   console.log('== a jump is told once a day')
-  const put = (n, action, more = {}) => db.query(`INSERT INTO activity_event (id, level, kind, actor_kind, action, outcome, facts, actor_ref, payment_reference) SELECT gen_random_uuid(), 'platform', $2, 'system', $3, $4, $5, $6, $7 || n FROM generate_series(1, $1) n`, [n, more.kind ?? 'system', action, more.outcome ?? 'success', more.facts ?? null, `check-${suffix}`, more.reference ?? null])
+  const put = (n, action, more = {}) => db.query(`INSERT INTO activity_event (id, level, kind, actor_kind, action, outcome, facts, actor_ref, payment_reference, request_id, job_run_id, at) SELECT gen_random_uuid(), 'platform', $2, 'system', $3, $4, $5, $6, $7 || n, CASE WHEN $8 THEN NULL ELSE gen_random_uuid() END, CASE WHEN $8 THEN gen_random_uuid() END, now() - make_interval(days => $9) FROM generate_series(1, $1) n`, [n, more.kind ?? 'system', action, more.outcome ?? 'success', more.facts ?? null, `check-${suffix}`, more.reference ?? null, !!more.job, more.daysAgo ?? 0])
   const alerts = async kind => (await db.query(`SELECT * FROM activity_alert WHERE kind = $1 AND created_at >= $2`, [kind, started])).rows
-  const refundsBefore = (await one(`SELECT count(DISTINCT coalesce(payment_reference, facts->>'reference', id::text))::int AS n FROM activity_event WHERE action IN ('payment.refund_requested', 'refund_requested', 'booking.payment_refunded') AND at >= date_trunc('day', now(), 'UTC')`)).n
+  const refundsBefore = (await one(`SELECT count(DISTINCT coalesce(payment_reference, facts->>'reference', id::text))::int AS n FROM activity_event WHERE action IN ('payment.refund_requested', 'refund_requested', 'payment.refund_unclear', 'booking.payment_refunded', 'gift_card.refund_back', 'gift_card.buyer_refund') AND at >= date_trunc('day', now(), 'UTC')`)).n
   await db.query(`DELETE FROM activity_alert WHERE kind <> 'digest'`)
   await put(4, 'guest.forgotten', { kind: 'access', facts: { reason: 'request' } })
-  await put(30, 'guest.forgotten', { kind: 'access', facts: { reason: 'retention' } })
+  await put(30, 'guest.forgotten', { kind: 'access', facts: { reason: 'retention' }, job: true })
   await put(40, 'auth.sign-in.email')
   await runJob(db, boss, 'activity.jumps')
   check((await alerts('forgets')).length === 0 && (await alerts('sign_ins')).length === 0, 'four forgotten on request, thirty by the monthly job and forty good sign-ins are no jump')
@@ -426,6 +430,11 @@ try {
   await runJob(db, boss, 'activity.jumps')
   const [fg, si, rf] = [await alerts('forgets'), await alerts('sign_ins'), await alerts('refunds')]
   check(fg.length === 1 && fg[0].count === 5 && si.length === 1 && si[0].count >= 20 && rf.length === 1 && rf[0].count === refundsBefore + 6 && [fg, si, rf].every(x => x[0].notified_at), `each at its least, told once, a refund counted once (${fg[0]?.count}, ${si[0]?.count}, ${rf[0]?.count} of ${refundsBefore + 6})`)
+  // What came after yesterday's last look is told today
+  await put(25, 'activity.exported', { kind: 'access', daysAgo: 1 })
+  await runJob(db, boss, 'activity.jumps')
+  const [late] = (await alerts('exports')).filter(a => a.count === 25)
+  check(late?.key === `exports:${new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)}`, `yesterday's too, once it is over (${late?.key})`)
   await unguarded(async () => {
     await db.query('DELETE FROM activity_alert WHERE kind <> \'digest\'')
     // A usual day of ten makes sixteen no jump
@@ -564,6 +573,7 @@ try {
   console.log('== the guest is forgotten: the log stays whole')
   const b2 = await book()
   const before = await eventsOf(b2.code)
+  await db.query(`INSERT INTO activity_words (event_id, booking_id, reason) VALUES ($1, $2, 'Yaa asked for it')`, [before[0].id, before[0].booking_id])
   await db.query(`UPDATE booking SET status = 'expired', hold_expires_at = NULL, on_date = current_date - 3 WHERE code = $1`, [b2.code])
   await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b.code])
   await db.query(`UPDATE booking_line SET on_date = current_date - 3 WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
@@ -575,6 +585,9 @@ try {
   const after = await eventsOf(b2.code)
   check(before.length > 0 && JSON.stringify(after.slice(0, before.length)) === JSON.stringify(before), `its ${before.length} events are as they were`)
   const said3 = (await eventsOf(b2.code)).filter(e => e.action === 'guest.forgotten')
+  check((await one(`SELECT count(*)::int AS n FROM activity_words WHERE booking_id = ANY(SELECT id FROM booking WHERE code = ANY($1))`, [codes])).n === 0, 'the words staff typed beside its events went with them')
+  const once = (await db.query(`SELECT * FROM activity_event WHERE action = 'guest.forgotten' AND level = 'platform' AND request_id = $1`, [said3[0]?.request_id])).rows
+  check(once.length === 1 && once[0].facts?.bookings === codes.length && once[0].booking_id === null, `one line for 82Brands says it, however many bookings (${once.length}, ${JSON.stringify(once[0]?.facts)})`)
   check(said3.length === 1 && said3[0].level === 'tenant' && said3[0].organization_id === host.id && said3[0].kind === 'access' && said3[0].facts.reason === 'request', `and its host reads that its guest was forgotten (${said3.length}, ${JSON.stringify(said3[0]?.facts)})`)
   const all = (await db.query('SELECT * FROM activity_event WHERE booking_code = ANY($1) OR (action LIKE \'guest.%\' AND at > now() - interval \'10 minutes\')', [codes])).rows
   check(!all.some(e => PERSONAL.test(JSON.stringify(e))), `and none of ${all.length} rows ever named them`)
