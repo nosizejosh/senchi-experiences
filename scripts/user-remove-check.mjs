@@ -100,7 +100,7 @@ try {
   check(r.status === 200 && !(await exists(victim.id)), `the right email, whatever its case: deleted (${r.status})`)
   check((await db.query(`SELECT 1 FROM member WHERE user_id = $1`, [victim.id])).rowCount === 0, 'their membership went with them')
   const done = await audit(victim.id, 'success')
-  check(done.length === 1 && !done[0].details.includes(victim.email) && !done[0].details.includes('@') && /"role":"user"/.test(done[0].details) && /"memberships":1/.test(done[0].details), `the audit row has their role and memberships, never their email (${done[0]?.details})`)
+  check(done.length === 1 && !done[0].details.includes(victim.email) && !done[0].details.includes('@') && /"role":"user"/.test(done[0].details) && /"items":1/.test(done[0].details), `the audit row has their role and memberships, never their email (${done[0]?.details})`)
 
   console.log('== who may ask')
   const plainCall = person(H)

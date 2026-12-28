@@ -13,7 +13,7 @@
  * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
  * NUXT_SUPER_ADMIN_INITIAL_PASSWORD (the smoke test's). Test data only.
  */
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -35,7 +35,8 @@ const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
 await readTheLog(db)
-const s = randomUUID().slice(0, 6)
+// Six of a booking code's own letters: the log keeps a code only when it is one
+const s = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)]).join('')
 const codes = []
 let adminId = null
 let themeId = null
@@ -59,29 +60,29 @@ try {
   adminId = (await db.query(`SELECT id FROM "user" WHERE email = $1`, [adminEmails.split(',')[0].trim()])).rows[0]?.id
   const E = x => `ret-${x}-${s}@example.test`
   // A: an old trip and an old sign-up: forgotten. Q paid a share of A's booking: forgotten with their own row
-  const A = { old: `RET-A-${s}`, phone: '+233240000061' }
+  const A = { old: `RTA-${s}`, phone: '+233240000061' }
   await bookingRow({ code: A.old, phone: A.phone, email: E('a'), on: months(26) })
   await signup(A.phone, months(27))
   await db.query(`INSERT INTO booking_payer (id, organization_id, booking_id, number, is_organiser, name, phone) SELECT gen_random_uuid(), organization_id, id, 2, false, 'Retention Share', '+233240000067' FROM booking WHERE code = $1`, [A.old])
   // B came back under their email only, two months ago
-  const B = { old: `RET-B-${s}`, back: `RET-B2-${s}`, phone: '+233240000062' }
+  const B = { old: `RTB-${s}`, back: `RTBB-${s}`, phone: '+233240000062' }
   await bookingRow({ code: B.old, phone: B.phone, email: E('b'), on: months(30) })
   await bookingRow({ code: B.back, phone: null, email: E('b'), on: months(2) })
   // X came back two links away: phone → email → a second phone with a recent trip
-  const X = { one: `RET-X1-${s}`, two: `RET-X2-${s}`, now: `RET-X3-${s}`, phone: '+233240000068' }
+  const X = { one: `RTXA-${s}`, two: `RTXB-${s}`, now: `RTXC-${s}`, phone: '+233240000068' }
   await bookingRow({ code: X.one, phone: X.phone, email: E('x'), on: months(30) })
   await bookingRow({ code: X.two, phone: '+233240000069', email: E('x'), on: months(29) })
   await bookingRow({ code: X.now, phone: '+233240000069', email: null, on: months(1) })
   // C signed up long ago and never booked: forgotten. D's trip is old but they signed up again last month: kept
   await signup('+233240000063', months(30))
-  const D = { old: `RET-D-${s}`, phone: '+233240000064' }
+  const D = { old: `RTD-${s}`, phone: '+233240000064' }
   await bookingRow({ code: D.old, phone: D.phone, email: null, on: months(27) })
   await signup(D.phone, months(1))
   // F has an old trip and one still to come; R's old trip has a refund that failed (money still owed)
-  const F = { old: `RET-F-${s}`, soon: `RET-F2-${s}`, phone: '+233240000066' }
+  const F = { old: `RTF-${s}`, soon: `RTFF-${s}`, phone: '+233240000066' }
   await bookingRow({ code: F.old, phone: F.phone, email: null, on: months(28) })
   await bookingRow({ code: F.soon, phone: F.phone, email: null, on: 'current_date + 10', status: 'confirmed' })
-  const R = { old: `RET-R-${s}`, phone: '+233240000065' }
+  const R = { old: `RTR-${s}`, phone: '+233240000065' }
   await bookingRow({ code: R.old, phone: R.phone, email: null, on: months(26), status: 'cancelled' })
   await db.query(`
     WITH b AS (SELECT id, organization_id FROM booking WHERE code = $1),
@@ -128,12 +129,12 @@ try {
   check((await contactOf(R.old)).contact_phone === R.phone, 'R is owed a refund that failed: kept')
   const auditFor = async code => (await db.query(`SELECT user_id, details FROM audit_log WHERE action = 'guest.forgotten' AND target_id = $1 ORDER BY created_at, id`, [code])).rows
   const audit = await auditFor(A.old)
-  check(audit.length >= 1 && audit[0].user_id === null && JSON.parse(audit[0].details).reason === 'retention' && !audit[0].details.includes('24000006') && !audit[0].details.includes('example.test'), `A audited once, no user, reason retention, no contact (${audit.length})`)
+  check(audit.length === 2 && audit.every(x => x.user_id === adminId && JSON.parse(x.details).reason === 'retention') && !/24000006|example\.test/.test(JSON.stringify(audit)), `A's booking says it for A and for Q, by who ran it, because of retention, no contact (${JSON.stringify(audit)})`)
   const swept = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND target_type = 'guest' AND details LIKE '%"retention"%' ORDER BY created_at DESC, id DESC LIMIT 20`)).rows
   check(swept.some(x => JSON.parse(x.details).payers >= 1) && !JSON.stringify(swept).includes('24000006'), `Q counted on their own, as a payer (${swept[0]?.details})`)
 
   r = await admin('POST', '/api/admin/guests/retention', { confirm: true })
-  check(r.status === 200 && (await auditFor(A.old)).length === 1, 'a second run finds A forgotten already and does nothing more')
+  check(r.status === 200 && (await auditFor(A.old)).length === audit.length, 'a second run finds A forgotten already and does nothing more')
 
   console.log('== signing up again starts the 24 months again')
   await signup('+233240000070', months(30))

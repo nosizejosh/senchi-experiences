@@ -289,7 +289,7 @@ try {
   const rows = await waitFor(() => q(`SELECT action, status, coalesce(details, '') || coalesce(target_id, '') AS words FROM audit_log WHERE user_id = ANY($1) AND created_at >= $2`, [[id, pageId], started]), x => x.filter(y => y.action === 'change_email_notice').length === 3, { ceilingMs: 10_000 })
   const count = (action, status = 'success') => rows.filter(x => x.action === action && x.status === status).length
   check(count('change_email') === 3 && count('change_email_notice') === 3, `each change audited once, with its notice (${count('change_email')}, ${count('change_email_notice')})`)
-  check(count('/change-email', 'failure') >= 9, `and so is every wrong password (${count('/change-email', 'failure')})`)
+  check(count('auth.change-email', 'failure') >= 9, `and so is every wrong password (${count('auth.change-email', 'failure')})`)
   check(rows.length > 20 && !rows.some(x => x.words.includes('@')), `no address in any of their ${rows.length} audit rows`)
   const lines = readFileSync(logFile, 'utf8')
   check(!everyone.some(a => lines.includes(a)) && !lines.includes('email?token=') && !lines.includes('change-email='), 'nor an address or a link in the server\'s log')

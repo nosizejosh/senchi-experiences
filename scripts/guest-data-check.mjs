@@ -425,7 +425,7 @@ try {
   check((await db.query(`SELECT phone FROM group_member WHERE id = $1`, [yaa])).rows[0].phone === '+233240000034', 'the organiser keeps their number')
   r = await admin('POST', '/api/admin/guests/find', { q: HPHONE })
   check(r.status === 200 && r.json?.surprises?.length === 0, 'searching the number again finds no surprise')
-  const ha = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"surprises":1,%' AND created_at > now() - interval '10 minutes'`)).rows
+  const ha = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND details ~ '"surprises":1[,}]' AND created_at > now() - interval '10 minutes'`)).rows
   check(ha.length === 1 && !/240000033|Kojo|Keep Saturday|Water"/.test(ha[0].details), `audited, no number, name or words (${ha.length})`)
 }
 catch (err) {
