@@ -41,7 +41,7 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 **Steps:**
 1. Choose **Pending a measure**, then **Measured**.
 
-**Expected:** Twelve wait: R2, R3, R8, R13, R22, R23, R24, R25, R27, R28, R37 and R38. Twelve are measured, R1, R4 and R5 among them. **Partly measured** has R19, R30 and R31, and each says which part when opened.
+**Expected:** Eleven wait: R2, R3, R8, R22, R23, R24, R25, R27, R28, R37 and R38. Thirteen are measured, R1, R4 and R5 among them. **Partly measured** has R19, R30 and R31, and each says which part when opened.
 
 ## B. Changing one
 

@@ -227,7 +227,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R13', area: 'selling', name: 'Every lead has a next step',
-    waits: '#1095',
     measure: 'lead_next_step_age', measures: 'Days each open lead has gone without a dated next step: since its day passed, or since the step was last changed if it has no day.',
     limits: [{ key: 'days', kind: 'number', label: 'At most', unit: 'days', min: 1, max: 60 }],
     defaults: { days: 7 },

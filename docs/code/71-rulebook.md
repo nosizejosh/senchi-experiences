@@ -55,7 +55,7 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R10 | What offer codes give away | `codes_budget` | Budget a month: Not set (Not set to GH₵100,000) | Each time, when a code is used | block | Partly built |
 | R11 | Guests and companies who come back | `repeat_rate_12m` | Guests, at least: 25% (1% to 100%); Companies, at least: 50% (1% to 100%) | Every month | 1, 3 | Measured |
 | R12 | Groups that bring the next organiser | `group_loop_6m` | New organisers for every 10 group trips, at least: 3 (1 to 50) | Every month | 1 | Measured |
-| R13 | Every lead has a next step | `lead_next_step_age` | At most: 7 days (1 day to 60 days) | Every day | 3 | Pending a measure |
+| R13 | Every lead has a next step | `lead_next_step_age` | At most: 7 days (1 day to 60 days) | Every day | 3 | Measured |
 | R14 | Quotes go out in a day | `quote_turnaround` | Tell the owner at: 20 hours (1 hour to 96 hours) | Every hour | 1 | Partly built |
 | R15 | Enough quotes out | `quote_coverage` | Quotes out, at least this many times the target: 3 (1 to 10); Company days wanted a month: Not set (Not set to 100) | Every week | 2, 3 | Measured |
 | R16 | Leaning on one partner | `partner_concentration_90d` | One partner, at most: 40% (10% to 100%) | Every week | 2 | Measured |
@@ -91,7 +91,7 @@ One function for each measure in `layers/rules/server/measures/work.ts`, listed 
 | **Whose** | 82Brands' rows are the whole platform's. `hosts: true` works one out for each host too (what is kept, refunds) |
 | **Over dates** | Worked out at 06:37 Accra time, after Monday's payout list, to the end of the day before. Worked out again for the 35 days before that and for the ends of the last 12 months, so a late refund or a write-off months on still shows |
 | **First answer stands** (`once`) | R11, R12, R15, R21 and the partners and companies in R30: what they read changes later without anyone correcting it (people are forgotten 60 days after a group's trip, a partner leaves, a quote is sent again). A day that has a value keeps it |
-| **As of now** (`now: true`) | R6, R9, R14, R17, R26, R32 and R33: read each hour for today. A past day of these is what was read then, and can't be worked out again |
+| **As of now** (`now: true`) | R6, R9, R13, R14, R17, R26, R32 and R33: read each hour for today. A past day of these is what was read then, and can't be worked out again |
 | **A setting it reads** | As it was on the day (`ruleLimitsOn()`, `rulesOn()`), so changing one never rewrites the past |
 | **`part`** | `''` is the whole (the largest, or the fewest, where each has its own); else `partner:<id>`, `company:<id>`, `product:<id>`, `channel:<source>`, or a word (`guests`, `direct`, `g1_kept`) |
 | **`value`, `unit`** | A whole number. `bp` is hundredths of a percent, `hundredths` of a star, a trip or a month |
@@ -106,7 +106,7 @@ One function for each measure in `layers/rules/server/measures/work.ts`, listed 
 - **To read it:** `GET /api/admin/measures` (the latest of each), `GET /api/admin/measures/:measure?from&to&host` (its days). `POST /api/admin/measures {from, to}` asks the night's job to work days out again (202), for a correction older than the night looks back. Sys-admins only; RLS is on with no policy.
 - **Short names stay out of `shared/utils`.** `sums.ts` and `measures/` are imported by path, since Nuxt would give `share` and `is` to every file.
 
-**What some of them don't see.** R11 knows a guest by phone, else by email, so one who used each once is two people. R12 counts only plans whose people are still kept (60 days after the trip by default), so it is really the last two months. R14's time to send is to the latest quote sent. **Partners' money counts once a stop is on a payout,** the Monday after, as in Reports: R1's newest days look better than they are, so test R1 on `once_listed`, which takes off the stops still to be listed. R16, R20 and R4's margin have the same lag. R36 counts a night Booking.com doesn't explain as its booking. Until a host is paid from the payout list (D328), all of its own stays' money is in Kept, as in Reports, so R1 reads high for as long as that is so.
+**What some of them don't see.** R11 knows a guest by phone, else by email, so one who used each once is two people. R12 counts only plans whose people are still kept (60 days after the trip by default), so it is really the last two months. R14's time to send is to the latest quote sent, unless the quote is linked to a lead (D440). **Partners' money counts once a stop is on a payout,** the Monday after, as in Reports: R1's newest days look better than they are, so test R1 on `once_listed`, which takes off the stops still to be listed. R16, R20 and R4's margin have the same lag. R36 counts a night Booking.com doesn't explain as its booking. Until a host is paid from the payout list (D328), all of its own stays' money is in Kept, as in Reports, so R1 reads high for as long as that is so.
 
 ## Checks
 

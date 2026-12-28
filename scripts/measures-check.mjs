@@ -299,14 +299,19 @@ try {
   console.log('== how things stand now')
   const now = async () => {
     await workNow()
-    const [waits, quotes, late, sale, ads, ai, tests] = await Promise.all(['stops_confirmed_by', 'quote_turnaround', 'company_overdue', 'product_on_sale', 'ads_need_ratings', 'ai_spend', 'ai_tests'].map(m => at(m, today)))
-    return { waits: waits[''], quotes: quotes.waiting, late, sale: sale[''], ads, ai: ai.concierge, desk: ai['desk:finance'], tests }
+    const [waits, quotes, late, sale, ads, ai, tests, leads] = await Promise.all(['stops_confirmed_by', 'quote_turnaround', 'company_overdue', 'product_on_sale', 'ads_need_ratings', 'ai_spend', 'ai_tests', 'lead_next_step_age'].map(m => at(m, today)))
+    return { waits: waits[''], quotes: quotes.waiting, leadQuotes: quotes.leads, leads, late, sale: sale[''], ads, ai: ai.concierge, desk: ai['desk:finance'], tests }
   }
   const was = await now()
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
   await booking({ at: new Date(), onDate: tomorrow, total: 1_000, phone: '+233200005555', status: 'awaiting_partner', lines: [{ partner: p1, amount: 600, net: 500, status: 'requested' }, { partner: p2, amount: 400, net: 300 }] })
   await booking({ at: new Date(Date.now() - 100.5 * 3_600_000), onDate: tomorrow, total: null, phone: '+233200005555', status: 'requested', lines: [] })
   await q(`UPDATE product SET required_checks = '{insurance}' WHERE id = $1`, [boat])
+  // A lead nobody has given a next step in 4,000 days, and its quote: asked 60 hours ago, first sent 50 ago (10 hours), sent again an hour ago
+  const [lead] = await q(`INSERT INTO pipeline_lead (id, organization_id, kind, name, stage, next_changed_at) VALUES (gen_random_uuid(), $1, 'company', 'Measures check', 'talking', now() - interval '4000 days') RETURNING id`, [platform])
+  made.lead = lead.id
+  const requoted = await booking({ at: new Date(Date.now() - 60 * 3_600_000), onDate: tomorrow, total: 1_000, phone: '+233200005555', status: 'awaiting_payment', quotedAt: new Date(Date.now() - 3_600_000), lines: [] })
+  await q(`INSERT INTO pipeline_quote (id, organization_id, lead_id, booking_id, asked_at, quoted_at) VALUES (gen_random_uuid(), $1, $2, $3, now() - interval '60 hours', now() - interval '50 hours')`, [platform, lead.id, requoted.id])
   const month = `${today.slice(0, 7)}-01`
   made.spend = (await one('SELECT cost_micro_usd AS n FROM concierge_spend WHERE month = $1', [month]))?.n ?? null
   await q(`INSERT INTO concierge_spend (month, cost_micro_usd) VALUES ($1, 1000000) ON CONFLICT (month) DO UPDATE SET cost_micro_usd = concierge_spend.cost_micro_usd + 1000000`, [month])
@@ -316,6 +321,8 @@ try {
   const is = await now()
   check(is.waits.top === was.waits.top + 1 && is.waits.bottom === was.waits.bottom + 2, `tomorrow's stops waiting for a yes: ${was.waits.top} of ${was.waits.bottom}, then ${is.waits.top} of ${is.waits.bottom}`)
   same(is.quotes.value, Math.max(was.quotes.value, 100), 'hours the longest quote request has waited')
+  same(`${is.leads[''].value} ${is.leads.without.value - was.leads.without.value}`, '4000 1', 'days a lead has gone without a dated next step, and one more without')
+  same(`${was.leadQuotes.value ?? was.leadQuotes.why} ${is.leadQuotes.value} ${is.leadQuotes.bottom}`, 'no_quotes 10 1', 'hours a lead waited for its first quote, whatever was sent again since')
   same(is.late[`company:${company}`].value, Math.round((Date.parse(today) - Date.parse('2019-04-24')) / 86_400_000), 'days a company is past its due day')
   same(is.late[`used:${company}`].value, 7_000, 'what it owes, of its credit limit')
   check(is.sale.top === was.sale.top + 1 && is.sale.bottom === was.sale.bottom, `a product on sale without a paper it needs: ${was.sale.top}, then ${is.sale.top} of ${is.sale.bottom}`)
@@ -353,6 +360,7 @@ finally {
     if (made.desk === null) await q(`DELETE FROM ai_desk_spend WHERE desk = 'finance' AND month = $1`, [month])
     else if (made.desk !== undefined) await q(`UPDATE ai_desk_spend SET cost_micro_usd = $2 WHERE desk = 'finance' AND month = $1`, [month, made.desk])
   }
+  if (made.lead) await q('DELETE FROM pipeline_lead WHERE id = $1', [made.lead])
   if (made.feed) await q('DELETE FROM channel_feed WHERE id = $1', [made.feed])
   await q('DELETE FROM payment WHERE booking_id = ANY($1)', [ids])
   await q('DELETE FROM booking WHERE id = ANY($1)', [ids])

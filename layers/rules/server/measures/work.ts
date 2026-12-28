@@ -8,6 +8,7 @@ import { daysBetween } from '../../../booking/shared/utils/payouts'
 import { creditOwed } from '../../../booking/server/utils/credit'
 import { unsentSql } from '../../../booking/server/utils/changesOwedBack'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
+import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
 import { deskFingerprint, lastRun } from '../../../concierge/server/lib/deskProof'
@@ -113,17 +114,29 @@ export async function companyConcentration12m(a: Ask): Promise<Worked[]> {
   const all = [...kept.values()].reduce((n, x) => n + x, 0)
   return mine.length && all <= 0 ? [no('', 'bp', 'no_margin')] : sharesOf('company', each, all, 'no_sales')
 }
-/** R13: leads aren't in the app yet */
-export async function leadNextStepAge(_: Ask): Promise<Worked[]> {
-  return [no('', 'days', 'not_built')]
+/** R13, now: the longest any open lead has gone without a dated next step, as the pipeline works it out (D439), and how many have none ahead */
+export async function leadNextStepAge(_now: Ask): Promise<Worked[]> {
+  const { nextStep } = await pipelineMeasures()
+  return [is('', 'days', nextStep.oldestDays), is('without', 'count', nextStep.without)]
 }
-/** R14, now: hours the longest quote request has waited (0: none waits), and how long those sent in the last 30 days took on average */
+/**
+ * R14, now: hours the longest quote request has waited (0: none waits), and how
+ * long those first sent in the last 30 days took on average. One linked to a
+ * lead runs from when they asked to its first quote (D440); the others know
+ * only when the request came and the last quote went. `leads`: the pipeline's
+ * own middle time, over the days its setting says.
+ */
 export async function quoteTurnaround(a: Ask): Promise<Worked[]> {
   const { from, to } = lastDays(a.day, LOOKS_BACK.quotes)
   const [r] = await rowsOf<{ waiting: string | null, took: string | null }>(sql`
-    select (select extract(epoch from now() - min(created_at)) / 3600 from booking where status = 'requested') as waiting,
-      (select avg(extract(epoch from quoted_at - created_at)) / 3600 from booking where (quoted_at at time zone 'UTC')::date between ${from}::date and ${to}::date) as took`)
-  return [is('waiting', 'hours', Math.floor(Number(r!.waiting ?? 0))), r!.took == null ? no('sent', 'hours', 'no_quotes') : is('sent', 'hours', Math.round(Number(r!.took)))]
+    with quote as (select b.status, coalesce(q.asked_at, b.created_at) as asked, coalesce(q.quoted_at, b.quoted_at) as quoted from booking b left join pipeline_quote q on q.booking_id = b.id)
+    select (select extract(epoch from now() - min(asked)) / 3600 from quote where status = 'requested') as waiting,
+      (select avg(extract(epoch from quoted - asked)) / 3600 from quote where (quoted at time zone 'UTC')::date between ${from}::date and ${to}::date) as took`)
+  const { middleHours, answered } = (await pipelineMeasures()).quotes
+  return [
+    is('waiting', 'hours', Math.floor(Number(r!.waiting ?? 0))), r!.took == null ? no('sent', 'hours', 'no_quotes') : is('sent', 'hours', Math.round(Number(r!.took))),
+    middleHours == null ? no('leads', 'hours', 'no_quotes') : { ...is('leads', 'hours', Math.round(middleHours)), bottom: answered }
+  ]
 }
 /** R15: companies' quotes sent this month so far. What it is measured against is the rule's own target */
 export async function quoteCoverage(a: Ask): Promise<Worked[]> {
@@ -418,7 +431,7 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   codes_budget: { work: codesBudget },
   repeat_rate_12m: { work: repeatRate12m, once: true },
   group_loop_6m: { work: groupLoop6m, once: true },
-  lead_next_step_age: { work: leadNextStepAge },
+  lead_next_step_age: { work: leadNextStepAge, now: true },
   quote_turnaround: { work: quoteTurnaround, now: true },
   quote_coverage: { work: quoteCoverage, once: true },
   partner_concentration_90d: { work: partnerConcentration90d },
