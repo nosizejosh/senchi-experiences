@@ -56,7 +56,7 @@ Minute jobs (in `partnerTimeouts.ts`): put a finished stay's orders on its compa
 - IndexedDB `senchi-host`: `day`, `taps`, `missed`. The worker opens the same stores: **change them in `hostStore.ts` and `sw.js` together.**
 - `refresh()` sends waiting taps, then reads Today. A tap made while it runs asks for another run.
 - The new page is kept only when it runs itself: `keep()` refuses one whose files the asking page didn't name.
-- `clearHostPhone()` (`layers/shared/app/utils/hostPhone.ts`) clears the database, the kept page and notifications at sign-out. `auth.server.ts` leaves the session out of `/host/` pages.
+- `clearHostPhone()` (`layers/shared/app/utils/hostPhone.ts`) clears the database, the kept page and notifications at sign-out. It covers scout mode too, but leaves what a scout hasn't sent (D443, `74-scouts.md`). `auth.server.ts` leaves the session out of `/host/` pages.
 - The body of `taps` names the person who made them; the server refuses (409) when someone else is signed in.
 - `pwa-options.ts` leaves `/host` to this worker.
 
