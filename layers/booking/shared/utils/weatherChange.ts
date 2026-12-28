@@ -186,6 +186,12 @@ export function changeDeadline(lastYes: Date, toDate: string, toTime: string, fr
   return until > lastYes.getTime() ? new Date(until) : null
 }
 
+/** The earliest of several stops' deadlines, when they move together (#1008, D463): none is waited for past its own. Null when any has passed */
+export function earliestDeadline(lastYes: Date, toDate: string, fromDate: string, stops: Array<{ from: string, to: string }>, rules?: Pick<WeatherRules, 'payHours' | 'beforeStopHours'>): Date | null {
+  const all = stops.map(s => changeDeadline(lastYes, toDate, s.to, fromDate, s.from, rules))
+  return all.some(d => !d) ? null : new Date(Math.min(...all.map(d => d!.getTime())))
+}
+
 /**
  * The swaps to offer (D261): up to `max` (three unless System → Weather says
  * otherwise, D268; 0 for none), closest in price to the dropped stop first,
@@ -311,6 +317,18 @@ export const stopsLabel = (c: Pick<ChangeSummary, 'label' | 'also'>) => names([c
 /** Each with its time, when several move together: "Island cruise at 14:00 and Forest walk at 10:00" (#1008) */
 const stopsAt = (c: Pick<ChangeSummary, 'label' | 'toTime' | 'count' | 'also'>) =>
   names([{ label: c.label, time: c.toTime, count: c.count }, ...(c.also ?? [])].map(s => `${s.label} at ${s.time}${s.count ? `, ${nowTakes(s.count)}` : ''}`))
+/** The stops as they stand: "Island cruise on Sun 14 Mar 14:00", or several with the day once */
+export const stopsFrom = (c: Pick<ChangeSummary, 'label' | 'fromDate' | 'fromTime' | 'also'>) =>
+  c.also?.length ? `${names([{ label: c.label, time: c.fromTime }, ...c.also].map(s => `${s.label} at ${s.time}`))} on ${whenWords(c.fromDate, '')}` : `${c.label} on ${whenWords(c.fromDate, c.fromTime)}`
+/**
+ * A change of several stops as one supplier hears it (#1008, D463): its own
+ * stops alone, never another partner's. Who has none of them (the stay)
+ * hears of the whole.
+ */
+export function stopsOfSupplier(change: ChangeSummary, stops: Array<{ label: string, time: string, count: Count | null, supplierId?: string }>, organizationId: string): ChangeSummary {
+  const [first, ...rest] = stops.filter(s => s.supplierId === organizationId).map(({ label, time, count }) => ({ label, time, count }))
+  return first ? { ...change, label: first.label, fromTime: first.time, toTime: first.time, count: first.count, also: rest } : change
+}
 /** What the guest asked for, as their page says it: "Island cruise on Mon 15 Mar 14:00, with one more night" */
 export const nextDayWords = (c: Pick<ChangeSummary, 'label' | 'toDate' | 'toTime' | 'count' | 'also' | 'extraNight' | 'nightCount' | 'nightsAt'>) =>
   `${c.also?.length ? `${stopsAt(c)} on ${whenWords(c.toDate, '')}` : `${c.label} on ${whenWords(c.toDate, c.toTime)}${c.count ? `, ${nowTakes(c.count)}` : ''}`}${oneMoreNight(c)}`
@@ -476,7 +494,7 @@ export interface GuestOffers {
   why: string | null
   /** A booking paid in shares (#642, D288): who pays what is more; null for any other */
   shares?: 'organiser' | 'everyone' | null
-  nextDay: { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, /** More than one stay gets the night (#914) */ severalStays?: boolean, rainMm: number | null, windKmh: number | null, differencePesewas: number, yourPartPesewas?: number | null, /** The stop, or one more night, now takes another number than was booked (#828, D359) */ count?: Count | null, nightCount?: Count | null, suppliers: string[], /** With the other stops of the last day, in one change (#1008, D463) */ together?: { stops: Array<{ label: string, toTime: string, count: Count | null }>, differencePesewas: number, yourPartPesewas?: number | null, suppliers: string[] } | null } | null
+  nextDay: { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, /** More than one stay gets the night (#914) */ severalStays?: boolean, rainMm: number | null, windKmh: number | null, differencePesewas: number, yourPartPesewas?: number | null, /** The stop, or one more night, now takes another number than was booked (#828, D359) */ count?: Count | null, nightCount?: Count | null, suppliers: string[], /** With the other stops of the last day, in one change (#1008, D463) */ together?: { stops: Array<{ product: string, label: string, toTime: string, count: Count | null }>, differencePesewas: number, yourPartPesewas?: number | null, suppliers: string[] } | null } | null
   nextDayWhy: string | null
   /** Another stop's change is adding the night this one needs (#901, D397): the card says so */
   nextDayWaits?: boolean

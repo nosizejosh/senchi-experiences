@@ -14,8 +14,8 @@ const body = z.object({
   /** The stop's day of the trip (0 = the first) */
   day: z.number().int().min(0).max(60).default(0),
   kind: z.enum(['next_day', 'swap']),
-  /** The next day for the other stops of the last day too, in one change (#1008, D463) */
-  together: z.boolean().optional(),
+  /** The next day for these other stops of the last day too, in one change (#1008, D463): the ones offered, by product */
+  together: z.array(z.string().regex(/^[a-z0-9-]{2,80}$/)).min(1).max(20).optional(),
   /** The indoor stop to swap to, one of those offered */
   swap: z.string().regex(/^[a-z0-9-]{2,80}$/).optional()
 }).refine(b => (b.kind === 'swap') === !!b.swap, 'swap names the product, only for a swap')

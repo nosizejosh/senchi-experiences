@@ -81,7 +81,7 @@ async function ask(l: Line) {
   busy.value = true
   problem.value = null
   try {
-    await $fetch(`/api/bookings/${props.code}/weather-change`, { method: 'POST', body: { token: props.token, product: l.product, day: l.day, ...(p === 'next_day' || p === 'together' ? { kind: 'next_day', ...(p === 'together' ? { together: true } : {}) } : { kind: 'swap', swap: p.slice(5) }) } })
+    await $fetch(`/api/bookings/${props.code}/weather-change`, { method: 'POST', body: { token: props.token, product: l.product, day: l.day, ...(p === 'next_day' || p === 'together' ? { kind: 'next_day', ...(p === 'together' ? { together: offerOf(l)!.nextDay!.together!.stops.map(s => s.product) } : {}) } : { kind: 'swap', swap: p.slice(5) }) } })
     emit('changed')
   }
   catch (e) {
@@ -108,6 +108,8 @@ async function payChange(c: Change, rest = false) {
 }
 const what = (c: Change) => c.kind === 'swap' ? `${c.swapLabel}, ${whenWords(c.toDate, c.toTime)}` : nextDayWords(c)
 /* Several stops may move together (#1008): the day alone then, each has its own time */
+/* No same-day move is on: none asked, or they said no to it and the guest asked for a change since */
+const notMoving = (l: Line) => !l.move || l.move.answer === 'no'
 const staysOn = (l: Line) => whenWords(l.date, changeOf(l)?.also?.length ? '' : time(l))
 const stopsOf = (c: Change) => !c.also?.length ? 'the stop' : c.suppliers.filter(x => x.role === 'stop').length > 1 ? 'their stop' : 'the stops'
 const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.name)
@@ -118,7 +120,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
     <section v-for="l in shown" :key="key(l)" class="wx" :aria-label="`Weather for ${l.label}`">
       <!-- A weather change (#590, D261) -->
       <!-- It moves with another stop, whose card has the ask, the price and the payment (#1008, D463) -->
-      <template v-if="changeOf(l)?.with && changeShown(changeOf(l)!) && !l.move">
+      <template v-if="changeOf(l)?.with && changeShown(changeOf(l)!) && notMoving(l)">
         <template v-if="changeOf(l)!.status === 'applied'">
           <p class="wx-label">Changed</p>
           <p class="mt-1 font-extrabold">{{ l.label }} is now on {{ whenWords(l.date, time(l)) }}.</p>
@@ -129,7 +131,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
           <p class="mt-1 text-sm">They move together or not at all. {{ changeOf(l)!.status === 'held' ? `To keep both, pay on the card for ${changeOf(l)!.with}.` : `The answers are on the card for ${changeOf(l)!.with}. Until they all say yes, your plan stays as it is.` }}</p>
         </template>
       </template>
-      <template v-else-if="changeOf(l) && changeShown(changeOf(l)!) && !l.move">
+      <template v-else-if="changeOf(l) && changeShown(changeOf(l)!) && notMoving(l)">
         <template v-if="changeOf(l)!.status === 'asked'">
           <p class="wx-label">Change asked</p>
           <p class="mt-1 font-extrabold">I've asked for {{ what(changeOf(l)!) }}.</p>
@@ -222,7 +224,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
             <input v-model="picked[key(l)]" type="radio" :name="`wx-${key(l)}`" value="together">
             <span class="flex-1">
               <b class="block">{{ names([l.label, ...offerOf(l)!.nextDay!.together!.stops.map(s => s.label)]) }} on {{ weekday(offerOf(l)!.nextDay!.toDate) }}</b>
-              <span class="block text-[0.8125rem]">{{ names([`${l.label} at ${offerOf(l)!.nextDay!.toTime}`, ...offerOf(l)!.nextDay!.together!.stops.map(s => `${s.label} at ${s.toTime}${s.count ? `, ${nowTakes(s.count)}` : ''}`)]) }}, with the same one more night. They move together or not at all.</span>
+              <span class="block text-[0.8125rem]">{{ names([`${l.label} at ${offerOf(l)!.nextDay!.toTime}${offerOf(l)!.nextDay!.count ? `, ${nowTakes(offerOf(l)!.nextDay!.count!)}` : ''}`, ...offerOf(l)!.nextDay!.together!.stops.map(s => `${s.label} at ${s.toTime}${s.count ? `, ${nowTakes(s.count)}` : ''}`)]) }}, with the same one more night{{ offerOf(l)!.nextDay!.nightCount ? `, ${nowTakes(offerOf(l)!.nextDay!.nightCount!)}` : '' }}. They move together or not at all.</span>
               <span class="block text-[0.8125rem]"><b>{{ differenceWords(offerOf(l)!.nextDay!.together!.differencePesewas) }}</b>{{ whoPaysWords(offerOf(l)!.nextDay!.together!, offerOf(l)!.shares) }}</span>
             </span>
           </label>

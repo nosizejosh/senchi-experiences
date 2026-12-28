@@ -602,13 +602,15 @@ try {
     await db.query(`UPDATE booking_line l SET weather_kept_at = now() FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [n1.code, HIKE])
     check((await offers(n1, 1, SAIL)).json?.nextDay?.together === null, 'a hike the guest chose to keep isn\'t taken along')
     await db.query(`UPDATE booking_line l SET weather_kept_at = null FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [n1.code])
-    r = await ask(n1, 1, { kind: 'next_day', together: true }, n1.token, SAIL)
+    r = await ask(n1, 1, { kind: 'next_day', together: [HIKE, WX] }, n1.token, SAIL)
+    check(r.status === 409 && /just changed/.test(r.text) && !(await changesOf(n1.code)).length, `other stops than the ones that can move now: asked to pick again, nothing asked (${r.status} ${r.json?.statusMessage})`)
+    r = await ask(n1, 1, { kind: 'next_day', together: [HIKE] }, n1.token, SAIL)
     const cn = await changeOf(n1.code, SAIL)
     check(r.status === 200 && r.json.differencePesewas === 60000 && cn.suppliers.map(x => x.role).sort().join() === 'stay,stop' && cn.priced.also.length === 1, `asked once: Dodi World for both stops, Senchi for the night (${r.status} ${JSON.stringify(cn.suppliers.map(x => `${x.name} ${x.role}`))})`)
     r = await ask(n1, 1, { kind: 'next_day' }, n1.token, HIKE)
     check(r.status === 409 && /already asked/.test(r.text) && (await changesOf(n1.code)).length === 1, `the hike can't be asked for by itself meanwhile (${r.status} ${r.json?.statusMessage})`)
     r = await ask(n1, 1, { kind: 'swap', swap: SWAP }, n1.token, HIKE)
-    check(r.status === 409, `nor swapped (${r.status})`)
+    check(r.status === 409 && /already asked/.test(r.text), `nor swapped (${r.status} ${r.json?.statusMessage})`)
     let vn = await view(n1)
     const hikeCard = vn.weatherChanges.find(c => c.product === HIKE)
     check(hikeCard?.with === 'Weather check sail' && hikeCard.id === cn.id && hikeCard.toTime === '10:00' && !vn.weatherOffers[`${HIKE}-1`], `the hike's card says it moves with the sail, and offers nothing (${JSON.stringify(hikeCard)?.slice(0, 140)})`)
@@ -634,12 +636,31 @@ try {
     r = await offers(n2, 1, SAIL)
     check((await slotUse(hike, inDays(15), '10:00')).booked === 6 && r.json?.nextDay?.differencePesewas === 60000 && r.json.nextDay.together === null, `the hike full the next day: only the sail is offered (${JSON.stringify(r.json?.nextDay?.together)})`)
     await db.query(`UPDATE slot SET booked = $3 WHERE product_id = $1 AND on_date = $2`, [hike, inDays(15), had])
-    await ask(n2, 1, { kind: 'next_day', together: true }, n2.token, HIKE)
+    await ask(n2, 1, { kind: 'next_day', together: [SAIL] }, n2.token, HIKE)
     const noN = await changeOf(n2.code, HIKE)
     r = await record(n2, noN, dodi, 'no')
     vn = await view(n2)
     check(r.status === 200 && (await changeOf(n2.code, HIKE)).status === 'declined' && vn.totalPesewas === wasN2.totalPesewas && vn.nights === 1 && [SAIL, HIKE].every(x => vn.lines.find(l => l.product === x).date === inDays(14)), `one no leaves both where they were, nothing charged (${r.status} ${vn.nights} night)`)
     check((await offers(n2, 1, SAIL)).json?.nextDay?.toDate === inDays(15), 'and either can be asked for again')
+
+    // Paid in time, but verified only after the sail was swapped for the class: neither moves, and it all goes back
+    await ask(n2, 1, { kind: 'next_day', together: [SAIL] }, n2.token, HIKE)
+    const lateN = await allYes(n2, HIKE)
+    const latePay = (await payStart(`/api/bookings/${n2.code}/weather-change/pay`, { token: n2.token, change: lateN.id })).json
+    const latePaidAt = new Date(Date.now() - 60_000).toISOString()
+    await db.query(`UPDATE weather_change SET hold_until = now() - interval '30 seconds' WHERE id = $1`, [lateN.id])
+    await db.query(`UPDATE hold SET expires_at = now() - interval '30 seconds' WHERE weather_change_id = $1`, [lateN.id])
+    await minuteJob()
+    r = await ask(n2, 1, { kind: 'swap', swap: SWAP }, n2.token, SAIL)
+    const swapN = await allYes(n2, SAIL)
+    if (swapN.status === 'held') await settle((await payStart(`/api/bookings/${n2.code}/weather-change/pay`, { token: n2.token, change: swapN.id })).json.reference, swapN.pay_pesewas)
+    const swappedN = (await changeOf(n2.code, SAIL)).status
+    const totalN = (await view(n2)).totalPesewas
+    const usedN = [(await slotUse(sail, inDays(15), '14:00')).booked, (await slotUse(hike, inDays(15), '10:00')).booked].join()
+    await settle(latePay.reference, lateN.pay_pesewas, latePaidAt)
+    vn = await view(n2)
+    const backN = (await db.query(`SELECT f.amount_pesewas FROM payment_refund f JOIN payment p ON p.id = f.payment_id WHERE p.reference = $1`, [latePay.reference])).rows
+    check(r.status === 200 && swappedN === 'applied' && vn.nights === 1 && vn.totalPesewas === totalN && vn.lines.find(l => l.product === HIKE).date === inDays(14) && !vn.lines.some(l => l.product === SAIL && l.status !== 'cancelled') && usedN === [(await slotUse(sail, inDays(15), '14:00')).booked, (await slotUse(hike, inDays(15), '10:00')).booked].join() && backN.length === 1 && backN[0].amount_pesewas === lateN.pay_pesewas, `the sail swapped before the payment for both was verified: nothing moves, no place is taken, and it goes back in full (${r.status} ${swappedN}; ${vn.nights} night; ${vn.lines.find(l => l.product === HIKE)?.date}; ${JSON.stringify(backN)})`)
   }
 
   console.log('== F: money owed back isn\'t sent after a cancellation; the cancellation keeps the swapped stop\'s share')
