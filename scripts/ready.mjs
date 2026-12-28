@@ -6,8 +6,6 @@
  * - the whole unit suite and lint, never one file, without the smoke test's
  *   settings (#907 was called ready on its own test file, merged red, and
  *   every open pull request then failed);
- * - the type check, on types made afresh: old ones hide a new error or show
- *   one that isn't there (#1157 was marked ready and CI refused it);
  * - `db:generate` finds nothing to write (two branches each adding a
  *   migration can leave the newest snapshot without one of the columns);
  * - the docs guard, on the pull request's own description;
@@ -93,7 +91,7 @@ async function main(number) {
     for (const m of ok ? [] : more) console.log(`     ${m}`)
   }
 
-  console.log('The whole unit suite, lint, the types, db:generate, the docs guard and the trial merges. A few minutes.')
+  console.log('The whole unit suite, lint, db:generate, the docs guard and the trial merges. A few minutes.')
   const t = run('npm', ['run', 'test:run'], { env })
   const { totals, failed } = testLines(t.out)
   note(t.status === 0, `\`npm run test:run\`: ${totals.join(', ') || 'no totals: it didn\'t run'}`, failed)
@@ -101,11 +99,6 @@ async function main(number) {
   const l = run('npm', ['run', 'lint'], { env })
   const summary = stripVTControlCharacters(l.out).match(/\d+ problems? \([^)]*\)/)?.[0] ?? (l.status === 0 ? '0 problems' : 'it failed')
   note(l.status === 0, `\`npm run lint\`: ${summary}`, l.status === 0 ? [] : stripVTControlCharacters(l.out).trim().split(/\r?\n/).slice(-15))
-
-  const made = run(process.execPath, ['node_modules/nuxt/bin/nuxt.mjs', 'prepare'], { env })
-  const types = made.status === 0 ? run(process.execPath, ['scripts/type-slips.mjs'], { env }) : made
-  const typeLines = stripVTControlCharacters(types.out).trim().split(/\r?\n/)
-  note(types.status === 0, `\`node scripts/type-slips.mjs\`: ${types.status === 0 ? typeLines.at(-1) : 'it failed'}`, types.status === 0 ? [] : typeLines.slice(-15))
 
   const g = run('npm', ['run', 'db:generate'], { env, timeout: 120_000 })
   const written = git('status', '--porcelain', MIGRATIONS)

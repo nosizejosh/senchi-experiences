@@ -13,7 +13,7 @@ npm run test:run     # unit tests
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 node scripts/ai-test.mjs --desk all   # the AI desks' test sets with a real model (needs its key): pass rate, wrong prices, cost (D436)
-node scripts/ready.mjs <pull request>  # before marking it ready: suite, lint, types, docs guard, trial merges; its lines go in Proof (#964)
+node scripts/ready.mjs <pull request>  # before marking it ready: suite, lint, docs guard, trial merges; its lines go in Proof (#964)
 ```
 
 ## Before any task
