@@ -293,6 +293,12 @@ try {
   for (const org of [A, B]) await client.query(`INSERT INTO org_application (id, organization_id, about) VALUES ($1, $2, 'RLS check')`, [id(), org])
   // A tour organiser's page (#892): only the server reads it
   for (const org of [A, B]) await client.query(`INSERT INTO organiser_profile (organization_id, line) VALUES ($1, 'RLS check')`, [org])
+  // The pipeline (#1095, D439): 82Brands' own, whoever's id a row carried: only the server reads it
+  for (const org of [A, B]) {
+    const lead = id()
+    await client.query(`INSERT INTO pipeline_lead (id, organization_id, kind, name) VALUES ($1, $2, 'company', 'RLS check')`, [lead, org])
+    await client.query(`INSERT INTO pipeline_quote (id, organization_id, lead_id, booking_id, asked_at) SELECT $1, $2, $3, b.id, now() FROM booking b WHERE b.organization_id = $2 LIMIT 1`, [id(), org, lead])
+  }
 
   // A partner's listings (#138, D292): both for the partner, only the sent one for the host
   // …and the photos uploaded to each (#744, D324): the same
@@ -313,6 +319,8 @@ try {
   const expected = [
     ['org_application', 1, 1, 0, 0],
     ['organiser_profile', 0, 0, 0, 0],
+    ['pipeline_lead', 0, 0, 0, 0],
+    ['pipeline_quote', 0, 0, 0, 0],
     ['partner_listing', 1, 0, 2, 0],
     ['product_photo', 1, 0, 2, 0],
     ['product', 2, 1, 1, 0],

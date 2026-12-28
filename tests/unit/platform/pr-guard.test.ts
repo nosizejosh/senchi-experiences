@@ -191,6 +191,8 @@ describe('one-way doors (D88, #329)', () => {
     // Two that sat inside the booking layer's brackets and so matched nothing (#895)
     for (const f of ['layers/catalogue/shared/utils/plannerRules.ts', 'layers/manual/shared/utils/askHelpRules.ts']) expect(doorsOpened([f]), f).toEqual(['Money moving'])
     expect(doorsOpened(['layers/manual/shared/utils/askHelp.ts'])).toEqual(['Money moving', 'Guests\' words to an AI provider'])
+    // The part of the taxes the planner reads, moved out of tax.ts (#1166)
+    for (const f of ['tax', 'taxIncluded']) expect(doorsOpened([`layers/catalogue/shared/utils/${f}.ts`]), f).toEqual(['Money moving'])
     expect(doorsOpened(['server/utils/outbox.ts'])).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/utils/sms.ts'])).toEqual(['Messages to real people'])
     const r = 'layers/booking/server/utils/receipts.ts'
