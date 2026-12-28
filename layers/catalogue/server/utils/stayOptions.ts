@@ -6,6 +6,7 @@ import { sameRooms, suggestStays, type StayCandidate, type StayFit, type Suggest
 import { takesChildren } from '../../shared/utils/stayFit'
 import { nightGroups, nightsTotal, stayRatesOf } from '../../shared/utils/stayRates'
 import { stayRateColumns } from './stayRateColumns'
+import { bookingModeNow } from './instantPause'
 import { readStaySpace } from '../../../booking/server/utils/staySpace'
 import { takenByNight } from '../../../booking/shared/utils/staySpace'
 
@@ -50,7 +51,7 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     maxGuests: product.maxGuests,
     minNights: product.minNights,
     ...stayRateColumns,
-    bookingMode: product.bookingMode,
+    bookingMode: bookingModeNow,
     photos: product.photos,
     stayFit: product.stayFit,
     partnerName: organization.name

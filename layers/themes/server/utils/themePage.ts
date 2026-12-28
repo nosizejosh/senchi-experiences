@@ -6,6 +6,8 @@ import { safeTokens } from '../../shared/utils/themeSkin'
 import { ticketBadges, trustFacts } from '../../../catalogue/shared/utils/trust'
 import { priceVaries } from '../../../catalogue/shared/utils/stayRates'
 import { keptChecks } from '../../../catalogue/server/utils/partnerChecks'
+import { instantPaused } from '../../../catalogue/server/utils/instantPause'
+import { modeNow } from '../../../catalogue/shared/utils/instantPause'
 
 /**
  * Everything an occasion's page needs from one theme row (#25, #112): tokens,
@@ -33,7 +35,9 @@ export async function buildThemePage(row: ThemePageRow) {
       .select({
         slug: product.slug, kind: product.kind, partnerName: organization.name, partnerSlug: organization.slug, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, durationMinutes: product.durationMinutes, photos: product.photos,
         // The trust layer on each ticket (#136)
-        hostId: product.organizationId, supplierId: product.supplierOrganizationId, testedOn: product.testedOn, needsLicence: product.needsLicence, requiredChecks: product.requiredChecks, partnerType: partnerProfile.partnerType
+        hostId: product.organizationId, supplierId: product.supplierOrganizationId, testedOn: product.testedOn, needsLicence: product.needsLicence, requiredChecks: product.requiredChecks, partnerType: partnerProfile.partnerType,
+        // Its partner's instant booking is paused (#1089, D450)
+        instantPaused
       })
       .from(product)
       .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
@@ -73,7 +77,8 @@ export async function buildThemePage(row: ThemePageRow) {
     slug: row.slug,
     name: row.name,
     status: row.status,
-    bookingMode: row.bookingMode,
+    // One stop on request, with its partner's instant booking paused, and the occasion isn't all instant (#1089)
+    bookingMode: row.bookingMode === 'instant' && [...bySlug.values()].some(p => p.instantPaused) ? 'mixed' : row.bookingMode,
     policyPresetSlug: row.policyPresetSlug,
     policy: policy ?? null,
     /** The weekday its plans start on when the guest hasn't chosen (#679, D294) */
@@ -84,7 +89,7 @@ export async function buildThemePage(row: ThemePageRow) {
       return {
         product: item.product,
         label: item.label,
-        booking: item.booking,
+        booking: modeNow(item.booking, p?.instantPaused),
         kind: p?.kind ?? kindOf.get(item.product) ?? null,
         partnerName: p?.partnerName ?? null,
         partnerSlug: p?.partnerSlug ?? null,
