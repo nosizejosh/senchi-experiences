@@ -317,7 +317,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R22', area: 'partners', name: 'What it costs to try one',
-    waits: '#1102',
+    waits: '#1107',
     measure: 'cost_per_tested_experience', measures: 'What was spent for each experience tried in person, and the share of scouts\' packs right first time.',
     limits: [
       { key: 'maxCedis', kind: 'number', label: 'Each, at most', unit: 'cedis', min: 50, max: 10_000 },

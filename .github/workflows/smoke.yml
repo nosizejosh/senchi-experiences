@@ -1091,6 +1091,13 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/api-cross-tenant.mjs http://localhost:3000
 
+      - name: Scouts, and everything they are refused (#1102, D441, D442)
+        if: matrix.group == 'admin'
+        run: |
+          echo "== a scout is refused every host, partner and organisation route; areas, prospects, visits"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/scout-check.mjs http://localhost:3000
+
       - name: Two-step sign-in, and money routes need it (#48, D61, #269)
         if: matrix.group == 'admin'
         run: |
@@ -1648,7 +1655,7 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node scripts/ui-sweep-selftest.mjs
 
-      - name: A plan survives no signal and a reload, and is priced again when back (#31, #255)
+      - name: A plan survives no signal and a reload, and is priced again when back; so does a scout's day in the field (#31, #255, #1103)
         if: matrix.group == 'guest'
         run: node scripts/offline-check.mjs http://localhost:3000
 
