@@ -8,16 +8,16 @@ const many = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString('
 const JUMPS: Record<string, { title: string, one: string, more: string, look: string }> = {
   refunds: { title: 'More refunds than usual', one: 'refund', more: 'refunds', look: 'Look at who asked for them and why, under Money.' },
   exports: { title: 'More downloads than usual', one: 'download', more: 'downloads', look: 'Look at who took what, under Who looked.' },
-  sign_ins: { title: 'More failed sign-ins than usual', one: 'failed sign-in', more: 'failed sign-ins', look: 'Someone may be trying passwords. Search for sign-in and choose Failed.' },
+  sign_ins: { title: 'More failed sign-ins than usual', one: 'failed sign-in', more: 'failed sign-ins', look: 'Someone may be trying passwords. Look for the same hour, and for a name where there is one.' },
   forgets: { title: 'More guests forgotten than usual', one: 'guest forgotten on request', more: 'guests forgotten on request', look: 'Look at who did it, and on which bookings, under Who looked.' }
 }
 
 /** The page's address for what an alert is about, after /admin/ */
-export const alertPath = (kind: string, day: string) => `82brands/system/activity?${new URLSearchParams({ ...({ refunds: { kind: 'money', q: 'refund' }, exports: { kind: 'access', q: 'export' }, sign_ins: { q: 'sign-in', outcome: 'failure' }, forgets: { q: 'guest.forgotten' }, digest: { view: 'log' } } as Record<string, Record<string, string>>)[kind], ...(kind === 'digest' ? {} : { from: day, to: day }) })}`
+export const alertPath = (kind: string, day: string) => `82brands/system/activity?${new URLSearchParams({ ...({ refunds: { kind: 'money', q: 'refund' }, exports: { kind: 'access', q: 'export' }, sign_ins: { q: 'auth.', outcome: 'failure' }, forgets: { q: 'forgotten' }, digest: { view: 'log' } } as Record<string, Record<string, string>>)[kind], ...(kind === 'digest' ? {} : { from: day, to: day }) })}`
 
 export function activityAlertWords(a: { kind: string, day: string, count: number, usual: number | null }): { title: string, what: string } {
   const j = JUMPS[a.kind]
-  if (j) return { title: j.title, what: `${many(a.count, j.one, j.more)} so far on ${dayWords(a.day)}. A usual day has ${a.usual ? a.usual.toLocaleString('en-GB') : 'none'}. ${j.look}` }
+  if (j) return { title: j.title, what: `${many(a.count, j.one, j.more)} on ${dayWords(a.day)}. A usual day has ${a.usual ? a.usual.toLocaleString('en-GB') : 'none'}. ${j.look}` }
   return {
     title: 'The activity log was changed',
     what: `What the site wrote on ${dayWords(a.day)} is not what is there now: ${many(a.usual ?? 0, 'event')} then, ${many(a.count, 'event')} now${a.usual === a.count ? ', at least one of them different' : ''}. Only someone with the database's own password can do this. That day is kept until someone has looked.`

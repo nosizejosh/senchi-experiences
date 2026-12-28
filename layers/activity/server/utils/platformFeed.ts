@@ -16,25 +16,31 @@ import { storyKey, type PlatformLine } from '../../shared/utils/platformActivity
 export interface PlatformFilter { q?: string, kind?: ActivityKind, who?: string, outcome?: ActivityOutcome, level?: ActivityLevel, org?: string, from?: string, to?: string }
 
 const e = activityEvent
-const has = (col: SQL | typeof e.requestId, values: SQL) => sql`${col} in (${values})`
 
-/**
- * What a key pulls. A payment or a Paystack number brings the payment's own
- * events and whatever the same request, job run or notice did, for its
- * booking or for none: a sweep that also touched somebody else's booking
- * doesn't bring that.
- */
+/** The events any of these find, each by its own index: an `or` across them would read the whole log */
+const anyOf = (...where: SQL[]) => sql`${e.id} in (${sql.join(where.map(w => sql`select x.id from activity_event x where ${w}`), sql` union `)})`
+
+/** What a key pulls. A key of the right shape that names nothing here is looked for as words */
 async function story(q: string): Promise<SQL> {
   const db = getAdminDB()
   const key = storyKey(q)
-  if (key.kind === 'booking') return eq(e.bookingCode, key.value)
-  if (key.kind === 'id') return or(...[e.id, e.requestId, e.jobRunId, e.webhookEventId, e.bookingId, e.actorUserId].map(c => eq(c, key.value)), eq(e.subjectId, key.value))!
-  if (key.kind === 'payment') return ofPayment(key.value)
+  const first = async (query: SQL) => (await db.execute(query)).rows[0] as Record<string, string | null> | undefined
+  if (key.kind === 'id') return anyOf(...['id', 'request_id', 'job_run_id', 'webhook_event_id', 'booking_id', 'actor_user_id'].map(c => sql`x.${sql.raw(c)} = ${key.value}::uuid`), sql`x.subject_id = ${key.value}`)
+  if (key.kind === 'booking') {
+    const b = await first(sql`select id from booking where code = ${key.value}`)
+    // Its payments too: money put back on a gift card names the payment alone
+    if (b) return anyOf(sql`x.booking_id = ${b.id}::uuid`, sql`x.payment_reference in (select p.reference from payment p where p.booking_id = ${b.id}::uuid)`)
+  }
+  if (key.kind === 'payment' && await first(sql`select 1 from payment where reference = ${key.value} union all select 1 from gift_card where purchase_reference = ${key.value}`)) return ofPayment(key.value)
   if (key.kind === 'number') {
-    const [p] = (await db.execute(sql`
+    const paid = await first(sql`
       select p.reference from payment p where p.paystack_transaction_id = ${key.value}::bigint
-      union all select p.reference from payment_refund r join payment p on p.id = r.payment_id where r.paystack_refund_id = ${key.value}::bigint limit 1`)).rows as Array<{ reference: string }>
-    if (p) return ofPayment(p.reference)
+      union all select p.reference from payment_refund r join payment p on p.id = r.payment_id where r.paystack_refund_id = ${key.value}::bigint
+      union all select g.purchase_reference from gift_card g where ${key.value}::bigint in (g.paystack_transaction_id, g.buyer_refund_paystack_id) limit 1`)
+    if (paid?.reference) return ofPayment(paid.reference)
+    // A notice that was never applied: what it says is all there is
+    const notice = await first(sql`select id, reference from payment_event where data->>'id' = ${key.value} order by received_at desc limit 1`)
+    if (notice) return notice.reference ? sql`(${ofPayment(notice.reference)} or ${anyOf(sql`x.webhook_event_id = ${notice.id}::uuid`)})` : anyOf(sql`x.webhook_event_id = ${notice.id}::uuid`)
   }
   // Words: a code's start or second half, a payout or invoice, an action, or a name of a business, a product or someone who was signed in
   const like = `%${key.value.replace(/[\\%_]/g, c => `\\${c}`)}%`
@@ -45,18 +51,24 @@ async function story(q: string): Promise<SQL> {
     inArray(e.paymentReference, [key.value, upper]),
     sql`${e.facts}->>'invoice' = ${upper}`,
     sql`${e.action} ilike ${like.replace(/ /g, '_')}`,
-    has(e.organizationId as never, sql`select o.id from organization o where o.name ilike ${like}`),
-    has(e.supplierOrganizationId as never, sql`select o.id from organization o where o.name ilike ${like}`),
-    has(e.actorUserId as never, sql`select u.id from "user" u where u.name ilike ${like} or u.email ilike ${like}`),
+    sql`${e.organizationId} in (select o.id from organization o where o.name ilike ${like})`,
+    sql`${e.supplierOrganizationId} in (select o.id from organization o where o.name ilike ${like})`,
+    sql`${e.actorUserId} in (select u.id from "user" u where u.name ilike ${like} or u.email ilike ${like})`,
     sql`(${e.subjectType} = 'product' and ${e.subjectId} in (select p.id::text from product p where p.name ilike ${like} union all select p.slug from product p where p.name ilike ${like}))`,
     sql`${e.facts}->>'product' in (select p.slug from product p where p.name ilike ${like})`
   )!
 }
 
+/**
+ * A payment brings its own events, and what the same request or Paystack
+ * notice did for its booking or for none. Of a job run, which can settle
+ * fifty payments, only what is its own booking's.
+ */
 function ofPayment(reference: string): SQL {
-  const own = (col: SQL) => sql`select ${col} from activity_event o where o.payment_reference = ${reference} and ${col} is not null`
-  const booking = sql`(${e.bookingId} is null or ${e.bookingId} in (select p.booking_id from payment p where p.reference = ${reference}))`
-  return sql`(${e.paymentReference} = ${reference} or (${booking} and (${e.requestId} in (${own(sql`o.request_id`)}) or ${e.jobRunId} in (${own(sql`o.job_run_id`)}) or ${e.webhookEventId} in (${own(sql`o.webhook_event_id`)}))))`
+  const same = (col: 'request_id' | 'job_run_id' | 'webhook_event_id') => sql`x.${sql.raw(col)} in (select o.${sql.raw(col)} from activity_event o where o.payment_reference = ${reference} and o.${sql.raw(col)} is not null)`
+  const booking = sql`x.booking_id in (select p.booking_id from payment p where p.reference = ${reference})`
+  const nobodys = sql`(${booking} or (x.booking_id is null and (x.payment_reference is null or x.payment_reference = ${reference})))`
+  return anyOf(sql`x.payment_reference = ${reference}`, sql`x.subject_id = ${reference}`, sql`${same('request_id')} and ${nobodys}`, sql`${same('webhook_event_id')} and ${nobodys}`, sql`${same('job_run_id')} and ${booking}`)
 }
 
 async function filtered(f: PlatformFilter): Promise<SQL | undefined> {
@@ -115,13 +127,14 @@ function whoDid(r: { e: typeof activityEvent.$inferSelect, by: string | null, ac
 async function namesOf(rows: Array<typeof activityEvent.$inferSelect>): Promise<(ref: unknown) => string | null> {
   const refs = [...new Set(rows.flatMap(r => [r.subjectId, r.facts?.product, r.facts?.person, r.facts?.partner]).filter((v): v is string => typeof v === 'string'))]
   if (!refs.length) return () => null
-  const list = sql.join(refs.map(r => sql`${r}`), sql`, `)
+  // One value however many names: a file has more than a query takes as values of its own
+  const list = sql`any(${sql.param(refs)}::text[])`
   const found = (await getAdminDB().execute(sql`
-    select id::text as ref, name from product where id::text in (${list}) union all select slug, name from product where slug in (${list})
-    union all select id::text, name from organization where id::text in (${list}) union all select id::text, name from "user" where id::text in (${list})
-    union all select id::text, name from corporate_account where id::text in (${list})
-    union all select s.id::text, o.name from partnership s join organization o on o.id = s.partner_organization_id where s.id::text in (${list})
-    union all select id::text, coalesce(details->>'name', '') from partner_listing where id::text in (${list})`)).rows as Array<{ ref: string, name: string }>
+    select id::text as ref, name from product where id::text = ${list} union all select slug, name from product where slug = ${list}
+    union all select id::text, name from organization where id::text = ${list} union all select id::text, name from "user" where id::text = ${list}
+    union all select id::text, name from corporate_account where id::text = ${list}
+    union all select s.id::text, o.name from partnership s join organization o on o.id = s.partner_organization_id where s.id::text = ${list}
+    union all select id::text, coalesce(details->>'name', '') from partner_listing where id::text = ${list}`)).rows as Array<{ ref: string, name: string }>
   const map = new Map(found.map(f => [f.ref, f.name]))
   return ref => typeof ref === 'string' ? map.get(ref) ?? null : null
 }

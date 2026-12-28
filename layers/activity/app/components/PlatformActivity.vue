@@ -161,7 +161,7 @@ async function download() {
       <UButton v-if="next" label="Show older" color="neutral" variant="outline" class="mt-4 min-h-11" :loading="loading" @click="more" />
     </div>
 
-    <UModal v-model:open="asking" title="Download the activity" description="The lines your filters show, with who did each. It leaves our care, so say why: your reason is kept beside the line that says you did.">
+    <UModal v-model:open="asking" title="Download the activity" description="The lines your filters show, with who did each. It leaves our care, so say why: your reason is kept beside the line that says you did, as you type it, so leave guests' names out.">
       <template #body>
         <UFormField label="Why" name="reason"><UTextarea v-model="reason" class="w-full" :rows="2" maxlength="300" /></UFormField>
       </template>

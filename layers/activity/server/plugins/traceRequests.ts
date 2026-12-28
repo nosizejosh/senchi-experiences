@@ -16,9 +16,9 @@ export default defineNitroPlugin((nitroApp) => {
     let who: Promise<string | null> | undefined
     const signedIn = isStaffRoute(event.path) ? () => who ??= getAuthSession(event).then(s => s?.user?.id ?? null).catch(() => null) : undefined
     return inTraceContext(requestContext(event.path, signedIn), async () => {
+      if (!signedIn) countAgentCall(event.path, event.node.req.headers['user-agent'])
       const answered = await handler(event)
       if (signedIn) void traceLook(event)
-      else countAgentCall(event.path, event.node.req.headers['user-agent'])
       return answered
     })
   }

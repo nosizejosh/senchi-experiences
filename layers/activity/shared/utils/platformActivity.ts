@@ -32,6 +32,9 @@ export function storyKey(typed: string): StoryKey {
   // As a receipt or an email puts it: "Booking SNCH-7KQ2MD", "ref: SNCH-7KQ2MD-1."
   const code = /\b([A-Z]{2,6}-[A-HJ-NP-Z2-9]{6})((?:-P\d{1,3})?-\d{1,4}(?:-GC)?)?\b/i.exec(q)
   if (code) return code[2] ? { kind: 'payment', value: code[0].toUpperCase() } : { kind: 'booking', value: code[1]!.toUpperCase() }
+  // A gift card's purchase
+  const card = /\bGC-[A-Z0-9]{8}-\d{1,4}\b/i.exec(q)
+  if (card) return { kind: 'payment', value: card[0].toUpperCase() }
   // A refund's or a transaction's number at Paystack
   if (/^#?\d{5,18}$/.test(q)) return { kind: 'number', value: q.replace('#', '') }
   return { kind: 'words', value: q }
