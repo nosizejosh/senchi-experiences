@@ -461,7 +461,7 @@ export const RULEBOOK: BusinessRule[] = [
     checked: 'event', checkedWords: 'when a prompt, a tool or a model changes', response: 'The change can\'t be merged, and a staff desk can\'t be switched on or work.',
     level: 'block', owner: PLATFORM_OWNER,
     kept: [{ key: 'aiTestMark', label: 'Passes, at least', page: null, where: 'It is part of the code, so a pull request changes it' }],
-    built: [{ what: 'A desk works only with a passing run on file for its instructions, its tools and the model in use', code: 'layers/concierge/server/lib/deskProof.ts', decision: 'D436, D437', whole: true }],
+    built: [{ what: 'A staff desk works only with a passing run on file for its instructions, its tools and the model in use, and a change to the concierge or Ask Help can\'t be merged without one', code: 'layers/concierge/server/lib/deskProof.ts', decision: 'D436, D437', whole: true }],
     except: 'The concierge and Ask Help were taken as they were built and have no run on file yet: only a change to them needs one. Test them before they are switched on.'
   },
   {
