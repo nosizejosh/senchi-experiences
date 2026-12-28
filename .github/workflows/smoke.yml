@@ -143,6 +143,8 @@ jobs:
       NUXT_APP_NOTIFY_EMAIL: ci@example.com
       # Named on receipts (#41, D101); receipts aren't sent without it
       NUXT_PUBLIC_SELLER_NAME: 82Brands (CI)
+      # In digits alone, as .env.example shows it: Nuxt then hands it over as a number (#1176)
+      NUXT_PUBLIC_SUPPORT_WHATSAPP: '233200000189'
       NUXT_APP_CONTACT_EMAIL: ci@example.com
       NUXT_BETTER_AUTH_SECRET: ci-smoke-secret-0123456789abcdef0123456789abcdef
       NUXT_SUPER_ADMIN_EMAILS: admin@example.com
@@ -624,7 +626,7 @@ jobs:
           check $H/plan/no-such-occasion; [ "$code" = 404 ]
           echo "== the 404 page is ours, and Tell me opens in place on occasion pages (#181, #183)"
           check -H 'accept: text/html' $H/no-such-page-anywhere; [ "$code" = 404 ]; grep -q 'drifted downstream' /tmp/body
-          grep -q 'https://wa.me/233' /tmp/body  # a person to ask on WhatsApp, even when lost (#189)
+          grep -q 'https://wa.me/233200000189' /tmp/body  # a person to ask on WhatsApp, even when lost (#189), at the number set (#1176)
           echo "== the two doors: Experiences and Stays (#196)"
           check $H/; grep -q 'aria-label="Start from"' /tmp/body; grep -q 'Escaping or celebrating?' /tmp/body
           check "$H/?start=stays"; [ "$code" = 200 ]; grep -q 'When are you coming?' /tmp/body; grep -q 'aria-current="page"' /tmp/body
@@ -693,7 +695,7 @@ jobs:
           check $H/icons/icon-512.png; [ "$code" = 200 ]
           check $H/; grep -q 'rel="manifest" href="/manifest.webmanifest"' /tmp/body; grep -q 'apple-touch-icon' /tmp/body
           echo "== Ask a person on WhatsApp on every guest page (#189)"
-          for p in / /lake-day-out /plan/lake-day-out /privacy; do check $H$p; grep -q 'https://wa.me/233' /tmp/body; done
+          for p in / /lake-day-out /plan/lake-day-out /privacy; do check $H$p; grep -q 'https://wa.me/233200000189' /tmp/body; done
           check $H/lake-day-out; [ "$code" = 200 ]; nogrep -q 'href="/#tell-me"' /tmp/body; grep -q 'Tell me in your own words' /tmp/body
           check $H/lake-day-out; grep -q '/plan/lake-day-out' /tmp/body
           echo "== approximate pounds, dollars and euros: public, answers even when the rate source is down (#195)"
