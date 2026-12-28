@@ -123,7 +123,7 @@ export const ACTIONS: Record<ActionKey, Action> = {
         // System → Bookings may allow less than it had by now (#663): said, and left for a person to choose
         const x = e as { statusCode?: number, message?: string }
         if (!x.statusCode || x.statusCode >= 500) throw e
-        throw createError({ statusCode: 409, statusMessage: `It had ${was.days} days, up to ${cedis(was.limitPesewas)}, and that can't be given back now: ${x.message} Give it new terms on its own page.` })
+        throw createError({ statusCode: 409, statusMessage: `It had ${was.days} days, up to ${cedis(was.limitPesewas)}, and that can't be given back now: ${String(x.message).replace(/\.?$/, '.')} Give it new terms on its own page.` })
       }
       return `Its credit terms are back: ${was.days} days, up to ${cedis(was.limitPesewas)}.`
     }

@@ -199,7 +199,9 @@ export async function acceptRun(id: string, userId: string) {
     // One that failed half way may have done it: acting again says so and keeps its undo
     if (r.status === 'open') {
       const [r2] = await db.update(ruleRun).set({ status: 'nothing', result: now.nothing, decidedBy: userId, decidedAt: new Date() }).where(asRead).returning()
-      if (r2) await say('over', r2, { userId, facts: { status: 'nothing' } })
+      // Another tap was doing it meanwhile, which is why there is nothing left
+      if (!r2) throw createError({ statusCode: 409, statusMessage: 'Somebody got there first. Look at it again.' })
+      await say('over', r2, { userId, facts: { status: 'nothing' } })
       return { status: 'nothing' as const, result: now.nothing }
     }
   }
