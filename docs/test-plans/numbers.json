@@ -149,6 +149,11 @@
     "numbers": ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "B5", "0", "A5", "B6", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8"],
     "retired": []
   },
+  "scouts": {
+    "name": "Senchi test plan: Scouts",
+    "numbers": ["0", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "B1", "B2", "B3", "B4", "B5", "B6", "B7"],
+    "retired": []
+  },
   "search-structured-data": {
     "name": "Senchi test plan: search and structured data",
     "numbers": ["0", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "C1", "C2"],

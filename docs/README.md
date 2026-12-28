@@ -54,6 +54,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 40. [People around](manual/40-people-around.md) (sys-admins, hosts)
 41. [Tour organisers](manual/41-tour-organisers.md) (sys-admins)
 42. [Activity: what happened, and who did it](manual/42-activity.md) (hosts, partners)
+43. [Scouts](manual/43-scouts.md) (sys-admins)
 73. [The pipeline: companies, institutions, organisers and sponsors to win](manual/73-pipeline.md) (sys-admins)
 34. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
@@ -113,6 +114,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [70 Tour organisers: the account, a trip open to join, what a stranger is given, numbers by a tick](code/70-organisers.md)
 - [71 The rulebook: business limits as numbered rules, reading one, adding one, levels and owners, the measures worked out for them, and the costs, cash and ad spend people enter](code/71-rulebook.md)
 - [73 The pipeline: leads, whose they are, a quote's time, winning one as a Company, the CSV](code/73-pipeline.md)
+- [74 Scouts: a role refused by default, areas, prospects, packs and the phone](code/74-scouts.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
 

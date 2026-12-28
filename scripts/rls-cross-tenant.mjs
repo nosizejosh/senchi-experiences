@@ -311,6 +311,23 @@ try {
     await client.query(`INSERT INTO product_photo (id, organization_id, partner_organization_id, listing_id) VALUES ($1, $2, $3, $4)`, [id(), A, P, listing])
   }
 
+  // Scouts (#1102, D441): A's two scouts, each with a prospect; A's owner reads both, its member none
+  const uS1 = id(), uS2 = id(), uAdmin = id(), uTwo = id(), uPlain = id()
+  for (const [u, role] of [[uS1, 'scout'], [uS2, 'scout'], [uAdmin, 'admin'], [uTwo, 'member,scout'], [uPlain, 'member']]) {
+    await client.query(`INSERT INTO "user" (id, name, email) VALUES ($1, 'RLS check', $2)`, [u, `rls-${u}@example.com`])
+    await client.query(`INSERT INTO member (id, organization_id, user_id, role) VALUES ($1, $2, $3, $4)`, [id(), A, u, role])
+  }
+  const area = id()
+  await client.query(`INSERT INTO field_area (id, organization_id, name, lat, lng, radius_metres) VALUES ($1, $2, 'RLS check', 6.2, 0.1, 1000), ($3, $2, 'RLS check 2', 6.3, 0.1, 1000)`, [area, A, id()])
+  for (const u of [uS1, uS2]) {
+    await client.query(`INSERT INTO field_area_scout (area_id, organization_id, user_id) VALUES ($1, $2, $3)`, [area, A, u])
+    const prospect = id()
+    await client.query(`INSERT INTO field_prospect (id, organization_id, area_id, scout_id, name, category, lat, lng, found_at) VALUES ($1, $2, $3, $4, 'RLS check', 'craft', 6.2, 0.1, now())`, [prospect, A, area, u])
+    await client.query(`INSERT INTO field_visit (id, organization_id, prospect_id, scout_id, outcome, visited_at) VALUES ($1, $2, $3, $4, 'met', now())`, [id(), A, prospect, u])
+    await client.query(`INSERT INTO field_pack (id, organization_id, prospect_id) VALUES ($1, $2, $3)`, [id(), A, prospect])
+    await client.query(`INSERT INTO field_photo (id, organization_id, prospect_id, kind) VALUES ($1, $2, $3, 'licence')`, [id(), A, prospect])
+  }
+
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
   await client.query(
@@ -338,7 +355,7 @@ try {
     ['partnership', 1, 0, 1, 0],
     ['interest_signup', 0, 0, 0, 0],
     ['organization', 1, 1, 1, 0],
-    ['member', 1, 1, 1, 0],
+    ['member', 6, 1, 1, 0], // A's owner and the five above
     ['invitation', 1, 0, 0, 0],
     ['org_kind_request', 0, 0, 1, 0],
     // A's own legacy upload (no organisation), not the one A's member put in B's store, and A's
@@ -410,6 +427,20 @@ try {
       check(n === counts[i], `${table}: ${names[i]} sees ${counts[i]} (got ${n})`)
     }
   }
+  // A scout reads their own work and nothing else of the organisation they are in (#1102, D441)
+  for (const [table, n] of [['field_area', 1], ['field_area_scout', 1], ['field_prospect', 1], ['field_visit', 1], ['field_pack', 1], ['field_photo', 1]]) {
+    const got = [await visible(table, uS1), await visible(table, uAdmin), await visible(table, uPlain), await visible(table, uB)]
+    check(got[0] === n && got[1] === 2 && got[2] === 0 && got[3] === 0, `${table}: a scout sees their own ${n}, the organisation's admin 2, its member and another host 0 (got ${got})`)
+  }
+  for (const [table] of expected.filter(([t]) => !['organization', 'member', 'invitation', 'file', 'audit_log'].includes(t))) {
+    const got = await visible(table, uS1)
+    check(got === 0, `${table}: a scout sees 0 (got ${got})`)
+  }
+  for (const table of ['organization', 'member', 'invitation', 'file']) check(await visible(table, uS1) === 0, `${table}: a scout sees 0, not even the team they are listed in`)
+  check(await visible('booking', uTwo) === 1 && await visible('field_prospect', uTwo) === 0, 'someone on the team who scouts too keeps what the team reads')
+  await client.query(`DELETE FROM member WHERE user_id = $1`, [uS1])
+  check(await visible('field_prospect', uS1) === 0 && await visible('field_area_scout', uS1) === 0 && await visible('field_pack', uS1) === 0 && await visible('field_photo', uS1) === 0, 'taken off, a scout reads none of it')
+
   // The event log (#990, #991, D403): a host its own, a partner its own and those it is named on, 82Brands' own events nobody
   const events = [
     ['tenant', 'booking', A, null, 'booking.submitted'], ['tenant', 'partner', A, P, 'booking.line_accepted'], ['tenant', 'booking', B, null, 'booking.submitted'], ['tenant', 'team', P, null, 'team.joined'],
