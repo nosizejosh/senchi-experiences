@@ -330,7 +330,10 @@ try {
   check(r.status === 200 && (await busNow()).product.priceBasis === 'per_person', `under a card that is over, a draft's unit asks for nothing (${r.status} ${r.json?.statusMessage ?? ''})`)
   await twoStep(true)
   const over = (await admin('GET', otherAt)).json.cards[0]
-  r = await admin('PUT', `${otherAt}/cards/${otherCard}`, { validFrom: over.validFrom, validTo: inDays(50), seenAt: over.updatedAt, reason: 'Back for another month', prices: [{ productId: bus, unitPricePesewas: 240_000 }] })
+  const back = extra => admin('PUT', `${otherAt}/cards/${otherCard}`, { validFrom: over.validFrom, validTo: inDays(50), seenAt: over.updatedAt, reason: 'Back for another month', prices: [{ productId: bus, unitPricePesewas: 240_000, ...extra }] })
+  const [unsaid, stale] = [await back({}), await back({ priceBasis: 'group' })]
+  check(unsaid.status === 400 && stale.status === 409 && /now priced for a person/.test(stale.json?.statusMessage), `a card that is over, brought back from a page opened before the unit changed: refused, whether the page names it or not (${unsaid.status}, ${stale.status} ${stale.json?.statusMessage})`)
+  r = await back({ priceBasis: 'per_person' })
   const backAgain = (await admin('GET', otherAt)).json.priceHistory[0]
   check(r.status === 200 && backAgain.changes.some(x => x.before === 'GH₵2,400 a group' && x.after === 'GH₵2,400 a person'), `a card brought back says its price is now for a person (${r.status} ${JSON.stringify(backAgain.changes)})`)
 }

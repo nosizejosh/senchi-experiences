@@ -279,7 +279,7 @@ try {
   // Its rate card, by the host's own route
   const co = (await admin('GET', `/api/host/senchi/companies/${made[0].id}`)).json
   const cruise = co.products.find(p => p.slug === 'dodi-island-cruise')
-  const card = { validFrom: inDays(0), validTo: inDays(300), reason: 'Agreed with HR', prices: [{ productId: cruise.id, unitPricePesewas: cruise.floorPesewas + 1000 }] }
+  const card = { validFrom: inDays(0), validTo: inDays(300), reason: 'Agreed with HR', prices: [{ productId: cruise.id, priceBasis: cruise.priceBasis, unitPricePesewas: cruise.floorPesewas + 1000 }] }
   r = await admin('POST', `/api/host/senchi/companies/${made[0].id}/cards`, card)
   check(r.status === 403, `its rate card asks for two-step sign-in, as always (got ${r.status})`)
   r = await withTwoStep(db, adminEmail, () => admin('POST', `/api/host/senchi/companies/${made[0].id}/cards`, card))
