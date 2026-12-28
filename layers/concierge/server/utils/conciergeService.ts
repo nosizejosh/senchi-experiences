@@ -5,7 +5,7 @@ import { CONCIERGE_LIMIT_RULES, type ConciergeLimitRules } from '../../shared/ut
 import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { conciergeConversation, conciergeSpend, platformSetting, settingChange, theme as themeTable, user as userTable, type ConciergeStoredMessage } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { resendInstance } from '~~/server/utils/drivers'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
@@ -55,7 +55,7 @@ export async function saveConciergeSettings(next: ConciergeSettings, opts: { use
   })
   clearConciergeSettings()
   statusCache = null
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'concierge.settings_changed', targetType: 'platform_setting', targetId: CONCIERGE_KEY, details: JSON.stringify({ reason, changes: out.changes }) })
+  await trace({ action: 'concierge.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: CONCIERGE_KEY }, facts: { reason, changes: out.changes } })
   return out
 }
 
