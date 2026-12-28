@@ -10,6 +10,7 @@ import { cleanFirstName } from '../../../groups/shared/utils/groupPlan'
 import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { closesOn, openProblem, openState, placesProblem, type OpenState } from '../../shared/utils/organisers'
 import { ORGANISER_RULES, type OrganiserRules } from '../../shared/utils/organiserRules'
+import { ensureShareRow } from './organiserShare'
 import { isLive, organiserById, organisersOn, photoAddress, type OrganiserRow } from './organiserData'
 
 /**
@@ -44,6 +45,13 @@ async function stateOf(db: Db | Tx, g: Pick<GroupRow, 'id' | 'openNow' | 'openPl
 async function organiserOfPlan(g: Pick<GroupRow, 'organiserId'>): Promise<{ organiser: OrganiserRow | null, live: boolean }> {
   const organiser = g.organiserId ? await organiserById(g.organiserId) : null
   return { organiser, live: !!organiser && isLive(organiser, await organisersOn()) }
+}
+
+/** Who organised the trip a booking is of, for its page (#992): their name, and their page's address while it is open */
+export async function organiserOfTrip(groupPlanId: string): Promise<{ name: string, slug: string | null } | null> {
+  const [g] = await getAdminDB().select({ organiserId: groupPlan.organiserId }).from(groupPlan).where(eq(groupPlan.id, groupPlanId)).limit(1)
+  const { organiser, live } = g ? await organiserOfPlan(g) : { organiser: null, live: false }
+  return organiser ? { name: organiser.name, slug: live ? organiser.slug : null } : null
 }
 
 /* ----- What it costs a person ----- */
@@ -253,6 +261,7 @@ export async function setTrip(g: GroupRow, org: OrganiserRow, me: MemberRow, use
     if (problem) throw refuse(400, problem)
     const others = await tx.$count(groupPlan, and(eq(groupPlan.organiserId, org.id), eq(groupPlan.openNow, true), gte(groupPlan.onDate, today()), sql`${groupPlan.id} <> ${g.id}`))
     if (others >= rules.tripsOpen) throw refuse(409, `You have ${others} trips open, the most you can. Close one first.`)
+    await ensureShareRow(tx as never, org)
     await tx.update(groupPlan).set({ organiserId: org.id, openedBy: me.id, openedAt: now.openedAt ?? new Date(), openNow: true, openPlaces: want.places, openUntil: want.until, openListed: want.listed, ...await sized(want.places) }).where(eq(groupPlan.id, g.id))
     await bump(tx as unknown as Db, g.id)
   })

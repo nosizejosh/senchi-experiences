@@ -521,9 +521,10 @@ export async function listPayouts(orgId: string) {
 export async function payoutItems(orgId: string, payoutId: string) {
   const p = await oneOf(orgId, payoutId)
   if (p.affiliateId) {
+    const [who] = await getAdminDB().select({ organiserId: affiliate.organiserId }).from(affiliate).where(eq(affiliate.id, p.affiliateId)).limit(1)
     const earned = await getAdminDB().select({ bookingCode: affiliateEarning.bookingCode, onDate: affiliateEarning.onDate, amountPesewas: affiliateEarning.amountPesewas })
       .from(affiliateEarning).where(eq(affiliateEarning.payoutId, payoutId)).orderBy(affiliateEarning.onDate, affiliateEarning.bookingCode)
-    return earned.map(e => ({ kind: 'affiliate', bookingCode: e.bookingCode, label: 'Booking by their link', onDate: e.onDate, units: 1, unitNetPesewas: e.amountPesewas, keepsPercent: 100, amountPesewas: e.amountPesewas, rateFromToday: false }))
+    return earned.map(e => ({ kind: 'affiliate', bookingCode: e.bookingCode, label: who?.organiserId ? 'Share of a group trip' : 'Booking by their link', onDate: e.onDate, units: 1, unitNetPesewas: e.amountPesewas, keepsPercent: 100, amountPesewas: e.amountPesewas, rateFromToday: false }))
   }
   return await getAdminDB().select({
     kind: payoutItem.kind,
@@ -792,18 +793,19 @@ async function statementPayouts(codes: string[]) {
  * earnings on this host's bookings whose trip falls in the month, what it
  * earned, the payout it is on (or none yet) and when it was paid. Booking
  * codes only, never a guest. Another host's affiliate, or one with nothing
- * here, is not found.
+ * here, is not found. With no host (null), over every host: a tour
+ * organiser's own (#992, D429), from 82Brands, who pays them.
  */
-export async function affiliateStatement(orgId: string, affiliateId: string, range: { from: string, to: string }) {
+export async function affiliateStatement(orgId: string | null, affiliateId: string, range: { from: string, to: string }) {
   const db = getAdminDB()
-  const [names] = (await db.execute(sql`select (select name from organization where id = ${orgId}::uuid) as host, (select name from affiliate where id = ${affiliateId}::uuid) as affiliate,
-    exists (select 1 from affiliate_earning e join booking b on b.id = e.booking_id where e.affiliate_id = ${affiliateId}::uuid and b.organization_id = ${orgId}::uuid) as here`)).rows as { host: string | null, affiliate: string | null, here: boolean }[]
+  const [names] = (await db.execute(sql`select (select name from organization where id = ${orgId}::uuid) as host, (select name from affiliate where id = ${affiliateId}::uuid) as affiliate, (select organiser_id is not null from affiliate where id = ${affiliateId}::uuid) as organiser,
+    exists (select 1 from affiliate_earning e join booking b on b.id = e.booking_id where e.affiliate_id = ${affiliateId}::uuid and (${orgId}::uuid is null or b.organization_id = ${orgId}::uuid)) as here`)).rows as { host: string | null, affiliate: string | null, organiser: boolean | null, here: boolean }[]
   if (!names?.affiliate || !names.here) throw new PayoutError(404, 'No affiliate earnings at this host')
   const rows = (await db.execute(sql`
     select e.on_date::text as on_date, e.booking_code, e.amount_pesewas, e.status as earning_status, e.paid_at as earning_paid_at, e.reference as earning_reference,
       p.code as payout, p.status, p.paid_at, p.method, p.reference
     from affiliate_earning e join booking b on b.id = e.booking_id left join payout p on p.id = e.payout_id
-    where e.affiliate_id = ${affiliateId}::uuid and b.organization_id = ${orgId}::uuid and e.on_date between ${range.from}::date and ${range.to}::date
+    where e.affiliate_id = ${affiliateId}::uuid and (${orgId}::uuid is null or b.organization_id = ${orgId}::uuid) and e.on_date between ${range.from}::date and ${range.to}::date
     order by e.on_date, e.booking_code`)).rows as Array<Record<string, unknown>>
   const lines = rows.map((r) => {
     const onPayout = r.payout != null
@@ -813,7 +815,7 @@ export async function affiliateStatement(orgId: string, affiliateId: string, ran
     return {
       onDate: String(r.on_date),
       bookingCode: String(r.booking_code),
-      label: 'Booking by their link',
+      label: names.organiser ? 'Share of a group trip' : 'Booking by their link',
       kind: 'affiliate',
       units: 1,
       unitNetPesewas: Number(r.amount_pesewas),
@@ -829,9 +831,9 @@ export async function affiliateStatement(orgId: string, affiliateId: string, ran
   const owed = lines.reduce((n, r) => n + r.amountPesewas, 0)
   const paid = lines.filter(r => r.paidOn).reduce((n, r) => n + r.amountPesewas, 0)
   return {
-    host: names.host ?? '',
+    host: orgId ? names.host ?? '' : '82Brands',
     partner: names.affiliate,
-    payee: 'affiliate' as const,
+    payee: names.organiser ? 'organiser' as const : 'affiliate' as const,
     ...range,
     rows: lines,
     totals: { owedPesewas: owed, paidPesewas: paid, stillOwedPesewas: owed - paid },

@@ -74,6 +74,7 @@ interface View {
   /** Gift cards can pay here (#62, D170) */
   giftCards?: boolean
   /** The guest's own code for friends, once earned (#62, D171) */
+  organisedBy?: { name: string, slug: string | null } | null
   referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number, rewardFalls?: boolean } | null
   /** In-stay orders, and the menu of a flat they are staying in now (#66, D310) */
   inStay?: { orders: Array<{ id: string, status: string, items: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number, status: string, refundSent: boolean, title: string }> }>, menus: Array<{ unit: string, path: string }> }
@@ -425,6 +426,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           </div>
         </template>
       </DsTicket>
+      <!-- A tour organiser's trip (#992) -->
+      <p v-if="v.organisedBy" class="mt-3 text-sm">Organised by <NuxtLink v-if="v.organisedBy.slug" :to="`/o/${v.organisedBy.slug}`" class="font-bold underline underline-offset-2">{{ v.organisedBy.name }}</NuxtLink><b v-else>{{ v.organisedBy.name }}</b></p>
       <!-- Booked from a surprise plan (#134, D180) -->
       <p v-if="v.surprise" class="surprise-note mt-3">A surprise: keep this page, its messages and its calendar entry to yourself. The partners know not to contact the person it's for, and it has no link to share with them.</p>
 

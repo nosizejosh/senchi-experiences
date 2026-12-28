@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
-import { auditLog, file, groupComment, groupMember, groupPlan, groupTraveller, helpQuestion, invitation, member, organiserProfile, organization, orgApplication, session, tester, user as userTable } from '~~/server/database/schema'
+import { affiliate, affiliateEarning, auditLog, booking, file, groupComment, groupMember, groupPlan, groupTraveller, helpQuestion, invitation, member, organiserProfile, organization, orgApplication, payout, session, settingChange, tester, user as userTable } from '~~/server/database/schema'
 import { deleteStaffPhoto } from '~~/layers/files/server/utils/staffPhoto'
 import { forgetAlbumPeople } from '~~/layers/memories/server/utils/memoryForget'
 import { heldOrBooked, wishesWithout } from '~~/layers/groups/server/utils/groupData'
@@ -73,6 +73,38 @@ async function leavePlans(tx: Tx, t: TheirPlans, name: string) {
   await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(and(inArray(groupComment.memberId, t.members), isNull(groupComment.deletedAt)))
 }
 
+/** An organiser's share (#992, D429) that isn't settled: earned and not paid, or on a booking whose trip isn't over and worked out */
+async function shareToCome(tx: Tx, orgId: string): Promise<boolean> {
+  // The payment list's lock, as paying takes it: one being paid now finishes, and is seen here as paid
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
+  return (await tx.execute(sql`
+    select 1 from affiliate a where a.organiser_id = ${orgId}::uuid and (
+      exists (select 1 from affiliate_earning e where e.affiliate_id = a.id and e.status = 'owed' and e.amount_pesewas > 0)
+      or exists (select 1 from payout p where p.affiliate_id = a.id and p.status <> 'paid')
+      or exists (select 1 from booking b where b.affiliate_id = a.id and ${heldOrBooked(sql`b`)}
+        and coalesce((select max(l.on_date) from booking_line l where l.booking_id = b.id), b.on_date) >= current_date - 7
+        and not exists (select 1 from affiliate_earning e where e.booking_id = b.id)))`)).rows.length > 0
+}
+/**
+ * Their row among the affiliates lets go of them. Paid ever, it keeps their
+ * name and tax number beside the payments: the law asks for those records for
+ * six years. Never paid, nothing is left to keep. Answers the row kept, or null.
+ */
+async function leaveShare(tx: Tx, orgId: string): Promise<string | null> {
+  const [row] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.organiserId, orgId)).for('update').limit(1)
+  if (!row) return null
+  const paid = await tx.$count(affiliateEarning, and(eq(affiliateEarning.affiliateId, row.id), eq(affiliateEarning.status, 'paid'))) + await tx.$count(payout, eq(payout.affiliateId, row.id)) > 0
+  const gone = { organiserId: null, active: false, payoutRecipientRef: null, slug: `gone-${row.id}`.slice(0, 41) }
+  if (paid) await tx.update(affiliate).set(gone).where(eq(affiliate.id, row.id))
+  else {
+    // The history of its changes names them too
+    await tx.delete(settingChange).where(eq(settingChange.key, `affiliate:${row.id}`))
+    if (await tx.$count(booking, eq(booking.affiliateId, row.id)) + await tx.$count(affiliateEarning, eq(affiliateEarning.affiliateId, row.id))) await tx.update(affiliate).set({ ...gone, name: 'A former organiser', taxId: null }).where(eq(affiliate.id, row.id))
+    else await tx.delete(affiliate).where(eq(affiliate.id, row.id))
+  }
+  return paid ? row.id : null
+}
+
 /** The tables with a row that points at this organisation or person, other than the ones that go with it or let go of it */
 async function heldBy(tx: Tx, what: keyof typeof GOES_WITH, id: string, letsGo: string[] = []): Promise<string[]> {
   const refs = (await tx.execute(sql`
@@ -137,7 +169,8 @@ export async function removeApplicant(by: string, orgId: string, input: { confir
     if (organiser && !page?.pausedAt) return { no: [409, 'Pause them first: their page closes and nobody new joins. Then remove them.', 'not_paused'] }
     const trips: TheirPlans = organiser ? await theirPlans(tx, orgId) : { plans: [], members: [], toCome: 0 }
     if (trips.toCome) return { no: [409, `People are still going on ${trips.toCome === 1 ? 'a trip' : `${trips.toCome} trips`} of theirs. Remove them once ${trips.toCome === 1 ? 'it is' : 'they are'} over.`, 'trips_to_come'] }
-    const held = await heldBy(tx, 'organization', orgId, organiser ? ['group_plan.organiser_id'] : [])
+    if (organiser && await shareToCome(tx, orgId)) return { no: [409, 'They still have a share to come: a trip booked by them that isn\'t over, or money not paid yet. Pay them first, then remove them.', 'share_to_come'] }
+    const held = await heldBy(tx, 'organization', orgId, organiser ? ['group_plan.organiser_id', 'affiliate.organiser_id'] : [])
     if (held.length) return { no: [409, `Something else still points at this business (${held.join(', ')}), so it isn't only an applicant. Nothing was removed.`, 'has_records'], held }
     return { a, org, page, trips }
   }
@@ -150,11 +183,12 @@ export async function removeApplicant(by: string, orgId: string, input: { confir
     throw await storeRefused(0)
   })
 
-  const r = await getAdminDB().transaction(async (tx): Promise<Refused | { files: number, accounts: { id: string, image: string | null }[], kept: string[], tokens: string[], plans: number }> => {
+  const r = await getAdminDB().transaction(async (tx): Promise<Refused | { files: number, accounts: { id: string, image: string | null }[], kept: string[], tokens: string[], plans: number, paidOnce: boolean }> => {
     const now = await look(tx)
     if ('no' in now) return now
     const { a, org, page, trips } = now
     await leavePlans(tx, trips, org.name)
+    const keptRow = await leaveShare(tx, orgId)
 
     // The stored copies, before anything is deleted for good: if one can't be, everything above is undone, and the same request, repeated, finishes the job
     const stored = (await tx.select({ path: file.path }).from(file).where(eq(file.organizationId, orgId))).filter(f => f.path !== '')
@@ -187,8 +221,8 @@ export async function removeApplicant(by: string, orgId: string, input: { confir
     // The words typed beside the events about them, why they were paused or sent back, can name them (D426)
     await tx.execute(sql`delete from activity_words w using activity_event e where e.id = w.event_id and e.subject_type = 'organization' and e.subject_id = ${orgId}`)
     // In the same transaction: nothing is removed without its row. Ids and counts, never a name, an address or a number
-    await trace({ action: 'application.removed', userId: by, subject: { type: 'organization', id: orgId }, facts: { was: a.status, kind: a.kind, files: stored.length, accounts: accounts.length, plans: trips.plans.length, photos: album.items }, words: { reason: kept.length ? `accounts kept: ${kept.join(', ')}` : null } }, tx)
-    return { files: stored.length, accounts, kept, tokens, plans: trips.plans.length }
+    await trace({ action: 'application.removed', userId: by, subject: { type: 'organization', id: orgId }, facts: { was: a.status, kind: a.kind, files: stored.length, accounts: accounts.length, plans: trips.plans.length, photos: album.items, ...(keptRow ? { affiliate: keptRow } : {}) }, words: { reason: kept.length ? `accounts kept: ${kept.join(', ')}` : null } }, tx)
+    return { files: stored.length, accounts, kept, tokens, plans: trips.plans.length, paidOnce: !!keptRow }
   }).catch(async (err) => {
     if (!(err instanceof StoreError)) throw err
     throw await storeRefused(err.deleted)
@@ -201,5 +235,5 @@ export async function removeApplicant(by: string, orgId: string, input: { confir
     await cacheClient.delete(`active-sessions-${p.id}`).catch(() => {})
     await deleteStaffPhoto(p.id, p.image)
   }
-  return { removed: true as const, files: r.files, accounts: r.accounts.length, kept: r.kept, plans: r.plans }
+  return { removed: true as const, files: r.files, accounts: r.accounts.length, kept: r.kept, plans: r.plans, paidOnce: r.paidOnce }
 }

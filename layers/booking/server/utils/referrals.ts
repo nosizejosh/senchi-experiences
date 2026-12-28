@@ -16,6 +16,8 @@ import { payeeYear } from './payeeYear'
 import { rewithholdAffiliate, rewithholdPartner } from './payoutList'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
+import { ORGANISER_RULES } from '../../../organisers/shared/utils/organiserRules'
+import { earningRowOf } from '../../../organisers/server/utils/organiserShare'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
@@ -69,22 +71,25 @@ export async function referralRefusal(tx: Pick<Tx, 'execute'>, ownerBookingId: s
   return before.length ? 'A friend\'s code is for a first booking with us.' : null
 }
 
-/** The affiliate a link belongs to, when links are on, the affiliate is active and the click is inside the window */
+/** The affiliate a link belongs to, when links are on, the affiliate is active and the click is inside the window; a tour organiser's page is one, by its own switch (#992, D429) */
 export async function linkedAffiliate(ref: { slug: string, days: number }, settings: CodeSettings): Promise<string | null> {
-  if (!settings.affiliate.enabled || ref.days >= settings.affiliate.linkDays) return null
-  const [row] = await getAdminDB().select({ id: affiliate.id }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true))).limit(1)
-  return row?.id ?? null
+  if (ref.days >= settings.affiliate.linkDays) return null
+  const [row] = await getAdminDB().select({ id: affiliate.id, organiserId: affiliate.organiserId }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true))).limit(1)
+  if (row?.organiserId) return await earningRowOf(row.organiserId)
+  return settings.affiliate.enabled ? row?.id ?? null : null
 }
 
 /** The affiliate terms a booking copies at submit (D171): their own share, or the setting's */
 export async function affiliateTerms(tx: Pick<Tx, 'select'>, affiliateId: string, settings: CodeSettings) {
-  const [a] = await tx.select({ shareKind: affiliate.shareKind, shareValue: affiliate.shareValue }).from(affiliate).where(eq(affiliate.id, affiliateId)).limit(1)
+  const [a] = await tx.select({ shareKind: affiliate.shareKind, shareValue: affiliate.shareValue, organiserId: affiliate.organiserId }).from(affiliate).where(eq(affiliate.id, affiliateId)).limit(1)
   const own = a?.shareKind && a.shareValue != null
+  // A tour organiser's general share is its own setting (#992, D429)
+  const general = a?.organiserId ? { shareKind: 'margin_percent', shareValue: (await rulesNow(ORGANISER_RULES)).shareBp } : settings.affiliate
   return {
     kind: 'affiliate',
     affiliateId,
-    shareKind: (own ? a!.shareKind : settings.affiliate.shareKind) as ShareKind,
-    shareValue: own ? a!.shareValue! : settings.affiliate.shareValue,
+    shareKind: (own ? a!.shareKind : general.shareKind) as ShareKind,
+    shareValue: own ? a!.shareValue! : general.shareValue,
     partRefund: settings.affiliate.partRefund
   }
 }
@@ -327,6 +332,8 @@ export async function listAffiliates() {
     const w = withholdingOn(s?.this_month ?? 0, a.partnerOrganizationId ? { partnerId: a.partnerOrganizationId } : { individual: true }, years.get(a.id) ?? 0, wht)
     return {
       id: a.id, slug: a.slug, name: a.name, active: a.active, partnerOrganizationId: a.partnerOrganizationId,
+      /** A tour organiser (#992, D429): their name and link are their page's, and their general share is the organisers' */
+      organiser: !!a.organiserId,
       shareKind: a.shareKind, shareValue: a.shareValue, hasPayoutRecipient: !!a.payoutRecipientRef,
       /** Paid, or being paid: who they are is fixed (#747) */
       fixed: fixed.has(a.id),
@@ -370,6 +377,9 @@ export async function saveAffiliate(id: string | null, input: AffiliateInput, op
     if (id) await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
     const [before] = id ? await tx.select().from(affiliate).where(eq(affiliate.id, id)).for('update') : [null]
     if (id && !before) throw new BookingError(404, 'Affiliate not found')
+    // A tour organiser's name and link are their page's, which 82Brands checked, and they are a person (#992, D429)
+    if (before?.organiserId && (input.slug !== before.slug || input.name !== before.name || input.partnerOrganizationId)) throw new BookingError(409, 'This is a tour organiser: their name and link are their page\'s. You can change their share, their payout recipient and whether they earn.')
+    if (!before?.organiserId && input.slug.startsWith('o-') && input.slug !== before?.slug) throw new BookingError(422, 'Links that start with o- are for tour organisers. Choose another.')
     const [taken] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.slug, input.slug)).limit(1)
     if (taken && taken.id !== id) throw new BookingError(409, 'Another affiliate has that link name.')
     const partnerOrganizationId = input.partnerOrganizationId === undefined ? (before?.partnerOrganizationId ?? null) : input.partnerOrganizationId

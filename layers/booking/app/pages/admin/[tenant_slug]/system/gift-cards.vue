@@ -64,16 +64,16 @@ interface RefRow { code: string, active: boolean, since: string, firstName: stri
 const { data: referrals } = await useFetch<RefRow[]>('/api/admin/codes/referrals', { key: 'admin-referrals', default: () => [] })
 
 // ---------------------------------------------------------------- affiliates
-interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, byHandPesewas: number, onPayoutPesewas: number, paidPesewas: number, whtRateBp: number, toSendPesewas: number, fixed: boolean }
+interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, byHandPesewas: number, onPayoutPesewas: number, paidPesewas: number, whtRateBp: number, toSendPesewas: number, fixed: boolean, /** A tour organiser (#992, D429) */ organiser: boolean }
 const { data: affiliates, refresh: refreshAffiliates } = await useFetch<Aff[]>('/api/admin/affiliates', { key: 'admin-affiliates', default: () => [] })
 const { data: orgs } = await useFetch<Array<{ id: string, name: string, isHost: boolean, isPartner: boolean }>>('/api/admin/organizations', { key: 'admin-orgs-for-codes', default: () => [] })
 const partnerItems = computed(() => [{ label: 'A person (no organisation)', value: 'none' }, ...orgs.value.filter(o => o.isPartner).map(o => ({ label: o.name, value: o.id }))])
 const hostItems = computed(() => orgs.value.filter(o => o.isHost).map(o => ({ label: o.name, value: o.id })))
-const affEdit = ref<{ id: string | null, slug: string, name: string, partner: string, fixed: boolean, share: 'setting' | 'margin_percent' | 'fixed', value: number, recipient: string, active: boolean, reason: string } | null>(null)
+const affEdit = ref<{ id: string | null, slug: string, name: string, partner: string, fixed: boolean, organiser: boolean, share: 'setting' | 'margin_percent' | 'fixed', value: number, recipient: string, active: boolean, reason: string } | null>(null)
 function editAffiliate(a?: Aff) {
   affEdit.value = a
-    ? { id: a.id, slug: a.slug, name: a.name, partner: a.partnerOrganizationId ?? 'none', fixed: a.fixed, share: a.shareKind ?? 'setting', value: a.shareKind === 'margin_percent' ? (a.shareValue ?? 0) / 100 : (a.shareValue ?? 0) / 100, recipient: '', active: a.active, reason: '' }
-    : { id: null, slug: '', name: '', partner: 'none', fixed: false, share: 'setting', value: 0, recipient: '', active: true, reason: '' }
+    ? { id: a.id, slug: a.slug, name: a.name, partner: a.partnerOrganizationId ?? 'none', fixed: a.fixed, organiser: a.organiser, share: a.shareKind ?? 'setting', value: a.shareKind === 'margin_percent' ? (a.shareValue ?? 0) / 100 : (a.shareValue ?? 0) / 100, recipient: '', active: a.active, reason: '' }
+    : { id: null, slug: '', name: '', partner: 'none', fixed: false, organiser: false, share: 'setting', value: 0, recipient: '', active: true, reason: '' }
 }
 async function saveAffiliate() {
   const a = affEdit.value!
@@ -298,11 +298,11 @@ async function saveSettings() {
       <ul v-else class="divide-y divide-default rounded-lg border border-default text-sm">
         <li v-for="a in affiliates" :key="a.id" class="flex flex-wrap items-center justify-between gap-2 p-3">
           <span class="min-w-0">
-            <span class="font-medium text-highlighted">{{ a.name }}</span> · <span class="font-mono">?ref={{ a.slug }}</span><span v-if="!a.active" class="text-muted"> · off</span>
-            <span class="block text-xs text-muted">{{ a.shareKind === 'margin_percent' ? `${(a.shareValue ?? 0) / 100}% of margin` : a.shareKind === 'fixed' ? `${money(a.shareValue)} a booking` : 'the general share' }} · {{ a.bookings }} bookings · not on a payout yet {{ money(a.owedPesewas) }} · on the payout list {{ money(a.onPayoutPesewas) }} · paid {{ money(a.paidPesewas) }}{{ a.hasPayoutRecipient ? '' : ' · no payout recipient yet' }}</span>
+            <span class="font-medium text-highlighted">{{ a.name }}</span><template v-if="a.organiser"> · tour organiser</template><template v-else> · <span class="font-mono">?ref={{ a.slug }}</span></template><span v-if="!a.active" class="text-muted"> · off</span>
+            <span class="block text-xs text-muted">{{ a.shareKind === 'margin_percent' ? `${(a.shareValue ?? 0) / 100}% of margin` : a.shareKind === 'fixed' ? `${money(a.shareValue)} a booking` : a.organiser ? 'the organisers\' share' : 'the general share' }} · {{ a.bookings }} bookings · not on a payout yet {{ money(a.owedPesewas) }} · on the payout list {{ money(a.onPayoutPesewas) }} · paid {{ money(a.paidPesewas) }}{{ a.hasPayoutRecipient ? '' : ' · no payout recipient yet' }}</span>
           </span>
           <span class="flex flex-wrap gap-1">
-            <UButton size="xs" color="neutral" variant="ghost" label="Copy link" @click="copyLink(a)" />
+            <UButton v-if="!a.organiser" size="xs" color="neutral" variant="ghost" label="Copy link" @click="copyLink(a)" />
             <UButton size="xs" color="neutral" variant="ghost" label="Earnings" @click="showEarnings(a)" />
             <UButton size="xs" color="neutral" variant="ghost" label="Edit" @click="editAffiliate(a)" />
             <UButton size="xs" label="Mark paid by hand" :disabled="!a.byHandPesewas" @click="paying = { affiliate: a, reference: '', sure: false }" />
@@ -460,11 +460,12 @@ async function saveSettings() {
     <UModal :open="!!affEdit" :title="affEdit?.id ? 'Change affiliate' : 'Add an affiliate'" @update:open="v => { if (!v) affEdit = null }">
       <template #body>
         <div v-if="affEdit" class="space-y-3">
-          <UFormField label="Name"><UInput v-model="affEdit.name" class="w-full" maxlength="80" /></UFormField>
-          <UFormField label="Link name" :help="`${site}/?ref=${affEdit.slug || 'name'}`"><UInput v-model="affEdit.slug" class="w-full" maxlength="41" /></UFormField>
-          <UFormField label="Who they are" :help="affEdit.fixed ? 'They have been paid, or a payment is on its way, so this can\'t change. For someone else, turn this one off and add a new affiliate.' : affEdit.id ? 'Anything they are owed goes to whoever you choose, once you give their own payout recipient below. After they are paid, this can\'t change.' : undefined"><USelect v-model="affEdit.partner" :items="partnerItems" :disabled="affEdit.fixed" class="w-full" /></UFormField>
+          <p v-if="affEdit.organiser" class="text-sm">{{ affEdit.name }} is a tour organiser. Their general share is in System, Groups and split payment.</p>
+          <UFormField v-if="!affEdit.organiser" label="Name"><UInput v-model="affEdit.name" class="w-full" maxlength="80" /></UFormField>
+          <UFormField v-if="!affEdit.organiser" label="Link name" :help="`${site}/?ref=${affEdit.slug || 'name'}`"><UInput v-model="affEdit.slug" class="w-full" maxlength="41" /></UFormField>
+          <UFormField v-if="!affEdit.organiser" label="Who they are" :help="affEdit.fixed ? 'They have been paid, or a payment is on its way, so this can\'t change. For someone else, turn this one off and add a new affiliate.' : affEdit.id ? 'Anything they are owed goes to whoever you choose, once you give their own payout recipient below. After they are paid, this can\'t change.' : undefined"><USelect v-model="affEdit.partner" :items="partnerItems" :disabled="affEdit.fixed" class="w-full" /></UFormField>
           <UFormField label="Their share">
-            <USelect v-model="affEdit.share" :items="[{ label: 'The general share (Settings)', value: 'setting' }, { label: 'Their own share of margin', value: 'margin_percent' }, { label: 'Their own amount a booking', value: 'fixed' }]" class="w-full" />
+            <USelect v-model="affEdit.share" :items="[{ label: affEdit.organiser ? 'The organisers\' share' : 'The general share (Settings)', value: 'setting' }, { label: 'Their own share of margin', value: 'margin_percent' }, { label: 'Their own amount a booking', value: 'fixed' }]" class="w-full" />
           </UFormField>
           <UFormField v-if="affEdit.share !== 'setting'" :label="affEdit.share === 'margin_percent' ? 'Share (%)' : 'Amount (GH₵)'"><UInputNumber v-model="affEdit.value" :min="0" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
           <UFormField label="Paystack payout recipient" help="The RCP_ code from Paystack, never a phone number. Leave empty to keep the one on file."><UInput v-model="affEdit.recipient" class="w-full" placeholder="RCP_…" /></UFormField>

@@ -14,6 +14,7 @@ import { splitDueNow } from './splitPayment'
 import { leftFor } from './owed'
 import { changesGaveBack, changesUnsent, owedBackPesewas } from './changesOwedBack'
 import { transfersPesewas } from './transfers'
+import { organiserOfTrip } from '../../../organisers/server/utils/openTrips'
 
 /**
  * What the guest's booking page and the submit response show (#35). Amounts,
@@ -68,6 +69,8 @@ export async function bookingView(id: string) {
     theme: b.themeSlug,
     /** Booked from a surprise plan (#134, D180): the booker's page says to keep it to themselves */
     surprise: b.groupPlanId ? await isSurprisePlan(b.groupPlanId) : false,
+    /** The tour organiser whose trip this is (#992, D429), with their page's address while it is open; null otherwise */
+    organisedBy: b.groupPlanId ? await organiserOfTrip(b.groupPlanId) : null,
     date: b.onDate,
     nights: b.nights,
     guests: b.guests,
