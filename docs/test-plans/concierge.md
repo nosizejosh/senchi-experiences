@@ -176,9 +176,9 @@ On a laptop, as a sys-admin with two-step sign-in.
 ### E3. Reading a conversation · 3 min · sysadmin
 **Steps:**
 1. In the list, **Read** the conversation from C5.
-2. Then System → Audit log, search `concierge`.
+2. Then System → Activity, search `concierge`.
 
-**Expected:** the guest's words show "[number removed]" where the number was; the tool steps and replies follow. The audit log has "concierge.conversation_read" for it, with your name.
+**Expected:** the guest's words show "[number removed]" where the number was; the tool steps and replies follow. System → Activity has "concierge.conversation_read" for it, with your name.
 
 ### E4. The cap · 6 min · sysadmin
 **Steps:**

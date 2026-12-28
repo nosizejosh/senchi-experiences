@@ -214,3 +214,47 @@ Tests for what happened and who did it (#989, D402, D403, D425, D426). Expected 
 1. Open the page on a phone, pull a story and open **What it belongs to**.
 
 **Expected:** Nothing runs off the side. Who and what each line is about sit under it, and the long ids wrap.
+
+## F. One log
+
+### F1. The reasons in a booking's history · 5 min · backoffice
+**Steps:**
+1. On the booking from section 0, change the date to a day later and give the reason `Rain in the forecast, call 0240000012`.
+2. Open **History**.
+
+**Expected:** The change says why, with **[number]** where the phone number was. The lines from before are as they were.
+
+### F2. Two messages in a row · 4 min · backoffice
+**Steps:**
+1. On the same booking press **Send booking**, and at once press it again.
+2. Wait two minutes and send it once more.
+
+**Expected:** The first says it was sent (or held). The second says it was sent less than 2 minutes ago. The third is sent. **History** has two lines, not three.
+
+### F3. A stop taken off · 4 min · backoffice
+**Steps:**
+1. On a quote that wasn't sent yet, add a stop of your own called `Bonfire`, save, take it off and save again.
+2. Open **History**.
+
+**Expected:** One line for the stop added and one for the stop removed, each with **about: Bonfire**.
+
+### F4. The old log · 2 min · sysadmin
+**Steps:**
+1. Open **System → Audit log**. Save any setting in System with a reason, then reload the page.
+
+**Expected:** A note says it is the old log, with **Open Activity**. The setting you saved isn't in it. It is in Activity, with **Why** and what you typed.
+
+### F5. A partner's bookings, moved and cancelled · 6 min · backoffice
+**Steps:**
+1. As the host, move a paid booking with a partner's stop to the next day, then cancel it.
+2. As that partner's owner, open **Settings → Activity**.
+3. As the host, open **Settings → Activity** and search the booking's code.
+
+**Expected:** The partner sees **A booking you are on moved to another day** with both days, and **A booking you were on was cancelled**, with the code, and no reason or amount. The host sees the move and the cancellation once each.
+
+### F6. An experience taken back · 3 min · backoffice
+**Steps:**
+1. As a partner, send the host an experience, then take it back.
+2. Open **Settings → Activity** as the partner, then as the host.
+
+**Expected:** The partner reads **Taken back from the host**, by its own person's name. The host reads **Taken back by the partner**, by the partner's name. Both name the experience.

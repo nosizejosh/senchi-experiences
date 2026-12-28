@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { organization, testAssignment, testCase, testPlan, testReport } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireLabAdmin } from '../../../../../utils/requireLabAdmin'
 import { labPaySettings } from '../../../../../utils/labData'
 import { commentOnIssue, createIssue, githubReady } from '../../../../../utils/github'
@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
   if (b.decision === 'reject') {
     await db.update(testReport).set({ reviewStatus: 'rejected', reviewReason: b.reason, verifiedMinutes: 0, reviewedBy: admin.id, reviewedAt: now })
       .where(and(eq(testReport.id, id), eq(testReport.reviewStatus, 'pending')))
-    await logAuditEvent({ userId: admin.id, category: 'platform', action: 'testlab.report.reject', targetType: 'test_report', targetId: id, status: 'success' })
+    await trace({ action: 'testlab.report.reject', userId: admin.id, subject: { type: 'test_report', id } })
     return { ok: true, status: 'rejected' }
   }
 
@@ -76,6 +76,6 @@ export default defineEventHandler(async (event) => {
 
   await db.update(testReport).set({ reviewStatus: 'accepted', reviewReason: b.reason || null, verifiedMinutes: verified, reviewedBy: admin.id, reviewedAt: now, issueNumber, newIssue: b.issue === 'new' })
     .where(and(eq(testReport.id, id), eq(testReport.reviewStatus, 'pending')))
-  await logAuditEvent({ userId: admin.id, category: 'platform', action: 'testlab.report.accept', targetType: 'test_report', targetId: id, status: 'success', details: JSON.stringify({ verifiedMinutes: verified, issue: b.issue, issueNumber }) })
+  await trace({ action: 'testlab.report.accept', userId: admin.id, subject: { type: 'test_report', id }, facts: { verifiedMinutes: verified, issue: b.issue, issueNumber } })
   return { ok: true, status: 'accepted', verifiedMinutes: verified, issueNumber }
 })

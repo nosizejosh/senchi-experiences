@@ -7,7 +7,7 @@ import { requireOrgAccess } from '~~/server/utils/orgKinds'
 import { resendInstance } from '~~/server/utils/drivers'
 import { gsmText, sendSms } from '~~/server/utils/sms'
 import { safeSubject } from '~~/server/utils/outbox'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { openShares } from './splitCheckout'
 import { askNotice, partnerTripState, toPartnerPesewas, type PartnerReason, type PartnerTripState } from '../../shared/utils/partnerPortal'
@@ -368,7 +368,7 @@ export async function notifyPartnerAsks(now = new Date()) {
       }
     }
     const reached = Object.values(result).some(v => v === 'sent' || v === 'held')
-    await logAuditEvent({ category: 'booking', action: 'partner.ask_told', targetType: 'booking', targetId: r.code, status: reached ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, ...result }) })
+    await trace({ action: 'partner.ask_told', subject: { type: 'booking', id: r.code }, outcome: reached ? 'success' : 'failure', facts: { product: r.product_slug, partner: r.partner_slug, ...result } })
     told.push(`${r.code} ${r.product_slug}: ${Object.entries(result).map(([k, v]) => `${k} ${v}`).join(', ')}`)
   }
   return told

@@ -32,7 +32,7 @@ You see your bookings, payments, refunds, payouts, messages sent, products and p
 
 ## If you supply a host
 
-You see what the host asked you, what you answered, the days you closed, your experiences, your payouts and your team. You don't see what the guest paid, the host's prices, or other partners. A booking that was cancelled or moved to another day isn't here yet: look at **Trips**.
+You see what the host asked you, what you answered, the days you closed, your experiences, your payouts and your team. A booking you are on that was cancelled or moved to another day is here too, with the days but not why, and so is what guests in the host's flats ordered from you. You don't see what the guest paid, the host's prices, or other partners.
 
 ## Who looked
 

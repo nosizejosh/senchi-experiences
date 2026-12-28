@@ -29,9 +29,11 @@ Narrow it with **Business**, **Who**, **Outcome**, **Seen by** and the days. **O
 
 People are shown by name here. A guest is "the guest": no line knows who they were. A sign-in that failed is "someone not signed in".
 
+A reason someone typed, or what an email or payment service answered, is under its line as **Why** and **Error**. Email addresses and phone numbers in them are masked. Forgetting a guest takes the words on their bookings away.
+
 ## Download it
 
-**Download CSV** takes the lines your filters show, up to 10,000. It needs two-step sign-in and a reason. That you did it is a line under **Who looked**, with your reason beside it. Leave guests' names out of the reason: forgetting a guest doesn't reach it.
+**Download CSV** takes the lines your filters show, up to 10,000. It needs two-step sign-in and a reason. That you did it is a line under **Who looked**, with your reason beside it. What people typed on a booking isn't in the file, because it can name the guest: it says **on the page**. Leave guests' names out of the reason: forgetting a guest doesn't reach it.
 
 ## When something jumps
 

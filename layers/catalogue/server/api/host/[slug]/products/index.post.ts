@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
 import { partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 
 /**
  * POST /api/host/:slug/products — a new draft product (#28), supplied by a
@@ -47,7 +47,7 @@ export default defineEventHandler(async (event) => {
     bookingMode: input.bookingMode
   }).returning({ id: product.id })
 
-  await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'product.create', targetType: 'product', targetId: row!.id, status: 'success', details: JSON.stringify({ host: org.slug, slug: input.slug }) })
+  await trace({ action: 'product.create', userId: user.id, subject: { type: 'product', id: row!.id }, facts: { host: org.slug, slug: input.slug } })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
   return { id: row!.id }

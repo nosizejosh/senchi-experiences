@@ -4,7 +4,7 @@ import { deleteStaffPhoto } from '~~/layers/files/server/utils/staffPhoto'
 import { organiserPhotoPath } from '~~/layers/organisers/shared/utils/organisers'
 import { cacheClient } from '~~/server/utils/drivers'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 
 /**
  * Removes a business that applied and wasn't taken on, because it asked us to
@@ -56,10 +56,10 @@ async function removeAccount(tx: Tx, by: string, id: string): Promise<{ kept: st
   const tokens = (await tx.select({ token: session.token }).from(session).where(eq(session.userId, id))).map(s => s.token)
   await tx.delete(helpQuestion).where(eq(helpQuestion.userId, id))
   const [gone] = await tx.delete(userTable).where(eq(userTable.id, id)).returning({ image: userTable.image })
-  // Their audit rows stay, by id: what still said who and where goes. Sign-ups before #729 kept the email itself
+  // What the old log kept of them stays, by id (D427): what still said who and where goes. Sign-ups before #729 kept the email itself
   await tx.update(auditLog).set({ targetId: null, ipAddress: null, userAgent: null }).where(and(eq(auditLog.targetType, 'email'), sql`lower(${auditLog.targetId}) = ${u.email.toLowerCase()}`))
   await tx.update(auditLog).set({ ipAddress: null, userAgent: null }).where(sql`${auditLog.userId}::text = ${id}`)
-  await tx.insert(auditLog).values({ userId: by, category: 'user_admin', action: 'user.remove', targetType: 'user', targetId: id, status: 'success', details: JSON.stringify({ role: u.role, reason: 'applicant_removed' }) })
+  await trace({ action: 'user.remove', userId: by, subject: { type: 'user', id }, facts: { role: u.role, reason: 'applicant_removed' } }, tx)
   return { email: u.email, image: gone?.image ?? null, tokens }
 }
 
@@ -70,7 +70,7 @@ class StoreError extends Error {
 
 export async function removeApplicant(by: string, orgId: string, input: { confirmSlug: string }, storage: () => Promise<{ delete: (path: string) => Promise<void> }>) {
   const refuse = async (statusCode: number, message: string, reason: string, extra: Record<string, unknown> = {}) => {
-    await logAuditEvent({ userId: by, category: 'organization', action: 'application.removed', targetType: 'organization', targetId: orgId, status: 'failure', details: JSON.stringify({ reason, ...extra }) })
+    await trace({ action: 'application.removed', userId: by, subject: { type: 'organization', id: orgId }, outcome: 'failure', facts: { reason, ...extra } })
     return new RemoveApplicantError(statusCode, message, reason)
   }
 
@@ -116,11 +116,11 @@ export async function removeApplicant(by: string, orgId: string, input: { confir
       }
     }
     // In the same transaction: nothing is removed without its row. Ids and counts, never a name, an address or a number
-    await tx.insert(auditLog).values({ userId: by, category: 'organization', action: 'application.removed', targetType: 'organization', targetId: orgId, status: 'success', details: JSON.stringify({ was: a.status, kind: a.kind, files: stored.length, accounts: accounts.length, kept }) })
+    await trace({ action: 'application.removed', userId: by, subject: { type: 'organization', id: orgId }, facts: { was: a.status, kind: a.kind, files: stored.length, accounts: accounts.length }, words: { reason: kept.length ? `accounts kept: ${kept.join(', ')}` : null } }, tx)
     return { files: stored.length, accounts, kept, tokens }
   }).catch(async (err) => {
     if (!(err instanceof StoreError)) throw err
-    throw await refuse(502, 'A stored file couldn\'t be deleted, so nothing else was. Try again in a few minutes.', 'storage', { filesDeleted: err.deleted })
+    throw await refuse(502, 'A stored file couldn\'t be deleted, so nothing else was. Try again in a few minutes.', 'storage', { files: err.deleted })
   })
   if ('no' in r) throw await refuse(r.no[0], r.no[1], r.no[2], r.held ? { held: r.held } : {})
 

@@ -65,17 +65,17 @@ describe('how long', () => {
 describe('money is kept as money', () => {
   // An amount said, not money moved: the payment, refund, invoice or payout it leads to has its own event
   const SAID = ['booking.company_removed', 'booking.company_set', 'booking.date_changed', 'booking.in_stay_refused', 'booking.quoted', 'booking.requoted', 'booking.submitted', 'booking.weather_change_asked',
-    'company.added', 'company.card_added', 'company.card_changed', 'company.saved', 'group.budget_cleared', 'group.budget_set', 'pipeline.lead_added', 'pipeline.lead_won']
+    'company.added', 'company.saved', 'group.budget_cleared', 'group.budget_set', 'pipeline.lead_added', 'pipeline.lead_won']
 
   const withAmount = new Map<string, string>()
   for (const f of server) {
     const text = readFileSync(f, 'utf8')
-    if (!/logAuditEvent\(|trace\(/.test(text)) continue
+    if (!/trace\(/.test(text)) continue
     const visit = (n: ts.Node) => {
       if (ts.isObjectLiteralExpression(n)) {
         const of = (k: string) => n.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText() === k)?.initializer
-        const [action, category] = [of('action'), of('category')]
-        if (action && /Pesewas/.test(n.getText())) for (const m of action.getText().matchAll(/'([a-z_]+\.[a-z_.]+)'/g)) withAmount.set(m[1]!, activityKind(m[1]!, category && ts.isStringLiteral(category) ? category.text : undefined))
+        const action = of('action')
+        if (action && /Pesewas/.test(n.getText())) for (const m of action.getText().matchAll(/'([a-z_]+\.[a-z_.]+)'/g)) withAmount.set(m[1]!, activityKind(m[1]!))
       }
       ts.forEachChild(n, visit)
     }

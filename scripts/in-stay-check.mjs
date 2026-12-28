@@ -38,6 +38,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, notify, person, refundNotice, runJob, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -54,6 +55,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const one = async (q, v = []) => (await db.query(q, v)).rows[0]
 const suffix = randomUUID().slice(0, 6)
 const GUEST = `Abena Instay${suffix}`
@@ -633,7 +635,7 @@ try {
     const told = action => one(`SELECT count(*)::int AS n FROM audit_log WHERE action = $1 AND target_id = $2`, [action, stay.code])
     await minuteJob()
     await waitFor(() => told('partner.in_stay_told'), x => x.n, { ceilingMs: 90_000 })
-    check((await told('partner.in_stay_told')).n === 1, 'its partner is told')
+    check((await told('partner.in_stay_told')).n === 1 && (await one(`SELECT supplier_organization_id = (SELECT supplier_organization_id FROM stay_order_item WHERE id = $2) AS theirs FROM activity_event WHERE action = 'partner.in_stay_told' AND booking_code = $1`, [stay.code, boat])).theirs, 'its partner is told, and reads it in its own activity')
     r = await staff.member('POST', `${HD}/items/${boat}/cant`, { reason: 'other', confirm: true })
     check(r.status === 200 && (await told('partner.in_stay_off')).n === 1, `and told not to come when the host calls it off (got ${r.status})`)
     // Paystack takes a refund but its answer is lost: never sent twice

@@ -5,7 +5,8 @@ import { CONCIERGE_LIMIT_RULES, type ConciergeLimitRules } from '../../shared/ut
 import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { conciergeConversation, conciergeSpend, platformSetting, settingChange, theme as themeTable, user as userTable, type ConciergeStoredMessage } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
+import { fieldsChanged } from '../../../activity/shared/utils/activity'
 import { resendInstance } from '~~/server/utils/drivers'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
@@ -40,6 +41,7 @@ export async function saveConciergeSettings(next: ConciergeSettings, opts: { use
   const reason = opts.reason.trim()
   if (reason.length < 3 || reason.length > 300) throw createError({ statusCode: 400, statusMessage: 'Say why, in a few words (up to 300 characters).' })
   const db = getAdminDB()
+  let changed: ReturnType<typeof fieldsChanged> = []
   const out = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('platform_setting:concierge'))`)
     const [row] = await tx.select().from(platformSetting).where(eq(platformSetting.key, CONCIERGE_KEY)).limit(1)
@@ -51,11 +53,12 @@ export async function saveConciergeSettings(next: ConciergeSettings, opts: { use
     if (row) await tx.update(platformSetting).set({ value: next, updatedBy: opts.userId, updatedAt: now }).where(eq(platformSetting.key, CONCIERGE_KEY))
     else await tx.insert(platformSetting).values({ key: CONCIERGE_KEY, value: next, updatedBy: opts.userId, updatedAt: now })
     await tx.insert(settingChange).values({ key: CONCIERGE_KEY, before: row ? before : null, after: next, reason, changedBy: opts.userId })
+    changed = fieldsChanged({ ...before }, { ...next }, Object.keys(next))
     return { changes, updatedAt: now.toISOString() }
   })
   clearConciergeSettings()
   statusCache = null
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'concierge.settings_changed', targetType: 'platform_setting', targetId: CONCIERGE_KEY, details: JSON.stringify({ reason, changes: out.changes }) })
+  await trace({ action: 'concierge.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: CONCIERGE_KEY }, facts: { reason }, change: changed })
   return out
 }
 

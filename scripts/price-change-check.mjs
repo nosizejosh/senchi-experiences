@@ -21,6 +21,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 import { checker, inDays, person, savePrice } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -36,6 +37,7 @@ if (!url || !adminEmails || !adminPassword) {
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const q = (text, values) => db.query(text, values).then(r => r.rows)
 const one = (text, values) => q(text, values).then(r => r[0])
 const adminEmail = adminEmails.split(',')[0].trim()
@@ -139,7 +141,7 @@ try {
   const history = (await admin('GET', at)).json.priceHistory
   check(history.length === 3 && history[0].reason === 'Their rate went up' && history[0].by && history[0].changes.some(c => c.field === 'netRatePesewas' && c.after === 'GH₵120') && history[0].changes.some(c => c.field === 'guestPricePesewas' && c.after === 'GH₵141'), `three changes, the newest first (${history.length}, ${JSON.stringify(history[0]?.changes)})`)
   const audit = JSON.parse((await one(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'product.update' ORDER BY created_at DESC LIMIT 1`, [id])).details)
-  check(audit.reason === 'Their rate went up' && audit.prices.some(x => /net rate: .* → GH₵120$/.test(x)), `the audit log too (${JSON.stringify(audit.prices)})`)
+  check(audit.reason === 'Their rate went up' && audit.change.some(c => c.field === 'netRatePesewas' && c.after === 12000), `the event log too (${JSON.stringify(audit.change)})`)
 
   console.log('== the page')
   await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT gen_random_uuid(), $1, $2, 'owner', now() WHERE NOT EXISTS (SELECT 1 FROM member WHERE organization_id = $1 AND user_id = $2)`, [host.id, me.id])

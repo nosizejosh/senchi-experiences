@@ -1,7 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm'
 import { partnership, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 
 /** One partner's own time to answer (#677, D280), kept on its agreement; its changes sit in the settings history under this key */
 const historyKey = (partnershipId: string) => `partnership.answer_hours@${partnershipId}`
@@ -23,7 +23,7 @@ export async function savePartnerHours(hostId: string, partnershipId: string, ho
     await tx.update(partnership).set({ answerHours: hours }).where(eq(partnership.id, partnershipId))
     await tx.insert(settingChange).values({ key: historyKey(partnershipId), before: { hours: deal.hours }, after: { hours }, reason: opts.reason, changedBy: opts.userId })
   })
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'partner.answer_hours_changed', targetType: 'partnership', targetId: partnershipId, details: JSON.stringify({ reason: opts.reason, changes: `${partnerHoursWords(opts.was)} → ${partnerHoursWords(hours)}` }) })
+  await trace({ action: 'partner.answer_hours_changed', userId: opts.userId, subject: { type: 'partnership', id: partnershipId }, facts: { reason: opts.reason }, change: [{ field: 'answerHours', before: opts.was, after: hours }] })
 }
 
 /** Its changes, newest first, with who and why */

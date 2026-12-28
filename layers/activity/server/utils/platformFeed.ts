@@ -85,7 +85,7 @@ async function filtered(f: PlatformFilter): Promise<SQL | undefined> {
 }
 
 /** Newest first; `after` is the last line already shown */
-export async function platformFeed(f: PlatformFilter, page: { limit: number, after?: string }): Promise<{ lines: PlatformLine[], next: string | null }> {
+export async function platformFeed(f: PlatformFilter, page: { limit: number, after?: string, file?: boolean }): Promise<{ lines: PlatformLine[], next: string | null }> {
   const db = getAdminDB()
   const [host, partner, actedFor] = [alias(organization, 'host_org'), alias(organization, 'partner_org'), alias(organization, 'acted_for')]
   const found = await db.select({
@@ -101,13 +101,15 @@ export async function platformFeed(f: PlatformFilter, page: { limit: number, aft
     next: found.length > page.limit ? rows.at(-1)!.e.id : null,
     lines: rows.map((r): PlatformLine => {
       const by = whoDid(r)
+      // What staff typed on a booking or a gift card can name a guest: a file leaves our care, so it stays on the page (D427)
+      const typed = page.file && (!!r.e.bookingId || r.e.subjectType === 'gift_card')
       const key = (label: string, value: string | null) => value ? [{ label, value }] : []
       return {
         id: r.e.id, at: r.e.at.toISOString(), kind: r.e.kind as ActivityKind, action: r.e.action, outcome: r.e.outcome as ActivityOutcome, level: r.e.level,
         by, details: r.e.facts, change: r.e.change,
-        about: [...new Set([names(r.e.subjectId), names(r.e.facts?.product), names(r.e.facts?.person), names(r.e.facts?.partner), r.words].filter((n): n is string => !!n && n !== by && n !== r.host && n !== r.partner))],
+        about: [...new Set([names(r.e.subjectId), names(r.e.facts?.product), names(r.e.facts?.person), names(r.e.facts?.partner), typed ? null : r.words].filter((n): n is string => !!n && n !== by && n !== r.host && n !== r.partner))],
         organization: r.host && r.hostSlug ? { name: r.host, slug: r.hostSlug } : null, partner: r.partner, bookingCode: r.e.bookingCode,
-        reason: r.reason, error: r.error,
+        reason: typed && r.reason ? 'on the page' : r.reason, error: r.error,
         keys: [...key('Booking', r.e.bookingCode), ...key('Payment', r.e.paymentReference), ...key('Paystack notice', r.e.webhookEventId), ...key('Job run', r.e.jobRunId), ...key('Request', r.e.requestId), ...key('Line', r.e.id)]
       }
     })
@@ -134,6 +136,7 @@ async function namesOf(rows: Array<typeof activityEvent.$inferSelect>): Promise<
     select id::text as ref, name from product where id::text = ${list} union all select slug, name from product where slug = ${list}
     union all select id::text, name from organization where id::text = ${list} union all select id::text, name from "user" where id::text = ${list}
     union all select id::text, name from corporate_account where id::text = ${list}
+    union all select id::text, label from stay_unit where id::text = ${list} union all select id::text, name from affiliate where id::text = ${list} union all select id::text, 'Gift card ****' || code_last4 from gift_card where id::text = ${list}
     union all select s.id::text, o.name from partnership s join organization o on o.id = s.partner_organization_id where s.id::text = ${list}
     union all select id::text, coalesce(details->>'name', '') from partner_listing where id::text = ${list}`)).rows as Array<{ ref: string, name: string }>
   const map = new Map(found.map(f => [f.ref, f.name]))

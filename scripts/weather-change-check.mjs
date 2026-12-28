@@ -53,6 +53,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, paidOrder, person, refundNotice, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -70,6 +71,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const RUN = randomUUID().slice(0, 6)
 const WX = `test-wxc-cruise-${RUN}`
@@ -878,7 +880,7 @@ try {
   r = await put({ ...R0.settings, payHours: 6, beforeStopHours: 3, latePayment: 'raise', swapRefund: 'full' })
   const R1 = r.json
   const savedAudit = (await db.query(`SELECT details FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.weather' ORDER BY created_at DESC LIMIT 1`)).rows[0]?.details ?? ''
-  check(r.status === 200 && R1.changes.length === 4 && savedAudit.includes('"reason":"Weather check"') && savedAudit.includes('payHours: 24 hours → 6 hours'), `saved with a reason, audited (${r.status} ${JSON.stringify(R1?.changes)}; ${savedAudit.slice(0, 120)})`)
+  check(r.status === 200 && R1.changes.length === 4 && savedAudit.includes('"reason":"Weather check"') && JSON.parse(savedAudit).change.some(c => c.field === 'payHours' && c.before === 24 && c.after === 6), `saved with a reason, audited (${r.status} ${JSON.stringify(R1?.changes)}; ${savedAudit.slice(0, 120)})`)
   r = await admin('GET', '/api/admin/rules/weather')
   check(r.json?.history?.[0]?.reason === 'Weather check' && r.json.settings.payHours === 6, 'the history keeps who and why')
   let ch1 = await change(h1.code)
@@ -1022,12 +1024,14 @@ try {
     await db.query(`UPDATE weather_change SET told = told - 'suppliers:ended' - 'suppliers:applied' - 'supplier:applied:stop' - 'supplier:applied:stay' - 'supplier:ended:stop' - 'supplier:ended:stay' WHERE id = $1`, [e3c.id])
     const hadE3 = (await tellings(e3.bk.code)).length
     await minuteJob()
-    const words = async (code, n) => (await tellings(code)).slice(n).flatMap(x => JSON.parse(x.details).told).join(', ')
+    // Who was told, and how, is beside the event (#1037)
+    const toldIn = x => (JSON.parse(x.details).about ?? '').split('; ')
+    const words = async (code, n) => (await tellings(code)).slice(n).flatMap(toldIn).join(', ')
     const cancelledNow = await words(f.code, had.cancelled)
     check(/swap out_of_date/.test(cancelledNow) && /dropped (staff )?(held|sent|not_configured)/.test(cancelledNow), `cancelled since: the class isn't confirmed to anyone, and the cruise's partner still hears it's off (${cancelledNow})`)
     const laterNow = await words(e1.bk.code, had.later)
     check(/^stop out_of_date, stay out_of_date$/.test(laterNow) && (await db.query('SELECT told FROM weather_change WHERE id = $1', [old])).rows[0].told['suppliers:ended'].email === 'done', `a later change of the stop applied: the older "not going ahead" isn't told (${laterNow})`)
-    const now = async (code, n) => (await tellings(code)).slice(n).map(x => JSON.parse(x.details).told.map(t => t.split(' ')[0]).join('+')).join(', ')
+    const now = async (code, n) => (await tellings(code)).slice(n).map(x => toldIn(x).map(t => t.split(' ')[0]).join('+')).join(', ')
     check(await now(c.code, had.crash) === 'dropped' && (await change(c.code)).told['suppliers:applied'].email === 'done', `the server stopped after the first: only the other is told, once (${await now(c.code, had.crash)})`)
     check(await now(owing.b.code, had.refused) === 'swap', `one email was refused: that one again, not the other (${await now(owing.b.code, had.refused)})`)
     check(await now(settled.b.code, had.before) === 'swap+dropped', `left part way before outcomes were kept: both, and Resend drops a repeat (${await now(settled.b.code, had.before)})`)

@@ -34,6 +34,7 @@ import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { brandLead, siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -52,6 +53,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const suffix = randomUUID().slice(0, 6)
 const PARTNER_SLUG = `test-payout-partner-${suffix}`
