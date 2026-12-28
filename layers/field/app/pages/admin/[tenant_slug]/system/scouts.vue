@@ -5,10 +5,12 @@
  * System guard and each route check). docs/manual/43-scouts.md
  */
 import { AREA_LIMITS, parsePin, pinWords, PROSPECT_CATEGORIES, PROSPECT_STATUSES, VISIT_OUTCOMES } from '../../../../../shared/utils/scouts'
+import { emptyPack, packItems, packDayWords, noticeWords, PACK_KINDS, PACK_MODES, PACK_OUTINGS, PHOTO_KINDS, rateWords } from '../../../../../shared/utils/packs'
+import type { PackRules } from '../../../../../shared/utils/packRules'
 import type { OfficeArea, OfficeProspect, OfficeScout } from '../../../../../server/utils/scoutOffice'
 
 const toast = useToast()
-const { data, refresh, error } = await useFetch<{ areas: OfficeArea[], scouts: OfficeScout[], invited: Array<{ id: string, email: string, until: string }>, prospects: OfficeProspect[], prospectsInAll: number }>('/api/admin/scouts', { key: 'admin-scouts' })
+const { data, refresh, error } = await useFetch<{ areas: OfficeArea[], scouts: OfficeScout[], invited: Array<{ id: string, email: string, until: string }>, prospects: OfficeProspect[], prospectsInAll: number, packRules: PackRules }>('/api/admin/scouts', { key: 'admin-scouts' })
 const areas = computed(() => data.value?.areas ?? [])
 const scouts = computed(() => data.value?.scouts ?? [])
 const day = (iso: string) => formatDate(new Date(iso), { day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -67,8 +69,24 @@ async function remove() {
 }
 
 const reading = ref<OfficeProspect | null>(null)
-const columns = [{ accessorKey: 'name', header: 'Prospect' }, { accessorKey: 'area', header: 'Area' }, { accessorKey: 'scout', header: 'Scout' }, { accessorKey: 'status', header: 'Status' }, { accessorKey: 'visits', header: 'Visits' }, { accessorKey: 'foundAt', header: 'Found' }]
-const mapLink = (p: OfficeProspect) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`
+const columns = [{ accessorKey: 'name', header: 'Prospect' }, { accessorKey: 'area', header: 'Area' }, { accessorKey: 'scout', header: 'Scout' }, { accessorKey: 'status', header: 'Status' }, { accessorKey: 'visits', header: 'Visits' }, { accessorKey: 'pack', header: 'Pack' }, { accessorKey: 'foundAt', header: 'Found' }]
+const mapLink = (p: { lat: number, lng: number }) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`
+
+/* ---- its pack ---- */
+const opened = ref<OfficeProspect | null>(null)
+const parts = (p: OfficeProspect) => packItems(p.pack ?? emptyPack(p.category), p.photos, data.value!.packRules).filter(i => i.needed)
+const packWords = (p: OfficeProspect) => p.pack?.submittedAt ? `Sent ${day(p.pack.submittedAt)}` : `${parts(p).filter(i => i.done).length} of ${parts(p).length}`
+const answers = computed(() => {
+  const k = opened.value?.pack
+  if (!k) return []
+  const said = (v: string | null | undefined) => v || 'Not said'
+  return [
+    { label: 'What a guest buys', value: said(k.kind && PACK_KINDS[k.kind]) }, { label: 'How it is booked', value: said(k.bookingMode && PACK_MODES[k.bookingMode].label) }, { label: 'Water or tour', value: said(k.outing && PACK_OUTINGS[k.outing]) },
+    { label: 'What they charge', value: said(k.rates.map(r => `${r.label}: ${rateWords(r)}`).join('\n')) }, { label: 'What is included', value: said(k.included.join('\n')) },
+    { label: 'Days', value: said(packDayWords(k.days)) }, { label: 'Places each time', value: said(k.places?.toString()) }, { label: 'Notice', value: k.noticeHours == null ? 'Not said' : noticeWords(k.noticeHours) }, { label: 'Where guests meet', value: k.meeting ? [k.meetingNote, pinWords(k.meeting)].filter(Boolean).join('\n') : 'Not said' }
+  ]
+})
+const photoWords = (x: OfficeProspect['photos'][number]) => x.kind === 'photo' ? `By ${x.takenBy ?? opened.value?.scout ?? 'the scout'}` : PHOTO_KINDS[x.kind]
 </script>
 
 <template>
@@ -134,6 +152,7 @@ const mapLink = (p: OfficeProspect) => `https://www.google.com/maps/search/?api=
                 <p v-if="row.original.contactName || row.original.contactPhone" class="text-sm">{{ [row.original.contactName, row.original.contactPhone].filter(Boolean).join(', ') }}</p>
               </template>
               <template #visits-cell="{ row }"><UButton v-if="row.original.visits.length || row.original.note" :label="row.original.visits.length ? String(row.original.visits.length) : 'Note'" color="neutral" variant="outline" size="xs" :aria-label="`Visits and note: ${row.original.name}`" @click="reading = row.original" /><span v-else>0</span></template>
+              <template #pack-cell="{ row }"><UButton v-if="row.original.pack || row.original.photos.length" :label="packWords(row.original)" :color="row.original.pack?.submittedAt ? 'success' : 'neutral'" variant="outline" size="xs" :aria-label="`${packWords(row.original)}: ${row.original.name}'s pack`" @click="opened = row.original" /><span v-else>Not started</span></template>
               <template #scout-cell="{ row }">{{ row.original.scout ?? 'Someone who left' }}</template>
               <template #status-cell="{ row }">{{ PROSPECT_STATUSES[row.original.status] }}</template>
               <template #foundAt-cell="{ row }">{{ day(row.original.foundAt) }}</template>
@@ -143,6 +162,7 @@ const mapLink = (p: OfficeProspect) => `https://www.google.com/maps/search/?api=
       </UCard>
 
       <AdminRuleSettings group="scouts" />
+      <AdminRuleSettings group="scout-packs" />
     </template>
 
     <UModal :open="!!editing" :title="editing === 'new' ? 'Open an area' : 'Edit the area'" description="A place on the map and how far around it a scout works." @update:open="v => { if (!v) editing = null }">
@@ -166,6 +186,17 @@ const mapLink = (p: OfficeProspect) => `https://www.google.com/maps/search/?api=
             <p class="font-medium text-highlighted">{{ VISIT_OUTCOMES[v.outcome].label }}, {{ day(v.visitedAt) }}</p>
             <p v-if="v.note" class="whitespace-pre-line text-sm text-muted">{{ v.note }}</p>
           </li>
+        </ul>
+      </template>
+    </UModal>
+
+    <UModal :open="!!opened" :title="opened ? `${opened.name}'s pack` : ''" :description="opened?.pack?.submittedAt ? `Sent ${day(opened.pack.submittedAt)}.` : 'Not sent yet: the scout is still filling it in.'" :ui="{ content: 'sm:max-w-2xl' }" @update:open="v => { if (!v) opened = null }">
+      <template #body>
+        <dl v-if="answers.length" class="grid gap-x-4 gap-y-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+          <template v-for="a in answers" :key="a.label"><dt class="text-sm text-muted">{{ a.label }}</dt><dd class="whitespace-pre-line break-words">{{ a.value }}</dd></template>
+        </dl>
+        <ul v-if="opened?.photos.length" class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <li v-for="(x, i) in opened.photos" :key="x.id"><a :href="`/api/admin/scouts/photos/${x.id}`" target="_blank" rel="noopener"><img :src="`/api/admin/scouts/photos/${x.id}`" :alt="`${PHOTO_KINDS[x.kind]} ${i + 1} of ${opened.name}`" loading="lazy" class="aspect-[4/3] w-full rounded-md bg-muted object-cover"></a><p class="mt-1 text-sm text-muted">{{ photoWords(x) }}</p></li>
         </ul>
       </template>
     </UModal>
