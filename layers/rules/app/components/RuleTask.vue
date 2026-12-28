@@ -5,6 +5,7 @@ import type { ShownRun } from '../../server/playbooks/run'
 const props = defineProps<{ run: ShownRun }>()
 const emit = defineEmits<{ changed: [] }>()
 const toast = useToast()
+const route = useRoute()
 const busy = ref(false)
 const declining = ref(false)
 const reason = ref('')
@@ -17,7 +18,7 @@ async function ask(what: 'accept' | 'decline' | 'undo') {
   problem.value = ''
   try {
     const r = await $fetch<{ status: string, result?: string }>(`/api/admin/playbooks/runs/${props.run.id}/${what}`, { method: 'POST', body: what === 'decline' ? { reason: reason.value } : {} })
-    toast.add({ title: r.status === 'failed' ? 'It didn\'t work' : what === 'accept' ? 'Done' : what === 'undo' ? 'Undone' : 'Declined', description: r.result ?? undefined, color: r.status === 'failed' ? 'error' : 'success' })
+    toast.add({ title: r.status === 'failed' ? 'It didn\'t work' : r.status === 'waiting' ? 'Asked for again' : what === 'accept' ? 'Done' : what === 'undo' ? 'Undone' : 'Declined', description: r.result ?? undefined, color: r.status === 'failed' ? 'error' : 'success' })
     declining.value = false
     emit('changed')
   }
@@ -56,6 +57,7 @@ async function ask(what: 'accept' | 'decline' | 'undo') {
         <UButton :label="run.status === 'failed' ? 'Try again' : 'Do it'" :loading="busy" @click="ask('accept')" />
         <UButton label="Decline" color="neutral" variant="outline" :disabled="busy" @click="declining = true" />
       </template>
+      <UButton v-if="run.status === 'waiting'" label="Open Approvals" :to="`/admin/${route.params.tenant_slug}/system/approvals`" color="neutral" variant="outline" />
       <UButton v-if="run.status === 'done'" label="Undo" icon="i-lucide-undo-2" color="neutral" variant="outline" :loading="busy" @click="ask('undo')" />
     </div>
   </li>

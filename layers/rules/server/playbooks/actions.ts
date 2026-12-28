@@ -1,5 +1,5 @@
 import { and, desc, eq, ne } from 'drizzle-orm'
-import { corporateAccount, organization, ruleRun } from '~~/server/database/schema'
+import { approval, corporateAccount, organization, ruleRun } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { instantIsPaused, instantProducts, pauseInstant, resumeInstant } from '../../../catalogue/server/utils/instantPause'
 import { creditOf, setCreditTerms } from '../../../booking/server/utils/credit'
@@ -141,6 +141,13 @@ export const ACTIONS: Record<ActionKey, Action> = {
   }
 }
 
+/** The approval this run is being done under: claimed by a yes, for this run and no other */
+async function claimedFor(runId: string, approvalId: string | null): Promise<string | null> {
+  if (!approvalId) return null
+  const [a] = await getAdminDB().select({ id: approval.id }).from(approval).where(and(eq(approval.id, approvalId), eq(approval.runId, runId), eq(approval.status, 'doing'))).limit(1)
+  return a?.id ?? null
+}
+
 /**
  * The only way an action is done. One behind a door needs the approval it is
  * done under, so no level, switch or caller can reach it otherwise (D88)
@@ -148,7 +155,7 @@ export const ACTIONS: Record<ActionKey, Action> = {
 export async function perform(run: Run, by: string | null, approvalId: string | null = null): Promise<string> {
   const a = ACTIONS[run.action as ActionKey]
   if (!a) throw createError({ statusCode: 409, statusMessage: 'The app can\'t do this any more.' })
-  mustBeApproved(a.door, approvalId)
+  mustBeApproved(a.door, a.door ? await claimedFor(run.id, approvalId) : null)
   return a.act(run, by)
 }
 

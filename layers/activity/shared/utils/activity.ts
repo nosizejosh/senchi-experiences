@@ -73,6 +73,8 @@ const WORDS = new Set([
   'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
   // What became of a rule's task (#1089): RUN_STATUSES in server/database/schema/rules.ts
   'open', 'waiting', 'acting', 'done', 'passed', 'nothing', 'undone',
+  // …and of what waited for a yes (#1090): APPROVAL_STATUSES beside it
+  'doing', 'approved', 'unsure', 'withdrawn',
   // Why a measure over its limit has no number (WHY_NOT in layers/rules/shared/measures/sums.ts)
   'refunds_over_sales',
   // What needed a person (server/database/schema/alerts.ts)

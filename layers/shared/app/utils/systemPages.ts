@@ -28,6 +28,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
     label: 'System configuration',
     icon: 'i-lucide-sliders-horizontal',
     pages: [
+      { label: 'Approvals', icon: 'i-lucide-inbox', path: 'approvals' },
       { label: 'Rules', icon: 'i-lucide-list-checks', path: 'rules' },
       { label: 'Organisations', icon: 'i-lucide-building-2', path: 'organizations' },
       { label: 'Payments', icon: 'i-lucide-credit-card', path: 'payments' },
