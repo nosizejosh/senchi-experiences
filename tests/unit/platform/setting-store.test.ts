@@ -73,7 +73,7 @@ describe('settingStore', () => {
     expect(await s.get('a', read, true)).toEqual({ n: 4 })
   })
 
-  // The concierge's is #1135: its layer is another chat's
+  // The concierge's is #1135: its layer is another chat's. Reads of the table alone: `retentionPeriods.ts` keeps what `rulesEras()` gave, which no page is made from
   it('is what every platform setting is kept in: a cache of its own would miss a save again', () => {
     const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'server', 'layers'], { encoding: 'utf8' }).split('\n').filter(f => /server\/utils\/.*\.ts$/.test(f))
     const own = files.filter((f) => {
