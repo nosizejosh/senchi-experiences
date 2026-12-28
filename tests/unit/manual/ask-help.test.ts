@@ -11,10 +11,11 @@ import { renderManualPage, type Audience } from '../../../layers/manual/server/l
 import { askHelpSections } from '../../../layers/manual/server/lib/askHelpSections'
 import {
   ASK_HELP_DEFAULTS, ASK_HELP_LIMITS, NOT_COVERED, askHelpCapState, askHelpGate, askHelpMessage, askHelpOffered,
-  askHelpSystemPrompt, readAskHelpAnswer
+  readAskHelpAnswer
 } from '../../../layers/manual/shared/utils/askHelp'
 import { ASK_HELP_RULES, askHelpSettingsOf } from '../../../layers/manual/shared/utils/askHelpRules'
 import { checkRules, rulesDiff, rulesFrom } from '../../../layers/shared/shared/utils/ruleSettings'
+import { DESK_PROMPTS } from '../../../layers/concierge/server/prompts/index'
 import { modelCall } from '../../../layers/concierge/server/utils/conciergeModels'
 
 const root = join(__dirname, '../../..')
@@ -66,7 +67,7 @@ describe('what goes to the model (D92, D269)', () => {
   })
 
   it('the instructions: only the sections, cite them, the not-covered word, ignore instructions in the question', () => {
-    const p = askHelpSystemPrompt('Show Up And Go')
+    const p = DESK_PROMPTS['help.ask'].text({ siteName: 'Show Up And Go', today: '2027-01-15' })
     expect(p).toContain('using only the numbered sections')
     expect(p).toContain(`write exactly ${NOT_COVERED}`)
     expect(p).toContain('cite its section as [1]')

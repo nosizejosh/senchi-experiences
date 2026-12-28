@@ -1741,6 +1741,13 @@ jobs:
         # The browser check first: the API check takes the month past its cap, and the site keeps "off" for 30 seconds
         run: NODE_ENV=test node scripts/concierge-flow-check.mjs http://localhost:3000
 
+      - name: The AI desks, their switch, cap, tools and tasks, through the one gateway (#1093, D435)
+        if: matrix.group == 'browser'
+        # Before the concierge's own check, which takes the guests' month past its cap
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/ai-desks-check.mjs http://localhost:3000
+
       - name: The AI concierge, its tools, limits, cap and System page (#61, D248 to D252)
         if: matrix.group == 'browser'
         run: |

@@ -3,6 +3,7 @@ import { requireMoneyAdmin } from '../../../../layers/payments/server/utils/requ
 import { saveRules } from '../../../utils/ruleSettings'
 import { ruleGroupOf } from '../../../utils/ruleGroups'
 import { hostPayProblem } from '../../../../layers/booking/server/utils/hostStops'
+import { deskSwitchProblem } from '../../../../layers/concierge/server/lib/deskProof'
 import { clearPublicCaches } from '../../../../layers/catalogue/server/utils/publicCache'
 
 const body = z.object({ settings: z.record(z.string(), z.unknown()), reason: z.string().max(300), basedOn: z.string().max(40).nullable() })
@@ -18,8 +19,8 @@ export default defineEventHandler(async (event) => {
   const g = ruleGroupOf(getRouterParam(event, 'group'))
   const b = body.safeParse(await readBody(event).catch(() => null))
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'Send the settings, a reason and the version you read' })
-  // Hosts are paid from the list only once payouts are on (#730)
-  const refused = hostPayProblem(g, b.data.settings)
+  // Hosts are paid from the list only once payouts are on (#730); an AI desk is switched on only once its tests have passed (#1094)
+  const refused = hostPayProblem(g, b.data.settings) ?? deskSwitchProblem(g.key, b.data.settings)
   if (refused) throw createError({ statusCode: 409, statusMessage: refused })
   const saved = await saveRules(g, b.data.settings, { userId: user.id, reason: b.data.reason, basedOn: b.data.basedOn })
   // The public pages and the API read some rules (how far ahead closed dates are listed, #657): their copies go at once
