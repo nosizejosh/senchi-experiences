@@ -2,7 +2,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { memoryInvite } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest } from '~~/server/utils/rateLimit'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { inviteExpiry } from '../../../../shared/utils/memories'
 import { albumRules, hashInviteToken, newInviteToken, requireAlbum } from '../../../utils/memoryData'
 
@@ -35,6 +35,6 @@ export default defineEventHandler(async (event) => {
     const [row] = await tx.insert(memoryInvite).values({ groupId: a.group.id, tokenHash: hashInviteToken(token), madeBy: a.me.id, expiresAt }).returning({ id: memoryInvite.id })
     return row!.id
   })
-  await logAuditEvent({ category: 'memories', action: 'memory_invite_made', targetType: 'memory_invite', targetId: id, status: 'success', details: JSON.stringify({ group: a.group.id, by: a.me.id }) })
+  await trace({ action: 'memory_invite_made', subject: { type: 'memory_invite', id }, facts: { group: a.group.id, by: a.me.id } })
   return { path: `/m/${token}`, expiresAt: expiresAt.toISOString(), forName }
 })

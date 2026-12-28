@@ -24,7 +24,8 @@ export interface ActivityLine {
 export interface ActivityGroup { key: string, label: string, kinds: ActivityKind[], /** Actions that belong here whatever their kind */ also?: RegExp, /** Actions of those kinds that don't */ not?: RegExp }
 const SUPPLIED = /^(listing|schedule)\./
 const HOST_GROUPS: ActivityGroup[] = [
-  { key: 'booking', label: 'Bookings', kinds: ['booking'] },
+  // A cancellation is kept as money, for what it kept or gave back, and is about the booking all the same (#1035)
+  { key: 'booking', label: 'Bookings', kinds: ['booking'], also: /^booking\.(cancelled|in_stay_cancelled)$/ },
   { key: 'money', label: 'Money', kinds: ['money'] },
   { key: 'partner', label: 'Partners', kinds: ['partner'] },
   { key: 'message', label: 'Messages', kinds: ['message'] },

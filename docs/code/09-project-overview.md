@@ -259,7 +259,7 @@ NUXT_CF_HYPERDRIVE_ID=...
 | [Accounts & Identity](./01a-accounts.md) | User vs Account model |
 | [Database](./02-database.md) | Schema and ORM usage |
 | [Payments](./03-billing.md) | Stripe and Polar integration |
-| [Audit Logging](./04-audit-logging.md) | Event logging system |
+| [Traceability](./69-traceability.md) | Event logging system |
 | [Admin API](./05-admin-api.md) | Admin endpoints |
 | [Middleware](./06-middleware.md) | Request processing |
 | [Caching](./07-caching-and-drivers.md) | Redis/KV caching |

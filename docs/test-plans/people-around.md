@@ -161,7 +161,7 @@ Esi and Dela again, with a table of Esi's and a yes to Dela, as in C1 to C3 (tur
 1. After E5 open **System → People around**. Tap **Read the chat**. Choose **Let others see them again**, write "Nothing in it" and save.
 2. Look at Esi's page and at Dela's.
 
-**Expected:** 1: "They asked for money", about Esi, from Dela, with both booking codes and none of what they wrote. Opened, the chat has the reported message marked, and no phone number anywhere. It moves to **Read**. System → Audit Log has `around.report_read` and `around.report_settled`, with no names. 2: Esi has People around back. Dela doesn't see her table, and her chat still says Esi can't see her.
+**Expected:** 1: "They asked for money", about Esi, from Dela, with both booking codes and none of what they wrote. Opened, the chat has the reported message marked, and no phone number anywhere. It moves to **Read**. System → Activity has `around.report_read` and `around.report_settled`, with no names. 2: Esi has People around back. Dela doesn't see her table, and her chat still says Esi can't see her.
 
 ### F2. Kept off · 4 min · sysadmin
 **Steps:**

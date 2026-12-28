@@ -143,6 +143,8 @@ jobs:
       NUXT_APP_NOTIFY_EMAIL: ci@example.com
       # Named on receipts (#41, D101); receipts aren't sent without it
       NUXT_PUBLIC_SELLER_NAME: 82Brands (CI)
+      # In digits alone, as .env.example shows it: Nuxt then hands it over as a number (#1176)
+      NUXT_PUBLIC_SUPPORT_WHATSAPP: '233200000189'
       NUXT_APP_CONTACT_EMAIL: ci@example.com
       NUXT_BETTER_AUTH_SECRET: ci-smoke-secret-0123456789abcdef0123456789abcdef
       NUXT_SUPER_ADMIN_EMAILS: admin@example.com
@@ -359,7 +361,7 @@ jobs:
           check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":$ver,\"draftUpdatedAt\":\"2020-01-01T00:00:00.000Z\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 409 ]   # not the draft reviewed
           check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":$ver,\"draftUpdatedAt\":\"$at\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 200 ]; jq -e '.version == 1 and (.changes | index("Tagline")) != null' /tmp/body
           check $H/api/themes/lake-day-out; [ "$code" = 200 ]; grep -q 'home in Accra by dark' /tmp/body   # the cache was cleared
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'theme.publish'"); [ "$n" = 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'theme.publish'"); [ "$n" = 1 ]
           out="$(node scripts/seed-catalogue.mjs)"; echo "$out" | grep -q '(1 kept as published in System → Themes)'
           check -b /tmp/cj $H/api/admin/themes/lake-day-out; jq -e '.live.content.tagline == "A day on the Volta, home in Accra by dark." and .version == 1' /tmp/body; cp /tmp/body /tmp/live.json
           jq '{record: (.live | .defaultBundle = .defaultBundle[1:])}' /tmp/body > /tmp/draft.json   # a changed bundle on a bookable theme must be all published
@@ -382,7 +384,7 @@ jobs:
           check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" -d "$W" $H/api/admin/suggestions; [ "$code" = 200 ]; grep -q 'tight: 2 → 3' /tmp/body
           check -b /tmp/cj $H/api/admin/suggestions; jq -e '.weights.tight == 3 and .updatedAt != null' /tmp/body
           check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" -d "$(echo "$W" | jq -c '.tight = 2')" $H/api/admin/suggestions; [ "$code" = 200 ]  # back to the default for the checks below
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'suggestions.weights.update'"); [ "$n" -ge 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'suggestions.weights.update'"); [ "$n" -ge 1 ]
           check -X GET $H/api/admin/suggestions; [ "$code" = 401 ]
           echo "== System → AI and agents: assistants' visits and API calls are counted by month, with no address or user agent kept (#122, D113)"
           check -A 'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)' $H/api/v1/themes; [ "$code" = 200 ]
@@ -624,7 +626,7 @@ jobs:
           check $H/plan/no-such-occasion; [ "$code" = 404 ]
           echo "== the 404 page is ours, and Tell me opens in place on occasion pages (#181, #183)"
           check -H 'accept: text/html' $H/no-such-page-anywhere; [ "$code" = 404 ]; grep -q 'drifted downstream' /tmp/body
-          grep -q 'https://wa.me/233' /tmp/body  # a person to ask on WhatsApp, even when lost (#189)
+          grep -q 'https://wa.me/233200000189' /tmp/body  # a person to ask on WhatsApp, even when lost (#189), at the number set (#1176)
           echo "== the two doors: Experiences and Stays (#196)"
           check $H/; grep -q 'aria-label="Start from"' /tmp/body; grep -q 'Escaping or celebrating?' /tmp/body
           check "$H/?start=stays"; [ "$code" = 200 ]; grep -q 'When are you coming?' /tmp/body; grep -q 'aria-current="page"' /tmp/body
@@ -693,7 +695,7 @@ jobs:
           check $H/icons/icon-512.png; [ "$code" = 200 ]
           check $H/; grep -q 'rel="manifest" href="/manifest.webmanifest"' /tmp/body; grep -q 'apple-touch-icon' /tmp/body
           echo "== Ask a person on WhatsApp on every guest page (#189)"
-          for p in / /lake-day-out /plan/lake-day-out /privacy; do check $H$p; grep -q 'https://wa.me/233' /tmp/body; done
+          for p in / /lake-day-out /plan/lake-day-out /privacy; do check $H$p; grep -q 'https://wa.me/233200000189' /tmp/body; done
           check $H/lake-day-out; [ "$code" = 200 ]; nogrep -q 'href="/#tell-me"' /tmp/body; grep -q 'Tell me in your own words' /tmp/body
           check $H/lake-day-out; grep -q '/plan/lake-day-out' /tmp/body
           echo "== approximate pounds, dollars and euros: public, answers even when the rate source is down (#195)"
@@ -754,7 +756,7 @@ jobs:
           held=$(grep -c '\[outbox\] email held, not sent' server.log || true)
           check -H 'content-type: application/json' -H "origin: $H" -d '{"email":"plain@example.com","redirectTo":"/reset-password"}' $H/api/auth/request-password-reset; [ "$code" = 200 ]
           sleep 1; n=$(grep -c '\[outbox\] email held, not sent' server.log || true); echo "held emails: $held -> $n"; [ "$n" -gt "$held" ]; nogrep -q 'plain@example.com' server.log
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'reset_password' and status = 'held'"); [ "$n" -ge 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'reset_password' and outcome = 'held'"); [ "$n" -ge 1 ]
           check -c /tmp/cjp -H 'content-type: application/json' -H "origin: $H" \
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
           [ "$code" = 200 ]
@@ -833,8 +835,8 @@ jobs:
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from partner_profile where payout_recipient_ref = 'RCP_smokesteal'"); [ "$n" = 0 ]
           check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"agreement":{"cancellationScale":[{"minDaysBefore":7,"partnerKeepsPercent":50}]}}' $P; [ "$code" = 400 ]
           check -b /tmp/cj $P; [ "$(jq .agreement.guestDataDays /tmp/body)" = "$G1" ]
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and target_id = '$PAR' and status = 'success'"); [ "$n" -ge 1 ]
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and details ~ '\\+?[0-9]{9,}|RCP_'"); [ "$n" = 0 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'partner.update' and subject_id = '$PAR' and outcome = 'success'"); [ "$n" -ge 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'partner.update' and concat(facts, change) ~ '\\+?[0-9]{9,}|RCP_'"); [ "$n" = 0 ]
           check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "$(body $G0)" $P; [ "$code" = 200 ]
           # The add-on partner types (#94): added as each, saved as each, anything else refused. "Zz" sorts after the partners the steps above and below take first
           for t in photographer banner food_trays laundry; do
@@ -851,6 +853,8 @@ jobs:
             nogrep -qi 'photograph\|branded banner' <(jq -c '.content.faqs // .content' /tmp/body)
           done
           echo "== System pages' data: audit log sorting, paging and search; users banned and promoted; sys-admin counts; database numbers (#339, feature map S1, S3, S4, S5)"
+          # Nothing is written there since #1037 (D427): a dozen rows from before, as production has
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into audit_log (category, action, target_type, created_at) select 'auth', case when n = 1 then 'reset_password' else '/sign-in/email' end, 'user', now() - make_interval(hours => n) from generate_series(1, 12) n"
           A=$H/api/admin/audit-logs
           check -b /tmp/cj "$A?limit=100&sortBy=createdAt&sortDir=asc"; [ "$code" = 200 ]
           jq -e '.total >= 10 and (.data | length) > 1 and ((.data | map(.createdAt)) == (.data | map(.createdAt) | sort))' /tmp/body > /dev/null
@@ -1889,10 +1893,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           # Security baseline rule 7. Every check above signs people up, in and out, and wrong; a setting's key may hold "@<host id>"
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from audit_log where coalesce(target_id, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' or coalesce(details, '') ~ '[^@ ]+@[^@ ]+[.][a-z]'")
-          echo "audit rows with an email address: $n"
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from activity_event e left join activity_words w on w.event_id = e.id where concat_ws(' ', e.subject_id, e.facts, e.change, w.about, w.reason, w.error) ~ '[^@ ]+@[^@ ]+[.][a-z]'")
+          echo "events with an email address: $n"
           if [ "$n" != 0 ]; then
-            PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select action, target_type, count(*) from audit_log where coalesce(target_id, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' or coalesce(details, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' group by 1, 2"
+            PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select e.action, e.subject_type, count(*) from activity_event e left join activity_words w on w.event_id = e.id where concat_ws(' ', e.subject_id, e.facts, e.change, w.about, w.reason, w.error) ~ '[^@ ]+@[^@ ]+[.][a-z]' group by 1, 2"
             exit 1
           fi
 

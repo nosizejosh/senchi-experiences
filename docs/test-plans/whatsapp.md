@@ -71,7 +71,7 @@ With the variables in 01 not set.
 **Expected:** The receipt arrives as one text, within a few minutes, and only once.
 
 ### B5. A number not on the allowlist · 6 min · sysadmin
-**Steps:** Book and pay with a number not on the allowlist. Open System → Audit log and search the booking's code.
+**Steps:** Book and pay with a number not on the allowlist. Open System → Activity and search the booking's code.
 
 **Expected:** Nothing arrives by WhatsApp or text. The row says **held**, with no phone number in it.
 
@@ -106,7 +106,7 @@ With the variables in 01 not set.
 **Expected:** All between 08:00 and 20:00 Ghana time.
 
 ### B12. Old bookings stay quiet · 3 min · sysadmin
-**Steps:** Right after switching WhatsApp on (01), search the audit log for **booking_confirmed**.
+**Steps:** Right after switching WhatsApp on (01), search System → Activity for **booking_confirmed**.
 
 **Expected:** No rows for bookings confirmed more than two hours before.
 
@@ -133,9 +133,9 @@ With the variables in 01 not set.
 **Expected:** It says the stop was already answered, with the link to your bookings. Nothing changes.
 
 ### C3. The history says how · 3 min · backoffice
-**Steps:** In Senchi's back office open the booking's history; as a sys-admin, open its audit row.
+**Steps:** In Senchi's back office open the booking's history; as a sys-admin, open System → Activity for its code.
 
-**Expected:** The partner said yes; the audit row's details have `"through":"whatsapp"`.
+**Expected:** The partner said yes; the line says **through: whatsapp**.
 
 ### C4. Typing Yes · 3 min · backoffice
 **Steps:** With another ask waiting, type `Yes` instead of tapping.

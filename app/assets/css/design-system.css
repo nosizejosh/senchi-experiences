@@ -24,6 +24,9 @@
   --ds-success: #197044;
   --ds-warning: #865700;
   --ds-danger: #b42318;
+  --ds-danger-hover: #9e1f15;
+  --ds-success-hover: #16633c;
+  --ds-warning-hover: #764d00;
 }
 [data-mode="backoffice"] {
   --ds-surface: #f7f7f8;
@@ -48,6 +51,9 @@
   --ds-success: #197044;
   --ds-warning: #865700;
   --ds-danger: #b42318;
+  --ds-danger-hover: #9e1f15;
+  --ds-success-hover: #16633c;
+  --ds-warning-hover: #764d00;
 }
 [data-mode="partner"] {
   --ds-surface: #f6f8f8;
@@ -72,6 +78,9 @@
   --ds-success: #197044;
   --ds-warning: #865700;
   --ds-danger: #b42318;
+  --ds-danger-hover: #9e1f15;
+  --ds-success-hover: #16633c;
+  --ds-warning-hover: #764d00;
 }
 
 :root {

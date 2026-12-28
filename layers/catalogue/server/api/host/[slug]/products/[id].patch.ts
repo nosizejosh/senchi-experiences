@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
 import { partnership, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { agreedPrices, keepUnitChange, lockCardCompanies } from '../../../../../../booking/server/utils/rateCards'
 import { requireTwoStep } from '../../../../../../booking/server/utils/twoStep'
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
@@ -231,7 +231,7 @@ export default defineEventHandler(async (event) => {
     if (!seenAt) throw createError({ statusCode: 400, statusMessage: 'Reload the page, then change the price again.' })
     if ((reason?.length ?? 0) < 3) throw createError({ statusCode: 400, statusMessage: 'Say why the price changes, in a few words (up to 300 characters).', data: { prices } })
   }
-  const cards = await db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     if (newUnit) await lockCardCompanies(tx, p.id)
     // Another save may have finished since this one read the product
     const [now] = await tx.select({ updatedAt: product.updatedAt }).from(product).where(eq(product.id, p.id)).for('update').limit(1)
@@ -254,7 +254,6 @@ export default defineEventHandler(async (event) => {
       rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
       testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation, stayFit: next.stayFit
     }).where(eq(product.id, p.id))
-    return agreed
   })
 
   // A check archived while this was saving must not leave it on sale (D167): look again now it is written
@@ -264,9 +263,12 @@ export default defineEventHandler(async (event) => {
   }
 
   const action = next.status !== p.status ? `product.${next.status === 'published' ? 'publish' : next.status === 'unpublished' ? 'unpublish' : 'draft'}` : 'product.update'
-  await logAuditEvent({
-    userId: user.id, category: 'catalogue', action, targetType: 'product', targetId: p.id, status: 'success', change: fieldsChanged(p, next, [...Object.keys(parsed.data), 'guestPricePesewas', 'weekendGuestPricePesewas', 'peakGuestPricePesewas']),
-    details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas, ...(prices.length ? { reason, prices: prices.map(c => `${c.label}: ${c.before} → ${c.after}`) } : {}), ...(cards.length ? { agreedPrices: [...new Set(cards.map(c => c.company))] } : {}), ...(stayFit ? { stayFit: next.stayFit } : {}), ...ratesChanged(p, next), ...(p.partOfProductId !== next.partOfProductId ? { partOf: { before: p.partOfProductId, after: next.partOfProductId } } : {}) })
+  await trace({
+    action,
+    userId: user.id,
+    subject: { type: 'product', id: p.id },
+    facts: { guestPricePesewas: next.guestPricePesewas, ...(prices.length ? { reason } : {}) },
+    change: fieldsChanged(p, next, [...Object.keys(parsed.data), 'guestPricePesewas', 'weekendGuestPricePesewas', 'peakGuestPricePesewas', 'partOfProductId'])
   })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
@@ -295,11 +297,4 @@ async function partsProblem(db: ReturnType<typeof getAdminDB>, before: typeof pr
   if (whole.supplier !== before.supplierOrganizationId) return `${whole.name} is another supplier's, so the two can't share a space`
   if (whole.partOf) return `${whole.name} is itself a part, so it can't have parts`
   return null
-}
-
-/** What a save changed in a stay's rates, for the audit log (#209, D313): each field before and after */
-function ratesChanged(before: typeof product.$inferSelect, after: typeof product.$inferSelect) {
-  const fields = ['weekendRatePesewas', 'weekendGuestPricePesewas', 'peakRatePesewas', 'peakGuestPricePesewas', 'weekendNights', 'peakDates', 'peakMinNights'] as const
-  const changes = fields.filter(f => JSON.stringify(before[f]) !== JSON.stringify(after[f])).map(f => ({ field: f, before: before[f], after: after[f] }))
-  return changes.length ? { rates: changes } : {}
 }

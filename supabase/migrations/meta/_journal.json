@@ -929,14 +929,28 @@
     {
       "idx": 135,
       "version": "7",
-      "when": 1798458855725,
-      "tag": "0140_rule_measures",
+      "when": 1798461185219,
+      "tag": "0132_the_log_is_kept_as_written",
       "breakpoints": true
     },
     {
       "idx": 136,
       "version": "7",
-      "when": 1798459129626,
+      "when": 1798461908809,
+      "tag": "0133_words_beside_the_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1798461968809,
+      "tag": "0140_rule_measures",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1798462028809,
       "tag": "0141_rule_entries",
       "breakpoints": true
     }

@@ -15,6 +15,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
     icon: 'i-lucide-server',
     pages: [
       { label: 'Audit log', icon: 'i-lucide-scroll-text', path: '' },
+      { label: 'Activity', icon: 'i-lucide-history', path: 'activity' },
       { label: 'Database stats', icon: 'i-lucide-database', path: 'db-stats' },
       { label: 'AI and agents', icon: 'i-lucide-bot', path: 'ai-traffic' },
       { label: 'Guests and data', icon: 'i-lucide-user-search', path: 'guests' },

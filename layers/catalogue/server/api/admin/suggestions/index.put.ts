@@ -3,7 +3,8 @@ import { platformSetting } from '~~/server/database/schema'
 import { requireAuth } from '~~/server/utils/auth'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
+import { fieldsChanged } from '~~/layers/activity/shared/utils/activity'
 import { DEFAULT_WEIGHTS, type SuggestWeights } from '../../../../shared/utils/staySuggest'
 
 /**
@@ -31,6 +32,6 @@ export default defineEventHandler(async (event) => {
     .onConflictDoUpdate({ target: platformSetting.key, set: { value: next, updatedBy: user.id, updatedAt: new Date() } })
   clearSuggestWeights()
   const changed = (Object.keys(next) as Array<keyof SuggestWeights>).filter(k => next[k] !== before[k]).map(k => `${k}: ${before[k]} → ${next[k]}`)
-  await logAuditEvent({ userId: user.id, category: 'platform', action: 'suggestions.weights.update', targetType: 'platform_setting', targetId: SUGGEST_WEIGHTS_KEY, status: 'success', details: JSON.stringify({ changed }) })
+  await trace({ action: 'suggestions.weights.update', userId: user.id, subject: { type: 'platform_setting', id: SUGGEST_WEIGHTS_KEY }, change: fieldsChanged({ ...before }, { ...next }, Object.keys(next)) })
   return { ok: true, weights: next, changed }
 })

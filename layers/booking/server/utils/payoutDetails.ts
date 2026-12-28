@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { hostPayoutAccount, member, organization, partnerProfile, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { resendInstance } from '~~/server/utils/drivers'
 import { safeSubject, sendStatus } from '~~/server/utils/outbox'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -79,7 +79,7 @@ export async function savePayoutAccount(o: { partnerId: string, account: PayoutA
       .where(eq(partnerProfile.id, org.id!))
     return { replaced: !!was?.ref, usableFrom }
   })
-  await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.recipient_registered', targetType: 'organization', targetId: o.partnerId, details: JSON.stringify({ network: o.account.network, by: o.self ? 'partner' : 'sys-admin', replaced: saved.replaced, usableFrom: saved.usableFrom.toISOString(), split }) })
+  await trace({ action: 'payout.recipient_registered', userId: o.by, subject: { type: 'organization', id: o.partnerId }, facts: { network: o.account.network, by: o.self ? 'partner' : 'sys-admin', replaced: saved.replaced, usableFrom: saved.usableFrom.toISOString(), ...(split === 'ready' ? {} : { error: split }) } })
   await tellPartner(o.partnerId, { hint, replaced: saved.replaced, usableFrom: saved.usableFrom }).catch(err => console.error(`[payouts] Could not tell the partner about its account: ${safeSubject((err as Error).message)}`))
   return { registered: true, splitReady: !!subaccount, ...await payoutDetails(o.partnerId) }
 }
@@ -119,7 +119,7 @@ export async function saveHostPayoutAccount(o: { hostId: string, account: Payout
     await tx.insert(hostPayoutAccount).values({ organizationId: o.hostId, ...set }).onConflictDoUpdate({ target: hostPayoutAccount.organizationId, set })
     return { replaced: !!was, usableFrom }
   })
-  await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.recipient_registered', targetType: 'organization', targetId: o.hostId, details: JSON.stringify({ network: o.account.network, as: 'host', by: o.self ? 'host' : 'sys-admin', replaced: saved.replaced, usableFrom: saved.usableFrom.toISOString() }) })
+  await trace({ action: 'payout.recipient_registered', userId: o.by, subject: { type: 'organization', id: o.hostId }, facts: { network: o.account.network, by: o.self ? 'host' : 'sys-admin', replaced: saved.replaced, usableFrom: saved.usableFrom.toISOString() } })
   await tellPartner(o.hostId, { hint, replaced: saved.replaced, usableFrom: saved.usableFrom }).catch(err => console.error(`[payouts] Could not tell the host about its account: ${safeSubject((err as Error).message)}`))
   return { registered: true, ...await hostPayoutDetails(o.hostId) }
 }
@@ -148,5 +148,5 @@ async function tellPartner(partnerId: string, a: { hint: string, replaced: boole
     }).catch((err: Error) => ({ data: null, error: { message: err.message } }))
     status = sendStatus(res as { data?: unknown, error?: unknown })
   }
-  await logAuditEvent({ category: 'payment', action: 'payout.account_told', targetType: 'organization', targetId: partnerId, status: status === 'success' || status === 'held' ? 'success' : 'failure', details: JSON.stringify({ email: status }) })
+  await trace({ action: 'payout.account_told', subject: { type: 'organization', id: partnerId }, outcome: status === 'success' || status === 'held' ? 'success' : 'failure', facts: { email: status } })
 }

@@ -42,6 +42,7 @@ import { writeFileSync } from 'node:fs'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -59,6 +60,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const anon = person(H)
 const suffix = randomUUID().slice(0, 6)
@@ -212,7 +214,7 @@ try {
     r = await live()
     check(r.json?.timings?.lateMinutes === 30 && r.json.timings.nearMetres === 1000 && r.json.timings.endHours === 3, `the live view sends the new timings (got ${JSON.stringify(r.json?.timings)})`)
     const audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.live_day' ORDER BY created_at DESC LIMIT 1`)).rows[0]?.details ?? ''
-    check(/Trip check/.test(audit) && /lateMinutes: 15 minutes → 30 minutes/.test(audit), `audited with the reason and the change (got ${String(audit).slice(0, 120)})`)
+    check(/Trip check/.test(audit) && JSON.parse(audit).change.some(c => c.field === 'lateMinutes' && c.before === 15 && c.after === 30), `audited with the reason and the change (got ${String(audit).slice(0, 120)})`)
     r = await admin('GET', '/api/admin/rules/reminders')
     const rem = r.json
     r = await put('reminders', { ...rem.settings, pushDaysAhead: 3, pushFrom: 510 }, 'Trip check', rem.updatedAt); check(r.status === 422 && /on the hour/.test(r.text), `08:30, not on the hour → 422 (got ${r.status} ${r.text.slice(0, 80)})`)

@@ -15,7 +15,7 @@ It begins on the day your site got it (late December 2026). A booking's own page
 - **Search** by a booking's code (or just its second half, 7KQ2MD), a payment, a payout, or words in a product's name.
 - **Who:** one person in your team, also one who has left since; your partners, or the host if you're a partner; 82Brands; guests (or an assistant acting for one); or the site itself.
 - **From** and **To** for the days. Both days are included.
-- **What it is about:** bookings, money, partners, messages, products, settings and team, or who looked (WhatsApp chats read and activity downloaded, so far). Tap it again for everything.
+- **What it is about:** bookings, money, partners, messages, products, settings and team, or who looked. Tap it again for everything.
 
 **Show older** brings the next fifty lines. The address keeps your filters, so you can go back to them.
 
@@ -32,7 +32,17 @@ You see your bookings, payments, refunds, payouts, messages sent, products and p
 
 ## If you supply a host
 
-You see what the host asked you, what you answered, the days you closed, your experiences, your payouts and your team. You don't see what the guest paid, the host's prices, or other partners. A booking that was cancelled or moved to another day isn't here yet: look at **Trips**.
+You see what the host asked you, what you answered, the days you closed, your experiences, your payouts and your team. A booking you are on that was cancelled or moved to another day is here too, with the days but not why, and so is what guests in the host's flats ordered from you. You don't see what the guest paid, the host's prices, or other partners.
+
+## Who looked
+
+Opening a guest's details leaves a line too: a booking's page, the Guests page, a WhatsApp chat, the phone number for a pick-up, a file. So does every download: a statement, an invoice, the monthly totals, this list. If 82Brands gives a guest a copy of what we hold, or forgets them, each of their bookings says so.
+
+Opening the same thing again within the hour is one line. Every download is its own.
+
+## How long it is kept
+
+Money for seven years, who looked for one year, and everything else for two, unless 82Brands sets it longer. Then it is removed by itself. Nobody can change or remove a line before that in the app, 82Brands included.
 
 ## Download it
 

@@ -28,17 +28,17 @@ Only an owner or admin of 82Brands can invite, and the email can't be one alread
 
 ## In the field
 
-A scout's page is **Scout**, on their phone. It works with no signal: everything is kept on the phone and sent when the signal is back.
+A scout's page is **Scout**, on their phone. It works with no signal: everything is kept on the phone and sent when the signal is back. Scouts can't open this manual yet, so send them this section (#1196).
 
 1. **Add a prospect.** Tap what they offer, type the name and tap **I'm standing here**. A photo, who to ask for and a note are extra. It takes under a minute.
 2. **Log a visit.** Open the business, tap **Log a visit** and say what came of it.
 3. **Fill the pack.** The bar shows how much is there, and the button at the bottom always opens the next missing part.
-4. **Send the pack.** The button appears once nothing is missing. **Take it back** opens it again.
+4. **Send the pack.** The button appears once nothing is missing. It won't go while they last said no: log a new visit first. **Take it back** opens it again.
 
 | It says | It means |
 | --- | --- |
 | No signal | Carry on. Everything is kept |
-| 3 waiting to send | They go by themselves. Keep the phone on |
+| 3 waiting to send | They go by themselves when the signal is back. On an iPhone, open the page and leave it open until this is gone |
 | It was changed somewhere else | Both answers are shown. Choose **Use mine** or **Keep what's there** |
 | … wasn't added | Read why, then **Change it** or **Take it off** |
 | Waiting from someone else who used this phone | It goes when they sign in on that phone again |
