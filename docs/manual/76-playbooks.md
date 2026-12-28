@@ -1,10 +1,10 @@
 ---
-title: "Playbooks: what the rules do by themselves"
+title: "Playbooks and approvals: what the rules do, and what waits for a yes"
 order: 76
 audience: [sys-admin]
 ---
 
-# 76 Playbooks
+# 76 Playbooks and approvals
 
 When a rule's number crosses its limit, its playbook runs: it writes you a task, or acts and tells you, depending on the rule's level. They are at the top of **System → Rules**. Every one is off until you switch it on.
 
@@ -43,4 +43,21 @@ What was done stays under **Done, and still in force**, also after the number co
 
 ## Levels
 
-The level is the rule's own: open the rule to change it. **1** writes a task. **2** does it, tells you and offers the undo; it opens after 20 tasks done as they were written. **3** prepares it and waits for a yes. Anything that moves money, writes to someone new, deletes or publishes always waits for a yes, whatever the level.
+The level is the rule's own: open the rule to change it. **1** writes a task. **2** does it, tells you and offers the undo; it opens after 20 tasks done as they were written. **3** prepares it and waits for a yes in **System → Approvals**. Anything that moves money, writes to someone new, deletes or publishes always waits for a yes, whatever the level.
+
+## Approvals
+
+**System → Approvals** is one list of what waits for a yes: from a rule at level 3, an AI desk, or somebody on the team. Each says what will happen, why, who asked and when it runs out.
+
+- **Approve** does what is written, and nothing else. It needs two-step sign-in. If something has changed since the page showed it, nothing is done and you read it again.
+- **Change** is there for an amount: you can make it less, not more. Then approve it as it is now.
+- **Decline** asks why, and keeps it.
+- **It runs out** after 72 hours, or 48 for money, by default. Nothing is done after that. **How long they wait** changes it, for what is asked from then on.
+- **You can't approve money you asked for.** Somebody else does. **Take it back** withdraws it.
+- **May have been done** means the answer was lost or the server stopped half way. Look where it says before you ask again: nothing does it a second time.
+
+The team is told by email, and on the attention phones if there are any, when something is asked, and when it runs out or needs a look.
+
+## Ask for a refund
+
+For money back beyond what a booking's terms give. Press **Ask for a refund**, give the payment's reference and the amount, and say why, without the guest's name or number. Nothing goes back until somebody else approves it. If you are the only sys-admin, refund it in **System → Payments** instead.
