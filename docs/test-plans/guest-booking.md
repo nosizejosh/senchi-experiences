@@ -521,6 +521,11 @@ After a trip, its booking page asks for stars and a few words for each stop. A p
 
 **Expected:** The funeral's page never says "Have a wonderful time", "Hope you loved it", "Thank you for coming" or **Plan another trip**. From three hours after the walk starts (by default) it says "Your trip has ended" and "What was booked and paid stays on this page, if you need it." A says "Hope you loved it" and asks **How was it?**; the funeral's page doesn't ask. On the Tuesday A has **Plan another trip**.
 
+### L15. No code to send a friend after a funeral · 6 min · sysadmin
+**Steps:** On the Tuesday, in System → Gift cards and codes → **Settings**, switch **Referral codes** on (reason "Section L"). Wait until 20 past the next hour, when codes are made. Open A's page from L1 and the funeral's from L14, and look under **Group** on each. Switch referral codes off again.
+
+**Expected:** A's page has **Send a friend your code** with a code. The funeral's page has no such card and no code anywhere on it.
+
 ## M. The platform's name (#870)
 
 The platform trades as **Show Up And Go**, **ShowUpGo** where there is little room (D355). Senchi Retreat is a host and keeps its own name. Set `NUXT_PUBLIC_BRAND_NAME`, `NUXT_PUBLIC_BRAND_SHORT`, `NUXT_PUBLIC_BRAND_TAGLINE` (`Have fun`) and `NUXT_PUBLIC_BRAND_TAGLINE_QUIET` (`Be there`) on staging first.

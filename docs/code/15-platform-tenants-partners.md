@@ -14,7 +14,7 @@ Decisions: D24 (model), D25 (join history, host requests, menus), D27 (page and 
 | `partnership` | `host_organization_id`, `partner_organization_id`, `status`, `signed_on`; agreement terms attach here in slice 1 |
 | `org_kind_request` | Partner → host requests: `pending` → `approved` \| `declined`, with `requested_by`, `decided_by`, `decided_at` |
 | `org_application` | A business that signed itself up applying to sell (#68, D291), one per organisation: `draft` → `submitted` → `approved` \| `changes` \| `declined`, its answers, its licence (its own file), who decided and the note. RLS: its members read it |
-| `member.role` | Tenant role per organisation: `owner` \| `admin` \| `member` |
+| `member.role` | Tenant role per organisation: `owner` \| `admin` \| `member`; `scout` is in it but not on its team (D441, [74](74-scouts.md)) |
 | `user.role` | Platform role: `sys-admin` \| `user` |
 
 **Rule for every new business table (slice 1 on):** add `organization_id` (the owning tenant) and RLS policies on membership (`rls.is_org_member/admin/owner`). Themes and policy presets are platform-wide. Booking lines name the supplying organisation; payouts go to organisations.
