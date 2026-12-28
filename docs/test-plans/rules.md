@@ -23,7 +23,7 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 1. Type `R17`. Clear it and type `refunds`.
 2. Clear it and choose **Not enforced yet**.
 
-**Expected:** Only R17, **Blocked in code** and **Block**. Then the rules that speak of refunds, R5 among them. Then R9 and R33 only, and opening R9 says **Not enforced yet** above what is meant to happen.
+**Expected:** Only R17, **Blocked in code** and **Block**. Then the rules that speak of refunds, R5 among them. Then R9 only, and opening it says **Not enforced yet** above what is meant to happen.
 
 ### A3. A limit kept elsewhere · 2 min · sysadmin
 **Steps:**

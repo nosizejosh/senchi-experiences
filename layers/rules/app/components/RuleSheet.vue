@@ -102,7 +102,7 @@ async function save() {
           </div>
           <div v-for="k in one.rule.kept" :key="k.label">
             <dt class="font-medium text-highlighted">{{ k.label }}</dt>
-            <dd class="text-muted">{{ k.value }}. Changed in <NuxtLink :to="`/admin/${route.params.tenant_slug}/system/${k.page}`" class="text-primary underline">{{ k.where }}</NuxtLink>.</dd>
+            <dd class="text-muted">{{ k.value }}. <template v-if="!k.page">{{ k.where }}.</template><template v-else>Changed in <NuxtLink :to="`/admin/${route.params.tenant_slug}/system/${k.page}`" class="text-primary underline">{{ k.where }}</NuxtLink>.</template></dd>
           </div>
         </dl>
 

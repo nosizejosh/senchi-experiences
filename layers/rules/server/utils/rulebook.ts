@@ -7,7 +7,9 @@ import { HOST_BOOKING_RULES } from '../../../booking/shared/utils/hostBookingRul
 import { PARTNER_ANSWER_RULES } from '../../../booking/shared/utils/partnerAnswerRules'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { ASK_HELP_RULES } from '../../../manual/shared/utils/askHelpRules'
-import { getConciergeSettings } from '../../../concierge/server/utils/conciergeService'
+import { getConciergeSettings } from '../../../concierge/server/utils/conciergeSettings'
+import { AI_DESK_RULES } from '../../../concierge/shared/utils/aiDeskRules'
+import { AI_DESKS, AI_TEST_MARK, STAFF_DESK_IDS } from '../../../concierge/shared/utils/aiDesks'
 import {
   businessRule, checkedWords, levelProblem, limitsToUse, ownerGroupFor, PLATFORM_OWNER, RAISING_GROUP, readRule, RULE_AREAS, RULE_LEVELS,
   RULEBOOK, RULEBOOK_STATES, rulebookState, ruleGroupFor, ruleLimitWords, type BusinessRule, type RuleLevel
@@ -62,12 +64,17 @@ function ownerOf(stored: unknown, a: Admins): { id: string, name: string, lapsed
   return { id: PLATFORM_OWNER, name: a.platformOwner, lapsed: typeof id === 'string' && id !== PLATFORM_OWNER ? id : null }
 }
 
-/** The limits kept in another setting, as that page has them now */
+/** The limits kept in another setting, or in code, as they are now */
 async function keptElsewhere(r: BusinessRule) {
   const words = async <T extends RuleValues>(g: RuleGroup<T>, key: string) => ruleValueWords(g.fields.find(f => f.key === key)!, (await rulesNow(g))[key])
   const value = {
     conciergeCap: async () => `GH₵${(await getConciergeSettings()).settings.capCedis.toLocaleString('en-GB')}`,
     askHelpCap: () => words(ASK_HELP_RULES, 'capCedis'),
+    staffDeskCaps: async () => {
+      const each = await Promise.all(STAFF_DESK_IDS.map(async d => ({ name: AI_DESKS[d].name, cap: await words(AI_DESK_RULES[d]!, 'capCedis') })))
+      return new Set(each.map(e => e.cap)).size === 1 ? each[0]!.cap : each.map(e => `${e.name} ${e.cap}`).join(', ')
+    },
+    aiTestMark: async () => `${AI_TEST_MARK.percent} in 100, no wrong price, and never once tricked`,
     quoteLate: async () => `${await words(HOST_BOOKING_RULES, 'quoteLateHours')}, unless a host has its own`,
     partnerAnswers: async () => `${await words(PARTNER_ANSWER_RULES, 'answerHours')} in the day, unless a host has its own`,
     reviewAsked: async () => (await rulesNow(MESSAGE_RULES)).reviews === 'on' ? `${await words(MESSAGE_RULES, 'reviewDays')} after the trip` : 'Switched off'
