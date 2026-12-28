@@ -118,7 +118,8 @@ function whoDid(r: { e: typeof activityEvent.$inferSelect, by: string | null, ac
   const name = r.e.actorUserId ? r.by ?? 'someone no longer here' : null
   if (r.e.actorKind === 'user') return name ? r.actedFor ? `${name} (${r.actedFor})` : name : 'someone signed in'
   if (r.e.actorKind === 'partner') return name ? `${name} (${r.actedFor ?? 'a partner'})` : r.actedFor ?? 'the partner'
-  if (r.e.actorKind === 'guest') return 'the guest'
+  // A refused sign-in could be anyone
+  if (r.e.actorKind === 'guest') return r.e.action.startsWith('auth.') ? 'someone not signed in' : 'the guest'
   if (r.e.actorKind === 'agent') return r.e.actorRef === 'mcp' ? 'an AI assistant, over MCP' : 'an AI assistant, over the API'
   return r.e.actorRef ? r.e.actorKind === 'job' ? `the site: ${r.e.actorRef}` : r.e.actorRef : null
 }
