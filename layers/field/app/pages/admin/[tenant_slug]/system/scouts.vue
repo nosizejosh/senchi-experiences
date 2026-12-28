@@ -181,13 +181,13 @@ const photoWords = (x: OfficeProspect['photos'][number]) => x.kind === 'photo' ?
                 <p class="text-sm">{{ PROSPECT_CATEGORIES[row.original.category] }} · <a :href="mapLink(row.original)" target="_blank" rel="noopener" class="underline">map</a></p>
                 <p v-if="row.original.contactName || row.original.contactPhone" class="text-sm">{{ [row.original.contactName, row.original.contactPhone].filter(Boolean).join(', ') }}</p>
               </template>
-              <template #visits-cell="{ row }"><UButton v-if="row.original.visits.length || row.original.note" :label="row.original.visits.length ? String(row.original.visits.length) : 'Note'" color="neutral" variant="outline" size="xs" :aria-label="`Visits and note: ${row.original.name}`" @click="reading = row.original" /><span v-else>0</span></template>
+              <template #visits-cell="{ row }"><UButton v-if="row.original.visits.length || row.original.note" :label="row.original.visits.length ? String(row.original.visits.length) : 'Note'" color="neutral" variant="outline" size="xs" :aria-label="`${row.original.visits.length || 'Note'}: visits and note of ${row.original.name}`" @click="reading = row.original" /><span v-else>0</span></template>
               <template #pack-cell="{ row }"><UButton v-if="row.original.pack || row.original.photos.length" :label="packWords(row.original)" :color="row.original.pack?.submittedAt ? 'success' : 'neutral'" variant="outline" size="xs" :aria-label="`${packWords(row.original)}: ${row.original.name}'s pack`" @click="opened = row.original" /><span v-else>Not started</span></template>
               <template #scout-cell="{ row }">{{ row.original.scout ?? 'Someone who left' }}</template>
               <template #status-cell="{ row }">{{ PROSPECT_STATUSES[row.original.status] }}</template>
               <template #foundAt-cell="{ row }">
                 <p class="whitespace-nowrap">{{ day(row.original.foundAt) }}</p>
-                <p class="whitespace-nowrap text-sm">kept until {{ longDay(row.original.keptUntil) }}</p>
+                <p class="w-24 whitespace-normal text-sm">kept until {{ longDay(row.original.keptUntil) }}</p>
                 <UButton label="Clear" color="error" variant="ghost" size="xs" class="-ml-2" :aria-label="`Clear ${row.original.name}`" @click="typed = ''; clearing = row.original" />
               </template>
             </UTable>
@@ -238,7 +238,7 @@ const photoWords = (x: OfficeProspect['photos'][number]) => x.kind === 'photo' ?
 
     <UModal :open="!!clearing" :title="`Clear ${clearing?.name ?? ''} for good?`" description="This can't be undone." @update:open="v => { if (!v) clearing = null }">
       <template #body>
-        <p class="mb-4">Its contact, pin, notes, visits, pack and photos are deleted, papers included. Do this when the business asks. Tell its scout too: any picture on their own phone goes, and nobody adds it again.</p>
+        <p class="mb-4">Its contact, pin, notes, visits, pack and photos are deleted, papers included. Do this when the business asks. Then ask its scout to delete any picture left on their phone, and not to add it again.</p>
         <UFormField label="Type CLEAR to go ahead"><UInput v-model="typed" autocomplete="off" class="w-40" /></UFormField>
       </template>
       <template #footer><UButton label="Clear" color="error" :disabled="typed.trim().toUpperCase() !== 'CLEAR'" :loading="busy === 'clear'" @click="clear" /><UButton label="Keep" color="neutral" variant="ghost" @click="clearing = null" /></template>
