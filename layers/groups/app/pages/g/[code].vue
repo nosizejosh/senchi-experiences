@@ -164,7 +164,9 @@ const plannerLink = computed(() => `${planPath(view.value.theme)}?g=${code}`)
 /** The album opens on the trip's first day, Ghana time (D240) */
 const albumOpen = computed(() => !view.value.locked && !!view.value.date && new Date(now.value).toISOString().slice(0, 10) >= view.value.date)
 
-const about = () => view.value.locked ? 'A plan shared with you. Join to see it.' : openToMe.value ? `${longDay(view.value.date)}, with ${view.value.open!.organiser?.name ?? 'your organiser'}. See the day and take a place.` : `The plan for ${longDay(view.value.date)}. Vote on the choices and comment.`
+/** The day, and the town the trip is in when its stops' places say (#1198) */
+const when = () => `${longDay(view.value.date)}${view.value.town ? ` in ${view.value.town}` : ''}`
+const about = () => view.value.locked ? 'A plan shared with you. Join to see it.' : openToMe.value ? `${when()}, with ${view.value.open!.organiser?.name ?? 'your organiser'}. See the day and take a place.` : `The plan for ${when()}. Vote on the choices and comment.`
 useSeoMeta({
   title: () => openToMe.value ? `${title.value}, ${shortDay(view.value.date)} · ${appName}` : `${title.value}, planned together · ${appName}`,
   ogTitle: () => openToMe.value ? (isQuiet(view.value.theme) ? title.value : `Come along: ${title.value}`) : `${title.value}: plan it together`,

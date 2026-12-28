@@ -38,6 +38,8 @@
  * - the nightly job forgets everyone 60 days after the trip, the list and the wishes too;
  * - no phone number in any answer or in the server log (SERVER_LOG).
  *
+ * - the words under the link name the town its stops are in, its host's when
+ *   none is on the map, and none otherwise (#1198);
  * - a surprise (#134, D180): organisers only; the plan locked to anyone
  *   without a token; the guest of honour's link before and on the day,
  *   sealed stops with no names, a clue, opening one and all early; their
@@ -365,6 +367,47 @@ try {
   const partOf = n => pv.roster.find(x => x.firstName === n)?.partPesewas
   check(r.status === 200 && pv.plan.stops.find(x => x.product === PRICED_B)?.guests === 2 && pv.total?.totalPesewas === 3 * 41100 + 2 * 25000, `Adwoa skips lunch: lunch is for 2, the total ${pv.total?.totalPesewas} (3 × 411 + 2 × 250 cedis)`)
   check(partOf('Efua') === 66100 && partOf('Adwoa') === 41100 && pv.unnamed.pesewas === 66100 && sumParts(pv) === pv.total.totalPesewas, `the parts follow the choices and add up: Efua ${partOf('Efua')}, Adwoa ${partOf('Adwoa')}, unnamed ${pv.unnamed.pesewas}`)
+
+  console.log('== the link names the town (#1198)')
+  {
+    // What WhatsApp and search read in the server's page
+    const about = async (code) => {
+      const html = (await call('GET', `/g/${code}`)).text
+      const [d, og] = ['name="description"', 'property="og:description"'].map(k => (html.match(new RegExp(`<meta ${k} content="([^"]*)"`)) ?? [])[1])
+      return d === og ? d : `different: ${d} | ${og}`
+    }
+    const put = (slug, lat, lng) => db.query('UPDATE product SET lat = $2, lng = $3 WHERE slug = $1', [slug, lat, lng])
+    await put(PRICED_A, 6.2959, 0.051)
+    await put(PRICED_B, 6.2959, 0.051)
+    let said = await about(pc)
+    check(/^The plan for \S+ \d+ \S+ in Akosombo\. Vote on the choices and comment\.$/.test(said ?? ''), `both stops in one town: "${said}"`)
+    await put(PRICED_B, 6.21, 0.08)
+    said = await about(pc)
+    check(/ in Akosombo and Senchi\. Vote/.test(said ?? ''), `two towns: "${said}"`)
+    // Neither on the map: a host of its own, so nobody else's listings count
+    await put(PRICED_A, null, null)
+    await put(PRICED_B, null, null)
+    const own = (await db.query(`INSERT INTO organization (id, name, slug, is_host) VALUES (gen_random_uuid(), 'Group check town host', $1, true) RETURNING id`, [`group-town-${PRICED_A.slice(-6)}`])).rows[0].id
+    const other = [`${PRICED_A}-c`, `${PRICED_A}-d`]
+    try {
+      await db.query('UPDATE product SET organization_id = $1, supplier_organization_id = $1 WHERE slug IN ($2, $3)', [own, PRICED_A, PRICED_B])
+      said = await about(pc)
+      check(/^The plan for \S+ \d+ \S+\. Vote/.test(said ?? ''), `no place known: no town, as before: "${said}"`)
+      const list = (slug, lat, lng) => db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, lat, lng)
+        VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Group check other', 'per_person', 1000, 'on_request', 'published', true, true, current_date, $3, $4)`, [own, slug, lat, lng])
+      await list(other[0], 5.848, -0.174)
+      said = await about(pc)
+      check(/ in Aburi\. Vote/.test(said ?? ''), `the host's other listing is in Aburi: "${said}"`)
+      await list(other[1], 6.6885, -1.6244)
+      said = await about(pc)
+      check(/^The plan for \S+ \d+ \S+\. Vote/.test(said ?? ''), `the host is in two towns: neither is guessed: "${said}"`)
+    }
+    finally {
+      await db.query('DELETE FROM product WHERE slug = ANY($1)', [other])
+      await db.query('UPDATE product SET organization_id = $1, supplier_organization_id = $1 WHERE slug IN ($2, $3)', [host, PRICED_A, PRICED_B])
+      await db.query('DELETE FROM organization WHERE id = $1', [own])
+    }
+  }
   await db.query('DELETE FROM group_plan WHERE code = $1', [pc])
   const staying = exp.find(e => e.kind === 'stay_night')
   check(!!staying, `the seeds have a published stay (${staying?.slug})`)
@@ -524,9 +567,9 @@ try {
   r = await act(surpriseGroup, surpriseEfua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', wear: 'Dress for the water', phone: '+44 7700 900232' })
   check(r.status === 200, `an organiser makes it a surprise (${r.status})`)
   r = await call('GET', `/api/groups/${surpriseGroup}`)
-  check(r.status === 200 && r.json.locked === true && r.json.stops.length === 0 && r.json.members.length === 0 && r.json.name === null && r.json.date === '' && !r.text.includes('Kojo') && !r.text.includes('Keep Saturday'), 'without a token the plan shows nothing: no stops, people, name, date or teaser')
+  check(r.status === 200 && r.json.locked === true && r.json.stops.length === 0 && r.json.members.length === 0 && r.json.name === null && r.json.date === '' && r.json.town === null && !r.text.includes('Kojo') && !r.text.includes('Keep Saturday'), 'without a token the plan shows nothing: no stops, people, name, date or teaser')
   r = await call('GET', `/g/${surpriseGroup}`)
-  check(r.status === 200 && r.text.includes('Join to see the plan') && !r.text.includes('Kojo') && !r.text.includes(plan.name), 'the page says join to see it, and names nobody')
+  check(r.status === 200 && r.text.includes('Join to see the plan') && r.text.includes('content="A plan shared with you. Join to see it."') && !r.text.includes('Kojo') && !r.text.includes(plan.name), 'the page says join to see it, and names nobody and no town')
   let surpriseSv = (await call('GET', `/api/groups/${surpriseGroup}`, undefined, surpriseEfua)).json
   const link = surpriseSv.surprise?.link
   check(surpriseSv.surprise?.hasPhone === true && surpriseSv.locked === false && surpriseSv.stops.length === stops.length && surpriseSv.surprise?.forName === 'Kojo' && /^[a-hjkmnp-z2-9]{12}$/.test(link ?? '') && link !== surpriseGroup, 'an organiser sees the plan, the surprise and the guest of honour\'s own link')
