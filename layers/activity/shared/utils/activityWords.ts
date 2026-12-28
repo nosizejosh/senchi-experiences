@@ -81,6 +81,7 @@ const ACTION: Record<string, string> = {
   'activity.exported': 'Activity downloaded', 'booking.contact_opened': 'Guest\'s details opened', 'guest.list_read': 'List of guests read', 'guest.looked_up': 'Guest looked up', 'guest.exported': 'Guest\'s data given to them', 'guest.forgotten': 'Guest forgotten',
   'file.opened': 'File opened', 'statement.exported': 'Statement downloaded', 'invoice.exported': 'Invoice downloaded', 'report.exported': 'Report downloaded',
   'activity.cleared': 'Old activity removed, its time was up', 'activity.digest_mismatch': 'A day of activity isn\'t what was written',
+  'pipeline.lead_added': 'Lead added', 'pipeline.lead_changed': 'Lead changed', 'pipeline.stage_changed': 'Lead moved to another stage', 'pipeline.lead_won': 'Lead won: it is a Company now', 'pipeline.leads_imported': 'Leads imported', 'pipeline.quote_linked': 'Quote linked to a lead', 'pipeline.quote_changed': 'When a lead asked for a quote corrected', 'pipeline.quote_unlinked': 'Quote taken off a lead',
   'note': 'Note'
 }
 

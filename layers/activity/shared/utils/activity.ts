@@ -63,6 +63,8 @@ const WORDS = new Set([
   'organiser', 'stay_moved', 'booking_page', 'transfer_paid_back', 'transfer_reversed', 'in_stay_off', 'in_stay_on_credit', 'refund', 'quote_ran_out', 'shares_unpaid', 'all_said_yes', 'nothing_to_charge', 'guest_forgotten',
   // How long an event is kept (#1035)
   'money', 'access', 'rest',
+  // What a lead in 82Brands' pipeline is, and how far it has come (#1095)
+  'company', 'institution', 'organiser', 'sponsor', 'approached', 'talking', 'won', 'lost',
   // An AI desk: its switch, and why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093)
   'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
   // What needed a person (server/database/schema/alerts.ts)
@@ -87,7 +89,7 @@ const FACTS: Record<string, FactKind[]> = {
   date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'], cutoff: ['day'], month: ['month'],
   // How many
   day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], bookings: ['count'], items: ['count'], itemsBefore: ['count'], treasures: ['count'], photos: ['count'], days: ['count'],
-  signups: ['count'], plans: ['count'], surprises: ['count'], testers: ['count'], teams: ['count'], made: ['count'], files: ['count'], accounts: ['count'], albums: ['count'], chats: ['count'], refused: ['count'], added: ['count'], updated: ['count'], retired: ['count'], issueNumber: ['count'],
+  signups: ['count'], plans: ['count'], surprises: ['count'], testers: ['count'], teams: ['count'], made: ['count'], files: ['count'], accounts: ['count'], albums: ['count'], chats: ['count'], refused: ['count'], added: ['count'], updated: ['count'], retired: ['count'], issueNumber: ['count'], leads: ['count'],
   sent: ['count'], held: ['count'], failed: ['count'], gone: ['count'],
   // Yes or no
   termsApply: ['yes'], late: ['yes'], onCredit: ['yes'], priceKept: ['yes'], inStay: ['yes'], weatherChange: ['yes'], cancellationCharge: ['yes'], extraNight: ['yes'], paidBack: ['yes'], byHand: ['yes'], active: ['yes'], replaced: ['yes'], document: ['yes'], staff: ['yes']
@@ -232,7 +234,7 @@ export function withoutTyped(details: string | null): string | null {
 }
 
 /** Kept from the tenant even on its own booking or organisation: 82Brands' own checks and tools */
-const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.)/
+const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.|pipeline\.)/
 export const activityPlatformOnly = (action: string) => PLATFORM_ONLY.test(action)
 
 /** What a supplying partner may see of a host's events: what it was asked, what it answered, its own days, listings and payouts */
