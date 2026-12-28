@@ -161,7 +161,7 @@ const missing = computed(() => {
         </div>
         <section v-if="month && ofMonth(month).length" class="space-y-2" :aria-label="`${monthWords(month)} as entered`">
           <h2 class="text-sm font-medium text-highlighted">{{ monthWords(month) }} as entered</h2>
-          <RuleEntryList :rows="ofMonth(month)" :what="what" :amount="cedis" none="" @off="r => off = r" />
+          <RuleEntryList :rows="ofMonth(month)" :what="what" :amount="cedis" none="" @off="(r: EntryRow) => { off = r }" />
         </section>
       </section>
 
@@ -176,7 +176,7 @@ const missing = computed(() => {
           <UButton type="submit" label="Save the balance" :loading="busy" :disabled="!cash.day || !(cash.bank.trim() || cash.paystack.trim())" />
         </form>
         <RuleEntryCsv kind="cash" example="2027-03-05,bank,48250.00" @saved="refresh()" />
-        <RuleEntryList :rows="data.cash" :what="what" :amount="cedis" none="No balance in the last 90 days." @off="r => off = r" />
+        <RuleEntryList :rows="data.cash" :what="what" :amount="cedis" none="No balance in the last 90 days." @off="(r: EntryRow) => { off = r }" />
       </section>
 
       <section v-else class="space-y-4" aria-label="Ad spend">
@@ -193,7 +193,7 @@ const missing = computed(() => {
           <UButton type="submit" label="Save the day" :loading="busy" :disabled="!spend.day || !spend.line.trim() || !spend.amount.trim()" />
         </form>
         <RuleEntryCsv kind="spend" example="2027-03-05,instagram,easter,120.00" @saved="refresh()" />
-        <RuleEntryList :rows="data.spend" :what="what" :amount="cedis" none="No ad spend in the last 60 days." @off="r => off = r" />
+        <RuleEntryList :rows="data.spend" :what="what" :amount="cedis" none="No ad spend in the last 60 days." @off="(r: EntryRow) => { off = r }" />
       </section>
 
       <details v-if="data.ended.length" class="text-sm">
