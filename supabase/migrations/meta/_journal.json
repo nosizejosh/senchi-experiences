@@ -939,6 +939,13 @@
       "when": 1798461908809,
       "tag": "0133_words_beside_the_log",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1798484400000,
+      "tag": "0140_rule_measures",
+      "breakpoints": true
     }
   ]
 }

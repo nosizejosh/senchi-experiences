@@ -16,7 +16,7 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 1. Open **System → Rules**.
 2. Read the labels under **Money**.
 
-**Expected:** Nine subjects and 38 rules. R1 says **Keep at least: 20% · Never under: 18%**, **Pending a measure**, **Under the least to keep: level 1** and **Under the floor: level 1, meant for 3**. R5 says **At most, overall: 1.50%**. Each has your name, or the first admin's, as its owner.
+**Expected:** Nine subjects and 38 rules. R1 says **Keep at least: 20% · Never under: 18%**, **Measured**, **Under the least to keep: level 1** and **Under the floor: level 1, meant for 3**. R5 says **At most, overall: 1.50%**. Each has your name, or the first admin's, as its owner.
 
 ### A2. Find one · 2 min · sysadmin
 **Steps:**
@@ -36,6 +36,12 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 1. Open the page on a phone, then open R8.
 
 **Expected:** Nothing runs off the side. All seven limits can be read and changed, and the sheet closes with its cross.
+
+### A5. What is measured and what waits · 2 min · sysadmin
+**Steps:**
+1. Choose **Pending a measure**, then **Measured**.
+
+**Expected:** Eleven wait: R2, R3, R8, R22, R23, R24, R25, R27, R28, R37 and R38. Thirteen are measured, R1, R4 and R5 among them. **Partly measured** has R19, R30 and R31, and each says which part when opened.
 
 ## B. Changing one
 
@@ -70,3 +76,10 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 1. Open R7 in two tabs. Save 22 in the first, then 24 in the second.
 
 **Expected:** The second says someone saved R7 since you opened it. Opened again, it says 22. Set it back to 20.
+
+### B6. How the rules work · 3 min · sysadmin
+**Steps:**
+1. Tap **How the rules work**, set **Work the measures out again for the last** to 40, say why and save. Set it back to 35.
+2. Try 121.
+
+**Expected:** Both saves are in its history. 121 isn't taken: the most is 120 days.
