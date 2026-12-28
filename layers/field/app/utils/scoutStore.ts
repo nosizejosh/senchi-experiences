@@ -11,7 +11,7 @@ import type { Queued, Stuck, Undone } from '../../shared/utils/phoneQueue'
 import type { ProspectView, ScoutArea } from '../../shared/utils/scouts'
 
 export const SCOUT_DB = 'senchi-scout'
-export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules }
+export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules, /** Their part of the manual, as HTML (#1196); none on a phone that last had signal before it was sent */ help?: string }
 export interface KeptPhoto { id: string, prospect: string, blob: Blob }
 
 function open(): Promise<IDBDatabase> {
