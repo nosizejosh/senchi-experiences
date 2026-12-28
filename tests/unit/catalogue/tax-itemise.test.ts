@@ -5,7 +5,8 @@
  * Expected amounts were worked out with splitInclusive() at the D215 rates.
  */
 import { describe, expect, it } from 'vitest'
-import { cardSaleRates, cardSaleTaxes, sharesIncluded, DEFAULT_TAX_SETTINGS, guestTaxes, taxBreakdown, taxesIncluded, taxesPart, type TaxSettings } from '../../../layers/catalogue/shared/utils/tax'
+import { cardSaleRates, cardSaleTaxes, sharesIncluded, DEFAULT_TAX_SETTINGS, guestTaxes, taxBreakdown, taxesPart, type TaxSettings } from '../../../layers/catalogue/shared/utils/tax'
+import { taxesIncluded } from '../../../layers/catalogue/shared/utils/taxIncluded'
 import { taxesLessCardPart } from '../../../layers/booking/shared/utils/codes'
 
 const on = (): TaxSettings => {
