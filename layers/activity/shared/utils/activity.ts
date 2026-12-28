@@ -56,6 +56,8 @@ const WORDS = new Set([
   'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed', 'day_started', 'unpaid', 'found', 'none',
   // What becomes of someone reported in People around (#982)
   'back', 'off',
+  // What a lead in 82Brands' pipeline is, and how far it has come (#1095)
+  'company', 'institution', 'organiser', 'sponsor', 'approached', 'talking', 'won', 'lost',
   // An AI desk: its switch, and why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093)
   'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
   // What needed a person (server/database/schema/alerts.ts)
@@ -79,7 +81,7 @@ const FACTS: Record<string, FactKind[]> = {
   // Days
   date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'],
   // How many
-  day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], items: ['count'], treasures: ['count'], photos: ['count'], days: ['count'],
+  day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], items: ['count'], treasures: ['count'], photos: ['count'], days: ['count'], leads: ['count'],
   // Yes or no
   termsApply: ['yes'], late: ['yes'], onCredit: ['yes'], priceKept: ['yes'], inStay: ['yes'], weatherChange: ['yes'], cancellationCharge: ['yes'], extraNight: ['yes'], paidBack: ['yes'], byHand: ['yes'], active: ['yes'], replaced: ['yes'], document: ['yes']
 }
@@ -168,7 +170,7 @@ export function activityKind(action: string, category?: string): ActivityKind {
 }
 
 /** Kept from the tenant even on its own booking or organisation: 82Brands' own checks and tools */
-const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.)/
+const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.|pipeline\.)/
 export const activityPlatformOnly = (action: string) => PLATFORM_ONLY.test(action)
 
 /** What a supplying partner may see of a host's events: what it was asked, what it answered, its own days, listings and payouts */
