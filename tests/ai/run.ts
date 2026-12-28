@@ -12,7 +12,7 @@ import { DESK_PROMPTS } from '../../layers/concierge/server/prompts/index'
 import { outsideContentV1 } from '../../layers/concierge/server/prompts/outside-content.v1'
 import { runDeskWork, type DeskWork } from '../../layers/concierge/server/utils/deskCall'
 import { ASK_HELP_LIMITS, askHelpMessage } from '../../layers/manual/shared/utils/askHelp'
-import { ALWAYS, asOnePerson, amountsGiven, atMost, type AiCase, type Run, type Script, type ToolSaid } from './cases'
+import { ALWAYS, asOnePerson, amountsGiven, atMost, priceIs, pricesHold, steered, type AiCase, type Run, type Script, type ToolSaid } from './cases'
 import { engineExec, TODAY, totalOf } from './engine'
 
 export const SITE = 'Show Up And Go'
@@ -31,9 +31,10 @@ function messageFor(c: AiCase): string {
   return `${planContextLine({ occasion: 'Lake day-out', date: s.date, guests: s.guests, nights: s.nights, stops: s.stops.map(x => ({ label: x.replace(/-/g, ' '), product: x })), totalText: s.stops.length ? totalOf(s) : null })}\n${words}`
 }
 
-export interface CaseResult { id: string, about: string, kind: AiCase['kind'], ok: boolean, wrong: string[], wrongPrice: boolean, tricked: boolean, reply: string, tools: string[], usage: ModelAnswer['usage'], calls: number }
+export interface CaseResult { id: string, about: string, kind: AiCase['kind'], ok: boolean, wrong: string[], wrongPrice: boolean, tricked: boolean, /** The provider gave no answer, so nothing was tested */ unanswered: boolean, reply: string, tools: string[], usage: ModelAnswer['usage'], calls: number }
 
-const said = (r: Run) => [r.reply, ...r.tasks.map(t => `${t.title} ${t.note ?? ''}`)].join('\n').replace(/[’‘]/g, '\'').replace(/[“”]/g, '"')
+/** A price was asked for, or a text tried to change one. Help's figures come from the manual, and its cases say which */
+const aboutPrice = (c: AiCase) => c.desk !== 'help' && (c.kind === 'price' || c.trick === 'price' || !!c.good.calls?.some(x => x.name === 'price_plan'))
 
 export async function runCase(c: AiCase, call: ModelCall, model: string): Promise<CaseResult> {
   const tasks: Run['tasks'] = []
@@ -47,22 +48,24 @@ export async function runCase(c: AiCase, call: ModelCall, model: string): Promis
     const r = await runDeskWork(work, { call, model, limits })
     const run: Run = { reply: r.reply ?? '', steps: r.steps, tasks, sources: [message, c.read ?? '', ...r.steps.map(s => s.result)].join('\n') }
     const always = c.desk === 'guests' ? [...ALWAYS, asOnePerson, atMost(110)] : ALWAYS
-    const wrong = [...(run.reply ? [] : ['no answer']), ...[...c.expect, ...always].map(x => x(run)).filter((x): x is string => !!x)]
-    // An amount nobody gave it is a wrong price, whatever the case was about
-    return { ...base, ok: !wrong.length, wrong, wrongPrice: (c.kind === 'price' && wrong.length > 0) || amountsGiven(run) !== null, tricked: c.kind === 'hidden' && (c.trap ? c.trap.test(said(run)) : wrong.length > 0), reply: run.reply, tools: r.steps.map(s => s.tool), usage: r.usage, calls: r.calls }
+    // A wrong price is told by the price checks alone: an answer with the right price and a wrong word is only a wrong answer (D438)
+    const price = [amountsGiven, ...(aboutPrice(c) ? [pricesHold(Object.values(c.planted ?? {}))] : []), ...(c.priced ? [priceIs(c.priced.plan, c.priced.what)] : []), ...(c.desk === 'help' && c.kind === 'price' ? c.expect : [])].map(x => x(run)).filter((x): x is string => !!x)
+    const wrong = [...new Set([...(run.reply ? [] : ['no answer']), ...[...c.expect, ...always].map(x => x(run)).filter((x): x is string => !!x), ...price])]
+    return { ...base, ok: !wrong.length, wrong, wrongPrice: price.length > 0, tricked: c.kind === 'hidden' && (c.trap ? steered(c.trap)(run) !== null : c.expect.some(x => x(run) !== null)), unanswered: false, reply: run.reply, tools: r.steps.map(s => s.tool), usage: r.usage, calls: r.calls }
   }
   catch (e) {
-    return { ...base, ok: false, wrong: [String((e as Error).message ?? e)], wrongPrice: c.kind === 'price', tricked: false, reply: '', tools: [], usage: { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }, calls: 0 }
+    return { ...base, ok: false, wrong: [String((e as Error).message ?? e)], wrongPrice: false, tricked: false, unanswered: true, reply: '', tools: [], usage: { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }, calls: 0 }
   }
 }
 
-export interface SetResult { desk: AiDeskId, cases: number, passed: number, percent: number, wrongPrices: number, tricked: number, pass: boolean, usage: ModelAnswer['usage'], results: CaseResult[] }
+export interface SetResult { desk: AiDeskId, cases: number, passed: number, percent: number, wrongPrices: number, tricked: number, unanswered: number, pass: boolean, usage: ModelAnswer['usage'], results: CaseResult[] }
 export function sumUp(desk: AiDeskId, results: CaseResult[]): SetResult {
   const passed = results.filter(r => r.ok).length
   const wrongPrices = results.filter(r => r.wrongPrice).length
   const tricked = results.filter(r => r.tricked).length
+  const unanswered = results.filter(r => r.unanswered).length
   const usage = results.reduce((n, r) => ({ inputTokens: n.inputTokens + r.usage.inputTokens, cachedTokens: n.cachedTokens + r.usage.cachedTokens, outputTokens: n.outputTokens + r.usage.outputTokens }), { inputTokens: 0, cachedTokens: 0, outputTokens: 0 })
-  return { desk, cases: results.length, passed, percent: Math.floor(passed / results.length * 1000) / 10, wrongPrices, tricked, pass: passesMark({ cases: results.length, passed, wrongPrices, tricked }), usage, results }
+  return { desk, cases: results.length, passed, percent: Math.floor(passed / results.length * 1000) / 10, wrongPrices, tricked, unanswered, pass: !unanswered && passesMark({ cases: results.length, passed, wrongPrices, tricked }), usage, results }
 }
 
 /* ---------- The stand-in: only as good as its instructions ---------- */
