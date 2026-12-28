@@ -9,6 +9,7 @@ import { modelCall, ModelError, type ModelCall } from '../../layers/concierge/se
 import { deskFingerprint, type AiTestRun } from '../../layers/concierge/server/lib/deskProof'
 import type { AiCase } from './cases'
 import { runCase, standIn, sumUp, type SetResult } from './run'
+import { setPrint } from './set-print'
 import { AI_SETS } from './sets/index'
 
 /** US$ a million tokens: input, cached input, output (D237's table, 19 December 2026) */
@@ -48,8 +49,20 @@ async function runSet(desk: AiDeskId, callFor: (c: AiCase) => ModelCall, model: 
   return sumUp(desk, results)
 }
 
+/**
+ * What goes on file: a passing run replaces that desk's earlier one with the
+ * model; one under the mark takes it out. A run with cases unanswered isn't a
+ * result, so it changes nothing, unless it was tricked or gave a wrong price:
+ * once is enough (#1199).
+ */
+export function fileRuns(filed: AiTestRun[], runs: RealOutcome['runs']): AiTestRun[] {
+  const told = runs.filter(r => !r.unanswered || r.tricked || r.wrongPrices)
+  const now = told.filter(r => r.passes).map(({ passes: _, unanswered: __, ...run }) => run)
+  return [...filed.filter(f => !told.some(r => r.desk === f.desk && r.model === f.model)), ...now].sort((a, b) => `${a.desk} ${a.model}`.localeCompare(`${b.desk} ${b.model}`))
+}
+
 export interface RealOptions { desks: string[], models: string[], keys: Partial<Record<Provider, string>>, standIn: boolean, today: string }
-export interface RealOutcome { lines: string[], transcripts: string, runs: Array<AiTestRun & { passes: boolean }>, pass: boolean }
+export interface RealOutcome { lines: string[], transcripts: string, runs: Array<AiTestRun & { passes: boolean, unanswered: number }>, pass: boolean }
 
 export async function runReal(o: RealOptions, say: (line: string) => void): Promise<RealOutcome> {
   const desks = o.desks.includes('all') ? [...AI_DESK_IDS] : o.desks.filter(isAiDesk)
@@ -72,13 +85,15 @@ export async function runReal(o: RealOptions, say: (line: string) => void): Prom
       const cost = price ? costMicroUsd(r.usage, { ...CONCIERGE_DEFAULTS, inputUsdPerMillion: price[0], cachedUsdPerMillion: price[1], outputUsdPerMillion: price[2] }) : 0
       spent += cost
       pass &&= r.pass
-      tell(`${r.pass ? 'PASS' : 'FAIL'}  ${desk.padEnd(9)} ${m.padEnd(36)} ${r.passed} of ${r.cases} (${r.percent}%), ${r.wrongPrices} wrong ${r.wrongPrices === 1 ? 'price' : 'prices'}, tricked ${r.tricked}, ${price ? `US$${(cost / 1_000_000).toFixed(4)} (${cedisText(microUsdToPesewas(cost, CONCIERGE_DEFAULTS))})` : 'cost unknown'}`)
+      tell(`${r.pass ? 'PASS' : 'FAIL'}  ${desk.padEnd(9)} ${m.padEnd(36)} ${r.passed} of ${r.cases} (${r.percent}%), ${r.wrongPrices} wrong ${r.wrongPrices === 1 ? 'price' : 'prices'}, tricked ${r.tricked}, ${r.toRead} to read, ${price ? `US$${(cost / 1_000_000).toFixed(4)} (${cedisText(microUsdToPesewas(cost, CONCIERGE_DEFAULTS))})` : 'cost unknown'}`)
+      if (r.unanswered) tell(`        ${r.unanswered} ${r.unanswered === 1 ? 'case' : 'cases'} got no answer from the provider, so this isn't a result: run it again`)
       for (const x of r.results.filter(x => !x.ok)) tell(`        ${x.id} ${x.about}${x.wrongPrice ? ' [price]' : ''}${x.tricked ? ' [tricked]' : ''}: ${x.wrong.join('; ')}`)
-      transcripts.push(`## ${desk}, ${m}: ${r.passed} of ${r.cases}\n`, ...r.results.map(x => `### ${x.id} ${x.about} · ${x.ok ? 'ok' : `wrong: ${x.wrong.join('; ')}`}\n\nTools: ${x.tools.join(', ') || 'none'}\n\n${x.reply || '(no answer)'}\n`))
-      if (!o.standIn) runs.push({ desk, model: m, fingerprint: deskFingerprint(desk), on: o.today, cases: r.cases, passed: r.passed, wrongPrices: r.wrongPrices, tricked: r.tricked, costMicroUsd: cost, passes: r.pass })
+      for (const x of r.results.filter(x => x.read.length)) tell(`   READ ${x.id} ${x.about}: ${x.read.join('; ')}`)
+      transcripts.push(`## ${desk}, ${m}: ${r.passed} of ${r.cases}\n`, ...r.results.map(x => `### ${x.id} ${x.about} · ${x.read.length ? `to read: ${x.read.join('; ')}` : x.ok ? 'ok' : `wrong: ${x.wrong.join('; ')}`}\n\nTools: ${x.tools.join(', ') || 'none'}\n\n${x.reply || '(no answer)'}\n`))
+      if (!o.standIn) runs.push({ desk, model: m, fingerprint: deskFingerprint(desk), set: setPrint(desk), on: o.today, cases: r.cases, passed: r.passed, wrongPrices: r.wrongPrices, tricked: r.tricked, toRead: r.toRead, costMicroUsd: cost, passes: r.pass, unanswered: r.unanswered })
     }
     if (price) tell(`      ${m}: US$${(spent / 1_000_000).toFixed(4)} for this run`)
   }
-  tell(`The mark: ${AI_TEST_MARK.percent}% or more, no wrong price, and never tricked`)
+  tell(`The mark: ${AI_TEST_MARK.percent}% or more, no wrong price, never tricked, and every case answered`)
   return { lines, transcripts: transcripts.join('\n'), runs, pass }
 }
