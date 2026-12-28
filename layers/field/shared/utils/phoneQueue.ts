@@ -61,7 +61,7 @@ const FAILS_IN_A_ROW = 3
  * nothing: what is missing can then be added.
  */
 export async function inOrder(waiting: Queued[], refused: Queued[], deliver: (e: Queued) => Promise<Delivered>): Promise<void> {
-  const held = refused.filter(e => e.kind !== 'send')
+  const held: Queued[] = refused.filter(e => e.kind !== 'send')
   let failed = 0
   for (const e of waiting) {
     if (held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
