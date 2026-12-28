@@ -1,16 +1,18 @@
 import { sql, type SQL } from 'drizzle-orm'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { onTheTeam } from '~~/server/utils/teamGate'
-import { rulesOn } from './rulebook'
+import { unsentSql } from '../../../booking/server/utils/changesOwedBack'
+import { ruleLimitsOn, rulesOn } from './rulebook'
 import { addDays } from '../../../catalogue/shared/utils/stayDates'
+import { daysBetween } from '../../../booking/shared/utils/payouts'
 import { countsAsUse } from '../../../catalogue/server/utils/planQuote'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { liveEntries } from '../entries/entries'
 import { inDates, keptOn, paidBookings, type PaidBooking } from '../measures/money'
 import { accraToday } from '../measures/series'
-import { CASH_ACCOUNTS, COST_LINES, type Entry } from '../../shared/measures/entries'
-import { lastDays, lastMonths, lastQuarter, LOOKS_BACK, monthSoFar, wholeMonths, type Dates } from '../../shared/measures/sums'
+import { CASH_ACCOUNTS, COST_LINES, firstSpend, type Entry } from '../../shared/measures/entries'
+import { lastDays, lastMonths, lastQuarter, LOOKS_BACK, monthSoFar, tripKind, wholeMonths, type Dates } from '../../shared/measures/sums'
 
 /**
  * What is behind a figure in the control room (#1088, D446): the bookings,
@@ -52,11 +54,13 @@ async function moneyIn(title: string, { from, to }: Dates, partner?: string): Pr
 }
 
 /** Some bookings by their ids, each with what is said about it and an amount */
-async function bookings(title: string, ids: string[], say: (id: string) => { note?: string, pesewas?: number | null } = () => ({}), sumLabel?: string): Promise<BehindSection> {
+async function bookings(title: string, ids: string[], say: (id: string) => { note?: string, pesewas?: number | null } = () => ({}), sumLabel?: string, /** As the ids came, for a list whose first ones matter most */ inOrder = false): Promise<BehindSection> {
   if (!ids.length) return section(title, [])
   const rows = await rowsOf<{ id: string, code: string, slug: string, on: string, company: string | null }>(sql`
     select b.id, b.code, o.slug, b.on_date::text as on, c.name as company from booking b join organization o on o.id = b.organization_id left join corporate_account c on c.id = b.corporate_account_id
     where b.id = any(${sql.param(`{${ids.join(',')}}`)}::uuid[]) order by b.on_date desc, b.code`)
+  const place = new Map(ids.map((id, i) => [id, i]))
+  if (inOrder) rows.sort((a, b) => place.get(a.id)! - place.get(b.id)!)
   const out = rows.map((r) => { const s = say(r.id); return { label: r.code, note: [r.company, s.note ?? `for ${r.on}`].filter(Boolean).join(' · '), pesewas: s.pesewas ?? null, to: bookingAt(r.slug, r.code) } })
   return section(title, out, sumLabel ? [{ label: sumLabel, pesewas: total(out) }] : [])
 }
@@ -76,30 +80,32 @@ async function balances(day: string): Promise<BehindSection> {
 }
 
 /** Stops on partners' payouts, by what is said about them */
-async function payoutStops(title: string, where: SQL, partner?: string): Promise<BehindSection> {
+async function payoutStops(title: string, where: SQL, partner?: string, /** Those still unpaid first, the longest wait at the top */ oldest = false): Promise<BehindSection> {
   const rows = await rowsOf<{ code: string, booking: string, slug: string, partner: string, on: string, paid: string | null, amount: number }>(sql`
     select p.code, i.booking_code as booking, h.slug, o.name as partner, i.on_date::text as on, (p.paid_at at time zone 'UTC')::date::text as paid, i.amount_pesewas as amount
     from payout_item i join payout p on p.id = i.payout_id join organization h on h.id = i.organization_id join organization o on o.id = p.partner_organization_id
-    where i.gross_pesewas is null and ${where} ${partner ? sql`and p.partner_organization_id = ${partner}::uuid` : sql``} order by i.on_date desc, i.booking_code`)
+    where i.gross_pesewas is null and ${where} ${partner ? sql`and p.partner_organization_id = ${partner}::uuid` : sql``} order by ${oldest ? sql`p.paid_at is not null, i.on_date` : sql`i.on_date desc`}, i.booking_code`)
   const out = rows.map(r => ({ label: r.booking, note: `${r.partner} · ${r.on} · ${r.paid ? `paid ${r.paid}` : 'not paid yet'} (${r.code})`, pesewas: Number(r.amount), to: bookingAt(r.slug, r.booking) }))
   return section(title, out, [{ label: 'Owed to partners', pesewas: total(out) }])
 }
 
 const PARTNER = sql`nullif(l.supplier_organization_id, l.organization_id)`
 /** Partners' stops, one row each */
-async function stops(title: string, where: SQL, say: (r: { answered: boolean, declined: string | null, status: string }) => string, partner?: string): Promise<BehindSection> {
-  const rows = await rowsOf<{ code: string, slug: string, partner: string, on: string, answered: boolean, declined: string | null, status: string }>(sql`
+async function stops(title: string, where: SQL, say: (r: { answered: boolean, declined: string | null, status: string }) => string, partner?: string, /** A booking once for each partner, however many stops it has with them */ once = false): Promise<BehindSection> {
+  const found = await rowsOf<{ code: string, slug: string, partner: string, on: string, answered: boolean, declined: string | null, status: string }>(sql`
     select b.code, h.slug, o.name as partner, l.on_date::text as on, l.answered_at is not null as answered, l.decline_reason as declined, l.status
     from booking_line l join booking b on b.id = l.booking_id join organization h on h.id = b.organization_id join organization o on o.id = ${PARTNER}
     where ${where} ${partner ? sql`and l.supplier_organization_id = ${partner}::uuid` : sql``} order by l.on_date desc, b.code`)
+  const rows = once ? [...new Map(found.map(r => [`${r.code} ${r.partner}`, r])).values()] : found
   return section(title, rows.map(r => ({ label: r.code, note: [r.partner, r.on, say(r)].filter(Boolean).join(' · '), pesewas: null, to: bookingAt(r.slug, r.code) })))
 }
 
-async function ratings(day: string, product?: string): Promise<BehindSection> {
-  const rows = await rowsOf<{ code: string, slug: string, name: string, stars: number, on: string }>(sql`
-    select b.code, h.slug, p.name, r.stars, (r.created_at at time zone 'UTC')::date::text as on from trip_rating r join booking b on b.id = r.booking_id join organization h on h.id = b.organization_id join product p on p.id = r.product_id
+async function ratings(day: string, product?: string, /** The latest so many of each product, as an average is of */ last?: number): Promise<BehindSection> {
+  const all = await rowsOf<{ code: string, slug: string, name: string, stars: number, on: string, nth: number }>(sql`
+    select b.code, h.slug, p.name, r.stars, (r.created_at at time zone 'UTC')::date::text as on, row_number() over (partition by r.product_id order by r.created_at desc, r.id desc)::int as nth from trip_rating r join booking b on b.id = r.booking_id join organization h on h.id = b.organization_id join product p on p.id = r.product_id
     where r.left_out_at is null and (r.created_at at time zone 'UTC')::date <= ${day}::date ${product ? sql`and r.product_id = ${product}::uuid` : sql``} order by r.created_at desc, r.id desc`)
-  return section('Ratings, newest first', rows.map(r => ({ label: r.code, note: `${r.name} · ${r.stars} ${Number(r.stars) === 1 ? 'star' : 'stars'} · ${r.on}`, pesewas: null, to: bookingAt(r.slug, r.code) })))
+  const rows = last ? all.filter(r => r.nth <= last) : all
+  return section(last ? `The latest ratings, ${last} of each at most` : 'Ratings, newest first', rows.map(r => ({ label: r.code, note: `${r.name} · ${r.stars} ${Number(r.stars) === 1 ? 'star' : 'stars'} · ${r.on}`, pesewas: null, to: bookingAt(r.slug, r.code) })))
 }
 async function products(title: string, where: SQL): Promise<BehindSection> {
   const rows = await rowsOf<{ id: string, name: string, slug: string, partner: string | null, tested: string | null }>(sql`
@@ -126,6 +132,12 @@ type Ask = { day: string, part: string, kind: string, id: string | undefined }
 type Found = Partial<Behind> & { dates?: Dates }
 const money = async (title: string, dates: Dates, partner?: string): Promise<Found> => ({ dates, sections: [await moneyIn(title, dates, partner)], more: await reportsOf() })
 const costsAndMoney = async (day: string, dates: Dates): Promise<Found> => ({ dates, sections: [await costsIn(day, dates), await moneyIn('What guests paid', dates)], more: [{ label: 'Costs and cash', to: `${SYSTEM}/costs` }, ...await reportsOf()] })
+/** The whole months since costs were first entered: those that can be above break-even or not (D432) */
+const everyMonth = async (day: string): Promise<Dates> => {
+  const last = wholeMonths(day, 1)
+  const first = (await liveEntries(day)).filter(e => e.kind === 'cost').map(e => e.day).sort()[0]
+  return first && first < last.from ? { from: first, to: last.to } : last
+}
 const reserve = async (day: string): Promise<Found> => ({ dates: wholeMonths(day, 3), sections: [await balances(day), await costsIn(day, wholeMonths(day, 3)), await moneyIn('Last month\'s guest spend', wholeMonths(day, 1))], more: [{ label: 'Costs and cash', to: `${SYSTEM}/costs` }] })
 const everyPaid = async (day: string): Promise<Found> => ({ sections: [await bookings('Bookings with money in', (await paidBookings(day)).map(b => b.id))] })
 const only = (to: string, label: string, note: string): Found => ({ sections: [], more: [{ label, to }], note })
@@ -140,12 +152,17 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
   vat_turnover_12m: a => money('What guests paid', lastMonths(a.day, 12)),
   refund_share_60d: a => money(a.id ? 'Bookings with this partner in them' : 'What guests paid and got back', lastDays(a.day, 60), isId(a.id) ? a.id : undefined),
   company_overdue: async (a) => {
-    const one = isId(a.id) ? sql`and b.corporate_account_id = ${a.id}::uuid` : sql``
-    const rows = await rowsOf<{ id: string, due: string | null, total: number }>(sql`
-      select b.id, b.credit_due_on::text as due, case when b.status in ('cancelled', 'refunded', 'expired') then b.cancel_charge_pesewas else b.total_pesewas end as total from booking b
-      where b.on_credit_at is not null and (b.status not in ('cancelled', 'refunded', 'expired') or b.cancel_charge_pesewas > 0) ${one}`)
+    // What is still owed on each, as `creditOwed()` has it, the longest late first; one that is settled isn't behind anything
+    const rows = await rowsOf<{ id: string, due: string | null, owed: string }>(sql`
+      select * from (select b.id, b.credit_due_on::text as due, coalesce(case when b.status in ('cancelled', 'refunded', 'expired') then b.cancel_charge_pesewas else b.total_pesewas end, 0)
+          - (coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status in ('processed', 'pending')), 0)) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null), 0)
+          + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)
+          - ${unsentSql(sql`b.id`)}) as owed
+        from booking b where b.on_credit_at is not null and (b.status not in ('cancelled', 'refunded', 'expired') or b.cancel_charge_pesewas > 0) ${isId(a.id) ? sql`and b.corporate_account_id = ${a.id}::uuid` : sql``}) x
+      where owed > 0 order by due nulls last`)
     const by = new Map(rows.map(r => [r.id, r]))
-    return { sections: [...(isId(a.id) ? [await companies(a.day, a.id)] : []), await bookings('Bookings on credit', rows.map(r => r.id), (id) => { const r = by.get(id)!; return { note: r.due ? `due ${r.due}` : 'no due day', pesewas: Number(r.total) } })] }
+    const late = (due: string | null) => due == null ? 'no due day' : due < a.day ? `${daysBetween(due, a.day)} days past ${due}` : `due ${due}`
+    return { sections: [...(isId(a.id) ? [await companies(a.day, a.id)] : []), await bookings('Bookings on credit, still owed', rows.map(r => r.id), id => ({ note: late(by.get(id)!.due), pesewas: Number(by.get(id)!.owed) }), 'Owed', true)] }
   },
   company_concentration_12m: async (a) => {
     const dates = lastMonths(a.day, 12)
@@ -155,9 +172,15 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
   },
   cost_to_win: async (a) => {
     const dates = lastDays(a.day, LOOKS_BACK.won)
-    const [channel, campaign] = a.part.split(':').slice(1)
-    const its = (c: string | null, camp: string | null) => (channel ? c === channel : !!c) && (campaign === undefined || camp === campaign)
-    return { dates, sections: [await entered('Ad spend', a.day, e => e.kind === 'spend' && inDates(e.day, dates) && its(e.line, e.campaign)), await bookings('Bookings that came by it', (await paidIn(dates)).filter(b => its(b.channel, b.campaign)).map(b => b.id))], more: [{ label: 'Costs and cash', to: `${SYSTEM}/costs` }] }
+    const entries = await liveEntries(a.day)
+    const [kind, channel, campaign] = [a.kind.replace(/_share$/, ''), a.id, a.part.split(':')[2]]
+    // As the measure counts them: from the day a channel's spend was first entered, and of one kind of trip when that is the figure
+    const won = (await paidIn(dates)).filter((b) => {
+      const first = b.channel ? firstSpend(entries, b.channel) : null
+      return first && b.day >= first && (!channel || b.channel === channel) && (campaign === undefined || b.campaign === campaign)
+        && (['', 'channel', 'share', 'campaign'].includes(kind) || tripKind({ company: !!b.companyId, hunt: b.hunt, group: !!b.groupId, nights: b.nights }) === kind)
+    })
+    return { dates, sections: [await entered('Ad spend', a.day, e => e.kind === 'spend' && inDates(e.day, dates) && (!channel || e.line === channel) && (campaign === undefined || e.campaign === campaign)), await bookings('Bookings it won', won.map(b => b.id))], more: [{ label: 'Costs and cash', to: `${SYSTEM}/costs` }] }
   },
   ads_need_ratings: async a => ({ sections: [isId(a.id) ? await ratings(a.day, a.id) : await products('On sale', sql`p.status = 'published'`)] }),
   codes_budget: async (a) => {
@@ -183,9 +206,9 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const waiting = a.part === 'waiting'
     const rows = await rowsOf<{ id: string, asked: string }>(sql`
       select b.id, to_char(coalesce(q.asked_at, b.created_at) at time zone 'UTC', 'YYYY-MM-DD HH24:MI') as asked from booking b left join pipeline_quote q on q.booking_id = b.id
-      where ${waiting ? sql`b.status = 'requested'` : sql`(coalesce(q.quoted_at, b.quoted_at) at time zone 'UTC')::date between ${dates.from}::date and ${dates.to}::date`}`)
+      where ${waiting ? sql`b.status = 'requested'` : sql`(coalesce(q.quoted_at, b.quoted_at) at time zone 'UTC')::date between ${dates.from}::date and ${dates.to}::date`} order by 2`)
     const by = new Map(rows.map(r => [r.id, r.asked]))
-    return { ...(waiting ? {} : { dates }), sections: [await bookings(waiting ? 'Waiting for a quote' : 'Quotes sent', rows.map(r => r.id), id => ({ note: `asked ${by.get(id)}` }))], more: [{ label: 'Pipeline', to: `${SYSTEM}/pipeline` }] }
+    return { ...(waiting ? {} : { dates }), sections: [await bookings(waiting ? 'Waiting for a quote' : 'Quotes sent', rows.map(r => r.id), id => ({ note: `asked ${by.get(id)}` }), undefined, true)], more: [{ label: 'Pipeline', to: `${SYSTEM}/pipeline` }] }
   },
   quote_coverage: async (a) => {
     const dates = monthSoFar(a.day)
@@ -200,14 +223,14 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const dates = lastDays(a.day, LOOKS_BACK.answers)
     return { dates, sections: [await stops('Asks whose time to answer has ended', sql`l.asked and (l.partner_due_at at time zone 'UTC')::date between ${dates.from}::date and ${dates.to}::date and (l.answered_at is not null or l.decline_reason is not null)`, r => r.declined === 'timeout' ? 'no answer in time' : r.declined ? 'no' : 'yes', isId(a.id) ? a.id : undefined)] }
   },
-  stop_rating_last10: async a => ({ sections: [await ratings(a.day, isId(a.id) ? a.id : undefined)] }),
+  stop_rating_last10: async a => ({ sections: [await ratings(a.day, isId(a.id) ? a.id : undefined, Number((await ruleLimitsOn('R19', a.day)).last))] }),
   partner_paid_days: async (a) => {
     const { from } = lastDays(a.day, LOOKS_BACK.paid)
-    return { dates: { from, to: a.day }, sections: [await payoutStops('Paid in these dates, or still waiting', sql`i.amount_pesewas > 0 and i.on_date <= ${a.day}::date and (p.paid_at is null or (p.paid_at at time zone 'UTC')::date >= ${from}::date)`, isId(a.id) ? a.id : undefined)] }
+    return { dates: { from, to: a.day }, sections: [await payoutStops('Paid in these dates, or still waiting', sql`i.amount_pesewas > 0 and i.on_date <= ${a.day}::date and (p.paid_at is null or (p.paid_at at time zone 'UTC')::date >= ${from}::date)`, isId(a.id) ? a.id : undefined, true)] }
   },
   bookings_per_partner: async (a) => {
     const dates = wholeMonths(a.day, 1)
-    return { dates, sections: [await stops('Partners\' stops', sql`l.on_date between ${dates.from}::date and ${dates.to}::date and l.status in ('held', 'quoted', 'accepted', 'requested') and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`, () => '', isId(a.id) ? a.id : undefined)] }
+    return { dates, sections: [await stops('Bookings with a partner\'s stop', sql`l.on_date between ${dates.from}::date and ${dates.to}::date and l.status in ('held', 'quoted', 'accepted', 'requested') and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`, () => '', isId(a.id) ? a.id : undefined, true)] }
   },
   stops_confirmed_by: async (a) => {
     const on = addDays(a.day, 1)
@@ -232,7 +255,8 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
       case 'g2_partners': return { sections: [await products('Tried in person', sql`p.tested_on <= ${a.day}::date and p.supplier_organization_id <> p.organization_id and p.status <> 'draft'`)] }
       case 'g2_companies': return { sections: [await companies(a.day)] }
       case 'g3_sales': return money('What guests paid last month', wholeMonths(a.day, 1))
-      case 'g2_months': case 'break_even_sales': return costsAndMoney(a.day, wholeMonths(a.day, 3))
+      case 'g2_months': return costsAndMoney(a.day, await everyMonth(a.day))
+      case 'break_even_sales': return costsAndMoney(a.day, wholeMonths(a.day, 3))
       default: return { note: 'The app doesn\'t keep this, so there is nothing to list.' }
     }
   },
@@ -242,7 +266,7 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
       case 'company_days': return { sections: [await bookings('Company days', await companyDays(a.day))] }
       case 'quarter_kept': return money('What guests paid in the quarter', lastQuarter(a.day))
       case 'reserve': return reserve(a.day)
-      default: return costsAndMoney(a.day, wholeMonths(a.day, 3))
+      default: return costsAndMoney(a.day, await everyMonth(a.day))
     }
   },
   ai_spend: async a => a.part === 'concierge' || a.part === 'ask_help'

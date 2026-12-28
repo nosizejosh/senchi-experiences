@@ -26,6 +26,8 @@ The ops API (#1092) calls `controlRoomWeek()` for the last one. All answer 401 s
 - `held(part, { label, limit }, near, 'most' | 'least')` gives a line its state. A limit of null is "Not set" and only watched. `atIsOver` when reaching the limit is already past it.
 - The worst line is the rule's colour, its tile's number and its trend. `ruleControl()` puts a line nobody can say about (`cantSay`) before the ones inside.
 - `trend` names the part to draw while no line has a number.
+- `further` is a second line past the first (R1's floor), named once it is crossed. `whose()` names the partner or company a whole is the largest of.
+- `cantSay` is a figure somebody has to enter; `unbuilt` a part of the rule nothing measures yet.
 - **Never return green for null.** `bare()` gives watched or no number, with why.
 
 ## What is behind a figure
@@ -38,7 +40,7 @@ The ops API (#1092) calls `controlRoomWeek()` for the last one. All answer 401 s
 
 ## Settings
 
-`rules.control-room`, changed on the page (two-step sign-in, a reason): how close is amber, how long a trend is, how old a number may be, when a stop date is close, the day the week ends on. No limit is here.
+`rules.control-room`, changed on the page (two-step sign-in, a reason): how close is amber, how long a trend is, how old a number may be (one worked out each morning, and one read each hour), when a stop date is close, the day the week ends on. No limit is here.
 
 ## Checks
 

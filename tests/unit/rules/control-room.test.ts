@@ -76,6 +76,30 @@ describe('each rule\'s own way', () => {
   })
   it('R2 has no limit before 2028, then 70%, then 55%', () => {
     expect(['2027-12-31', '2028-01-31', '2029-01-31'].map(day => state('R2', [p('', 6500)], { day }))).toEqual(['watch', 'amber', 'red'])
+    // On 2 January the quarter is still October to December: the year before's, with the limit it had
+    expect([['2028-01-02', 9000], ['2029-01-02', 6000]].map(([day, v]) => state('R2', [p('', v as number)], { day: day as string }))).toEqual(['watch', 'green'])
+  })
+  it('R2: costs and nothing kept to cover them is over, once there is a limit', () => {
+    const none = p('', null, 'bp', { why: 'no_margin', words: WHY_NOT.no_margin, top: 5_000_000, bottom: 0 })
+    expect([state('R2', [none], { day: '2028-06-30' }), state('R2', [none], { day: '2027-06-30' })]).toEqual(['red', 'none'])
+  })
+  it('names the lower line once it is crossed (R1, R3, R19)', () => {
+    const limit = (id: string, parts: ControlPart[]) => controlLines(id, ask(id, parts))[0]!.limit
+    expect([limit('R1', [p('once_listed', 1900)]), limit('R1', [p('once_listed', 1700)])]).toEqual(['At least 20.0%', 'Never under 18%: the floor'])
+    expect([limit('R3', [p('', 150, 'hundredths')]), limit('R3', [p('', 90, 'hundredths')])]).toEqual(['At least 2.0 months', 'Ads pause under 1.0 months'])
+    expect([limit('R19', [p('', 420, 'hundredths')]), limit('R19', [p('', 390, 'hundredths')])]).toEqual(['At least 4.50 stars', 'Think of a pause under 4.00 stars'])
+  })
+  it('names whose the largest share is, and leads to it (R7, R16)', () => {
+    expect(controlLines('R16', ask('R16', [p('', 4500), p('partner:a', 1000, 'bp', { name: 'Afrikiko' }), p('partner:b', 4500, 'bp', { name: 'Dodi World' })]))[0]).toMatchObject({ part: 'partner:b', label: 'The largest partner, Dodi World', state: 'red' })
+  })
+  it('R29 isn\'t red while asking is switched off, and says its other half isn\'t built', () => {
+    const reply = p('reply', null, 'hours', { why: 'not_built', words: WHY_NOT.not_built })
+    expect(state('R29', [p('', 0), reply], { asking: false })).toBe('watch')
+    expect(state('R29', [p('', 0), reply], { asking: true })).toBe('red')
+    expect(controlLines('R29', ask('R29', [p('', 10_000), reply], { asking: true })).map(l => [l.state, !!l.unbuilt])).toEqual([['green', false], ['none', true]])
+  })
+  it('R19 says which part of it nobody measures', () => {
+    expect(controlLines('R19', ask('R19', [p('', 480, 'hundredths'), p('triage', null, 'hours', { why: 'not_kept', words: WHY_NOT.not_kept })])).map(l => [l.label, l.state, !!l.unbuilt])).toEqual([['The lowest average', 'green', false], ['One or two stars, read by a person', 'none', true]])
     expect(state('R2', [p('', 6000)], { day: '2028-06-30' })).toBe('green')
   })
   it('R4 warns at 60%, and names the second warning once past it', () => {
@@ -109,6 +133,11 @@ describe('each rule\'s own way', () => {
     expect(state('R8', [...cost, none], seven([...cost, none]))).toBe('red')
     const known = [...cost, p('share:ig', 1000), p('day_out_share:ig', 1000)]
     expect(state('R8', known, seven(known))).toBe('green')
+    // One kind can cost too much while the channel as a whole doesn't
+    const hidden = [p('channel:ig', 9000, 'pesewas'), p('share:ig', 1500), p('weekend:ig', 9000, 'pesewas'), p('weekend_share:ig', 8000), p('campaign:ig:easter', 9000, 'pesewas')]
+    expect(controlLines('R8', ask('R8', hidden, seven(hidden))).map(l => [l.part, l.state])).toEqual([['weekend_share:ig', 'red'], ['share:ig', 'green'], ['campaign:ig:easter', 'watch']])
+    const lost = [p('channel:ig', 10_000, 'pesewas'), p('share:ig', null, 'bp', { why: 'no_margin', top: 10_000, bottom: -500 }), p('day_out:ig', 10_000, 'pesewas'), p('day_out_share:ig', null, 'bp', { why: 'no_margin', top: 10_000, bottom: -500 })]
+    expect(state('R8', lost, seven(lost))).toBe('red')
     const nothing = [p('channel:ig', null, 'pesewas', { why: 'no_bookings', top: 20_000, bottom: 0 })]
     expect(state('R8', nothing, seven(nothing))).toBe('red')
   })
@@ -160,6 +189,11 @@ describe('the gates', () => {
     expect(g3.needs.map(n => n.done)).toEqual([true, false, false])
     expect(g3.met).toBe(false)
   })
+  it('has no ticks once its numbers are out of date', () => {
+    const old = gatesOf(limits('R30'), parts, 'Last worked out for 2027-05-01, so it is out of date')
+    expect(old.flatMap(g => g.needs).some(n => n.done || n.have !== 'Not known')).toBe(false)
+    expect(old[0]!.needs[0]!.why).toContain('out of date')
+  })
   it('is watched, never red', () => {
     expect(state('R30', [])).toBe('watch')
   })
@@ -176,6 +210,15 @@ describe('the stop rules', () => {
     const now = [p('bookings', 80, 'count'), ...short.slice(1)]
     expect(first('2027-11-01', now, () => short)).toMatchObject({ state: 'red', value: '39 of 40 paid bookings, 9 of 4 company days' })
     expect(first('2027-11-01', short, () => now).state).toBe('green')
+  })
+  it('leads to the bookings of the day it is judged on', () => {
+    const now = [p('bookings', 80, 'count'), ...short.slice(1)]
+    expect(first('2027-11-01', now, () => short).day).toBe('2027-09-30')
+    expect(first('2027-08-01', short).day).toBeNull()
+  })
+  it('counts the days left from today, not from the day the numbers are of', () => {
+    const on = (day: string, today: string) => { const s = stopsOf({ limits: limits('R31'), parts: short, day, today, nearPercent: 10, stopSoonDays: 60 })[0]!; return [s.daysLeft, s.state] }
+    expect([on('2027-09-28', '2027-09-29'), on('2027-09-29', '2027-09-30'), on('2027-09-30', '2027-10-01')]).toEqual([[1, 'amber'], [0, 'amber'], [-1, 'red']])
   })
   it('says so when nothing was kept for the date', () => {
     expect(first('2027-11-01', short, () => null)).toMatchObject({ state: 'red', why: 'As it is now: nothing was kept for the date itself' })
