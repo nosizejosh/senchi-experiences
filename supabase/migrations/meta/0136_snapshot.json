@@ -1,6 +1,6 @@
 {
-  "id": "df23cdf5-5c57-4566-a0cf-f82e165f5610",
-  "prevId": "095c2f85-3ed3-4b05-b4c8-31c4feceab13",
+  "id": "708a421f-2fc4-473b-823e-bd4e7c9596f9",
+  "prevId": "dd03ccca-e5d3-4270-ba9b-cd59212a0f45",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -20181,6 +20181,911 @@
         "activity_event_outcome_check": {
           "name": "activity_event_outcome_check",
           "value": "\"activity_event\".\"outcome\" in ('success', 'failure', 'pending', 'held')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.field_area": {
+      "name": "field_area",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lat": {
+          "name": "lat",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lng": {
+          "name": "lng",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "radius_metres": {
+          "name": "radius_metres",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "field_area_name_idx": {
+          "name": "field_area_name_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"name\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "field_area_organization_id_organization_id_fk": {
+          "name": "field_area_organization_id_organization_id_fk",
+          "tableFrom": "field_area",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "field_area_created_by_user_id_fk": {
+          "name": "field_area_created_by_user_id_fk",
+          "tableFrom": "field_area",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "field_area_id_org_unique": {
+          "name": "field_area_id_org_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "organization_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "field_area_pin_check": {
+          "name": "field_area_pin_check",
+          "value": "\"field_area\".\"lat\" between -90 and 90 and \"field_area\".\"lng\" between -180 and 180"
+        },
+        "field_area_radius_check": {
+          "name": "field_area_radius_check",
+          "value": "\"field_area\".\"radius_metres\" between 100 and 100000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.field_area_scout": {
+      "name": "field_area_scout",
+      "schema": "",
+      "columns": {
+        "area_id": {
+          "name": "area_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "field_area_scout_user_idx": {
+          "name": "field_area_scout_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "field_area_scout_organization_id_organization_id_fk": {
+          "name": "field_area_scout_organization_id_organization_id_fk",
+          "tableFrom": "field_area_scout",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "field_area_scout_user_id_user_id_fk": {
+          "name": "field_area_scout_user_id_user_id_fk",
+          "tableFrom": "field_area_scout",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "field_area_scout_area_same_org_fk": {
+          "name": "field_area_scout_area_same_org_fk",
+          "tableFrom": "field_area_scout",
+          "tableTo": "field_area",
+          "columnsFrom": [
+            "area_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "field_area_scout_pk": {
+          "name": "field_area_scout_pk",
+          "columns": [
+            "area_id",
+            "user_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.field_pack": {
+      "name": "field_pack",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prospect_id": {
+          "name": "prospect_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "booking_mode": {
+          "name": "booking_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "outing": {
+          "name": "outing",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rates": {
+          "name": "rates",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "included": {
+          "name": "included",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "days": {
+          "name": "days",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "places": {
+          "name": "places",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notice_hours": {
+          "name": "notice_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "meeting_lat": {
+          "name": "meeting_lat",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "meeting_lng": {
+          "name": "meeting_lng",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "meeting_note": {
+          "name": "meeting_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "submitted_at": {
+          "name": "submitted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "field_pack_prospect_idx": {
+          "name": "field_pack_prospect_idx",
+          "columns": [
+            {
+              "expression": "prospect_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "field_pack_organization_id_organization_id_fk": {
+          "name": "field_pack_organization_id_organization_id_fk",
+          "tableFrom": "field_pack",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "field_pack_prospect_same_org_fk": {
+          "name": "field_pack_prospect_same_org_fk",
+          "tableFrom": "field_pack",
+          "tableTo": "field_prospect",
+          "columnsFrom": [
+            "prospect_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "field_pack_kind_check": {
+          "name": "field_pack_kind_check",
+          "value": "\"field_pack\".\"kind\" is null or \"field_pack\".\"kind\" in ('experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on', 'other')"
+        },
+        "field_pack_booking_mode_check": {
+          "name": "field_pack_booking_mode_check",
+          "value": "\"field_pack\".\"booking_mode\" is null or \"field_pack\".\"booking_mode\" in ('instant', 'on_request', 'quote')"
+        },
+        "field_pack_outing_check": {
+          "name": "field_pack_outing_check",
+          "value": "\"field_pack\".\"outing\" is null or \"field_pack\".\"outing\" in ('water', 'tour', 'neither')"
+        },
+        "field_pack_numbers_check": {
+          "name": "field_pack_numbers_check",
+          "value": "(\"field_pack\".\"places\" is null or \"field_pack\".\"places\" > 0) and (\"field_pack\".\"notice_hours\" is null or \"field_pack\".\"notice_hours\" >= 0)"
+        },
+        "field_pack_meeting_check": {
+          "name": "field_pack_meeting_check",
+          "value": "(\"field_pack\".\"meeting_lat\" is null) = (\"field_pack\".\"meeting_lng\" is null) and (\"field_pack\".\"meeting_lat\" is null or (\"field_pack\".\"meeting_lat\" between -90 and 90 and \"field_pack\".\"meeting_lng\" between -180 and 180))"
+        },
+        "field_pack_status_check": {
+          "name": "field_pack_status_check",
+          "value": "\"field_pack\".\"status\" in ('draft', 'submitted') and (\"field_pack\".\"status\" = 'submitted') = (\"field_pack\".\"submitted_at\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.field_photo": {
+      "name": "field_photo",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prospect_id": {
+          "name": "prospect_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "taken_by": {
+          "name": "taken_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "field_photo_prospect_idx": {
+          "name": "field_photo_prospect_idx",
+          "columns": [
+            {
+              "expression": "prospect_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "field_photo_organization_id_organization_id_fk": {
+          "name": "field_photo_organization_id_organization_id_fk",
+          "tableFrom": "field_photo",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "field_photo_prospect_same_org_fk": {
+          "name": "field_photo_prospect_same_org_fk",
+          "tableFrom": "field_photo",
+          "tableTo": "field_prospect",
+          "columnsFrom": [
+            "prospect_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "field_photo_kind_check": {
+          "name": "field_photo_kind_check",
+          "value": "\"field_photo\".\"kind\" in ('photo', 'licence', 'insurance')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.field_prospect": {
+      "name": "field_prospect",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "area_id": {
+          "name": "area_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scout_id": {
+          "name": "scout_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lat": {
+          "name": "lat",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lng": {
+          "name": "lng",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contact_name": {
+          "name": "contact_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contact_phone": {
+          "name": "contact_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'found'"
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "found_at": {
+          "name": "found_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "field_prospect_scout_idx": {
+          "name": "field_prospect_scout_idx",
+          "columns": [
+            {
+              "expression": "scout_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "field_prospect_phone_idx": {
+          "name": "field_prospect_phone_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contact_phone",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "field_prospect_area_idx": {
+          "name": "field_prospect_area_idx",
+          "columns": [
+            {
+              "expression": "area_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "field_prospect_organization_id_organization_id_fk": {
+          "name": "field_prospect_organization_id_organization_id_fk",
+          "tableFrom": "field_prospect",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "field_prospect_scout_id_user_id_fk": {
+          "name": "field_prospect_scout_id_user_id_fk",
+          "tableFrom": "field_prospect",
+          "tableTo": "user",
+          "columnsFrom": [
+            "scout_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "field_prospect_area_same_org_fk": {
+          "name": "field_prospect_area_same_org_fk",
+          "tableFrom": "field_prospect",
+          "tableTo": "field_area",
+          "columnsFrom": [
+            "area_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "field_prospect_id_org_unique": {
+          "name": "field_prospect_id_org_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "organization_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "field_prospect_status_check": {
+          "name": "field_prospect_status_check",
+          "value": "\"field_prospect\".\"status\" in ('found', 'talking', 'agreed', 'declined')"
+        },
+        "field_prospect_pin_check": {
+          "name": "field_prospect_pin_check",
+          "value": "\"field_prospect\".\"lat\" between -90 and 90 and \"field_prospect\".\"lng\" between -180 and 180"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.field_visit": {
+      "name": "field_visit",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prospect_id": {
+          "name": "prospect_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scout_id": {
+          "name": "scout_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "visited_at": {
+          "name": "visited_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "field_visit_prospect_idx": {
+          "name": "field_visit_prospect_idx",
+          "columns": [
+            {
+              "expression": "prospect_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "visited_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "field_visit_organization_id_organization_id_fk": {
+          "name": "field_visit_organization_id_organization_id_fk",
+          "tableFrom": "field_visit",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "field_visit_scout_id_user_id_fk": {
+          "name": "field_visit_scout_id_user_id_fk",
+          "tableFrom": "field_visit",
+          "tableTo": "user",
+          "columnsFrom": [
+            "scout_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "field_visit_prospect_same_org_fk": {
+          "name": "field_visit_prospect_same_org_fk",
+          "tableFrom": "field_visit",
+          "tableTo": "field_prospect",
+          "columnsFrom": [
+            "prospect_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "field_visit_outcome_check": {
+          "name": "field_visit_outcome_check",
+          "value": "\"field_visit\".\"outcome\" in ('met', 'away', 'agreed', 'declined')"
         }
       },
       "isRLSEnabled": false

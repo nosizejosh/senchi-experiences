@@ -12,6 +12,7 @@ import { member, organization, orgKindRequest } from '../database/schema'
 import { getAdminDB } from './db-admin'
 import { requireAuth } from './auth'
 import { isSystemAdmin } from './isSystemAdmin'
+import { isTeamRole } from './permissions'
 import { logAuditEvent } from './auditLogger'
 
 export type OrgKindFlags = { isHost?: boolean, isPartner?: boolean }
@@ -54,13 +55,18 @@ export async function memberRole(orgId: string, userId: string): Promise<string 
   return m?.role ?? null
 }
 
-/** Load an organisation by slug for a signed-in member (or a sys-admin). */
+/**
+ * Load an organisation by slug for one of its own people (or a sys-admin).
+ * A scout isn't one (#1102, D441): refused here, for every host, partner and
+ * organisation route at once; their own routes ask `requireScout()`.
+ */
 export async function requireOrgAccess(event: H3Event, slug: string) {
   const user = await requireAuth(event)
   const db = getAdminDB()
   const [org] = await db.select().from(organization).where(eq(organization.slug, slug)).limit(1)
   if (!org) throw createError({ statusCode: 404, statusMessage: 'Organisation not found' })
-  const role = await memberRole(org.id, user.id)
+  const held = await memberRole(org.id, user.id)
+  const role = isTeamRole(held) ? held : null
   if (!role && !isSystemAdmin(user.role)) throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
   return { user, org, role }
 }

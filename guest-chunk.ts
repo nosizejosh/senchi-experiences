@@ -6,14 +6,13 @@
  * Scripts only: a component would take its styles along (#252).
  */
 const GUEST_MODULES = [
-  /\/layers\/themes\/shared\/utils\/(motion|occasions|occasionAddress|contact|storefront|themeSkin)\.ts$/,
-  /\/layers\/themes\/app\/composables\/(useGuestPrefs|useGuestToast|useHostBrand|useThemeSkin)\.ts$/,
+  /\/layers\/themes\/shared\/utils\/(appManifest|motion|occasions|occasionAddress|contact|storefront|themeSkin)\.ts$/,
+  /\/layers\/themes\/app\/composables\/(useAppInstall|useGuestPrefs|useGuestToast|useHostBrand|usePageManifest|useThemeSkin)\.ts$/,
   /\/layers\/catalogue\/shared\/utils\/(savedLists|aiTraffic|intlFormat|money)\.ts$/,
   /\/layers\/catalogue\/app\/composables\/(useSaved|useSaveSheet)\.ts$/,
   /\/layers\/booking\/(shared\/utils\/(attribution|cameFrom)|app\/composables\/useCameFrom)\.ts$/,
-  /\/node_modules\/(ohash|cookie-es|@iconify\/(vue|utils))\//,
-  /\/node_modules\/@nuxt\/icon\/dist\/runtime\/components\/[\w-]+\.js$/,
-  /\/node_modules\/nuxt\/dist\/(app\/composables\/(url|cookie)|components\/runtime\/lazy-hydrated-component)\.js$/
+  /\/node_modules\/(ohash|cookie-es|fnv1a-64|object-identity)\//,
+  /\/node_modules\/nuxt\/dist\/(app\/composables\/(asyncData|cookie|fetch|ready|server-prefetch|url)|app\/(compat\/idle-callback|components\/client-only|diagnostics\/data|utils\/(debounce-tick|hash))|components\/runtime\/lazy-hydrated-component)\.js$/
 ]
 
 export const inGuestChunk = (id: string): boolean => {
