@@ -36,6 +36,6 @@ export const ruleMeasure = pgTable('rule_measure', {
   unique('rule_measure_once').on(t.organizationId, t.measure, t.day, t.part),
   index('rule_measure_day_idx').on(t.measure, t.day),
   check('rule_measure_value_check', sql`(${t.value} is null) = (${t.why} is not null)`),
-  check('rule_measure_words_check', sql`${t.measure} ~ '^[a-z][a-z0-9_]{2,60}$' and ${t.part} ~ '^[a-z0-9_.:-]{0,120}$' and (${t.why} is null or ${t.why} ~ '^[a-z_]{3,40}$')`),
+  check('rule_measure_words_check', sql`${t.measure} ~ '^[a-z][a-z0-9_]{2,60}$' and ${t.part} ~ '^[a-z0-9_.:-]{0,140}$' and (${t.why} is null or ${t.why} ~ '^[a-z_]{3,40}$')`),
   check('rule_measure_unit_check', sql`${t.unit} in ('bp', 'pesewas', 'count', 'days', 'hours', 'hundredths')`)
 ])

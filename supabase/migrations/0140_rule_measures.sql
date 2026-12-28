@@ -12,7 +12,7 @@ CREATE TABLE "rule_measure" (
 	"worked_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "rule_measure_once" UNIQUE("organization_id","measure","day","part"),
 	CONSTRAINT "rule_measure_value_check" CHECK (("rule_measure"."value" is null) = ("rule_measure"."why" is not null)),
-	CONSTRAINT "rule_measure_words_check" CHECK ("rule_measure"."measure" ~ '^[a-z][a-z0-9_]{2,60}$' and "rule_measure"."part" ~ '^[a-z0-9_.:-]{0,120}$' and ("rule_measure"."why" is null or "rule_measure"."why" ~ '^[a-z_]{3,40}$')),
+	CONSTRAINT "rule_measure_words_check" CHECK ("rule_measure"."measure" ~ '^[a-z][a-z0-9_]{2,60}$' and "rule_measure"."part" ~ '^[a-z0-9_.:-]{0,140}$' and ("rule_measure"."why" is null or "rule_measure"."why" ~ '^[a-z_]{3,40}$')),
 	CONSTRAINT "rule_measure_unit_check" CHECK ("rule_measure"."unit" in ('bp', 'pesewas', 'count', 'days', 'hours', 'hundredths'))
 );
 --> statement-breakpoint
