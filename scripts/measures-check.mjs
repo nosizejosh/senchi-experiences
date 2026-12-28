@@ -294,7 +294,7 @@ try {
   await work('2019-04-30', '2019-04-30')
   same(await april(), 'needs_costs needs_costs 1', 'with a line of March missing, how many in a row isn\'t known; that one was above is')
   await enter('cost', '2019-03-01', 'legal', 0)
-  await work('2019-04-30', '2019-04-30')
+  await work('2019-04-30', '2019-05-15')
   const [tried, triedBefore] = [await read('agent_actions', '2019-04-30'), await read('agent_actions', '2019-04-27')]
   check(tried[''] === refusedBefore + 1 && tried['desk:sales'] === refusedBefore + 1 && tried['desk:finance'] === 0 && triedBefore[''] === 0, `calls an AI desk's own list refused, not one refused because it was off (${tried['']} of ${refusedBefore + 1}, and ${triedBefore['']} before)`)
 

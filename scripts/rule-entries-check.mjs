@@ -83,7 +83,7 @@ try {
   check(p.costs[0].by && p.costs[0].how === 'typed' && Math.abs(Date.parse(p.costs[0].enteredAt) - Date.now()) < 120_000, `by whom and when (${p.costs[0].by}, ${p.costs[0].enteredAt})`)
   const before = await live()
   const refused = []
-  for (const bad of [cost(month(1), 'tools', '5'), cost(month(-1), 'rent', '5'), cost(month(-1), 'tools', '-5'), cost(month(-1), 'tools', '1.234'), { kind: 'cash', day: day(1), line: 'bank', amount: '5' }, spend(day(-1), 'Insta gram', '5')]) refused.push((await put(cost(month(-1), 'legal', '9'), bad)).status)
+  for (const bad of [cost(month(1), 'tools', '5'), cost(month(-1), 'rent', '5'), cost(month(-1), 'tools', '-5'), cost(month(-1), 'tools', '1.234'), { kind: 'cash', day: day(1), line: 'bank', amount: '5' }, spend(day(-1), 'pat@example.com', '5')]) refused.push((await put(cost(month(-1), 'legal', '9'), bad)).status)
   refused.push((await put(cost(month(-1), 'legal', '9'), cost(month(-1), 'legal', '8'))).status)
   check(refused.every(s => s === 422) && await live() === before, `a month to come, no such line, below 0, too many decimals, tomorrow, no such channel, twice the same: ${refused.join(' ')}, and nothing of those saves kept`)
 
