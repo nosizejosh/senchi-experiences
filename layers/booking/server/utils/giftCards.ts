@@ -1,8 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
-import { booking, bookingPayer, giftCard, giftCardEntry, moneyAttention, payment, paymentRefund } from '~~/server/database/schema'
+import { activityAlert, booking, bookingPayer, giftCard, giftCardEntry, moneyAttention, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { resendInstance } from '~~/server/utils/drivers'
 import { ghanaMobile, gsmText, sendSms } from '~~/server/utils/sms'
 import { normaliseAddress, safeSubject } from '~~/server/utils/outbox'
@@ -93,7 +93,7 @@ export async function startGiftPurchase(input: PurchaseInput, opts: { callbackBa
   try {
     const res = await initializeCheckout({ amountPesewas: input.amountPesewas, email, reference, bookingCode: reference, callbackUrl: `${opts.callbackBase}/gift/${token}` }, secretKey)
     await db.update(giftCard).set({ purchaseReference: reference, authorizationUrl: res.authorizationUrl }).where(eq(giftCard.id, card!.id))
-    await logAuditEvent({ category: 'payment', action: 'gift_card.checkout_started', targetType: 'gift_card', targetId: reference, details: JSON.stringify({ amountPesewas: input.amountPesewas }) })
+    await trace({ action: 'gift_card.checkout_started', subject: { type: 'gift_card', id: reference }, facts: { amountPesewas: input.amountPesewas } })
     return { reference, authorizationUrl: res.authorizationUrl, token }
   }
   catch (err) {
@@ -140,7 +140,7 @@ export async function settleGiftPurchase(reference: string, verified: VerifyTran
     await raiseAttention({ kind: 'payment_mismatch', key: `gift_mismatch:${reference}`, reference, amountPesewas: verified.amount, detail: `Paystack took ${verified.amount} pesewas ${verified.currency} for gift card ${reference}, which isn't what the card was for. No card was issued.` })
   }
   if (out.issued && 'id' in out && out.id) {
-    await logAuditEvent({ category: 'payment', action: 'gift_card.issued', targetType: 'gift_card', targetId: reference, details: JSON.stringify({ amountPesewas: verified.amount }) })
+    await trace({ action: 'gift_card.issued', subject: { type: 'gift_card', id: reference }, facts: { amountPesewas: verified.amount } })
     await sendCard(out.id)
     await salesAlert()
   }
@@ -180,7 +180,7 @@ export async function sendCard(id: string) {
     const sms = await sendSms(card.sendTo, gsmText(`${brandLead(s.brand)}: your gift card${who}, ${ghs(card.amountPesewas)}. Code ${card.code}. ${card.validUntil >= NO_END ? 'No end date' : `Use by ${ghanaDate(card.validUntil)}`}. ${link}`), `Gift card ${card.purchaseReference ?? ''}`)
     result = sms.status === 'unclear' ? 'sent' : sms.status
   }
-  await logAuditEvent({ category: 'payment', action: 'gift_card.sent', targetType: 'gift_card', targetId: `****${card.codeLast4}`, status: result === 'sent' || result === 'held' ? 'success' : 'failure', details: JSON.stringify({ result }) })
+  await trace({ action: 'gift_card.sent', subject: { type: 'gift_card', id: `****${card.codeLast4}` }, outcome: result === 'sent' || result === 'held' ? 'success' : 'failure', facts: { result } })
 }
 
 /** Josh is emailed once a day when the day's card sales pass the setting (D170) */
@@ -189,15 +189,17 @@ async function salesAlert() {
   const limit = settings.giftCards.dailyAlertPesewas
   if (!limit) return
   const db = getAdminDB()
-  const [{ total }] = (await db.execute(sql`select coalesce(sum(amount_pesewas), 0)::int as total from gift_card where source = 'sale' and issued_at >= current_date`)).rows as [{ total: number }]
+  const [{ total, cards }] = (await db.execute(sql`select coalesce(sum(amount_pesewas), 0)::int as total, count(*)::int as cards from gift_card where source = 'sale' and issued_at >= current_date`)).rows as [{ total: number, cards: number }]
   if (total < limit) return
   const day = ghanaToday()
-  const [already] = (await db.execute(sql`select 1 from audit_log where action = 'gift_card.sales_alert' and target_id = ${day} limit 1`)).rows
-  if (already) return
-  await logAuditEvent({ category: 'payment', action: 'gift_card.sales_alert', targetType: 'day', targetId: day, details: JSON.stringify({ totalPesewas: total, limitPesewas: limit }) })
   const s = receiptSettings()
   const to = attentionRecipients()
-  if (!to.length || s.missing.length) return
+  const can = to.length > 0 && !s.missing.length
+  // Kept first, once a day by its key: two sales at the same moment tell him once
+  const first = await db.insert(activityAlert).values({ key: `gift_cards:${day}`, kind: 'gift_cards', day, count: cards, notifiedVia: can ? 'email' : 'none', notifiedAt: new Date() }).onConflictDoNothing({ target: activityAlert.key }).returning({ id: activityAlert.id })
+  if (!first.length) return
+  await trace({ action: 'gift_card.sales_alert', subject: { type: 'day', id: day }, facts: { totalPesewas: total, limitPesewas: limit } })
+  if (!can) return
   await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to, subject: `Gift cards: ${cedis(total)} sold today`, text: `Gift card sales today have passed ${cedis(limit)} (the alert in System → Gift cards and codes → Settings): ${cedis(total)} so far.\n\n${s.base}/admin/82brands/system/gift-cards` }, { idempotencyKey: `gift-sales-${day}` })
     .catch(() => null)
 }
@@ -290,10 +292,10 @@ export async function payWithGiftCard(code: string, giftCode: string, opts: { pa
     const advanced = await advanceAfterPayment(tx, b!)
     return { paymentId: row!.id, reference, amount, left, due: charge.amountPesewas, last4: card!.codeLast4, advanced }
   })
-  await logAuditEvent({ category: 'payment', action: 'gift_card.spent', targetType: 'booking', targetId: code, details: JSON.stringify({ reference: result.reference, amountPesewas: result.amount, card: `****${result.last4}` }) })
+  await trace({ action: 'gift_card.spent', subject: { type: 'booking', id: code }, facts: { reference: result.reference, amountPesewas: result.amount, card: `****${result.last4}` } })
   let from = result.advanced.from
   for (const to of result.advanced.steps ?? []) {
-    await logAuditEvent({ category: 'booking', action: `booking.${to}`, targetType: 'booking', targetId: code, details: JSON.stringify({ from, reference: result.reference }) })
+    await trace({ action: `booking.${to}`, subject: { type: 'booking', id: code }, facts: { from, reference: result.reference } })
     from = to
   }
   const back = await refundIfOwed(result.paymentId)
@@ -405,7 +407,7 @@ async function sendBuyerRefund(c: BuyerRefund, opts: { userId?: string, reason: 
   }
   // Paystack took it: from here the card never becomes spendable again by this path
   await keepBuyerRefund(c, res)
-  await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'gift_card.buyer_refund', targetType: 'gift_card', targetId: `****${c.last4}`, details: JSON.stringify({ amountPesewas: c.amountPesewas, reason: opts.reason, paystackRefundId: res.id, ...(res.how === 'sent' ? {} : { how: res.how }) }) })
+  await trace({ action: 'gift_card.buyer_refund', userId: opts.userId, subject: { type: 'gift_card', id: `****${c.last4}` }, facts: { amountPesewas: c.amountPesewas, reason: opts.reason, paystackRefundId: res.id, ...(res.how === 'sent' ? {} : { how: res.how }) } })
   return res.id
 }
 
@@ -455,7 +457,7 @@ export async function settleBuyerRefund(notice: { paystackRefundId: number | nul
     await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${out.unsure}:failed`, reference: notice.reference, amountPesewas: notice.amountPesewas, detail: `Paystack says a buyer refund of gift card ****${out.last4} failed, but not which try. The card stays on hold (refunding): check Paystack before doing anything else.` })
     return out.note
   }
-  await logAuditEvent({ category: 'payment', action: `gift_card.buyer_refund_${status}`, targetType: 'gift_card', targetId: `****${out.last4}`, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId: notice.paystackRefundId }) })
+  await trace({ action: `gift_card.buyer_refund_${status}`, subject: { type: 'gift_card', id: `****${out.last4}` }, outcome: status === 'processed' ? 'success' : 'failure', facts: { paystackRefundId: notice.paystackRefundId } })
   if ('failed' in out) await raiseAttention({ kind: 'refund_failed', key: `gift_refund_failed:${notice.paystackRefundId ?? notice.ours ?? `${found.id}:${Date.now()}`}`, amountPesewas: null, detail: `Paystack says the buyer refund of gift card ****${out.last4} failed. The card is usable again; the buyer hasn't got their money back.` })
   return out.note
 }
@@ -500,7 +502,7 @@ export async function closeUnansweredBuyerRefunds(now = Date.now()): Promise<num
     const there = await findRefund({ transactionId: c.transactionId, amountPesewas: c.amountPesewas, reference: c.entryId }, String(useRuntimeConfig().paystackSecretKey || '')).catch(() => null)
     if (!there) continue
     await keepBuyerRefund(c, { ...there, how: 'found' })
-    await logAuditEvent({ category: 'payment', action: 'gift_card.buyer_refund_found', targetType: 'gift_card', targetId: `****${c.last4}`, details: JSON.stringify({ paystackRefundId: there.id }) })
+    await trace({ action: 'gift_card.buyer_refund_found', subject: { type: 'gift_card', id: `****${c.last4}` }, facts: { paystackRefundId: there.id } })
     await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date() }).where(and(eq(moneyAttention.dedupeKey, `gift_refund_unclear:${c.entryId}`), eq(moneyAttention.status, 'open')))
   }
   return todo.length
@@ -517,7 +519,7 @@ export async function setCardFrozen(id: string, frozen: boolean, opts: { userId:
     await tx.insert(giftCardEntry).values({ giftCardId: c.id, kind: frozen ? 'freeze' : 'unfreeze', amountPesewas: 0, balanceAfterPesewas: c.balancePesewas, reason: opts.reason, byUser: opts.userId })
     return c.codeLast4
   })
-  await logAuditEvent({ userId: opts.userId, category: 'payment', action: frozen ? 'gift_card.frozen' : 'gift_card.unfrozen', targetType: 'gift_card', targetId: `****${last4}`, details: JSON.stringify({ reason: opts.reason }) })
+  await trace({ action: frozen ? 'gift_card.frozen' : 'gift_card.unfrozen', userId: opts.userId, subject: { type: 'gift_card', id: `****${last4}` }, facts: { reason: opts.reason } })
   return { status: frozen ? 'frozen' : 'active' }
 }
 

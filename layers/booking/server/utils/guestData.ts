@@ -1,8 +1,7 @@
 import { WISHES_START } from '../../shared/utils/notes'
 import { and, eq, inArray, isNotNull, isNull, like, or, sql, type SQL } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, bookingNote, bookingPayer, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, stayOrder, stayOrderItem, stayTap, theme, tripRating, type MemberFlights } from '~~/server/database/schema'
+import { booking, bookingLine, bookingNote, bookingPayer, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, stayOrder, stayOrderItem, stayTap, theme, tripRating, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { forgetWords, trace } from '../../../activity/server/utils/trace'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { eraAt, type RuleEra } from '../../../shared/shared/utils/ruleSettings'
@@ -297,7 +296,7 @@ export async function exportGuest(q: string, by: string) {
       albumItemsAdded: p.albumItems
     }))
   }
-  await logAuditEvent({ userId: by, category: 'guest_data', action: 'guest.exported', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || (m.signups.length ? 'signups only' : m.plans.length || m.surprises.length ? 'shared plans only' : 'nothing found'), details: JSON.stringify({ bookings: m.bookings.map(b => b.code), signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length }) })
+  await trace({ action: 'guest.exported', userId: by, subject: { type: 'guest' }, facts: { bookings: m.bookings.length, signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length } })
   await sayOnBookings('guest.exported', m.bookings, { userId: by })
   return out
 }
@@ -340,8 +339,7 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   // Gift cards sent to them (#62): the address, names and message go; the card keeps working
   if (cards) {
     await forgetCardContacts({ sendTo })
-    await getAdminDB().insert(auditLog).values({ userId: by, category: 'guest_data', action: 'guest.gift_cards_forgotten', targetType: 'guest', targetId: 'gift cards', status: 'success', details: JSON.stringify({ cards }) })
-    await trace({ action: 'guest.gift_cards_forgotten', userId: by, subject: { type: 'guest' }, facts: { reason: 'request' } })
+    await trace({ action: 'guest.gift_cards_forgotten', userId: by, subject: { type: 'guest' }, facts: { reason: 'request', items: cards } })
   }
   // The chat's words and number go together, with what ties the message log to them (#61, D302)
   if ('phone' in key) await forgetWhatsApp([key.phone], by)
@@ -401,8 +399,7 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
       for (const p of m.surprises) await endSurpriseInAlbum(tx, p.id)
     }
     // Audited in the same transaction: no guest is forgotten without its entry
-    await tx.insert(auditLog).values({ userId: by.userId, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || (m.signups.length ? 'signups only' : 'shared plans only'), status: 'success', details: JSON.stringify({ reason: by.reason, bookings: m.bookings.filter(b => b.organiser).map(b => b.code), asPayer: m.bookings.filter(b => !b.organiser).map(b => b.code), signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length, albumItems: album.items, albumPeople: album.people, fields: FORGOTTEN_FIELDS }) })
-    await trace({ action: 'guest.forgotten', userId: by.userId, subject: { type: 'guest' }, facts: { reason: by.reason, bookings: m.bookings.length } }, tx)
+    await trace({ action: 'guest.forgotten', userId: by.userId, subject: { type: 'guest' }, facts: { reason: by.reason, bookings: m.bookings.length, signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length, photos: album.items } }, tx)
     await sayOnBookings('guest.forgotten', m.bookings, { userId: by.userId, reason: by.reason, tx })
   })
 }
@@ -540,8 +537,7 @@ export async function retentionSweep(opts: { today?: string, dryRun?: boolean } 
       if (ids('signup').length) await tx.update(interestSignup).set({ name: null, phone: null, email: null, forgottenAt: at }).where(inArray(interestSignup.id, ids('signup')))
       const codes = rows.filter(r => r.kind === 'booking').map(r => r.code!)
       const asPayer = rows.filter(r => r.kind === 'payer').map(r => r.code!)
-      await tx.insert(auditLog).values({ userId: null, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: [...codes, ...asPayer].join(',').slice(0, 200) || 'signups only', status: 'success', details: JSON.stringify({ reason: 'retention', cutoff, bookings: codes, asPayer, signups: ids('signup').length, fields: RETENTION_FIELDS }) })
-      await trace({ action: 'guest.forgotten', subject: { type: 'guest' }, facts: { reason: 'retention', bookings: codes.length } }, tx)
+      await trace({ action: 'guest.forgotten', subject: { type: 'guest' }, facts: { reason: 'retention', cutoff, bookings: codes.length, payers: asPayer.length, signups: ids('signup').length } }, tx)
       await sayOnBookings('guest.forgotten', [...codes, ...asPayer].map(code => ({ code })), { reason: 'retention', tx })
       return { bookings: own.length, payers: ids('payer').length, signups: ids('signup').length }
     })

@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { paymentSplit, payout, payoutCredit } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { withholdingOn } from '../../../catalogue/shared/utils/tax'
@@ -121,7 +121,7 @@ export async function settleShares(paymentId: string, o: { reference: string, bo
     })
     if (!done.length) continue
     if (extra) await raiseAttention({ kind: 'payout_problem', key: `split_twice:${paymentId}:${a.subaccount}`, bookingCode: o.bookingCode, reference: o.reference, amountPesewas: a.share, detail: `A partner may have been paid twice: its share of this payment went to it at checkout, but ${extra}. It comes off their next payout. If they return it, say so on Payouts.` })
-    await logAuditEvent({ category: 'payment', action: ok ? 'split.settled' : 'split.unclear', targetType: 'payment', targetId: o.reference, status: ok ? 'success' : 'failure', details: JSON.stringify({ amountPesewas: a.share, note }) })
+    await trace({ action: ok ? 'split.settled' : 'split.unclear', subject: { type: 'payment', id: o.reference }, outcome: ok ? 'success' : 'failure', facts: { amountPesewas: a.share, note } })
     if (!ok) await raiseAttention({ kind: 'payout_problem', key: `split_unclear:${paymentId}:${a.subaccount}`, bookingCode: o.bookingCode, reference: o.reference, amountPesewas: a.share, detail: `A partner's share of this payment should have gone to it at checkout, but ${note}. Its payout waits until you check the payment in Paystack and say so on Payouts.` })
   }
 }
@@ -243,7 +243,7 @@ export async function decideShare(orgId: string, id: string, o: { outcome: Share
     return { was: s.amountPesewas, now: o.outcome === 'made' ? o.amountPesewas! : o.outcome === 'returned' ? counted : 0 }
   })
   if ('error' in out) return out as { error: string, statusCode: number }
-  await logAuditEvent({ userId: o.by, category: 'payment', action: `split.${o.outcome}`, targetType: 'payment_split', targetId: id, details: JSON.stringify({ sharePesewas: out.was, countsPesewas: out.now, note: o.note }) })
+  await trace({ action: `split.${o.outcome}`, userId: o.by, subject: { type: 'payment_split', id }, facts: { sharePesewas: out.was, countsPesewas: out.now, note: o.note } })
   return { ok: true }
 }
 

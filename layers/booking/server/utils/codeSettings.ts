@@ -1,7 +1,7 @@
 import { desc, eq, like, sql } from 'drizzle-orm'
 import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { settingsDiff, settingsProblems, withDefaults, type CodeSettings } from '../../shared/utils/codes'
 import { BookingError } from './submitBooking'
 
@@ -47,7 +47,7 @@ export async function saveCodeSettings(next: CodeSettings, opts: { userId: strin
     return { changes, updatedAt: now.toISOString() }
   })
   cached = null
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'codes.settings_changed', targetType: 'platform_setting', targetId: CODES_KEY, details: JSON.stringify({ reason, changes: out.changes }) })
+  await trace({ action: 'codes.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: CODES_KEY }, facts: { reason, changes: out.changes } })
   return out
 }
 

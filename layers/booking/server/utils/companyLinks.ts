@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { companyLink, corporateAccount, rateCard, rateCardPrice } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { cardOn, lastCardDay } from '../../shared/utils/corporate'
 import { COMPANY_TOKEN } from '../../shared/utils/companyLink'
 import { CorporateError } from './corporate'
@@ -46,7 +46,7 @@ export async function makeLink(orgId: string, accountId: string, base: string, b
     await tx.insert(companyLink).values({ organizationId: orgId, accountId, tokenHash: hashOf(token), expiresOn, createdBy: by })
     return { name: a.name, expiresOn }
   })
-  await logAuditEvent({ userId: by, category: 'booking', action: 'company.link_made', targetType: 'corporate_account', targetId: accountId, details: JSON.stringify({ company: out.name, expiresOn: out.expiresOn }) })
+  await trace({ action: 'company.link_made', userId: by, subject: { type: 'corporate_account', id: accountId }, facts: { company: out.name, expiresOn: out.expiresOn } })
   return { url: `${base}/c/${token}`, expiresOn: out.expiresOn }
 }
 
@@ -57,7 +57,7 @@ export async function endLink(orgId: string, accountId: string, by: string) {
   const done = await getAdminDB().update(companyLink).set({ endedAt: new Date(), endedBy: by })
     .where(and(eq(companyLink.accountId, accountId), eq(companyLink.organizationId, orgId), isNull(companyLink.endedAt))).returning({ id: companyLink.id })
   if (!done.length) throw new CorporateError(409, 'This company has no live booking link.')
-  await logAuditEvent({ userId: by, category: 'booking', action: 'company.link_ended', targetType: 'corporate_account', targetId: accountId, details: '{}' })
+  await trace({ action: 'company.link_ended', userId: by, subject: { type: 'corporate_account', id: accountId } })
   return { ended: true }
 }
 

@@ -7,7 +7,7 @@
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { booking, bookingLine, hold, moneyAttention, organization, paymentRefund, payoutItem, product, stayOrder, stayOrderItem, stayTap, stayUnit, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { addDaysIso } from '../../../catalogue/shared/utils/quote'
 import { CANT_WORDS, CHANGE_WHY, clampTap, forPeople, guestChange, stayWindow, tapItem, type CantReason, type HostDay, type HostItem, type HostStay, type HostStop, type ItemStatus, type ItemTap, type StayTapKind } from '../../shared/utils/inStay'
@@ -169,7 +169,7 @@ async function releaseItem(tx: Tx, itemId: string) {
 
 /** After something came off a company's bill: the booking's history, and what 82Brands must pay back by bank, if the company had paid for it */
 async function afterCredit(t: TakenOff, userId?: string) {
-  if (t.paid) await logAuditEvent({ userId, category: 'booking', action: 'booking.paid', targetType: 'booking', targetId: t.code, details: JSON.stringify({ from: 'confirmed', by: 'in-stay item taken off' }) })
+  if (t.paid) await trace({ action: 'booking.paid', userId, subject: { type: 'booking', id: t.code }, facts: { from: 'confirmed', by: 'in_stay_off' } })
   await settleStayOver(t.code)
 }
 
@@ -194,7 +194,7 @@ export async function cantDo(organizationId: string, itemId: string, reason: Can
     await tx.execute(sql`insert into stay_tap (id, organization_id, booking_id, item_id, kind, tapped_at, result, by_user_id) values (gen_random_uuid(), ${organizationId}::uuid, ${b!.id}::uuid, ${itemId}::uuid, 'cant', ${now.toISOString()}::timestamptz, 'applied', ${by.userId}::uuid)`)
     return off
   })
-  await logAuditEvent({ userId: by.userId, category: 'booking', action: 'booking.in_stay_refused', targetType: 'booking', targetId: done.code, details: JSON.stringify({ item: itemId, product: done.label, reason, amountPesewas: done.amount }) })
+  await trace({ action: 'booking.in_stay_refused', userId: by.userId, subject: { type: 'booking', id: done.code }, facts: { item: itemId, product: done.label, reason, amountPesewas: done.amount } })
   await tellPartnerRefused(done.line, now).catch(err => console.error('[in-stay] Could not tell the partner:', String((err as Error).message).slice(0, 160)))
   if (done.onCredit) {
     await afterCredit(done, by.userId)
@@ -308,7 +308,7 @@ export async function guestCancel(stay: Stay, unitId: string, itemId: string, no
   })
   if (off.again) return { refund: off.refund, amountPesewas: off.amount }
   const organizationId = stay.b.organizationId
-  await logAuditEvent({ category: 'booking', action: 'booking.in_stay_cancelled', targetType: 'booking', targetId: off.code, details: JSON.stringify({ item: itemId, product: off.label, amountPesewas: off.amount, ...(off.onCredit ? { onCredit: true } : {}) }) })
+  await trace({ action: 'booking.in_stay_cancelled', subject: { type: 'booking', id: off.code }, facts: { item: itemId, product: off.label, amountPesewas: off.amount, ...(off.onCredit ? { onCredit: true } : {}) } })
   await tellHostChange(itemId, 'cancelled', now).catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
   await tellPartnerRefused(off.line, now, true).catch(err => console.error('[in-stay] Could not tell the partner:', String((err as Error).message).slice(0, 160)))
   if (off.onCredit) {
@@ -364,7 +364,7 @@ export async function guestMove(stay: Stay, unit: { id: string, organizationId: 
     return { code: b.code, label: i.label, line: i.bookingLineId!, from: `${i.onDate} ${i.startTime}`.trim() }
   })
   if (!done) return { moved: true }
-  await logAuditEvent({ category: 'booking', action: 'booking.in_stay_moved', targetType: 'booking', targetId: done.code, details: JSON.stringify({ item: itemId, product: done.label, from: done.from, to: `${to.date} ${to.time}`.trim() }) })
+  await trace({ action: 'booking.in_stay_moved', subject: { type: 'booking', id: done.code }, facts: { item: itemId, product: done.label, from: done.from, to: `${to.date} ${to.time}`.trim() } })
   await tellHostChange(itemId, 'moved', now).catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
   await tellPartnerMoved(done.line, now, now).catch(err => console.error('[in-stay] Could not tell the partner:', String((err as Error).message).slice(0, 160)))
   return { moved: true }
@@ -418,14 +418,14 @@ export async function setUnit(organizationId: string, productId: string, input: 
   const [twin] = await db.select({ id: stayUnit.id }).from(stayUnit).where(and(eq(stayUnit.organizationId, organizationId), eq(stayUnit.label, input.label), ne(stayUnit.productId, productId))).limit(1)
   if (twin) throw new BookingError(409, `Another flat is already called ${input.label}.`)
   await db.insert(stayUnit).values({ organizationId, productId, label: input.label, active: input.active, code: newUnitCode() }).onConflictDoUpdate({ target: stayUnit.productId, set: { label: input.label, active: input.active, updatedAt: new Date() } })
-  await logAuditEvent({ userId, category: 'catalogue', action: 'in_stay.unit_set', targetType: 'product', targetId: p.slug, details: JSON.stringify({ label: input.label, active: input.active }) })
+  await trace({ action: 'in_stay.unit_set', userId, subject: { type: 'product', id: p.slug }, facts: { label: input.label, active: input.active } })
 }
 
 /** A new code: the printed card, and every phone that opened the menu with it, stop at once */
 export async function renewUnitCode(organizationId: string, productId: string, userId: string) {
   const [u] = await getAdminDB().update(stayUnit).set({ code: newUnitCode(), codeChangedAt: new Date() }).where(and(eq(stayUnit.productId, productId), eq(stayUnit.organizationId, organizationId))).returning({ label: stayUnit.label })
   if (!u) throw new BookingError(404, 'Flat not found')
-  await logAuditEvent({ userId, category: 'catalogue', action: 'in_stay.code_changed', targetType: 'stay_unit', targetId: u.label })
+  await trace({ action: 'in_stay.code_changed', userId, subject: { type: 'stay_unit', id: u.label } })
 }
 
 /** Puts a thing on the menu: not at all, as well as on the site, or only in the flats (then no public page, plan or API shows it) */
@@ -440,5 +440,5 @@ export async function setOnMenu(organizationId: string, productId: string, inSta
     if (t) throw new BookingError(409, `${p.name} is part of ${t.name}, so it has to stay on the site too.`)
   }
   await db.update(product).set({ inStay }).where(eq(product.id, p.id))
-  await logAuditEvent({ userId, category: 'catalogue', action: 'in_stay.menu_set', targetType: 'product', targetId: p.slug, details: JSON.stringify({ from: p.inStay, to: inStay }) })
+  await trace({ action: 'in_stay.menu_set', userId, subject: { type: 'product', id: p.slug }, facts: { from: p.inStay, to: inStay } })
 }
