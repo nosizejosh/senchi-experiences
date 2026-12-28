@@ -1,0 +1,45 @@
+---
+title: "Control room: is the business inside its limits"
+order: 72
+audience: [sys-admin]
+---
+
+# 72 Control room
+
+One page that says whether the business is inside its limits, and what to do when it isn't. **System → Control room.** It is made for a phone.
+
+## Read it from the top
+
+1. **Gates.** How far each of the three has come, and what is left. A gate never opens by itself: that is your decision.
+2. **Stop rules.** The two dates, with the days left and the numbers they ask for, then the two lines any quarter is held to. A date that has passed is judged on what was there that day. Bookings that come later don't undo it. Once you have decided, move the date in **System → Rules** and say why.
+3. **Sales this month** against what a month needs to break even. Sales are what guests paid, less refunds.
+4. **AI desks** against their caps.
+5. **Every rule,** the worst first.
+
+If a box at the top says figures are missing, some rules wait for you: enter them in **System → Costs and cash** ([70](70-costs-and-cash.md)).
+
+## What the colours mean
+
+| It says | It means |
+| --- | --- |
+| **Crossed** | A limit is crossed. What to do about it is on the rule |
+| **Close** | Inside the limit, and within a tenth of it by default |
+| **Inside** | Inside every limit it has |
+| **Watched** | There is a number, and nothing to hold it to today |
+| **No number** | Nothing can be said yet. The rule says why, such as a cost nobody has entered |
+
+A rule with a part nobody can say about isn't called **Inside**. A number more than 2 days old says it is out of date.
+
+## Open a rule
+
+Tap it for each of its numbers against its limit, what to do, and its last 90 days. The dashed line is the limit. Drag a finger along the line, or use the arrow keys, to read a day; every day is in the table under it. **Its limits and history** opens the rule in **System → Rules**, where a limit is changed.
+
+## See what is behind a number
+
+Tap a number at the top, or **What is behind it** on a rule. You get the bookings, stops, entries or accounts it was worked out from, with their sum. Each opens its own page. Bookings are shown by their codes, never a guest's name.
+
+A host's pages open only for its team. If you aren't in it, a booking opens its story in **Activity** instead.
+
+## Change how it reads
+
+At the bottom: how close counts as **Close**, how many days a trend shows, how old a number may be, when a stop date counts as close, and the day the week's summary ends on. It needs two-step sign-in and a reason. The limits themselves are in **System → Rules** ([71](71-rules.md)).
