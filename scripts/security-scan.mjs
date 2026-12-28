@@ -78,7 +78,7 @@ export const RULES = {
 
 /** Limits on what is reported. Not business rules (D267): nothing in the app reads them, and git is their history */
 export const LIMITS = {
-  /** 'low' to 'high'. Below it is counted, not listed: on 28 Dec 2026 'low' added 90 test passwords and tokens and 81 patterns, mostly in our own checks */
+  /** 'low' to 'high'. Below it is counted, not listed: on 28 Dec 2026 'low' added 92 test passwords and tokens and 85 patterns, mostly in our own checks */
   confidence: 'medium',
   /** 1 to 100 findings an issue: GitHub cuts an issue at 65,536 characters. The rest come the week after */
   listed: 50
@@ -177,6 +177,22 @@ export function secretFindings (report, least) {
   return { findings, lower, unsure: [...unsure] }
 }
 
+/**
+ * Keeps a finding in a merge only when the merge itself wrote the line. A merge
+ * is told as all it brings in, so a branch would answer for what develop had.
+ * `read(commit, path)` is a file's lines, or null; `parents(commit)` its parents
+ */
+export function ownLines (findings, parents, read) {
+  return findings.filter((f) => {
+    const [commit, path] = [f.attributes?.['git.sha'], f.location?.path]
+    const from = parents(commit)
+    if (from.length < 2) return true
+    const line = read(commit, path)?.[f.location.start_line - 1]
+    // Not a line of a file as it stands: keep it
+    return line == null || !from.some(p => read(p, path)?.includes(line))
+  })
+}
+
 function scanSecrets (repo, work, since) {
   // A clone cut short would look at less and find nothing
   if (git(repo, 'rev-parse', '--is-shallow-repository') === 'true') throw new Error('this clone is shallow, so commits are missing: git fetch --unshallow')
@@ -185,7 +201,13 @@ function scanSecrets (repo, work, since) {
   // What a merge itself adds, as when a clash is settled, is left out unless asked for
   const r = scanner('betterleaks', ['git', repo, '--config', join(HERE, 'security-secrets.toml'), '--redact', '--silent', '--no-banner', '--no-color', '--log-level', 'error', '--exit-code', '0', '--include', 'merges', '-o', out, ...(range ? ['--revision', range] : [])])
   if (r.status !== 0) throw new Error(`betterleaks stopped with ${r.status}: ${lastLine(r.err)}`)
-  return secretFindings(json(out))
+  const once = (go, kept = new Map()) => (...key) => kept.get(key.join('\0')) ?? kept.set(key.join('\0'), go(...key)).get(key.join('\0'))
+  const report = json(out)
+  report.findings = ownLines(report.findings ?? [], once(c => git(repo, 'rev-list', '--parents', '-n', '1', c).split(' ').slice(1)), once((c, path) => {
+    const r = run('git', ['-C', repo, 'show', `${c}:${path}`])
+    return r.status === 0 ? r.out.split(/\r?\n/) : null
+  }))
+  return secretFindings(report)
 }
 
 /** A Vue file's script as TypeScript, every line where it was: Opengrep no longer reads .vue */

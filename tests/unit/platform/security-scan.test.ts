@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import { LABEL, RULES, TOOLS, buildIssue, codeFindings, dependencyFindings, doorsOf, install, known, missed, outside, plain, readyLines, scannerEnv, secretFindings, sure, vueScript } from '../../../scripts/security-scan.mjs'
+import { LABEL, RULES, TOOLS, buildIssue, codeFindings, dependencyFindings, doorsOf, install, known, missed, outside, ownLines, plain, readyLines, scannerEnv, secretFindings, sure, vueScript } from '../../../scripts/security-scan.mjs'
 
 /**
  * The security scans (#1115, D27). What the scanners themselves find is proved
@@ -96,6 +96,15 @@ describe('what a scanner reports', () => {
     expect(lower).toBe(1)
     expect(secretFindings({ findings: [f('c'.repeat(40), '2026-12-03', 'c.ts', 'low')] }).unsure).toEqual(['stripe-access-token at c.ts:4'])
     expect(JSON.stringify(findings)).not.toMatch(/LEAKED|f1|someone/)
+  })
+
+  it('a secret in a merge only when the merge wrote it, not when it came with develop', () => {
+    const at = (sha: string, line: number) => ({ attributes: { 'git.sha': sha }, location: { path: 'a.ts', start_line: line } })
+    const parents = (c: string) => c === 'merge' ? ['mine', 'develop'] : ['one']
+    const files: Record<string, string[]> = { merge: ['x', 'from develop', 'typed in the merge'], mine: ['x'], develop: ['from develop', 'x'] }
+    const read = (c: string) => files[c] ?? null
+    expect(ownLines([at('merge', 2), at('merge', 3), at('plain', 1)], parents, read)).toEqual([at('merge', 3), at('plain', 1)])
+    expect(ownLines([at('merge', 9)], parents, read)).toHaveLength(1)
   })
 
   it('a risky pattern by its line of code, so moving it down the file isn\'t news', () => {

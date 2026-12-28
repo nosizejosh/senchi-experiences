@@ -27,7 +27,7 @@ Every Monday morning GitHub checks the code for passwords and keys left in it, r
 - **Anything else** can wait for the Site chat, which opens a `bug` for each one worth fixing. An issue labelled `one-way-door` touches payments, sign-in or the AI gateway, so you review its fix.
 - **Closing it:** "Close as completed" once all of it is fixed; "Close as not planned" if what is left is no danger to us. Otherwise it comes back the next week.
 
-To run one now: GitHub → Actions → **Weekly security scan** → **Run workflow**. It takes about five minutes.
+To run one now: GitHub → Actions → **Weekly security scan** → **Run workflow**. It takes about ten minutes at most.
 
 ## If you suspect a problem
 
