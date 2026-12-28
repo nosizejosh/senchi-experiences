@@ -501,6 +501,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | The planner opened from a shared link went to 205,682 bytes of JavaScript, over its 204,800 (D53), after two pull requests that each passed alone | The planner needed 20 lines from the organisers' file; the bundler sends the whole file, and what that file imports, to every page that uses any of it. Every extra file also costs about 300 bytes of its own, even one of 51 bytes | The helper moved into a file the planner downloads already (`useGroup.ts`): 2,147 bytes more than develop became 205 | Lighthouse in the smoke test (`resource-summary:script:size`) |
+## The planner over its limit again, with settings text inside (28 Dec 2026, #1166)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The planner opened from a shared link went to 206,222 bytes of JavaScript, over its 204,800 (D53), so every full pull request into develop failed | Pull requests that each passed alone added up. About 4 KB of the page was the back office's: the Partner answers settings (two numbers were read out of the group as the file loaded, so the bundler kept it all), the checks on photos and peak dates, the tax settings, and the helpers of Nuxt UI's `UIcon` for one WhatsApp icon (the icon library under it still comes, #1175) | What guests use sits apart from settings and checks; the icon is drawn in the page. About 201,950 bytes, and 2 to 4 KB less on the other guest pages | `scripts/guest-scripts.mjs` in the smoke test finds back-office text in guest scripts and prints each page's size; `guest-weight.test.ts` refuses a Nuxt UI component in a guest page or in the themes, catalogue, memories and help layers' guest files |
+
 ## A box changed the amount as it was left (27 Dec 2026, #1069)
 
 | What happened | Why | Fix | Check |

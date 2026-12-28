@@ -1238,6 +1238,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/host-booking-rules-check.mjs http://localhost:3000
 
+      - name: The rulebook, business limits as numbered rules (#1086, D430)
+        if: matrix.group == 'company'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/rulebook-check.mjs http://localhost:3000
+
       - name: Launch terms, Paystack's fee and the largest transfer as settings (#659, D272)
         if: matrix.group == 'money'
         run: |
@@ -1646,6 +1652,10 @@ jobs:
       - name: A plan survives no signal and a reload, and is priced again when back (#31, #255)
         if: matrix.group == 'guest'
         run: node scripts/offline-check.mjs http://localhost:3000
+
+      - name: Guest pages download no back-office text (#1166)
+        if: matrix.group == 'guest'
+        run: node scripts/guest-scripts.mjs http://localhost:3000
 
       - name: Guest flows in a real browser (#257)
         if: matrix.group == 'guest'
