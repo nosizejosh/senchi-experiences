@@ -49,6 +49,7 @@
   "receipt-check.mjs": 3,
   "refund-lost-check.mjs": 8,
   "retention-rules-check.mjs": 2,
+  "scout-check.mjs": 1,
   "signature-check.mjs": 2,
   "split-check.mjs": 3,
   "tax-check.mjs": 3,

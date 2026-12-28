@@ -4,6 +4,7 @@ import { member, organization, orgApplication, tester } from '~~/server/database
 import { requireAuth } from '~~/server/utils/auth'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
+import { onTheTeam } from '~~/server/utils/teamGate'
 import { canRead, renderManualPage, type Audience, type ManualPage } from '../lib/manualDoc'
 import { parseReleases, type Release } from '../lib/releases'
 import { fillHelpFacts } from '../lib/guestHelp'
@@ -55,7 +56,7 @@ export async function manualReaders(event: H3Event): Promise<Set<Audience>> {
     const orgs = await db.select({ isHost: organization.isHost, isPartner: organization.isPartner, applied: orgApplication.id })
       .from(member).innerJoin(organization, eq(organization.id, member.organizationId))
       .leftJoin(orgApplication, eq(orgApplication.organizationId, organization.id))
-      .where(and(eq(member.userId, user.id), or(eq(organization.isHost, true), eq(organization.isPartner, true), isNotNull(orgApplication.id))))
+      .where(and(eq(member.userId, user.id), onTheTeam, or(eq(organization.isHost, true), eq(organization.isPartner, true), isNotNull(orgApplication.id))))
     for (const o of orgs) {
       if (o.isHost) readers.add('host')
       if (o.isPartner) readers.add('partner')

@@ -80,7 +80,7 @@ If you need to know which env vars exist, read `.env.example`.
 - One app owned by 82Brands (the seller of record): engine, back office, and guest site/PWA.
 - Organisations have kind flags: `is_platform` (82Brands, slug `82brands`), `is_host` (tenants such as Senchi Retreat), `is_partner` (Dodi World and others). `partnership` links a host to each partner. One business can be both.
 - **Platform role** `user.role = 'sys-admin'` (only value besides `user`): System pages, `/api/admin/*`, creating organisations. Check with `isSystemAdmin()` / `requireSysAdmin()`.
-- **Tenant roles** `member.role = owner | admin | member` per organisation: check with `requirePermission()`; never use `user.role` for tenant access.
+- **Tenant roles** `member.role = owner | admin | member` per organisation: check with `requirePermission()`; never use `user.role` for tenant access. `scout` (D441) is in the organisation but not on its team: the shared guards refuse it, and a query on `member` that decides who may read adds `onTheTeam` (`docs/code/74-scouts.md`).
 - **Every tenant-owned table gets `organization_id` and RLS policies on membership.** Themes and policy presets are platform-wide. Catalogue tables and the rules the database enforces: `docs/code/20-catalogue-schema.md`. Add each new tenant table to `scripts/rls-cross-tenant.mjs`; `tests/unit/schema/rls-coverage.test.ts` fails a tenant table without RLS. Bookings belong to the host; booking lines name the supplying organisation; payouts go to organisations.
 - Sign-up is invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`; enforced in Better-Auth's `databaseHooks.user.create.before`. A business that signs itself up is no host until a sys-admin approves its application (D291, `server/utils/orgApplications.ts`).
 - Join history (D25): `joined_as`, `joined_via`, `created_at` are written once and never changed (`joined_as` follows an application until it is approved, D292); change kinds only through `setOrgKinds()` (stamps `host_since`/`partner_since`, audits). Partner → host requests: `org_kind_request`, decided in System → Organisations.
@@ -112,6 +112,7 @@ nuxt.config.ts extends: [
   layers/trails,         # AR treasure trails /trail/<product>, their editor and clips (D306, D307, docs/code/56); Go hunts /hunt/<plan code> (D383, D386, docs/code/67)
   layers/around,         # People around /around/<booking code>: what guests are up for, open tables, a chat after a yes (D384, D387, D388, D409, docs/code/68); off, and on the live site only once System → Planner has the lawyer's yes too
   layers/organisers,     # tour organisers /o/<slug>, /organise; shared plans open to join by link (D415 to D418, docs/code/70); off by default
+  layers/field,          # scouts /scout/<organisation>: areas, prospects, visits; System → Scouts (D441, D442, docs/code/74)
   layers/pipeline,       # 82Brands' own leads, their quotes' times, won as Companies (D439, D440, docs/code/73)
   layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set; the AI gateway every model call goes through, System → AI desks (D435, docs/code/72)
   layers/activity,       # the one event log, trace(), a booking's history (D402, docs/code/69)

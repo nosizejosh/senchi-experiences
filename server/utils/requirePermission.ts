@@ -22,7 +22,7 @@ import { getAuthSession } from './auth'
 import { useDB } from './db'
 import { member } from '../database/schema'
 import type { statement, RoleName } from './permissions'
-import { isRoleAtLeast, getHighestRole, owner, admin, member as memberRole, viewer } from './permissions'
+import { isRoleAtLeast, getHighestRole, owner, admin, member as memberRole, viewer, scout, isScoutRole, isTeamRole } from './permissions'
 
 export type Resource = keyof typeof statement
 export type PermissionCheck = Partial<Record<Resource, string[]>>
@@ -93,6 +93,8 @@ export async function requirePermission(
   }
 
   const userRole = membership[0].role
+  // A role nobody has defined may do nothing (#1102, D441)
+  if (!isTeamRole(userRole) && !isScoutRole(userRole)) throw createError({ statusCode: 403, statusMessage: 'Forbidden', message: 'Your role isn\'t one this organisation uses' })
   const highestRole = getHighestRole(userRole)
 
   // Check each permission
@@ -184,6 +186,7 @@ export async function checkPermission(
     }
 
     const userRole = membership[0].role
+    if (!isTeamRole(userRole) && !isScoutRole(userRole)) return { allowed: false, userId: session.user.id, orgId: activeOrgId, role: userRole, permissions, reason: 'Unknown role' }
     const highestRole = getHighestRole(userRole)
 
     // Check each permission
@@ -333,7 +336,8 @@ function checkRoleHasPermission(role: RoleName, resource: Resource, action: stri
     owner,
     admin,
     member: memberRole,
-    viewer
+    viewer,
+    scout
   }
   
   const roleDefinition = roleMap[role]
