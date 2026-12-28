@@ -2,14 +2,16 @@
  * The host brand add-on (#142, D38, D304). Pure: the server, the guest pages,
  * the back office and the tests share these rules. A host's brand may change
  * its logo, accent, accent text colour, heading font and corners on its own
- * storefront pages, and nothing else (the design system's Surfaces).
+ * storefront pages, and nothing else (the design system's Surfaces). What a
+ * guest page draws it with is in `hostBrandStyle.ts`: this file's billing brings
+ * the companies' and invoices' code along (#1174).
  * Money is integer pesewas.
  */
 import { accountProblems, tidyAccount, wrap } from '../../../booking/shared/utils/corporate'
 import { PDF_LINE } from '../../../booking/shared/utils/payouts'
 import { percentOf } from '../../../catalogue/shared/utils/tax'
 import { THEME_FONTS } from './themeRules'
-import { contrastRatio, DEFAULT_THEME_TOKENS, mix, safeTokens, type ThemeTokens } from './themeSkin'
+import { contrastRatio, DEFAULT_THEME_TOKENS } from './themeSkin'
 
 export const BRAND_RADII = ['0rem', '0.25rem', '0.5rem', '0.75rem', '1rem', '1.5rem'] as const
 
@@ -23,13 +25,6 @@ export interface BrandInput {
   billingAddress?: string | null
   billingTin?: string | null
   billingEmail?: string | null
-}
-
-/** What a guest page needs to draw a host's brand: nothing about billing */
-export interface PublicBrand {
-  name: string
-  logo: string | null
-  tokens: Pick<ThemeTokens, 'accent' | 'accentInk' | 'headingFont' | 'radius'>
 }
 
 /** The platform's own look, which a new brand starts from */
@@ -97,26 +92,6 @@ export function brandProblems(b: Required<BrandInput>): BrandProblem[] {
   const field: Record<string, string> = { name: 'billingName', address: 'billingAddress', tin: 'billingTin', billingEmail: 'billingEmail' }
   for (const p of a) out.push({ field: field[p.field] ?? p.field, message: p.message })
   return out
-}
-
-/**
- * The design system's variables a brand changes on its own pages: main buttons
- * and corners (guest buttons read these, not the theme's accent). The corners
- * keep the design system's steps around the chosen one. Focus, success,
- * warning, spacing and type sizes are never touched.
- */
-export function brandStyle(tokens: PublicBrand['tokens']): string {
-  const t = safeTokens(tokens)
-  const step = (times: number) => `calc(${t.radius} * ${times})`
-  return Object.entries({
-    '--ds-primary': t.accent,
-    '--ds-primary-hover': mix(t.accent, '#000000', 0.88),
-    '--ds-on-primary': t.accentInk,
-    '--ds-radius-s': step(0.5),
-    '--ds-radius-m': step(1),
-    '--ds-radius-l': step(1.5),
-    '--ds-radius-xl': step(2)
-  }).map(([k, v]) => `${k}: ${v}`).join('; ')
 }
 
 /** BRD-2027-0001: 82Brands' series for the add-on, apart from guests' and companies' INV */
