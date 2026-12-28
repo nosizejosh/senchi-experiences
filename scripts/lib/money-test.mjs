@@ -168,7 +168,7 @@ export async function notify(H, sk, event, data) {
 /** A person with a cookie jar; `ip` sets the address the rate limiter sees; `more` adds headers (a group member's token) */
 export function person(H) {
   const jar = new Map()
-  return async function call(method, path, body, ip, more = {}) {
+  async function call(method, path, body, ip, more = {}) {
     const headers = { origin: H, ...more }
     if (jar.size) headers.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
     if (body !== undefined) headers['content-type'] = 'application/json'
@@ -185,6 +185,11 @@ export function person(H) {
     try { json = JSON.parse(text) } catch { /* empty */ }
     return { status: res.status, text, json, disposition: res.headers.get('content-disposition'), location: res.headers.get('location') }
   }
+  /** A file, as a form sends it */
+  call.form = async (path, form) => (await fetch(H + path, { method: 'POST', headers: { origin: H, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') }, body: form })).status
+  /** The signed-in cookies, for a request that reads the answer's own headers or bytes */
+  call.cookies = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
+  return call
 }
 
 /**

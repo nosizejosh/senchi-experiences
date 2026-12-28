@@ -3,6 +3,7 @@ import { member, user as userTable } from '~~/server/database/schema'
 import { requireAuth } from '~~/server/utils/auth'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
+import { onTheTeam } from '~~/server/utils/teamGate'
 import { staffPhotoAddress, staffPhotoKey } from '../../../../../shared/utils/staffPhoto'
 import { orgFileStorage } from '../../../../utils/orgFiles'
 
@@ -22,7 +23,7 @@ export default defineEventHandler(async (event) => {
   if (!key) throw notFound()
   const db = getAdminDB()
   if (viewer.id !== userId && !isSystemAdmin(viewer.role)) {
-    const mine = db.select({ id: member.organizationId }).from(member).where(eq(member.userId, viewer.id))
+    const mine = db.select({ id: member.organizationId }).from(member).where(and(eq(member.userId, viewer.id), onTheTeam))
     const [shared] = await db.select({ id: member.id }).from(member).where(and(eq(member.userId, userId), inArray(member.organizationId, mine))).limit(1)
     if (!shared) throw notFound()
   }
