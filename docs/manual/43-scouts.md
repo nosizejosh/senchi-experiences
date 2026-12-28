@@ -68,13 +68,13 @@ A visit moves the status by itself. Nobody there changes nothing.
 
 ## How long a business is kept
 
-Each business is deleted by itself **12 months after the last visit or change**, or **6 months** after it if they said no. That is its contact, pin, notes, visits, pack and photos, papers included. **Kept until**, in the table, says the day. A visit or a change starts the time again.
+Each business is deleted by itself **12 months after the last visit or change** by default, or **6 months** after it if they said no. That is its contact, pin, notes, visits, pack and photos, papers included. **Kept until**, in the table, says the day. A visit or a change starts the time again.
 
 Change the two periods in **System → Guests and data**, at the bottom. They are common practice, not a number in the law, so ask the lawyer before making one longer. What a scout already found keeps the time it was found under, and the privacy notice says the new one at once.
 
-**When a business asks us to delete it,** find it by name or number, tap **Clear**, and type CLEAR. It needs two-step sign-in and can't be undone. Tell its scout: we keep nothing to stop somebody adding it again. If they ask what we hold, search their number in **System → Guests and data** and tap **Download their copy**.
+**When a business asks us to delete it,** find it by name or number, tap **Clear**, and type CLEAR. It needs two-step sign-in and can't be undone. Then tell its scout to delete any picture of it in their phone's own gallery, and not to add it again: we keep nothing to stop that. If they ask what we hold, search their number in **System → Guests and data** and tap **Download their copy**.
 
-Once a partner has joined, move what you need from the pack to the partner first: the pack still goes when its time is up.
+Once a partner has joined, move what you need from the pack to the partner first: the pack still goes when its time is up, sent or not.
 
 ## When two scouts find the same business
 
