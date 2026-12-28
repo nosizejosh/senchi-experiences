@@ -202,7 +202,7 @@ interface AnswerInput {
 }
 
 /** Asks the model, keeps the words and counts the cost: the same for the planner's chat and WhatsApp's (D302), so one cap covers both */
-export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string | null, effects: ConciergeEffects, turnsLeft: number }> {
+export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string | null, effects: ConciergeEffects, turnsLeft: number, /** Refused at the cap, reached since this message began */ atCap: boolean }> {
   const { c, isNew, month, settings, lim } = o
   const db = getAdminDB()
   // Earlier words only (tool answers are asked for again); a message that got no answer joins the next, so turns alternate as every provider expects
@@ -219,6 +219,7 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
   let steps: Array<{ tool: string, result: string }> = []
   let usage = { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }
   let calls = 0
+  let atCap = false
   try {
     // Through the one door every model call takes (#1093, D435). Counting stays here: a conversation has its own cost, and WhatsApp's messages count too
     const r = await askDesk({
@@ -231,6 +232,7 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
       limits: { modelCalls: lim.modelCallsPerTurn, maxOutputTokens: lim.maxOutputTokens, timeoutSeconds: lim.timeoutSeconds }
     })
     // Refused (switched off or at the cap since this message began): the planner answers, as when the provider fails
+    atCap = r.refused === 'over_cap'
     if (!r.refused) {
       reply = r.reply ? r.reply.slice(0, lim.replyChars) : null
       steps = r.steps
@@ -280,7 +282,7 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
       }
     }).returning()
   if (spend) await alertIfNeeded(spend, settings)
-  return { reply, effects, turnsLeft: Math.max(lim.turnsPerConversation - c.turns, 0) }
+  return { reply, effects, turnsLeft: Math.max(lim.turnsPerConversation - c.turns, 0), atCap }
 }
 
 /** What the concierge did with one WhatsApp message (D302) */
@@ -313,6 +315,8 @@ export async function conciergeWhatsAppTurn(input: { introduced: boolean, contac
   if (!on.on) return { ended: on.why === 'cap' ? 'limit' : 'off' }
   const env = conciergeEnv()
   const { settings } = await getConciergeSettings()
+  // Read fresh, as the planner's chat does: at the cap a person answers, not "try again" (#1200)
+  if (capState(microUsdToPesewas((await monthSpend(conciergeMonth(new Date()))).costMicroUsd, settings), settings) === 'over') return { ended: 'limit' }
   const lim = await rulesNow(CONCIERGE_LIMIT_RULES)
   const db = getAdminDB()
   let c: typeof conciergeConversation.$inferSelect | undefined
@@ -341,7 +345,7 @@ export async function conciergeWhatsAppTurn(input: { introduced: boolean, contac
     isNew = true
   }
   const words = scrubContact(input.text.slice(0, lim.messageChars)).text
-  const { reply, effects } = await answerAndRecord({
+  const { reply, effects, atCap } = await answerAndRecord({
     c, isNew, month: conciergeMonth(new Date()), settings, lim,
     asked: words,
     stored: words,
@@ -350,6 +354,7 @@ export async function conciergeWhatsAppTurn(input: { introduced: boolean, contac
     ctx: { theme: { slug: '', name: '' }, origin, plan: { date: conciergeToday(), guests: 2, stops: [] }, effects: {}, availabilityDays: lim.availabilityDays, channel: 'whatsapp' },
     whatsappMessages: input.introduced ? 1 : 2
   })
+  if (atCap) return { ended: 'limit' }
   return { conversationId: c.id, reply, link: effects.link?.url ?? null, person: !!effects.person, missed: !reply || !!effects.notUnderstood }
 }
 

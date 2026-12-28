@@ -70,7 +70,7 @@ const ACTION: Record<string, string> = {
   // Only 82Brands reads these (#1036): System → Activity
   'auth.sign-in.email': 'Sign-in', 'auth.sign-up.email': 'Account made', 'auth.forget-password': 'New password asked for', 'auth.request-password-reset': 'New password asked for', 'auth.reset-password': 'New password set', 'auth.change-email': 'Email changed', 'auth.change-password': 'Password changed',
   'auth.two-factor.verify-totp': 'Two-step code', 'auth.two-factor.verify-backup-code': 'Two-step backup code', 'auth.two-factor.enable': 'Two-step sign-in turned on', 'auth.two-factor.disable': 'Two-step sign-in turned off', 'user.remove': 'Account removed',
-  'ai.answered': 'An AI desk answered', 'ai.task_done': 'An AI desk\'s work done',
+  'ai.answered': 'An AI desk answered', 'ai.task_left': 'An AI desk left work for a person', 'ai.task_done': 'An AI desk\'s work done',
   'application.owner_told': 'Applicant told', 'application.platform_told': '82Brands told of an application', 'application.removed': 'Application removed',
   'codes.settings_changed': 'Code settings changed', 'concierge.settings_changed': 'Concierge settings changed', 'taxes.settings_changed': 'Tax settings changed', 'split.settings.update': 'Split payment settings changed', 'suggestions.weights.update': 'Suggestion weights changed', 'theme.publish': 'Theme published',
   'concierge.conversation_read': 'Conversation with the concierge read', 'help.questions_read': 'Questions to Help read', 'whatsapp.templates_sent': 'WhatsApp templates sent for approval',

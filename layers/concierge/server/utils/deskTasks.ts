@@ -4,6 +4,7 @@ import { aiDeskTask } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { AI_DESK_KEEPS, type AiDeskId, type AiRefusal } from '../../shared/utils/aiDesks'
 import { scrubContact } from '../../shared/utils/concierge'
+import { trace } from '../../../activity/server/utils/trace'
 
 /**
  * Work a desk leaves for a person (#1093, D435): what it couldn't do, and
@@ -29,7 +30,9 @@ export async function leaveTask(t: LeftTask): Promise<string | null> {
   try {
     const [row] = await getAdminDB().insert(aiDeskTask).values({ desk: t.desk, workKey, why: t.why, title, note, subjectType: t.about?.type ?? null, subjectId: t.about?.id ?? null })
       .onConflictDoUpdate({ target: aiDeskTask.workKey, targetWhere: sql`${aiDeskTask.doneAt} is null`, set: { times: sql`${aiDeskTask.times} + 1`, lastAt: new Date() } })
-      .returning({ id: aiDeskTask.id })
+      .returning({ id: aiDeskTask.id, times: aiDeskTask.times })
+    // Its beginning is in the event log as its end is (`ai.task_done`): which desk, which task and why, never its words (D402)
+    if (row?.times === 1) await trace({ action: 'ai.task_left', kind: 'system', level: 'platform', subject: { type: 'ai_desk', id: t.desk }, facts: { desk: t.desk, item: row.id, reason: t.why } })
     return row?.id ?? null
   }
   catch (e) {

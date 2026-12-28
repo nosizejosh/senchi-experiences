@@ -807,6 +807,17 @@ try {
   check(r.status === 409, `after 24 hours it is refused (got ${r.status})`)
   r = await admin('POST', `/api/host/senchi/chats/${chat.id}/done`, {})
   check(r.status === 200 && (await db.query(`SELECT state FROM whatsapp_chat WHERE id = $1`, [chat.id])).rows[0].state === 'concierge', 'Done hands it back to the concierge')
+  // At the month's cap a person answers at once, though the site last looked a moment ago and had room (#1200)
+  await says(GUEST_CHAT, 'how much for 3 of us?')
+  await waitFor(() => lastText(GUEST_CHAT).startsWith('That day'), 25_000)
+  const spent = (await db.query(`UPDATE concierge_spend SET cost_micro_usd = cost_micro_usd + 1000000000 WHERE month = date_trunc('month', now() at time zone 'utc')::date RETURNING cost_micro_usd`)).rowCount
+  const [askedBefore, sentBefore] = [asked.length, sent(GUEST_CHAT).length]
+  await says(GUEST_CHAT, 'and for 4 of us?')
+  await waitFor(() => sent(GUEST_CHAT).length > sentBefore, 15_000)
+  const full = (await db.query(`SELECT state, reason FROM whatsapp_chat WHERE id = $1`, [chat.id])).rows[0]
+  check(spent === 1 && full.state === 'person' && full.reason === 'limit' && asked.length === askedBefore && !lastText(GUEST_CHAT).startsWith('That day'), `at the cap a person answers, and no model is asked (${full.state}, ${full.reason}: ${lastText(GUEST_CHAT).slice(0, 60)})`)
+  await db.query(`UPDATE concierge_spend SET cost_micro_usd = cost_micro_usd - 1000000000 WHERE month = date_trunc('month', now() at time zone 'utc')::date`)
+  await admin('POST', `/api/host/senchi/chats/${chat.id}/done`, {})
   await says(GUEST_CHAT, 'STOP')
   await waitFor(() => lastText(GUEST_CHAT).startsWith('Done: no more'), 15_000)
   r = await admin('POST', `/api/host/senchi/chats/${chat.id}/reply`, { text: 'One more thing' })
