@@ -8,5 +8,5 @@ import { conciergeEnv } from '../../../concierge/server/utils/conciergeEnv'
  */
 export function askHelpEnv(env: Record<string, string | undefined> = process.env) {
   const c = conciergeEnv(env)
-  return { enabled: env.NUXT_HELP_ASK_ENABLED === 'true', keySet: c.keySet, key: c.key, provider: c.provider, model: c.model, baseUrl: c.baseUrl }
+  return { enabled: env.NUXT_HELP_ASK_ENABLED === 'true', keySet: c.keySet, provider: c.provider, model: c.model, baseUrl: c.baseUrl }
 }

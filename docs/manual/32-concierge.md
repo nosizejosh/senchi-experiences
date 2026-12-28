@@ -6,7 +6,7 @@ audience: [sys-admin]
 
 # 32 The concierge
 
-The AI concierge answers guests in the planner's talk box, for anything the planner can't do itself (D248). It only talks: every price comes from the quote engine, and guests book and pay in the planner. It is paid from 82Brands profit, never Senchi building money (D239). What guests see: [08 The AI helper in the planner](08-guest-site.md#the-ai-helper-in-the-planner).
+The AI concierge answers guests in the planner's talk box, for anything the planner can't do itself (D248). It only talks: every price comes from the quote engine, and guests book and pay in the planner. It is paid from 82Brands profit, never Senchi building money (D239). It is one of the site's AI desks ([22 The AI desks](22-ai-and-agents.md#the-ai-desks)). What guests see: [08 The AI helper in the planner](08-guest-site.md#the-ai-helper-in-the-planner).
 
 ## Switching it on
 
