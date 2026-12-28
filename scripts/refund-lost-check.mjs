@@ -582,13 +582,15 @@ try {
 
     // One a change put back to booked before D360: the migration finds it, once, and nothing else
     const again = readFileSync(new URL('../supabase/migrations/0123_paid_again_after_a_goodwill.sql', import.meta.url), 'utf8')
+    // A migration writes the old log's own table, not this check's view of the new one (#1037)
+    const migrate = async () => { await db.query('SET search_path = public, pg_temp'); try { return await db.query(again) } finally { await db.query('RESET search_path') } }
     const k = await book([SLUG], 2, inDays(46))
     await paid(await checkout(k))
     await db.query(`UPDATE booking SET status = 'confirmed' WHERE code = $1`, [h.code])
     // …nor one that is short for another reason: each made from the paid one, then put back
     const only = async (what, change, undo) => {
       await db.query(change, [h.code])
-      await db.query(again)
+      await migrate()
       const s = (await db.query('SELECT status FROM booking WHERE code = $1', [h.code])).rows[0].status
       await db.query(undo, [h.code])
       check(s === 'confirmed', `not one ${what} (${s})`)
@@ -598,11 +600,11 @@ try {
     await only('paid in shares', `UPDATE booking SET split = 'equal' WHERE code = $1`, 'UPDATE booking SET split = NULL WHERE code = $1')
     await only('with a payment held to go back', `UPDATE payment SET refund_held_at = now() WHERE purpose = 'balance' AND booking_id = ${mine}`, `UPDATE payment SET refund_held_at = NULL WHERE booking_id = ${mine}`)
     await only('whose total rose', 'UPDATE booking SET total_pesewas = total_pesewas + 100 WHERE code = $1', 'UPDATE booking SET total_pesewas = total_pesewas - 100 WHERE code = $1')
-    await db.query(again)
+    await migrate()
     const now = async x => (await db.query('SELECT status FROM booking WHERE code = $1', [x.code])).rows[0].status
     check(await now(h) === 'paid' && await now(k) === 'confirmed', `a paid one put back to booked is paid again; one with its balance to come isn't (${await now(h)}, ${await now(k)})`)
-    await db.query(again)
-    const told = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = $1 AND details LIKE '%#918%'`, [h.code])).rows[0].n
+    await migrate()
+    const told = (await db.query(`SELECT count(*)::int AS n FROM public.audit_log WHERE target_id = $1 AND details LIKE '%#918%'`, [h.code])).rows[0].n
     check(told === 1, `in its history once, however often it runs (${told})`)
 
     // A cheaper weather change came off the price: a dearer date later is owed in full. The change's row as applyChange() leaves it

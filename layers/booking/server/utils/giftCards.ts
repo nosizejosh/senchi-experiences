@@ -200,8 +200,9 @@ async function salesAlert() {
   if (!first.length) return
   await trace({ action: 'gift_card.sales_alert', subject: { type: 'day', id: day }, facts: { totalPesewas: total, limitPesewas: limit } })
   if (!can) return
-  await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to, subject: `Gift cards: ${cedis(total)} sold today`, text: `Gift card sales today have passed ${cedis(limit)} (the alert in System → Gift cards and codes → Settings): ${cedis(total)} so far.\n\n${s.base}/admin/82brands/system/gift-cards` }, { idempotencyKey: `gift-sales-${day}` })
-    .catch(() => null)
+  const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to, subject: `Gift cards: ${cedis(total)} sold today`, text: `Gift card sales today have passed ${cedis(limit)} (the alert in System → Gift cards and codes → Settings): ${cedis(total)} so far.\n\n${s.base}/admin/82brands/system/gift-cards` }, { idempotencyKey: `gift-sales-${day}` })
+    .catch((err: Error) => ({ error: err }))
+  if (res.error) await db.update(activityAlert).set({ notifiedVia: 'none', notifyError: safeSubject(String(res.error.message)) }).where(eq(activityAlert.id, first[0]!.id))
 }
 
 /** The card's page for whoever has its link: no buyer contact, the code only once it's issued */

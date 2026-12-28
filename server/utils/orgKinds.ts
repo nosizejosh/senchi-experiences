@@ -13,13 +13,15 @@ import { getAdminDB } from './db-admin'
 import { requireAuth } from './auth'
 import { isSystemAdmin } from './isSystemAdmin'
 import { trace } from '../../layers/activity/server/utils/trace'
+import { fieldsChanged } from '../../layers/activity/shared/utils/activity'
 
 export type OrgKindFlags = { isHost?: boolean, isPartner?: boolean }
 export type JoinedAs = 'platform' | 'host' | 'partner' | 'organiser'
 export type JoinedVia = 'bootstrap' | 'platform' | 'self_signup'
 
-/** Set kind flags, stamping host_since / partner_since the first time, and audit it. `db`: a transaction it must stand or fall with */
-export async function setOrgKinds(orgId: string, flags: OrgKindFlags, actorId: string | null, reason: string, db: Pick<ReturnType<typeof getAdminDB>, 'select' | 'update'> = getAdminDB()) {
+/** Set kind flags, stamping host_since / partner_since the first time, and audit it. `tx`: a transaction it must stand or fall with, its line too */
+export async function setOrgKinds(orgId: string, flags: OrgKindFlags, actorId: string | null, reason: string, tx?: Pick<ReturnType<typeof getAdminDB>, 'select' | 'update' | 'insert' | 'execute'>) {
+  const db = tx ?? getAdminDB()
   const [org] = await db.select().from(organization).where(eq(organization.id, orgId)).limit(1)
   if (!org) throw createError({ statusCode: 404, statusMessage: 'Organisation not found' })
   const now = new Date()
@@ -38,8 +40,9 @@ export async function setOrgKinds(orgId: string, flags: OrgKindFlags, actorId: s
     action: 'kind_changed',
     userId: actorId ?? undefined,
     subject: { type: 'organization', id: orgId },
-    facts: { from: { isHost: org.isHost, isPartner: org.isPartner }, to: flags, reason }
-  })
+    facts: { reason },
+    change: fieldsChanged(org, { ...org, ...flags }, ['isHost', 'isPartner'])
+  }, tx)
   return { ...org, ...update }
 }
 

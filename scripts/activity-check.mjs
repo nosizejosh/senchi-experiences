@@ -178,10 +178,28 @@ try {
   check(['booking.submitted', 'payment.checkout_started', 'payment.received', 'booking.confirmed'].every(a => es.filter(e => e.action === a).every(e => e.supplier_organization_id === null)), 'the guest\'s payment and the booking itself aren\'t the partner\'s')
 
   console.log('== moved to another day, then cancelled: the partner reads both, the host each once (#1034)')
+  // Another partner's stop, taken off while it was a quote: it never heard of this booking
+  const dodi = (await one(`SELECT id FROM organization WHERE slug = 'dodi-world'`)).id
+  const lineFor = (booking, org, status, amount) => db.query(`INSERT INTO booking_line (id, organization_id, booking_id, supplier_organization_id, product_slug, label, booking_mode, sort_order, on_date, status, amount_pesewas) SELECT gen_random_uuid(), organization_id, id, $2, 'activity-other-stop', 'Activity other stop', 'instant', 9, on_date, $3, $4 FROM booking WHERE id = $1`, [booking, org, status, amount])
+  await lineFor(own.id, dodi, 'cancelled', null)
   const linesOf = async (action) => (await eventsOf(b.code)).filter(e => e.action === action)
   r = await admin('POST', `/api/host/senchi/bookings/${b.code}/move`, { date: inDays(31), reason: 'Rain, says Yaa on 024 000 0095', partnersAgreed: true })
   const [movedFor] = await linesOf('partner.booking_moved')
   check(r.status === 200 && (await linesOf('partner.booking_moved')).length === 1 && movedFor.supplier_organization_id === partnerId && movedFor.organization_id === host.id && movedFor.facts?.from === inDays(30) && movedFor.facts.to === inDays(31) && Object.keys(movedFor.facts).length === 2, `moved: the partner has a line of its own, the two days and no more (${r.status} ${r.text.slice(0, 100)}, ${JSON.stringify(movedFor?.facts)})`)
+
+  console.log('== one partner says no: the other hears it is off, not who said no')
+  const two = await book()
+  const twoPay = await admin('POST', `/api/bookings/${two.code}/pay`, { token: two.token }, `10.91.0.${++ip}`)
+  const twoId = paystack.state.nextId++
+  paystack.state.charges.set(twoPay.json.reference, { amount: twoPay.json.amountPesewas, status: 'success', id: twoId })
+  await notify(H, sk, 'charge.success', { id: twoId, reference: twoPay.json.reference, amount: twoPay.json.amountPesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${twoId}`)
+  await handled(db, `charge.success:${twoId}`, 80)
+  const twoRow = await one('SELECT b.id, l.id AS line FROM booking b JOIN booking_line l ON l.booking_id = b.id WHERE b.code = $1', [two.code])
+  await lineFor(twoRow.id, dodi, 'held', 5000)
+  r = await partnerOwner.who('POST', `/api/partner/${PSLUG}/lines/${twoRow.line}/answer`, { answer: 'decline', reason: 'full', confirm: true })
+  const offs = (await eventsOf(two.code)).filter(e => e.action === 'partner.booking_off')
+  check(r.status === 200 && offs.length === 1 && offs[0].supplier_organization_id === dodi && offs[0].actor_kind === 'system' && !JSON.stringify(offs[0]).includes(partnerId) && !JSON.stringify(offs[0]).includes(partnerOwner.id), `one line, for the other partner, with nothing of the one that said no (${r.status} ${r.text.slice(0, 80)}, ${offs.length}, ${offs[0]?.actor_kind})`)
 
   console.log('== staff send a message and give a reason; neither\'s words are kept')
   r = await hostAdmin.who('POST', `/api/host/senchi/bookings/${b.code}/messages`, { kind: 'booking' })
@@ -235,7 +253,11 @@ try {
   for (const [action, target, at] of [['push_trip', own.id, '2 days'], ['booking.quoted', b.code, '3 days']]) {
     await db.query(`INSERT INTO audit_log (user_id, category, action, target_type, target_id, status, details, created_at) VALUES ($1, $2, $3, 'booking', $4, 'success', $5, (now() at time zone 'utc') - $6::interval)`, [adminId, action.startsWith('push') ? 'messages' : 'booking', action, target, JSON.stringify({ totalPesewas: 52600, contactPhone: '+233240000095' }), at])
   }
+  // And one written while both logs were: its words are in the old one's row (#1037)
+  const oldRow = (await one(`INSERT INTO audit_log (user_id, category, action, target_type, target_id, status, details, created_at) VALUES ($1, 'booking', 'booking.requoted', 'booking', $2, 'success', $3, now()) RETURNING id`, [adminId, b.code, JSON.stringify({ totalPesewas: 52600, reason: 'Old words for Yaa' })])).id
+  await db.query(`INSERT INTO activity_event (id, level, kind, organization_id, actor_kind, actor_user_id, action, booking_id, booking_code, audit_id) VALUES (gen_random_uuid(), 'tenant', 'booking', $1, 'user', $2, 'booking.requoted', $3, $4, $5)`, [host.id, adminId, own.id, b.code, oldRow])
   r = await hostAdmin.who('GET', `/api/host/senchi/bookings/${b.code}`)
+  check(r.json?.history?.find(x => x.action === 'booking.requoted')?.details?.reason === 'Old words for Yaa', `a reason from before the old log stopped is still read (${JSON.stringify(r.json?.history?.find(x => x.action === 'booking.requoted')?.details)})`)
   const h = r.json?.history ?? []
   const said = h.map(x => x.action)
   check(r.status === 200 && ['booking.submitted', 'payment.received', 'partner.ask_told', 'booking.line_accepted', 'booking.message_sent', 'payment.refund_requested'].every(a => said.filter(x => x === a).length === 1), `each event once (${said.join(' → ')})`)
@@ -372,7 +394,7 @@ try {
   // A flat's card made again
   const flat = randomUUID()
   await db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status) VALUES ($1, $2, $2, $3, 'stay_night', 'Activity check flat', 'night', 10000, 11800, 'instant', 'draft')`, [flat, host.id, `activity-flat-${suffix}`])
-  const card = (await one(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, $3, $4) RETURNING id`, [host.id, flat, `Z${suffix.slice(0, 6)}`, `activity-${suffix}`])).id
+  const card = (await one(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, $3, $4) RETURNING id`, [host.id, flat, `Z${suffix.slice(0, 6)}`, Array.from({ length: 12 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('')])).id
   r = await hostAdmin.who('POST', `/api/host/senchi/in-stay/units/${flat}/code`)
   const madeAgain = got(await feed(hostAdmin.who, 'senchi'), 'in_stay.code_changed', `Z${suffix.slice(0, 6)}`)
   check(r.status === 200 && madeAgain?.by === 'Activity Esi', `which flat's card was made again (${r.status} ${r.text.slice(0, 80)}, ${JSON.stringify(madeAgain?.about)})`)
@@ -611,7 +633,8 @@ try {
   await db.query(`UPDATE booking SET status = 'expired', hold_expires_at = NULL, on_date = current_date - 3 WHERE code = $1`, [b2.code])
   await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b.code])
   await db.query(`UPDATE booking_line SET on_date = current_date - 3 WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
-  await db.query(`UPDATE payment_refund SET status = 'processed', processed_at = now() WHERE booking_id = $1`, [own.id])
+  await db.query(`UPDATE payment_refund SET status = 'processed', processed_at = now() WHERE booking_id = ANY($1)`, [[own.id, twoRow.id]])
+  await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [two.code])
   await withTwoStep(db, adminEmail, async () => {
     r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: codes.length, signups: 0 } })
   })
@@ -620,6 +643,8 @@ try {
   check(before.length > 0 && JSON.stringify(after.slice(0, before.length)) === JSON.stringify(before), `its ${before.length} events are as they were`)
   const said3 = (await eventsOf(b2.code)).filter(e => e.action === 'guest.forgotten')
   check((await one(`SELECT count(*)::int AS n FROM activity_words WHERE booking_id = ANY(SELECT id FROM booking WHERE code = ANY($1))`, [codes])).n === 0, 'the words staff typed beside its events went with them')
+  const oldKept = (await one('SELECT details FROM audit_log WHERE id = $1', [oldRow])).details
+  check(oldKept === JSON.stringify({ totalPesewas: 52600 }), `and what was typed in the old log, the rest kept (${oldKept})`)
   const once = (await db.query(`SELECT * FROM activity_event WHERE action = 'guest.forgotten' AND level = 'platform' AND request_id = $1`, [said3[0]?.request_id])).rows
   check(once.length === 1 && once[0].facts?.bookings === codes.length && once[0].booking_id === null, `one line for 82Brands says it, however many bookings (${once.length}, ${JSON.stringify(once[0]?.facts)})`)
   check(said3.length === 1 && said3[0].level === 'tenant' && said3[0].organization_id === host.id && said3[0].kind === 'access' && said3[0].facts.reason === 'request', `and its host reads that its guest was forgotten (${said3.length}, ${JSON.stringify(said3[0]?.facts)})`)

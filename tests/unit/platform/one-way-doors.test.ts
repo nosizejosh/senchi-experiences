@@ -201,7 +201,8 @@ describe('hard blocks in the code (D88)', () => {
     expect(route).toMatch(/requireSysAdmin\(event\)[\s\S]*requireTwoStep\(/)
     const util = readFileSync(join(root, 'server/utils/removeUser.ts'), 'utf8')
     expect(util).toMatch(/confirmEmail/)
-    expect(util).toMatch(/action: 'user\.remove'/)
+    // Its line is in the same transaction as the delete, not only the refusals'
+    expect(util).toMatch(/tx\.delete\(userTable\)[\s\S]*trace\(\{ action: 'user\.remove', userId: by,.*\}, tx\)/)
     // The checks and the delete share one locked transaction, and a tester's paid records are never cascaded away
     expect(util).toMatch(/db\.transaction[\s\S]*pg_advisory_xact_lock[\s\S]*is_tester[\s\S]*last_sys_admin[\s\S]*only_owner[\s\S]*tx\.delete\(userTable\)/)
     // The page never calls it directly

@@ -133,7 +133,7 @@ async function issueReferralCodes(s: CodeSettings) {
         .onConflictDoNothing({ target: promoCode.code }).returning({ id: promoCode.id })
       if (row) {
         made++
-        await trace({ action: 'referral.code_issued', subject: { type: 'booking', id: r.id }, facts: { code } })
+        await trace({ action: 'referral.code_issued', subject: { type: 'booking', id: r.id } })
         break
       }
     }
@@ -196,11 +196,11 @@ async function rewardReferrers(s: CodeSettings) {
     })
     if (typeof result === 'object') {
       given++
-      await trace({ action: 'referral.rewarded', subject: { type: 'booking', id: d.code }, facts: { code: t.code, amountPesewas: result.amountPesewas, ...(result.amountPesewas < t.referrerRewardPesewas ? { keptPesewas: Number(d.kept), ofPesewas: Number(d.total) } : {}) } })
+      await trace({ action: 'referral.rewarded', subject: { type: 'booking', id: d.code }, facts: { amountPesewas: result.amountPesewas, ...(result.amountPesewas < t.referrerRewardPesewas ? { keptPesewas: Number(d.kept), ofPesewas: Number(d.total) } : {}) } })
       await sendCard(result.cardId)
     }
     else if (result !== 'already settled') {
-      await trace({ action: 'referral.not_rewarded', subject: { type: 'booking', id: d.code }, facts: { code: t.code, why: result } })
+      await trace({ action: 'referral.not_rewarded', subject: { type: 'booking', id: d.code }, facts: { why: result } })
     }
   }
   return given

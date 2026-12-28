@@ -43,7 +43,7 @@ export async function saveTaxSettings(next: TaxSettings, opts: { userId: string,
     return { changes, updatedAt: now.toISOString() }
   })
   cached = null
-  await trace({ action: 'taxes.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: TAXES_KEY }, facts: { reason, changes: out.changes } })
+  await trace({ action: 'taxes.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: TAXES_KEY }, facts: { reason }, change: out.changes })
   return out
 }
 

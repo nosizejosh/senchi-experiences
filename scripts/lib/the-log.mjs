@@ -9,8 +9,8 @@ export async function readTheLog(db) {
   await db.query(`
     CREATE OR REPLACE TEMP VIEW audit_log AS
     SELECT e.id, e.actor_user_id AS user_id, e.action, e.outcome AS status, e.subject_type AS target_type, CASE WHEN e.subject_type = 'platform_setting' AND e.organization_id IS NOT NULL THEN e.subject_id || '@' || e.organization_id ELSE e.subject_id END AS target_id, e.at AS created_at,
-      CASE WHEN e.action ~ '^(memory|albums|push_memories)' THEN 'memories' WHEN e.kind = 'message' AND e.action !~ '[.]' THEN 'messages' WHEN e.action LIKE 'booking.%' THEN 'booking' ELSE e.kind END AS category,
-      replace(replace((coalesce(e.facts, '{}') || jsonb_strip_nulls(jsonb_build_object('about', w.about, 'reason', coalesce(e.facts->>'reason', w.reason), 'error', w.error, 'change', e.change, 'reference', coalesce(e.facts->>'reference', e.payment_reference))))::text, '": ', '":'), ', "', ',"') AS details
+      CASE WHEN e.action ~ '^(memory|albums|push_memories)' THEN 'memories' WHEN e.action LIKE 'booking.%' THEN 'booking' WHEN e.kind = 'message' THEN 'messages' ELSE e.kind END AS category,
+      replace(replace((coalesce(e.facts, '{}') || jsonb_strip_nulls(jsonb_build_object('about', w.about, 'reason', coalesce(e.facts->>'reason', w.reason), 'error', w.error, 'reference', coalesce(e.facts->>'reference', e.payment_reference))) || CASE WHEN e.change IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('change', e.change) END)::text, '": ', '":'), ', "', ',"') AS details
     FROM public.activity_event e LEFT JOIN public.activity_words w ON w.event_id = e.id`)
 }
 

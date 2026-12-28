@@ -2,7 +2,7 @@ import { WISHES_START } from '../../shared/utils/notes'
 import { and, eq, inArray, isNotNull, isNull, like, or, sql, type SQL } from 'drizzle-orm'
 import { booking, bookingLine, bookingNote, bookingPayer, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, stayOrder, stayOrderItem, stayTap, theme, tripRating, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { forgetWords, trace } from '../../../activity/server/utils/trace'
+import { forgetCardWords, forgetWords, trace } from '../../../activity/server/utils/trace'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { eraAt, type RuleEra } from '../../../shared/shared/utils/ruleSettings'
 import { memoryKeptUntil, oldEnough, retentionCutoff } from '../../shared/utils/retention'
@@ -338,8 +338,10 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   if (m.bookings.length || m.signups.length || m.plans.length || m.surprises.length) await anonymise(m, { userId: by, reason: 'request' }, album)
   // Gift cards sent to them (#62): the address, names and message go; the card keeps working
   if (cards) {
-    await forgetCardContacts({ sendTo })
-    await trace({ action: 'guest.gift_cards_forgotten', userId: by, subject: { type: 'guest' }, facts: { reason: 'request', items: cards } })
+    await getAdminDB().transaction(async (tx) => {
+      await forgetCardContacts({ sendTo }, tx)
+      await trace({ action: 'guest.gift_cards_forgotten', userId: by, subject: { type: 'guest' }, facts: { reason: 'request', items: cards } }, tx)
+    })
   }
   // The chat's words and number go together, with what ties the message log to them (#61, D302)
   if ('phone' in key) await forgetWhatsApp([key.phone], by)
@@ -411,11 +413,14 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
  * whoever holds the code); the retention job clears them on cards bought
  * under a period whose cutoff their use-by date is past. Never deletes a card.
  */
-export async function forgetCardContacts(by: { sendTo: string } | { endedBefore: string, boughtFrom: Date | null, boughtTo: Date | null }) {
+export async function forgetCardContacts(by: { sendTo: string } | { endedBefore: string, boughtFrom: Date | null, boughtTo: Date | null }, tx?: Parameters<typeof forgetCardWords>[1]): Promise<number> {
+  if (!tx) return await getAdminDB().transaction(async (own): Promise<number> => await forgetCardContacts(by, own))
   const where = 'sendTo' in by
     ? sql`lower(send_to) = lower(${by.sendTo})`
     : sql`valid_until < ${by.endedBefore}::date and created_at >= ${by.boughtFrom?.toISOString() ?? '-infinity'}::timestamptz and created_at < ${by.boughtTo?.toISOString() ?? 'infinity'}::timestamptz`
-  const r = await getAdminDB().execute(sql`update gift_card set send_to = null, recipient_name = null, from_name = null, note = null, updated_at = now() where ${where} and (send_to is not null or recipient_name is not null or from_name is not null or note is not null) returning id`)
+  const r = await tx.execute(sql`update gift_card set send_to = null, recipient_name = null, from_name = null, note = null, updated_at = now() where ${where} and (send_to is not null or recipient_name is not null or from_name is not null or note is not null) returning id`)
+  // A reason typed when it was frozen or refunded can name them
+  await forgetCardWords(r.rows.map(x => String(x.id)), tx)
   return r.rows.length
 }
 

@@ -47,7 +47,7 @@ export async function saveCodeSettings(next: CodeSettings, opts: { userId: strin
     return { changes, updatedAt: now.toISOString() }
   })
   cached = null
-  await trace({ action: 'codes.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: CODES_KEY }, facts: { reason, changes: out.changes } })
+  await trace({ action: 'codes.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: CODES_KEY }, facts: { reason }, change: out.changes })
   return out
 }
 

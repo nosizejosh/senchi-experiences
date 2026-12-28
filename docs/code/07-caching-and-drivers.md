@@ -353,13 +353,12 @@ NUXT_CF_HYPERDRIVE_ID=...
 
 ### Redis Health
 
-Monitor Redis failures via audit log:
+Monitor Redis failures in the event log, or search System → Activity for `redis`:
 
 ```sql
-SELECT * FROM audit_log 
-WHERE category = 'infra' 
-AND action LIKE 'redis_%_failed'
-ORDER BY created_at DESC;
+SELECT e.at, e.action, w.error FROM activity_event e LEFT JOIN activity_words w ON w.event_id = e.id
+WHERE e.action LIKE 'redis_%_failed'
+ORDER BY e.at DESC;
 ```
 
 ### Connection Pool Stats

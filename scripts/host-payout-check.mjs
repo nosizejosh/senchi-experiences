@@ -541,7 +541,7 @@ try {
     check(r.json.own.owingPesewas === 0 && r.json.own.months.length === 2 && r.json.own.months.every(m => m.leftPesewas === 0 && m.writtenOffPesewas > 0 && !('writeOffReason' in m)), 'the host sees both written off, without why')
     r = await admin('GET', `${base}/payouts`)
     check(r.json.own.months.find(m => m.month === '2020-02')?.writeOffReason === 'Charged by mistake', 'a sys-admin sees why')
-    const logged = await q(`SELECT details FROM audit_log WHERE action = 'host_charge.written_off' AND target_id = $1 ORDER BY created_at`, [HOST])
+    const logged = await q(`SELECT details FROM audit_log WHERE action = 'host_charge.written_off' AND target_id IN ($1, (SELECT id::text FROM organization WHERE slug = $1)) ORDER BY created_at`, [HOST])
     check(logged.length === 2 && logged[0].details.includes('"reason":"Charged by mistake"') && logged[0].details.includes('900000'), `the audit log has each once, with why (${logged.length})`)
     r = await paid(admin, now, 'MOMO-OWN-7')
     check(r.status === 200, `the payout is paid whole (${r.status})`)

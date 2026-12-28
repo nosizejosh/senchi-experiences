@@ -38,7 +38,7 @@ export async function destroyMemory(
     action: 'job' in by ? 'memory_expired' : 'sysAdmin' in by ? 'memory_removed_for_abuse' : 'forgotten' in by ? 'memory_removed_guest_forgotten' : 'partner' in by ? 'memory_taken_back_by_photographer' : 'memory_removed',
     userId: 'sysAdmin' in by ? by.sysAdmin : 'forgotten' in by ? by.forgotten : 'partner' in by ? by.user : undefined,
     subject: { type: 'memory_item', id: item.id },
-    facts: { group: item.groupId, by: 'member' in by ? { member: by.member, role: by.role } : 'job' in by ? 'retention' : 'forgotten' in by ? 'guest_forgotten' : 'partner' in by ? { partner: by.partner } : 'sys-admin', kind: item.kind, size: item.size }
+    facts: { group: item.groupId, ...('member' in by ? { by: 'member', member: by.member, role: by.role } : 'partner' in by ? { by: 'partner', partner: by.partner } : { by: 'job' in by ? 'retention' : 'forgotten' in by ? 'guest_forgotten' : 'sys-admin' }), kind: item.kind, size: item.size }
   })
   return { ok: true }
 }

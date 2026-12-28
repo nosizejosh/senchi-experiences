@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 import { activityEvent } from '../../../server/database/schema'
-import { activityAction, ACTIVITY_KINDS, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, changeForPartner, factsForPartner, fieldsChanged, wordsBeside } from '../../../layers/activity/shared/utils/activity'
+import { activityAction, ACTIVITY_KINDS, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, changeForPartner, factsForPartner, fieldsChanged, withoutContacts, withoutTyped, wordsBeside } from '../../../layers/activity/shared/utils/activity'
 import { activityByDay, activityWho, activityWords, changedFieldWords, timelineAmount, timelineDetails, withoutTwice, type TimelineEntry } from '../../../layers/activity/shared/utils/activityWords'
 import { activityGroups, activityLine, dayAfter, isActivityDay } from '../../../layers/activity/shared/utils/activityPage'
 import { viewOf } from '../../../layers/activity/server/utils/activityFeed'
@@ -135,8 +135,20 @@ describe('words go beside an event, never in it (#1037, D427)', () => {
     expect(activityFacts({ card: '****7KQ2' }).facts).toEqual({ card: '****7KQ2' })
     expect(activityFacts({ card: 'GC7K-Q2MD-7KQ2' }).facts).toBeNull()
   })
-  it('contacts are masked, and our references are not', () => {
-    expect(beside({ reason: 'Call 024 000 0012 or +233240000012, yaa@example.com; replaced by INV-2027-00012, PO-20270104-01, SNCH-7KQ2MD-1' }).reason).toBe('Call [number] or [number], [email] replaced by INV-2027-00012, PO-20270104-01, SNCH-7KQ2MD-1')
+  it.each(['024 000 0012', '+233240000012', '(024) 412-3456', '024/4123456', '0244  123456', 'Ama -0244123456', 'Ama-0244123456', 'WhatsApp0244123456', '0244-12-34-56', '0244.123.456', '00233 24 412 3456'])('%s is a phone number', (typed) => {
+    expect(withoutContacts(`Call ${typed}, please`)).toMatch(/\[number\]/)
+    expect(withoutContacts(`Call ${typed}, please`)).not.toMatch(/\d{2}/)
+  })
+  it.each(['INV-2027-00012', 'PO-20270104-01', 'SNCH-7KQ2MD-1', 'SNCH-7KQ2MD-P2-1', 'GC-1A2B3C4D-1', '2027-03-04 10:30', '4/3/2027 10:30', 'stay:01a2b3c4-d5e6-7890-9a0b-112233445566 email sent', 'GH₵1,234,567.89', '12 of 14 people'])('%s is not', typed => expect(withoutContacts(typed)).toBe(typed))
+  it('an email address goes too', () => expect(withoutContacts('Ask yaa@example.com today')).toBe('Ask [email] today'))
+  it('what a provider said when it failed is beside the event, that it failed in it', () => {
+    const facts = { sms: 'failed: no route to +233240000012', email: 'sent' }
+    expect(activityFacts(facts).facts).toEqual({ sms: 'failed', email: 'sent' })
+    expect(beside(facts).error).toBe('failed: no route to [number]')
+  })
+  it('forgetting a guest leaves an old entry what code wrote, never what was typed', () => {
+    expect(withoutTyped(JSON.stringify({ refundPesewas: 100, reason: 'Goodwill for Yaa', stop: 'Yaa\'s cake' }))).toBe('{"refundPesewas":100}')
+    for (const d of [JSON.stringify({ reason: 'partner_declined', from: 'paid' }), 'not json', null]) expect(withoutTyped(d)).toBeNull()
   })
   it('a field named alone says only that it changed; a limit for each contact is a number, and a contact never is', () => {
     expect(activityChange([{ field: 'whatsappContact' }, { field: 'holdsPerContact', before: 3, after: 1 }, { field: 'contact', before: 1, after: 2 }])).toEqual([{ field: 'whatsappContact', kept: false }, { field: 'holdsPerContact', before: 3, after: 1 }, { field: 'contact', kept: false }])

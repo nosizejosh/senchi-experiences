@@ -33,7 +33,9 @@ const REFERENCES = [
   /^GC-[0-9A-F]{8}-\d{1,4}$/,
   /^PO-\d{8}-\d{2,4}$/,
   /^snch_po_[a-z0-9_-]{1,60}$/,
-  /^(?:INV|BRD)-\d{4}-\d{4,6}$/
+  /^(?:INV|BRD)-\d{4}-\d{4,6}$/,
+  // Paystack's own code for a transfer
+  /^TRF_[a-z0-9]{8,30}$/i
 ]
 /** An address of ours: a product, a setting, a status */
 const SLUG = /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/
@@ -58,7 +60,7 @@ const WORDS = new Set([
   // What becomes of someone reported in People around (#982)
   'back', 'off',
   // What code did, or why, that was a sentence in the old log (#1037)
-  'stay_moved', 'booking_page', 'transfer_paid_back', 'transfer_reversed', 'in_stay_off', 'in_stay_on_credit', 'refund', 'quote_ran_out', 'shares_unpaid', 'all_said_yes', 'nothing_to_charge', 'guest_forgotten',
+  'organiser', 'stay_moved', 'booking_page', 'transfer_paid_back', 'transfer_reversed', 'in_stay_off', 'in_stay_on_credit', 'refund', 'quote_ran_out', 'shares_unpaid', 'all_said_yes', 'nothing_to_charge', 'guest_forgotten',
   // How long an event is kept (#1035)
   'money', 'access', 'rest',
   // An AI desk: its switch, and why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093)
@@ -78,14 +80,14 @@ const FACTS: Record<string, FactKind[]> = {
   product: ['slug'], swap: ['slug'], partner: ['id'], host: ['id'], reference: ['reference'], invoice: ['reference'], booking: ['code'],
   // A person in the team, by id; their role
   person: ['id'], role: ['word'], roleBefore: ['word'],
-  item: ['id'], line: ['id'], change: ['id', 'word'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], photo: ['id'], card: ['last4'], tester: ['id'], affiliate: ['id'], version: ['count', 'day'],
+  item: ['id'], line: ['id'], change: ['id', 'word'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], photo: ['id'], member: ['id'], card: ['last4'], tester: ['id'], affiliate: ['id'], version: ['count', 'day'],
   // An AI desk's call (#1093, D435): the desk, its instructions and their version, the model, a tool of ours, how many times the model was asked
   desk: ['slug'], prompt: ['slug'], promptVersion: ['count'], model: ['slug'], tool: ['slug'], calls: ['count'],
   // Days
   date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'], cutoff: ['day'], month: ['month'],
   // How many
   day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], bookings: ['count'], items: ['count'], itemsBefore: ['count'], treasures: ['count'], photos: ['count'], days: ['count'],
-  signups: ['count'], plans: ['count'], surprises: ['count'], testers: ['count'], teams: ['count'], made: ['count'], files: ['count'], accounts: ['count'], albums: ['count'], refused: ['count'], added: ['count'], updated: ['count'], retired: ['count'], issueNumber: ['count'],
+  signups: ['count'], plans: ['count'], surprises: ['count'], testers: ['count'], teams: ['count'], made: ['count'], files: ['count'], accounts: ['count'], albums: ['count'], chats: ['count'], refused: ['count'], added: ['count'], updated: ['count'], retired: ['count'], issueNumber: ['count'],
   sent: ['count'], held: ['count'], failed: ['count'], gone: ['count'],
   // Yes or no
   termsApply: ['yes'], late: ['yes'], onCredit: ['yes'], priceKept: ['yes'], inStay: ['yes'], weatherChange: ['yes'], cancellationCharge: ['yes'], extraNight: ['yes'], paidBack: ['yes'], byHand: ['yes'], active: ['yes'], replaced: ['yes'], document: ['yes'], staff: ['yes']
@@ -116,7 +118,11 @@ export function activityFacts(given: Record<string, unknown> | null | undefined)
     if (v == null) continue
     const kinds: FactKind[] = AMOUNT.test(k) ? ['amount'] : Object.hasOwn(FACTS, k) ? FACTS[k]! : []
     if (kinds.some(t => TESTS[t](v))) facts[k] = v as string | number | boolean
-    else left.push(k)
+    else {
+      left.push(k)
+      // "failed: what the provider said": that it failed is a fact, the rest is words
+      if (kinds.includes('word') && typeof v === 'string' && v.startsWith('failed: ')) facts[k] = 'failed'
+    }
   }
   return { facts: Object.keys(facts).length ? facts : null, left }
 }
@@ -191,20 +197,39 @@ export function activityKind(action: string): ActivityKind {
 }
 
 /** Keys whose value is often typed, or a provider's own words: one of our words is a fact, anything else is kept beside the event (`trace()`) */
-const BESIDE = { about: ['stop', 'company', 'product', 'label'], reason: ['reason', 'why'], error: ['error', 'failure', 'note'] } as const
-/** An email address, or enough digits in a row to be a phone. Our own references (INV-2027-00012) aren't one */
-const CONTACT = /\S+@\S+|(?<![\w-])\+?\d(?:[ .-]?\d){8,}/g
+const BESIDE = { about: ['stop', 'company', 'product', 'label'], reason: ['reason', 'why', 'note'], error: ['error', 'failure', 'result', 'email', 'sms', 'whatsapp'] } as const
+/** Runs of digits that are ours: ids, references and days */
+const OURS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b(?:INV|BRD)-\d{4}-\d{4,6}\b|\bPO-\d{8}-\d{2,4}\b|\bGC-[0-9A-F]{8}-\d{1,4}\b|\b[A-Z]{2,6}-[A-HJ-NP-Z2-9]{6}(?:-P?\d{1,4}){0,2}\b|\b20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![\d-])(?:[T ]\d{2}:\d{2}(?::\d{2})?)?|\b\d{1,2}\/\d{1,2}\/20\d{2}\b/g
+/** Nine digits or more, however someone spaced them, are a phone */
+const PHONE = /\+?\(?\d(?:[\s()./-]{0,3}\d){8,}/g
 
-/** The words that go beside an event: those given as words, else those given as facts that no fact may hold. Contacts masked, whoever typed them */
+/** Words with every email address and phone number taken out, whoever typed them */
+export function withoutContacts(text: string): string {
+  const said = text.replace(/\S+@\S+/g, '[email]')
+  const ours = [...said.matchAll(OURS)].map(m => m[0])
+  return said.split(OURS).map((part, i) => part.replace(PHONE, '[number]') + (ours[i] ?? '')).join('')
+}
+
+/** The words that go beside an event: those given as words, else those given as facts that no fact may hold */
 export function wordsBeside(words: { about?: string | null, reason?: string | null, error?: string | null } | undefined, facts: Record<string, unknown> | null | undefined, left: string[]) {
   const of = (k: keyof typeof BESIDE) => {
     const said = words?.[k] ?? BESIDE[k].filter(f => left.includes(f)).map(f => facts?.[f]).find(v => typeof v === 'string')
-    return typeof said === 'string' ? said.replace(CONTACT, w => w.includes('@') ? '[email]' : '[number]').trim().slice(0, MOST_WORDS) || null : null
+    return typeof said === 'string' ? withoutContacts(said).trim().slice(0, MOST_WORDS) || null : null
   }
   return { about: of('about'), reason: of('reason'), error: of('error') }
 }
 /** More than any box for a reason takes */
 const MOST_WORDS = 500
+
+/** What the old audit log kept of an entry, without the words someone typed (forgetting a guest, D427). Null: nothing to take out */
+export function withoutTyped(details: string | null): string | null {
+  let d: unknown
+  try { d = JSON.parse(details ?? '') } catch { return null }
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return null
+  const { left } = activityFacts(d as Record<string, unknown>)
+  const typed = left.filter(k => ([...BESIDE.about, ...BESIDE.reason, ...BESIDE.error] as string[]).includes(k))
+  return typed.length ? JSON.stringify(Object.fromEntries(Object.entries(d).filter(([k]) => !typed.includes(k)))) : null
+}
 
 /** Kept from the tenant even on its own booking or organisation: 82Brands' own checks and tools */
 const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.)/

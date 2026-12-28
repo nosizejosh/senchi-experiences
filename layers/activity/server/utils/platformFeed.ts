@@ -101,8 +101,8 @@ export async function platformFeed(f: PlatformFilter, page: { limit: number, aft
     next: found.length > page.limit ? rows.at(-1)!.e.id : null,
     lines: rows.map((r): PlatformLine => {
       const by = whoDid(r)
-      // What staff typed on a booking can name its guest: a file leaves our care, so it stays on the page (D427)
-      const typed = page.file && !!r.e.bookingId
+      // What staff typed on a booking or a gift card can name a guest: a file leaves our care, so it stays on the page (D427)
+      const typed = page.file && (!!r.e.bookingId || r.e.subjectType === 'gift_card')
       const key = (label: string, value: string | null) => value ? [{ label, value }] : []
       return {
         id: r.e.id, at: r.e.at.toISOString(), kind: r.e.kind as ActivityKind, action: r.e.action, outcome: r.e.outcome as ActivityOutcome, level: r.e.level,

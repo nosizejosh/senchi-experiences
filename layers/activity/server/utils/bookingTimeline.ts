@@ -57,7 +57,7 @@ export async function bookingTimeline(b: { id: string, code: string, organizatio
       outcome: e.outcome as ActivityOutcome,
       by: activityWho({ kind: e.actorKind as ActivityActorKind, name: e.name, ours: e.inHost, role: e.role, partner: e.partner, platform }),
       // What the event itself holds, and the words beside it. An event from before #1037 has them in the old log's row
-      details: { ...safeDetails(e.details), about: e.about, reason: e.reason, error: e.error, ...e.facts },
+      details: { ...safeDetails(e.details), ...(e.about ? { about: e.about } : {}), ...(e.reason ? { reason: e.reason } : {}), ...(e.error ? { error: e.error } : {}), ...e.facts },
       change: e.change,
       note: null,
       keys: { payment: e.paymentReference, notice: e.noticeId, job: e.actorKind === 'job' ? e.job : null, run: e.jobRunId, request: e.requestId }

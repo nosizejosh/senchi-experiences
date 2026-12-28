@@ -57,5 +57,5 @@ export async function setFounding(code: string, active: boolean, opts: { userId:
     await tx.update(promoCode).set({ active }).where(eq(promoCode.code, code))
     await tx.insert(settingChange).values({ key: `founding:${code}`, before: { active: row.active }, after: { active }, reason: opts.reason, changedBy: opts.userId })
   })
-  await trace({ action: active ? 'founding.on' : 'founding.off', userId: opts.userId, subject: { type: 'promo_code', id: code }, facts: { reason: opts.reason } })
+  await trace({ action: active ? 'founding.on' : 'founding.off', userId: opts.userId, subject: { type: 'promo_code' }, facts: { reason: opts.reason }, words: { about: code } })
 }

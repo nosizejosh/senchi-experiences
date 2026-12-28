@@ -120,7 +120,7 @@ export async function removeApplicant(by: string, orgId: string, input: { confir
     return { files: stored.length, accounts, kept, tokens }
   }).catch(async (err) => {
     if (!(err instanceof StoreError)) throw err
-    throw await refuse(502, 'A stored file couldn\'t be deleted, so nothing else was. Try again in a few minutes.', 'storage', { filesDeleted: err.deleted })
+    throw await refuse(502, 'A stored file couldn\'t be deleted, so nothing else was. Try again in a few minutes.', 'storage', { files: err.deleted })
   })
   if ('no' in r) throw await refuse(r.no[0], r.no[1], r.no[2], r.held ? { held: r.held } : {})
 
