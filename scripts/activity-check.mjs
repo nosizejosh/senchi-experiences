@@ -177,6 +177,12 @@ try {
   check(theirs.length >= 2 && theirs.every(e => !/Pesewas/.test(JSON.stringify(e.facts))), `what the partner may see holds no money (${line(theirs)})`)
   check(['booking.submitted', 'payment.checkout_started', 'payment.received', 'booking.confirmed'].every(a => es.filter(e => e.action === a).every(e => e.supplier_organization_id === null)), 'the guest\'s payment and the booking itself aren\'t the partner\'s')
 
+  console.log('== moved to another day, then cancelled: the partner reads both, the host each once (#1034)')
+  const linesOf = async (action) => (await eventsOf(b.code)).filter(e => e.action === action)
+  r = await admin('POST', `/api/host/senchi/bookings/${b.code}/move`, { date: inDays(31), reason: 'Rain, says Yaa on 024 000 0095', partnersAgreed: true })
+  const [movedFor] = await linesOf('partner.booking_moved')
+  check(r.status === 200 && (await linesOf('partner.booking_moved')).length === 1 && movedFor.supplier_organization_id === partnerId && movedFor.organization_id === host.id && movedFor.facts?.from === inDays(30) && movedFor.facts.to === inDays(31) && Object.keys(movedFor.facts).length === 2, `moved: the partner has a line of its own, the two days and no more (${r.status} ${r.text.slice(0, 100)}, ${JSON.stringify(movedFor?.facts)})`)
+
   console.log('== staff send a message and give a reason; neither\'s words are kept')
   r = await hostAdmin.who('POST', `/api/host/senchi/bookings/${b.code}/messages`, { kind: 'booking' })
   check(r.status === 200, `the booking sent again (${r.status} ${r.json?.result})`)
@@ -246,11 +252,14 @@ try {
   console.log('== Settings → Activity: the host and the partner, each their own')
   const feed = async (who, org, extra = '') => (await who('GET', `/api/org/activity?slug=${org}${extra}`)).json
   const got = (f, action, code) => f?.lines?.find(l => l.action === action && (!code || l.about.includes(code)))
+  const [offFor] = await linesOf('partner.booking_off')
+  const pf = await feed(partnerOwner.who, PSLUG)
+  check((await linesOf('partner.booking_off')).length === 1 && offFor.supplier_organization_id === partnerId && offFor.facts === null && !!got(pf, 'partner.booking_off', b.code) && !!got(pf, 'partner.booking_moved', b.code) && !got(pf, 'booking.cancelled'), `the partner reads that it moved and that it is off, never why (${pf?.lines?.slice(0, 5).map(l => l.action).join(', ')})`)
   const hf = await feed(hostAdmin.who, 'senchi', `&q=${b.code.slice(0, 9).toLowerCase()}`)
+  check(!!got(hf, 'booking.cancelled', b.code) && !got(hf, 'partner.booking_off') && !got(hf, 'partner.booking_moved'), 'the host reads each once')
   check(hf?.as === 'host' && hf.mayDownload && got(hf, 'payment.received', b.code)?.details?.amountPesewas === c.json.amountPesewas && got(hf, 'payment.received')?.booking === b.code, `the host finds the booking by the start of its code, payment and all (${hf?.lines?.length} lines)`)
   check(got(hf, 'booking.line_accepted')?.by === `Activity partner ${suffix}` && got(hf, 'booking.message_sent')?.by === 'Activity Esi' && got(hf, 'payment.checkout_started')?.by === 'the guest' && got(hf, 'payment.received')?.by === null, `the partner as its business, a colleague by name, the guest as the guest (${got(hf, 'booking.line_accepted')?.by})`)
   check(got(hf, 'booking.line_accepted')?.about.includes('Activity check lunch'), `the stop by its name (${got(hf, 'booking.line_accepted')?.about})`)
-  const pf = await feed(partnerOwner.who, PSLUG)
   const acts = pf?.lines?.map(l => l.action) ?? []
   check(pf?.as === 'partner' && ['partner.ask_told', 'booking.line_accepted', 'payout.marked_paid'].every(x => acts.includes(x)), `the partner sees what it was asked, answered and paid (${[...new Set(acts)].join(', ')})`)
   check(!acts.some(x => /^(payment\.|booking\.(submitted|cancelled|message_sent|quoted|refund))/.test(x)), 'never the guest\'s payments, messages or refunds')
@@ -357,7 +366,19 @@ try {
   const things = await feed(hostAdmin.who, 'senchi')
   const mine = await feed(partnerOwner.who, PSLUG)
   check(got(things, 'listing.submitted', 'Activity check walk') && got(mine, 'listing.submitted', 'Activity check walk') && got(things, 'partner.update', `Activity partner ${suffix}`) && got(things, 'partner.create', `Activity partner ${suffix}`) && got(things, 'company.added', 'Activity check company'), `a listing, a deal, a company and a partner, each by its name (${things?.lines?.slice(0, 4).map(l => l.about.join('+')).join('; ')})`)
-  await forgetEvents('subject_id = ANY($1)', [[listing, pship, company]])
+  r = await partnerOwner.who('POST', `/api/partner/${PSLUG}/listings/${listing}/withdraw`)
+  const back = [got(await feed(hostAdmin.who, 'senchi'), 'listing.withdrawn', 'Activity check walk'), got(await feed(partnerOwner.who, PSLUG), 'listing.withdrawn', 'Activity check walk')]
+  check(r.status === 200 && back[0]?.by === `Activity partner ${suffix}` && back[1]?.by === 'Activity Kojo', `an experience taken back, by its business for the host and by its person for the partner (${r.status} ${r.text.slice(0, 80)}, ${back.map(x => x?.by)})`)
+  // A flat's card made again
+  const flat = randomUUID()
+  await db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status) VALUES ($1, $2, $2, $3, 'stay_night', 'Activity check flat', 'night', 10000, 11800, 'instant', 'draft')`, [flat, host.id, `activity-flat-${suffix}`])
+  const card = (await one(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, $3, $4) RETURNING id`, [host.id, flat, `Z${suffix.slice(0, 6)}`, `activity-${suffix}`])).id
+  r = await hostAdmin.who('POST', `/api/host/senchi/in-stay/units/${flat}/code`)
+  const madeAgain = got(await feed(hostAdmin.who, 'senchi'), 'in_stay.code_changed', `Z${suffix.slice(0, 6)}`)
+  check(r.status === 200 && madeAgain?.by === 'Activity Esi', `which flat's card was made again (${r.status} ${r.text.slice(0, 80)}, ${JSON.stringify(madeAgain?.about)})`)
+  await db.query('DELETE FROM stay_unit WHERE id = $1', [card])
+  await db.query('DELETE FROM product WHERE id = $1', [flat])
+  await forgetEvents('subject_id = ANY($1)', [[listing, pship, company, card, flat]])
   await db.query('DELETE FROM partner_listing WHERE id = $1', [listing])
   await db.query('DELETE FROM corporate_account WHERE id = $1', [company])
   r = await partnerOwner.who('GET', `/api/org/activity?slug=${PSLUG}&format=csv`)
