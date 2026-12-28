@@ -1,0 +1,13 @@
+## 2026-12-28 — D429: a tour organiser earns a share of our margin on their trips, as an affiliate does, on its own setting
+
+- **Decision (#992, D415's share, Josh's picks of 27 Dec):** a tour organiser earns **10% of our margin** to start, the same as an affiliate. It is a setting of its own (System → Groups and split payment, `shareBp`, 0 to 50%); a booking copies it when it is made, so a change is for bookings after it.
+- **What earns:** a booking made from a plan they opened to join, whatever link the person who booked came by; and a booking by someone who came from their page inside the affiliates' link window (30 days). One booking earns once, so on their own trip the organiser comes before an affiliate's link or code. A company's booking earns nothing (D256).
+- **When:** once the trip is over, on what was kept: a part refund lowers it in proportion (#845) and a trip that didn't happen earns nothing. It is paid with the affiliates' on the Monday list, a month at a time, from the same smallest payment, with a person's withholding tax (D216, D228).
+- **Paused:** bookings made before the pause still earn once their trip is over; bookings made while paused never do.
+- **How:** each organiser has a row among the affiliates (`affiliate.organiser_id`, made at approval), so one set of code works out, lowers, taxes and pays every share. Affiliates being off doesn't stop it: organisers have their own switch. The row's name and link are the page's, which we checked, so they can't be changed under Affiliates; links that start `o-` are kept for them.
+- **What they see:** `/organise/earnings`, trip by trip: the title, the booking's code and day, their amount and when it is paid, and a statement for each month. Never a guest, a price, our margin or the rate. Someone booking sees who organised the trip on their booking page; the organiser agreement says they earn, and guests pay no more for it.
+- **No money off:** an affiliate's link can take money off a booking; an organiser's doesn't. The price on a trip is the same for everyone in it.
+- **Removing one who asks (D459)** now waits until their share is settled: refused while a trip of theirs still to earn, or an unpaid amount, is left. After that, someone who was ever paid keeps a row with their name and tax number alone, since the law on accounts needs it; someone never paid leaves nothing.
+- **Why:** organisers bring whole groups, and the group already pays our price. A second way of paying shares would have needed its own refunds, tax and Monday list.
+- **Left for later:** an organiser setting their own mobile money (a sys-admin adds it now, as for affiliates): #1231.
+- **The lawyer reads** the agreement's new clauses and the privacy notice's before organisers are switched on.

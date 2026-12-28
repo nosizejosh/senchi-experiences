@@ -137,3 +137,37 @@ Tests for people who bring their own group (#892, D415 to D418). Expected result
 1. On a phone that never opened `/organise`, open the 24-person plan as one of its organisers and tap **Change or book**.
 
 **Expected:** the planner shows 24, not 10 (#1064).
+
+## F. What an organiser earns
+
+### F1. Before a trip is over · 4 min · guest
+**Steps:**
+1. As an approved organiser whose trip has been booked and paid for, open `/organise` and tap **What I've earned**.
+2. Open that booking's page.
+
+**Expected:** 1: **Still to come** says "1 trip"; the trip has its day, title and booking code, "booked" and **Counts after the trip**, with no amount. 2: under the trip's name, "Organised by" and the organiser, linking to their page.
+
+### F2. After it · 3 min · guest
+**Steps:**
+1. The day after a trip ends, open **What I've earned**. (Ask Josh to move a test booking's day to last month for this one.)
+
+**Expected:** an amount beside the trip, with **Due** and a Monday; the same amount under **On its way to you**, or under **Saved up for you** while it is below GH₵50. **Statements** has that month as a PDF with booking codes. No guest's name, price or percentage anywhere.
+
+### F3. Paused · 4 min · sysadmin
+**Steps:**
+1. **Pause** the organiser. Book one more of their open trips (as the person who opened it) while paused. As the organiser open `/organise/earnings`.
+
+**Expected:** "Your page is paused", with the day, and that trips booked before it still pay. The booking made during the pause isn't listed, and still isn't after **Open again**.
+
+### F4. The share is a setting · 4 min · sysadmin
+**Steps:**
+1. In **System → Groups and split payment**, **Tour organisers**, change **An organiser's share of our margin** from 10% to 12% with a reason. Set it back.
+2. In **System → Gift cards and codes**, **Affiliates**, open an organiser's row.
+
+**Expected:** 1: saved, and bookings already made keep 10%. 51% is refused. 2: they are marked **tour organiser**; their name and link can't be changed, their own share and payout recipient can.
+
+### F5. Not them, not here · 1 min · guest
+**Steps:**
+1. Open `/organise/earnings` signed out, then signed in as someone who isn't an organiser.
+
+**Expected:** "Sign in to see it.", then "This is for tour organisers, once their page is live."
