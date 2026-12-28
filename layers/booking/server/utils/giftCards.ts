@@ -180,7 +180,7 @@ export async function sendCard(id: string) {
     const sms = await sendSms(card.sendTo, gsmText(`${brandLead(s.brand)}: your gift card${who}, ${ghs(card.amountPesewas)}. Code ${card.code}. ${card.validUntil >= NO_END ? 'No end date' : `Use by ${ghanaDate(card.validUntil)}`}. ${link}`), `Gift card ${card.purchaseReference ?? ''}`)
     result = sms.status === 'unclear' ? 'sent' : sms.status
   }
-  await trace({ action: 'gift_card.sent', subject: { type: 'gift_card', id: `****${card.codeLast4}` }, outcome: result === 'sent' || result === 'held' ? 'success' : 'failure', facts: { result } })
+  await trace({ action: 'gift_card.sent', subject: { type: 'gift_card', id: card.id }, outcome: result === 'sent' || result === 'held' ? 'success' : 'failure', facts: { result } })
 }
 
 /** Josh is emailed once a day when the day's card sales pass the setting (D170) */
@@ -407,7 +407,7 @@ async function sendBuyerRefund(c: BuyerRefund, opts: { userId?: string, reason: 
   }
   // Paystack took it: from here the card never becomes spendable again by this path
   await keepBuyerRefund(c, res)
-  await trace({ action: 'gift_card.buyer_refund', userId: opts.userId, subject: { type: 'gift_card', id: `****${c.last4}` }, facts: { amountPesewas: c.amountPesewas, reason: opts.reason, paystackRefundId: res.id, ...(res.how === 'sent' ? {} : { how: res.how }) } })
+  await trace({ action: 'gift_card.buyer_refund', userId: opts.userId, subject: { type: 'gift_card', id: c.id }, facts: { amountPesewas: c.amountPesewas, reason: opts.reason, paystackRefundId: res.id, ...(res.how === 'sent' ? {} : { how: res.how }) } })
   return res.id
 }
 
@@ -457,7 +457,7 @@ export async function settleBuyerRefund(notice: { paystackRefundId: number | nul
     await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${out.unsure}:failed`, reference: notice.reference, amountPesewas: notice.amountPesewas, detail: `Paystack says a buyer refund of gift card ****${out.last4} failed, but not which try. The card stays on hold (refunding): check Paystack before doing anything else.` })
     return out.note
   }
-  await trace({ action: `gift_card.buyer_refund_${status}`, subject: { type: 'gift_card', id: `****${out.last4}` }, outcome: status === 'processed' ? 'success' : 'failure', facts: { paystackRefundId: notice.paystackRefundId } })
+  await trace({ action: `gift_card.buyer_refund_${status}`, subject: { type: 'gift_card', id: found.id }, outcome: status === 'processed' ? 'success' : 'failure', facts: { paystackRefundId: notice.paystackRefundId } })
   if ('failed' in out) await raiseAttention({ kind: 'refund_failed', key: `gift_refund_failed:${notice.paystackRefundId ?? notice.ours ?? `${found.id}:${Date.now()}`}`, amountPesewas: null, detail: `Paystack says the buyer refund of gift card ****${out.last4} failed. The card is usable again; the buyer hasn't got their money back.` })
   return out.note
 }
@@ -502,7 +502,7 @@ export async function closeUnansweredBuyerRefunds(now = Date.now()): Promise<num
     const there = await findRefund({ transactionId: c.transactionId, amountPesewas: c.amountPesewas, reference: c.entryId }, String(useRuntimeConfig().paystackSecretKey || '')).catch(() => null)
     if (!there) continue
     await keepBuyerRefund(c, { ...there, how: 'found' })
-    await trace({ action: 'gift_card.buyer_refund_found', subject: { type: 'gift_card', id: `****${c.last4}` }, facts: { paystackRefundId: there.id } })
+    await trace({ action: 'gift_card.buyer_refund_found', subject: { type: 'gift_card', id: c.id }, facts: { paystackRefundId: there.id } })
     await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date() }).where(and(eq(moneyAttention.dedupeKey, `gift_refund_unclear:${c.entryId}`), eq(moneyAttention.status, 'open')))
   }
   return todo.length
@@ -511,15 +511,14 @@ export async function closeUnansweredBuyerRefunds(now = Date.now()): Promise<num
 /** Freeze or unfreeze a card: a reason, audited, an entry (D170) */
 export async function setCardFrozen(id: string, frozen: boolean, opts: { userId: string, reason: string }) {
   const db = getAdminDB()
-  const last4 = await db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     const c = await lockCard(tx, { id })
     if (!c) throw new BookingError(404, 'Gift card not found')
     if (frozen ? c.status !== 'active' : c.status !== 'frozen') throw new BookingError(409, frozen ? 'Only an active card can be frozen.' : 'This card isn\'t frozen.')
     await tx.update(giftCard).set({ status: frozen ? 'frozen' : 'active', frozenAt: frozen ? new Date() : null, frozenReason: frozen ? opts.reason : null }).where(eq(giftCard.id, c.id))
     await tx.insert(giftCardEntry).values({ giftCardId: c.id, kind: frozen ? 'freeze' : 'unfreeze', amountPesewas: 0, balanceAfterPesewas: c.balancePesewas, reason: opts.reason, byUser: opts.userId })
-    return c.codeLast4
   })
-  await trace({ action: frozen ? 'gift_card.frozen' : 'gift_card.unfrozen', userId: opts.userId, subject: { type: 'gift_card', id: `****${last4}` }, facts: { reason: opts.reason } })
+  await trace({ action: frozen ? 'gift_card.frozen' : 'gift_card.unfrozen', userId: opts.userId, subject: { type: 'gift_card', id }, facts: { reason: opts.reason } })
   return { status: frozen ? 'frozen' : 'active' }
 }
 

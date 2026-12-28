@@ -67,7 +67,7 @@ const WORDS = new Set([
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])
 
-type FactKind = 'amount' | 'count' | 'word' | 'slug' | 'reference' | 'code' | 'id' | 'day' | 'month' | 'time' | 'when' | 'yes'
+type FactKind = 'last4' | 'amount' | 'count' | 'word' | 'slug' | 'reference' | 'code' | 'id' | 'day' | 'month' | 'time' | 'when' | 'yes'
 /** The vocabulary. A new fact is added here, with what it may hold: never `text` */
 const FACTS: Record<string, FactKind[]> = {
   // States and times
@@ -78,7 +78,7 @@ const FACTS: Record<string, FactKind[]> = {
   product: ['slug'], swap: ['slug'], partner: ['id'], host: ['id'], reference: ['reference'], invoice: ['reference'], booking: ['code'],
   // A person in the team, by id; their role
   person: ['id'], role: ['word'], roleBefore: ['word'],
-  item: ['id'], line: ['id'], change: ['id', 'word'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], photo: ['id'], tester: ['id'], affiliate: ['id'], version: ['count', 'day'],
+  item: ['id'], line: ['id'], change: ['id', 'word'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], photo: ['id'], card: ['last4'], tester: ['id'], affiliate: ['id'], version: ['count', 'day'],
   // An AI desk's call (#1093, D435): the desk, its instructions and their version, the model, a tool of ours, how many times the model was asked
   desk: ['slug'], prompt: ['slug'], promptVersion: ['count'], model: ['slug'], tool: ['slug'], calls: ['count'],
   // Days
@@ -93,6 +93,7 @@ const FACTS: Record<string, FactKind[]> = {
 const AMOUNT = /^[a-z][A-Za-z]*Pesewas$/
 
 const TESTS: Record<FactKind, (v: unknown) => boolean> = {
+  last4: v => typeof v === 'string' && /^\*{4}[A-Z0-9]{4}$/.test(v),
   amount: v => Number.isSafeInteger(v),
   count: v => Number.isInteger(v) && Math.abs(v as number) < 100_000,
   word: v => typeof v === 'string' && WORDS.has(v),

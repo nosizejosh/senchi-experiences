@@ -488,6 +488,6 @@ export async function saveOfferCode(code: string, input: OfferInput, opts: { use
     else await tx.insert(promoCode).values({ code, kind: 'offer', ...values })
     await tx.insert(settingChange).values({ key: `promo:${code}`, before: before ? { ...before } : null, after: { code, ...values }, reason: opts.reason, changedBy: opts.userId })
   })
-  await trace({ action: opts.create ? 'promo.added' : 'promo.changed', userId: opts.userId, subject: { type: 'promo_code', id: code }, facts: { reason: opts.reason } })
+  await trace({ action: opts.create ? 'promo.added' : 'promo.changed', userId: opts.userId, subject: { type: 'promo_code' }, facts: { reason: opts.reason }, words: { about: code } })
   return { code }
 }

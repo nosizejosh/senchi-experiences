@@ -60,6 +60,6 @@ export async function creditCardForRefund(prepared: PreparedRefund, opts: { reas
     const balance = await moveBalance(tx, card, { kind: 'refund_back', amountPesewas: prepared.amount, paymentId: undefined, refundId: prepared.refundId, reason: opts.reason, byUser: opts.userId ?? null, set: { validUntil } })
     return { balancePesewas: balance, last4: card.codeLast4 }
   })
-  await trace({ action: 'gift_card.refund_back', userId: opts.userId, subject: { type: 'gift_card', id: `****${out.last4}` }, facts: { reference: prepared.reference, amountPesewas: prepared.amount, reason: opts.reason } })
+  await trace({ action: 'gift_card.refund_back', userId: opts.userId, subject: { type: 'gift_card', id: prepared.giftCardId }, facts: { reference: prepared.reference, amountPesewas: prepared.amount, reason: opts.reason } })
   return out
 }

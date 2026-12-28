@@ -131,6 +131,10 @@ describe('words go beside an event, never in it (#1037, D427)', () => {
     expect(beside({ reason: 'Goodwill for Yaa', error: 'Refused', stop: 'Bonfire' })).toEqual({ about: 'Bonfire', reason: 'Goodwill for Yaa', error: 'Refused' })
     expect(beside({ company: 'GCB', why: 'Asked by phone' })).toMatchObject({ about: 'GCB', reason: 'Asked by phone' })
   })
+  it('a gift card by its last four, never its code', () => {
+    expect(activityFacts({ card: '****7KQ2' }).facts).toEqual({ card: '****7KQ2' })
+    expect(activityFacts({ card: 'GC7K-Q2MD-7KQ2' }).facts).toBeNull()
+  })
   it('contacts are masked, and our references are not', () => {
     expect(beside({ reason: 'Call 024 000 0012 or +233240000012, yaa@example.com; replaced by INV-2027-00012, PO-20270104-01, SNCH-7KQ2MD-1' }).reason).toBe('Call [number] or [number], [email] replaced by INV-2027-00012, PO-20270104-01, SNCH-7KQ2MD-1')
   })
