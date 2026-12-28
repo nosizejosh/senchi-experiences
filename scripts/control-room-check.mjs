@@ -85,7 +85,8 @@ async function booking(o) {
 }
 
 // The server's own runs, at 7 past each hour and at 06:37, write the rows this one does: keep clear of them
-for (let m = new Date().getUTCMinutes(), h = new Date().getUTCHours(); (m >= 5 && m <= 8) || (h === 6 && m >= 35 && m <= 40); m = new Date().getUTCMinutes(), h = new Date().getUTCHours()) await new Promise(done => setTimeout(done, 5000))
+const ownRun = d => (d.getUTCMinutes() >= 5 && d.getUTCMinutes() <= 8) || (d.getUTCHours() === 6 && d.getUTCMinutes() >= 35 && d.getUTCMinutes() <= 40)
+await waitFor(async () => new Date(), d => !ownRun(d), { ceilingMs: 480_000 })
 await q('CREATE TEMP TABLE control_measures AS SELECT * FROM rule_measure')
 await q('CREATE TEMP TABLE control_entries AS SELECT * FROM rule_entry')
 await q(`CREATE TEMP TABLE control_settings AS SELECT * FROM platform_setting WHERE key IN ('rules.r16', 'rules.r31', 'rules.control-room')`)
