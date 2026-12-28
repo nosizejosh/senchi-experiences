@@ -6,6 +6,11 @@
   - **The action alone says the filter.** The starter's `category` is gone. All 204 actions named in the code are under the filter they were.
   - **What the site decides by is not a log.** The two-minute gap between messages is `booking.messages_sent`; what an invoice's last email did is `invoice.last_send_result`; the day's gift card sales alert is a row of `activity_alert`, one a day by its key, so two sales at the same moment can't send it twice. WhatsApp's notices look for what just happened in the event log.
   - **Records that must stand or fall with the work** (a guest forgotten, an applicant or an account removed, a month written off) are events in the same transaction.
+- **What hosts and partners expected and didn't get (#1034):**
+  - **A booking cancelled or moved is news to each partner with a stop on it,** so each has a line of its own (`partner.booking_off`, `partner.booking_moved`), written with the booking's by `trace()`, whoever cancels or moves it. It says the days and nothing else: never why, never an amount. Not for a partner that said no, one whose stop was swapped away, or a booking no partner had heard of yet. A host reads the booking's own line once.
+  - **An experience a partner took back** is a line for both.
+  - **What a guest in a flat ordered from a partner** (told, moved, off) is the partner's to read too.
+  - **A flat's card made again** names the flat, and an affiliate is kept by its id. Affiliates stay with 82Brands: they belong to no host.
 - **What is no longer kept:**
   - **IP addresses and devices** on sign-ins, uploads and removals. Signed-in sessions keep theirs until they end.
   - **The keyed tag of an address** someone tried to sign in with. A failed sign-in says only that it was someone not signed in.

@@ -93,6 +93,10 @@ To pull a story in Supabase: `select at, action, actor_kind, facts from activity
 - **Jumps:** `lookForJumps()`, queue `activity.jumps`, at 17 minutes past each hour: today and yesterday, each against the average of the 28 days before it, in `WHAT` by what counts as one. The key `kind:day` keeps it from being told twice. A new kind goes there, in `ACTIVITY_ALERT_RULES`, in `JUMPS` (its words) and in the table's check.
 - **AI agents' reads** are `agent_call_day`, a number a day for each way in and assistant, counted in the plugin that wraps every request. The monthly counts in System → AI and agents (D113) are as they were.
 
+## One event, one partner
+
+An event names one supplier. When something concerns several, each gets a row of its own: `CONCERNS` in `trace.ts` lists the booking's actions that are news to every partner on it, and what each partner's row is called. The host's view drops those rows, because the booking's own line says it (`SAID_BY`).
+
 ## Not for deciding
 
 The site never searches the log to decide something: that is state, and has a column or a row of its own (`booking.messages_sent`, `invoice.last_send_result`, `activity_alert`). WhatsApp's notices are the one reader: they look for what happened in the last two hours, and `message_log` says what was sent.

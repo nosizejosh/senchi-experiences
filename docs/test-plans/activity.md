@@ -243,3 +243,18 @@ Tests for what happened and who did it (#989, D402, D403, D425, D426). Expected 
 1. Open **System → Audit log**. Save any setting in System with a reason, then reload the page.
 
 **Expected:** A note says it is the old log, with **Open Activity**. The setting you saved isn't in it. It is in Activity, with **Why** and what you typed.
+
+### F5. A partner's bookings, moved and cancelled · 6 min · backoffice
+**Steps:**
+1. As the host, move a paid booking with a partner's stop to the next day, then cancel it.
+2. As that partner's owner, open **Settings → Activity**.
+3. As the host, open **Settings → Activity** and search the booking's code.
+
+**Expected:** The partner sees **A booking you are on moved to another day** with both days, and **A booking you were on was cancelled**, with the code, and no reason or amount. The host sees the move and the cancellation once each.
+
+### F6. An experience taken back · 3 min · backoffice
+**Steps:**
+1. As a partner, send the host an experience, then take it back.
+2. Open **Settings → Activity** as the partner, then as the host.
+
+**Expected:** The partner reads **Taken back from the host**, by its own person's name. The host reads **Taken back by the partner**, by the partner's name. Both name the experience.
