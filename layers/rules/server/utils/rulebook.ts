@@ -1,5 +1,5 @@
-import { eq, inArray } from 'drizzle-orm'
-import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
+import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { platformSetting, ruleRun, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { getRules, rulesEras, rulesHistory, rulesNow, saveRules } from '~~/server/utils/ruleSettings'
 import { eraAt, rulesKey, ruleValueWords, type RuleGroup, type RuleValues } from '../../../shared/shared/utils/ruleSettings'
@@ -47,11 +47,20 @@ export async function ruleLimitsOn(id: string, day: string): Promise<Record<stri
 
 /**
  * How many of a rule's responses its owner accepted unchanged, which is what
- * lets it go to level 2 (#1086). Nothing suggests a response until the
- * playbooks do (#1089), so it is none for every rule; they answer here.
+ * lets it go to level 2 (#1086): tasks a playbook wrote that were done as they
+ * were (#1089), undone since or not.
  */
-export async function acceptedUnchanged(_id: string): Promise<number> {
-  return 0
+export async function acceptedUnchanged(id: string): Promise<number> {
+  return getAdminDB().$count(ruleRun, and(eq(ruleRun.ruleId, id), eq(ruleRun.accepted, true), isNotNull(ruleRun.doneAt)))
+}
+
+/** Who to write to about a rule when its owner isn't the platform's (whose addresses are told anyway); null otherwise */
+export async function ruleOwnerEmail(id: string): Promise<string | null> {
+  const r = known(id)
+  const key = keysOf(r).owner
+  const owner = ownerOf((await storedRows([key])).get(key)?.value, await sysAdmins()).id
+  if (owner === PLATFORM_OWNER) return null
+  return (await getAdminDB().select({ email: userTable.email }).from(userTable).where(eq(userTable.id, owner)).limit(1))[0]?.email ?? null
 }
 
 interface Person { id: string, name: string }

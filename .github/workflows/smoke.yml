@@ -1254,6 +1254,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/measures-check.mjs http://localhost:3000
 
+      - name: Playbooks, what a crossed rule does at each level, and its undo (#1089, D449)
+        if: matrix.group == 'company'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/playbooks-check.mjs http://localhost:3000
+
       - name: Launch terms, Paystack's fee and the largest transfer as settings (#659, D272)
         if: matrix.group == 'money'
         run: |

@@ -1,0 +1,128 @@
+import { and, eq, ne } from 'drizzle-orm'
+import { corporateAccount, organization, ruleRun } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { instantIsPaused, instantProducts, pauseInstant, resumeInstant } from '../../../catalogue/server/utils/instantPause'
+import { creditOf, setCreditTerms } from '../../../booking/server/utils/credit'
+import { mustBeApproved } from './gate'
+import type { ActionKey, Door, Playbook } from './registry'
+
+/**
+ * What a playbook may do (#1089, D449): this list and nothing else. Each looks
+ * at what it is about on the server, both when the task is written and again
+ * as it acts, and acts through the other layers' own functions.
+ *
+ * - `door` is the one-way door it is behind (D88), if any. One with a door is
+ *   only ever level 3 (`runLevel()`), and `perform()` refuses it without an
+ *   approval, whoever calls.
+ * - `act` may be called again after a stop half way: the second time finds the
+ *   work done and says so.
+ * - `undo` puts back what stood before. Anything changed since by a person is
+ *   left as they made it, and said.
+ */
+export type Run = typeof ruleRun.$inferSelect
+export interface Ready { title: string, /** What acting on it does */ will: string, /** Why there is nothing to do */ nothing?: string }
+export interface Action {
+  label: string
+  door: Door | null
+  /** It lasts as long as the breach: a flag comes down by itself */
+  endsWithBreach?: boolean
+  ready: (subject: string, p: Playbook, name: string) => Promise<Ready>
+  /** What came of it, in words. `by`: the person, or null when the app does it by itself */
+  act: (run: Run, by: string | null) => Promise<string>
+  undo: (run: Run, by: string) => Promise<string>
+}
+
+export const idIn = (subject: string, kind: 'partner' | 'company'): string => {
+  const [is, id] = subject.split(':')
+  if (is !== kind || !id) throw createError({ statusCode: 409, statusMessage: `This task isn't about a ${kind}.` })
+  return id
+}
+/** The business a task is about, as we know it now; '' for the platform's own */
+export async function nameOf(subject: string): Promise<string> {
+  const [kind, id] = subject.split(':')
+  if (!id) return ''
+  const db = getAdminDB()
+  const [r] = kind === 'partner'
+    ? await db.select({ name: organization.name }).from(organization).where(eq(organization.id, id)).limit(1)
+    : await db.select({ name: corporateAccount.name }).from(corporateAccount).where(eq(corporateAccount.id, id)).limit(1)
+  if (!r) throw createError({ statusCode: 404, statusMessage: 'The business this is about isn\'t here any more.' })
+  return r.name
+}
+const list = (names: string[]) => names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? ''
+const companyHost = async (id: string) => (await getAdminDB().select({ org: corporateAccount.organizationId }).from(corporateAccount).where(eq(corporateAccount.id, id)).limit(1))[0]?.org
+const cedis = (pesewas: number) => `GH₵${(pesewas / 100).toLocaleString('en-GB')}`
+
+export const ACTIONS: Record<ActionKey, Action> = {
+  pause_instant_booking: {
+    label: 'Pause a partner\'s instant booking',
+    door: null,
+    async ready(subject, _p, name) {
+      const id = idIn(subject, 'partner')
+      const title = `Pause ${name}'s instant booking`
+      if (await instantIsPaused(id)) return { title, will: '', nothing: 'It is paused already.' }
+      const stops = await instantProducts(id)
+      if (!stops.length) return { title, will: '', nothing: 'None of its stops is booked at once: each asks the partner first.' }
+      return { title, will: `${list(stops.map(s => s.name))} ${stops.length === 1 ? 'is' : 'are'} sold on request: the partner says yes to each before it is confirmed. Bookings already made stay as they are.` }
+    },
+    async act(run) {
+      return await pauseInstant(idIn(run.subject, 'partner')) ? 'Paused. New bookings ask the partner first.' : 'It was paused already.'
+    },
+    async undo(run) {
+      // Another rule may hold the same partner: its pause isn't this one's to lift
+      const [other] = await getAdminDB().select({ rule: ruleRun.ruleId }).from(ruleRun).where(and(eq(ruleRun.organizationId, run.organizationId), eq(ruleRun.action, run.action), eq(ruleRun.subject, run.subject), eq(ruleRun.status, 'done'), ne(ruleRun.id, run.id))).limit(1)
+      if (other) return `Still paused: ${other.rule} paused it too. Undo that one as well to book at once again.`
+      return await resumeInstant(idIn(run.subject, 'partner')) ? 'Its stops are booked the way they were before.' : 'It wasn\'t paused any more, so nothing changed.'
+    }
+  },
+  block_credit: {
+    label: 'Take a company\'s credit terms off',
+    door: null,
+    async ready(subject, _p, name) {
+      const title = `Stop new bookings on credit for ${name}`
+      const now = await creditOf(idIn(subject, 'company'))
+      if (!now) return { title, will: '', nothing: 'It has no credit terms, so nothing new can go on credit.' }
+      return { title, will: `Its credit terms (${now.days} days, up to ${cedis(now.limitPesewas)}) come off, so a new booking is paid like anyone's. Bookings already on credit keep their terms, and what it owes stays owed.` }
+    },
+    async act(run, by) {
+      const id = idIn(run.subject, 'company')
+      const [host, now] = [await companyHost(id), await creditOf(id)]
+      if (!host || !now) return run.before ? 'Its credit terms are off.' : 'It had no credit terms already.'
+      // Kept before they come off, so a stop between the two can't lose them
+      await getAdminDB().update(ruleRun).set({ before: { days: now.days, limitPesewas: now.limitPesewas } }).where(eq(ruleRun.id, run.id))
+      // Nobody signed in: the event log says which job did it
+      await setCreditTerms(host, id, null, by ?? '')
+      return 'Its credit terms are off. New bookings are paid like anyone\'s.'
+    },
+    async undo(run, by) {
+      const id = idIn(run.subject, 'company')
+      const was = run.before as { days: number, limitPesewas: number } | null
+      const [host, now] = [await companyHost(id), await creditOf(id)]
+      if (!host || !was) return 'It had no credit terms before, so nothing changed.'
+      if (now) return 'Somebody has given it credit terms since. They are left as they are.'
+      await setCreditTerms(host, id, { days: was.days, limitPesewas: was.limitPesewas }, by)
+      return `Its credit terms are back: ${was.days} days, up to ${cedis(was.limitPesewas)}.`
+    }
+  },
+  raise_flag: {
+    label: 'Put up a banner',
+    door: null,
+    endsWithBreach: true,
+    async ready(_subject, p) {
+      return { title: `Put up: ${p.flag!.title}`, will: `Every System page says so at the top until the number is back inside its limit: “${p.flag!.says}” It stops nothing by itself.` }
+    },
+    // The run is the flag: while it is done and its breach goes on, it is up (`flagsUp()`)
+    async act() { return 'The banner is up.' },
+    async undo() { return 'The banner is down.' }
+  }
+}
+
+/**
+ * The only way an action is done. One behind a door needs the approval it is
+ * done under, so no level, switch or caller can reach it otherwise (D88)
+ */
+export async function perform(run: Run, by: string | null, approvalId: string | null = null): Promise<string> {
+  const a = ACTIONS[run.action as ActionKey]
+  if (!a) throw createError({ statusCode: 409, statusMessage: 'The app can\'t do this any more.' })
+  mustBeApproved(a.door, approvalId)
+  return a.act(run, by)
+}

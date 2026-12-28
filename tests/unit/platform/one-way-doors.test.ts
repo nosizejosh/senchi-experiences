@@ -12,6 +12,8 @@ import { is } from 'drizzle-orm'
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
 import { DOORS } from '../../../scripts/pr-guard.mjs'
 import * as schema from '../../../server/database/schema'
+import { mustBeApproved } from '../../../layers/rules/server/playbooks/gate'
+import { ACTION_KEYS, DOOR_WORDS, runLevel } from '../../../layers/rules/server/playbooks/registry'
 
 const root = join(__dirname, '../../..')
 
@@ -413,5 +415,60 @@ describe('the guard knows what sends and what moves money (#715, #723)', () => {
   it('in-stay orders, their refunds and cancelling a booking are money', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
     for (const f of ['inStayOrders', 'inStayHost', 'cancelBooking']) expect(paths.some(r => r.test(`layers/booking/server/utils/${f}.ts`)), f).toBe(true)
+  })
+})
+
+describe('what the app may do by itself (#1089, D449)', () => {
+  const dir = join(root, 'layers/rules/server/playbooks')
+  const actions = readFileSync(join(dir, 'actions.ts'), 'utf8')
+  /** What each door looks like in code: a call that moves money, writes to somebody, deletes or publishes */
+  const OPENS: Record<string, RegExp> = {
+    money: /\b(?:refundPayment|prepareRefund|sendRefund|createRefund|refundOnce|payPayout|sendPayout|markPaid|createTransfer|confirmOnCredit|recordTransfer|startCheckout|initializeCheckout|moveBalance|cancelBooking)\s*\(/,
+    new_contact: /\b(?:notifyGuest|sendSms|sendWhatsApp|sendTemplate|sendToPhone|sendPush|emailAboutOrg|sendInvoice|alertTeam)\s*\(|emails\.send\(/,
+    delete: /\.delete\(|delete\s+from\b/i,
+    publish: /status:\s*'published'|\bpublish\w*\s*\(/i
+  }
+  /** The actions of the fixed list, each with its own code: `  name: {` to the next one */
+  const listed = (text: string) => [...text.slice(text.indexOf('export const ACTIONS')).matchAll(/^ {2}([a-z_]+): \{\n([\s\S]*?)^ {2}\}/gm)].map(m => ({ key: m[1]!, code: m[2]!, door: /^ {4}door: (?:'(\w+)'|null),$/m.exec(m[2]!)?.[1] ?? null }))
+  const undeclared = (text: string) => listed(text).flatMap(a => Object.entries(OPENS).filter(([door, r]) => r.test(a.code) && a.door !== door).map(([door]) => `${a.key} opens ${door}`))
+
+  it('an action whose code moves money, writes to somebody, deletes or publishes says which door it is behind', () => {
+    expect(listed(actions).map(a => a.key).sort()).toEqual([...ACTION_KEYS].sort())
+    expect(undeclared(actions)).toEqual([])
+    // Told apart, one of each
+    const fake = (door: string, code: string) => `export const ACTIONS = {\n  fake_one: {\n    door: ${door},\n    async act() { ${code} }\n  }\n}\n`
+    expect(undeclared(fake('null', 'await refundPayment(id, {})'))).toEqual(['fake_one opens money'])
+    expect(undeclared(fake('null', 'await notifyGuest(m)'))).toEqual(['fake_one opens new_contact'])
+    expect(undeclared(fake('null', 'await db.delete(product)'))).toEqual(['fake_one opens delete'])
+    expect(undeclared(fake('null', 'await publishStory(s)'))).toEqual(['fake_one opens publish'])
+    expect(undeclared(fake('\'money\'', 'await refundPayment(id, {})'))).toEqual([])
+  })
+
+  it('money, a message to someone new, a delete and publishing are level 3, whatever the rule is set to', () => {
+    expect(Object.keys(DOOR_WORDS).sort()).toEqual(Object.keys(OPENS).sort())
+    for (const door of Object.keys(DOOR_WORDS) as Array<keyof typeof DOOR_WORDS>) for (const level of [1, 2, 3] as const) expect(runLevel(level, door), `${door} at ${level}`).toBe(3)
+    // The one place a run gets its level, from the action's own door
+    const run = readFileSync(join(dir, 'run.ts'), 'utf8')
+    expect(run).toMatch(/const level = on\[p\.id\] === 'on' \? runLevel\(Number\(limits\[p\.breach\] \?\? 0\) as RuleLevel, ACTIONS\[p\.action\]\.door\) : 0/)
+  })
+
+  it('perform() is the only way an action is done, and it refuses one behind a door without its approval', () => {
+    for (const door of Object.keys(DOOR_WORDS) as Array<keyof typeof DOOR_WORDS>) {
+      expect(() => mustBeApproved(door, null), door).toThrow()
+      expect(() => mustBeApproved(door, 'an approval'), door).not.toThrow()
+    }
+    expect(() => mustBeApproved(null, null)).not.toThrow()
+    const calls = serverFiles().filter(f => f.file.startsWith('layers/rules/')).flatMap(f => [...f.text.matchAll(/\.act\(/g)].map(() => f.file))
+    expect(calls).toEqual(['layers/rules/server/playbooks/actions.ts'])
+    expect(actions).toMatch(/export async function perform\([\s\S]*?\n {2}mustBeApproved\(a\.door, approvalId\)\n {2}return a\.act\(run, by\)\n\}/)
+  })
+
+  it('doing a task and undoing one need two-step sign-in: an undo can give a company its credit back (D254)', () => {
+    for (const f of ['accept', 'undo']) expect(readFileSync(join(root, `layers/rules/server/api/admin/playbooks/runs/[id]/${f}.post.ts`), 'utf8'), f).toMatch(/const me = await requireMoneyAdmin\(event\)/)
+  })
+
+  it('the docs guard labels it', () => {
+    const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'The app acting by itself')!
+    for (const f of ['layers/rules/server/playbooks/actions.ts', 'layers/rules/server/playbooks/registry.ts', 'layers/rules/server/api/admin/playbooks/runs/[id]/undo.post.ts', 'layers/catalogue/server/utils/instantPause.ts']) expect(paths.some(r => r.test(f)), f).toBe(true)
   })
 })
