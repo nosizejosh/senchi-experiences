@@ -415,7 +415,6 @@ finally {
   await q(`DELETE FROM pipeline_lead WHERE id = ANY($1) OR name LIKE $2`, [leads, `%${s}`])
   if (codes.length) {
     const ids = (await q(`SELECT id FROM booking WHERE code = ANY($1)`, [codes])).map(x => x.id)
-    await q(`DELETE FROM activity_event WHERE booking_id = ANY($1)`, [ids])
     await q(`DELETE FROM booking WHERE id = ANY($1)`, [ids])
   }
   for (const id of accounts) {

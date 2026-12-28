@@ -925,6 +925,13 @@
       "when": 1798453330138,
       "tag": "0146_scout_packs",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1798461185219,
+      "tag": "0132_the_log_is_kept_as_written",
+      "breakpoints": true
     }
   ]
 }

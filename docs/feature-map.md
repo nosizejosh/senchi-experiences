@@ -185,6 +185,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
 | S1 | Read the audit log | `/admin/[tenant_slug]/system`<br>`/admin/[tenant_slug]/settings/audit-log` | [06 Audit log](manual/06-audit-log.md) | smoke: a plain user gets 404 on System pages<br>smoke: System pages' data | — |
+| S42 | See that the activity log is as it was written, check every day of it, and set how long each kind is kept (two-step sign-in) (#1035) | `/admin/[tenant_slug]/system/activity` | [44 System → Activity](manual/44-system-activity.md) | scripts/activity-check.mjs<br>tests/unit/activity/activity-log.test.ts<br>tests/unit/platform/one-way-doors.test.ts | Activity D |
 | S2 | Add hosts and partners; decide requests to become a host | `/admin/[tenant_slug]/system/organizations` | [02 Adding a host or partner](manual/02-organisations.md#adding-a-host-or-partner-82brands) | smoke: organisation profile and System | — |
 | S3 | List, create and ban users, and set their platform role | `/admin/[tenant_slug]/system/users` | — | smoke: sys-admin can use the admin API<br>smoke: System pages' data | — |
 | S4 | See who is a sys-admin and what each organisation role may do | `/admin/[tenant_slug]/system/access-control` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | smoke: System pages' data | — |

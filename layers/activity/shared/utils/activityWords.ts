@@ -66,9 +66,12 @@ const ACTION: Record<string, string> = {
   'in_stay.menu_set': 'In-stay menu changed', 'in_stay.unit_set': 'Card for a flat changed', 'in_stay.code_changed': 'Card for a flat made again',
   'application.submitted': 'Application sent', 'application.approved': 'Application approved', 'application.changes': 'Changes asked for on the application', 'application.declined': 'Application declined',
   'organiser.trip_opened': 'Trip opened to join', 'organiser.trip_changed': 'Trip to join changed', 'organiser.trip_closed': 'Trip closed to new people', 'organiser.numbers_read': 'Travellers\' numbers read', 'organiser.paused': 'Organiser paused', 'organiser.unpaused': 'Organiser opened again', 'organiser.told': 'Organiser told',
+  // Who looked (#1035)
+  'activity.exported': 'Activity downloaded', 'booking.contact_opened': 'Guest\'s details opened', 'guest.list_read': 'List of guests read', 'guest.looked_up': 'Guest looked up', 'guest.exported': 'Guest\'s data given to them', 'guest.forgotten': 'Guest forgotten',
+  'file.opened': 'File opened', 'statement.exported': 'Statement downloaded', 'invoice.exported': 'Invoice downloaded', 'report.exported': 'Report downloaded',
+  'activity.cleared': 'Old activity removed, its time was up', 'activity.digest_mismatch': 'A day of activity isn\'t what was written',
   'prospect.added': 'Prospect added', 'prospect.changed': 'Prospect changed', 'prospect.visited': 'Prospect visited', 'prospect.pack_changed': 'Prospect\'s pack changed', 'prospect.pack_sent': 'Prospect\'s pack sent', 'prospect.pack_taken_back': 'Prospect\'s pack taken back', 'prospect.photo_added': 'Prospect\'s photo added', 'prospect.photo_removed': 'Prospect\'s photo taken off', 'field_area.opened': 'Area opened for scouts', 'field_area.reopened': 'Area opened again', 'field_area.changed': 'Area changed', 'field_area.closed': 'Area closed to scouts', 'field_area.scouts_set': 'Scouts put on an area',
   'pipeline.lead_added': 'Lead added', 'pipeline.lead_changed': 'Lead changed', 'pipeline.stage_changed': 'Lead moved to another stage', 'pipeline.lead_won': 'Lead won: it is a Company now', 'pipeline.leads_imported': 'Leads imported', 'pipeline.quote_linked': 'Quote linked to a lead', 'pipeline.quote_changed': 'When a lead asked for a quote corrected', 'pipeline.quote_unlinked': 'Quote taken off a lead',
-  'activity.exported': 'Activity downloaded',
   'note': 'Note'
 }
 
@@ -93,7 +96,7 @@ export function activityWords(action: string, statusWords: Record<string, { labe
 }
 
 /** Detail keys in words; flags and internal fields left out */
-const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', kind: 'what', channel: 'by', result: 'result', outcome: null, totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by', code: null, line: null, item: null, change: null, order: null, group: null, verified: 'Paystack took', notice: 'its notice said', partnersPesewas: 'to partners', priceOffPesewas: 'refund off the price', amountPesewas: null }
+const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', kind: 'what', channel: 'by', result: 'result', outcome: null, totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by', code: null, line: null, item: null, change: null, order: null, group: null, verified: 'Paystack took', notice: 'its notice said', partnersPesewas: 'to partners', priceOffPesewas: 'refund off the price', amountPesewas: null, keptAs: 'kept as', itemsBefore: 'items then' }
 const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no', admin: 'by staff', late_payment: 'paid too late', overpaid: 'paid twice' }
 
 /** An event's details in a line: amounts in cedis, statuses in staff's words. The amount itself stands on its own (`timelineAmount()`) */

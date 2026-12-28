@@ -16,6 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const isActivityId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 
 const DAY = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?)?$/
+const MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/
 const TIME = /^[0-2]\d:[0-5]\d$/
 /** A booking's code. Two words with a dash can look like one, so `trace()` keeps it only for a booking that is there */
 const BOOKING_CODE = /^[A-Z]{2,6}-[A-HJ-NP-Z2-9]{6}$/
@@ -60,6 +61,8 @@ const WORDS = new Set([
   'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed', 'day_started', 'unpaid', 'found', 'none',
   // What becomes of someone reported in People around (#982)
   'back', 'off',
+  // How long an event is kept (#1035)
+  'money', 'access', 'rest',
   // What a lead in 82Brands' pipeline is, and how far it has come (#1095)
   'company', 'institution', 'organiser', 'sponsor', 'approached', 'talking', 'won', 'lost',
   // An AI desk: its switch, and why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093)
@@ -68,26 +71,26 @@ const WORDS = new Set([
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])
 
-type FactKind = 'amount' | 'count' | 'word' | 'slug' | 'reference' | 'code' | 'id' | 'day' | 'time' | 'when' | 'yes'
+type FactKind = 'amount' | 'count' | 'word' | 'slug' | 'reference' | 'code' | 'id' | 'day' | 'month' | 'time' | 'when' | 'yes'
 /** The vocabulary. A new fact is added here, with what it may hold: never `text` */
 const FACTS: Record<string, FactKind[]> = {
   // States and times
   from: ['word', 'when'], to: ['word', 'when'], status: ['word'], was: ['word'], result: ['word'], outcome: ['word'], reason: ['word'], why: ['word'],
   // By what way, by whom (never who)
-  channel: ['word'], email: ['word'], sms: ['word'], whatsapp: ['word'], via: ['word'], through: ['word'], by: ['word'], kind: ['word'], purpose: ['word'], method: ['word'], how: ['word'], split: ['word'],
+  channel: ['word'], email: ['word'], sms: ['word'], whatsapp: ['word'], via: ['word'], through: ['word'], by: ['word'], kind: ['word'], purpose: ['word'], method: ['word'], how: ['word'], split: ['word'], keptAs: ['word'],
   // What it is about
   product: ['slug'], swap: ['slug'], partner: ['id'], host: ['id'], reference: ['reference'], invoice: ['reference'], booking: ['code'],
   // A person in the team, by id; their role
   person: ['id'], role: ['word'], roleBefore: ['word'],
-  item: ['id'], line: ['id'], change: ['id'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], version: ['count', 'day'],
+  item: ['id'], line: ['id'], change: ['id'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], affiliate: ['id'], version: ['count', 'day'],
   // An AI desk's call (#1093, D435): the desk, its instructions and their version, the model, a tool of ours, how many times the model was asked
   desk: ['slug'], prompt: ['slug'], promptVersion: ['count'], model: ['slug'], tool: ['slug'], calls: ['count'],
   // A scout's prospect: its area, and what it offers (#1102)
   area: ['id'], category: ['slug'], metres: ['count'],
   // Days
-  date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'],
+  date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'], month: ['month'],
   // How many
-  day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], items: ['count'], treasures: ['count'], photos: ['count'], days: ['count'], leads: ['count'],
+  day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], items: ['count'], itemsBefore: ['count'], treasures: ['count'], photos: ['count'], days: ['count'], leads: ['count'],
   // Yes or no
   termsApply: ['yes'], late: ['yes'], onCredit: ['yes'], priceKept: ['yes'], inStay: ['yes'], weatherChange: ['yes'], cancellationCharge: ['yes'], extraNight: ['yes'], paidBack: ['yes'], byHand: ['yes'], active: ['yes'], replaced: ['yes'], document: ['yes']
 }
@@ -102,6 +105,7 @@ const TESTS: Record<FactKind, (v: unknown) => boolean> = {
   code: v => typeof v === 'string' && BOOKING_CODE.test(v),
   id: isActivityId,
   day: v => typeof v === 'string' && DAY.test(v),
+  month: v => typeof v === 'string' && MONTH.test(v),
   time: v => typeof v === 'string' && TIME.test(v),
   when: v => typeof v === 'string' && (DAY.test(v) || TIME.test(v)),
   yes: v => typeof v === 'boolean'
@@ -146,6 +150,8 @@ export const fieldsChanged = (before: Record<string, unknown>, after: Record<str
 const NO_ID = new Set(['email', 'contact', 'guest', 'cache_key', 'message'])
 /** Subjects known by an address of ours. Any other is an id or one of our references: a flat's label, an affiliate's and a business's own name are addresses too, and can be a person's */
 const BY_SLUG = new Set(['product', 'theme', 'platform_setting', 'job', 'organization', 'ai_desk'])
+/** A business's address may start with a digit (4syte-lodge). It is only looked up: the event keeps the id */
+const ORG_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 /** One host's own rules: rules.host-bookings@<organisation id> */
 const HOST_RULES = /^(rules\.[a-z_-]+)@([0-9a-f-]{36})$/i
 
@@ -154,7 +160,7 @@ export function activitySubject(type: string | null | undefined, id: string | nu
   if (!t || !id || NO_ID.has(t)) return { type: t, id: null }
   const own = HOST_RULES.exec(id)
   if (own && isActivityId(own[2])) return { type: t, id: own[1]!, organizationId: own[2]!.toLowerCase() }
-  return { type: t, id: TESTS.id(id) || TESTS.reference(id) || TESTS.day(id) || (t === 'booking' && TESTS.code(id)) || (BY_SLUG.has(t) && TESTS.slug(id)) ? id : null }
+  return { type: t, id: TESTS.id(id) || TESTS.reference(id) || TESTS.day(id) || (t === 'booking' && TESTS.code(id)) || (BY_SLUG.has(t) && TESTS.slug(id)) || (t === 'organization' && id.length <= 80 && ORG_SLUG.test(id) && !LONG_NUMBER.test(id)) ? id : null }
 }
 
 /** `booking.confirmed`, `partner.ask_told`; Better-Auth's own addresses become words: /sign-in/email → auth.sign-in.email */
@@ -167,8 +173,8 @@ export function activityAction(action: string): string {
 /** Which filter an event is under. The action says it best; the starter's category is the fallback */
 export function activityKind(action: string, category?: string): ActivityKind {
   if (action.startsWith('team.')) return 'team'
-  if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.exported?$|\.contact_opened$/.test(action)) return 'access'
-  if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|on_credit)|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
+  if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.export(?:ed)?$|\.contact_opened$|^file\.opened$/.test(action)) return 'access'
+  if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted)|^company\.credit_|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
   if (/^(?:partner|partner_check|listing|prospect|field_area)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
   if (/^booking\.(?:message_sent|payers_reminded)$|^push_|^whatsapp\./.test(action)) return 'message'
   const by: Record<string, ActivityKind> = { booking: 'booking', payment: 'money', messages: 'message', email: 'message', catalogue: 'product', settings: 'settings', organization: 'team', user: 'team', user_admin: 'team', auth: 'team', guest_data: 'access' }
@@ -180,7 +186,7 @@ const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|t
 export const activityPlatformOnly = (action: string) => PLATFORM_ONLY.test(action)
 
 /** What a supplying partner may see of a host's events: what it was asked, what it answered, its own days, listings and payouts */
-const PARTNER_SEES = /^(?:partner\.(?:ask_told|move_told|change_told)|booking\.(?:line_(?:accepted|declined|timed_out)|move_(?:asked|accepted|declined)|weather_change_(?:asked|accepted|declined|ended))|schedule\.[a-z_.]+|listing\.[a-z_]+|payout\.[a-z_]+)$/
+const PARTNER_SEES = /^(?:partner\.(?:ask_told|move_told|change_told)|booking\.(?:contact_opened|line_(?:accepted|declined|timed_out)|move_(?:asked|accepted|declined)|weather_change_(?:asked|accepted|declined|ended))|schedule\.[a-z_.]+|listing\.[a-z_]+|payout\.[a-z_]+)$/
 export const activityPartnerSees = (action: string) => PARTNER_SEES.test(action)
 
 /** On a row a partner can read there is no money but its own payout's (D402): the host's prices and margin never travel with it, in a fact or in a change */
