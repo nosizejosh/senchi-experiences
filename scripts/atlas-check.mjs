@@ -329,6 +329,8 @@ try {
     await page.waitForURL(/kind=craft/)
     const links = await page.getByRole('list', { name: 'Experiences' }).getByRole('link').allTextContents()
     check(links.includes(NAME) && !links.includes(`Atlas twins ${s}`), `${size}: a cell opens what is in it (${links.length})`)
+    const top = await page.evaluate(() => [document.scrollingElement.scrollTop, ...[...document.querySelectorAll('*')].filter(e => e.scrollTop > 0 && !/auto|scroll/.test(getComputedStyle(e).overflowY)).map(e => e.scrollTop)].reduce((a, b) => a + b, 0))
+    check(top === 0 && await page.getByRole('heading', { name: 'Experiences' }).isVisible(), `${size}: and scrolls the page alone, never the app's own header away (${top}px)`)
     await looksFine('the list')
     await page.getByRole('button', { name: 'Add an experience' }).click()
     await page.getByRole('dialog').waitFor()

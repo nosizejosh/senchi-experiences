@@ -55,7 +55,11 @@ const list = useTemplateRef<HTMLElement>('list')
 async function open(c: { areaId: string, category: string }) {
   await navigateTo({ query: { area: c.areaId, kind: c.category } }, { replace: true })
   find.value = ''
-  list.value?.scrollIntoView({ block: 'start' })
+  await nextTick()
+  // The System panel scrolls (#78), not the window: scrollIntoView() would push the app's own header off the screen as well
+  let panel = list.value?.parentElement
+  while (panel && !/auto|scroll/.test(getComputedStyle(panel).overflowY)) panel = panel.parentElement
+  if (list.value) panel?.scrollBy({ top: list.value.getBoundingClientRect().top - panel.getBoundingClientRect().top - 16 })
   list.value?.focus({ preventScroll: true })
 }
 
@@ -185,7 +189,7 @@ const areaItems = computed(() => (data.value?.areas ?? []).map(a => ({ value: a.
         </ul>
       </UCard>
 
-      <section ref="list" tabindex="-1" aria-labelledby="entries-h" class="scroll-mt-4 space-y-3 outline-none">
+      <section ref="list" tabindex="-1" aria-labelledby="entries-h" class="space-y-3 outline-none">
         <h2 id="entries-h" class="font-semibold text-highlighted">Experiences ({{ filtered ? `${shown.length} of ${data.entries.length}` : data.entries.length }})</h2>
         <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <UInput v-model="find" type="search" icon="i-lucide-search" placeholder="Find by name" aria-label="Find by name" class="col-span-2 sm:w-56" />
