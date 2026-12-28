@@ -28,7 +28,7 @@ async function send(path: string, method: 'POST' | 'PATCH', body: Record<string,
   busy.value = true
   problem.value = ''
   try {
-    await $fetch(`/api/admin/risk-papers${path}`, { method, body })
+    await $fetch(`/api/admin/risk-papers${path}` as string, { method, body })
     toast.add({ title: said, color: 'success' })
     emit('close')
     emit('saved')
