@@ -115,3 +115,39 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 2. Write why and press **Decline**.
 
 **Expected:** Without a reason the button can't be pressed. With one the task leaves the list and is under **Earlier**, with why.
+
+## E. Approvals
+
+### E1. Asking for a refund · 4 min · sysadmin
+**Steps:**
+1. In System → Approvals press **Ask for a refund**. Use a paid test booking's payment reference, GH₵50, and why.
+2. Try it again with an amount above what was paid.
+
+**Expected:** The first is under **Waiting (1)**: what goes back, what is left on the payment after it, why, your name and when it runs out (48 hours). You see "You asked for this money, so somebody else has to approve it." and **Take it back**, and no **Approve**. The second is refused with what is left on the payment.
+
+### E2. Making it less, then yes · 5 min · sysadmin
+**Steps:**
+1. As another sys-admin with two-step sign-in, open E1's request, press **Change**, type 60, then 30, and press **Change it**.
+2. Press **Approve**. Open System → Payments.
+
+**Expected:** The box doesn't go above 50. After the change it says "amount from GH₵50 to GH₵30, by" and your name, and still waits. After **Approve** it is under **Answered**, and the payment has one refund of GH₵30.
+
+### E3. Changed since you opened it · 5 min · sysadmin
+**Steps:**
+1. Ask for GH₵50 on another payment. As the second sys-admin, open Approvals and leave it open.
+2. In another tab, refund GH₵20 of the same payment in System → Payments.
+3. Back in the first tab, press **Approve**.
+
+**Expected:** "This has changed since you opened it, so nothing was done. Read it again, then decide." What is left on the payment is GH₵20 less, and no GH₵50 went back.
+
+### E4. Saying no · 2 min · sysadmin
+**Steps:**
+1. On a waiting request press **Decline**, write why and press **Decline**.
+
+**Expected:** It is under **Answered** as **Declined**, with why and your name. Nothing was refunded.
+
+### E5. Without two-step sign-in · 2 min · sysadmin
+**Steps:**
+1. As a sys-admin without two-step sign-in, press **Approve** on somebody else's request.
+
+**Expected:** "Two-step sign-in required", and it still waits.

@@ -431,14 +431,14 @@ describe('what the app may do by itself (#1089, D449)', () => {
    */
   const MAY_USE: Record<string, string[]> = {
     'drizzle-orm': ['and', 'desc', 'eq', 'ne'],
-    '~~/server/database/schema': ['corporateAccount', 'organization', 'ruleRun'],
+    '~~/server/database/schema': ['approval', 'corporateAccount', 'organization', 'ruleRun'],
     '~~/server/utils/db-admin': ['getAdminDB'],
     '../../../catalogue/server/utils/instantPause': ['instantIsPaused', 'instantProducts', 'pauseInstant', 'resumeInstant'],
     '../../../booking/server/utils/credit': ['creditOf', 'setCreditTerms'],
     './gate': ['mustBeApproved'],
     './registry': ['ActionKey', 'Door', 'Playbook']
   }
-  const OWN = ['idIn', 'nameOf', 'alsoHeldBy', 'blockedByATask', 'dayOf', 'list', 'companyHost', 'cedis', 'perform', 'putBack']
+  const OWN = ['idIn', 'nameOf', 'alsoHeldBy', 'blockedByATask', 'dayOf', 'list', 'companyHost', 'cedis', 'claimedFor', 'perform', 'putBack']
   const WORDS = ['if', 'for', 'return', 'catch', 'async', 'await', 'function', 'switch', 'while', 'ready', 'act', 'undo', 'createError']
   /** What it uses that isn't listed: an import, one made as it runs, a request, SQL of its own, a function Nuxt would bring in by itself, a delete, or a write to a table that isn't the runs' */
   const notListed = (text: string) => [
@@ -480,11 +480,30 @@ describe('what the app may do by itself (#1089, D449)', () => {
     }
     expect(() => mustBeApproved(null, null)).not.toThrow()
     const calls = serverFiles().filter(f => f.file.startsWith('layers/rules/')).flatMap(f => [...f.text.matchAll(/\.act\(/g)].map(() => f.file))
-    expect(calls).toEqual(['layers/rules/server/playbooks/actions.ts'])
-    expect(actions).toMatch(/export async function perform\([\s\S]*?\n {2}mustBeApproved\(a\.door, approvalId\)\n {2}return a\.act\(run, by\)\n\}/)
+    // …and the inbox's own `kind.act()`, which reaches a playbook's action through perform()
+    expect(calls.sort()).toEqual(['layers/rules/server/approvals/approvals.ts', 'layers/rules/server/playbooks/actions.ts'])
+    expect(actions).toMatch(/export async function perform\([\s\S]*?\n {2}mustBeApproved\(a\.door, a\.door \? await claimedFor\(run\.id, approvalId\) : null\)\n {2}return a\.act\(run, by\)\n\}/)
     // And what is behind a door has no undo to be reached by
     expect(serverFiles().filter(f => f.file.startsWith('layers/rules/')).flatMap(f => [...f.text.matchAll(/\.undo\(/g)].map(() => f.file))).toEqual(['layers/rules/server/playbooks/actions.ts'])
     expect(actions).toMatch(/export async function putBack\([\s\S]*?if \(!a \|\| a\.door\) throw [^\n]*\n {2}return a\.undo\(run, by\)\n\}/)
+  })
+
+  it('a yes does what was shown, once, and money needs two people (#1090, D451)', () => {
+    const at = (f: string) => readFileSync(join(root, 'layers/rules/server', f), 'utf8')
+    // Two-step sign-in for a yes and a change, read from the database
+    for (const f of ['approve', 'edit']) expect(at(`api/admin/approvals/[id]/${f}.post.ts`), f).toMatch(/const me = await requireMoneyAdmin\(event\)/)
+    const inbox = at('approvals/approvals.ts')
+    // In this order: still open, not their own money, still what it was, then one claim that asks for all of it again, and only then the act
+    expect(inbox).toMatch(/export async function approve\([\s\S]*?await open\(id\)[\s\S]*?cannotApprove\([\s\S]*?if \(refused\) throw[\s\S]*?await unchanged\(a, seal\)[\s\S]*?set\(\{ status: 'doing'[^\n]*eq\(approval\.status, 'waiting'\), eq\(approval\.seal, seal\), gt\(approval\.expiresAt, sql`now\(\)`\)[^\n]*\n {2}if \(!mine\) throw[\s\S]*?kind\.act\(mine, userId\)/)
+    expect(inbox.match(/\.act\(/g)).toHaveLength(1)
+    // The kinds: money moves in one, which says it is money, and everything else is a playbook's action with its own door
+    const kinds = at('approvals/kinds.ts').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect([...kinds.matchAll(/^import (?:type )?\{([^}]*)\} from '[^']*\/(?:booking|payments|messaging)\/server\/[^']*'/gm)].flatMap(m => m[1]!.split(',').map(n => n.trim())).sort()).toEqual(['BookingError', 'RefundUnclear', 'refundPayment'])
+    expect(kinds.match(/refundPayment\(/g)).toHaveLength(1)
+    expect(kinds).toMatch(/const refund: Kind = \{\n {2}label: '[^']*',\n {2}door: 'money',[\s\S]*refundPayment\(/)
+    expect(kinds).toMatch(/door: ACTIONS\[key\]\.door,/)
+    // An answer that was lost is never sent again
+    expect(kinds).toMatch(/if \(e instanceof RefundUnclear\) return \{ status: 'unsure'/)
   })
 
   it('doing a task and undoing one need two-step sign-in: an undo can give a company its credit back (D254)', () => {
@@ -493,6 +512,6 @@ describe('what the app may do by itself (#1089, D449)', () => {
 
   it('the docs guard labels it', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'The app acting by itself')!
-    for (const f of ['layers/rules/server/playbooks/actions.ts', 'layers/rules/server/playbooks/registry.ts', 'layers/rules/server/api/admin/playbooks/runs/[id]/undo.post.ts', 'layers/catalogue/server/utils/instantPause.ts']) expect(paths.some(r => r.test(f)), f).toBe(true)
+    for (const f of ['layers/rules/server/playbooks/actions.ts', 'layers/rules/server/playbooks/registry.ts', 'layers/rules/server/api/admin/playbooks/runs/[id]/undo.post.ts', 'layers/rules/server/approvals/approvals.ts', 'layers/rules/server/api/admin/approvals/[id]/approve.post.ts', 'layers/catalogue/server/utils/instantPause.ts']) expect(paths.some(r => r.test(f)), f).toBe(true)
   })
 })

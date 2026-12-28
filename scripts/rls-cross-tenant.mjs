@@ -295,6 +295,7 @@ try {
   for (const org of [A, B]) await client.query(`INSERT INTO rule_measure (id, organization_id, measure, day, unit, value) VALUES ($1, $2, 'kept_share_30d', '1999-01-01', 'bp', 1)`, [id(), org])
   // What the rules asked or did (#1089, D449): 82Brands' own, whoever's id a row carried: only the server reads it
   for (const org of [A, B]) await client.query(`INSERT INTO rule_run (id, organization_id, playbook, rule_id, level, action, status, crossed, title, will) VALUES ($1, $2, 'rls-check', 'R5', 1, 'raise_flag', 'open', '[]', 'RLS check', 'x')`, [id(), org])
+  for (const org of [A, B]) await client.query(`INSERT INTO approval (id, organization_id, kind, input, title, will, why, seal, source, expires_at) VALUES ($1, $2, 'refund', '{}', 'RLS check', 'x', '[]', repeat('0', 64), 'person', now())`, [id(), org])
   // A tour organiser's page (#892): only the server reads it
   for (const org of [A, B]) await client.query(`INSERT INTO organiser_profile (organization_id, line) VALUES ($1, 'RLS check')`, [org])
   // The pipeline (#1095, D439): 82Brands' own, whoever's id a row carried: only the server reads it
@@ -341,6 +342,7 @@ try {
     ['org_application', 1, 1, 0, 0],
     ['rule_measure', 0, 0, 0, 0],
     ['rule_run', 0, 0, 0, 0],
+    ['approval', 0, 0, 0, 0],
     ['organiser_profile', 0, 0, 0, 0],
     ['pipeline_lead', 0, 0, 0, 0],
     ['pipeline_quote', 0, 0, 0, 0],

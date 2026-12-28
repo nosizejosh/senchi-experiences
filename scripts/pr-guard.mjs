@@ -236,7 +236,7 @@ export const DOORS = [
   {
     // What a rule may do with nobody asked (#1089, D449): the list of actions, their levels and who runs them
     door: 'The app acting by itself',
-    paths: [/^layers\/rules\/server\/(playbooks|plugins\/playbooks|api\/admin\/playbooks)/, /^layers\/catalogue\/server\/utils\/instantPause\.ts$/]
+    paths: [/^layers\/rules\/server\/(playbooks|approvals|plugins\/(playbooks|approvals)|api\/admin\/(playbooks|approvals))/, /^layers\/catalogue\/server\/utils\/instantPause\.ts$/]
   },
   {
     door: 'Auth, permissions and RLS',
