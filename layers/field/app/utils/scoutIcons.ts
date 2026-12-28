@@ -20,6 +20,7 @@ export const SCOUT_ICONS = {
   close: '<path d="M18 6L6 18M6 6l12 12"/>',
   locate: '<path d="M2 12h3m14 0h3M12 2v3m0 14v3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
+  phone: '<path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233a14 14 0 0 0 6.392 6.384"/>',
   back: '<path d="m12 19l-7-7l7-7m7 7H5"/>'
 } as const
 export type ScoutIconName = keyof typeof SCOUT_ICONS

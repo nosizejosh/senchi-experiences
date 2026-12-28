@@ -19,6 +19,10 @@
  * the page's script arrives still opens its panel, and Pay waits for the
  * script instead of losing the tap.
  *
+ * Scout mode with no signal (#1103, D443), in scripts/lib/scout-phone.mjs:
+ * `--only=scout` runs it alone, and SCOUT_SHOTS=<folder> keeps a picture of
+ * every screen.
+ *
  *   node scripts/offline-check.mjs [base-url]   (default http://localhost:3000)
  *
  * Uses the system Chrome, like scripts/axe-check.mjs (CHROME_PATH elsewhere).
@@ -26,8 +30,9 @@
 import { chromium } from 'playwright-core'
 import { AxeBuilder } from '@axe-core/playwright'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { scoutPhoneChecks } from './lib/scout-phone.mjs'
 
-const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
+const base = (process.argv.slice(2).find(a => !a.startsWith('--')) ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
 const PLAN = '/plan/lake-day-out'
 const fails = []
@@ -44,7 +49,8 @@ const who = () => page.locator('[aria-label="One more person"]').locator('xpath=
 const stopNames = () => page.locator('[aria-label*="Move, swap or remove"], [aria-label*="Swap or remove"]').evaluateAll(els => els.map(e => e.getAttribute('aria-label').split(',')[0]))
 const dock = () => page.locator('.dock p.text-xl').innerText().then(t => t.replace(/\s+/g, ' ').trim())
 
-try {
+/** A plan changed with no signal, the offline page and the booking screens */
+async function guestChecks() {
   // Online: open the plan once so the app's worker installs, then once more under its control
   await page.goto(base + PLAN, { waitUntil: 'networkidle' })
   await page.evaluate(() => navigator.serviceWorker.ready)
@@ -82,6 +88,12 @@ try {
 
   await offlinePageChecks()
   await bookingChecks()
+}
+
+try {
+  const only = process.argv.find(a => a.startsWith('--only='))?.slice(7)
+  if (!only) await guestChecks()
+  if (!only || only === 'scout') await scoutPhoneChecks({ browser, base, expect })
 }
 catch (e) {
   fails.push(String(e?.message ?? e).split('\n')[0])
@@ -252,4 +264,4 @@ if (fails.length) {
   console.log(`\n${fails.length} offline check(s) failed`)
   process.exit(1)
 }
-console.log('\nThe plan survives no signal and a reload, and is priced again when the signal is back; the booking screens hold up with no signal and on slow 3G')
+console.log('\nThe plan survives no signal and a reload, and is priced again when the signal is back; the booking screens hold up with no signal and on slow 3G; so does a scout\'s day in the field')

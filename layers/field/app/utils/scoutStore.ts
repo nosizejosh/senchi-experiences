@@ -2,29 +2,26 @@
  * What scout mode keeps on the phone (#1103, D443), in IndexedDB
  * `senchi-scout`, as the host app does (D311): what the server last gave
  * (`home`), what is waiting to be sent, in the order it was done (`queue`),
- * photos waiting with it (`photos`), and what the server couldn't take and a
- * person must settle (`stuck`). A change here is a new version in
+ * pictures waiting with it (`photos`), and what the server couldn't take and
+ * a person must settle (`stuck`). A change here is a new version in
  * public/scout/sw.js too, which sends the queue with the app closed.
  */
-import type { ProspectInput, ProspectView, ScoutArea } from '../../shared/utils/scouts'
+import type { PackRules } from '../../shared/utils/packRules'
+import type { Queued, Stuck, Undone } from '../../shared/utils/phoneQueue'
+import type { ProspectView, ScoutArea } from '../../shared/utils/scouts'
 
 export const SCOUT_DB = 'senchi-scout'
-export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number }
-export type AddInput = ProspectInput & { id: string, foundAt: string }
-/** One thing done on the phone. `id` is the queue's own; the prospect's is inside */
-export interface QueuedAdd { id: string, slug: string, user: string, at: string, kind: 'add', add: AddInput }
-export type Queued = QueuedAdd
-/** Refused by the server, with what it said: kept until the scout changes it or takes it off */
-export interface Stuck { id: string, slug: string, user: string, entry: Queued, said: string, reason: string, theirs?: string }
+export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules }
+export interface KeptPhoto { id: string, prospect: string, blob: Blob }
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const r = indexedDB.open(SCOUT_DB, 1)
     r.onupgradeneeded = () => {
       r.result.createObjectStore('home', { keyPath: 'slug' })
-      r.result.createObjectStore('queue', { keyPath: 'id' })
+      r.result.createObjectStore('queue', { keyPath: 'seq', autoIncrement: true })
       r.result.createObjectStore('photos', { keyPath: 'id' })
-      r.result.createObjectStore('stuck', { keyPath: 'id' })
+      r.result.createObjectStore('stuck', { keyPath: 'seq' })
     }
     r.onsuccess = () => resolve(r.result)
     r.onerror = () => reject(r.error)
@@ -47,31 +44,46 @@ async function run<T>(stores: string[], mode: IDBTransactionMode, work: (tx: IDB
     db.close()
   }
 }
+const write = (stores: string[], work: (tx: IDBTransaction) => void) => run(stores, 'readwrite', (tx) => { work(tx); return undefined })
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v))
 const all = async <T>(store: string) => (await run([store], 'readonly', tx => tx.objectStore(store).getAll() as IDBRequest<T[]>)) ?? []
 
-export interface KeptPhoto { id: string, prospect: string, blob: Blob }
-
 export const scoutStore = {
   home: async (slug: string) => (await run(['home'], 'readonly', tx => tx.objectStore('home').get(slug) as IDBRequest<{ slug: string, home: ScoutHome } | undefined>))?.home ?? null,
-  keepHome: (slug: string, home: ScoutHome) => run(['home'], 'readwrite', (tx) => { tx.objectStore('home').put({ slug, home: plain(home) }); return undefined }),
-  dropHome: (slug: string) => run(['home'], 'readwrite', (tx) => { tx.objectStore('home').delete(slug); return undefined }),
-  /** Oldest first: a prospect goes before the visit made to it */
-  queue: async (slug: string) => (await all<Queued>('queue')).filter(q => q.slug === slug).sort((a, b) => a.at.localeCompare(b.at)),
+  keepHome: (slug: string, home: ScoutHome) => write(['home'], tx => tx.objectStore('home').put({ slug, home: plain(home) })),
+  dropHome: (slug: string) => write(['home'], tx => tx.objectStore('home').delete(slug)),
+  /** In the order it was done, whoever did it: one phone can be used by two scouts */
+  queue: async (slug: string) => (await all<Queued>('queue')).filter(q => q.slug === slug),
   stuck: async (slug: string) => (await all<Stuck>('stuck')).filter(q => q.slug === slug),
-  /** Kept with its photos in one step, so neither is there without the other */
-  add: (entry: Queued, photos: KeptPhoto[] = []) => run(['queue', 'photos', 'stuck'], 'readwrite', (tx) => {
-    tx.objectStore('queue').put(plain(entry))
+  /** Kept together with its pictures or not at all */
+  add: (entries: Undone[], photos: KeptPhoto[] = []) => write(['queue', 'photos'], (tx) => {
     for (const p of photos) tx.objectStore('photos').put(p)
-    tx.objectStore('stuck').delete(entry.id)
-    return undefined
+    for (const e of entries) tx.objectStore('queue').add(plain(e))
   }),
-  sent: (id: string) => run(['queue'], 'readwrite', (tx) => { tx.objectStore('queue').delete(id); return undefined }),
-  refused: (s: Stuck) => run(['queue', 'stuck'], 'readwrite', (tx) => {
-    tx.objectStore('queue').delete(s.id)
+  /** Sent, or not wanted any more: its picture goes with it */
+  done: (e: Queued) => write(['queue', 'photos'], (tx) => {
+    tx.objectStore('queue').delete(e.seq)
+    if (e.kind === 'photo') tx.objectStore('photos').delete(e.send.photo.id)
+  }),
+  refused: (s: Stuck) => write(['queue', 'stuck'], (tx) => {
+    tx.objectStore('queue').delete(s.seq)
     tx.objectStore('stuck').put(plain(s))
-    return undefined
   }),
-  takeOff: (id: string) => run(['queue', 'stuck'], 'readwrite', (tx) => { tx.objectStore('queue').delete(id); tx.objectStore('stuck').delete(id); return undefined }),
-  photo: async (prospect: string) => (await all<KeptPhoto>('photos')).find(p => p.prospect === prospect) ?? null
+  /** Sent again, as it is now, in its own place in the order */
+  again: (e: Queued) => write(['queue', 'stuck'], (tx) => {
+    tx.objectStore('stuck').delete(e.seq)
+    tx.objectStore('queue').put(plain(e))
+  }),
+  /** Taken off the phone. One that was never added takes everything done to it along */
+  takeOff: async (s: Stuck) => {
+    const also = s.entry.kind === 'add' ? (await all<Queued>('queue')).filter(q => q.prospect === s.entry.prospect) : []
+    await write(['queue', 'stuck', 'photos'], (tx) => {
+      tx.objectStore('stuck').delete(s.seq)
+      for (const e of [s.entry, ...also]) {
+        tx.objectStore('queue').delete(e.seq)
+        if (e.kind === 'photo') tx.objectStore('photos').delete(e.send.photo.id)
+      }
+    })
+  },
+  photo: async (id: string) => (await run(['photos'], 'readonly', tx => tx.objectStore('photos').get(id) as IDBRequest<KeptPhoto | undefined>))?.blob ?? null
 }

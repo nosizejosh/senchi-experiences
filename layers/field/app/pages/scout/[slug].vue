@@ -1,152 +1,155 @@
 <script setup lang="ts">
 /**
- * Scout mode, /scout/<organisation> (#1103, D443): a scout's prospects and
- * adding one, on their own phone, with or without signal, the way the host
- * app does (D311). The page itself holds nothing about anyone, so its own
- * worker (public/scout/sw.js) can keep it; what the server gave is in
+ * Scout mode, /scout/<organisation> (#1103, D443, D444): a scout's prospects,
+ * their visits and packs, on their own phone, with or without signal, the way
+ * the host app does (D311). The page itself holds nothing about anyone, so
+ * its own worker (public/scout/sw.js) can keep it; what the server gave is in
  * IndexedDB. What is done is kept on the phone first, shown at once and sent
  * now or when the signal returns. What the server can't take is shown until
  * the scout settles it, never dropped. No Nuxt UI, no auth client.
  */
-import { PROSPECT_CATEGORIES, PROSPECT_STATUSES, type ProspectFields, type ProspectStatus, type ProspectView } from '../../../shared/utils/scouts'
-import type { AddInput, Queued, ScoutHome, Stuck } from '../../utils/scoutStore'
+import { emptyPack, sameAnswer, type FieldPhotoView, type PackFields, type PackItemKey } from '../../../shared/utils/packs'
+import { changedAnswers, DO, type Queued, type ShownProspect, type Stuck } from '../../../shared/utils/phoneQueue'
+import { PROSPECT_CATEGORIES, PROSPECT_STATUSES, type ProspectFields, type ProspectInput, type ProspectStatus, type VisitOutcome } from '../../../shared/utils/scouts'
 
 definePageMeta({ layout: 'host', auth: false })
 const slug = String(useRoute().params.slug ?? '').toLowerCase()
 if (!/^[a-z0-9-]{1,60}$/.test(slug)) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
-const API = `/api/scout/${slug}`
-
-const home = shallowRef<ScoutHome | null>(null)
-const queue = shallowRef<Queued[]>([])
-const stuck = shallowRef<Stuck[]>([])
-const state = ref<'loading' | 'ok' | 'offline' | 'signed-out' | 'not-yours'>('loading')
+const { home, queue, stuck, others, prospects, state, held, act, photoOff, sendAgain, takeOff } = useScoutPhone(slug)
 const said = ref('')
 const today = ref('')
-type Failed = { statusCode?: number, data?: { statusMessage?: string, data?: { reason?: string, prospect?: string } } }
 
-async function reread() {
-  queue.value = await scoutStore.queue(slug)
-  stuck.value = await scoutStore.stuck(slug)
-}
-
-/** Sends what's waiting, in the order it was done. A refusal is kept for the scout; no answer leaves it waiting */
-async function flush(user: string) {
-  for (const e of (await scoutStore.queue(slug)).filter(q => q.user === user)) {
-    try {
-      await $fetch(`${API}/prospects`, { method: 'POST', body: e.add })
-      await scoutStore.sent(e.id)
-    }
-    catch (err) {
-      const f = err as Failed
-      if (!f.statusCode || f.statusCode >= 500 || f.statusCode === 401 || f.statusCode === 403) throw err
-      await scoutStore.refused({ id: e.id, slug, user, entry: e, said: f.data?.statusMessage ?? 'We couldn\'t take this one.', reason: f.data?.data?.reason ?? '', theirs: f.data?.data?.prospect })
-    }
-  }
-}
-
-let busy = false
-let again = false
-async function refresh(): Promise<void> {
-  if (busy) { again = true; return }
-  busy = true
-  again = false
-  try {
-    if (home.value && queue.value.length) await flush(home.value.user)
-    const now = await $fetch<ScoutHome>(`${API}/home`)
-    home.value = now
-    await scoutStore.keepHome(slug, now)
-    state.value = 'ok'
-  }
-  catch (e) {
-    const status = (e as Failed).statusCode
-    if (status === 401) state.value = 'signed-out'
-    else if (status === 403) {
-      state.value = 'not-yours'
-      home.value = null
-      await scoutStore.dropHome(slug)
-    }
-    else state.value = 'offline'
-  }
-  await reread().catch(() => {})
-  busy = false
-  if (again && state.value === 'ok') await refresh()
-}
-
-/* ---- the list: what the server has, and what is still on this phone ---- */
-type Row = ProspectView & { waiting?: boolean }
-const asRow = (e: Queued): Row => ({ ...e.add, category: e.add.category as ProspectView['category'], contactName: e.add.contactName ?? null, contactPhone: e.add.contactPhone ?? null, note: e.add.note ?? null, areaId: '', area: '', status: 'found', version: 0, updatedAt: e.at, visits: [], waiting: true })
-const rows = computed<Row[]>(() => {
-  const known = new Set(home.value?.prospects.map(p => p.id))
-  return [...queue.value.filter(e => !known.has(e.add.id)).map(asRow).reverse(), ...(home.value?.prospects ?? [])]
-})
-const ORDER: ProspectStatus[] = ['agreed', 'talking', 'found', 'declined']
-const sections = computed(() => ORDER.map(s => ({ key: s, title: PROSPECT_STATUSES[s], list: rows.value.filter(r => r.status === s) })).filter(s => s.list.length))
-const openAreas = computed(() => home.value?.areas.filter(a => a.open) ?? [])
-const daysAgo = (iso: string) => Math.max(0, Math.round((Date.parse(today.value) - Date.parse(iso.slice(0, 10))) / 86_400_000))
-const ago = (iso: string) => { const n = daysAgo(iso); return n === 0 ? 'today' : n === 1 ? 'yesterday' : n < 14 ? `${n} days ago` : formatDate(new Date(iso), { day: 'numeric', month: 'short', timeZone: 'UTC' }) }
-const under = (r: Row) => [PROSPECT_CATEGORIES[r.category], r.waiting ? 'waiting to send' : r.visits[0] ? `visited ${ago(r.visits[0].visitedAt)}` : `found ${ago(r.foundAt)}`].join(' · ')
-const clock = (iso: string) => iso.slice(11, 16)
-
-/* ---- adding, or putting right one the server couldn't take ---- */
-const adding = ref(false)
-const from = shallowRef<Stuck | null>(null)
-const fromPhoto = shallowRef<Blob | null>(null)
-const saving = ref(false)
-async function openAdd(s: Stuck | null = null) {
-  from.value = s
-  fromPhoto.value = s ? (await scoutStore.photo(s.entry.add.id))?.blob ?? null : null
+/* ---- which screen: kept in the phone's own history, so Back goes back one screen and never out of the app ---- */
+type Screen = { at: 'list' | 'add' | 'prospect' | 'visit' | 'change' | 'pack', id?: string, item?: PackItemKey, stuck?: number }
+const LIST: Screen = { at: 'list' }
+const screen = shallowRef<Screen>(LIST)
+async function go(to: Screen) {
   said.value = ''
-  adding.value = true
-  // The phone's own Back closes the form, not the app
-  history.pushState({ ...history.state, scoutAdd: true }, '')
+  history.pushState({ ...history.state, scout: to }, '')
+  screen.value = to
   await nextTick()
   window.scrollTo(0, 0)
 }
-const closeAdd = () => { if (adding.value) history.back() }
-const popped = () => { adding.value = false; from.value = null }
-async function save(f: ProspectFields, photo: Blob | null) {
-  if (!home.value) return
-  saving.value = true
-  const now = new Date().toISOString()
-  const add: AddInput = { ...f, id: from.value?.entry.add.id ?? crypto.randomUUID(), foundAt: from.value?.entry.add.foundAt ?? now }
-  await scoutStore.add({ id: from.value?.id ?? crypto.randomUUID(), slug, user: home.value.user, at: now, kind: 'add', add }, photo ? [{ id: add.id, prospect: add.id, blob: photo }] : [])
-  await reread()
-  saving.value = false
-  closeAdd()
+const back = () => history.back()
+const popped = (e: PopStateEvent) => { screen.value = (e.state as { scout?: Screen } | null)?.scout ?? LIST }
+const shown = computed(() => prospects.value.find(p => p.id === screen.value.id) ?? null)
+// Opened again on a screen, or its prospect is gone: the list, until there is one to show
+const at = computed(() => screen.value.at !== 'list' && screen.value.at !== 'add' && !shown.value && screen.value.stuck == null ? 'list' : screen.value.at)
+
+/* ---- the list ---- */
+const ORDER: ProspectStatus[] = ['agreed', 'talking', 'found', 'declined']
+const sections = computed(() => ORDER.map(s => ({ key: s, title: PROSPECT_STATUSES[s], list: prospects.value.filter(r => r.status === s) })).filter(s => s.list.length))
+const openAreas = computed(() => home.value?.areas.filter(a => a.open) ?? [])
+const under = (r: ShownProspect) => [PROSPECT_CATEGORIES[r.category], r.waiting ? 'waiting to send' : r.pack?.status === 'submitted' ? 'pack sent' : r.visits[0] ? `visited ${agoWords(r.visits[0].visitedAt, today.value)}` : `found ${agoWords(r.foundAt, today.value)}`].join(' · ')
+const clock = (iso: string) => iso.slice(11, 16)
+
+/* ---- what they do ---- */
+const fixing = computed(() => stuck.value.find(s => s.seq === screen.value.stuck) ?? null)
+/** The form's answers: a prospect as it is, or as they tried to have it */
+const formFrom = computed((): (ProspectInput & { id: string }) | null => {
+  const e = fixing.value?.entry
+  if (e?.kind === 'add') return e.send.body
+  const p = shown.value
+  return p && { ...p, ...(e?.kind === 'change' ? e.send.body.change : {}) }
+})
+async function add(f: ProspectFields, photo: Blob | null) {
+  const id = crypto.randomUUID()
+  const photoId = crypto.randomUUID()
+  back()
+  await act({ id, name: f.name }, [DO.add({ ...f, id, foundAt: new Date().toISOString() }), ...photo ? [DO.photo(id, { id: photoId, kind: 'photo', takenBy: null })] : []], photo ? [{ id: photoId, blob: photo }] : [])
   said.value = `${f.name} is saved.`
-  await refresh()
 }
-async function takeOff(s: Stuck) {
-  if (!window.confirm(`Take ${s.entry.add.name} off this phone? It was never sent.`)) return
-  await scoutStore.takeOff(s.id)
-  await reread()
+async function change(f: ProspectFields) {
+  const s = fixing.value
+  const p = shown.value
+  back()
+  if (s?.entry.kind === 'add') await sendAgain({ ...s.entry, name: f.name, send: { ...s.entry.send, body: { ...s.entry.send.body, ...f } } })
+  else if (p) {
+    const c = changedAnswers<ProspectFields>(p, f, sameAnswer)
+    if (s?.entry.kind === 'change') await (c ? sendAgain({ ...s.entry, name: f.name, send: { ...s.entry.send, body: c } }) : takeOff(s))
+    else if (c) await act({ id: p.id, name: f.name }, [DO.change(p.id, c.change, c.was)])
+  }
+  said.value = 'Saved.'
+}
+async function visit(outcome: VisitOutcome, note: string | null) {
+  const p = shown.value!
+  back()
+  await act(p, [DO.visit(p.id, { id: crypto.randomUUID(), outcome, note, visitedAt: new Date().toISOString() })])
+  said.value = 'Your visit is saved.'
+}
+async function answer(a: Partial<PackFields>) {
+  const p = shown.value!
+  const c = changedAnswers<PackFields>(p.pack ?? emptyPack(p.category), a, sameAnswer)
+  back()
+  if (c) await act(p, [DO.pack(p.id, c.change, c.was)])
+  said.value = 'Saved.'
+}
+async function photo(v: FieldPhotoView, blob: Blob) {
+  await act(shown.value!, [DO.photo(shown.value!.id, v)], [{ id: v.id, blob }])
+  said.value = 'The photo is kept.'
+}
+async function takePhotoOff(v: FieldPhotoView) {
+  if (!window.confirm('Take this photo off?')) return
+  await photoOff(shown.value!, v)
+  said.value = 'The photo is off.'
+}
+async function sendPack() {
+  await act(shown.value!, [DO.send(shown.value!.id)])
+  said.value = 'The pack is on its way to us.'
+}
+const takeBack = () => act(shown.value!, [DO.back(shown.value!.id)])
+
+/* ---- what the server didn't take ---- */
+const canChange = (s: Stuck) => s.entry.kind === 'add' || (s.entry.kind === 'change' && prospects.value.some(p => p.id === s.entry.prospect))
+/** Their answer, over the one that is there now */
+async function useMine(s: Stuck) {
+  const e = s.entry
+  if (e.kind !== 'change' && e.kind !== 'pack') return
+  await sendAgain({ ...e, send: { ...e.send, body: { ...e.send.body, was: { ...e.send.body.was, ...s.now } } } } as Queued)
+}
+async function drop(s: Stuck) {
+  const words = s.reason === 'changed' ? '' : s.entry.kind === 'add' ? `Take ${s.entry.name} off this phone? It was never sent, nor was anything you did to it.` : 'Take this off your phone? It was never sent.'
+  if (!words || window.confirm(words)) await takeOff(s)
 }
 
-let timer: ReturnType<typeof setInterval> | undefined
-const wake = () => { today.value = new Date().toISOString().slice(0, 10); if (document.visibilityState === 'visible') refresh() }
-onMounted(async () => {
-  today.value = new Date().toISOString().slice(0, 10)
-  home.value = await scoutStore.home(slug).catch(() => null)
-  await reread().catch(() => {})
-  await refresh()
-  timer = setInterval(wake, 60_000)
-  document.addEventListener('visibilitychange', wake)
-  window.addEventListener('online', wake)
+/* ---- this phone ---- */
+const pwa = useNuxtApp().$pwa as { showInstallPrompt?: boolean, install?: () => Promise<unknown> } | undefined
+const install = ref<'hidden' | 'prompt' | 'iphone'>('hidden')
+watch(() => pwa?.showInstallPrompt, (v) => { if (v && install.value === 'hidden') install.value = 'prompt' })
+async function signOut() {
+  const n = queue.value.length + stuck.value.length + others.value
+  if (!window.confirm(n ? `${n} ${n === 1 ? 'thing hasn\'t' : 'things haven\'t'} been sent and will be lost. Sign out anyway?` : 'Sign out? Your prospects are cleared from this phone.')) return
+  await clearHostPhone()
+  window.location.assign('/logout')
+}
+
+const tick = () => { today.value = new Date().toISOString().slice(0, 10) }
+onMounted(() => {
+  tick()
+  // A reload opens the list; the screens behind it are still in the phone's history
+  history.replaceState({ ...history.state, scout: LIST }, '')
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
+  if (!standalone) install.value = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iphone' : pwa?.showInstallPrompt ? 'prompt' : 'hidden'
+  document.addEventListener('visibilitychange', tick)
   window.addEventListener('popstate', popped)
 })
 onBeforeUnmount(() => {
-  clearInterval(timer)
-  document.removeEventListener('visibilitychange', wake)
-  window.removeEventListener('online', wake)
+  document.removeEventListener('visibilitychange', tick)
   window.removeEventListener('popstate', popped)
 })
 useSeoMeta({ title: 'Scout', robots: 'noindex, nofollow' })
-useHead({ titleTemplate: null, meta: [{ name: 'theme-color', content: '#ad3d14' }] })
+useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/manifest.webmanifest`, tagPriority: 'critical' }], meta: [{ name: 'theme-color', content: '#ad3d14' }] })
 </script>
 
 <template>
   <div class="scout">
-    <ScoutAdd v-if="adding && home" :home="home" :from="from?.entry.add" :photo="fromPhoto" :saving="saving" @save="save" @close="closeAdd" />
+    <p class="sr-only" role="status">{{ said }}</p>
+    <ScoutAdd v-if="at === 'add' && home" :home="home" :prospects="prospects" @save="add" @close="back" />
+    <ScoutAdd v-else-if="at === 'change' && home && formFrom" :home="home" :prospects="prospects" :from="formFrom" :there="fixing?.entry.kind !== 'add'" @save="change" @close="back" />
+    <ScoutVisit v-else-if="at === 'visit' && shown" :prospect="shown" @save="visit" @close="back" />
+    <ScoutPackItem v-else-if="at === 'pack' && screen.item && shown && home" :key="screen.item" :item="screen.item" :prospect="shown" :home="home" :slug="slug" @save="answer" @photo="photo" @off="takePhotoOff" @close="back" />
+    <ScoutPack v-else-if="at === 'pack' && shown && home" :prospect="shown" :home="home" :today="today" @open="item => go({ at: 'pack', id: shown!.id, item })" @send="sendPack" @back="takeBack" @close="back" />
+    <ScoutProspect v-else-if="at === 'prospect' && shown && home" :prospect="shown" :home="home" :slug="slug" :today="today" @visit="go({ at: 'visit', id: shown.id })" @change="go({ at: 'change', id: shown.id })" @pack="go({ at: 'pack', id: shown.id })" @close="back" />
 
     <template v-else>
       <header class="top">
@@ -157,66 +160,57 @@ useHead({ titleTemplate: null, meta: [{ name: 'theme-color', content: '#ad3d14' 
         <span v-if="state === 'ok' && home" class="state">Up to date · {{ clock(home.at) }}</span>
       </header>
       <p v-if="state === 'offline'" class="net" role="status"><ScoutIcon name="nosignal" /><span><b>No signal.</b> {{ home ? 'Carry on: everything is kept on this phone and sent when it\'s back.' : 'This opens once your phone has had signal.' }}</span></p>
-      <p v-if="queue.length && state !== 'loading'" class="net is-wait" role="status">{{ queue.length }} waiting to send</p>
+      <p v-if="queue.length && state !== 'loading'" class="net is-wait" role="status"><span>{{ queue.length }} waiting to send<template v-if="held"><br>{{ held }}</template></span></p>
+      <p v-if="others && state === 'ok'" class="net is-wait">{{ others }} waiting from someone else who used this phone. {{ others === 1 ? 'It goes' : 'They go' }} when they sign in here again.</p>
 
       <main class="body">
-        <p class="sr-only" role="status">{{ said }}</p>
-        <section v-if="state === 'signed-out'" class="card"><h2>Sign in to scout</h2><p class="sub">{{ queue.length ? 'What you added is still on this phone, and is sent once you sign in.' : 'For the people who find our partners.' }}</p><a :href="`/signin?redirect=${encodeURIComponent(`/scout/${slug}`)}`" class="big mt">Sign in</a></section>
+        <section v-if="state === 'signed-out'" class="card"><h2>Sign in to scout</h2><p class="sub">{{ queue.length ? 'What you did is still on this phone, and is sent once you sign in.' : 'For the people who find our partners.' }}</p><a :href="`/signin?redirect=${encodeURIComponent(`/scout/${slug}`)}`" class="big mt">Sign in</a></section>
         <section v-else-if="state === 'not-yours'" class="card"><h2>This is for scouts</h2><p class="sub">Ask whoever invited you to add you as a scout.</p></section>
         <p v-else-if="!home && state === 'loading'" class="sub">Opening your prospects…</p>
 
         <template v-if="home && state !== 'signed-out'">
-          <section v-for="s in stuck" :key="s.id" class="card is-stuck">
-            <h2>{{ s.entry.add.name }} wasn't added</h2>
-            <p>{{ s.said }}</p>
-            <div class="two"><button type="button" class="small" @click="openAdd(s)">Change it</button><button type="button" class="small" @click="takeOff(s)">Take it off</button></div>
-          </section>
+          <ScoutStuck v-for="s in stuck" :key="s.seq" :stuck="s" :can-change="canChange(s) && !['id', 'sent'].includes(s.reason)" :can-open="!!s.theirs && prospects.some(p => p.id === s.theirs)" @change="go({ at: 'change', id: s.entry.prospect, stuck: s.seq })" @open="go({ at: 'prospect', id: s.theirs! })" @again="sendAgain(s.entry)" @mine="useMine(s)" @off="drop(s)" />
 
           <section v-if="!openAreas.length" class="card"><h2>You aren't on an open area yet</h2><p class="sub">Whoever invited you puts you on one. Then you can start adding.</p></section>
-          <section v-else-if="!rows.length && !stuck.length" class="card"><h2>Who have you spotted?</h2><p class="sub">A weaver, a cook, a boat, a farm: stand at the gate and tap Add a prospect. It takes under a minute, and you don't need signal.</p></section>
+          <section v-else-if="!prospects.length && !stuck.length" class="card"><h2>Who have you spotted?</h2><p class="sub">A weaver, a cook, a boat, a farm: stand at the gate and tap Add a prospect. It takes under a minute, and you don't need signal.</p></section>
 
           <section v-for="s in sections" :key="s.key" :aria-labelledby="`h-${s.key}`">
             <h2 :id="`h-${s.key}`" class="cap">{{ s.title }} <span>{{ s.list.length }}</span></h2>
             <ul class="list">
-              <li v-for="r in s.list" :key="r.id" class="row">
-                <span class="tile"><ScoutIcon :name="r.category" /></span>
-                <span class="grow"><b>{{ r.name }}</b><span class="sub" :class="{ waiting: r.waiting }">{{ under(r) }}</span></span>
+              <li v-for="r in s.list" :key="r.id">
+                <button type="button" class="row" @click="go({ at: 'prospect', id: r.id })">
+                  <span class="tile"><ScoutIcon :name="r.category" /></span>
+                  <span class="grow"><b>{{ r.name }}</b><span class="sub" :class="{ 'is-waiting': r.waiting }">{{ under(r) }}</span></span>
+                  <ScoutIcon name="next" class="go" />
+                </button>
               </li>
             </ul>
           </section>
         </template>
+
+        <template v-if="state !== 'loading' && state !== 'signed-out'">
+          <p v-if="install === 'iphone'" class="sub">To keep this on your home screen: Share, then Add to Home Screen.</p>
+          <button v-else-if="install === 'prompt'" type="button" class="wide" @click="pwa?.install?.()">Add to home screen</button>
+          <div><p class="sub">This phone keeps your prospects, so they open with no signal. Signing out clears them.</p><button type="button" class="link" @click="signOut">Sign out</button></div>
+        </template>
       </main>
 
-      <div v-if="home && openAreas.length && state !== 'signed-out'" class="dock"><button type="button" class="big" @click="openAdd()"><ScoutIcon name="plus" />Add a prospect</button></div>
+      <div v-if="home && openAreas.length && state !== 'signed-out'" class="dock"><button type="button" class="big" @click="go({ at: 'add' })"><ScoutIcon name="plus" />Add a prospect</button></div>
     </template>
   </div>
 </template>
 
+<style src="../../assets/scout.css"></style>
+
 <style scoped>
-.scout { max-width: 34rem; min-height: 100dvh; margin: 0 auto; font-family: var(--ds-font-sans, system-ui, sans-serif); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 4rem; padding: 0.625rem 1rem; border-bottom: 1px solid var(--ds-line); background: var(--ds-surface-raised); }
 .top h1 { font-size: 1.25rem; font-weight: 800; }
 .state { flex: none; padding: 0.1875rem 0.625rem; border-radius: 999px; background: var(--ds-calm); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; color: var(--ds-success); }
 .net { display: flex; align-items: center; gap: 0.625rem; padding: 0.75rem 1rem; background: var(--ds-ink); font-size: 0.9375rem; line-height: 1.35; color: var(--ds-surface-raised); }
 .net svg { flex: none; font-size: 1.25rem; }
 .net.is-wait { background: var(--ds-surface-tint); font-weight: 700; color: var(--ds-warning); }
+.net + .net.is-wait { border-top: 1px solid var(--ds-line); }
 .body { display: flex; flex-direction: column; gap: 1.25rem; padding: 1rem 1rem 7rem; }
-h2 { font-size: 1.0625rem; font-weight: 800; }
 .cap { margin-bottom: 0.5rem; font-size: 0.9375rem; }
 .cap span { margin-left: 0.25rem; font-weight: 600; color: var(--ds-ink-muted); }
-.card { padding: 1rem; border: 1px solid var(--ds-line); border-radius: 0.875rem; background: var(--ds-surface-raised); }
-.card.is-stuck { border: 2px solid var(--ds-danger); }
-.list { overflow: hidden; border: 1px solid var(--ds-line); border-radius: 0.875rem; background: var(--ds-surface-raised); }
-.row { display: flex; align-items: center; gap: 0.875rem; min-height: 4.25rem; padding: 0.625rem 0.875rem; }
-.row + .row { border-top: 1px solid var(--ds-line); }
-.tile { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.75rem; background: var(--ds-surface-muted); font-size: 1.375rem; }
-.grow { flex: 1; min-width: 0; display: grid; line-height: 1.3; overflow-wrap: anywhere; }
-.sub { font-size: 0.875rem; line-height: 1.4; color: var(--ds-ink-muted); }
-.sub.waiting { font-weight: 700; color: var(--ds-warning); }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; margin-top: 0.75rem; }
-.small { min-height: 3rem; border: 1px solid var(--ds-line-strong); border-radius: 0.75rem; font-size: 0.9375rem; font-weight: 700; }
-.dock { position: fixed; inset: auto 0 0; padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--ds-line); background: var(--ds-surface-raised); }
-.big { display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; max-width: 32rem; min-height: 3.5rem; margin-inline: auto; border-radius: 0.75rem; background: var(--ds-primary); font-size: 1.0625rem; font-weight: 800; color: var(--ds-on-primary); }
-.big svg { font-size: 1.375rem; }
-.mt { margin-top: 0.75rem; }
 </style>
