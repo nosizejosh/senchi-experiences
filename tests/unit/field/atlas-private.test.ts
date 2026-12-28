@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -43,4 +43,13 @@ describe('the atlas is private', () => {
       expect(body.lastIndexOf('return'), fn).toBeGreaterThan(body.indexOf(`'${action}'`))
     }
   })
+})
+
+describe('R23 is measured by the atlas (#1087, #1109)', () => {
+  // The measures' files come with #1087. Whichever of the two is merged second gives the placeholder there this one line
+  const work = 'layers/rules/server/measures/work.ts'
+  it.runIf(existsSync(join(root, work)))('atlas_coverage is atlasMeasure(), not the placeholder', () => {
+    expect(text(work)).toMatch(/function atlasCoverage\([^)]*\)[^{]*\{\s*return await atlasMeasure\(\)\s*\}/)
+  })
+  it('atlasMeasure() is there for it', () => expect(text('layers/field/server/utils/atlas.ts')).toContain('export async function atlasMeasure()'))
 })

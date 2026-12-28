@@ -30,7 +30,7 @@ Better-Auth compares ids as Postgres does, which reads capitals, braces and miss
 | Route | Does |
 | --- | --- |
 | `GET /api/scout/me` | where the person signed in scouts, or null |
-| `GET /api/scout/:slug/home` | their areas, and prospects with visits, packs and photos; the numbers the phone checks by |
+| `GET /api/scout/:slug/home` | their areas, the kinds there are, and prospects with visits, packs and photos; the numbers the phone checks by |
 | `POST /api/scout/:slug/prospects` | adds one; `id` is the phone's |
 | `GET`, `PATCH /api/scout/:slug/prospects/:id` | reads or changes one: `change`, and `was`, what the phone showed for those answers |
 | `POST /api/scout/:slug/prospects/:id/visits` | logs a visit; `id` is the phone's |
@@ -40,7 +40,9 @@ Better-Auth compares ids as Postgres does, which reads capitals, braces and miss
 
 Every query in `prospects.ts` and `packs.ts` is by organisation **and** scout, so another scout's id is a 404. A pin put right keeps its area while it is still in it, closed or not; the status is worked out from all the visits in the order they were made; a change sent twice isn't a conflict. **Settings are read before the transaction**, never in it: with a cold cache that needs a second connection, and the pool has five. Refusals carry `data.reason`: `duplicate`, `outside`, `area_closed`, `changed` (with `now`, the answers that clash and nothing else), `day`, `check`, `id`, `sent`, `many`, `incomplete` (with `missing`), `declined`. The phone decides what to show by it. A request with an `x-scout` header is refused (403 `person`) from anyone but that person: what waits on a phone carries it.
 
-Sys-admins: `/api/admin/scouts` (areas, people, prospects with their packs, photos) through `scoutOffice.ts`.
+Sys-admins: `/api/admin/scouts` (areas, people, prospects with their packs, photos) through `scoutOffice.ts`. It says whether a prospect has a contact; `POST /api/admin/scouts/prospects/:id/contact` gives it and writes down who looked (D455).
+
+**Every prospect is an entry in the atlas** ([77](77-atlas.md)), made by the database. `addProspect()` and `changeProspect()` end with `settleProspect()`, which merges it when we had heard of it. What they offer is `atlas_category` (D454): `checkProspect()` takes the kinds, and `FIRST_CATEGORIES` is what a phone goes by until the server has told it.
 
 ## The pack
 
@@ -63,11 +65,11 @@ The worker is plain JavaScript and repeats `holds`, `isLater`, `inOrder` and the
 
 ## Locks, in order
 
-`addProspect()`: the scout, then the phone number (advisory locks). `changeProspect()`: the prospect's row, then the phone number. `logVisit()`, the pack and its photos: the prospect's row. Nothing takes a row after a phone number.
+`addProspect()`: the scout, then the phone number, then the atlas (advisory locks). `changeProspect()`: the prospect's row, then the phone number, then the atlas. `logVisit()`, the pack and its photos: the prospect's row. Nothing takes a row after a phone number.
 
 ## What happened
 
-`trace()` writes `prospect.added`, `.changed`, `.visited`, `.pack_changed`, `.pack_sent`, `.pack_taken_back`, `.photo_added`, `.photo_removed` and `field_area.opened`, `.changed`, `.closed`, `.reopened`, `.scouts_set`: ids, the category, the outcome and the status. A changed prospect or pack names the fields only; a pin is where somebody works.
+`trace()` writes `prospect.added`, `.changed`, `.visited`, `.pack_changed`, `.pack_sent`, `.pack_taken_back`, `.photo_added`, `.photo_removed`, `.contact_opened` and `field_area.opened`, `.changed`, `.closed`, `.reopened`, `.scouts_set`: ids, the category, the outcome and the status. A changed prospect or pack names the fields only; a pin is where somebody works.
 
 ## Checks
 

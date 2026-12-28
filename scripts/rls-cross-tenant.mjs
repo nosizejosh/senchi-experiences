@@ -324,6 +324,10 @@ try {
     await client.query(`INSERT INTO field_pack (id, organization_id, prospect_id) VALUES ($1, $2, $3)`, [id(), A, prospect])
     await client.query(`INSERT INTO field_photo (id, organization_id, prospect_id, kind) VALUES ($1, $2, $3, 'licence')`, [id(), A, prospect])
   }
+  // The atlas (#1109, D455): an entry for each of those by itself, and one with a contact; only the server reads any
+  const atlas = await client.query(`INSERT INTO atlas_entry (id, organization_id, source, name, category, contact_phone) VALUES ($1, $2, 'office', 'RLS check', 'craft', '+233200000000'), ($3, $4, 'office', 'RLS check', 'craft', NULL) RETURNING id`, [id(), A, id(), B])
+  check((await client.query(`SELECT count(*)::int AS n FROM atlas_entry WHERE organization_id = $1`, [A])).rows[0].n >= 3, 'the atlas has an entry for every prospect')
+  await client.query(`INSERT INTO atlas_apart (a, b, organization_id) SELECT least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $3`, [atlas.rows[0].id, atlas.rows[1].id, A])
 
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
@@ -338,6 +342,9 @@ try {
     ['organiser_profile', 0, 0, 0, 0],
     ['pipeline_lead', 0, 0, 0, 0],
     ['pipeline_quote', 0, 0, 0, 0],
+    ['atlas_entry', 0, 0, 0, 0],
+    ['atlas_apart', 0, 0, 0, 0],
+    ['atlas_category', 0, 0, 0, 0],
     ['partner_listing', 1, 0, 2, 0],
     ['product_photo', 1, 0, 2, 0],
     ['product', 2, 1, 1, 0],

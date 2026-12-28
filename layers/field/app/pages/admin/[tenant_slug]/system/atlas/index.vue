@@ -3,7 +3,7 @@
  * System → Atlas (#1109, D453 to D455): every experience we know of, and
  * where there isn't enough to do. The filters are in the address, so a gap
  * can be kept or sent. Contacts are never on this page. Sys-admins only (the
- * server's System guard and each route check). docs/manual/74-atlas.md
+ * server's System guard and each route check). docs/manual/77-atlas.md
  */
 import { ATLAS_SOURCES, ATLAS_STAGE_WORDS, ATLAS_STAGES, ATLAS_TEXT, nameKey, type AtlasCategory, type AtlasCoverage, type AtlasStage, type CoverCell } from '../../../../../../shared/utils/atlas'
 import { categoryName, parsePin } from '../../../../../../shared/utils/scouts'
@@ -137,7 +137,7 @@ const areaItems = computed(() => (data.value?.areas ?? []).map(a => ({ value: a.
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="space-y-1">
         <h1 class="text-xl font-semibold text-highlighted">Atlas</h1>
-        <p class="max-w-3xl text-sm text-muted">Every experience we know of, from heard of to bookable. Only 82Brands' sys-admins see it, and guests see nothing here until it is on sale.</p>
+        <p class="max-w-3xl text-sm text-muted">Every experience we know of, from heard of to bookable. Only 82Brands' sys-admins see it.</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <UButton icon="i-lucide-download" label="Download" color="neutral" variant="outline" :disabled="!shown.length" @click="exporting = true" />
@@ -160,8 +160,8 @@ const areaItems = computed(() => (data.value?.areas ?? []).map(a => ({ value: a.
               <tr v-for="k in rows" :key="k.key">
                 <th scope="row" class="px-2 text-left font-medium text-highlighted">{{ k.name }}<span v-if="k.retired" class="block text-xs font-normal text-muted">Retired</span></th>
                 <td v-for="c in k.cells" :key="c.areaId" class="p-0">
-                  <button type="button" class="flex w-full flex-wrap items-baseline justify-between gap-x-3 rounded-md border px-3 py-2 text-left hover:border-inverted focus-visible:outline-2 focus-visible:outline-primary" :class="c.gap ? 'border-warning/40 bg-warning/10' : 'border-default'" :aria-label="`${k.name}, ${c.area}: ${c.located} located, ${c.bookable} bookable, ${c.heard} heard of. ${k.retired ? '' : gapWords(c)}. Show them`" @click="open(c)">
-                    <span class="text-highlighted"><b class="tabular-nums">{{ c.located }}</b> located · <b class="tabular-nums">{{ c.bookable }}</b> bookable</span>
+                  <button type="button" class="flex w-full flex-wrap items-baseline justify-between gap-x-3 rounded-md border px-3 py-2 text-left hover:border-inverted focus-visible:outline-2 focus-visible:outline-primary" :class="c.gap ? 'border-warning/40 bg-warning/10' : 'border-default'" @click="open(c)">
+                    <span class="text-highlighted"><span class="sr-only">{{ k.name }}, {{ c.area }}: </span><b class="tabular-nums">{{ c.located }}</b> located · <b class="tabular-nums">{{ c.bookable }}</b> bookable</span>
                     <span class="text-muted">{{ k.retired ? '' : gapWords(c) }}{{ c.heard ? `${k.retired ? '' : ' · '}${c.heard} heard of` : '' }}</span>
                   </button>
                 </td>

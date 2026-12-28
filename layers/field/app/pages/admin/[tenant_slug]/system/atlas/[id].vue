@@ -3,7 +3,7 @@
  * One experience in the atlas (#1109, D453 to D455): how far it has come, all
  * we know of it, who told us, and what might be the same. Saving sends only
  * what changed. Its contact is shown by a tap that is written down.
- * Sys-admins only. docs/manual/74-atlas.md
+ * Sys-admins only. docs/manual/77-atlas.md
  */
 import { ATLAS_CONSENTS, ATLAS_PAPERS, ATLAS_PHOTO_RIGHTS, ATLAS_SOURCES, ATLAS_STAGE_WORDS, ATLAS_STAGES, ATLAS_TEXT, ATLAS_TRIED, ATLAS_MONTHS } from '../../../../../../shared/utils/atlas'
 import { PACK_BASES, PACK_DAYS, PACK_LIMITS } from '../../../../../../shared/utils/packs'

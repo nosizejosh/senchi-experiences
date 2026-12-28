@@ -55,7 +55,7 @@ You decide what is needed under **What a pack needs** at the bottom of **System 
 
 ## Prospects
 
-The table shows 200 businesses, packs sent to you first and then the newest: what it offers, its contact, the area, who found it, where it stands and how often it was visited. **Map** opens its pin, and the number of visits opens each visit and the scout's note. **Pack** says how much of it is there or when it was sent, and opens every answer and photo.
+The table shows 200 businesses, packs sent to you first and then the newest: what it offers, the area, who found it, where it stands and how often it was visited. **Show contact** opens who to ask for, and each time is written down with your name. **Map** opens its pin, and the number of visits opens each visit and the scout's note. **Pack** says how much of it is there or when it was sent, and opens every answer and photo.
 
 | Status | It means |
 | --- | --- |
@@ -65,6 +65,8 @@ The table shows 200 businesses, packs sent to you first and then the newest: wha
 | Said no | They said no |
 
 A visit moves the status by itself. Nobody there changes nothing.
+
+Each one is in [the atlas](77-atlas.md) too, beside what we heard of another way. The kinds a scout chooses from are changed there.
 
 ## When two scouts find the same business
 
