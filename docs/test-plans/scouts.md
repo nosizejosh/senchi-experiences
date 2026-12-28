@@ -1,6 +1,6 @@
 # Senchi test plan: Scouts
 
-Tests for scouts, their areas and the businesses they find (#1102, D441, D442). Expected results were worked out by running the code: `scripts/scout-check.mjs` and `tests/unit/field/scouts.test.ts` against the production build (27 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
+Tests for scouts, their areas, the businesses they find and their packs (#1102, #1103, D441 to D444). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
 
 ## 0. Test data
 
@@ -24,13 +24,13 @@ Tests for scouts, their areas and the businesses they find (#1102, D441, D442). 
 1. Under **People** type the scout's email and tap **Send the invitation**. Open the link in the email in a private window, make the account, and open the second email to confirm the address.
 2. Invite an email that is on the team.
 
-**Expected:** 1: the email is listed as invited, with a date a week away; after accepting, the scout is listed by name and lands on a page called **Scout** that says "You aren't on an area yet." 2: "They are on the team already, so they can't be a scout with that address."
+**Expected:** 1: the email is listed as invited, with a date a week away; after accepting, the scout is listed by name and lands on **Your prospects**, which says "You aren't on an open area yet". 2: "They are on the team already, so they can't be a scout with that address."
 
 ### A3. Put them on the area · 1 min · sysadmin
 **Steps:**
 1. Beside **Senchi** choose the scout. In the private window, reload.
 
-**Expected:** "Senchi: 1 scout". The scout's page lists Senchi under **Your areas**.
+**Expected:** "Senchi: 1 scout". The scout's page says Senchi under **Your prospects**, and has **Add a prospect** at the bottom.
 
 ### A4. What a scout can't open · 3 min · sysadmin
 **Steps:**
@@ -42,7 +42,7 @@ Tests for scouts, their areas and the businesses they find (#1102, D441, D442). 
 **Steps:**
 1. Tap **Close** on Senchi. Reload the scout's page. Tap **Open again**.
 
-**Expected:** Senchi says **Closed**; the scout reads "Senchi · closed for now". Then both are as before.
+**Expected:** Senchi says **Closed**; the scout reads "No open area yet", and **Add a prospect** is gone. Then both are as before.
 
 ### A6. The numbers · 2 min · sysadmin
 **Steps:**
@@ -55,3 +55,69 @@ Tests for scouts, their areas and the businesses they find (#1102, D441, D442). 
 1. Tap **Remove** beside the scout, then **Remove** again. Reload the scout's page.
 
 **Expected:** the box says their prospects stay. The scout's page says "This is for scouts" at once.
+
+### A8. A pack, and what one needs · 4 min · sysadmin
+**Steps:**
+1. After B4, find the business under **Prospects** and tap its **Pack** button.
+2. In the **What a pack needs** card, set **Fewest photos** to 7 and leave **Most photos** at 6. Save.
+3. Set **Photos of the licence and the insurance** to **If they have them** and save with a reason. On the scout's phone open the pack and take it back if it was sent. Put the setting back, and reload the phone.
+
+**Expected:** 1: every answer as the scout wrote it, the price in cedis, and each photo with who took it; a photo opens large. 2: "The fewest photos can't be more than the most." 3: on the phone the licence and the insurance now say "if they have it" and the bar counts 7 parts, not 9; put back, 9 again.
+
+## B. On the scout's phone
+
+Do these on a phone, signed in as the scout, on an open area. Allow location when asked. For a business, use your own number and a made-up name.
+
+### B1. Add one in under a minute · 3 min · sysadmin
+**Steps:**
+1. Tap **Add a prospect** and time yourself: tap **On the water**, type `Test Canoes`, tap **I'm standing here**, tap **Take a photo**, tap **Save**.
+2. Tap **Add a prospect** and **Save** with nothing filled in.
+3. Add one with a pin outside the area: tap **I'm not there now: paste a pin** and paste `5.6037, -0.1870`.
+
+**Expected:** 1: under a minute, and Test Canoes is in the list under **Found**. If you aren't near the area, the pin says "Outside your open areas": paste a pin inside it instead. 2: "Give it a name." 3: "That pin is outside your open areas."
+
+### B2. A day with no signal · 6 min · sysadmin
+**Steps:**
+1. Open the page with signal and wait 5 seconds. Turn on flight mode. Close the page and open it again.
+2. Add `Test Weaver` (Craft). Open it, tap **Log a visit**, **They want to join**, type a note and save.
+3. Turn flight mode off and wait.
+
+**Expected:** 1: the list opens, under "No signal. Carry on: everything is kept on this phone and sent when it's back." 2: Test Weaver is under **Agreed**, saying "waiting to send", and the top says how many wait. 3: within a minute it says "Up to date" and nothing is waiting. System → Scouts has Test Weaver with the visit.
+
+### B3. The meter · 3 min · sysadmin
+**Steps:**
+1. Open Test Canoes and tap the card under **The pack**. Read it. Tap the button at the bottom.
+2. Choose **Something to do** and **They say yes first**, and save.
+3. Open Test Weaver's pack.
+
+**Expected:** 1: "0 of 9 there", or 1 of 9 once there are three photos; the button says "Next: what we'd sell" and opens it, with **On the water** already chosen. 2: "1 of 9 there", and the button says "Next: what they charge". 3: it counts 7 parts, and the licence and the insurance say "if they have it".
+
+### B4. Fill it and send it · 8 min · sysadmin
+**Steps:**
+1. Keep tapping the button at the bottom and fill each part. For the price type `150.50`, a person. For the photos, take one yourself and choose one from the phone as **Someone else** with a name.
+2. Tap **Send the pack**.
+3. Open **What they charge** and try to change it. Go back and tap **Take it back**.
+
+**Expected:** 1: the bar fills. **Send the pack** appears only when all 9 are there. No part asks how to pay them. 2: "Sent to us today." 3: "You've sent this pack. Take it back to change it."; after taking it back it can be changed and sent again.
+
+### B5. Two answers for one thing · 5 min · sysadmin
+**Steps:**
+1. Open the scout's page on a phone and on a laptop, both signed in as the scout. On both, open Test Canoes and its pack.
+2. Turn on flight mode on the phone. On the phone set the places to 10. On the laptop set them to 6.
+3. Turn flight mode off and go back to the list on the phone. Tap **Use mine**.
+
+**Expected:** 3: a card says "It was changed somewhere else while you had no signal. Which is right?" with "You wrote 10" and "It says now 6". After **Use mine** the laptop shows 10.
+
+### B6. Someone else has it already · 4 min · sysadmin
+**Steps:**
+1. With a second scout, or after changing Test Weaver's phone to your number, add another business at the same pin with that phone number, in flight mode.
+2. Turn flight mode off.
+
+**Expected:** 1: if it is your own, the form says "You already have this one: Test Weaver." and doesn't save. 2: if it is the other scout's, a card says it wasn't added and "We already have this business, from another scout." **Change it** opens the form; **Take it off** removes it.
+
+### B7. Signing out · 2 min · sysadmin
+**Steps:**
+1. In flight mode log a visit. Tap **Sign out** at the bottom of the list, then **Cancel**.
+2. Turn flight mode off, wait for "Up to date", and sign out.
+
+**Expected:** 1: it warns that 1 thing hasn't been sent and will be lost, and nothing changes. 2: the sign-in page. Opened again, the page asks you to sign in and shows no business.

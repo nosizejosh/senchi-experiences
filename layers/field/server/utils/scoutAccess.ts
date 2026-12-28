@@ -23,6 +23,9 @@ export async function requireScout(event: H3Event, action: 'create' | 'read' | '
   const role = org ? await memberRole(org.id, user.id) : null
   // The same answer for no such organisation, so an address says nothing
   if (!org || !isScoutRole(role) || !roleMay(role, 'prospect', action)) throw createError({ statusCode: 403, statusMessage: 'This is for scouts.' })
+  // What waits on a phone says whose it is (#1103): someone else signed in there since, and it must not be sent as theirs
+  const sentAs = getHeader(event, 'x-scout')
+  if (sentAs && sentAs !== user.id) throw createError({ statusCode: 403, statusMessage: 'Someone else is signed in on this phone now.', data: { reason: 'person' } })
   return { user, org }
 }
 

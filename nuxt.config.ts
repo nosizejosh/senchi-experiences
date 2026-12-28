@@ -113,6 +113,8 @@ export default defineNuxtConfig({
     '/push/sw.js': { headers: { 'cache-control': 'no-cache, no-store, must-revalidate' } },
     // The host app's own worker (#66, D311), the same way
     '/host/sw.js': { headers: { 'cache-control': 'no-cache, no-store, must-revalidate' } },
+    // Scout mode's own worker (#1103, D443), the same way
+    '/scout/sw.js': { headers: { 'cache-control': 'no-cache, no-store, must-revalidate' } },
     '/manifest.webmanifest': { headers: { 'cache-control': 'no-cache' } }
   },
 

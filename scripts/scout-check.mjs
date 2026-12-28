@@ -10,10 +10,13 @@
  *   here is the role's doing and not a wrong address;
  * - what they are given: their own areas and prospects, never another scout's,
  *   by list or by id; an owner or a sys-admin isn't a scout;
+ * - a pack: what is missing refuses it, each photo kept once and as a picture
+ *   drawn again, nothing changed once sent, no answer for payout details, and
+ *   what it needs is a setting;
  * - prospects: the same phone within the setting is one business, also when
  *   two are sent at once; farther apart is two; outside every area and in a
- *   closed one are refused with why; one sent twice is one; an old copy never
- *   writes over a newer one; a visit moves the status and is counted once;
+ *   closed one are refused with why; one sent twice is one; an answer changed meanwhile
+ *   is never written over; a visit moves the status and is counted once;
  * - removed, a scout reads nothing at once, and their prospects stay;
  * - no name, number or note in the event log or the server's log.
  *
@@ -25,6 +28,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import pg from 'pg'
 import sharp from 'sharp'
 import { COVERED, EXEMPT } from './api-cross-tenant-routes.mjs'
@@ -55,6 +59,8 @@ const NAME = `Zongo Kente ${s}`
 const PHONE = '+233555010203'
 const CONTACT = `Maame Serwaa ${s}`
 const NOTE = `Ask for the red gate ${s}`
+const TAKER = `Efua Photographs ${s}`
+const GATE = `The blue door ${s}`
 const people = { ama: `scout-a-${s}@example.com`, kojo: `scout-b-${s}@example.com` }
 const users = {}
 let areas = []
@@ -237,19 +243,20 @@ try {
 
   console.log('== changes and visits')
   r = await kojo('GET', `/api/scout/82brands/prospects/${first}`); check(r.status === 404, `Kojo opening Ama's by its id → 404 (got ${r.status})`)
-  r = await kojo('PATCH', `/api/scout/82brands/prospects/${first}`, { version: 1, name: 'His now' }); check(r.status === 404, `changing it → 404 (got ${r.status})`)
+  r = await kojo('PATCH', `/api/scout/82brands/prospects/${first}`, { change: { name: 'His now' }, was: { name: NAME } }); check(r.status === 404, `changing it → 404 (got ${r.status})`)
   r = await kojo('POST', `/api/scout/82brands/prospects/${first}/visits`, { id: randomUUID(), outcome: 'met' }); check(r.status === 404, `visiting it → 404 (got ${r.status})`)
   r = await add(kojo, { id: first }); check(r.status === 409 && !r.text.includes(CONTACT), `sending its id as his own gives nothing away (${r.status})`)
-  r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { version: 1, name: `${NAME} weavers` }); check(r.status === 200 && r.json?.version === 2, `Ama changes the name (version ${r.json?.version})`)
-  r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { version: 1, note: 'From an old copy' }); check(r.status === 409 && r.json?.data?.reason === 'changed' && r.json.data.now?.name === `${NAME} weavers`, `an old copy is refused with what it is now (${r.status})`)
-  r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { version: 2, ...north(HERE, 60) }); check(r.status === 409 && r.json?.data?.reason === 'duplicate', `moving it onto her second stall → 409 (got ${r.status})`)
-  r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { version: 2, status: 'agreed' }); check(r.status === 400, `the status isn't hers to type (got ${r.status})`)
-  r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { version: 1, name: `${NAME} weavers` }); check(r.status === 200 && r.json?.version === 2, `the same change sent again, its answer lost, isn't a conflict (${r.status}, version ${r.json?.version})`)
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { change: { name: `${NAME} weavers` }, was: { name: NAME } }); check(r.status === 200 && r.json?.name === `${NAME} weavers`, `Ama changes the name (${r.status})`)
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { change: { name: 'From an old copy' }, was: { name: NAME } }); check(r.status === 409 && r.json?.data?.reason === 'changed' && r.json.data.now?.name === `${NAME} weavers`, `a name changed from an old copy is refused with what it is now (${r.status})`)
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { change: { contactName: `${CONTACT} Osei` }, was: { contactName: CONTACT } }); check(r.status === 200, `another answer changed from that same old copy is no clash (${r.status})`)
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { change: north(HERE, 60), was: HERE }); check(r.status === 409 && r.json?.data?.reason === 'duplicate', `moving it onto her second stall → 409 (got ${r.status})`)
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { change: { status: 'agreed' }, was: { status: 'found' } }); check(r.status === 400, `the status isn't hers to type (got ${r.status})`)
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${first}`, { change: { name: `${NAME} weavers` }, was: { name: NAME } }); check(r.status === 200, `the same change sent again, its answer lost, isn't a clash (${r.status})`)
   const next = (await ama('GET', '/api/scout/82brands/home')).json.prospects.find(p => p.name === 'Next door')
-  r = await ama('PATCH', `/api/scout/82brands/prospects/${next.id}`, { version: next.version, contactPhone: PHONE }); check(r.status === 409 && r.json?.data?.prospect === first, `giving a neighbour her first one's phone → 409 (got ${r.status})`)
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${next.id}`, { change: { contactPhone: PHONE }, was: { contactPhone: next.contactPhone } }); check(r.status === 409 && r.json?.data?.prospect === first, `giving a neighbour her first one's phone → 409 (got ${r.status})`)
   await admin('PATCH', `/api/admin/scouts/areas/${senchi}`, { open: false })
-  r = await ama('PATCH', `/api/scout/82brands/prospects/${next.id}`, { version: next.version, ...north(HERE, 1500) }); check(r.status === 200 && r.json?.areaId === senchi, `a pin is put right in an area closed since (${r.status} ${r.json?.statusMessage ?? ''})`)
-  r = await ama('PATCH', `/api/scout/82brands/prospects/${next.id}`, { version: next.version + 1, ...north(HERE, 9000) }); check(r.status === 409, `but not taken out of it (${r.status})`)
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${next.id}`, { change: north(HERE, 1500), was: { lat: next.lat, lng: next.lng } }); check(r.status === 200 && r.json?.areaId === senchi, `a pin is put right in an area closed since (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await ama('PATCH', `/api/scout/82brands/prospects/${next.id}`, { change: north(HERE, 9000), was: north(HERE, 1500) }); check(r.status === 409, `but not taken out of it (${r.status})`)
   await admin('PATCH', `/api/admin/scouts/areas/${senchi}`, { open: true })
   const visit = randomUUID()
   const hour = h => new Date(Date.now() - h * 3_600_000).toISOString()
@@ -260,6 +267,91 @@ try {
   r = await ama('POST', `/api/scout/82brands/prospects/${next.id}/visits`, { id: randomUUID(), outcome: 'agreed', visitedAt: hour(40) }); check(r.json?.status === 'agreed', `a yes sent late isn't lost to a newer "nobody there" (${r.json?.status})`)
   r = await kojo('GET', '/api/scout/82brands/home'); check(!r.text.includes(NAME) && !r.text.includes(CONTACT) && r.json.prospects.every(p => /^(At once|Many \d)$/.test(p.name)), 'Kojo\'s list holds nothing of Ama\'s')
   r = await admin('GET', '/api/admin/scouts'); check(r.json?.prospects?.some(p => p.id === first && p.visits.length === 2 && p.visits[0].note === NOTE && p.note === NOTE && p.contactPhone === PHONE && p.scout === 'Scout ama'), 'System → Scouts shows it, with its visits and whose it is')
+
+  console.log('== the pack')
+  const PACK = `/api/scout/82brands/prospects/${first}/pack`
+  const PHOTOS = `/api/scout/82brands/prospects/${first}/photos`
+  /** A picture with the place it was taken hidden in it, as a phone's has */
+  const picture = await sharp({ create: { width: 2600, height: 1950, channels: 3, background: '#7a9e4a' } }).withExif({ IFD0: { Copyright: TAKER }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '6/1 12/1 13/1' } }).jpeg().toBuffer()
+  const upload = async (who, about, bytes = picture) => {
+    const form = new FormData()
+    for (const [k, v] of Object.entries({ id: randomUUID(), kind: 'photo', ...about })) if (v != null) form.set(k, v)
+    form.set('photo', new Blob([bytes], { type: 'image/jpeg' }), 'gate.jpg')
+    const res = await fetch(H + PHOTOS, { method: 'POST', headers: { origin: H, cookie: who.cookies() }, body: form })
+    return { status: res.status, json: await res.json().catch(() => null) }
+  }
+  const fill = { kind: 'experience', bookingMode: 'on_request', outing: 'neither', rates: [{ label: 'Adult', pesewas: 15050, basis: 'per_person' }], included: ['A loom each', 'A strip to take home'], days: [5, 1, 5], places: 8, noticeHours: 24, meeting: HERE, meetingNote: GATE }
+  const none = { kind: null, bookingMode: null, outing: null, rates: [], included: [], days: [], places: null, noticeHours: null, meeting: null, meetingNote: null }
+  r = await ama('POST', `${PACK}/send`); check(r.status === 422 && r.json?.data?.missing?.length === 7, `an empty pack isn't sent, and says what is missing (${r.status} ${r.json?.data?.missing})`)
+  r = await kojo('PATCH', PACK, { change: { places: 1 }, was: {} }); check(r.status === 404, `Kojo filling Ama's → 404 (got ${r.status})`)
+  r = await ama('PATCH', PACK, { change: { payout: 'MoMo 0244' }, was: {} }); check(r.status === 400, `there is no answer for how to pay them (got ${r.status})`)
+  r = await ama('PATCH', PACK, { change: { kind: 'boat' }, was: { kind: null } }); check(r.status === 422, `a kind the catalogue doesn't have → 422 (got ${r.status})`)
+  r = await ama('PATCH', PACK, { change: { rates: [{ label: 'Adult', pesewas: 150.5, basis: 'per_person' }] }, was: { rates: [] } }); check(r.status === 422, `a price that isn't whole pesewas → 422 (got ${r.status})`)
+  const { rates, ...rest } = fill
+  r = await ama('PATCH', PACK, { change: rest, was: none }); check(r.status === 200 && r.json?.pack?.places === 8 && String(r.json.pack.days) === '1,5', `Ama fills it in (${r.status}, days ${r.json?.pack?.days})`)
+  r = await ama('POST', `${PACK}/send`); check(r.status === 422 && String(r.json?.data?.missing) === 'rates,photos', `still missing: rates and photos (${r.json?.data?.missing})`)
+  r = await ama('PATCH', PACK, { change: { rates }, was: { rates: [] } }); check(r.status === 200 && r.json?.pack?.places === 8, `the rate alone, and the rest stays (${r.status})`)
+  r = await ama('PATCH', PACK, { change: { rates: [] , places: 9 }, was: { rates: [], places: 8 } }); check(r.status === 409 && r.json?.data?.now?.rates?.[0]?.pesewas === 15050 && !('places' in r.json.data.now), `an answer changed meanwhile: refused, with that one alone as it is now (${r.status} ${Object.keys(r.json?.data?.now ?? {})})`)
+
+  r = await upload(ama, {}, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')); check(r.status === 415, `not a photo → 415 (got ${r.status})`)
+  r = await upload(ama, { kind: 'passport' }); check(r.status === 400, `a photo of nothing we ask for → 400 (got ${r.status})`)
+  r = await upload(kojo, {}); check(r.status === 404, `Kojo adding to Ama's → 404 (got ${r.status})`)
+  const photoId = randomUUID()
+  r = await upload(ama, { id: photoId, takenBy: TAKER }); check(r.status === 200 && r.json?.photos?.[0]?.takenBy === TAKER, `a photo, and who took it (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await upload(ama, { id: photoId, takenBy: TAKER }); check(r.status === 200 && r.json?.photos?.length === 1, `sent twice, it is one photo (${r.json?.photos?.length})`)
+  await upload(ama, {})
+  r = await ama('POST', `${PACK}/send`); check(r.status === 422 && String(r.json?.data?.missing) === 'photos', `two photos are one short (${r.json?.data?.missing})`)
+  for (let i = 0; i < 4; i++) r = await upload(ama, {})
+  check(r.status === 200 && r.json?.photos?.length === 6, `six photos (${r.json?.photos?.length})`)
+  r = await upload(ama, {}); check(r.status === 409 && r.json?.data?.reason === 'many', `a seventh is refused (${r.status} ${r.json?.data?.reason})`)
+  const papers3 = await Promise.all([0, 1, 2].map(() => upload(ama, { kind: 'licence' })))
+  check(papers3.filter(x => x.status === 200).length === 2, `three licence photos at once: two are kept (${papers3.map(x => x.status)})`)
+  const copy = await fetch(`${H}${PHOTOS}/${photoId}`, { headers: { cookie: ama.cookies() } })
+  const kept = await sharp(Buffer.from(await copy.arrayBuffer())).metadata()
+  check(copy.status === 200 && copy.headers.get('content-type') === 'image/webp' && kept.width === 2048 && !kept.exif, `the copy is ours, no wider than 2048 and with nothing hidden in it (${kept.format} ${kept.width}, ${kept.exif ? 'exif' : 'no exif'})`)
+  check(/private/.test(copy.headers.get('cache-control') ?? ''), `and nobody between keeps it (${copy.headers.get('cache-control')})`)
+  for (const [who, name] of [[kojo, 'Kojo'], [admin, 'a sys-admin, by the scout\'s address']]) { r = await who('GET', `${PHOTOS}/${photoId}`); check([403, 404].includes(r.status), `${name} → refused (got ${r.status})`) }
+  const routes = [['GET', '/api/scout/82brands/home'], ['PATCH', PACK, { change: { places: 1 }, was: {} }], ['POST', `${PACK}/send`], ['POST', `${PACK}/take-back`], ['POST', PHOTOS], ['GET', `${PHOTOS}/${photoId}`], ['DELETE', `${PHOTOS}/${photoId}`]]
+  const out = []
+  for (const [m, path, body] of routes) out.push((await nobody(m, path, body)).status)
+  out.push((await nobody('GET', `/api/admin/scouts/photos/${photoId}`)).status)
+  check(out.every(x => x === 401), `signed out, every one of them → 401 (${out})`)
+  const his = []
+  for (const [m, path, body] of routes.slice(1).filter(([m, path]) => m !== 'POST' || path !== PHOTOS)) his.push((await kojo(m, path, body)).status)
+  check(his.every(x => x === 404), `Kojo, by the ids of hers → 404 (${his})`)
+  r = await admin('GET', `/api/admin/scouts/photos/${photoId}`); check(r.status === 200, `a sys-admin sees it from System → Scouts (got ${r.status})`)
+  r = await ama('GET', `/api/admin/scouts/photos/${photoId}`); check(r.status === 403, `a scout doesn't (got ${r.status})`)
+
+  const asHer = who => ama('POST', `${PACK}/send`, undefined, undefined, { 'x-scout': who })
+  r = await asHer(users.kojo); check(r.status === 403 && r.json?.data?.reason === 'person', `something Kojo left waiting on her phone isn't sent as hers (${r.status} ${r.json?.data?.reason})`)
+  r = await asHer(users.ama); check(r.status === 200 && r.json?.pack?.status === 'submitted', `everything is there: the pack is sent (${r.status} ${r.json?.statusMessage ?? ''})`)
+  const sentAt = r.json?.pack?.submittedAt
+  r = await ama('POST', `${PACK}/send`); check(r.status === 200 && r.json?.pack?.submittedAt === sentAt, 'sent twice is sent once')
+  r = await ama('PATCH', PACK, { change: { places: 20 }, was: { places: 8 } }); check(r.status === 409 && r.json?.data?.reason === 'sent', `once sent, nothing changes (${r.status} ${r.json?.data?.reason})`)
+  r = await ama('DELETE', `${PHOTOS}/${photoId}`); check(r.status === 409, `nor is a photo taken off (${r.status})`)
+  r = await admin('GET', '/api/admin/scouts'); check(r.json?.prospects?.some(p => p.id === first && p.pack?.status === 'submitted' && p.photos.length === 8 && p.pack.rates[0].pesewas === 15050), 'System → Scouts has the pack and its photos')
+  r = await ama('POST', `${PACK}/take-back`); check(r.status === 200 && r.json?.pack?.status === 'draft', `taken back, it can be changed (${r.status})`)
+  const key = `org/${orgs['82brands']}/scout/${first}/${photoId}.webp`
+  const copyAt = join(process.env.NUXT_LOCAL_UPLOAD_DIR ?? './uploads', key)
+  check(existsSync(copyAt), 'its copy is in the private store, under the organisation')
+  r = await ama('DELETE', `${PHOTOS}/${photoId}`); check(r.status === 200 && r.json?.photos?.length === 7, `a photo is taken off (${r.status}, ${r.json?.photos?.length} left)`)
+  check(!existsSync(copyAt), 'and its copy is gone from the store')
+  r = await ama('DELETE', `${PHOTOS}/${photoId}`); check(r.status === 200, `taken off twice is taken off once (${r.status})`)
+  r = await ama('GET', `${PHOTOS}/${photoId}`); check(r.status === 404, `and nobody can open it (${r.status})`)
+
+  r = await ama('PATCH', PACK, { change: { outing: 'water' }, was: { outing: 'neither' } })
+  r = await ama('POST', `${PACK}/send`); check(r.status === 422 && String(r.json?.data?.missing) === 'insurance', `on the water, the insurance is needed too (${r.json?.data?.missing})`)
+  const packRules = (await admin('GET', '/api/admin/rules/scout-packs')).json
+  await withTwoStep(db, adminEmail, async () => {
+    const put = (settings, basedOn) => admin('PUT', '/api/admin/rules/scout-packs', { settings, reason: 'scout-check', basedOn })
+    r = await put({ ...packRules.settings, fewestPhotos: 7 }, packRules.updatedAt); check(r.status === 422, `more photos needed than allowed → 422 (got ${r.status})`)
+    r = await put({ ...packRules.settings, papers: 'never' }, packRules.updatedAt); check(r.status === 200, `papers are a setting (got ${r.status})`)
+    const saved = r.json?.updatedAt
+    r = await ama('POST', `${PACK}/send`); check(r.status === 200, `without them needed, it is sent (${r.status})`)
+    r = await put(packRules.settings, saved); check(r.status === 200, 'and it is put back')
+  })
+  r = await ama('GET', '/api/scout/82brands/home'); check(r.json?.prospects?.find(p => p.id === first)?.pack?.status === 'submitted', 'a pack already sent stays sent')
+  r = await fetch(`${H}/scout/82brands/manifest.webmanifest`); check(r.status === 200 && (await r.json()).scope === '/scout/', `scout mode's own manifest (${r.status})`)
 
   console.log('== the team\'s own pages')
   await admin('POST', '/api/auth/organization/set-active', { organizationSlug: '82brands' })
@@ -281,8 +373,8 @@ try {
 
   console.log('== nothing about anyone in the logs')
   const said = JSON.stringify([await q(`SELECT * FROM activity_event WHERE action LIKE 'prospect.%' OR action LIKE 'field_area.%'`), await q(`SELECT * FROM audit_log WHERE created_at > now() - interval '1 hour'`)])
-  check(said.includes('prospect.added') && said.includes('prospect.visited') && said.includes('field_area.closed'), 'what happened is in the event log')
-  const words = [NAME, CONTACT, NOTE, PHONE, PHONE.slice(4), '0555010203', String(HERE.lat)]
+  check(said.includes('prospect.added') && said.includes('prospect.visited') && said.includes('field_area.closed') && ['pack_changed', 'pack_sent', 'pack_taken_back', 'photo_added', 'photo_removed'].every(x => said.includes(`prospect.${x}`)), 'what happened is in the event log')
+  const words = [NAME, CONTACT, NOTE, TAKER, GATE, PHONE, PHONE.slice(4), '0555010203', String(HERE.lat)]
   check(!words.some(w => said.includes(w)), `without a name, number, note or pin (${words.filter(w => said.includes(w))})`)
   if (process.env.SERVER_LOG) {
     if (!existsSync(process.env.SERVER_LOG)) throw new Error(`no server log at ${process.env.SERVER_LOG}`)

@@ -1,12 +1,13 @@
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { PACK_RULES } from '../../../../shared/utils/packRules'
 import { SCOUT_RULES } from '../../../../shared/utils/scoutRules'
 import { areasOf, prospectsOf } from '../../../utils/prospects'
 import { requireScout } from '../../../utils/scoutAccess'
 
-/** GET /api/scout/:slug/home — a scout's own areas and prospects, with their visits (#1102, D441). Never another scout's, nor how many there are */
+/** GET /api/scout/:slug/home — a scout's own areas and prospects, with their visits, packs and photos, and the rules the phone checks by (#1102, #1103, D441). Never another scout's, nor how many there are */
 export default defineEventHandler(async (event) => {
   const { user, org } = await requireScout(event)
   const me = { orgId: org.id, userId: user.id }
-  const [areas, prospects, rules] = await Promise.all([areasOf(me), prospectsOf(me), rulesNow(SCOUT_RULES)])
-  return { user: user.id, at: new Date().toISOString(), areas, prospects, edgeMetres: rules.edgeMetres }
+  const [areas, prospects, rules, pack] = await Promise.all([areasOf(me), prospectsOf(me), rulesNow(SCOUT_RULES), rulesNow(PACK_RULES)])
+  return { user: user.id, at: new Date().toISOString(), areas, prospects, edgeMetres: rules.edgeMetres, duplicateMetres: rules.duplicateMetres, pack }
 })

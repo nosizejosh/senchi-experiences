@@ -114,7 +114,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [70 Tour organisers: the account, a trip open to join, what a stranger is given, numbers by a tick](code/70-organisers.md)
 - [71 The rulebook: business limits as numbered rules, reading one, adding one, levels and owners](code/71-rulebook.md)
 - [73 The pipeline: leads, whose they are, a quote's time, winning one as a Company, the CSV](code/73-pipeline.md)
-- [74 Scouts: a role refused by default, areas and prospects](code/74-scouts.md)
+- [74 Scouts: a role refused by default, areas, prospects, packs and the phone](code/74-scouts.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
 
