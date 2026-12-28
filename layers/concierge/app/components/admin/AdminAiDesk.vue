@@ -32,7 +32,8 @@ const color = computed(() => props.desk.state.spentPesewas >= props.desk.state.c
 /** Whether its test set has passed with the real model in use (#1094, D436) */
 const tests = computed(() => {
   const { passed, run } = props.desk.tests
-  if (!run) return props.desk.settings ? 'Not run yet, so it can\'t be switched on.' : 'Not run yet.'
+  // The concierge and Help are Railway's switches: nothing stops them, so the card says what hasn't been proved
+  if (!run) return props.desk.settings ? 'Not run yet, so it can\'t be switched on.' : 'Not run yet with this model. Run them before you switch it on, or after you change the model.'
   const score = `${run.passed} of ${run.cases} on ${when(run.on).split(',')[0]}, ${run.wrongPrices} wrong ${run.wrongPrices === 1 ? 'price' : 'prices'}${run.tricked ? `, tricked ${run.tricked === 1 ? 'once' : `${run.tricked} times`}` : ''}`
   if (passed) return `Passed: ${score}.`
   return run.current ? `Failed: ${score}.` : `Out of date: ${score}, before its instructions or tools changed.`
@@ -41,7 +42,7 @@ const tests = computed(() => {
 const message = ref('')
 const read = ref('')
 const asking = ref(false)
-const answer = ref<{ reply?: string | null, refused?: string, used?: string[] } | null>(null)
+const answer = ref<{ reply?: string | null, refused?: string, used?: string[], kept?: boolean } | null>(null)
 const said = (e: unknown) => (e as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Something went wrong'
 async function tryIt() {
   asking.value = true
@@ -57,6 +58,8 @@ async function tryIt() {
     asking.value = false
   }
 }
+/** Said only when the task was kept */
+const withPerson = computed(() => answer.value?.kept ? 'It is with a person now, above.' : 'It couldn\'t be left for a person: pass it on yourself.')
 const finishing = ref<string | null>(null)
 async function done(id: string) {
   finishing.value = id
@@ -147,8 +150,8 @@ async function done(id: string) {
           </UFormField>
           <UButton type="submit" label="Ask" color="neutral" variant="outline" :disabled="!message.trim()" :loading="asking" />
           <div v-if="answer" class="rounded-md bg-elevated p-3 text-sm" role="status" data-desk-answer>
-            <p v-if="answer.refused">Not asked. {{ answer.refused }} It is with a person now, above.</p>
-            <p v-else-if="!answer.reply">The AI provider failed or gave no answer. It is with a person now, above.</p>
+            <p v-if="answer.refused">Not asked. {{ answer.refused }} {{ withPerson }}</p>
+            <p v-else-if="!answer.reply">The AI provider failed or gave no answer. {{ withPerson }}</p>
             <template v-else>
               <p class="whitespace-pre-wrap break-words">{{ answer.reply }}</p>
               <p v-if="answer.used?.length" class="mt-2 text-xs text-muted">It used: {{ answer.used.join(', ') }}</p>

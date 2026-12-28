@@ -69,8 +69,8 @@ const WORDS = new Set([
   'money', 'access', 'rest',
   // What a lead in 82Brands' pipeline is, and how far it has come (#1095)
   'company', 'institution', 'organiser', 'sponsor', 'approached', 'talking', 'won', 'lost',
-  // An AI desk: its switch, and why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093)
-  'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
+  // An AI desk: its switch, why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093), and a task it left on purpose (#1200)
+  'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
   // What needed a person (server/database/schema/alerts.ts)
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])

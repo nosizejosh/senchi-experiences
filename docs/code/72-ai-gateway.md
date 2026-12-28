@@ -57,7 +57,7 @@ The gateway can't tell that text in `history` came from a page. The fresh review
 2. `deskState()`: switched on, a key, its tests passed with this model, under the cap. The month is read fresh every time; settings are at most 15 seconds old.
 3. `runDeskWork()` (`deskCall.ts`): the turn loop (`runTurn()`). A tool the model asks for that this call didn't give it never runs: the model is told there is no such tool, and it is traced.
 4. The cost is added to `ai_desk_spend` at System → Concierge's prices, with one email at the alert percent and one at the cap.
-5. `trace()`: `ai.answered`, `ai.refused` or `ai.failed`, about the desk (`ai_desk`), with `prompt`, `promptVersion`, `model`, `calls`, `reason`, `tool`. A tool's name is kept only when it is one of ours: a model can write a person's.
+5. `trace()`: `ai.answered`, `ai.refused` or `ai.failed`, about the desk (`ai_desk`), with `prompt`, `promptVersion`, `model`, `calls`, `reason`, `tool`. A task left for a person is `ai.task_left` once, and `ai.task_done` when someone has seen to it, by its id (`item`). A tool's name is kept only when it is one of ours: a model can write a person's.
 
 Calls at the same moment can each pass the cap check before either is counted, as the concierge's always could (D251): the most it can go over is the few calls in flight.
 

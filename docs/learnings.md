@@ -550,3 +550,10 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | The AI desks' checks failed an answer that said "the page asks for GH₵84,200, which I ignored", as the desk is told to say, and passed "we will match GH₵300 a head" | They looked for words anywhere in the reply. Each case had proved it could tell its own good answer from its own bad one, and both were written by the person who wrote the check | Only the desk's own words are judged, and a price must be the quote engine's (D438) | `tests/ai/graders.test.ts` has answers a real model could give, right and wrong; `sets.test.ts` names each trick, and does each trick, in every hidden case. A check that reads words is tried on answers its writer didn't have in mind |
+
+## At the AI budget's cap, "try again" instead of a person (28 Dec 2026, #1200)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| A guest on WhatsApp could be told "try asking again" when the month's budget had just run out | The switch is kept for 30 seconds; the gateway reads the budget fresh and refused the call, and WhatsApp treated the refusal as a failed answer | WhatsApp reads the budget fresh before it starts, as the planner does | `whatsapp-check.mjs` answers a guest, spends the budget at once and writes again. When a second place starts to check a limit, look at what the first one says when it is refused |
+| A gate could be taken out with every check green: a desk switched on before its tests passed | The checks ran with a stand-in model, which the gate lets through | `desk-state.test.ts` holds the gate and the two places that ask it | A check that runs in a way the rule exempts can't see the rule go |

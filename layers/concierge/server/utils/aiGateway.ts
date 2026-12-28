@@ -14,6 +14,7 @@ import { modelCall, TurnError, type TurnResult } from './conciergeModels'
 import { conciergeEnv } from './conciergeEnv'
 import { getConciergeSettings, monthSpend } from './conciergeSettings'
 import { deskTested } from '../lib/deskProof'
+import { noAnswerReason, staffState, type DeskState } from '../lib/deskState'
 import { deskProblem, runDeskWork, type DeskLimits, type DeskProblem, type DeskWork } from './deskCall'
 import { leaveTask } from './deskTasks'
 
@@ -28,7 +29,7 @@ import { leaveTask } from './deskTasks'
  * made anywhere else.
  */
 
-export interface DeskState { on: boolean, why: Extract<AiRefusal, 'switched_off' | 'no_key' | 'not_tested' | 'over_cap'> | null, spentPesewas: number, capPesewas: number, near: boolean }
+export type { DeskState } from '../lib/deskState'
 
 /**
  * The guests' desk and Help were built with their own switch, cap and
@@ -56,12 +57,6 @@ export async function deskMonth(desk: AiDeskId, month = conciergeMonth(new Date(
   return row ?? { desk, month, jobs: 0, modelCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, costMicroUsd: 0, failed: 0, alertedNearAt: null, alertedCapAt: null, updatedAt: new Date(0) }
 }
 
-const staffState = (rules: AiDeskRules, ready: { keySet: boolean, tested: boolean }, spentPesewas: number): DeskState => {
-  const capPesewas = rules.capCedis * 100
-  const why = rules.switch !== 'on' ? 'switched_off' as const : !ready.keySet ? 'no_key' as const : !ready.tested ? 'not_tested' as const : spentPesewas >= capPesewas ? 'over_cap' as const : null
-  return { on: !why, why, spentPesewas, capPesewas, near: spentPesewas >= capPesewas * rules.alertPercent / 100 }
-}
-
 /** Whether a desk may work now, and where its month stands. The month is read fresh every time */
 export async function deskState(desk: AiDeskId): Promise<DeskState> {
   if (AI_DESKS[desk].runs === 'itself') return await itself.get(desk)?.() ?? { on: false, why: 'switched_off', spentPesewas: 0, capPesewas: 0, near: false }
@@ -76,7 +71,8 @@ export interface DeskAsk extends DeskWork {
   /** What the work is about, by our own id or code: the task names it when the desk can't do it */
   about?: { type: string, id: string }
 }
-export type DeskAnswer = (TurnResult & { refused?: undefined }) | { refused: AiRefusal, task: string | null }
+/** `task`: what was left for a person, when the desk couldn't do it; null when nothing was, or it couldn't be kept */
+export type DeskAnswer = (TurnResult & { refused?: undefined, task: string | null }) | { refused: AiRefusal, task: string | null }
 
 const NO_USE = { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }
 
@@ -110,11 +106,10 @@ export async function askDesk(ask: DeskAsk): Promise<DeskAnswer> {
   const used = r ?? (broke instanceof TurnError ? broke : { usage: NO_USE, calls: 0 })
   const answered = !!r?.reply
   if (rules) await count(desk, rules, used.usage, used.calls, !answered)
-  // `too_many`: it ran out of calls without an answer
-  await traceDesk(answered ? 'ai.answered' : 'ai.failed', ask, { model: env.model, calls: used.calls, ...(answered ? {} : { reason: r ? 'too_many' : 'failed' }) })
-  if (own && !answered) await leaveTask({ desk, why: 'failed', title: DESK_PROMPTS[ask.prompt].job, about: ask.about })
-  if (!r) throw broke
-  return r
+  await traceDesk(answered ? 'ai.answered' : 'ai.failed', ask, { model: env.model, calls: used.calls, ...(answered ? {} : { reason: noAnswerReason(r, limits.modelCalls) }) })
+  const task = own && !answered ? await leaveTask({ desk, why: 'failed', title: DESK_PROMPTS[ask.prompt].job, about: ask.about }) : null
+  if (!r) throw Object.assign(broke as Error, { task })
+  return { ...r, task }
 }
 
 /** One line in the event log a call: the desk, its instructions and their version, the model. Never a word that was said (D402) */
