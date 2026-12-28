@@ -14,5 +14,5 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
   const { mine } = await organiserOf(user.id)
   if (mine?.status !== 'approved') throw createError({ statusCode: 403, statusMessage: 'Only an approved organiser has earnings.' })
-  return { name: mine.name, pausedOn: mine.pausedAt ? mine.pausedAt.toISOString().slice(0, 10) : null, ...await organiserEarnings(mine.id) }
+  return { name: mine.name, pausedOn: mine.pausedAt ? mine.pausedAt.toISOString().slice(0, 10) : null, ...await organiserEarnings(mine.id, !!mine.pausedAt) }
 })

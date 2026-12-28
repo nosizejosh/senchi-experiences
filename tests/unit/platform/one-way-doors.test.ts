@@ -418,7 +418,8 @@ describe('the guard knows what sends and what moves money (#715, #723)', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
     expect(paths.some(r => r.test('layers/organisers/server/utils/organiserShare.ts'))).toBe(true)
     const share = readFileSync(join(root, 'layers/organisers/server/utils/organiserShare.ts'), 'utf8')
-    expect(share).toMatch(/return o && row && isLive\(o, on\) && \(row\.shareValue \?\? rules\.shareBp\) > 0 \? row\.id : null/)
+    expect(share).toMatch(/if \(!o \|\| !isLive\(o, on\)\) return null/)
+    expect(share).toMatch(/return row && \(row\.shareValue \?\? rules\.shareBp\) > 0 \? row\.id : null/)
     // Their own only: who it is comes from the session, never the request
     for (const f of ['earnings', 'statement']) expect(readFileSync(join(root, `layers/organisers/server/api/organiser/${f}.get.ts`), 'utf8'), f).toMatch(/organiserOf\(/)
   })

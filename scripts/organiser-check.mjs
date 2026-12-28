@@ -416,9 +416,11 @@ try {
 
   console.log('== their share (#992)')
   {
-    const row = await one(`SELECT id, slug FROM affiliate WHERE organiser_id = $1`, [org.id])
+    // One approved before there were shares has no row: their page makes it
+    const atApproval = await one(`DELETE FROM affiliate WHERE organiser_id = $1 RETURNING slug`, [org.id])
     const page = (await call('GET', `/api/organisers/${slug}`)).json
-    check(!!row && row.slug.startsWith('o-') && page.ref === row.slug, `approved, they have a row to earn on, and their page leaves its link (${row?.slug})`)
+    const row = await one(`SELECT id, slug FROM affiliate WHERE organiser_id = $1`, [org.id])
+    check(!!row && atApproval?.slug === row.slug && row.slug.startsWith('o-') && page.ref === row.slug, `approved, they have a row to earn on, and their page leaves its link (${row?.slug})`)
     const boss = new PgBoss({ connectionString: url })
     boss.on('error', () => {})
     await boss.start()
@@ -460,7 +462,7 @@ try {
     check(b2.affiliate_id === row.id && b2.code_terms?.shareValue === 2000 && b2.organisedBy === null && b3.affiliate_id === null, `so does one by their page's link inside its 30 days, not after, and at the new setting (${b2.code_terms?.shareValue}, ${b3.affiliate_id})`)
     let e = await mine()
     check(e.trips.length === 0, 'held and not paid yet isn\'t a trip of theirs')
-    await q(`UPDATE booking SET status = 'confirmed', hold_expires_at = NULL WHERE id = ANY($1)`, [[b1.id, b2.id]])
+    await q(`UPDATE booking SET status = 'confirmed', hold_expires_at = NULL WHERE id = ANY($1)`, [[b1.id, b2.id, b3.id]])
     e = await mine()
     check(e.toCome === 2 && e.next === null && e.trips.every(t => t.amountPesewas === null), `booked and still to come: nothing earned yet (${e.toCome})`)
     await over(b1)
@@ -490,6 +492,7 @@ try {
     const during = await book({ group: t3.code }, t3.token)
     const linkPaused = await book(byLink(1))
     await over(before)
+    await q(`UPDATE booking SET status = 'confirmed', hold_expires_at = NULL WHERE id = $1`, [during.id])
     await job()
     e = await mine()
     check(before.affiliate_id === row.id && during.affiliate_id === null && linkPaused.affiliate_id === null && (await earned(before))?.amount > 0 && /^\d{4}/.test(e.pausedOn) && !e.trips.some(t => t.code === during.code), 'paused: a trip booked before still earns, one booked meanwhile doesn\'t')
@@ -564,11 +567,25 @@ try {
     check(r.status === 400 && existsSync(face2), `another address typed: refused (${why(r)})`)
     // A share still owed is paid first (#992), and what was paid keeps its name for the tax records
     const hersRow = (await one(`SELECT id FROM affiliate WHERE organiser_id = $1`, [orgB.id])).id
-    await q(`UPDATE affiliate SET payout_recipient_ref = 'RCP_checkcheck' WHERE id = $1`, [hersRow])
-    await q(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas) VALUES (gen_random_uuid(), $1, gen_random_uuid(), $2, current_date - 40, 10000, 1000)`, [hersRow, `ZZ${suffix}`])
-    const unpaid = why(await asAdmin())
-    check(unpaid === '409 share_to_come' && existsSync(face2), `a share not paid yet is paid first (${unpaid})`)
-    await q(`UPDATE affiliate_earning SET status = 'paid', paid_at = now(), reference = 'oc' WHERE affiliate_id = $1`, [hersRow])
+    await q(`UPDATE affiliate SET payout_recipient_ref = 'RCP_checkcheck', tax_id = 'GHA-000000000-0' WHERE id = $1`, [hersRow])
+    await q(`INSERT INTO setting_change (id, key, before, after, reason) VALUES (gen_random_uuid(), $1, '{}', '{"payoutRecipientRef":"RCP_checkcheck"}', 'organiser check')`, [`affiliate:${hersRow}`])
+    // By their page: a trip to come, then one long over that its company still owes for, then one a small share came of
+    const code = `ZZS${suffix.toUpperCase().slice(0, 6)}`
+    made.bookings.push(code)
+    const byPage = (await one(`INSERT INTO booking (id, organization_id, code, theme_slug, on_date, guests, status, contact_name, contact_phone, idempotency_key, request_hash, terms_accepted_at, terms_version, affiliate_id)
+      VALUES (gen_random_uuid(), $1, $3, 'lake-day-out', $2, 4, 'confirmed', 'Zz check', '+233240000001', gen_random_uuid(), 'x', now(), 'x', $4) RETURNING id`, [base.organization_id, DAY, code, hersRow])).id
+    const still = [why(await asAdmin())]
+    await q(`UPDATE booking SET on_date = current_date - 40, on_credit_at = now() - interval '50 days' WHERE id = $1`, [byPage])
+    still.push(why(await asAdmin()))
+    await q(`UPDATE booking SET status = 'paid' WHERE id = $1`, [byPage])
+    await q(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas) VALUES (gen_random_uuid(), $1, $2, $3, current_date - 40, 10000, 1000)`, [hersRow, byPage, code])
+    still.push(why(await asAdmin()))
+    check(still.every(x => x === '409 share_to_come') && existsSync(face2), `a share to come, on credit or not paid yet: refused (${still})`)
+    // Under the smallest payment, but they are paused: it goes on the list, or they could never leave
+    await admin('POST', '/api/host/senchi/payouts/build')
+    const small = await one(`SELECT id, amount_pesewas AS amount FROM payout WHERE affiliate_id = $1`, [hersRow])
+    r = small ? await withTwoStep(db, adminEmail, () => admin('POST', `/api/host/senchi/payouts/${small.id}/paid`, { reference: `oc-b-${suffix}`, expectPesewas: small.amount })) : { status: 0 }
+    check(small?.amount === 1000 && r.status === 200, `someone paused is paid however small it is (${small?.amount}, ${r.status})`)
     const typed = await q(`INSERT INTO activity_words (event_id, reason) SELECT id, 'Zz Bee asked' FROM activity_event WHERE subject_id = $1 AND action = 'organiser.paused' LIMIT 1 RETURNING event_id`, [orgB.id])
     r = await asAdmin()
     const gone = await one(`SELECT (SELECT count(*) FROM organization WHERE id = $1) + (SELECT count(*) FROM organiser_profile WHERE organization_id = $1) + (SELECT count(*) FROM org_application WHERE organization_id = $1) + (SELECT count(*) FROM "user" WHERE email = $2) n`, [orgB.id, email('b')])
@@ -584,8 +601,10 @@ try {
     check(after.me?.firstName === 'Zfriend' && after.roster.map(x => x.firstName).join() === 'Guest,Zfriend' && !/beewashere/.test(JSON.stringify(after)) && after.open?.organiser === null && after.open.sharing === false, `the friend still has the trip (${after.roster?.map(x => x.firstName)})`)
     const log = JSON.stringify([await q(`SELECT * FROM activity_event WHERE subject_id = $1`, [orgB.id]), await q(`SELECT w.* FROM activity_words w JOIN activity_event e ON e.id = w.event_id WHERE e.subject_id = $1`, [orgB.id])])
     check(/application\.removed/.test(log) && /"plans":2/.test(log) && !log.includes(b.name) && !log.includes(b.slug) && typed.length === 1 && !log.includes('Bee asked') && !log.includes(b.contact_phone), 'the log says it was done, by an id, and holds nothing of theirs')
-    const books = await one(`SELECT name, organiser_id, active, payout_recipient_ref AS ref, slug FROM affiliate WHERE id = $1`, [hersRow])
-    check(r.json.paidOnce === true && books.name === b.name && !books.organiser_id && !books.active && !books.ref && !books.slug.includes('zz'), `what they were paid stays under their name, with no account, link or page (${books.slug})`)
+    const books = await one(`SELECT name, tax_id, organiser_id, active, payout_recipient_ref AS ref, slug, (SELECT count(*) FROM setting_change WHERE key = 'affiliate:' || affiliate.id) AS history FROM affiliate WHERE id = $1`, [hersRow])
+    check(r.json.paidOnce === true && books.name === b.name && books.tax_id === 'GHA-000000000-0' && books.history === '0' && !books.organiser_id && !books.active && !books.ref && !books.slug.includes('zz'), `what they were paid stays under their name and tax number, with no account, history, link or page (${books.slug})`)
+    const reopen = await withTwoStep(db, adminEmail, () => admin('PUT', `/api/admin/affiliates/${hersRow}`, { slug: 'back-again', name: 'Back Again', shareKind: null, shareValue: null, active: true, reason: 'organiser check' }))
+    check(reopen.status === 409, `and nobody can switch that row on again or rename it (${reopen.status})`)
     check((await asAdmin()).status === 404, 'asked again: nothing there (404)')
     // Never paid: no row of theirs is left at all
     const third = person()

@@ -368,6 +368,8 @@ async function addAffiliateEarnings(tx: Tx, o: { orgId: string | null, today: st
   for (const g of groups.values()) owedAll.set(g.aff, (owedAll.get(g.aff) ?? 0) + g.total)
   const open = (await tx.execute(sql`select affiliate_id, sum(amount_pesewas)::int as n from payout where affiliate_id is not null and status = 'owed' group by 1`)).rows as Array<{ affiliate_id: string, n: number }>
   for (const o of open) owedAll.set(o.affiliate_id, (owedAll.get(o.affiliate_id) ?? 0) + Number(o.n))
+  // A tour organiser who is paused may be leaving (#992, D429): what they're owed goes out however small, or it could never be settled
+  const paused = new Set(((await tx.execute(sql`select a.id from affiliate a join organiser_profile o on o.organization_id = a.organiser_id where o.paused_at is not null`)).rows as { id: string }[]).map(r => r.id))
   const payouts: string[] = []
   let earnings = 0
   let carried = 0
@@ -376,7 +378,7 @@ async function addAffiliateEarnings(tx: Tx, o: { orgId: string | null, today: st
       .where(and(eq(payout.organizationId, g.org), eq(payout.affiliateId, g.aff), eq(payout.status, 'owed'))).for('update').limit(1)
     if (!open) {
       // Less than the smallest monthly payout carries to next month (D171)
-      if ((owedAll.get(g.aff) ?? 0) < min || g.total === 0) {
+      if ((owedAll.get(g.aff) ?? 0) < (paused.has(g.aff) ? 0 : min) || g.total === 0) {
         carried++
         continue
       }

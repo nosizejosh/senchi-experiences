@@ -42,9 +42,11 @@ const TRIP_KEPT = sql`(${netOf(sql`p.stay_order_id is null`)}
 /** What the trip itself costs */
 const TRIP_TOTAL = sql`(coalesce(b.total_pesewas, 0) - b.in_stay_pesewas - ${CREDIT_ORDERS})`
 /** A refund still on its way: what stays isn't known until Paystack says it was paid back or failed, so what is worked out only once waits for it (D342) */
-const REFUND_ON_ITS_WAY = sql`exists (select 1 from payment_refund r where r.booking_id = b.id and r.status = 'pending')`
+export const REFUND_ON_ITS_WAY = sql`exists (select 1 from payment_refund r where r.booking_id = b.id and r.status = 'pending')`
 /** A refund that failed or didn't start, which a person hasn't dealt with yet: the guest is still owed it, and a retry may send it (D342) */
-const REFUND_STILL_OWED = sql`exists (select 1 from money_attention a where a.booking_code = b.code and a.status = 'open' and a.kind in ('refund_failed', 'refund_not_started'))`
+export const REFUND_STILL_OWED = sql`exists (select 1 from money_attention a where a.booking_code = b.code and a.status = 'open' and a.kind in ('refund_failed', 'refund_not_started'))`
+/** A trip that is done, and all of it went back: it earns nothing, ever */
+export const KEPT_NOTHING = sql`(${TRIP_DONE} and not ${REFUND_ON_ITS_WAY} and not ${REFUND_STILL_OWED} and ${TRIP_KEPT} <= 0)`
 
 // ---------------------------------------------------------------------------
 // At submit (submitBooking): who may use a code, and the terms a booking copies
@@ -90,7 +92,8 @@ export async function affiliateTerms(tx: Pick<Tx, 'select'>, affiliateId: string
     affiliateId,
     shareKind: (own ? a!.shareKind : general.shareKind) as ShareKind,
     shareValue: own ? a!.shareValue! : general.shareValue,
-    partRefund: settings.affiliate.partRefund
+    // An organiser's agreement says theirs falls with what was kept, whatever affiliates' does
+    partRefund: a?.organiserId ? 'in_proportion' as const : settings.affiliate.partRefund
   }
 }
 
@@ -309,6 +312,9 @@ export async function listReferralCodes(limit = 200) {
   return rows.map(r => ({ code: showReferralCode(r.code), active: r.active, since: new Date(r.created_at).toISOString(), firstName: r.first_name, bookings: r.bookings, rewards: r.rewards, rewardedPesewas: r.rewarded }))
 }
 
+/** What `leaveShare()` renames a removed organiser's row to (#992, D459) */
+export const goneRow = (slug: string) => slug.startsWith('gone-')
+
 export async function listAffiliates() {
   const db = getAdminDB()
   const rows = await db.select().from(affiliate).orderBy(affiliate.name)
@@ -334,6 +340,8 @@ export async function listAffiliates() {
       id: a.id, slug: a.slug, name: a.name, active: a.active, partnerOrganizationId: a.partnerOrganizationId,
       /** A tour organiser (#992, D429): their name and link are their page's, and their general share is the organisers' */
       organiser: !!a.organiserId,
+      /** A tour organiser removed because they asked (D459): what they were paid is kept, and nothing about the row changes */
+      gone: goneRow(a.slug),
       shareKind: a.shareKind, shareValue: a.shareValue, hasPayoutRecipient: !!a.payoutRecipientRef,
       /** Paid, or being paid: who they are is fixed (#747) */
       fixed: fixed.has(a.id),
@@ -377,9 +385,10 @@ export async function saveAffiliate(id: string | null, input: AffiliateInput, op
     if (id) await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
     const [before] = id ? await tx.select().from(affiliate).where(eq(affiliate.id, id)).for('update') : [null]
     if (id && !before) throw new BookingError(404, 'Affiliate not found')
+    if (before && goneRow(before.slug)) throw new BookingError(409, 'They were removed because they asked. Only the record of what they were paid is kept.')
     // A tour organiser's name and link are their page's, which 82Brands checked, and they are a person (#992, D429)
     if (before?.organiserId && (input.slug !== before.slug || input.name !== before.name || input.partnerOrganizationId)) throw new BookingError(409, 'This is a tour organiser: their name and link are their page\'s. You can change their share, their payout recipient and whether they earn.')
-    if (!before?.organiserId && input.slug.startsWith('o-') && input.slug !== before?.slug) throw new BookingError(422, 'Links that start with o- are for tour organisers. Choose another.')
+    if (!before?.organiserId && /^(o|gone)-/.test(input.slug) && input.slug !== before?.slug) throw new BookingError(422, 'Links that start with o- or gone- are for tour organisers. Choose another.')
     const [taken] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.slug, input.slug)).limit(1)
     if (taken && taken.id !== id) throw new BookingError(409, 'Another affiliate has that link name.')
     const partnerOrganizationId = input.partnerOrganizationId === undefined ? (before?.partnerOrganizationId ?? null) : input.partnerOrganizationId

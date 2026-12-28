@@ -35,7 +35,7 @@ const day = (d: string) => date(d, { day: 'numeric', month: 'long' })
 const monday = (d: string) => date(d, { weekday: 'long', day: 'numeric', month: 'long' })
 const month = (m: string) => date(`${m}-01`, { month: 'long', year: 'numeric' })
 const about = (t: EarningLine) => [t.code, t.byPage ? 'from your page' : null, t.amountPesewas == null ? 'booked' : null, t.partRefunded ? 'part refunded' : null].filter(Boolean).join(' · ')
-const tag = (t: EarningLine) => ({ to_come: 'Counts after the trip', working: 'Being worked out', due: t.amountPesewas ? `Due ${day(t.dueOn ?? t.lastDay)}` : 'Nothing was kept', on_list: 'On the payment list', paid: `Paid ${day(t.paidOn ?? t.lastDay)}` })[t.state]
+const tag = (t: EarningLine) => ({ to_come: 'Counts after the trip', working: 'Being worked out', due: !t.amountPesewas ? 'Nothing was kept' : t.dueOn ? `Due ${day(t.dueOn)}` : 'Saved up for you', on_list: 'On the payment list', paid: `Paid ${day(t.paidOn ?? t.lastDay)}` })[t.state]
 </script>
 
 <template>

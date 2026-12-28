@@ -124,7 +124,7 @@ async function remove() {
       <template #body>
         <div class="flex flex-col gap-4 text-sm">
           <p>Do this when they ask us to. It deletes their page, photo, line, number, what they sent us and their account, and their own photos in their trips' albums. Those trips stay for the people who went, without them. It can't be undone.</p>
-          <p>If people are still going on a trip of theirs, it is refused until the trip is over; and while a share is still to come, until it is paid. What we paid them stays on record with their name and tax number for six years, as tax law asks.</p>
+          <p>If people are still going on a trip of theirs, it is refused until the trip is over; and while a share is still to come, until it is paid. While they're paused the payout list takes it however small it is. What we paid them stays on record with their name and tax number, as the law on accounts asks.</p>
           <p v-if="removing?.phone">What they booked or joined as a guest is kept under their number. To forget that too, copy it now, {{ removing.phone }}, and search for it in <b>Guests and data</b>.</p>
           <UFormField :label="`Type ${removing?.slug} to confirm`" name="remove-slug">
             <UInput v-model="typed" autocomplete="off" autocapitalize="none" spellcheck="false" class="w-full" />

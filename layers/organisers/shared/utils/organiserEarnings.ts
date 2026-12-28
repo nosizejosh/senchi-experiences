@@ -32,11 +32,11 @@ export interface EarningRow {
   paidOn: string | null
 }
 export type EarningState = 'to_come' | 'working' | 'due' | 'on_list' | 'paid'
-export interface EarningLine extends Omit<EarningRow, 'payout'> { state: EarningState, /** The Monday it is due, while it is owed */ dueOn: string | null }
+export interface EarningLine extends Omit<EarningRow, 'payout'> { state: EarningState, /** The Monday it goes out, while it is owed; null while it waits for more */ dueOn: string | null }
 
 export interface EarningsView {
   /** What goes out next, before tax; null with nothing owed */
-  next: { amountPesewas: number, /** The Monday it is due; null once it is on the payment list, waiting to be sent */ on: string | null, /** Less than the smallest payment: it waits for more */ waits: boolean } | null
+  next: { amountPesewas: number, /** The Monday it is due; null once it is on the payment list, waiting to be sent, or while it waits for more */ on: string | null, /** Less than the smallest payment: it waits for more */ waits: boolean } | null
   toCome: number
   paidPesewas: number
   trips: EarningLine[]
@@ -50,14 +50,23 @@ export function earningsView(rows: EarningRow[], today: string, minPesewas: numb
     const state: EarningState = r.amountPesewas == null ? (r.lastDay < today ? 'working' : 'to_come') : paidOn ? 'paid' : payout ? 'on_list' : 'due'
     return { ...r, paidOn, state, dueOn: state === 'due' ? dueMonday(r.lastDay, today) : null }
   }).sort((a, b) => b.date.localeCompare(a.date) || a.code.localeCompare(b.code))
-  const owed = trips.filter(t => (t.state === 'due' || t.state === 'on_list') && t.amountPesewas)
   // On a list already: that is next, whatever is due later
-  const listed = owed.filter(t => t.state === 'on_list')
-  const on = listed.length ? null : owed.map(t => t.dueOn!).sort()[0] ?? null
-  const group = listed.length ? listed : owed.filter(t => t.dueOn === on)
-  const amountPesewas = group.reduce((n, t) => n + t.amountPesewas!, 0)
+  const listed = trips.filter(t => t.state === 'on_list' && t.amountPesewas)
+  // Each Monday takes what has ended, and what an earlier one left for being too little; the rest waits, with no day to promise
+  const due = trips.filter(t => t.state === 'due' && t.amountPesewas)
+  const sum = (of: EarningLine[]) => of.reduce((n, t) => n + t.amountPesewas!, 0)
+  let waiting: EarningLine[] = []
+  let first: { amountPesewas: number, on: string | null, waits: boolean } | null = null
+  for (const monday of [...new Set(due.map(t => t.dueOn!))].sort()) {
+    waiting.push(...due.filter(t => t.dueOn === monday))
+    if (sum(waiting) < minPesewas) continue
+    for (const t of waiting) t.dueOn = monday
+    first ??= { amountPesewas: sum(waiting), on: monday, waits: false }
+    waiting = []
+  }
+  for (const t of waiting) t.dueOn = null
   return {
-    next: group.length ? { amountPesewas, on, waits: !listed.length && amountPesewas < minPesewas } : null,
+    next: listed.length ? { amountPesewas: sum(listed), on: null, waits: false } : first ?? (waiting.length ? { amountPesewas: sum(waiting), on: null, waits: true } : null),
     toCome: trips.filter(t => t.state === 'to_come').length,
     paidPesewas: trips.reduce((n, t) => n + (t.state === 'paid' ? t.amountPesewas ?? 0 : 0), 0),
     trips,

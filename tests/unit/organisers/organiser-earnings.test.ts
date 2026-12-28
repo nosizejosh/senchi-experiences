@@ -26,8 +26,17 @@ describe('what an organiser is told of their share (#992, D429)', () => {
   })
 
   it('says it waits under the smallest payment, never once it is on the list', () => {
-    expect(earningsView([row({ amountPesewas: 3_000 })], '2027-04-01', 5_000).next).toEqual({ amountPesewas: 3_000, on: '2027-04-05', waits: true })
+    expect(earningsView([row({ amountPesewas: 3_000 })], '2027-04-01', 5_000).next).toEqual({ amountPesewas: 3_000, on: null, waits: true })
     expect(earningsView([row({ amountPesewas: 3_000, payout: { status: 'owed', paidOn: null } })], '2027-04-06', 5_000).next).toEqual({ amountPesewas: 3_000, on: null, waits: false })
+  })
+
+  it('too little one month goes with the next once they reach it, and no line names a day before that', () => {
+    const rows = [row({ code: 'A', lastDay: '2027-02-20', amountPesewas: 2_000 }), row({ code: 'B', amountPesewas: 4_000 }), row({ code: 'C', lastDay: '2027-04-02', amountPesewas: 1_000 })]
+    const v = earningsView(rows, '2027-03-29', 5_000)
+    expect(v.next).toEqual({ amountPesewas: 6_000, on: '2027-04-05', waits: false })
+    expect(Object.fromEntries(v.trips.map(t => [t.code, t.dueOn]))).toEqual({ A: '2027-04-05', B: '2027-04-05', C: null })
+    // Paused, nothing is too little
+    expect(earningsView(rows, '2027-03-29', 0).next).toEqual({ amountPesewas: 2_000, on: '2027-03-29', waits: false })
   })
 
   it('a transfer that failed or came back is still owed, and nothing earned is nothing owed', () => {

@@ -10,7 +10,6 @@ import { cleanFirstName } from '../../../groups/shared/utils/groupPlan'
 import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { closesOn, openProblem, openState, placesProblem, type OpenState } from '../../shared/utils/organisers'
 import { ORGANISER_RULES, type OrganiserRules } from '../../shared/utils/organiserRules'
-import { ensureShareRow } from './organiserShare'
 import { isLive, organiserById, organisersOn, photoAddress, type OrganiserRow } from './organiserData'
 
 /**
@@ -261,7 +260,6 @@ export async function setTrip(g: GroupRow, org: OrganiserRow, me: MemberRow, use
     if (problem) throw refuse(400, problem)
     const others = await tx.$count(groupPlan, and(eq(groupPlan.organiserId, org.id), eq(groupPlan.openNow, true), gte(groupPlan.onDate, today()), sql`${groupPlan.id} <> ${g.id}`))
     if (others >= rules.tripsOpen) throw refuse(409, `You have ${others} trips open, the most you can. Close one first.`)
-    await ensureShareRow(tx as never, org)
     await tx.update(groupPlan).set({ organiserId: org.id, openedBy: me.id, openedAt: now.openedAt ?? new Date(), openNow: true, openPlaces: want.places, openUntil: want.until, openListed: want.listed, ...await sized(want.places) }).where(eq(groupPlan.id, g.id))
     await bump(tx as unknown as Db, g.id)
   })

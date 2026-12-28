@@ -7,6 +7,7 @@ import { dropHuntPlayers } from '~~/layers/trails/server/utils/huntPeople'
 import { organiserPhotoPath } from '~~/layers/organisers/shared/utils/organisers'
 import { cacheClient } from '~~/server/utils/drivers'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { KEPT_NOTHING, REFUND_ON_ITS_WAY, REFUND_STILL_OWED } from '~~/layers/booking/server/utils/referrals'
 import { trace } from '../../layers/activity/server/utils/trace'
 
 /**
@@ -82,23 +83,24 @@ async function shareToCome(tx: Tx, orgId: string): Promise<boolean> {
       exists (select 1 from affiliate_earning e where e.affiliate_id = a.id and e.status = 'owed' and e.amount_pesewas > 0)
       or exists (select 1 from payout p where p.affiliate_id = a.id and p.status <> 'paid')
       or exists (select 1 from booking b where b.affiliate_id = a.id and ${heldOrBooked(sql`b`)}
-        and coalesce((select max(l.on_date) from booking_line l where l.booking_id = b.id), b.on_date) >= current_date - 7
-        and not exists (select 1 from affiliate_earning e where e.booking_id = b.id)))`)).rows.length > 0
+        -- Just over: the hourly job may not have come to it. Older: only one that can still earn, on credit and not paid yet or with a refund to finish
+        and (coalesce((select max(l.on_date) from booking_line l where l.booking_id = b.id), b.on_date) >= current_date - 7
+          or (b.on_credit_at is not null and b.status not in ('paid', 'completed')) or ${REFUND_ON_ITS_WAY} or ${REFUND_STILL_OWED})
+        and not ${KEPT_NOTHING} and not exists (select 1 from affiliate_earning e where e.booking_id = b.id)))`)).rows.length > 0
 }
 /**
  * Their row among the affiliates lets go of them. Paid ever, it keeps their
- * name and tax number beside the payments: the law asks for those records for
- * six years. Never paid, nothing is left to keep. Answers the row kept, or null.
+ * name and tax number beside the payments, which the law on accounts asks for,
+ * and no history of its changes: that has their account and link. Never paid, nothing is left to keep. Answers the row kept, or null.
  */
 async function leaveShare(tx: Tx, orgId: string): Promise<string | null> {
   const [row] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.organiserId, orgId)).for('update').limit(1)
   if (!row) return null
   const paid = await tx.$count(affiliateEarning, and(eq(affiliateEarning.affiliateId, row.id), eq(affiliateEarning.status, 'paid'))) + await tx.$count(payout, eq(payout.affiliateId, row.id)) > 0
   const gone = { organiserId: null, active: false, payoutRecipientRef: null, slug: `gone-${row.id}`.slice(0, 41) }
+  await tx.delete(settingChange).where(eq(settingChange.key, `affiliate:${row.id}`))
   if (paid) await tx.update(affiliate).set(gone).where(eq(affiliate.id, row.id))
   else {
-    // The history of its changes names them too
-    await tx.delete(settingChange).where(eq(settingChange.key, `affiliate:${row.id}`))
     if (await tx.$count(booking, eq(booking.affiliateId, row.id)) + await tx.$count(affiliateEarning, eq(affiliateEarning.affiliateId, row.id))) await tx.update(affiliate).set({ ...gone, name: 'A former organiser', taxId: null }).where(eq(affiliate.id, row.id))
     else await tx.delete(affiliate).where(eq(affiliate.id, row.id))
   }

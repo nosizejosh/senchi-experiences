@@ -17,7 +17,7 @@ type Db = ReturnType<typeof getAdminDB>
 /** What their page's link says; an ordinary affiliate's can't start this way for them, since a slug is given once */
 export const organiserRef = (slug: string) => `o-${slug}`.slice(0, 41).replace(/-+$/, '')
 
-/** Their row, made the first time it's asked for: at approval, and again as a trip opens in case it was before this existed */
+/** Their row, made the first time it's asked for: at approval, or when a booking or their page first asks, for one approved before this existed */
 export async function ensureShareRow(db: Pick<Db, 'select' | 'insert'>, org: { id: string, name: string, slug: string | null }): Promise<string> {
   const had = async () => (await db.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.organiserId, org.id)).limit(1))[0]?.id
   const id = await had()
@@ -34,11 +34,13 @@ export async function ensureShareRow(db: Pick<Db, 'select' | 'insert'>, org: { i
 
 /** Their row, when a booking made now earns for them: page open (approved, not paused, organisers on), the row active and a share above nothing */
 export async function earningRowOf(organiserId: string): Promise<string | null> {
-  const [o, on, rules, [row]] = await Promise.all([
-    organiserById(organiserId), organisersOn(), rulesNow(ORGANISER_RULES),
-    getAdminDB().select({ id: affiliate.id, shareValue: affiliate.shareValue }).from(affiliate).where(and(eq(affiliate.organiserId, organiserId), eq(affiliate.active, true))).limit(1)
-  ])
-  return o && row && isLive(o, on) && (row.shareValue ?? rules.shareBp) > 0 ? row.id : null
+  const db = getAdminDB()
+  const [o, on, rules] = await Promise.all([organiserById(organiserId), organisersOn(), rulesNow(ORGANISER_RULES)])
+  if (!o || !isLive(o, on)) return null
+  // One approved before this existed gets their row here
+  const id = await ensureShareRow(db, o)
+  const [row] = await db.select({ id: affiliate.id, shareValue: affiliate.shareValue }).from(affiliate).where(and(eq(affiliate.id, id), eq(affiliate.active, true))).limit(1)
+  return row && (row.shareValue ?? rules.shareBp) > 0 ? row.id : null
 }
 
 /** The row a booking of this shared plan carries: its organiser's, while they earn */

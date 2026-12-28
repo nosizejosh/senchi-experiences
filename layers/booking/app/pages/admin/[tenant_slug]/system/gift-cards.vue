@@ -64,7 +64,7 @@ interface RefRow { code: string, active: boolean, since: string, firstName: stri
 const { data: referrals } = await useFetch<RefRow[]>('/api/admin/codes/referrals', { key: 'admin-referrals', default: () => [] })
 
 // ---------------------------------------------------------------- affiliates
-interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, byHandPesewas: number, onPayoutPesewas: number, paidPesewas: number, whtRateBp: number, toSendPesewas: number, fixed: boolean, /** A tour organiser (#992, D429) */ organiser: boolean }
+interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, byHandPesewas: number, onPayoutPesewas: number, paidPesewas: number, whtRateBp: number, toSendPesewas: number, fixed: boolean, /** A tour organiser removed because they asked (D459): what they were paid, nothing to change */ gone: boolean, /** A tour organiser (#992, D429) */ organiser: boolean }
 const { data: affiliates, refresh: refreshAffiliates } = await useFetch<Aff[]>('/api/admin/affiliates', { key: 'admin-affiliates', default: () => [] })
 const { data: orgs } = await useFetch<Array<{ id: string, name: string, isHost: boolean, isPartner: boolean }>>('/api/admin/organizations', { key: 'admin-orgs-for-codes', default: () => [] })
 const partnerItems = computed(() => [{ label: 'A person (no organisation)', value: 'none' }, ...orgs.value.filter(o => o.isPartner).map(o => ({ label: o.name, value: o.id }))])
@@ -298,13 +298,13 @@ async function saveSettings() {
       <ul v-else class="divide-y divide-default rounded-lg border border-default text-sm">
         <li v-for="a in affiliates" :key="a.id" class="flex flex-wrap items-center justify-between gap-2 p-3">
           <span class="min-w-0">
-            <span class="font-medium text-highlighted">{{ a.name }}</span><template v-if="a.organiser"> · tour organiser</template><template v-else> · <span class="font-mono">?ref={{ a.slug }}</span></template><span v-if="!a.active" class="text-muted"> · off</span>
-            <span class="block text-xs text-muted">{{ a.shareKind === 'margin_percent' ? `${(a.shareValue ?? 0) / 100}% of margin` : a.shareKind === 'fixed' ? `${money(a.shareValue)} a booking` : a.organiser ? 'the organisers\' share' : 'the general share' }} · {{ a.bookings }} bookings · not on a payout yet {{ money(a.owedPesewas) }} · on the payout list {{ money(a.onPayoutPesewas) }} · paid {{ money(a.paidPesewas) }}{{ a.hasPayoutRecipient ? '' : ' · no payout recipient yet' }}</span>
+            <span class="font-medium text-highlighted">{{ a.name }}</span><template v-if="a.organiser || a.gone"> · tour organiser{{ a.gone ? ', removed when they asked' : '' }}</template><template v-else> · <span class="font-mono">?ref={{ a.slug }}</span></template><span v-if="!a.active && !a.gone" class="text-muted"> · off</span>
+            <span class="block text-xs text-muted">{{ a.gone ? 'the record of what they were paid' : a.shareKind === 'margin_percent' ? `${(a.shareValue ?? 0) / 100}% of margin` : a.shareKind === 'fixed' ? `${money(a.shareValue)} a booking` : a.organiser ? 'the organisers\' share' : 'the general share' }} · {{ a.bookings }} bookings · not on a payout yet {{ money(a.owedPesewas) }} · on the payout list {{ money(a.onPayoutPesewas) }} · paid {{ money(a.paidPesewas) }}{{ a.hasPayoutRecipient ? '' : ' · no payout recipient yet' }}</span>
           </span>
           <span class="flex flex-wrap gap-1">
-            <UButton v-if="!a.organiser" size="xs" color="neutral" variant="ghost" label="Copy link" @click="copyLink(a)" />
+            <UButton v-if="!a.organiser && !a.gone" size="xs" color="neutral" variant="ghost" label="Copy link" @click="copyLink(a)" />
             <UButton size="xs" color="neutral" variant="ghost" label="Earnings" @click="showEarnings(a)" />
-            <UButton size="xs" color="neutral" variant="ghost" label="Edit" @click="editAffiliate(a)" />
+            <UButton v-if="!a.gone" size="xs" color="neutral" variant="ghost" label="Edit" @click="editAffiliate(a)" />
             <UButton size="xs" label="Mark paid by hand" :disabled="!a.byHandPesewas" @click="paying = { affiliate: a, reference: '', sure: false }" />
           </span>
         </li>
