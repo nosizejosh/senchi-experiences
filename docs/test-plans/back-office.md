@@ -1014,11 +1014,11 @@ As a sys-admin in **System → Bookings**, then as Senchi Retreat's owner in Cat
 
 ### U2. On a partner and a product · 5 min · backoffice
 **Steps:**
-1. With U1's bounds set, wait 15 seconds. In Catalogue open a partner paid by commission and read the line under **Commission (%)**. Type 40 and leave the box.
+1. With U1's bounds set, wait 15 seconds. In Catalogue open a partner paid by commission and read the line under **Commission (%)**. Type 40 and leave the box. Then type 12.5 and save.
 2. Open a product whose markup is 15% and read the line under **Markup (%)**. Change only its description and save.
 3. Add a new product and open it.
 
-**Expected:** 1: "Whole percents, 0 to 15"; 40 becomes 15, or stays at what was agreed when that is more. 2: "Whole percents, 20 to 300"; the markup is still 15 and it saves. 3: its markup is 25
+**Expected:** 1: "Whole percents, 0 to 15"; 40 becomes 15, or what was agreed when that is more. 12.5 stays as typed, and saving says "A commission is a whole percent, so 12.5% can't be kept. Use 12% or 13%." 2: "Whole percents, 20 to 300"; the markup is still 15 and it saves. 3: its markup is 25
 
 ### U3. Put it back · 1 min · sysadmin
 **Steps:** Set the card back to its defaults and save.
