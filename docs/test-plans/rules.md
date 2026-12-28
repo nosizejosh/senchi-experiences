@@ -1,6 +1,6 @@
 # Senchi test plan: rules
 
-Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432) and System → Control room (#1088, D446). Expected results were worked out by running the code: `scripts/rulebook-check.mjs`, `scripts/rule-entries-check.mjs`, `scripts/control-room-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
+Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432) and System → Control room with its risks (#1088, #1125, D446 to D448). Expected results were worked out by running the code: `scripts/rulebook-check.mjs`, `scripts/rule-entries-check.mjs`, `scripts/control-room-check.mjs`, `scripts/risk-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
 
 ## 0. Test data
 
@@ -41,7 +41,7 @@ Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432
 **Steps:**
 1. Choose **Pending a measure**, then **Measured**.
 
-**Expected:** Eight wait: R22, R23, R24, R25, R27, R28, R37 and R38. Seventeen are measured, R1, R2, R3 and R8 among them. **Partly measured** has R19 and R30, and each says which part when opened.
+**Expected:** Seven wait: R22, R23, R24, R25, R27, R28 and R37. Eighteen are measured, R1, R2, R3, R8 and R38 among them. **Partly measured** has R19 and R30, and each says which part when opened.
 
 ## B. Changing one
 
@@ -202,3 +202,63 @@ What the numbers are depends on the bookings there are. These check that the pag
 1. Open the page on a phone, go to the bottom, then open a rule and close it.
 
 **Expected:** Nothing runs off the side. The gates, the desks and the rules are one under the other, and the sheet closes with its cross.
+
+## E. Risks and dates to keep
+
+### E1. The plan's sixteen · 3 min · sysadmin
+**Steps:**
+1. Open **System → Control room** and go to **Risks**.
+
+**Expected:** Sixteen the first time, the highest score first: **Bookings come too slowly**, 20 (4 × 5), then **The owner's hours run out**, 16, and **VAT falls on the full guest price**, 15. The last four are 8. Each has its warning rules under it with their colours, or says no rule warns of it.
+
+### E2. Review one · 2 min · sysadmin
+**Steps:**
+1. Open **Fraud** and press **Reviewed, nothing to change**.
+2. Open it again and read **History**.
+
+**Expected:** It says **reviewed today**. The history's first line is **Reviewed, nothing changed**, with your name and the time.
+
+### E3. A new score, with why · 4 min · sysadmin
+**Steps:**
+1. Open **Fraud** and set **How likely** to 5. Try to save without a reason.
+2. Write `Two chargebacks this week` and save.
+3. Set it back to 3 the same way.
+
+**Expected:** **Save** can't be pressed without a reason. Then Fraud is 15 (5 × 3) and moves up. The history has **How likely: 3 → 5** with your reason.
+
+### E4. Close one and open it again · 3 min · sysadmin
+**Steps:**
+1. Add a risk, `Test risk`, with **How likely** and **How bad** at 1 and `Nothing` under **What is done about it**.
+2. Open it, choose **It is no longer a risk…**, say why and close it.
+3. Open **Closed**, then the risk, and open it again with a reason. Close it once more.
+
+**Expected:** It is last, with 1. Closed, it is only under **Closed**, and its fields can't be changed. Opened again it is back in the list, reviewed today.
+
+### E5. A paper with no date · 3 min · sysadmin
+**Steps:**
+1. Under **Dates to keep**, open **Add a date**. Name it `Test licence`, leave the day empty and add it.
+2. Find R38 under **Every rule**.
+
+**Expected:** It is at the top with **It needs a date** and **No number**. R38 has no colour while any paper has none, unless something else is due.
+
+### E6. A paper that is due, and renewed · 5 min · sysadmin
+**Steps:**
+1. Open `Test licence`. Type the day 20 days from today, 12 for **Comes round every**, a reason, and save.
+2. Find R38 and press its button.
+3. Open `Test licence`, press **Renewed to**, give a reason and save. Then close it: **It isn't needed any more…**
+
+**Expected:** It says **Lapses in 20 days** and **Crossed** at once. R38 is **Crossed** and its button says how many papers there are to renew; it leads back to **Risks**. Renewed, it lapses a year later, says **Inside**, and R38's button no longer counts it.
+
+### E7. A crossed rule and its risk · 2 min · sysadmin
+**Steps:**
+1. Do D3 up to where R13 is **Crossed**.
+2. Open **The owner's hours run out**, add R13 to its warning rules, say why and save. Take it off again after.
+
+**Expected:** With R13 the risk is **Crossed**, and still 16. Without it, it has the colour of R14 again.
+
+### E8. Two people at once · 3 min · sysadmin
+**Steps:**
+1. Open **Fraud** in two tabs. Review it in the first.
+2. In the second, change **How bad**, give a reason and save.
+
+**Expected:** The second says "Someone changed this since you opened it. Close it and open it again to see theirs."

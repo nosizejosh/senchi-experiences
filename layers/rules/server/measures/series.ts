@@ -130,6 +130,12 @@ export async function runMeasuresNow(signal?: AbortSignal) {
   if (r.failed.length || r.stopped) await said(r)
 }
 
+/** One measure of how things stand, worked out again at once for 82Brands because somebody changed what it reads (#1125): the hour's run would get there, later */
+export async function workOutNow(measure: string) {
+  const [id, m, day] = [await platformId(), MEASURES[measure], accraToday()]
+  if (id && m?.now) await keep(id, measure, day, await m.work(askFor(day, null, () => paidBookings(day))))
+}
+
 /** Names for the ids in parts: a business, a product, a company */
 export async function namesOf(parts: string[]): Promise<Map<string, string>> {
   const ids = (kinds: string[]) => [...new Set(parts.flatMap(p => kinds.includes(p.split(':')[0]!) ? [p.split(':')[1]!] : []))]

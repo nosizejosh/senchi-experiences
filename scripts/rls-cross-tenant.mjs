@@ -294,6 +294,14 @@ try {
   // The rules' measures (#1087): only the server reads them
   for (const org of [A, B]) await client.query(`INSERT INTO rule_measure (id, organization_id, measure, day, unit, value) VALUES ($1, $2, 'kept_share_30d', '1999-01-01', 'bp', 1)`, [id(), org])
   await client.query(`INSERT INTO rule_entry (id, organization_id, kind, day, line, amount_pesewas, how) VALUES ($1, $2, 'cost', '2020-01-01', 'tools', 1, 'typed')`, [id(), A])
+  // The risk register and its papers (#1125): 82Brands' own, and only the server reads them
+  for (const org of [A, B]) {
+    const [r, o] = [id(), id()]
+    await client.query(`INSERT INTO risk (id, organization_id, name, category, likelihood, impact, mitigations, reviewed_on) VALUES ($1, $2, 'RLS check', 'money', 1, 1, 'None', '2020-01-01')`, [r, org])
+    await client.query(`INSERT INTO risk_obligation (id, organization_id, name, kind) VALUES ($1, $2, 'RLS check', 'other')`, [o, org])
+    await client.query(`INSERT INTO risk_change (id, organization_id, risk_id, what) VALUES ($1, $2, $3, 'added')`, [id(), org, r])
+    await client.query(`INSERT INTO risk_task (id, organization_id, obligation_id, days) VALUES ($1, $2, $3, 1)`, [id(), org, o])
+  }
   // A tour organiser's page (#892): only the server reads it
   for (const org of [A, B]) await client.query(`INSERT INTO organiser_profile (organization_id, line) VALUES ($1, 'RLS check')`, [org])
   // The pipeline (#1095, D439): 82Brands' own, whoever's id a row carried: only the server reads it
@@ -340,6 +348,10 @@ try {
     ['org_application', 1, 1, 0, 0],
     ['rule_measure', 0, 0, 0, 0],
     ['rule_entry', 0, 0, 0, 0],
+    ['risk', 0, 0, 0, 0],
+    ['risk_obligation', 0, 0, 0, 0],
+    ['risk_change', 0, 0, 0, 0],
+    ['risk_task', 0, 0, 0, 0],
     ['organiser_profile', 0, 0, 0, 0],
     ['pipeline_lead', 0, 0, 0, 0],
     ['pipeline_quote', 0, 0, 0, 0],

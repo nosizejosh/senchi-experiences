@@ -80,7 +80,7 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R35 | Personal data stays in | `personal_data` | none: yes or no | Each time, on every send | block | Partly built |
 | R36 | Leaning on one channel | `channel_dependency` | One outside channel, at most: 30% (5% to 100%); Direct, at least: 60% (0% to 100%) | Every week | 1 | Measured |
 | R37 | Fixes finished on time | `capa_clocks` | Contained within: 24 hours (1 hour to 168 hours); Cause found within: 7 days (1 day to 60 days); Closed within: 30 days (1 day to 180 days); Checked again at: 60 days (1 day to 365 days); Late at once, at most: 5 (0 to 100) | Every day | 1 | Pending a measure |
-| R38 | Risks looked at, papers renewed | `risk_review` | Every risk reviewed in the last: 35 days (7 days to 365 days); Say so before one lapses by: 30 days (1 day to 180 days) | Every day | 1 | Pending a measure |
+| R38 | Risks looked at, papers renewed | `risk_review` | Every risk reviewed in the last: 35 days (7 days to 365 days); Say so before one lapses by: 30 days (1 day to 180 days) | Every day | 1 | Measured |
 
 ## The measures (D431)
 
@@ -91,7 +91,7 @@ One function for each measure in `layers/rules/server/measures/work.ts`, listed 
 | **Whose** | 82Brands' rows are the whole platform's. `hosts: true` works one out for each host too (what is kept, refunds) |
 | **Over dates** | Worked out at 06:37 Accra time, after Monday's payout list, to the end of the day before. Worked out again for the 35 days before that and for the ends of the last 12 months, so a late refund or a write-off months on still shows |
 | **First answer stands** (`once`) | R11, R12, R15, R21 and the partners and companies in R30: what they read changes later without anyone correcting it (people are forgotten 60 days after a group's trip, a partner leaves, a quote is sent again). A day that has a value keeps it |
-| **As of now** (`now: true`) | R6, R9, R13, R14, R17, R26, R32 and R33: read each hour for today. A past day of these is what was read then, and can't be worked out again |
+| **As of now** (`now: true`) | R6, R9, R13, R14, R17, R26, R32, R33 and R38: read each hour for today. A past day of these is what was read then, and can't be worked out again |
 | **A setting it reads** | As it was on the day (`ruleLimitsOn()`, `rulesOn()`), so changing one never rewrites the past |
 | **`part`** | `''` is the whole (the largest, or the fewest, where each has its own); else `partner:<id>`, `company:<id>`, `product:<id>`, `channel:<source>`, or a word (`guests`, `direct`, `g1_kept`) |
 | **`value`, `unit`** | A whole number. `bp` is hundredths of a percent, `hundredths` of a star, a trip or a month |

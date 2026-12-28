@@ -1,13 +1,16 @@
-# 75 The control room: each rule's number against its limit
+# 75 The control room: each rule's number against its limit, and the risk register
 
-Decision D446 (#1088, epic #1085). System → Control room reads the measures' series and the rulebook ([71](71-rulebook.md)) and judges one against the other. It works no measure out, so what it shows is what the rules test. Sys-admins only.
+Decisions D446 (#1088), D447 and D448 (#1125), epic #1085. System → Control room reads the measures' series and the rulebook ([71](71-rulebook.md)) and judges one against the other. It works no measure out, so what it shows is what the rules test. Sys-admins only.
 
 | What | Where |
 | --- | --- |
 | The colours, the gates, the stop rules, the week's dates: pure | `layers/rules/shared/utils/controlRoom.ts` |
 | Reading the series, the limits, the caps, trends and tasks | `layers/rules/server/utils/controlRoom.ts` |
 | The bookings, stops, entries or accounts behind a figure | `layers/rules/server/utils/controlRoomBehind.ts` |
-| The page and its parts | `layers/rules/app/pages/admin/[tenant_slug]/system/control-room.vue`, `app/components/ControlRoom*.vue` |
+| The page and its parts | `layers/rules/app/pages/admin/[tenant_slug]/system/control-room.vue`, `app/components/ControlRoom*.vue`, `Risk*.vue` |
+| Risks and papers: what may be typed, colours, when one is due, the plan's sixteen: pure | `layers/rules/shared/utils/riskRegister.ts` |
+| Reading and changing them, the tasks | `layers/rules/server/utils/riskRegister.ts`; the job, `server/plugins/riskTasks.ts` |
+| R38's measure | `layers/rules/server/utils/riskMeasure.ts` |
 
 ## Routes
 
@@ -16,6 +19,9 @@ Decision D446 (#1088, epic #1085). System → Control room reads the measures' s
 | `GET /api/admin/control-room` | Everything the page shows |
 | `GET /api/admin/control-room/behind?measure&part&day` | The rows one figure came from, with their sums. `measure=sales` is this month's sales so far |
 | `GET /api/admin/control-room/week?day` | The last week that had ended by `day`: each rule's state then and the week before, what changed, what to do about each red, gates, stops, sales, AI desks |
+
+| `POST /api/admin/risks`, `PATCH …/:id`, `POST …/:id/review`, `POST …/:id/close` | Add, change, review, close or open again. `GET …/:id` is its history |
+| `POST /api/admin/risk-papers`, `PATCH …/:id`, `POST …/:id/close` | The same for a paper. `GET …/:id` is its history |
 
 The ops API (#1092) calls `controlRoomWeek()` for the last one. All answer 401 signed out and 403 to anyone but a sys-admin.
 
@@ -38,10 +44,20 @@ The ops API (#1092) calls `controlRoomWeek()` for the last one. All answer 401 s
 
 `controlRoomTasks()` answers by rule id: `{ label, to }`, `to` being the part after `/system/`. The playbooks and the approvals inbox add theirs there. Nothing else on the page changes.
 
+## The risk register
+
+Four tables, 82Brands' own (`server/database/schema/risks.ts`). Nothing is deleted from them.
+
+- **A change** goes through `changeRisk()`, `reviewRisk()`, `closeRisk()` and their paper twins. Each holds the row, checks the version read (`basedOn`, 409), writes `risk_change` and traces in one transaction, then `follow()` puts the tasks and R38 right at once.
+- **When something is due** is `reviewDue()` and `paperDue()`, by R38's limits. The task opener, the page and R38's judge all use the same days; `risk-register.test.ts` holds them together.
+- **A risk's colour** is `riskState()` over its warning rules' colours, the same ones the tiles show.
+- **To add a risk to the plan's,** give it a `seed` of its own in `RISK_SEEDS`: the job adds it once. Never reuse a seed. Changing one already loaded changes nothing in a database that has it.
+- **The job** (`rules.risk-tasks`, 06:47 and at start) loads what is missing and opens and ends tasks. Running it again changes nothing.
+
 ## Settings
 
 `rules.control-room`, changed on the page (two-step sign-in, a reason): how close is amber, how long a trend is, how old a number may be (one worked out each morning, and one read each hour), when a stop date is close, the day the week ends on. No limit is here.
 
 ## Checks
 
-`tests/unit/rules/control-room.test.ts` (every colour); `scripts/control-room-check.mjs` on the running server (who may open it, reasons, the week by its own limits, each figure's rows adding up, no guest in any answer).
+`tests/unit/rules/control-room.test.ts` (every colour); `scripts/control-room-check.mjs` on the running server (who may open it, reasons, the week by its own limits, each figure's rows adding up, no guest in any answer). For the register: `tests/unit/rules/risk-register.test.ts`; `scripts/risk-check.mjs` on the running server (who may change it, the seeds once, reasons, the event log, tasks and R38 on the right day).

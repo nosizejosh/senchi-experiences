@@ -2,7 +2,8 @@
 /**
  * System → Control room (#1088, D446): whether the business is inside its
  * limits, on a phone. The gates, the stop rules, this month's sales against
- * break-even and each AI desk against its cap, then every rule by colour. A
+ * break-even, each AI desk against its cap, the risks and the dates to keep
+ * (#1125), then every rule by colour. A
  * figure opens the bookings or entries behind it. Sys-admins only (server
  * middleware and the API both check). docs/manual/72-control-room.md
  */
@@ -118,6 +119,8 @@ const barColor = (s: ControlState) => s === 'red' ? 'error' : s === 'amber' ? 'w
           </ul>
         </section>
       </div>
+
+      <RiskRegister :register="data.register" :rules="data.rules" @saved="refresh()" @rule="(id: string) => { rule = id }" />
 
       <section class="space-y-3" aria-labelledby="rules">
         <h2 id="rules" class="text-base font-semibold text-highlighted">Every rule</h2>

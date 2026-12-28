@@ -30,6 +30,9 @@ export const WHY_NOT = {
   needs_cash: 'Waits for a cash balance to be entered',
   needs_spend: 'Waits for a day\'s ad spend to be entered',
   not_tested: 'No run of its tests with this AI model is on file',
+  no_risks: 'No risk is open',
+  no_papers: 'No licence, registration or filing is listed',
+  no_date: 'It needs a date',
   not_built: 'Waits for a part of the app that isn\'t built yet',
   not_kept: 'The app doesn\'t keep this',
   a_block: 'The code stops it, so there is nothing to count'

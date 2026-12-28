@@ -277,6 +277,14 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const dates = lastDays(a.day, LOOKS_BACK.refused)
     return { dates, ...only(`${SYSTEM}/activity?q=ai.refused&from=${dates.from}&to=${dates.to}`, 'Activity, what was refused', 'Each refusal is a line in the activity log.') }
   },
+  risk_review: async (a) => {
+    const rows = await rowsOf<{ name: string, on: string | null, paper: boolean }>(sql`
+      select name, reviewed_on::text as on, false as paper from risk where closed_at is null ${isId(a.id) ? sql`and id = ${a.id}::uuid` : sql``}
+      union all select name, lapses_on::text, true from risk_obligation where closed_at is null ${isId(a.id) ? sql`and id = ${a.id}::uuid` : sql``} order by 2 nulls first, 1`)
+    const row = (r: typeof rows[number]) => ({ label: r.name, note: r.paper ? r.on ? `lapses ${r.on}` : 'it needs a date' : `last reviewed ${r.on}`, pesewas: null, to: `${SYSTEM}/control-room#risks` })
+    const of = (paper: boolean) => rows.filter(r => r.paper === paper).map(row)
+    return { sections: [...(a.kind === 'paper' ? [] : [section('Open risks, the oldest review first', of(false))]), ...(a.kind === 'risk' ? [] : [section('Papers and filings', of(true))])] }
+  },
   channel_dependency: async (a) => {
     const dates = lastDays(a.day, 90)
     const mine = (await paidIn(dates)).filter(b => a.part === 'direct' ? !b.channel : a.id ? b.channel === a.id : !!b.channel)

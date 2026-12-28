@@ -14,7 +14,8 @@ One page that says whether the business is inside its limits, and what to do whe
 2. **Stop rules.** The two dates, with the days left and the numbers they ask for, then the two lines any quarter is held to. A date that has passed is judged on what was there that day. Bookings that come later don't undo it. Once you have decided, move the date in **System → Rules** and say why.
 3. **Sales this month** against what a month needs to break even. Sales are what guests paid, less refunds.
 4. **AI desks** against their caps.
-5. **Every rule,** the worst first.
+5. **Risks** and **Dates to keep** (below).
+6. **Every rule,** the worst first.
 
 If a box at the top says figures are missing, some rules wait for you: enter them in **System → Costs and cash** ([70](70-costs-and-cash.md)).
 
@@ -39,6 +40,26 @@ Tap it for each of its numbers against its limit, what to do, and its last days,
 Tap a number at the top, or **What is behind it** on a rule. You get the bookings, stops, entries or accounts it was worked out from, with their sum. Each opens its own page. Bookings are shown by their codes, never a guest's name.
 
 A host's pages open only for its team. If you aren't in it, a booking opens its story in **Activity** instead.
+
+## Risks
+
+What could hurt the business, the highest score first: how likely, times how bad, from 1 to 5 each. Under each are the rules that warn of it. When one is crossed the risk says **Crossed**, whatever its score. A risk with no rule says what a person has to look for.
+
+- **Review it.** Open it and press **Reviewed, nothing to change**. Each is due again after 35 days by default.
+- **Change it.** Change the score, the owner, the warning rules or what is done about it, say why, and save. A new score counts as a review.
+- **Close it** when it is no longer a risk, with a reason. It stays under **Closed** and can be opened again.
+
+Every change is in its history: what it was, what it is, who and why.
+
+## Dates to keep
+
+Licences, registrations, cover and tax filings, with the day each lapses.
+
+- **It needs a date** means nobody has said, so it may have lapsed already. Open it, type the day on the paper, say where you read it, and save.
+- By default each says **Crossed** from 30 days before its day until it is renewed.
+- **Renewed?** Open it, type the new day or press **Renewed to** if it comes round regularly, and save.
+
+A review or a paper that is due is a task for its owner: R38 has a button that leads to them. Doing it ends the task. Both numbers of days are R38's, in **System → Rules**.
 
 ## Change how it reads
 

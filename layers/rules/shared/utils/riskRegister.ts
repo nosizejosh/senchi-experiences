@@ -80,7 +80,7 @@ export function monthsOn(day: string, months: number): string {
 /** The day Josh went through the plan's scores and kept them all (28 December 2026): the seeds' last review */
 export const SEEDED_ON = '2026-12-28'
 type Seed = Omit<RiskInput, 'ownerId'> & { seed: string }
-/** The plan's register (ShowUpGo AI Operating Plan). The plan gives each a score; the two numbers under it are ours, kept by Josh */
+/** The plan's register (the AI Operating Plan). The plan gives each a score; the two numbers under it are ours, kept by Josh */
 export const RISK_SEEDS: Seed[] = [
   { seed: 'slow-bookings', name: 'Bookings come too slowly', category: 'demand', likelihood: 4, impact: 5, warningRules: ['R31'], signs: 'Paid bookings under 60% of the month\'s target, two months running.', mitigations: 'Drop to company days and hunts only. No new areas or hires.' },
   { seed: 'owner-hours', name: 'The owner\'s hours run out', category: 'people', likelihood: 4, impact: 4, warningRules: ['R14'], signs: 'Approvals waiting over 48 hours.', mitigations: 'A duty roster, a named deputy for approvals, and runbooks. Gate 3 needs 30 days without the owner.' },

@@ -54,10 +54,10 @@ export async function acceptedUnchanged(_id: string): Promise<number> {
   return 0
 }
 
-interface Person { id: string, name: string }
-interface Admins { others: Person[], platformOwner: string }
+export interface Person { id: string, name: string }
+export interface Admins { others: Person[], platformOwner: string }
 /** Who may own a rule: the platform's owner, whose is the first address in NUXT_SUPER_ADMIN_EMAILS, or any other sys-admin */
-async function sysAdmins(): Promise<Admins> {
+export async function sysAdmins(): Promise<Admins> {
   const first = (process.env.NUXT_SUPER_ADMIN_EMAILS ?? '').split(',')[0]?.trim().toLowerCase() ?? ''
   const rows = await getAdminDB().select({ id: userTable.id, name: userTable.name, email: userTable.email, banned: userTable.banned }).from(userTable).where(eq(userTable.role, 'sys-admin')).orderBy(userTable.name)
   const live = rows.filter(r => !r.banned)
