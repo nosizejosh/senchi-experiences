@@ -138,3 +138,10 @@ Do these on a phone, signed in as the scout, on an open area. Allow location whe
 2. Turn flight mode off, wait for "Up to date", and sign out.
 
 **Expected:** 1: it warns that 1 thing hasn't been sent and will be lost, and nothing changes. 2: the sign-in page. Opened again, the page asks you to sign in and shows no business.
+
+### B8. Help with no signal · 2 min · sysadmin
+**Steps:**
+1. Open the scout's page with signal and wait for "Up to date". Turn on flight mode, close the page and open it again.
+2. Tap the **?** at the top. Read it, then tap the arrow.
+
+**Expected:** 2: "In the field", with four steps and what each message means, and nothing about inviting scouts or settings. The arrow goes back to the list.

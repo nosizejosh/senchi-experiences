@@ -21,29 +21,35 @@ Everything is in **System → Scouts**.
 ## Invite a scout
 
 1. Under **People**, type their email and tap **Send the invitation**.
-2. They open the link, make an account and are taken to their own page. It works for 7 days.
+2. They open the link, make an account and are taken to their own page. It works for 7 days. The **?** at the top of their page is the next section, In the field, and nothing else of this manual. It opens with no signal too.
 3. On an area, choose them in the list beside it. Until then they can't add anything.
 
 Only an owner or admin of 82Brands can invite, and the email can't be one already on your team. **Remove** ends their access at once; what they found stays here with their name on it. Another scout can't take those over yet (#1140), and adding the same business again is refused. Invited again later, they start on no area.
 
-## In the field
+## In the field <!-- for: scout -->
 
-A scout's page is **Scout**, on their phone. It works with no signal: everything is kept on the phone and sent when the signal is back. Scouts can't open this manual yet, so send them this section (#1196).
+Your page works with no signal: everything is kept on your phone and sent when the signal is back.
 
 1. **Add a prospect.** Tap what they offer, type the name and tap **I'm standing here**. A photo, who to ask for and a note are extra. It takes under a minute.
 2. **Log a visit.** Open the business, tap **Log a visit** and say what came of it.
 3. **Fill the pack.** The bar shows how much is there, and the button at the bottom always opens the next missing part.
 4. **Send the pack.** The button appears once nothing is missing. It won't go while they last said no: log a new visit first. **Take it back** opens it again.
 
+Never ask a business how to pay them. They give that themselves once they have joined.
+
 | It says | It means |
 | --- | --- |
 | No signal | Carry on. Everything is kept |
 | 3 waiting to send | They go by themselves when the signal is back. On an iPhone, open the page and leave it open until this is gone |
 | It was changed somewhere else | Both answers are shown. Choose **Use mine** or **Keep what's there** |
-| … wasn't added | Read why, then **Change it** or **Take it off** |
-| Waiting from someone else who used this phone | It goes when they sign in on that phone again |
+| … wasn't added, saved or sent | Read why, then **Change it** or **Try again**, or **Take it off** |
+| Waiting from someone else who used this phone | It goes when they sign in on this phone again |
 
-**Sign out**, at the bottom of the list, clears the phone. If something hasn't been sent, it says so first. When somebody else signs out on that phone, in the host app or the back office, what the scout hasn't sent stays on it until the scout signs in there again.
+**If a business asks us to delete what you wrote,** tell whoever invited you, delete any picture of it in your phone's own gallery, and don't add it again.
+
+**A business that is gone from your list** was deleted: they asked, or nobody had visited for a long time.
+
+**Sign out**, at the bottom of the list, clears the phone. If something hasn't been sent, it says so first. When somebody else signs out on this phone, in the host app or the back office, what you haven't sent stays on it until you sign in here again.
 
 ## What a pack holds
 
