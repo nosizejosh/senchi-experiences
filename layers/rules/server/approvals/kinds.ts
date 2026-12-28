@@ -75,7 +75,7 @@ const refund: Kind = {
     const { byHand } = await rulesNow(REFUND_RULES)
     return {
       title,
-      will: `${cedis(amountPesewas)} of the ${cedis(p.amountPesewas)} paid with ${reference} goes back ${p.method === 'gift_card' ? 'onto the gift card' : 'to whoever paid it, through Paystack'}, as ${byHand === 'cheaper_day' ? 'a cheaper day' : 'a goodwill'}. ${left === amountPesewas ? 'Nothing is' : `${cedis(left - amountPesewas)} is`} left on the payment after it. It can't be taken back.`,
+      will: `${cedis(amountPesewas)} of the ${cedis(p.amountPesewas)} paid with ${reference} goes back ${p.method === 'gift_card' ? 'onto the gift card' : 'to whoever paid it, through Paystack'}, as ${byHand === 'cheaper_day' ? 'a cheaper day' : 'goodwill'}. ${left === amountPesewas ? 'Nothing is' : `${cedis(left - amountPesewas)} is`} left on the payment after it. It can't be taken back.`,
       now: { payment: p.id, left, booking: status, madeFor: byHand }
     }
   },
