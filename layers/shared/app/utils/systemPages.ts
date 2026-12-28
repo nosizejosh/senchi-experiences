@@ -43,6 +43,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'Themes', icon: 'i-lucide-palette', path: 'themes' },
       { label: 'Suggestions', icon: 'i-lucide-sparkles', path: 'suggestions' },
       { label: 'Concierge', icon: 'i-lucide-message-circle', path: 'concierge' },
+      { label: 'AI desks', icon: 'i-lucide-bot-message-square', path: 'ai-desks' },
       { label: 'Test Lab', icon: 'i-lucide-flask-conical', path: 'test-lab' }
     ]
   }

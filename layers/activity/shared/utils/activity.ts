@@ -58,6 +58,8 @@ const WORDS = new Set([
   'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed', 'day_started', 'unpaid', 'found', 'none',
   // What becomes of someone reported in People around (#982)
   'back', 'off',
+  // An AI desk: its switch, and why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093)
+  'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
   // What needed a person (server/database/schema/alerts.ts)
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])
@@ -74,6 +76,8 @@ const FACTS: Record<string, FactKind[]> = {
   // A person in the team, by id; their role
   person: ['id'], role: ['word'], roleBefore: ['word'],
   item: ['id'], line: ['id'], change: ['id'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], version: ['count', 'day'],
+  // An AI desk's call (#1093, D435): the desk, its instructions and their version, the model, a tool of ours, how many times the model was asked
+  desk: ['slug'], prompt: ['slug'], promptVersion: ['count'], model: ['slug'], tool: ['slug'], calls: ['count'],
   // A scout's prospect: its area, and what it offers (#1102)
   area: ['id'], category: ['slug'], metres: ['count'],
   // Days
@@ -137,7 +141,7 @@ export const fieldsChanged = (before: Record<string, unknown>, after: Record<str
 /** Subjects whose id is made from a contact, however it is hashed: the event keeps the type alone */
 const NO_ID = new Set(['email', 'contact', 'guest', 'cache_key', 'message'])
 /** Subjects known by an address of ours. Any other is an id or one of our references: a flat's label, an affiliate's and a business's own name are addresses too, and can be a person's */
-const BY_SLUG = new Set(['product', 'theme', 'platform_setting', 'job', 'organization'])
+const BY_SLUG = new Set(['product', 'theme', 'platform_setting', 'job', 'organization', 'ai_desk'])
 /** One host's own rules: rules.host-bookings@<organisation id> */
 const HOST_RULES = /^(rules\.[a-z_-]+)@([0-9a-f-]{36})$/i
 
@@ -168,7 +172,7 @@ export function activityKind(action: string, category?: string): ActivityKind {
 }
 
 /** Kept from the tenant even on its own booking or organisation: 82Brands' own checks and tools */
-const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|taxes\.|host_charge\.)/
+const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.)/
 export const activityPlatformOnly = (action: string) => PLATFORM_ONLY.test(action)
 
 /** What a supplying partner may see of a host's events: what it was asked, what it answered, its own days, listings and payouts */
