@@ -83,4 +83,4 @@ Invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`:
   - Inbox and Customers only for hosts;
   - Your application only while the organisation has one that isn't approved.
 - **System pages** are enforced server-side; see `16-security-baseline.md`.
-- **System menus** (#296): `layers/shared/app/utils/systemPages.ts` lists every System page in two groups (System maintenance, System configuration). The tab bar (`system.vue`) and the sidebar (`layers/shell/app/layouts/admin.vue`) both read it; `tests/unit/system-pages.test.ts` fails if a page file under `system/` isn't on it. A new System page goes on that list.
+- **System menus** (#296): `layers/shared/app/utils/systemPages.ts` lists every System page in three groups (System maintenance, System configuration, Sales). The tab bar (`system.vue`) and the sidebar (`layers/shell/app/layouts/admin.vue`) both read it; `tests/unit/system-pages.test.ts` fails if a page file under `system/` isn't on it. A new System page goes on that list.

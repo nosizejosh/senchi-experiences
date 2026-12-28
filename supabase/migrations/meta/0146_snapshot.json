@@ -1,6 +1,6 @@
 {
-  "id": "d3ebb08c-967e-4e74-9e8f-d7c0b6db8a99",
-  "prevId": "5dc991d6-3291-49f4-971d-79198512df40",
+  "id": "dd03ccca-e5d3-4270-ba9b-cd59212a0f45",
+  "prevId": "9d8d0ee9-6347-42ee-a938-13506dd214c9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -21086,6 +21086,450 @@
         "field_visit_outcome_check": {
           "name": "field_visit_outcome_check",
           "value": "\"field_visit\".\"outcome\" in ('met', 'away', 'agreed', 'declined')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.pipeline_lead": {
+      "name": "pipeline_lead",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contact_name": {
+          "name": "contact_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contact_role": {
+          "name": "contact_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stage": {
+          "name": "stage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'found'"
+        },
+        "stage_at": {
+          "name": "stage_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "value_pesewas": {
+          "name": "value_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_step": {
+          "name": "next_step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_on": {
+          "name": "next_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_changed_at": {
+          "name": "next_changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_organization_id": {
+          "name": "account_organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "pipeline_lead_name_idx": {
+          "name": "pipeline_lead_name_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"name\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pipeline_lead_stage_idx": {
+          "name": "pipeline_lead_stage_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "stage",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "next_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pipeline_lead_organization_id_organization_id_fk": {
+          "name": "pipeline_lead_organization_id_organization_id_fk",
+          "tableFrom": "pipeline_lead",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "pipeline_lead_owner_id_user_id_fk": {
+          "name": "pipeline_lead_owner_id_user_id_fk",
+          "tableFrom": "pipeline_lead",
+          "tableTo": "user",
+          "columnsFrom": [
+            "owner_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "pipeline_lead_created_by_user_id_fk": {
+          "name": "pipeline_lead_created_by_user_id_fk",
+          "tableFrom": "pipeline_lead",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "pipeline_lead_account_fk": {
+          "name": "pipeline_lead_account_fk",
+          "tableFrom": "pipeline_lead",
+          "tableTo": "corporate_account",
+          "columnsFrom": [
+            "account_id",
+            "account_organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "pipeline_lead_id_org_unique": {
+          "name": "pipeline_lead_id_org_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "organization_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "pipeline_lead_kind_check": {
+          "name": "pipeline_lead_kind_check",
+          "value": "\"pipeline_lead\".\"kind\" in ('company', 'institution', 'organiser', 'sponsor')"
+        },
+        "pipeline_lead_stage_check": {
+          "name": "pipeline_lead_stage_check",
+          "value": "\"pipeline_lead\".\"stage\" in ('found', 'approached', 'talking', 'quoted', 'won', 'lost')"
+        },
+        "pipeline_lead_value_check": {
+          "name": "pipeline_lead_value_check",
+          "value": "\"pipeline_lead\".\"value_pesewas\" is null or \"pipeline_lead\".\"value_pesewas\" between 0 and 1000000000"
+        },
+        "pipeline_lead_next_check": {
+          "name": "pipeline_lead_next_check",
+          "value": "\"pipeline_lead\".\"next_on\" is null or \"pipeline_lead\".\"next_step\" is not null"
+        },
+        "pipeline_lead_account_check": {
+          "name": "pipeline_lead_account_check",
+          "value": "(\"pipeline_lead\".\"account_id\" is null) = (\"pipeline_lead\".\"account_organization_id\" is null)"
+        },
+        "pipeline_lead_text_check": {
+          "name": "pipeline_lead_text_check",
+          "value": "char_length(\"pipeline_lead\".\"name\") between 2 and 120 and coalesce(char_length(\"pipeline_lead\".\"contact_name\"), 0) <= 120 and coalesce(char_length(\"pipeline_lead\".\"contact_role\"), 0) <= 120 and coalesce(char_length(\"pipeline_lead\".\"source\"), 0) <= 120 and coalesce(char_length(\"pipeline_lead\".\"next_step\"), 0) <= 300 and coalesce(char_length(\"pipeline_lead\".\"notes\"), 0) <= 2000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.pipeline_quote": {
+      "name": "pipeline_quote",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lead_id": {
+          "name": "lead_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "asked_at": {
+          "name": "asked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quoted_at": {
+          "name": "quoted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "linked_by": {
+          "name": "linked_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "pipeline_quote_lead_idx": {
+          "name": "pipeline_quote_lead_idx",
+          "columns": [
+            {
+              "expression": "lead_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pipeline_quote_waiting_idx": {
+          "name": "pipeline_quote_waiting_idx",
+          "columns": [
+            {
+              "expression": "asked_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"pipeline_quote\".\"quoted_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pipeline_quote_organization_id_organization_id_fk": {
+          "name": "pipeline_quote_organization_id_organization_id_fk",
+          "tableFrom": "pipeline_quote",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "pipeline_quote_booking_id_booking_id_fk": {
+          "name": "pipeline_quote_booking_id_booking_id_fk",
+          "tableFrom": "pipeline_quote",
+          "tableTo": "booking",
+          "columnsFrom": [
+            "booking_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "pipeline_quote_linked_by_user_id_fk": {
+          "name": "pipeline_quote_linked_by_user_id_fk",
+          "tableFrom": "pipeline_quote",
+          "tableTo": "user",
+          "columnsFrom": [
+            "linked_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "pipeline_quote_lead_same_org_fk": {
+          "name": "pipeline_quote_lead_same_org_fk",
+          "tableFrom": "pipeline_quote",
+          "tableTo": "pipeline_lead",
+          "columnsFrom": [
+            "lead_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "pipeline_quote_booking_unique": {
+          "name": "pipeline_quote_booking_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "booking_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "pipeline_quote_times_check": {
+          "name": "pipeline_quote_times_check",
+          "value": "\"pipeline_quote\".\"quoted_at\" is null or \"pipeline_quote\".\"quoted_at\" >= \"pipeline_quote\".\"asked_at\""
         }
       },
       "isRLSEnabled": false

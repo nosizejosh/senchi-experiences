@@ -55,6 +55,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 41. [Tour organisers](manual/41-tour-organisers.md) (sys-admins)
 42. [Activity: what happened, and who did it](manual/42-activity.md) (hosts, partners)
 43. [Scouts](manual/43-scouts.md) (sys-admins)
+73. [The pipeline: companies, institutions, organisers and sponsors to win](manual/73-pipeline.md) (sys-admins)
 34. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
@@ -111,6 +112,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [68 People around: who has it, what one guest is given of another, tables, the chat, reports, forgetting](code/68-people-around.md)
 - [69 Traceability: the one event log, what an event may hold, the ids it is pulled by](code/69-traceability.md)
 - [70 Tour organisers: the account, a trip open to join, what a stranger is given, numbers by a tick](code/70-organisers.md)
+- [73 The pipeline: leads, whose they are, a quote's time, winning one as a Company, the CSV](code/73-pipeline.md)
 - [74 Scouts: a role refused by default, areas, prospects, packs and the phone](code/74-scouts.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)

@@ -34,6 +34,7 @@ export default defineNuxtConfig({
     './layers/around',
     './layers/organisers',
     './layers/field',
+    './layers/pipeline',
     './layers/concierge',
     './layers/messaging',
     './layers/manual',

@@ -4,7 +4,7 @@
 import { createConfigForNuxt } from '@nuxt/eslint-config/flat'
 import * as nuxtLayers from 'eslint-plugin-nuxt-layers'
 
-const layers = ['activity', 'around', 'auth', 'booking', 'catalogue', 'concierge', 'customers', 'dashboard', 'field', 'files', 'groups', 'inbox', 'manual', 'memories', 'organisers', 'payments', 'settings', 'shared', 'shell', 'system-maintenance', 'testlab', 'themes', 'trails']
+const layers = ['activity', 'around', 'auth', 'booking', 'catalogue', 'concierge', 'customers', 'dashboard', 'field', 'files', 'groups', 'inbox', 'manual', 'memories', 'organisers', 'payments', 'pipeline', 'settings', 'shared', 'shell', 'system-maintenance', 'testlab', 'themes', 'trails']
 const inLayers = (dir) => ['app/' + dir, ...layers.map(l => `layers/${l}/app/${dir}`)]
 
 // `a === b === c` compares a true/false with c: two merged fixes left one in a check, which then

@@ -42,18 +42,19 @@ The menu follows the organisation in the address bar:
 
 | You are in | Menu |
 | --- | --- |
-| 82Brands, as a sys-admin | Home, Settings, **System maintenance**, **System configuration** |
+| 82Brands, as a sys-admin | Home, Settings, **System maintenance**, **System configuration**, **Sales** |
 | A host (e.g. Senchi Retreat) | Home, Bookings, Payouts ([18 Payouts](18-payouts.md)), Catalogue, Inbox, Guests ([21 Guests](21-guests.md)), Settings |
 | A partner-only organisation | Home, Settings (partner screens come in Phase 1) |
 
 ### The System area <!-- for: sys-admin -->
 
-**System is in two groups** (#296), each a sidebar group with its own tab bar:
+**System is in three groups** (#296), each a sidebar group with its own tab bar:
 
 | Group | Pages |
 | --- | --- |
 | System maintenance (keeping the platform healthy) | Audit log, Database stats, Users, Access control |
 | System configuration (how the platform behaves) | Organisations, Payments, Themes, Suggestions, Test Lab |
+| Sales (who 82Brands is winning) | Pipeline ([73 The pipeline](73-pipeline.md)) |
 
 **System exists only under the platform's address** (`/admin/82brands/system/…`). Typing a System address under any other organisation sends a sys-admin to the 82Brands version; anyone else gets "Page not found". This is enforced by the server, not just hidden in the menu (D27).
 

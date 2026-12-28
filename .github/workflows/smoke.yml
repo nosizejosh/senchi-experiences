@@ -758,10 +758,11 @@ jobs:
           check -c /tmp/cjp -H 'content-type: application/json' -H "origin: $H" \
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
           [ "$code" = 200 ]
-          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes /admin/82brands/system/themes/lake-day-out /admin/82brands/system/suggestions /admin/82brands/system/ai-traffic; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; nogrep -q 'Paystack test console' /tmp/body; done
+          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes /admin/82brands/system/themes/lake-day-out /admin/82brands/system/suggestions /admin/82brands/system/ai-traffic /admin/82brands/system/pipeline; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; nogrep -q 'Paystack test console' /tmp/body; done
           check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/suggestions; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/ai-traffic; [ "$code" = 403 ]
+          check -b /tmp/cjp $H/api/admin/pipeline; [ "$code" = 403 ]; check $H/api/admin/pipeline; [ "$code" = 401 ]   # leads are 82Brands' own (D439)
           check -b /tmp/cjp $H/api/host/senchi/guests; [ "$code" = 403 ]
           check -b /tmp/cjp "$H/api/host/senchi/assistants?from=2026-01-01&to=2026-01-31"; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/themes; [ "$code" = 403 ]
@@ -1437,6 +1438,15 @@ jobs:
           echo "== company booking links"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/company-link-check.mjs http://localhost:3000
+
+      - name: The pipeline, leads and their quotes, won as Companies, 82Brands' alone (#1095, D439, D440)
+        if: matrix.group == 'company'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the pipeline: a host's admin and a partner's owner refused, quotes timed, a lead won"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/pipeline-check.mjs http://localhost:3000
 
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
         if: matrix.group == 'people'
