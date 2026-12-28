@@ -1630,6 +1630,10 @@ jobs:
         if: matrix.group == 'guest'
         run: node scripts/offline-check.mjs http://localhost:3000
 
+      - name: Guest pages download no back-office text (#1166)
+        if: matrix.group == 'guest'
+        run: node scripts/guest-scripts.mjs http://localhost:3000
+
       - name: Guest flows in a real browser (#257)
         if: matrix.group == 'guest'
         run: node scripts/flow-check.mjs http://localhost:3000
