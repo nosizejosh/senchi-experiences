@@ -484,6 +484,13 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | **Checkout opened** had no payment, so a payment's story began at Payment received and a checkout nobody paid couldn't be found (#1161) | The event is written while the payment is still inside its transaction. `trace()` looks a reference up on another connection, didn't see it, and left it out as unknown | A reference that is the event's own booking code and a number is ours, and is kept without looking | `activity-check.mjs`, "a payment, and what its own run did". Whatever looks up a row that the caller has just written uses the caller's transaction, or doesn't need the row |
 
+## The old audit log stops (28 Dec 2026, #1037)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A record of what happened was also what the site decided by: the gap between two messages, whether an invoice went, who had been told of a gift card alert | The audit log was the only place that said so, and code read it back | Each has a column or a row of its own (`booking.messages_sent`, `invoice.last_send_result`, `activity_alert`). The log is read by people and never decides anything | `message-check.mjs`, `corporate-check.mjs`, `gift-card-check.mjs` |
+| A check passed after the change because it had stopped looking: it searched the old table for a phone number, and the old table was empty | "Nothing found" is also what an empty table says | A check that finds nothing first shows there is something to look through | `whatsapp-check.mjs`; found by the fresh review |
+
 ## Each screen had its own sum of what is left (26 Dec 2026, #918, #925, #997, #998)
 
 | Symptom | Cause | Fix | Caught by |
