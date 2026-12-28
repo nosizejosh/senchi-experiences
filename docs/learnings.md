@@ -478,6 +478,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | With a screenful of lines, Activity stretched the window and its end couldn't be reached | `sr-only` words are `absolute`: with no `relative` parent inside the panel that scrolls, each hangs on the window instead | `relative` on each line | `ui-sweep.mjs` with 50 lines; with 8 it passed. The page is in its list now |
 | Activity answered 500 on any page with a partner's experience on it (before it was merged) | The query asked for a column `partner_listing` hasn't got. CI doesn't type-check, and no check had such a line | The name is read from its details | Tapping **Show older** by the test plan; now `activity-check.mjs` has a line for each kind of thing one can be about |
 
+## The log read on every screen (27 Dec 2026, #1036, #1161)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| **Checkout opened** had no payment, so a payment's story began at Payment received and a checkout nobody paid couldn't be found (#1161) | The event is written while the payment is still inside its transaction. `trace()` looks a reference up on another connection, didn't see it, and left it out as unknown | A reference that is the event's own booking code and a number is ours, and is kept without looking | `activity-check.mjs`, "a payment, and what its own run did". Whatever looks up a row that the caller has just written uses the caller's transaction, or doesn't need the row |
+
 ## Each screen had its own sum of what is left (26 Dec 2026, #918, #925, #997, #998)
 
 | Symptom | Cause | Fix | Caught by |
