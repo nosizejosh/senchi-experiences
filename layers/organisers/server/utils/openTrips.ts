@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, sql, type SQL } from 'drizzle-orm'
 import { groupMember, groupPlan, groupTraveller, theme, type GroupPlanBody } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -11,6 +11,7 @@ import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { closesOn, openProblem, openState, placesProblem, type OpenState } from '../../shared/utils/organisers'
 import { ORGANISER_RULES, type OrganiserRules } from '../../shared/utils/organiserRules'
 import { isLive, organiserById, organisersOn, photoAddress, type OrganiserRow } from './organiserData'
+import { publicOrganisers } from './publicOrganisers'
 
 /**
  * A trip open to join (#892, D416): a shared plan an approved organiser has
@@ -138,18 +139,38 @@ export interface OrganiserTrip { code: string, title: string, stops: string, dat
 export async function organiserTrips(o: OrganiserRow, forThem: boolean): Promise<OrganiserTrip[]> {
   const db = getAdminDB()
   const live = isLive(o, await organisersOn())
-  const rows = await db.select({ g: groupPlan, occasion: theme.name, tokens: theme.tokens }).from(groupPlan).leftJoin(theme, eq(theme.slug, groupPlan.themeSlug))
-    .where(and(eq(groupPlan.organiserId, o.id), isNotNull(groupPlan.openedAt), isNull(groupPlan.forgottenAt), gte(groupPlan.endsOn, today()), forThem ? undefined : and(eq(groupPlan.openListed, true), eq(groupPlan.openNow, true))))
-    .orderBy(asc(groupPlan.onDate)).limit(50)
-  const all = await Promise.all(rows.map(async ({ g, occasion, tokens }): Promise<OrganiserTrip> => {
-    const [s, price] = await Promise.all([stateOf(db, g, live), openPrice(g)])
-    return {
-      code: g.code, theme: g.themeSlug, tokens, title: g.plan.name || occasion || 'A trip',
-      stops: g.plan.stops.filter(x => !/transfer|bus|pick-?up|airport/i.test(x.label)).map(x => x.label).slice(0, 3).join(', ') || g.plan.stops.map(x => x.label).slice(0, 2).join(', '),
-      date: g.onDate, nights: g.plan.nights ?? null, places: g.openPlaces ?? 0, taken: s.named, left: s.left, until: g.openUntil && g.openUntil < g.onDate ? g.openUntil : g.onDate, state: s.state, listed: g.openListed, price
-    }
+  const rows = await tripRows(db, and(eq(groupPlan.organiserId, o.id), gte(groupPlan.endsOn, today()), forThem ? undefined : LISTED()))
+  const all = await Promise.all(rows.map(r => tripOf(db, r, live)))
+  return forThem ? all : all.filter(joinable)
+}
+
+/** Shown to strangers: the organiser put it on their page and joining is on */
+const LISTED = () => and(eq(groupPlan.openListed, true), eq(groupPlan.openNow, true))
+/** What someone can still ask about: a full trip opens again when a place does */
+const joinable = (t: Pick<OrganiserTrip, 'state'>) => t.state === 'open' || t.state === 'full'
+const TRIPS_SHOWN = 50
+const tripRows = (db: Db, where: SQL | undefined) => db.select({ g: groupPlan, occasion: theme.name, tokens: theme.tokens }).from(groupPlan).leftJoin(theme, eq(theme.slug, groupPlan.themeSlug))
+  .where(and(isNotNull(groupPlan.openedAt), isNull(groupPlan.forgottenAt), where)).orderBy(asc(groupPlan.onDate), asc(groupPlan.id)).limit(TRIPS_SHOWN)
+async function tripOf(db: Db, { g, occasion, tokens }: Awaited<ReturnType<typeof tripRows>>[number], live: boolean): Promise<OrganiserTrip> {
+  const [s, price] = await Promise.all([stateOf(db, g, live), openPrice(g)])
+  return {
+    code: g.code, theme: g.themeSlug, tokens, title: g.plan.name || occasion || 'A trip',
+    stops: g.plan.stops.filter(x => !/transfer|bus|pick-?up|airport/i.test(x.label)).map(x => x.label).slice(0, 3).join(', ') || g.plan.stops.map(x => x.label).slice(0, 2).join(', '),
+    date: g.onDate, nights: g.plan.nights ?? null, places: g.openPlaces ?? 0, taken: s.named, left: s.left, until: g.openUntil && g.openUntil < g.onDate ? g.openUntil : g.onDate, state: s.state, listed: g.openListed, price
+  }
+}
+
+/** Every trip on a live organiser's page that hasn't started, soonest first, for `/api/v1/trips` (#1066) */
+export async function listedTrips() {
+  const live = new Map((await publicOrganisers()).map(o => [o.id, o]))
+  if (!live.size) return []
+  const db = getAdminDB()
+  const rows = await tripRows(db, and(inArray(groupPlan.organiserId, [...live.keys()]), gte(groupPlan.onDate, today()), LISTED()))
+  const all = await Promise.all(rows.map(async (r) => {
+    const o = live.get(r.g.organiserId!)!
+    return { ...await tripOf(db, r, true), occasion: r.occasion, organiser: { name: o.name, slug: o.slug } }
   }))
-  return forThem ? all : all.filter(t => t.state === 'open' || t.state === 'full')
+  return all.filter(joinable)
 }
 
 /* ----- Joining ----- */

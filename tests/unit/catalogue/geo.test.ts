@@ -27,6 +27,15 @@ describe('sitemap', () => {
     }
     expect(x).toContain('<lastmod>2026-11-29</lastmod>')
   })
+  it('lists the organisers whose page is open, escaped, and says nothing with none (#1066)', () => {
+    const open = [{ slug: 'kofi-test', name: 'Kofi [Test]', line: 'Old students\nand their families.', updatedAt: '2026-12-28T08:00:00.000Z' }]
+    expect(sitemapXml(site, records, [], open)).toContain('<loc>https://example.test/o/kofi-test</loc><lastmod>2026-12-28</lastmod>')
+    for (const make of [llmsTxt, llmsFullTxt]) {
+      expect(make(site, records, [], open)).toContain('- [Kofi Test](https://example.test/o/kofi-test): Old students and their families.')
+      expect(make(site, records)).not.toContain('Group trips to join')
+    }
+    expect(x).not.toContain('/o/')
+  })
   it('never lists the back office or sign-in', () => {
     expect(x).not.toMatch(/admin|signin|api/)
   })

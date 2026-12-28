@@ -12,6 +12,9 @@
  * - they open a shared plan with places and a last day; nobody else can;
  * - someone with the link is given the day, never a name, a comment, a vote, a
  *   number or where to meet;
+ * - search engines and assistants (#1066): the sitemap, llms.txt and
+ *   /api/v1/trips have them only while their page is open, the trips they
+ *   list, and nothing about who is going;
  * - places: eight people after the last two get two yeses; full, closed,
  *   booked and paused each refuse with why; one person's most; leaving opens
  *   every place they took; nobody who joins becomes the organiser;
@@ -98,6 +101,13 @@ const guestPhone = () => `+447700${900000 + (foreign++ % 100000)}`
 
 const anon = person()
 const call = (m, path, body, token) => anon(m, path, body, from(), token ? { 'x-group-member': token } : {})
+/** What search engines and assistants are given (#1066): is the organiser in the sitemap and both llms files, and their trips in the API */
+const text = async p => (await fetch(`${H}${p}`, { headers: { 'x-forwarded-for': from() } })).text()
+async function found(slug) {
+  const [map, llms, full, api] = await Promise.all(['/sitemap.xml', '/llms.txt', '/llms-full.txt', '/api/v1/trips'].map(text))
+  const trips = (JSON.parse(api).trips ?? []).filter(t => t.organiser.slug === slug)
+  return { map: map.includes(`/o/${slug}</loc>`), llms: llms.includes(`/o/${slug})`) && full.includes(`/o/${slug})`), trips, seen: `${+map.includes(`/o/${slug}</loc>`)}${+llms.includes(`/o/${slug})`)}${+full.includes(`/o/${slug})`)} ${trips.length}`, raw: api }
+}
 const joinTrip = (code, body) => call('POST', `/api/groups/${code}/join`, { firstName: 'Efua', phone: guestPhone(), ...body })
 const act = (code, token, body) => call('POST', `/api/groups/${code}/act`, body, token)
 const signUp = (who, k) => who('POST', '/api/auth/sign-up/email', { name: `Organiser ${k} person`, email: email(k), password, companyName: `Check ${k} ${suffix}`, companySlug: `test-org-${k}-${suffix}` }, from())
@@ -200,6 +210,7 @@ try {
   check(r.status === 200 && r.json.status === 'submitted' && (await one(`SELECT agreed_version FROM organiser_profile WHERE organization_id = $1`, [org.id])).agreed_version === AGREED, `sent, with the agreement kept (${r.status})`)
   check((await owner('POST', '/api/organiser/send', { agreed: AGREED })).status === 409 && (await owner('PUT', '/api/organiser/me', answers)).status === 409 && (await upload(jar, face)).status === 409, 'while it is read nothing changes (409)')
   check((await call('GET', `/api/organisers/${slug}`)).status === 404, 'not approved: no public page (404)')
+  check((await found(slug)).seen === '000 0', 'nor in the sitemap, llms.txt or the API (#1066)')
 
   console.log('== 82Brands approves')
   const row = (await admin('GET', '/api/admin/organizations/applications')).json?.applications.find(a => a.id === org.id)
@@ -256,8 +267,14 @@ try {
   check(!/secretcomment/.test(pageHtml) && !pageHtml.includes(MARK) && !pageHtml.includes('&quot;Kofi') && !pageHtml.includes('"Kofi"'), 'nor in the page itself')
   r = await call('GET', `/api/organisers/${slug}`)
   check(r.json?.trips.length === 1 && r.json.trips[0].left === 5 && r.json.trips[0].price.perPersonPesewas === 23500 && !/listed|Kofi"/.test(r.text) && !r.text.includes(MARK), 'their page lists it')
+  let f = await found(slug)
+  const [t] = f.trips
+  check(f.seen === '111 1' && t.url.endsWith(`/g/${plan.code}`) && t.organiser.name === NAME && t.date === DAY && t.places === 6 && t.placesLeft === 5 && t.joinBy === until && t.perPersonPesewas === 23500 && t.priceComplete === true && t.status === 'open', `search engines and assistants find them and the trip (${f.seen}, ${JSON.stringify(t).slice(0, 200)})`)
+  check(!f.raw.includes(MARK) && !/secretcomment|roster|members|"Kofi"/.test(f.raw) && !PHONES.some(p => f.raw.includes(p)) && Object.keys(t).sort().join() === 'currency,date,joinBy,nights,occasion,organiser,perPersonPesewas,places,placesLeft,priceComplete,status,summary,title,url', 'and nothing about who is going or where to meet')
   await set({ listed: false })
   check((await call('GET', `/api/organisers/${slug}`)).json?.trips.length === 0, 'and doesn\'t once they take it off')
+  f = await found(slug)
+  check(f.seen === '111 0', `nor does the API, while their page stays findable (${f.seen})`)
   await set({ listed: true })
 
   console.log('== joining')
@@ -383,12 +400,14 @@ try {
   r = await call('GET', `/api/organisers/${slug}`)
   check(r.text === '{"paused":true}', `their page names nobody (${r.text.slice(0, 80)})`)
   check((await fetch(H + photo)).status === 404, 'and the photo is closed')
+  check((await found(slug)).seen === '000 0', 'the sitemap, llms.txt and the API have let them go at once')
   r = await joinTrip(plan.code, {})
   check(r.status === 409 && r.json?.data?.open === 'paused' && (await call('GET', `/api/groups/${plan.code}`)).json.open.state === 'paused', 'nobody new joins')
   check((await run('GET', `${trip}/numbers`, undefined, plan.token)).status === 403 && (await set({ places: 12 })).status === 403 && (await act(plan.code, plan.token, { do: 'add', firstName: 'Late' })).status === 409, 'they can\'t add anyone, read numbers or change the trip')
   check((await call('GET', `/api/groups/${plan.code}`, undefined, ticked.json.token)).json?.me?.firstName === 'Yaw', 'people already in keep their plan')
   await withTwoStep(db, adminEmail, () => pause(false))
   check((await call('GET', `/api/organisers/${slug}`)).json?.paused === false, 'opened again')
+  check((await found(slug)).seen.startsWith('111'), 'and found again')
 
   console.log('== handing over')
   const gone = await newPlan('Handed over')
