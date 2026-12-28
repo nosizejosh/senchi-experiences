@@ -14,7 +14,10 @@
  *   not more, and what was asked is kept; one refund at Paystack however many
  *   approve; one whose answer is lost is never sent again; a payment refunded
  *   by hand meanwhile is shown again; a stop half way repeats nothing;
- * - the team is told once, and no guest is in the log.
+ * - a rule never waits for a yes nobody was asked for, and one more of its
+ *   lines crossed is in the inbox too;
+ * - the team is told once, no guest is in the log, and forgetting a guest
+ *   takes why a refund was asked for.
  *
  * Usage: NODE_ENV=test node scripts/approvals-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
@@ -40,6 +43,14 @@ if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
 }
 const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
+/** Paystack's list of refunds by reference (https://paystack.com/docs/api/refund/#list), once `knows` lets it answer */
+let knows = false
+paystack.state.route = ({ method, url, send }) => {
+  if (url.pathname !== '/refund' || method !== 'GET' || !knows) return false
+  const found = paystack.state.refunds.filter(x => x.reference?.toLowerCase() === url.searchParams.get('reference')?.toLowerCase())
+  send(200, { status: true, message: 'Refunds retrieved', data: found.map(x => ({ id: x.id, domain: 'test', transaction: x.transaction, amount: x.amount, currency: 'GHS', channel: 'mobile_money', status: 'pending' })), meta: { total: found.length, skipped: 0, perPage: 50, page: 1, pageCount: 1 } })
+  return true
+}
 const db = new pg.Client({ connectionString: url })
 await db.connect()
 const q = async (text, args = []) => (await db.query(text, args)).rows
@@ -53,8 +64,9 @@ const PB = '/api/admin/playbooks'
 const today = new Date().toISOString().slice(0, 10)
 const said = r => r.json?.statusMessage ?? r.status
 const startedAt = (await one('SELECT now() AS t')).t
-const MINE = `key IN ('rules.r5', 'rules.playbooks', 'rules.approvals')`
-const before = { settings: await q(`SELECT key, value, updated_by, updated_at FROM platform_setting WHERE ${MINE}`), measures: await q(`SELECT * FROM rule_measure WHERE measure = 'refund_share_60d'`) }
+const MINE = `key IN ('rules.r5', 'rules.r6', 'rules.r31', 'rules.playbooks', 'rules.approvals')`
+const MEASURED = `measure IN ('refund_share_60d', 'company_overdue', 'stop_rules')`
+const before = { settings: await q(`SELECT key, value, updated_by, updated_at FROM platform_setting WHERE ${MINE}`), measures: await q(`SELECT * FROM rule_measure WHERE ${MEASURED}`) }
 const made = { products: [], codes: [], events: [] }
 let ip = 0
 
@@ -64,6 +76,10 @@ if (!org || !deal) throw new Error('Seed the catalogue first')
 const SLUGS = [`ap-check-cruise-${s}`, `ap-check-walk-${s}`]
 
 const setting = (key, value) => q('INSERT INTO platform_setting (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()', [key, JSON.stringify(value)])
+async function measured(measure, rows) {
+  await q('DELETE FROM rule_measure WHERE measure = $1', [measure])
+  for (const x of rows) await q('INSERT INTO rule_measure (id, organization_id, measure, day, part, value, unit) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6)', [org, measure, today, x.part ?? '', x.value, x.unit])
+}
 async function refunds(value) {
   await q(`DELETE FROM rule_measure WHERE measure = 'refund_share_60d'`)
   await q(`INSERT INTO rule_measure (id, organization_id, measure, day, part, value, unit) VALUES (gen_random_uuid(), $1, 'refund_share_60d', $2, $3, $4, 'bp')`, [org, today, `partner:${deal.partner}`, value])
@@ -75,6 +91,13 @@ async function job(queue, start) {
 }
 const look = () => job('rules.playbooks', () => admin('POST', `${PB}/look`))
 const sweep = () => job('rules.approvals')
+/** The booking layer's own look at refunds with no answer, made as old as it waits for */
+async function payments(b) {
+  await q(`UPDATE payment_refund SET created_at = now() - interval '11 minutes' WHERE status = 'pending' AND payment_id = (SELECT id FROM payment WHERE reference = $1)`, [b.reference])
+  knows = true
+  try { await job('payments.event-sweep') }
+  finally { knows = false }
+}
 /** Over the limit, back inside first, so it is a new breach */
 async function breach(value) { await refunds(100); await look(); await refunds(value); await look() }
 const row = id => one('SELECT * FROM approval WHERE id = $1', [id])
@@ -147,6 +170,7 @@ async function work() {
   now = await row(a.id)
   check(both.map(x => x.status).sort().join() === '200,409' && await paused() && now.status === 'approved', `two yeses at once do it once (${both.map(x => x.status)}): ${now.result}`)
   let run = await runOf(a)
+  check(run.told_at !== null, 'and nobody is told a rule acted by itself')
   check(run.status === 'done' && run.accepted && (await admin('GET', '/api/admin/rulebook/R5')).json.accepted === 1, 'the rule\'s task is done, and counts as accepted as it was written')
   r = await admin('POST', `${PB}/runs/${run.id}/undo`, {})
   check(r.status === 200 && !await paused(), `undone in Rules: ${r.json?.result}`)
@@ -235,7 +259,19 @@ async function work() {
   check(r.status === 409 && sent(b).length === 2 && now.version === 2 && /GH₵250 is left/.test(now.will), `shown again with what is left now: ${now.will}`)
   await admin('POST', '/api/payments/refunds', { reference: b.reference, amountPesewas: 30_000 })
   r = await yes(second, now)
-  check(r.status === 409 && sent(b).length === 3 && (await row(a.id)).status === 'withdrawn', `more than is left: ${said(r)}`)
+  now = await row(a.id)
+  check(r.status === 409 && sent(b).length === 3 && now.status === 'waiting' && now.version === 3 && /Only GH₵50 is left/.test(now.will), `more than is left is shown again: ${now.will}`)
+  r = await yes(second, now)
+  check(r.status === 409 && sent(b).length === 3, `and can't go as it is: ${said(r)}`)
+  r = await change(second, now, 2000)
+  now = await row(a.id)
+  check(r.status === 200 && /^GH₵20 of/.test(now.will), 'made less, it can')
+  // Two requests on one payment, each shown while GH₵50 was left, both approved at once
+  r = await askRefund(admin, b, 2000, 'Asked for twice')
+  const twin = await row(r.json.id)
+  const race = await Promise.all([yes(second, now), yes(second, twin)])
+  const pair = [await row(a.id), await row(twin.id)]
+  check(race.map(x => x.status).sort().join() === '200,409' && sent(b).length === 4 && pair.map(x => x.status).sort().join() === 'approved,waiting', `two on one payment at once: one goes, the other is shown again (${race.map(x => x.status)}; ${sent(b).length} sent)`)
 
   console.log('== an answer that never comes, and a stop half way')
   const c = await paidBooking()
@@ -250,16 +286,26 @@ async function work() {
   await sweep()
   check(r.status === 409 && sent(c).length === 1, `never sent again from here: ${said(r)}`)
   await waitFor(async () => (await row(a.id)).told_at, Boolean)
+  await payments(c); await sweep()
+  now = await row(a.id)
+  check(now.status === 'approved' && sent(c).length === 1, `found at Paystack since, it says so: ${now.result}`)
   const d = await paidBooking()
   r = await askRefund(admin, d, 4000)
   a = await row(r.json.id)
-  await q(`UPDATE approval SET status = 'doing', decided_by = $2, decided_at = now() - interval '11 minutes' WHERE id = $1`, [a.id, people[0].id])
+  // As a yes leaves it when the server stops before Paystack is asked: the refund reserved and the approval claimed, in one transaction
+  const reserved = await one(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, requested_by) SELECT gen_random_uuid(), organization_id, booking_id, id, 4000, 'admin', $2 FROM payment WHERE reference = $1 RETURNING id`, [d.reference, people[0].id])
+  await q(`UPDATE approval SET status = 'doing', refund_id = $3, decided_by = $2, decided_at = now() - interval '11 minutes' WHERE id = $1`, [a.id, people[0].id, reserved.id])
   await sweep()
   now = await row(a.id)
-  check(now.status === 'unsure' && sent(d).length === 0, `stopped while it was being done, nothing does it again: ${now.result}`)
+  check(now.status === 'unsure' && sent(d).length === 0, `stopped while it was being done, the inbox sends nothing: ${now.result}`)
+  r = await askRefund(admin, d, 4000)
+  check(r.status === 409, `nor can it be asked for again meanwhile: ${said(r)}`)
+  await payments(d); await payments(d); await sweep()
+  now = await row(a.id)
+  check(now.status === 'approved' && sent(d).length === 1, `the payment checks finish it, once, and it says so (${sent(d).length} sent): ${now.result}`)
   r = await askRefund(admin, d, 4000)
   r = await admin('POST', `${API}/${r.json.id}/decline`, { reason: 'Asked by mistake' })
-  check(r.status === 200 && sent(d).length === 0, 'whoever asked can take it back')
+  check(r.status === 200 && sent(d).length === 1, 'whoever asked can take it back')
   // Refused by Paystack, clearly
   r = await askRefund(admin, d, 4000)
   a = await row(r.json.id)
@@ -267,6 +313,12 @@ async function work() {
   r = await yes(second, a)
   paystack.state.refundRefused = false
   check(r.json?.status === 'failed' && (await row(a.id)).status === 'failed', `Paystack says no: ${r.json?.result}`)
+  // What it counts as is the booking layer's to say: money paid late that Paystack refused is still that, typed again
+  await q(`UPDATE payment_refund SET reason = 'late_payment' WHERE id = $1`, [(await row(a.id)).refund_id])
+  r = await askRefund(admin, d, 4000)
+  a = await row(r.json.id)
+  r = await yes(second, a)
+  check(/as money paid late or twice/.test(a.will) && r.json?.status === 'approved' && (await one('SELECT reason FROM payment_refund WHERE id = $1', [(await row(a.id)).refund_id])).reason === 'late_payment', `shown as what it is recorded as: ${a.will}`)
 
   console.log('== a rule\'s action cut off half way')
   await breach(850)
@@ -283,6 +335,54 @@ async function work() {
   await sweep(); await look()
   const again = await newest()
   check((await row(a.id)).status === 'failed' && again.id !== a.id && again.run_id === a.run_id && again.status === 'waiting' && !await paused(), 'stopped before it began: it is asked for again')
+
+  await refunds(100); await look()
+
+  console.log('== a rule never waits for a yes nobody was asked for')
+  await setting('rules.playbooks', { 'overdue-credit': 'on', 'stop-rule': 'on' })
+  for (const id of ['R6', 'R31']) await setting(`rules.${id.toLowerCase()}`, { ...(await admin('GET', `/api/admin/rulebook/${id}`)).json.settings, level: 3 })
+  made.company = (await one(`INSERT INTO corporate_account (id, organization_id, name, credit_days, credit_limit_pesewas) VALUES (gen_random_uuid(), $1, $2, 21, 1234500) RETURNING id`, [deal.host, `Approvals Check ${s} Ltd`])).id
+  const owes = days => measured('company_overdue', [{ value: days, unit: 'days' }, { part: `company:${made.company}`, value: days, unit: 'days' }, { part: `used:${made.company}`, value: 100, unit: 'pesewas' }])
+  const credit = days => q('UPDATE corporate_account SET credit_days = $2, credit_limit_pesewas = $3 WHERE id = $1', [made.company, days, days && 1234500])
+  await owes(40); await look()
+  a = await newest()
+  check(a.kind === 'block_credit' && a.status === 'waiting', `asked: ${a.title}`)
+  // It didn't work, its terms came off by hand, and somebody tries it again
+  await q(`UPDATE approval SET status = 'failed', decided_at = now() WHERE id = $1`, [a.id])
+  await q(`UPDATE rule_run SET status = 'failed' WHERE id = $1`, [a.run_id])
+  await credit(null)
+  r = await admin('POST', `${PB}/runs/${a.run_id}/accept`, {})
+  check(r.json?.status === 'nothing' && (await runOf(a)).status === 'nothing', `nothing to do by then, and it says so: ${r.json?.result}`)
+  await credit(21); await look()
+  check((await newest()).run_id !== a.run_id && (await newest()).status === 'waiting', 'given credit again in the same breach: asked again')
+  a = await newest()
+  await q('DELETE FROM approval WHERE id = $1', [a.id])
+  await owes(0); await look()
+  check((await runOf(a)).status === 'passed', 'one a stop left without its approval still ends with its breach')
+  const lines = (kept, reserve) => measured('stop_rules', [{ part: 'quarter_kept', value: kept, unit: 'bp' }, { part: 'bookings', value: 3, unit: 'count' }, { part: 'reserve', value: reserve, unit: 'hundredths' }])
+  await lines(1500, 900); await look()
+  a = await newest()
+  await waitFor(async () => (await row(a.id)).told_at, Boolean)
+  await lines(1500, 1); await look()
+  now = await row(a.id)
+  check(a.kind === 'raise_flag' && a.why.length === 1 && now.why.length === 2 && now.seal !== a.seal, `another line of its rule crossed meanwhile is in the inbox too (${now.why.length} reasons)`)
+  check((await waitFor(async () => (await row(a.id)).told_at, t => t && String(t) !== String(a.told_at))) !== null, 'and the team is told')
+  // Done and over before the inbox got to it
+  await q(`UPDATE approval SET status = 'doing', decided_by = $2, decided_at = now() - interval '11 minutes' WHERE id = $1`, [a.id, people[0].id])
+  await q(`UPDATE rule_run SET status = 'passed', done_at = now(), ended_at = now(), result = 'The number is back inside its limit, so it came down.' WHERE id = $1`, [a.run_id])
+  await sweep()
+  check((await row(a.id)).status === 'approved', `one over before the inbox looked isn't left as being done: ${(await row(a.id)).result}`)
+
+  console.log('== a guest forgotten')
+  const phone = `+23324${String(Date.now()).slice(-7)}`
+  await q(`UPDATE booking SET contact_phone = $2, on_date = current_date - 3 WHERE code = $1`, [b.code, phone])
+  await q(`UPDATE booking_line SET on_date = current_date - 3 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
+  await q(`UPDATE payment_refund SET status = 'processed' WHERE status = 'pending' AND payment_id = (SELECT id FROM payment WHERE reference = $1)`, [b.reference])
+  const typed = async () => Number((await one(`SELECT count(*) AS n FROM activity_words w JOIN activity_event e ON e.id = w.event_id JOIN approval a ON a.id::text = e.subject_id WHERE e.subject_type = 'approval' AND a.input->>'reference' = $1`, [b.reference])).n)
+  const had = await typed()
+  r = await admin('POST', '/api/admin/guests/forget', { q: phone, expect: { bookings: 1, signups: 0 } })
+  const left = await q(`SELECT why, reason FROM approval WHERE input->>'reference' = $1`, [b.reference])
+  check(r.status === 200 && had > 0 && await typed() === 0 && left.length > 1 && left.every(x => x.reason === null && x.why.join() === 'Forgotten with the guest.'), `why somebody asked goes with them (${r.status} ${had ? '' : 'nothing was typed '}${left.length} requests): ${r.status === 200 ? '' : said(r)}`)
 
   console.log('== what is kept')
   const log = JSON.stringify(await q(`SELECT * FROM activity_event WHERE action LIKE 'rules.approval_%' AND at >= $1`, [startedAt]))
@@ -326,7 +426,8 @@ finally {
     for (const t of ['slot', 'schedule_rule']) await q(`DELETE FROM ${t} WHERE product_id = $1`, [id])
     await q('DELETE FROM product WHERE id = $1', [id])
   }
-  await q(`DELETE FROM rule_measure WHERE measure = 'refund_share_60d'`)
+  await q(`DELETE FROM rule_measure WHERE ${MEASURED}`)
+  if (made.company) await q('DELETE FROM corporate_account WHERE id = $1', [made.company])
   for (const m of before.measures) await q('INSERT INTO rule_measure (id, organization_id, measure, day, part, value, unit, top, bottom, why, worked_at) VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, $9, $10, $11)', [m.id, m.organization_id, m.measure, m.day, m.part, m.value, m.unit, m.top, m.bottom, m.why, m.worked_at])
   await q(`DELETE FROM platform_setting WHERE ${MINE}`)
   for (const x of before.settings) await q('INSERT INTO platform_setting (key, value, updated_by, updated_at) VALUES ($1, $2, $3, $4)', [x.key, JSON.stringify(x.value), x.updated_by, x.updated_at])

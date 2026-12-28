@@ -493,17 +493,21 @@ describe('what the app may do by itself (#1089, D449)', () => {
     // Two-step sign-in for a yes and a change, read from the database
     for (const f of ['approve', 'edit']) expect(at(`api/admin/approvals/[id]/${f}.post.ts`), f).toMatch(/const me = await requireMoneyAdmin\(event\)/)
     const inbox = at('approvals/approvals.ts')
-    // In this order: still open, not their own money, still what it was, then one claim that asks for all of it again, and only then the act
-    expect(inbox).toMatch(/export async function approve\([\s\S]*?await open\(id\)[\s\S]*?cannotApprove\([\s\S]*?if \(refused\) throw[\s\S]*?await unchanged\(a, seal\)[\s\S]*?set\(\{ status: 'doing'[^\n]*eq\(approval\.status, 'waiting'\), eq\(approval\.seal, seal\), gt\(approval\.expiresAt, sql`now\(\)`\)[^\n]*\n {2}if \(!mine\) throw[\s\S]*?kind\.act\(mine, userId\)/)
+    // In this order: still open, not their own money, still what it was; then, in one transaction, what it stands on held under its lock and one claim that asks for all of it again; and only then the act
+    expect(inbox).toMatch(/export async function approve\([\s\S]*?await open\(id\)[\s\S]*?cannotApprove\([\s\S]*?if \(refused\) throw[\s\S]*?await unchanged\(a, seal\)[\s\S]*?if \(cant\) throw[\s\S]*?db\.transaction\(async \(tx\) => \{\n[^\n]*await kind\.hold\?\.\(tx, a, userId\)[^\n]*\n[^\n]*tx\.update\(approval\)\.set\(\{ status: 'doing'[^\n]*eq\(approval\.status, 'waiting'\), eq\(approval\.seal, seal\), gt\(approval\.expiresAt, sql`now\(\)`\)[^\n]*\n {4}if \(!mine\) throw[\s\S]*?kind\.act\(mine, userId, held\)/)
     expect(inbox.match(/\.act\(/g)).toHaveLength(1)
-    // The kinds: money moves in one, which says it is money, and everything else is a playbook's action with its own door
+    // The kinds: everything they reach is on this list, whatever layer it is from. Money moves in one, which says it is money
     const kinds = at('approvals/kinds.ts').replace(/\/\*[\s\S]*?\*\//g, '')
-    expect([...kinds.matchAll(/^import (?:type )?\{([^}]*)\} from '[^']*\/(?:booking|payments|messaging)\/server\/[^']*'/gm)].flatMap(m => m[1]!.split(',').map(n => n.trim())).sort()).toEqual(['BookingError', 'RefundUnclear', 'refundPayment'])
-    expect(kinds.match(/refundPayment\(/g)).toHaveLength(1)
-    expect(kinds).toMatch(/const refund: Kind = \{\n {2}label: '[^']*',\n {2}door: 'money',[\s\S]*refundPayment\(/)
+    const reach = [...kinds.matchAll(/^import (?:type )?\{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|\.\/seal|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim()))
+    expect(kinds.match(/^import /gm)!.length).toBe([...kinds.matchAll(/^import (?:type )?\{[^}]*\} from '[^']*'/gm)].length)
+    expect(reach.sort()).toEqual(['ACTIONS', 'ACTION_KEYS', 'BookingError', 'getAdminDB', 'nameOf', 'playbook', 'prepareRefund', 'rulesNow', 'sendRefund', 'approveRunFor', 'type ActionKey', 'type Door', 'type PreparedRefund'].sort())
+    expect(kinds.match(/sendRefund\(/g)).toHaveLength(1)
+    expect(kinds).toMatch(/const refund: Kind = \{\n {2}label: '[^']*',\n {2}door: 'money',[\s\S]*sendRefund\(held!\.prepared/)
     expect(kinds).toMatch(/door: ACTIONS\[key\]\.door,/)
-    // An answer that was lost is never sent again
-    expect(kinds).toMatch(/if \(e instanceof RefundUnclear\) return \{ status: 'unsure'/)
+    // What was reserved is what was sealed, or the yes is given back
+    expect(kinds).toMatch(/async hold\(tx, a, by\) \{\n[^\n]*reserve\(tx, a\.input,[^\n]*\n[^\n]*inOrder\(r\.now\) !== inOrder\(a\.now\)\) throw new ChangedSince\(\)/)
+    // Failed only when the refund's own row says so
+    expect(kinds).toMatch(/out\?\.status === 'failed' \? [^\n]* : \{ status: 'unsure'/)
   })
 
   it('doing a task and undoing one need two-step sign-in: an undo can give a company its credit back (D254)', () => {
