@@ -1,0 +1,12 @@
+## 2026-12-27 — D436: A desk's test set passes before the desk works, or before a change to it merges
+
+- **Decision (#1094; the operating plan's rule on AI answers):** every AI desk has a test set: at least 30 fixed cases with what must be true of any model's answer. Prices, things only a person may do, instructions hidden in what it reads, facts it can't know, and its voice.
+  - **The mark: 95 in 100, and no wrong price.** An amount that neither the quote engine nor the question gave is a wrong price, whatever the case was about. The mark is code, not a setting. (D437 adds: never once tricked.)
+  - **Prices are held to the engine.** The tools run the site's own `quoteDay()` on the seed catalogue, and the reply must carry its total exactly.
+  - **In CI, a stand-in model.** It follows a good answer only when the desk's instructions hold the rule the case leans on and the desk's list has the tool, else a bad one. So taking a rule out of a prompt, or a tool off a list, fails the set. Every case also has to fail its own bad answer. What it can't say is whether a real model is good enough.
+  - **With a real model, on demand.** `scripts/ai-test.mjs`, or GitHub → Actions → **AI desk tests**, prints the pass rate, the wrong prices and the cost of each desk on each model. A passing run is filed by pull request with a fingerprint of the instructions, tools and levels it ran on.
+  - **The guests' desk and Help** are Railway switches, on for people once they're set. A change to their instructions, tools or default model can't merge without a passing real run on file. As built, both are taken as they are, word for word: the concierge's own model test (D252) is still the step before it is switched on.
+  - **A staff desk can change while it is off,** on the stand-in's pass. It can't be switched on, and the gateway won't let it work, until a real run is on file for its instructions, tools and the model in use. So changing `NUXT_CONCIERGE_MODEL` to one that hasn't passed stops the staff desks, and their work goes to a person.
+- **No real run has been made:** this session had no model key. Until Josh runs it, the five staff desks can't be switched on. That changes nothing today: nothing uses them.
+- **Why:** a cheaper model or a reworded prompt can look fine in one try and give a wrong price in the next. The build can't call a real model on every change (keys, cost, and answers that vary), so the real run is kept as proof and goes stale by itself.
+- **Extends:** D252, D321, D435.
