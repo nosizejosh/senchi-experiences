@@ -10,7 +10,7 @@
  */
 import { emptyPack, sameAnswer, type FieldPhotoKind, type FieldPhotoView, type PackFields, type PackItemKey } from '../../../shared/utils/packs'
 import { changedAnswers, DO, overClash, withoutClash, type ShownProspect, type Stuck } from '../../../shared/utils/phoneQueue'
-import { PROSPECT_CATEGORIES, PROSPECT_STATUSES, type ProspectFields, type ProspectInput, type ProspectStatus, type VisitOutcome } from '../../../shared/utils/scouts'
+import { categoryName, FIRST_CATEGORIES, PROSPECT_STATUSES, type ProspectFields, type ProspectInput, type ProspectStatus, type VisitOutcome } from '../../../shared/utils/scouts'
 
 definePageMeta({ layout: 'host', auth: false })
 const slug = String(useRoute().params.slug ?? '').toLowerCase()
@@ -51,7 +51,7 @@ const at = computed(() => screen.value.at !== 'list' && screen.value.at !== 'add
 const ORDER: ProspectStatus[] = ['agreed', 'talking', 'found', 'declined']
 const sections = computed(() => ORDER.map(s => ({ key: s, title: PROSPECT_STATUSES[s], list: prospects.value.filter(r => r.status === s) })).filter(s => s.list.length))
 const openAreas = computed(() => home.value?.areas.filter(a => a.open) ?? [])
-const under = (r: ShownProspect) => [PROSPECT_CATEGORIES[r.category], r.waiting ? 'waiting to send' : r.pack?.status === 'submitted' ? 'pack sent' : r.visits[0] ? `visited ${agoWords(r.visits[0].visitedAt, today.value)}` : `found ${agoWords(r.foundAt, today.value)}`].join(' · ')
+const under = (r: ShownProspect) => [categoryName(r.category, home.value?.categories ?? FIRST_CATEGORIES), r.waiting ? 'waiting to send' : r.pack?.status === 'submitted' ? 'pack sent' : r.visits[0] ? `visited ${agoWords(r.visits[0].visitedAt, today.value)}` : `found ${agoWords(r.foundAt, today.value)}`].join(' · ')
 const clock = (iso: string) => iso.slice(11, 16)
 
 /* ---- what they do ---- */
@@ -200,7 +200,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
         <p v-else-if="!home && state === 'loading'" class="sub">Opening your prospects…</p>
 
         <template v-if="home && state !== 'signed-out'">
-          <ScoutStuck v-for="s in stuck" :key="s.seq" :stuck="s" :can-change="canChange(s) && !['id', 'sent'].includes(s.reason)" :can-open="!!s.theirs && prospects.some(p => p.id === s.theirs)" @change="go({ at: 'change', id: s.entry.prospect, stuck: s.seq })" @open="go({ at: 'prospect', id: s.theirs! })" @again="sendAgain(s.entry)" @mine="sendAgain(overClash(s))" @off="drop(s)" />
+          <ScoutStuck v-for="s in stuck" :key="s.seq" :stuck="s" :categories="home?.categories" :can-change="canChange(s) && !['id', 'sent'].includes(s.reason)" :can-open="!!s.theirs && prospects.some(p => p.id === s.theirs)" @change="go({ at: 'change', id: s.entry.prospect, stuck: s.seq })" @open="go({ at: 'prospect', id: s.theirs! })" @again="sendAgain(s.entry)" @mine="sendAgain(overClash(s))" @off="drop(s)" />
 
           <section v-if="!openAreas.length" class="card"><h2>You aren't on an open area yet</h2><p class="sub">Whoever invited you puts you on one. Then you can start adding.</p></section>
           <section v-else-if="!prospects.length && !stuck.length" class="card"><h2>Who have you spotted?</h2><p class="sub">A weaver, a cook, a boat, a farm: stand at the gate and tap Add a prospect. It takes under a minute, and you don't need signal.</p></section>

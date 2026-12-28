@@ -8,10 +8,10 @@
  */
 import type { PackRules } from '../../shared/utils/packRules'
 import type { Queued, Stuck, Undone } from '../../shared/utils/phoneQueue'
-import type { ProspectView, ScoutArea } from '../../shared/utils/scouts'
+import type { ProspectView, ScoutArea, ScoutCategory } from '../../shared/utils/scouts'
 
 export const SCOUT_DB = 'senchi-scout'
-export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules }
+export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules, /** Missing on a phone that hasn't been online since they became data (#1109) */ categories?: ScoutCategory[] }
 export interface KeptPhoto { id: string, prospect: string, blob: Blob }
 
 function open(): Promise<IDBDatabase> {

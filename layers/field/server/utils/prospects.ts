@@ -6,6 +6,7 @@ import { distanceMetres } from '../../../booking/shared/utils/liveDay'
 import { trace } from '../../../activity/server/utils/trace'
 import { SCOUT_RULES, type ScoutRules } from '../../shared/utils/scoutRules'
 import { clashes, sameAnswer, type FieldPhotoView, type PackView } from '../../shared/utils/packs'
+import { atlasCategories, atlasSettings, settleProspect } from './atlas'
 import { areaFor, checkProspect, phoneTime, sameProspect, statusAfter, type ProspectInput, type ProspectStatus, type ProspectView, type ProspectVisit, type ScoutArea, type VisitOutcome } from '../../shared/utils/scouts'
 
 /**
@@ -103,10 +104,11 @@ async function staysIn(tx: FieldTx, me: ScoutMe, { edgeMetres }: ScoutRules, was
 
 /** Adds one, or answers with it when this phone already sent it */
 export async function addProspect(me: ScoutMe, input: ProspectInput & { id: string, foundAt?: string }): Promise<ProspectView> {
-  const checked = checkProspect(input)
+  const checked = checkProspect(input, await atlasCategories())
   if ('problem' in checked) throw scoutRefusal(422, checked.problem, { reason: 'check' })
   const f = checked.fields
   const rules = await rulesNow(SCOUT_RULES)
+  const atlas = await atlasSettings()
   return await getAdminDB().transaction(async (tx) => {
     // One at a time for a scout: the same prospect sent twice at once, and the day's count
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`field_scout:${me.userId}`}))`)
@@ -121,6 +123,8 @@ export async function addProspect(me: ScoutMe, input: ProspectInput & { id: stri
     await refuseTwice(tx, me, rules, { id: input.id, lat: f.lat, lng: f.lng, phone: f.contactPhone })
     await tx.insert(fieldProspect).values({ id: input.id, organizationId: me.orgId, areaId: area.id, scoutId: me.userId, ...f, foundAt: phoneTime(input.foundAt) ?? new Date() })
     await trace({ action: 'prospect.added', subject: { type: 'field_prospect', id: input.id }, userId: me.userId, facts: { area: area.id, category: f.category } }, tx)
+    // It is in the atlas by now (#1109): merged there when we had heard of it already, which the scout isn't told
+    await settleProspect(tx, me.orgId, input.id, me.userId, atlas)
     return await one(me, input.id, tx)
   })
 }
@@ -132,10 +136,11 @@ export async function addProspect(me: ScoutMe, input: ProspectInput & { id: stri
  */
 export async function changeProspect(me: ScoutMe, id: string, change: Partial<ProspectInput>, was: Partial<ProspectInput>): Promise<ProspectView> {
   const rules = await rulesNow(SCOUT_RULES)
+  const [categories, atlas] = [await atlasCategories(), await atlasSettings()]
   return await getAdminDB().transaction(async (tx) => {
     const [now] = await tx.select().from(fieldProspect).where(ownProspect(me, id)).for('update').limit(1)
     if (!now) throw scoutRefusal(404, 'No such prospect')
-    const checked = checkProspect({ ...now, ...change })
+    const checked = checkProspect({ ...now, ...change }, categories)
     if ('problem' in checked) throw scoutRefusal(422, checked.problem, { reason: 'check' })
     const f = checked.fields
     const changed = (Object.keys(f) as Array<keyof typeof f>).filter(k => !sameAnswer(now[k], f[k]))
@@ -149,6 +154,7 @@ export async function changeProspect(me: ScoutMe, id: string, change: Partial<Pr
     await tx.update(fieldProspect).set({ ...f, areaId, version: now.version + 1 }).where(eq(fieldProspect.id, id))
     // Which fields, never what they say: a pin is where somebody works
     await trace({ action: 'prospect.changed', subject: { type: 'field_prospect', id }, userId: me.userId, facts: { area: areaId }, change: changed.map(field => ({ field, before: '-', after: '-' })) }, tx)
+    if (changed.some(k => k !== 'note' && k !== 'contactName')) await settleProspect(tx, me.orgId, id, me.userId, atlas)
     return await one(me, id, tx)
   })
 }

@@ -8,13 +8,14 @@ import { fieldsChanged } from '../../../activity/shared/utils/activity'
 import { AREA_LIMITS, isPin, type ProspectCategory, type ProspectStatus, type ProspectVisit } from '../../shared/utils/scouts'
 import { PACK_RULES } from '../../shared/utils/packRules'
 import type { FieldPhotoView, PackView } from '../../shared/utils/packs'
+import { atlasCategories } from './atlas'
 import { prospectRest } from './prospects'
 import { platformOrg } from './scoutAccess'
 
 /** System → Scouts (#1102, D441, D442): the areas, who scouts them, who is invited, and every prospect. Sys-admins only: the routes check */
 export interface OfficeArea { id: string, name: string, lat: number, lng: number, radiusMetres: number, open: boolean, scouts: string[], prospects: number }
 export interface OfficeScout { id: string, name: string, email: string, prospects: number, lastVisit: string | null }
-export interface OfficeProspect { id: string, name: string, category: ProspectCategory, area: string, scout: string | null, status: ProspectStatus, contactName: string | null, contactPhone: string | null, note: string | null, visits: ProspectVisit[], pack: PackView | null, photos: FieldPhotoView[], lat: number, lng: number, foundAt: string }
+export interface OfficeProspect { id: string, name: string, category: ProspectCategory, area: string, scout: string | null, status: ProspectStatus, /** Whether there is one: it is shown by a tap that is written down (D455) */ hasContact: boolean, note: string | null, visits: ProspectVisit[], pack: PackView | null, photos: FieldPhotoView[], lat: number, lng: number, foundAt: string }
 
 const PROSPECTS_SHOWN = 200
 
@@ -43,12 +44,22 @@ export async function scoutOffice() {
     scouts,
     invited: invited.filter(i => isScoutRole(i.role)).map(i => ({ id: i.id, email: i.email, until: i.expiresAt.toISOString() })),
     prospects: prospects.map(({ p, area, scout }): OfficeProspect => ({
-      id: p.id, name: p.name, category: p.category as ProspectCategory, area, scout, status: p.status as ProspectStatus, contactName: p.contactName, contactPhone: p.contactPhone, note: p.note,
+      id: p.id, name: p.name, category: p.category, area, scout, status: p.status as ProspectStatus, hasContact: !!(p.contactName || p.contactPhone), note: p.note,
       ...of(p.id), lat: p.lat, lng: p.lng, foundAt: p.foundAt.toISOString()
     })),
     prospectsInAll: total(() => true),
-    packRules: await rulesNow(PACK_RULES)
+    packRules: await rulesNow(PACK_RULES),
+    categories: await atlasCategories(db)
   }
+}
+
+/** Who to ask for at a prospect, once it is written down who looked (#1109, D455): no line, no contact */
+export async function prospectContact(by: string, id: string) {
+  const org = await platformOrg()
+  const [p] = await getAdminDB().select({ contactName: fieldProspect.contactName, contactPhone: fieldProspect.contactPhone }).from(fieldProspect).where(and(eq(fieldProspect.id, id), eq(fieldProspect.organizationId, org.id))).limit(1)
+  if (!p) throw createError({ statusCode: 404, statusMessage: 'No such prospect' })
+  if (!await trace({ action: 'prospect.contact_opened', subject: { type: 'field_prospect', id }, userId: by })) throw createError({ statusCode: 503, statusMessage: 'That couldn\'t be written down, so it isn\'t shown. Try again.' })
+  return p
 }
 
 /** Any prospect's photo of the platform organisation's */
