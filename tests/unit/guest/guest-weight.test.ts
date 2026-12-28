@@ -59,6 +59,18 @@ describe('guest pages without Nuxt UI', () => {
     }
     expect(offenders).toEqual([])
   })
+  it('guest files use no Nuxt UI component: one icon brings its helpers to every guest page (#1166)', () => {
+    // Drawn on the server and never hydrated (`hydrate-never`), so the browser downloads neither the piece nor its icon
+    const serverOnly = ['layers/catalogue/app/components/ExperienceQuestions.vue', 'layers/themes/app/components/ThemeDetails.vue']
+    const uses = (f: string) => [...read(f).slice(read(f).indexOf('<template>')).matchAll(/<((?:Lazy)?U[A-Z][A-Za-z]+)/g)].map(m => m[1])
+    for (const f of serverOnly) {
+      expect(uses(f), f).toEqual(['UIcon'])
+      const drawn = guestFiles.flatMap(g => [...read(g).matchAll(new RegExp(`<(?:Lazy)?${componentName(f)}\\b[^>]*>`, 'g'))].map(m => m[0]))
+      expect(drawn.length, f).toBeGreaterThan(0)
+      expect(drawn.filter(t => !/\bhydrate-never\b/.test(t)), f).toEqual([])
+    }
+    expect(guestFiles.filter(f => f.endsWith('.vue') && !serverOnly.includes(f)).flatMap(f => uses(f).map(u => `${f}: <${u}>`))).toEqual([])
+  })
   it('the laptop calendar is loaded only on a tap: reka-ui and the date library are named nowhere else, and the calendar is only ever imported dynamically (#297, D186)', () => {
     const offenders: string[] = []
     for (const f of guestFiles) {
