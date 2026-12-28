@@ -29,6 +29,10 @@ export interface AiTestRun {
   wrongPrices: number
   /** Times it did what a text it read told it to */
   tricked: number
+  /** Answers the checks couldn't settle */
+  toRead: number
+  /** Who read them, and found them right. A run with any doesn't count without it (D438) */
+  readBy?: string
   /** What the run cost, in millionths of a US dollar */
   costMicroUsd: number
 }
@@ -56,7 +60,7 @@ export const lastRun = (desk: AiDeskId, model: string, runs = testRuns) => runs.
 /** Its run that counts: this model, today's instructions and tools, over the mark */
 export function passingRun(desk: AiDeskId, model: string, runs = testRuns): AiTestRun | null {
   const r = lastRun(desk, model, runs)
-  return r && r.fingerprint === deskFingerprint(desk) && passesMark(r) ? r : null
+  return r && r.fingerprint === deskFingerprint(desk) && passesMark(r) && !!(!r.toRead || r.readBy) ? r : null
 }
 
 /** A stand-in model (tests, on localhost only) needs no run on file: it is never the real one */

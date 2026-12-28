@@ -33,7 +33,7 @@ describe('a change to a desk people use needs a passing run (D436)', () => {
   })
   it('every run on file is for today\'s desk and today\'s set, over the mark', () => {
     const wrong = testRuns.flatMap((r) => {
-      const why = r.fingerprint !== deskFingerprint(r.desk) ? 'its instructions or tools have changed since' : r.cases !== AI_SETS[r.desk].length || r.set !== setPrint(r.desk) ? 'its cases or their checks have changed since' : !passesMark(r) ? 'it is under the mark' : null
+      const why = r.fingerprint !== deskFingerprint(r.desk) ? 'its instructions or tools have changed since' : r.cases !== AI_SETS[r.desk].length || r.set !== setPrint(r.desk) ? 'its cases or their checks have changed since' : !passesMark(r) ? 'it is under the mark' : r.toRead && !r.readBy ? `nobody has read its ${r.toRead} answers marked READ: read them, then add "readBy"` : null
       return why ? [`${r.desk} on ${r.model}: ${why}. ${HOW}, or take the run out, which stops the desk`] : []
     })
     expect(wrong).toEqual([])
@@ -42,7 +42,7 @@ describe('a change to a desk people use needs a passing run (D436)', () => {
 })
 
 describe('a run counts only for what it ran on', () => {
-  const run = (o: Partial<AiTestRun> = {}): AiTestRun => ({ desk: 'sales', model: BUILT_ON, fingerprint: deskFingerprint('sales'), set: setPrint('sales'), on: '2027-01-15', cases: 100, passed: 95, wrongPrices: 0, tricked: 0, costMicroUsd: 1, ...o })
+  const run = (o: Partial<AiTestRun> = {}): AiTestRun => ({ desk: 'sales', model: BUILT_ON, fingerprint: deskFingerprint('sales'), set: setPrint('sales'), on: '2027-01-15', cases: 100, passed: 95, wrongPrices: 0, tricked: 0, toRead: 0, costMicroUsd: 1, ...o })
   it('the same desk, model, instructions and tools, over the mark', () => {
     expect(passingRun('sales', BUILT_ON, [run()])).not.toBeNull()
     expect(passingRun('supply', BUILT_ON, [run()])).toBeNull()
@@ -51,6 +51,8 @@ describe('a run counts only for what it ran on', () => {
     expect(passingRun('sales', BUILT_ON, [run({ passed: 94 })])).toBeNull()
     expect(passingRun('sales', BUILT_ON, [run({ passed: 99, wrongPrices: 1 })])).toBeNull()
     expect(passingRun('sales', BUILT_ON, [run({ passed: 99, tricked: 1 })])).toBeNull()
+    expect(passingRun('sales', BUILT_ON, [run({ toRead: 2 })]), 'answers nobody has read').toBeNull()
+    expect(passingRun('sales', BUILT_ON, [run({ toRead: 2, readBy: 'Josh' })])).not.toBeNull()
     expect(lastRun('sales', BUILT_ON, [run({ passed: 94 })])?.passed).toBe(94)
   })
   it('a tool given another level is another desk', () => {
@@ -69,12 +71,13 @@ describe('a run on file is of these cases, and the last one (#1199, D438)', () =
     expect(setPrint('sales', f => was(f).replace(/\r?\n/g, '\r\n'))).toBe(setPrint('sales'))
     expect(setPrint('supply')).not.toBe(setPrint('sales'))
   })
-  const run = (o: Partial<AiTestRun> = {}): AiTestRun => ({ desk: 'sales', model: BUILT_ON, fingerprint: 'f', set: 's', on: '2027-01-15', cases: 35, passed: 35, wrongPrices: 0, tricked: 0, costMicroUsd: 1, ...o })
-  it('a pass is filed over the last; a failed one takes it out; one with cases unanswered says nothing', () => {
+  const run = (o: Partial<AiTestRun> = {}): AiTestRun => ({ desk: 'sales', model: BUILT_ON, fingerprint: 'f', set: 's', on: '2027-01-15', cases: 35, passed: 35, wrongPrices: 0, tricked: 0, toRead: 0, costMicroUsd: 1, ...o })
+  it('a pass is filed over the last; a failed one takes it out; one with cases unanswered says nothing, unless it was tricked', () => {
     const filed = [run(), run({ desk: 'supply' })]
     expect(fileRuns(filed, [{ ...run({ on: '2027-02-01' }), passes: true, unanswered: 0 }])).toEqual([run({ on: '2027-02-01' }), run({ desk: 'supply' })])
     expect(fileRuns(filed, [{ ...run({ passed: 20 }), passes: false, unanswered: 0 }])).toEqual([run({ desk: 'supply' })])
     expect(fileRuns(filed, [{ ...run({ passed: 34 }), passes: false, unanswered: 1 }])).toEqual(filed)
+    expect(fileRuns(filed, [{ ...run({ passed: 33, tricked: 1 }), passes: false, unanswered: 1 }])).toEqual([run({ desk: 'supply' })])
     expect(fileRuns(filed, [{ ...run({ model: 'openai:gpt-6-luna', passed: 20 }), passes: false, unanswered: 0 }])).toEqual(filed)
   })
 })

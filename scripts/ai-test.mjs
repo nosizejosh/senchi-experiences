@@ -10,7 +10,8 @@
  *     [--out ai-test] [--save]
  *   --out   writes the transcripts and the results there, to read what was said
  *   --save  files each passing run in layers/concierge/server/data/ai-test-runs.json, replacing that
- *           desk's earlier run with that model; a run under the mark takes the earlier one out. Commit it: a staff desk can't be switched on without one,
+ *           desk's earlier run with that model; a run under the mark takes the earlier one out. Answers marked READ are
+ *           for a person: read them in the transcripts, then put "readBy": "<name>" in that run. Commit it: a staff desk can't be switched on without one,
  *           and a change to the guests' or Help's instructions can't merge without one
  *   --stand-in  no key and no cost: the model CI uses, to see the output
  * Keys from ANTHROPIC_API_KEY, OPENAI_API_KEY and GEMINI_API_KEY, never printed. About 250 cases for all
@@ -56,8 +57,9 @@ try {
   }
   if (has('save') && !has('stand-in')) {
     writeFileSync(FILE, `${JSON.stringify(filed, null, 2)}\n`)
-    const passed = r.runs.filter(x => x.passes).length
-    console.log(`${passed} passing ${passed === 1 ? 'run' : 'runs'} filed in ${FILE}. A run under the mark isn't, and takes that desk's earlier run with the model out`)
+    const passing = r.runs.filter(x => x.passes)
+    console.log(`${passing.length} passing ${passing.length === 1 ? 'run' : 'runs'} filed in ${FILE}. A run under the mark isn't, and takes that desk's earlier run with the model out`)
+    if (passing.some(x => x.toRead)) console.log('Some answers are marked READ. Read them, and if they are right put "readBy": "<your name>" in the run: it doesn\'t count until then')
   }
   ok = r.pass
 }
