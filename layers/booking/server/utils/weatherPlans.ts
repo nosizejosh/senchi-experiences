@@ -26,6 +26,7 @@ import { shortDay } from '../../shared/utils/partnerPortal'
 import { lineWeather, moveAnswerMessage, moveNotice, moveStaffNotice, parseMetCompact, weatherClashes, weatherDue, weatherWarning, weatherWords, type WeatherHour } from '../../shared/utils/weather'
 import { emailOutcome, TRY_AGAIN_MINUTES } from '../../shared/utils/weatherChange'
 import { attentionRecipients } from './attention'
+import { changeCovers } from './changeCovers'
 import { emailOnce, needsCall, phoneOnce, raiseUntold, type Sent } from './sendOnce'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
@@ -247,7 +248,7 @@ export async function tellWarningsAgain(now = new Date()): Promise<string[]> {
     from booking_line l join booking b on b.id = l.booking_id join product p on p.id = l.product_id
     where b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid') and l.status not in ('cancelled', 'declined')
       and (l.weather->>'over')::boolean and l.weather_kept_at is null and l.move_asked_at is null and l.start_time <> '' and l.on_date + l.start_time::time > now() at time zone 'UTC'
-      and not exists (select 1 from weather_change c where c.line_id = l.id and c.status in ('asked', 'held'))
+      and not exists (select 1 from weather_change c where ${changeCovers(sql`l.id`)} and c.status in ('asked', 'held'))
       and ${whatsappOwes('weather_alert', sql`l.id::text || ':' || l.on_date::text || ':' || l.start_time`)}
     order by l.on_date, l.start_time limit 50`)).rows as unknown as Array<Warned & { weather: Parameters<typeof warnGuest>[1] & { askable?: boolean }, rain: number | null, wind: number | null }>
   const s = receiptSettings()
@@ -345,7 +346,7 @@ export async function guestWeatherChoice(b: { id: string, organizationId: string
   if (!p?.outdoors || !l.weather?.over) throw new BookingError(409, 'Moves are for outdoor stops whose forecast crosses the partner\'s line.')
   if (l.moveAskedAt) throw new BookingError(409, 'A move has already been asked for this stop. Ask us if you\'d like to change anything else.')
   // One change ask per stop at a time (#590, D261)
-  const [open] = (await db.execute(sql`select 1 from weather_change where line_id = ${l.id}::uuid and status in ('asked', 'held') limit 1`)).rows
+  const [open] = (await db.execute(sql`select 1 from weather_change c where ${changeCovers(sql`${l.id}::uuid`)} and c.status in ('asked', 'held') limit 1`)).rows
   if (open) throw new BookingError(409, 'A change is already asked for this stop. I\'ll show the answer here.')
   if (l.onDate <= today(now)) throw new BookingError(409, 'The day has started: ask us to change anything now.')
   if (!l.supplierOrganizationId) throw new BookingError(409, 'This one can\'t be moved here. Ask us and we\'ll arrange it.')

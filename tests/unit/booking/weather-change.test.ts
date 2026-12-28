@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, emailOutcome, nextDayOf, nightCountOf, pickSwaps, statusAfterChange, staysOnLastNight, supplierKey, swapTakes, swapRefund, endedWhy, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
+import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, emailOutcome, nextDayOf, nextDayWords, nightCountOf, pickSwaps, statusAfterChange, staysOnLastNight, supplierKey, swapTakes, swapRefund, endedWhy, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
 import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
 import { checkRules, rulesAsMade } from '../../../layers/shared/shared/utils/ruleSettings'
 
@@ -349,5 +349,23 @@ describe('endedWhy: why a change ended (#901, D397)', () => {
     expect(endedWhy({ endedReason: 'full', events: [ended] })).toBe('full')
     expect(endedWhy({ endedReason: 'full', events: [ended, { ...ended, why: 'night_added' }] })).toBe('night_added')
     expect(endedWhy({ endedReason: null, events: [{ kind: 'applied' }] })).toBeNull()
+  })
+})
+
+describe('two stops of the last day in one change (#1008, D463)', () => {
+  const brand = { name: 'S', short: 'S', tagline: '' }
+  const both = { kind: 'next_day' as const, label: 'Island cruise', fromDate: '2027-03-14', fromTime: '14:00', toDate: '2027-03-15', toTime: '14:00', extraNight: true, swapLabel: null, also: [{ label: 'Forest walk', time: '10:00', count: { from: '1 car', to: '2 cars' } }] }
+  it('says each stop with its own time, the day once and the night once', () => {
+    expect(changeWords(both)).toBe('Island cruise at 14:00 and Forest walk at 10:00, now 2 cars (1 car booked) moved to Mon 15 Mar, with one more night')
+    expect(nextDayWords({ ...both, also: [{ label: 'Forest walk', time: '10:00', count: null }] })).toBe('Island cruise at 14:00 and Forest walk at 10:00 on Mon 15 Mar, with one more night')
+    expect(nextDayWords({ ...both, also: null })).toBe('Island cruise on Mon 15 Mar 14:00, with one more night')
+  })
+  it('asks the partner for all its stops at once, and tells the guest they all stay after a no', () => {
+    const ask = changeAskNotice({ role: 'stop', change: both, code: 'C', link: 'L', brand })
+    expect(ask.subject).toBe('Weather change: move Island cruise and Forest walk to the next day? (C)')
+    expect(ask.text).toContain('Island cruise at 14:00 and Forest walk at 10:00')
+    expect(ask.text).toContain('on Mon 15 Mar instead of Sun 14 Mar')
+    const no = changeGuestMessage({ kind: 'declined', change: both, suppliers: ['Dodi World'], supplier: 'Dodi World', payPesewas: 0, backPesewas: 0, link: 'L', brand })
+    expect(no.text).toContain('Island cruise and Forest walk stay on Sun 14 Mar. Nothing was charged.')
   })
 })
