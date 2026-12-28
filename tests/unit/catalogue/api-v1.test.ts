@@ -114,13 +114,15 @@ describe('v1 mappers', () => {
   })
 
   it('a trip is what its organiser\'s page shows, and nothing about who is going (#1066, D416)', () => {
-    const t = { code: 'abcdefghjkmn', title: 'Class of 2004', theme: 'lake-day-out', occasion: 'Lake day-out', date: '2027-03-13', nights: null, stops: 'Guided gorge walk', places: 8, left: 5, until: '2027-03-06', state: 'open', price: { perPersonPesewas: 23500, toConfirm: [], hostPrices: false, people: 8 }, organiser: { name: 'Kofi Test', slug: 'kofi-test', phone: '+233240000000' }, taken: 3, listed: true, tokens: {}, roster: [{ firstName: 'Efua' }], place: 'Dodi jetty' }
+    const t = { code: 'abcdefghjkmn', title: 'Class of 2004', theme: 'lake-day-out', occasion: 'Lake day-out', date: '2027-03-13', nights: null, stops: ['Guided gorge walk'], places: 8, left: 5, until: '2027-03-06', state: 'open', price: { perPersonPesewas: 23500, toConfirm: [], hostPrices: false, people: 8 }, organiser: { name: 'Kofi Test', slug: 'kofi-test', phone: '+233240000000' }, taken: 3, listed: true, tokens: {}, roster: [{ firstName: 'Efua' }], place: 'Dodi jetty' }
     expect(v1Trip(t as never, origin)).toEqual({
-      title: 'Class of 2004', url: 'https://example.test/g/abcdefghjkmn', occasion: { slug: 'lake-day-out', name: 'Lake day-out', url: 'https://example.test/lake-day-out' }, date: '2027-03-13', nights: null, summary: 'Guided gorge walk',
-      organiser: { slug: 'kofi-test', name: 'Kofi Test', url: 'https://example.test/o/kofi-test' }, status: 'open', places: 8, placesLeft: 5, joinBy: '2027-03-06', perPersonPesewas: 23500, currency: 'GHS', priceComplete: true
+      title: 'Class of 2004', url: 'https://example.test/g/abcdefghjkmn', occasion: { slug: 'lake-day-out', name: 'Lake day-out', url: 'https://example.test/lake-day-out' }, date: '2027-03-13', nights: null, stops: ['Guided gorge walk'],
+      organiser: { slug: 'kofi-test', name: 'Kofi Test', url: 'https://example.test/o/kofi-test' }, status: 'open', places: 8, placesLeft: 5, joinBy: '2027-03-06', perPersonPesewas: 23500, currency: 'GHS', stopsToPrice: 0, hostConfirms: false, priceComplete: true
     })
     const part = v1Trip({ ...t, state: 'full', left: 0, price: { ...t.price, toConfirm: ['Lunch'] } } as never, origin)
-    expect([part.status, part.priceComplete]).toEqual(['full', false])
+    expect([part.status, part.stopsToPrice, part.hostConfirms, part.priceComplete]).toEqual(['full', 1, false, false])
+    const large = v1Trip({ ...t, price: { ...t.price, hostPrices: true } } as never, origin)
+    expect([large.stopsToPrice, large.hostConfirms, large.priceComplete]).toEqual([0, true, false])
   })
 
   it('an availability day keeps the engine line without its label or unit price', () => {

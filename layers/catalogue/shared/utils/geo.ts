@@ -201,7 +201,7 @@ function intro(site: GeoSite): string[] {
 
 /** Group trips anyone can join, and who runs them (#1066); nothing while no organiser's page is open */
 const organiserLines = (site: GeoSite, organisers: GeoOrganiser[]) => organisers.length
-  ? ['', '## Group trips to join', '', 'People who run group trips. Each traveller joins from the trip\'s page and pays their own share there.', '', ...organisers.map(o => `- [${md(o.name)}](${organiserUrl(site, o.slug)})${o.line ? `: ${md(o.line)}` : ''}`), `- [Trips open to join, as JSON](${url(site, '/api/v1/trips')}): the day, the price a person and the places left`]
+  ? ['', '## Group trips to join', '', 'People who run group trips. Each traveller joins from the trip\'s page, which costs nothing, and pays their own share there once the trip is booked.', '', ...organisers.map(o => `- [${md(o.name)}](${organiserUrl(site, o.slug)})${o.line ? `: ${md(o.line)}` : ''}`), `- [Trips open to join, as JSON](${url(site, '/api/v1/trips')}): the day, the price a person and the places left`]
   : []
 
 export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = []): string {

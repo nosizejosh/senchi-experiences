@@ -102,7 +102,11 @@ const guestPhone = () => `+447700${900000 + (foreign++ % 100000)}`
 const anon = person()
 const call = (m, path, body, token) => anon(m, path, body, from(), token ? { 'x-group-member': token } : {})
 /** What search engines and assistants are given (#1066): is the organiser in the sitemap and both llms files, and their trips in the API */
-const text = async p => (await fetch(`${H}${p}`, { headers: { 'x-forwarded-for': from() } })).text()
+const text = async (p) => {
+  const res = await fetch(`${H}${p}`, { headers: { 'x-forwarded-for': from() } })
+  if (!res.ok) throw new Error(`${p} returned ${res.status}`)
+  return res.text()
+}
 async function found(slug) {
   const [map, llms, full, api] = await Promise.all(['/sitemap.xml', '/llms.txt', '/llms-full.txt', '/api/v1/trips'].map(text))
   const trips = (JSON.parse(api).trips ?? []).filter(t => t.organiser.slug === slug)
@@ -270,7 +274,16 @@ try {
   let f = await found(slug)
   const [t] = f.trips
   check(f.seen === '111 1' && t.url.endsWith(`/g/${plan.code}`) && t.organiser.name === NAME && t.date === DAY && t.places === 6 && t.placesLeft === 5 && t.joinBy === until && t.perPersonPesewas === 23500 && t.priceComplete === true && t.status === 'open', `search engines and assistants find them and the trip (${f.seen}, ${JSON.stringify(t).slice(0, 200)})`)
-  check(!f.raw.includes(MARK) && !/secretcomment|roster|members|"Kofi"/.test(f.raw) && !PHONES.some(p => f.raw.includes(p)) && Object.keys(t).sort().join() === 'currency,date,joinBy,nights,occasion,organiser,perPersonPesewas,places,placesLeft,priceComplete,status,summary,title,url', 'and nothing about who is going or where to meet')
+  check(!f.raw.includes(MARK) && !/secretcomment|roster|members|"Kofi"/.test(f.raw) && !PHONES.some(p => f.raw.includes(p)) && Object.keys(t).sort().join() === 'currency,date,hostConfirms,joinBy,nights,occasion,organiser,perPersonPesewas,places,placesLeft,priceComplete,status,stops,stopsToPrice,title,url' && t.title === 'Old students\' lake day' && t.stops.join() === 'Zz check organiser walk', 'and nothing about who is going or where to meet')
+  // What an organiser types stays on their page: a number in a trip's name doesn't go on, and nor does a stop they renamed
+  await q(`UPDATE group_plan SET version = version + 1, plan = jsonb_set(jsonb_set(plan, '{name}', '"Pay 024 455 5019"'), '{stops,0,label}', '"see www.evil.example"') WHERE code = $1`, [plan.code])
+  f = await found(slug)
+  check(f.trips[0]?.title === 'Lake day-out' && f.trips[0].stops.join() === 'Zz check organiser walk' && !/024 455|evil/.test(f.raw), `a link or a number an organiser typed isn't passed on (${f.trips[0]?.title}, ${f.trips[0]?.stops})`)
+  await q(`UPDATE group_plan SET version = version + 1, plan = jsonb_set(jsonb_set(plan, '{name}', '"Old students'' lake day"'), '{stops,0,label}', '"Organiser walk"') WHERE code = $1`, [plan.code])
+  await q(`UPDATE group_plan SET open_until = current_date - 1 WHERE code = $1`, [plan.code])
+  const past = await found(slug)
+  await q(`UPDATE group_plan SET open_until = $2 WHERE code = $1`, [plan.code, until])
+  check(past.trips.length === 0 && (await found(slug)).trips.length === 1, 'past its last day it isn\'t given, and is again with a later one')
   await set({ listed: false })
   check((await call('GET', `/api/organisers/${slug}`)).json?.trips.length === 0, 'and doesn\'t once they take it off')
   f = await found(slug)
@@ -392,6 +405,8 @@ try {
   check((await run('PUT', `/api/organiser/trips/${third.code}`, { open: true, places: 4, until, listed: true }, third.token)).status === 409, 'no more trips open at once than the setting allows')
 
   console.log('== a pause')
+  await q(`UPDATE group_plan SET open_listed = true, open_now = true, open_until = on_date - 1, version = version + 1 WHERE code = $1`, [plan.code])
+  const shown = (await found(slug)).trips.length
   const pause = (paused, who = admin) => who('POST', `/api/admin/organisers/${org.id}/pause`, { paused, reason: 'A check pauses this page' })
   await q(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
   check((await pause(true, owner)).status === 403 && (await pause(true)).status === 403, 'needs a sys-admin with two-step sign-in (403)')
@@ -400,14 +415,14 @@ try {
   r = await call('GET', `/api/organisers/${slug}`)
   check(r.text === '{"paused":true}', `their page names nobody (${r.text.slice(0, 80)})`)
   check((await fetch(H + photo)).status === 404, 'and the photo is closed')
-  check((await found(slug)).seen === '000 0', 'the sitemap, llms.txt and the API have let them go at once')
+  check(shown > 0 && (await found(slug)).seen === '000 0', 'the sitemap, llms.txt and the API have let them go at once')
   r = await joinTrip(plan.code, {})
   check(r.status === 409 && r.json?.data?.open === 'paused' && (await call('GET', `/api/groups/${plan.code}`)).json.open.state === 'paused', 'nobody new joins')
   check((await run('GET', `${trip}/numbers`, undefined, plan.token)).status === 403 && (await set({ places: 12 })).status === 403 && (await act(plan.code, plan.token, { do: 'add', firstName: 'Late' })).status === 409, 'they can\'t add anyone, read numbers or change the trip')
   check((await call('GET', `/api/groups/${plan.code}`, undefined, ticked.json.token)).json?.me?.firstName === 'Yaw', 'people already in keep their plan')
   await withTwoStep(db, adminEmail, () => pause(false))
   check((await call('GET', `/api/organisers/${slug}`)).json?.paused === false, 'opened again')
-  check((await found(slug)).seen.startsWith('111'), 'and found again')
+  check((await found(slug)).seen === `111 ${shown}`, `and found again, trips and all (${shown})`)
 
   console.log('== handing over')
   const gone = await newPlan('Handed over')
