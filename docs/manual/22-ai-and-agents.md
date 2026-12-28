@@ -33,7 +33,7 @@ The month comes from when the visit, call or booking happened (UTC). Refresh, th
 
 | Desk | What it does | It never |
 | --- | --- | --- |
-| **Guests** | The concierge: answers guests in the planner and on WhatsApp ([32 The concierge](32-concierge.md)) | takes payment, holds places, or sees names or numbers |
+| **Guests** | The concierge: answers guests in the planner and on WhatsApp ([32 The concierge](32-concierge.md)) | takes payment, holds places, or sees phone numbers, emails or booking codes. A name someone types isn't taken out |
 | **Help** | Ask Help: answers from this manual | answers from anywhere else |
 | **Sales** | Drafts approaches, follow-ups and quotes | sends a message, or gives a price the quote engine didn't |
 | **Supply** | Checks what partners and scouts send in, and drafts listings | publishes a product, or changes a rate |
@@ -69,6 +69,6 @@ Each desk has 30 or more fixed questions with what must be true of any answer: p
 3. Download **ai-desk-tests** at the bottom and read `transcripts.md`: what it said to each question.
 4. To count a passing run, put its `ai-test-runs.json` in `layers/concierge/server/data/` by pull request (or ask Claude to).
 
-A run counts for one model and the desk as it was. When its instructions or tools change, or the model does, the card says **Out of date** or **Not run yet** and the desk stops until it is run again; its work waits for a person.
+A run counts for one model and the desk as it was. When the AI model changes, the card says **Not run yet** and the desk stops until its tests have passed with the new one; its work waits for a person. When its instructions, tools or tests change, the change can't merge until the run is made again or taken out, which stops the desk too. **Guests and Help are different:** they are switched on Railway, and a new model there is not stopped. Run their tests with it first: the card says whether they have passed.
 
 At its cap a desk stops until the 1st of the month, or until you raise it. Nothing it missed runs later by itself: it is on the list for a person.
