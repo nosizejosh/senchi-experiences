@@ -87,9 +87,10 @@ To pull a story in Supabase: `select at, action, actor_kind, facts from activity
 `GET /api/admin/activity`, its file `POST …/export`, and `PlatformActivity.vue`.
 
 - **Its reader is its own:** `platformFeed()` has no `mayRead()`, so only a route that has checked for a sys-admin may call it (a test lists them). Never widen the tenants' reader instead.
-- **A story** is `storyKey()` (what was pasted) and `story()` (what it pulls). A payment also brings what its own request, run or notice did, for its booking or for none, so a sweep that touched fifty bookings brings one.
+- **A story** is `storyKey()` (what was pasted) and `story()` (what it pulls). Each key is looked up by its own index (`anyOf()`), never in one long `or`. A payment also brings what its own request or notice did, for its booking or for none, and of a job run only its booking's, so a sweep that touched fifty bookings brings one.
+- **Words** go beside an event with `trace({ words })`, both or neither. `forgetWords()` takes a booking's when its guest is forgotten; words about no booking stay until their event goes, so ask staff to leave names out.
 - **`request_id` is at the end of each line of the server's log,** so a line in Railway and a story here find each other.
-- **Jumps:** `lookForJumps()`, queue `activity.jumps`, at 17 minutes past each hour: today against the average of 28 days, in `WHAT` by what counts as one. A new kind goes there, in `ACTIVITY_ALERT_RULES`, in `JUMPS` (its words) and in the table's check.
+- **Jumps:** `lookForJumps()`, queue `activity.jumps`, at 17 minutes past each hour: today and yesterday, each against the average of the 28 days before it, in `WHAT` by what counts as one. The key `kind:day` keeps it from being told twice. A new kind goes there, in `ACTIVITY_ALERT_RULES`, in `JUMPS` (its words) and in the table's check.
 - **AI agents' reads** are `agent_call_day`, a number a day for each way in and assistant, counted in the plugin that wraps every request. The monthly counts in System → AI and agents (D113) are as they were.
 
 ## Checks

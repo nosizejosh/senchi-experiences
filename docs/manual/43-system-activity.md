@@ -31,11 +31,11 @@ People are shown by name here. A guest is "the guest": no line knows who they we
 
 ## Download it
 
-**Download CSV** takes the lines your filters show, up to 10,000. It needs two-step sign-in and a reason. That you did it is a line under **Who looked**, with your reason beside it.
+**Download CSV** takes the lines your filters show, up to 10,000. It needs two-step sign-in and a reason. That you did it is a line under **Who looked**, with your reason beside it. Leave guests' names out of the reason: forgetting a guest doesn't reach it.
 
 ## When something jumps
 
-Every hour the site compares today with a usual day of the last four weeks. It emails you, and sends to the team's phones if they are set, when there are more than usual:
+Every hour the site compares today, and yesterday once it is over, with a usual day of the four weeks before. It emails you, and sends to the team's phones if they are set, when there are more than usual:
 
 | What | Told at |
 | --- | --- |
@@ -44,7 +44,7 @@ Every hour the site compares today with a usual day of the last four weeks. It e
 | Failed sign-ins | 3 times, and at least 20 |
 | Guests forgotten because they asked | 3 times, and at least 5 |
 
-Each is told once a day. The email's link opens on those lines. Change the numbers under **The log itself**, in **When to tell us something jumped**.
+The larger of the two counts. Each is told once for a day. The email's link opens on those lines. Change the numbers under **The log itself**, in **When to tell us something jumped**.
 
 ## AI assistants
 

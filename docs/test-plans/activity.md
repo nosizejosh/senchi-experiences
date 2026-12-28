@@ -178,7 +178,7 @@ Tests for what happened and who did it (#989, D402, D403, D425, D426). Expected 
 1. Under **Payment received** tap **What it belongs to**, then the payment.
 2. Clear the filters. Copy the transaction's number from Paystack's dashboard and pull its story.
 
-**Expected:** Both show the same lines: **Checkout opened**, **Payment received**, **Now: Waiting on a partner**, and any refund. No other booking's line is there.
+**Expected:** Both show the same lines: **Terms agreed**, **Checkout opened**, **Payment received**, **Now: Waiting on a partner**, and any refund. No other booking's line is there.
 
 ### E3. Narrow it · 4 min · sysadmin
 **Steps:**
@@ -203,11 +203,11 @@ Tests for what happened and who did it (#989, D402, D403, D425, D426). Expected 
 
 ### E6. When something jumps · 6 min · sysadmin
 **Steps:**
-1. Under **The log itself**, in **When to tell us something jumped**, set **Failed sign-ins** to 3 and save with the reason `Test`.
+1. Under **The log itself**, in **When to tell us something jumped**, set **Failed sign-ins** to 3 (it is told at 3 or at three usual days, whichever is more) and save with the reason `Test`.
 2. In a private window, sign in with a wrong password three times. Wait until 20 minutes past the next hour.
 3. Put the setting back to 20.
 
-**Expected:** One email to the attention addresses: **More failed sign-ins than usual**, with how many today and how many is usual. Its link opens on those lines, each **Failed**. No second email the same day.
+**Expected:** One email to the attention addresses: **More failed sign-ins than usual**, with how many that day and how many is usual. Its link opens on those lines, each **Failed**. No second email about the same day.
 
 ### E7. On a phone · 3 min · sysadmin
 **Steps:**
