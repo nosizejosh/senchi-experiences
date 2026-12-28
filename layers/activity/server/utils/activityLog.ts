@@ -41,7 +41,7 @@ async function totalsOf(tx: Tx, day: string): Promise<Record<ActivityClass, Tota
       encode(sha256(coalesce(string_agg(sha256(convert_to(${ROW}, 'UTF8')), ''::bytea order by e.id), ''::bytea)), 'hex') as hash
     from (values ('money'), ('access'), ('rest')) k(kept_as)
     left join activity_event e on ${KEPT_AS} = k.kept_as and e.written_at >= ${`${day}T00:00:00Z`}::timestamptz and e.written_at < ${dayAfter(day)}::timestamptz
-    group by k.kept_as`)).rows as Array<{ keptAs: ActivityClass } & Totals>
+    group by k.kept_as`)).rows as Array<{ keptAs: ActivityClass, events: number, hash: string }>
   return Object.fromEntries(rows.map(r => [r.keptAs, { events: r.events, hash: r.hash }])) as Record<ActivityClass, Totals>
 }
 
