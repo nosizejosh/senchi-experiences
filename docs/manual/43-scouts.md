@@ -47,7 +47,7 @@ Signing out clears the phone. If something hasn't been sent, it says so first.
 
 ## What a pack holds
 
-What a guest would buy and how it is booked, every price, what is included, the days and how many they take, the notice they need, where guests meet them, and three to six photos with who took them. For something on the water, or a tour, photos of the licence and the insurance as well.
+What a guest would buy and how it is booked, every price, what is included, the days and how many they take, the notice they need, where guests meet them, and photos with who took them: three to six by default. For something on the water, or a tour, photos of the licence and the insurance as well, by default.
 
 A scout never asks how to pay a partner. They give that themselves once they have joined.
 
@@ -68,4 +68,4 @@ A visit moves the status by itself. Nobody there changes nothing.
 
 ## When two scouts find the same business
 
-The same phone number within 50 metres is the same business, so the second one is refused. The scout is told that we have it, not who found it. You can change the distance under **Scouts** at the bottom of the page, with how far past an area's edge a pin still counts and how many prospects a scout can add in a day. Changes need two-step sign-in and a reason.
+The same phone number within 50 metres, by default, is the same business, so the second one is refused. The scout is told that we have it, not who found it. You can change the distance under **Scouts** at the bottom of the page, with how far past an area's edge a pin still counts and how many prospects a scout can add in a day. Changes need two-step sign-in and a reason.
