@@ -17,6 +17,7 @@
 import { globSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { waitFor } from './lib/money-test.mjs'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
@@ -71,7 +72,7 @@ for (const path of pages) {
   const res = await page.goto(base + path, { waitUntil: 'networkidle' })
   // The app fetches a few pieces once the browser is idle (LazyAppUpdate, the toaster): until no script has moved for a second
   await page.evaluate(() => new Promise(done => requestIdleCallback(() => done(), { timeout: 3000 })))
-  for (const until = Date.now() + 20_000; Date.now() < until && (pending.size || Date.now() - last < 1000);) await new Promise(r => setTimeout(r, 100))
+  await waitFor(() => !pending.size && Date.now() - last > 1000, done => done, { ceilingMs: 20_000 })
   const got = Object.values(files).sort((a, b) => b.bytes - a.bytes)
   const total = got.reduce((n, f) => n + f.bytes, 0)
   const held = []
