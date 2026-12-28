@@ -9,6 +9,7 @@ import { eq, and } from 'drizzle-orm'
 import { getAuthSession, useServerAuth } from './auth'
 import { useDB } from './db'
 import { member } from '../database/schema'
+import { onTheTeam } from './teamGate'
 
 /**
  * Check org permission using Better Auth's native access control.
@@ -59,7 +60,7 @@ export async function getActiveOrgId(event: H3Event): Promise<string> {
     const userMembership = await db
       .select({ organizationId: member.organizationId })
       .from(member)
-      .where(eq(member.userId, session.user.id))
+      .where(and(eq(member.userId, session.user.id), onTheTeam))
       .limit(1)
     
     if (userMembership.length === 0) {
@@ -76,7 +77,7 @@ export async function getActiveOrgId(event: H3Event): Promise<string> {
     const [stillMember] = await db
       .select({ id: member.id })
       .from(member)
-      .where(and(eq(member.organizationId, activeOrgId), eq(member.userId, session.user.id)))
+      .where(and(eq(member.organizationId, activeOrgId), eq(member.userId, session.user.id), onTheTeam))
       .limit(1)
     if (!stillMember) {
       throw createError({

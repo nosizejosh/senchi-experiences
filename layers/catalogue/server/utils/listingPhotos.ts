@@ -4,6 +4,7 @@ import { member, partnerListing, product, productPhoto } from '~~/server/databas
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
+import { onTheTeam } from '~~/server/utils/teamGate'
 import { destroyGuestPhoto, drawGuestPhoto, storeGuestPhoto } from '../../../files/server/utils/guestPhoto'
 import { LISTING_PHOTO_LEAST_WIDTH, LISTING_PHOTO_WORDS, LISTING_UPLOADS_MAX } from '../../shared/utils/listingPhoto'
 import { OWN_PHOTO_WIDTHS, ownPhotoAddress, ownPhotoId, type ProductPhoto } from '../../shared/utils/photos'
@@ -71,7 +72,7 @@ export async function photoAudience(id: string, viewer: () => Promise<{ id: stri
   const user = await viewer()
   if (!user) return null
   if (isSystemAdmin(user.role)) return 'private'
-  const orgs = (await db.select({ id: member.organizationId }).from(member).where(eq(member.userId, user.id))).map(m => m.id)
+  const orgs = (await db.select({ id: member.organizationId }).from(member).where(and(eq(member.userId, user.id), onTheTeam))).map(m => m.id)
   if (row.partner && orgs.includes(row.partner)) return 'private'
   return orgs.includes(row.host) && (onProduct || (!!row.sent && row.sent !== 'draft')) ? 'private' : null
 }
