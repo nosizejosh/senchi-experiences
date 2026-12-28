@@ -52,7 +52,7 @@ const closed = computed(() => props.register.closed.risks.length + props.registe
         <h2 id="papers" class="scroll-mt-4 text-base font-semibold text-highlighted">Dates to keep</h2>
         <UButton label="Add a date" icon="i-lucide-plus" size="sm" color="neutral" variant="outline" @click="paper = 'new'" />
       </div>
-      <p class="text-xs text-muted">Licences, registrations, cover and filings, the soonest first. Each is <b>Crossed</b> from {{ register.lapseDays }} days before it lapses.</p>
+      <p class="text-xs text-muted">Licences, registrations, cover and filings, the soonest first. Each is <b>Crossed</b> from {{ register.lapseDays }} days before it lapses, or less for one that comes round often.</p>
       <p v-if="!register.papers.length" class="text-sm text-muted">Nothing is listed.</p>
       <ul v-else class="divide-y divide-default rounded-lg border border-default">
         <li v-for="p in register.papers" :key="p.id" :data-paper="p.name" :data-state="p.state">

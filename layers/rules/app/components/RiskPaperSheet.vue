@@ -18,6 +18,12 @@ const reason = ref('')
 const closing = ref(false)
 const busy = ref(false)
 const problem = ref('')
+/** Someone else changed it: closing this reads theirs, so opening it again shows them */
+const old = ref(false)
+function shut() {
+  emit('close')
+  if (old.value) emit('saved')
+}
 async function send(path: string, method: 'POST' | 'PATCH', body: Record<string, unknown>, said: string) {
   busy.value = true
   problem.value = ''
@@ -28,20 +34,24 @@ async function send(path: string, method: 'POST' | 'PATCH', body: Record<string,
     emit('saved')
   }
   catch (e) {
+    old.value ||= (e as { statusCode?: number }).statusCode === 409
     problem.value = (e as { data?: { statusMessage?: string } }).data?.statusMessage ?? 'That didn\'t save. Try again.'
   }
   finally {
     busy.value = false
   }
 }
-const typed = () => { const d = draft.value; return { name: d.name, kind: d.kind, lapsesOn: d.lapsesOn || null, everyMonths: d.everyMonths || null, ownerId: d.owner === OWNER ? null : d.owner, note: d.note.trim() || null } }
+const typed = () => typedOf(draft.value)
+function typedOf(d: ReturnType<typeof start>) { return { name: d.name, kind: d.kind, lapsesOn: d.lapsesOn || null, everyMonths: d.everyMonths || null, ownerId: d.owner === OWNER ? null : d.owner, note: d.note.trim() || null } }
+/** Only what was changed here */
+const sent = () => { const [now, was] = [typed(), typedOf(start())]; return Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== was[k as keyof typeof was])) }
 const add = () => send('', 'POST', typed(), 'Date added')
-const save = () => send(`/${props.paper!.id}`, 'PATCH', { ...typed(), reason: reason.value, basedOn: props.paper!.updatedAt }, 'Saved')
+const save = () => send(`/${props.paper!.id}`, 'PATCH', { ...sent(), reason: reason.value, basedOn: props.paper!.updatedAt }, 'Saved')
 const close = (closed: boolean) => send(`/${props.paper!.id}/close`, 'POST', { closed, reason: reason.value, basedOn: props.paper!.updatedAt }, closed ? 'Closed' : 'Opened again')
 </script>
 
 <template>
-  <USlideover :open="true" :title="paper?.name ?? 'A new date'" :description="paper ? paper.closed ? 'Closed.' : paper.lapsesOn ? `${dayWords(paper.lapsesOn)}. ${paper.says}.` : 'Nobody has given it a date yet, so it may have lapsed already.' : 'A licence, a registration, cover or a filing with a day it lapses or falls due.'" :ui="{ content: 'max-w-xl' }" @update:open="(v: boolean) => { if (!v) emit('close') }">
+  <USlideover :open="true" :title="paper?.name ?? 'A new date'" :description="paper ? paper.closed ? 'Closed.' : paper.lapsesOn ? `${dayWords(paper.lapsesOn)}. ${paper.says}.` : 'Nobody has given it a date yet, so it may have lapsed already.' : 'A licence, a registration, cover or a filing with a day it lapses or falls due.'" :ui="{ content: 'max-w-xl' }" @update:open="(v: boolean) => { if (!v) shut() }">
     <template #body>
       <div class="space-y-6" data-paper-open>
         <div v-if="!paper?.closed" class="space-y-4">

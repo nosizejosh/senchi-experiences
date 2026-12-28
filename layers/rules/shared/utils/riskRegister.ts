@@ -51,10 +51,6 @@ export const reasonProblem = (reason: string | null | undefined): string | null 
   return r.length < 3 ? 'Say why, in a few words.' : r.length > RISK_TEXT.reason ? `Why: at most ${RISK_TEXT.reason} letters.` : null
 }
 
-/** Reviewed this many days ago, against R38's limit: on the last day it is still in time */
-export const reviewDue = (daysSince: number, reviewDays: number) => daysSince > reviewDays
-/** This many days left, against R38's: on the first of them it is due */
-export const paperDue = (daysLeft: number, lapseDays: number) => daysLeft <= lapseDays
 export const paperWords = (daysLeft: number) => daysLeft < 0 ? `Lapsed ${-daysLeft} ${daysLeft === -1 ? 'day' : 'days'} ago` : daysLeft === 0 ? 'Lapses today' : `Lapses in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`
 
 /**
@@ -70,11 +66,12 @@ export function riskState(warnings: ControlState[]): ControlState {
 export const byScore = (a: { likelihood: number, impact: number, state: ControlState, name: string }, b: { likelihood: number, impact: number, state: ControlState, name: string }) =>
   riskScore(b) - riskScore(a) || CONTROL_ORDER.indexOf(a.state) - CONTROL_ORDER.indexOf(b.state) || a.name.localeCompare(b.name)
 
-/** The same day so many months on; the 31st of a shorter month is its last day */
+/** The same day so many months on; a month's last day stays one, so 31 January, 28 February and 31 March don't wear down to the 28th */
 export function monthsOn(day: string, months: number): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number]
   const last = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate()
-  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last))).toISOString().slice(0, 10)
+  const atEnd = d === new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return new Date(Date.UTC(y, m - 1 + months, atEnd ? last : Math.min(d, last))).toISOString().slice(0, 10)
 }
 
 /** The day Josh went through the plan's scores and kept them all (28 December 2026): the seeds' last review */

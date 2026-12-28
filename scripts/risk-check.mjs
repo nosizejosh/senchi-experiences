@@ -85,6 +85,10 @@ try {
   const paper = name => [...reg.papers, ...reg.closed.papers].find(x => x.name === name)
   same(`${reg.risks.length} ${reg.papers.length}`, '16 4', 'risks and papers')
   same(reg.risks.map(x => x.score).join(' '), '20 16 15 12 12 12 12 12 12 10 10 9 8 8 8 8', 'by score')
+  same(reg.risks.every(x => x.reviewedOn === '2026-12-28'), true, 'last reviewed the day Josh kept the scores')
+  // From here on as if they were reviewed today, or what is due would depend on the day this runs
+  await q('UPDATE risk SET reviewed_on = $1', [day(0)])
+  await morning()
   check(reg.papers.every(x => x.state === 'none' && x.says === 'It needs a date'), `a paper with no date is never fine: ${reg.papers.map(x => x.state).join()}`)
   same((await room()).rules.find(x => x.id === 'R38').state, 'none', 'and R38 can\'t say it is inside')
 
@@ -155,13 +159,23 @@ try {
   await morning()
   await morning()
   same((await tasks()).map(t => `${t.risk_id === cash.id} ${t.days}`).join(), 'true 36', 'at 36 days one, after two mornings')
-  await boss.send('rules.measures-now', {})
   const r38 = async () => (await room()).rules.find(x => x.id === 'R38')
-  const late = await waitFor(r38, x => x.state === 'red', { ceilingMs: 60_000 })
+  const late = await r38()
   same(`${late.state} ${late.lines[0].label} ${late.lines[0].value}`, 'red Cash runs short, since its review 36 days', 'R38')
   same(late.tasks.map(t => `${t.label} > ${t.to}`).join(), '1 risk to review > control-room#risks', 'and its button')
   const behind = (await admin('GET', `/api/admin/control-room/behind?measure=risk_review&part=${encodeURIComponent(late.lines[0].part)}`)).json
   same(behind.sections.map(x => x.rows.map(y => `${y.label}, ${y.note}`)).flat().join(), `Cash runs short, last reviewed ${day(-36)}`, 'what is behind it')
+  // Someone else's change ends nobody's task but its own: a limit that moved is no one's doing
+  await q('UPDATE risk SET reviewed_on = $1 WHERE id = $2', [day(-40), risk('Fraud').id])
+  await morning()
+  same((await tasks()).length, 2, 'a second late one')
+  await q(`INSERT INTO platform_setting (key, value) VALUES ('rules.r38', '{"reviewDays": 38, "lapseDays": 30, "level": 1}')`)
+  reg = (await room()).register
+  same((await send(risk('What we keep slips'), { signs: 'A slow month', reason: 'Something else to look for' })).status, 200, 'R38 moves to 38 days, and another risk is changed')
+  same(JSON.stringify(await q('SELECT done_by FROM risk_task WHERE risk_id = $1 AND done_at IS NOT NULL', [cash.id])), '[{"done_by":null}]', 'the one no longer late ends, by nobody')
+  await q(`DELETE FROM platform_setting WHERE key = 'rules.r38'`)
+  await q('UPDATE risk SET reviewed_on = $1 WHERE id = $2', [day(0), risk('Fraud').id])
+  await morning()
   same((await send(cash, {}, '/review')).status, 200, 'Reviewed, nothing to change')
   same(`${(await tasks()).length} ${(await r38()).state}`, '0 none', 'the task is done, and R38 says so at once')
   same(Number((await one('SELECT count(*) AS n FROM risk_task WHERE risk_id = $1 AND done_by IS NOT NULL', [cash.id])).n), 1, 'by whom')
@@ -182,6 +196,15 @@ try {
   h = (await admin('GET', `/api/admin/risk-papers/${aPaper}`)).json.history
   reg = (await room()).register
   same(`${h[0].what} ${paper('Insurance').state} ${(await tasks()).length}`, 'renewed green 0', 'its history, its colour, its task')
+  const blank = await pay(paper('Insurance'), { lapsesOn: null, reason: 'Take it off' })
+  same(`${blank.status} ${blank.json.statusMessage}`, '422 It keeps a date once it has one. Give the right day, or close it.', 'its date can\'t be taken away')
+  // A monthly filing, filed on its day: clear until ten days before the next
+  same((await pay(paper('Tax filings'), { lapsesOn: day(0), everyMonths: 1, reason: 'Every month' })).status, 200, 'a monthly filing due today')
+  reg = (await room()).register
+  same(`${paper('Tax filings').state} ${(await tasks()).length}`, 'red 1', 'is due')
+  same((await pay(paper('Tax filings'), { lapsesOn: paper('Tax filings').next, reason: 'Filed' })).status, 200, 'filed')
+  reg = (await room()).register
+  same(`${paper('Tax filings').state} ${(await tasks()).length} ${(await one('SELECT count(*) AS n FROM risk_task WHERE obligation_id = $1 AND done_by IS NOT NULL', [paper('Tax filings').id])).n}`, 'green 0 1', 'is clear until the next, its task done by whoever filed it')
   // R38's own limit moves when it is due
   await q(`INSERT INTO platform_setting (key, value) VALUES ('rules.r38', '{"reviewDays": 35, "lapseDays": 180, "level": 1}')`)
   same((await pay(paper('Tourism licence'), { lapsesOn: day(170), reason: 'From the certificate' })).status, 200, 'another, 170 days off, with R38 at 180')

@@ -30,12 +30,15 @@ async function whose(): Promise<Array<{ id: string, org: string | null }>> {
 }
 
 /** One measure's answer for one day, kept whole: every part of it, or none on a failure */
-async function keep(organizationId: string, measure: string, day: string, parts: Worked[]) {
-  await getAdminDB().transaction(async (tx) => {
+async function keep(organizationId: string, measure: string, day: string, answer: Worked[] | (() => Promise<Worked[]>)): Promise<number> {
+  return getAdminDB().transaction(async (tx) => {
     // Two runs of one measure and day wait for each other, so neither undoes half of the other
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`rule_measure:${organizationId}:${measure}:${day}`}))`)
+    // How things stand is read here, once it is this run's turn: read before, an hour's run could put an older answer over a newer one (#1125)
+    const parts = typeof answer === 'function' ? await answer() : answer
     await tx.delete(ruleMeasure).where(and(eq(ruleMeasure.organizationId, organizationId), eq(ruleMeasure.measure, measure), eq(ruleMeasure.day, day)))
     if (parts.length) await tx.insert(ruleMeasure).values(parts.map(p => ({ organizationId, measure, day, part: p.part, value: p.value, unit: p.unit, top: p.top ?? null, bottom: p.bottom ?? null, why: p.why ?? null })))
+    return parts.length
   })
 }
 
@@ -70,6 +73,11 @@ export async function workOut(q: { from: string, to: string, now?: boolean, sign
         const first = standing.get(`${w.id} ${measure} ${day}`)
         if (first && m.once === true) continue
         try {
+          if (q.now) {
+            out.kept += await keep(w.id, measure, day, () => m.work(ask))
+            inARow = 0
+            continue
+          }
           const parts = (await m.work(ask)).map((p) => {
             const had = Array.isArray(m.once) && m.once.includes(p.part) ? first?.find(r => r.part === p.part) : undefined
             return had ? { ...p, value: had.value, top: had.top ?? undefined, bottom: had.bottom ?? undefined, why: undefined } : p
@@ -133,7 +141,7 @@ export async function runMeasuresNow(signal?: AbortSignal) {
 /** One measure of how things stand, worked out again at once for 82Brands because somebody changed what it reads (#1125): the hour's run would get there, later */
 export async function workOutNow(measure: string) {
   const [id, m, day] = [await platformId(), MEASURES[measure], accraToday()]
-  if (id && m?.now) await keep(id, measure, day, await m.work(askFor(day, null, () => paidBookings(day))))
+  if (id && m?.now) await keep(id, measure, day, () => m.work(askFor(day, null, () => paidBookings(day))))
 }
 
 /** Names for the ids in parts: a business, a product, a company */

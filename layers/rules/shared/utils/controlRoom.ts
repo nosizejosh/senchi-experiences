@@ -9,6 +9,7 @@
  * with why: neither is ever green. docs/code/75-control-room.md
  */
 import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
+import { paperDue, paperNotice } from './riskDates'
 import type { MeasureUnit } from '../measures/sums'
 import { measureWords, wholeMonths } from '../measures/sums'
 
@@ -301,9 +302,10 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
     const days = (n: number) => `${Math.abs(n)} ${Math.abs(n) === 1 ? 'day' : 'days'}`
     return [
       ...each(x.each('paper'), (p) => {
-        if (p.value == null) return [bare(p, nameOf(p), { limit: `Said ${days(lapse)} before` })]
-        const state = p.value <= lapse ? 'red' as const : p.value <= lapse + nearBand(lapse, x.nearPercent, null) ? 'amber' as const : 'green' as const
-        return [{ part: p.part, label: nameOf(p), state, value: p.value < 0 ? `Lapsed ${days(p.value)} ago` : p.value === 0 ? 'Lapses today' : `Lapses in ${days(p.value)}`, limit: `Said ${days(lapse)} before`, at: p.value, limitAt: lapse, why: null }]
+        const notice = paperNotice(lapse, p.bottom)
+        if (p.value == null) return [bare(p, nameOf(p), { limit: `Said ${days(notice)} before` })]
+        const state = paperDue(p.value, notice) ? 'red' as const : p.value <= notice + nearBand(notice, x.nearPercent, null) ? 'amber' as const : 'green' as const
+        return [{ part: p.part, label: nameOf(p), state, value: p.value < 0 ? `Lapsed ${days(p.value)} ago` : p.value === 0 ? 'Lapses today' : `Lapses in ${days(p.value)}`, limit: `Said ${days(notice)} before`, at: p.value, limitAt: notice, why: null }]
       }),
       ...each(x.each('risk'), p => held(p, { label: `${nameOf(p)}, since its review`, limit: review }, x.nearPercent, 'most'))
     ]

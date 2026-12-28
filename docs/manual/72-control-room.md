@@ -56,7 +56,7 @@ Every change is in its history: what it was, what it is, who and why.
 Licences, registrations, cover and tax filings, with the day each lapses.
 
 - **It needs a date** means nobody has said, so it may have lapsed already. Open it, type the day on the paper, say where you read it, and save.
-- By default each says **Crossed** from 30 days before its day until it is renewed.
+- By default each says **Crossed** from 30 days before its day until it is renewed. One that comes round every month or two is flagged later, 10 or 20 days before.
 - **Renewed?** Open it, type the new day or press **Renewed to** if it comes round regularly, and save.
 
 A review or a paper that is due is a task for its owner: R38 has a button that leads to them. Doing it ends the task. Both numbers of days are R38's, in **System → Rules**.

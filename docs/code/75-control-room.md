@@ -19,7 +19,6 @@ Decisions D446 (#1088), D447 and D448 (#1125), epic #1085. System → Control ro
 | `GET /api/admin/control-room` | Everything the page shows |
 | `GET /api/admin/control-room/behind?measure&part&day` | The rows one figure came from, with their sums. `measure=sales` is this month's sales so far |
 | `GET /api/admin/control-room/week?day` | The last week that had ended by `day`: each rule's state then and the week before, what changed, what to do about each red, gates, stops, sales, AI desks |
-
 | `POST /api/admin/risks`, `PATCH …/:id`, `POST …/:id/review`, `POST …/:id/close` | Add, change, review, close or open again. `GET …/:id` is its history |
 | `POST /api/admin/risk-papers`, `PATCH …/:id`, `POST …/:id/close` | The same for a paper. `GET …/:id` is its history |
 
@@ -49,7 +48,7 @@ The ops API (#1092) calls `controlRoomWeek()` for the last one. All answer 401 s
 Four tables, 82Brands' own (`server/database/schema/risks.ts`). Nothing is deleted from them.
 
 - **A change** goes through `changeRisk()`, `reviewRisk()`, `closeRisk()` and their paper twins. Each holds the row, checks the version read (`basedOn`, 409), writes `risk_change` and traces in one transaction, then `follow()` puts the tasks and R38 right at once.
-- **When something is due** is `reviewDue()` and `paperDue()`, by R38's limits. The task opener, the page and R38's judge all use the same days; `risk-register.test.ts` holds them together.
+- **When something is due** is `reviewDue()` and `paperDue()` in `layers/rules/shared/utils/riskDates.ts`, by R38's limits; `paperNotice()` shortens it for a paper that comes round often. The task opener, the page and R38's judge all use the same days; `risk-register.test.ts` holds them together.
 - **A risk's colour** is `riskState()` over its warning rules' colours, the same ones the tiles show.
 - **To add a risk to the plan's,** give it a `seed` of its own in `RISK_SEEDS`: the job adds it once. Never reuse a seed. Changing one already loaded changes nothing in a database that has it.
 - **The job** (`rules.risk-tasks`, 06:47 and at start) loads what is missing and opens and ends tasks. Running it again changes nothing.

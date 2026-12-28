@@ -19,6 +19,12 @@ const reason = ref('')
 const closing = ref(false)
 const busy = ref(false)
 const problem = ref('')
+/** Someone else changed it: closing this reads theirs, so opening it again shows them */
+const old = ref(false)
+function shut() {
+  emit('close')
+  if (old.value) emit('saved')
+}
 async function send(path: string, method: 'POST' | 'PATCH', body: Record<string, unknown>, said: string) {
   busy.value = true
   problem.value = ''
@@ -29,21 +35,25 @@ async function send(path: string, method: 'POST' | 'PATCH', body: Record<string,
     emit('saved')
   }
   catch (e) {
+    old.value ||= (e as { statusCode?: number }).statusCode === 409
     problem.value = (e as { data?: { statusMessage?: string } }).data?.statusMessage ?? 'That didn\'t save. Try again.'
   }
   finally {
     busy.value = false
   }
 }
-const typed = () => { const { owner, signs, ...d } = draft.value; return { ...d, ownerId: owner === OWNER ? null : owner, signs: signs.trim() || null } }
+const typed = () => typedOf(draft.value)
+function typedOf(x: ReturnType<typeof start>) { const { owner, signs, ...d } = x; return { ...d, ownerId: owner === OWNER ? null : owner, signs: signs.trim() || null } }
+/** Only what was changed here: an owner who has lapsed isn't replaced by an edit to something else */
+const sent = () => { const [now, was] = [typed(), typedOf(start())]; return Object.fromEntries(Object.entries(now).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k as keyof typeof was]))) }
 const add = () => send('', 'POST', typed(), 'Risk added')
-const save = () => send(`/${props.risk!.id}`, 'PATCH', { ...typed(), reason: reason.value, basedOn: props.risk!.updatedAt }, 'Risk saved')
+const save = () => send(`/${props.risk!.id}`, 'PATCH', { ...sent(), reason: reason.value, basedOn: props.risk!.updatedAt }, 'Risk saved')
 const review = () => send(`/${props.risk!.id}/review`, 'POST', { basedOn: props.risk!.updatedAt }, 'Reviewed today')
 const close = (closed: boolean) => send(`/${props.risk!.id}/close`, 'POST', { closed, reason: reason.value, basedOn: props.risk!.updatedAt }, closed ? 'Risk closed' : 'Risk opened again')
 </script>
 
 <template>
-  <USlideover :open="true" :title="risk?.name ?? 'A new risk'" :description="risk ? `Score ${risk.score}: ${risk.likelihood} × ${risk.impact}. ${risk.closed ? 'Closed.' : `Last reviewed ${risk.reviewedOn}.`}` : 'What could hurt the business, and who watches it.'" :ui="{ content: 'max-w-xl' }" @update:open="(v: boolean) => { if (!v) emit('close') }">
+  <USlideover :open="true" :title="risk?.name ?? 'A new risk'" :description="risk ? `Score ${risk.score}: ${risk.likelihood} × ${risk.impact}. ${risk.closed ? 'Closed.' : `Last reviewed ${risk.reviewedOn}.`}` : 'What could hurt the business, and who watches it.'" :ui="{ content: 'max-w-xl' }" @update:open="(v: boolean) => { if (!v) shut() }">
     <template #body>
       <div class="space-y-6" data-risk-open>
         <div v-if="risk && !risk.closed && !changed" class="space-y-2 rounded-lg border border-default p-3 text-sm">

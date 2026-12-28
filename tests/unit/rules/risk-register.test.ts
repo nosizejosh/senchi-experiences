@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { controlLines, ruleControl, type ControlPart } from '../../../layers/rules/shared/utils/controlRoom'
-import { byScore, monthsOn, PAPER_SEEDS, paperDue, paperProblem, paperWords, reasonProblem, reviewDue, RISK_SEEDS, riskProblem, riskScore, riskState, tidyRisk, type PaperInput, type RiskInput } from '../../../layers/rules/shared/utils/riskRegister'
+import { paperDue, paperNotice, reviewDue } from '../../../layers/rules/shared/utils/riskDates'
+import { byScore, monthsOn, PAPER_SEEDS, paperProblem, paperWords, reasonProblem, RISK_SEEDS, riskProblem, riskScore, riskState, tidyRisk, type PaperInput, type RiskInput } from '../../../layers/rules/shared/utils/riskRegister'
 import { businessRule, limitsToUse, RULEBOOK } from '../../../layers/rules/shared/utils/rulebook'
 
 /** The register's own rules (#1125, D447, D448) */
@@ -63,8 +64,22 @@ describe('when something is due', () => {
     expect(on([none, p('risk:a', 2), p('paper:b', 300)])).toBe('none')
     expect(on([none, p('paper:b', -1)])).toBe('red')
   })
+  it('one that comes round often is flagged for a third of its time at most, or it would never be clear', () => {
+    expect([null, 1, 2, 3, 12].map(m => paperNotice(30, m))).toEqual([30, 10, 20, 30, 30])
+    // Filed on 28 February and next due on 28 March: 28 days, and not due again already
+    expect(paperDue(28, paperNotice(30, 1))).toBe(false)
+    const limits = limitsToUse(RULEBOOK.find(r => r.id === 'R38')!, {})
+    const monthly = (value: number): ControlPart => ({ part: 'paper:a', name: 'VAT', value, unit: 'days', top: null, bottom: 1, why: null, words: '' })
+    const on = (d: number) => controlLines('R38', { limits, parts: [monthly(d)], day: '2027-05-10', minute: 0, nearPercent: 10, stopSoonDays: 60 })[0]!
+    expect([28, 11, 10].map(d => on(d).state)).toEqual(['green', 'amber', 'red'])
+    expect(on(10).limit).toBe('Said 10 days before')
+  })
   it('says how long in words', () => {
     expect([-2, -1, 0, 1, 12].map(paperWords)).toEqual(['Lapsed 2 days ago', 'Lapsed 1 day ago', 'Lapses today', 'Lapses in 1 day', 'Lapses in 12 days'])
+  })
+  it('a month\'s last day stays the last, however short the months between', () => {
+    let d = '2027-01-31'
+    expect(Array.from({ length: 4 }, () => (d = monthsOn(d, 1)))).toEqual(['2027-02-28', '2027-03-31', '2027-04-30', '2027-05-31'])
   })
   it('comes round on the same day, or a shorter month\'s last', () => {
     expect([monthsOn('2027-04-30', 12), monthsOn('2027-01-31', 1), monthsOn('2028-02-29', 12), monthsOn('2027-11-15', 3)]).toEqual(['2028-04-30', '2027-02-28', '2029-02-28', '2028-02-15'])

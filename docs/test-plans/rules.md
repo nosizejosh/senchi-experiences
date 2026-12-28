@@ -239,7 +239,7 @@ What the numbers are depends on the bookings there are. These check that the pag
 1. Under **Dates to keep**, open **Add a date**. Name it `Test licence`, leave the day empty and add it.
 2. Find R38 under **Every rule**.
 
-**Expected:** It is at the top with **It needs a date** and **No number**. R38 has no colour while any paper has none, unless something else is due.
+**Expected:** It is among the first with **It needs a date** and **No number**, and the box at the top of the page counts one more missing date. R38 has no colour while any paper has none, unless something else is due.
 
 ### E6. A paper that is due, and renewed · 5 min · sysadmin
 **Steps:**
@@ -261,4 +261,4 @@ What the numbers are depends on the bookings there are. These check that the pag
 1. Open **Fraud** in two tabs. Review it in the first.
 2. In the second, change **How bad**, give a reason and save.
 
-**Expected:** The second says "Someone changed this since you opened it. Close it and open it again to see theirs."
+**Expected:** The second says "Someone changed this since you opened it. Close it and open it again to see theirs." Closed and opened again, it can be saved.

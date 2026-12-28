@@ -1,4 +1,5 @@
 import type { PgBoss } from 'pg-boss'
+import { workOutNow } from '../measures/series'
 import { riskTasksNow, seedRegister } from '../utils/riskRegister'
 
 export const RISK_TASKS = 'rules.risk-tasks'
@@ -16,6 +17,7 @@ export default defineNitroPlugin((nitroApp) => {
       await boss.work(RISK_TASKS, async () => {
         const { added } = await seedRegister()
         const { opened, done } = await riskTasksNow()
+        await workOutNow('risk_review')
         if (added || opened || done) console.log(`[rules] risk register: ${added} added, ${opened} tasks opened, ${done} ended`)
       })
       await boss.schedule(RISK_TASKS, '47 6 * * *', {}, { tz: 'Africa/Accra', missed: 'once' })
