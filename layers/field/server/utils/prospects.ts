@@ -23,6 +23,9 @@ export interface ScoutMe { orgId: string, userId: string }
 
 export const scoutRefusal = (statusCode: number, statusMessage: string, data?: Record<string, unknown>) => createError({ statusCode, statusMessage, data })
 
+/** Not theirs, never there, or cleared since (#1139): the same words, which the scout's phone shows */
+export const noProspect = () => scoutRefusal(404, 'We don\'t have this business any more.')
+
 /** The areas a scout works, closed ones too */
 export async function areasOf(me: ScoutMe, db: Pick<FieldTx, 'select'> = getAdminDB()): Promise<ScoutArea[]> {
   const rows = await db.select({ id: fieldArea.id, name: fieldArea.name, lat: fieldArea.lat, lng: fieldArea.lng, radiusMetres: fieldArea.radiusMetres, closedAt: fieldArea.closedAt })
@@ -63,7 +66,7 @@ export async function prospectsOf(me: ScoutMe): Promise<ProspectView[]> {
 
 export async function oneProspect(me: ScoutMe, id: string, db: Pick<FieldTx, 'select'> = getAdminDB()): Promise<ProspectView> {
   const [p] = await db.select(withArea).from(fieldProspect).innerJoin(fieldArea, eq(fieldArea.id, fieldProspect.areaId)).where(ownProspect(me, id)).limit(1)
-  if (!p) throw scoutRefusal(404, 'No such prospect')
+  if (!p) throw noProspect()
   return view(p, (await prospectRest([id], db))(id))
 }
 const one = oneProspect
@@ -134,7 +137,7 @@ export async function changeProspect(me: ScoutMe, id: string, change: Partial<Pr
   const rules = await rulesNow(SCOUT_RULES)
   return await getAdminDB().transaction(async (tx) => {
     const [now] = await tx.select().from(fieldProspect).where(ownProspect(me, id)).for('update').limit(1)
-    if (!now) throw scoutRefusal(404, 'No such prospect')
+    if (!now) throw noProspect()
     const checked = checkProspect({ ...now, ...change })
     if ('problem' in checked) throw scoutRefusal(422, checked.problem, { reason: 'check' })
     const f = checked.fields
@@ -157,7 +160,7 @@ export async function changeProspect(me: ScoutMe, id: string, change: Partial<Pr
 export async function logVisit(me: ScoutMe, id: string, input: { id: string, outcome: VisitOutcome, note?: string | null, visitedAt?: string }): Promise<ProspectView> {
   return await getAdminDB().transaction(async (tx) => {
     const [p] = await tx.select().from(fieldProspect).where(ownProspect(me, id)).for('update').limit(1)
-    if (!p) throw scoutRefusal(404, 'No such prospect')
+    if (!p) throw noProspect()
     const [sent] = await tx.select({ prospectId: fieldVisit.prospectId }).from(fieldVisit).where(eq(fieldVisit.id, input.id)).limit(1)
     if (sent) {
       if (sent.prospectId !== id) throw scoutRefusal(409, 'That didn\'t save. Log it again.', { reason: 'id' })

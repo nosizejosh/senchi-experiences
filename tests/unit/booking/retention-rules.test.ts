@@ -2,13 +2,13 @@
 import { describe, expect, it } from 'vitest'
 import { checkRules, eraAt } from '../../../layers/shared/shared/utils/ruleSettings'
 import { periodsOfVersion, periodWords, PRIVACY_QUOTES, privacyVersion, RETENTION_DEFAULTS, RETENTION_RULES } from '../../../layers/booking/shared/utils/retentionRules'
-import { PRIVACY_VERSION } from '../../../layers/themes/shared/utils/wording'
+import { PRIVACY_VERSION, versionFor } from '../../../layers/themes/shared/utils/wording'
 
 describe('the periods', () => {
   it('default to what the site kept before they were settings', () => {
-    expect(RETENTION_DEFAULTS).toEqual({ guestMonths: 24, albumMonths: 13, planDays: 60, linkDays: 60, linkMinDays: 14, conciergeDays: 30, evidenceUnusedDays: 2, evidenceReviewedDays: 60 })
+    expect(RETENTION_DEFAULTS).toEqual({ guestMonths: 24, albumMonths: 13, planDays: 60, linkDays: 60, linkMinDays: 14, conciergeDays: 30, evidenceUnusedDays: 2, evidenceReviewedDays: 60, prospectMonths: 12, prospectNoMonths: 6 })
   })
-  it.each([['guestMonths', 11], ['guestMonths', 37], ['albumMonths', 12], ['planDays', 29], ['linkDays', 29], ['linkMinDays', 6], ['conciergeDays', 6], ['conciergeDays', 61], ['evidenceUnusedDays', 0], ['evidenceReviewedDays', 29]])('refuses %s at %i', (key, value) => {
+  it.each([['guestMonths', 11], ['guestMonths', 37], ['albumMonths', 12], ['planDays', 29], ['linkDays', 29], ['linkMinDays', 6], ['conciergeDays', 6], ['conciergeDays', 61], ['evidenceUnusedDays', 0], ['evidenceReviewedDays', 29], ['prospectMonths', 2], ['prospectMonths', 25], ['prospectNoMonths', 0], ['prospectNoMonths', 13]])('refuses %s at %i', (key, value) => {
     expect(checkRules(RETENTION_RULES, { ...RETENTION_DEFAULTS, [key]: value })).toHaveProperty('error')
   })
   it('says one and many', () => {
@@ -31,6 +31,12 @@ describe('the privacy notice\'s version', () => {
     expect(periodsOfVersion(eras, 'privacy-2026-12-15-0123abcd')?.guestMonths).toBe(24)
     expect(periodsOfVersion(eras, `privacy-2026-12-15-0123abcd${privacyVersion(short).slice(-9)}`)?.guestMonths).toBe(12)
     expect([periodsOfVersion(eras, null), periodsOfVersion(eras, 'privacy-2026-12-15-0123abcd-ffffffff'), periodsOfVersion(eras, 'old')]).toEqual([null, null, null])
+  })
+  it('still names the periods of a version from before it said how long a business is kept (#1139)', () => {
+    // As it was made then: twelve months for guests, and no word about businesses
+    const before = versionFor('privacy-2026-12-15-0123abcd', { guestMonths: 12, albumMonths: 13, planDays: 60, linkDays: 60, linkMinDays: 14, conciergeDays: 30 }, { guestMonths: 24 })
+    const eras = [{ rules: RETENTION_DEFAULTS }, { rules: { ...RETENTION_DEFAULTS, guestMonths: 12 } }]
+    expect(periodsOfVersion(eras, before)?.guestMonths).toBe(12)
   })
   it('doesn\'t move with testers\' screenshots, which it doesn\'t mention', () => {
     expect(privacyVersion({ ...RETENTION_DEFAULTS, evidenceUnusedDays: 5, evidenceReviewedDays: 90 })).toBe(PRIVACY_VERSION)

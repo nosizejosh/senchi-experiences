@@ -8,7 +8,7 @@ import { destroyFieldPhoto, drawFieldPhoto, storeFieldPhoto } from '../../../fil
 import { PACK_RULES, type PackRules } from '../../shared/utils/packRules'
 import { checkPack, clashes, emptyPack, PACK_LIMITS, packItems, sameAnswer, type FieldPhotoKind, type PackField } from '../../shared/utils/packs'
 import type { ProspectCategory, ProspectView } from '../../shared/utils/scouts'
-import { ownProspect, oneProspect, packView, scoutRefusal, type ScoutMe, type FieldTx } from './prospects'
+import { noProspect, ownProspect, oneProspect, packView, scoutRefusal, type ScoutMe, type FieldTx } from './prospects'
 
 /**
  * A prospect's pack and its photos (#1103, D444). Written by its scout alone,
@@ -18,7 +18,7 @@ import { ownProspect, oneProspect, packView, scoutRefusal, type ScoutMe, type Fi
  */
 async function theirs(tx: FieldTx, me: ScoutMe, id: string) {
   const [p] = await tx.select().from(fieldProspect).where(ownProspect(me, id)).for('update').limit(1)
-  if (!p) throw scoutRefusal(404, 'No such prospect')
+  if (!p) throw noProspect()
   const [pack] = await tx.select().from(fieldPack).where(eq(fieldPack.prospectId, id)).limit(1)
   return { p, pack }
 }

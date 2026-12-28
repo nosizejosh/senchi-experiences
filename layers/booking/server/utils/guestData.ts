@@ -16,6 +16,7 @@ import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
 import { reportWaitingOn } from '../../../around/server/utils/aroundChat'
 import { aroundOfBookings, forgetAround } from '../../../around/server/utils/aroundForget'
 import { dropHuntPlayers, huntsOfMembers } from '../../../trails/server/utils/huntPeople'
+import { prospectsHeld } from '../../../field/server/utils/scoutOffice'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /**
@@ -160,6 +161,8 @@ export async function findGuest(q: string) {
     signups: m.signups.map(({ id: _id, ...s }) => s),
     plans: m.plans.map(({ id: _id, endsOn: _e, wishes: _w, sharePhone: _s, flights, ...p }) => ({ ...p, flights: flights ? Object.keys(flights).length : 0 })),
     surprises: m.surprises.map(({ id: _id, endsOn: _e, tease: _t, wear: _w, clues: _c, ...p }) => p),
+    // A business a scout wrote down with this number (#1139): cleared in System → Scouts, not here
+    prospects: 'phone' in key ? (await prospectsHeld(key.phone)).map(p => ({ name: p.name, foundAt: p.foundAt, keptUntil: p.keptUntil })) : [],
     alsoUsed: m.alsoUsed,
     fields: FORGOTTEN_FIELDS
   }
@@ -285,6 +288,8 @@ export async function exportGuest(q: string, by: string) {
     // A surprise for them (#604, D266): what the organisers wrote for them and that their number is held, never the friends or the codes
     // What they and we wrote on WhatsApp in the last 30 days, contact details already taken out (#61, D302)
     whatsAppChat: 'phone' in m.key ? await whatsAppHeld(m.key.phone) : null,
+    // A business a scout wrote down with their number (#1139): everything but who the scout was
+    businessWeVisited: 'phone' in m.key ? await prospectsHeld(m.key.phone) : [],
     surprisesForThem: m.surprises.map(p => ({
       occasion: p.theme,
       date: p.date,
