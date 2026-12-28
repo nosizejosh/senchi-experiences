@@ -391,7 +391,7 @@ export interface GroupView {
     /** The organisers showed everyone's amounts to the whole group */
     showAmounts: boolean
     /** When reminders go, as System → Reminders has them now (#660, D274): the last one's hours before the deadline, and how often an organiser may remind one payer */
-    reminders: { lastHours: number, nudgeHours: number }
+    reminders: { lastHours: number, nudgeHours: number, /** Days before the rest is due (#1000) */ balanceDays: [number, number] }
   }) | null
   /**
    * Surprise mode (#134, D180). Members see the settings; organisers also
@@ -462,7 +462,7 @@ export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<Gro
   // Parts of a weather change (#642, D288): who has paid is everyone's; the amounts follow the same rule
   const mine = v.payers.find(p => p.me)?.number
   const changes = v.changes.map(c => ({ ...c, minePesewas: c.parts.find(p => p.number === mine && !p.paid)?.payPesewas ?? 0, parts: c.parts.map(p => ({ number: p.number, firstName: v.payers.find(x => x.number === p.number)?.firstName ?? 'Guest', paid: p.paid, me: p.number === mine, payPesewas: shown || p.number === mine ? p.payPesewas : null })) }))
-  return { ...rest, payers, changes, paidPesewas: shown ? v.paidPesewas : null, refundedPesewas: shown ? v.refundedPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, reminders: { lastHours: r.splitLastHours, nudgeHours: r.splitNudgeGapHours }, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate, await linkKeep()))}` : null }
+  return { ...rest, payers, changes, paidPesewas: shown ? v.paidPesewas : null, refundedPesewas: shown ? v.refundedPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, reminders: { lastHours: r.splitLastHours, nudgeHours: r.splitNudgeGapHours, balanceDays: [r.splitBalanceFirstDays, r.splitBalanceLastDays] }, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate, await linkKeep()))}` : null }
 }
 
 /** A booked group's day: its booking's lines, and what a weather change did to them (#753) */

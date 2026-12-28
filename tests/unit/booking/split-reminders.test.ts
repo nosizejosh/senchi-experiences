@@ -59,11 +59,16 @@ describe('a booking moved to another day (#1000)', () => {
     expect(left([row('start', '2026-12-20'), row('balance7:2027-01-08', '2027-01-01')], '2027-01-29')).toEqual(['start'])
     expect(left([row('balance1:2027-01-08', '2027-01-07'), row('nudge:1', '2027-01-07')], null)).toEqual(['nudge:1'])
   })
-  it('takes one kept with no date as about a balance date within a week of it, so nobody is reminded twice as this goes live', () => {
+  it('tries a refused one from before again under its own name, so the channel that had it isn\'t sent it twice', () => {
+    expect(roundsForNow([row('balance7', '2027-01-01'), row('start', '2026-12-20')], '2027-01-08').map(r => [r.round, r.kept])).toEqual([['balance7:2027-01-08', 'balance7'], ['start', 'start']])
+  })
+  it('takes one kept with no date as about a balance date as near as it was sent before, so nobody is reminded twice as this goes live', () => {
     expect(left([row('balance7', '2027-01-01')], '2027-01-08')).toEqual(['balance7:2027-01-08'])
     expect(left([row('balance1', '2027-01-07')], '2027-01-08')).toEqual(['balance1:2027-01-08'])
     expect(left([row('balance7', '2027-01-01')], '2027-01-09')).toEqual([])
     expect(left([row('balance7', '2027-01-01')], '2026-12-30')).toEqual([])
+    // The last reminder for the 8th says nothing of the 13th: that date gets its own
+    expect(left([row('balance1', '2027-01-07')], '2027-01-13')).toEqual([])
   })
   it('goes the days before that System → Reminders says', () => {
     const b: SplitReminderBooking = { status: 'confirmed', split: 'equal', deadline: null, pays: 'deposit', balanceDueDate: '2027-01-11' }

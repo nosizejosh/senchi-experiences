@@ -172,7 +172,7 @@ export async function remindSplitPayers(now = new Date()): Promise<string[]> {
       const retry = mine.find(s => !s.round.startsWith('nudge:') && s.status === 'failed' && fresh(s))
       const rounds = new Set(mine.filter(s => s.status !== 'failed' || !fresh(s)).map(s => s.round))
       const startAt = mine.filter(s => s.round === 'start').reduce<Date | null>((a, s) => !a || s.createdAt < a ? s.createdAt : a, null)
-      const round = retry && now_ > 0 && p.status === 'due' ? retry.round as ReminderRound : roundDue({ status: b.status, split: b.split, deadline: b.holdExpiresAt, pays: splitPaysOf(b), balanceDueDate: b.balanceDueDate }, { number: p.number, isOrganiser: p.isOrganiser, status: p.status, nowPesewas: now_ }, rounds, startAt, now, timings)
+      const round = retry && now_ > 0 && p.status === 'due' ? retry.kept as ReminderRound : roundDue({ status: b.status, split: b.split, deadline: b.holdExpiresAt, pays: splitPaysOf(b), balanceDueDate: b.balanceDueDate }, { number: p.number, isOrganiser: p.isOrganiser, status: p.status, nowPesewas: now_ }, rounds, startAt, now, timings)
       if (!round) continue
       out.push(`${b.code} ${(await sendOne(ctx, p, round, now_, due.phase === 'deposit', null)).line}`)
     }

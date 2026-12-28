@@ -28,7 +28,8 @@ import { brandLead, brandSignOff } from '../../../themes/shared/utils/siteBrand'
  */
 
 export type AutoRound = 'start' | 'last' | `balance7:${string}` | `balance1:${string}`
-export type ReminderRound = AutoRound | `nudge:${number}`
+/** The last two are rows kept before the date was (#1000): only ever tried again */
+export type ReminderRound = AutoRound | `nudge:${number}` | 'balance7' | 'balance1'
 
 /** The balance date a round is about; null for the others, and for one kept before the date was (#1000) */
 export const roundDate = (round: string): string | null => /^balance[17]:(\d{4}-\d{2}-\d{2})$/.exec(round)?.[1] ?? null
@@ -36,17 +37,20 @@ export const roundDate = (round: string): string | null => /^balance[17]:(\d{4}-
 /**
  * The rounds that count for the booking as it stands, from a payer's rows:
  * a balance reminder only for the date the balance is due now (#1000, D461).
- * One kept before the date was has none: it was about a day within a week of
- * when it went, so it counts for a balance date that near, and for no other.
+ * One kept before the date was has none: the first went up to a week before
+ * its day and the last up to a day before, so each counts for a balance date
+ * that near to when it went, and for no other. `kept` is the row's own name:
+ * trying a refused one again goes by it, so the channel that had it isn't sent it twice.
  */
-export function roundsForNow<T extends { round: string, createdAt: Date }>(rows: T[], balanceDueDate: string | null): T[] {
-  return rows.flatMap((r) => {
+export function roundsForNow<T extends { round: string, createdAt: Date }>(rows: T[], balanceDueDate: string | null): Array<T & { kept: string }> {
+  return rows.flatMap((row) => {
+    const r = { ...row, kept: row.round }
     if (!r.round.startsWith('balance')) return [r]
     if (!balanceDueDate) return []
     const about = roundDate(r.round)
     if (about) return about === balanceDueDate ? [r] : []
     const days = daysBetween(r.createdAt.toISOString().slice(0, 10), balanceDueDate)
-    return days >= 0 && days <= 7 ? [{ ...r, round: `${r.round}:${balanceDueDate}` }] : []
+    return days >= 0 && days <= (r.round === 'balance1' ? 1 : 7) ? [{ ...r, round: `${r.round}:${balanceDueDate}` }] : []
   })
 }
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY)
