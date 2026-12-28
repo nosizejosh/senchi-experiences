@@ -257,12 +257,16 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | Closing a date told the host "Nobody had booked" when a group's paid quote was on it (#745, found by the fresh review) | What was booked was read from `slot.booked`; a paid quote takes no places except for nights | Read what is booked from `booking_line`, never from the slots; filter by date before any limit | `partner-photos-days-check.mjs` |
 | A departure more than 120 days ahead stayed on sale after its times changed (#745, found by the fresh review) | Slots are made and compared 120 days ahead, but a booking further on makes its own | `syncSlots()` also brings the slots past that day into step, adding none | `partner-photos-days-check.mjs` |
 
-## Scouts (#1102)
+## Scouts (#1102, #1103)
 
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
 | A scout read the whole team, emails included, by writing the organisation's id in capitals (found by the fresh review) | The gate compared ids as text; Better-Auth asks Postgres, which reads capitals, braces and missing dashes as the same uuid | An id not written as we write them is refused | `scout-check.mjs` |
 | One phone sending ten prospects at once held the site up for 10 seconds and lost most of them (found by the fresh review) | The settings were read inside the transaction. With a cold cache that takes a second connection, and the others, waiting for the scout's lock, held all five | Read settings before a transaction opens | `scout-check.mjs` holds the first one up |
+| A business just sent vanished from the scout's list when the signal went again (#1103, seen as one flaky run) | It left the phone's queue when the server took it, and joined the list only with the next full refresh, which never came | The server's answer takes its place in the kept list in the same step as it leaves the queue | `scout-phone.mjs` drops the refresh right after a send |
+| A pack sent and then taken back ended up sent (#1103, found by the fresh review) | A part of it was held up, so sending it was skipped, and taking it back went ahead | What is skipped holds up what comes after it (`inOrder()`) | `phone-queue.test.ts`, on the page's and the worker's copy |
+| "Keep what's there" also threw away the days saved beside the number that clashed (#1103, found by the fresh review) | The whole change was dropped, not the answer that clashed | Only the answers that clashed are dropped (`withoutClash()`) | `scout-phone.mjs`, `phone-queue.test.ts` |
+| A form left open wrote over a change made behind it (#1103, found by the fresh review) | It named what was on the server when it was saved, not when it was opened | A form keeps what it was filled from | `scout-phone.mjs` |
 
 ## The Test Lab and the in-app manual
 
