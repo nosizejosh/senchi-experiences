@@ -746,11 +746,11 @@ const whatOf = (r: PartnerLine, now: Date) => `${r.label} (${r.unit_label ?? r.u
 export async function tellPartnerOrders(now = new Date()): Promise<string[]> {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
-    select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.booking_id, b.code, p.id as partner_id, p.name as partner_name, p.slug, h.name as host
+    select l.id, l.organization_id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.booking_id, b.code, p.id as partner_id, p.name as partner_name, p.slug, h.name as host
     from booking_line l join booking b on b.id = l.booking_id join organization p on p.id = l.supplier_organization_id join organization h on h.id = l.organization_id
     where l.stay_order_id is not null and l.status = 'accepted' and l.partner_notified_at is null and l.supplier_organization_id <> l.organization_id
       and ${STARTS} > (now() at time zone 'utc') - interval '1 day'
-    order by l.on_date, l.start_time limit 200`)).rows as unknown as Array<PartnerLine & { booking_id: string, partner_name: string }>
+    order by l.on_date, l.start_time limit 200`)).rows as unknown as Array<PartnerLine & { organization_id: string, booking_id: string, partner_name: string }>
   const s = receiptSettings()
   const told: string[] = []
   for (const listed of rows) {
@@ -758,7 +758,8 @@ export async function tellPartnerOrders(now = new Date()): Promise<string[]> {
     const r = await asItIs(listed)
     if (!r) continue
     const start = startOf({ onDate: r.on_date, startTime: r.start_time })
-    if (start.getTime() + TOO_LATE_MS < now.getTime()) {
+    const { partnerLateHours } = await rulesNow(IN_STAY_RULES, r.organization_id)
+    if (start.getTime() + partnerLateHours * 3_600_000 < now.getTime()) {
       // Paid at the last minute, or the site was down: a notice now would be about something that is over
       const [{ heard }] = (await db.execute(sql`select ${HEARD} as heard from booking_line l where l.id = ${r.id}::uuid`)).rows as [{ heard: boolean }]
       if (!heard && !await raiseUntold(raiseKey(r), r.code, `A guest at ${r.host} booked and paid for ${whatOf(r, now)}, and ${r.partner_name} was never told: its time had passed. Call them, and the guest.`)) continue
@@ -792,8 +793,6 @@ export async function tellPartnerOrders(now = new Date()): Promise<string[]> {
 const ORDER_KIND = 'in_stay_partner'
 /** The partner has it, or may (`mayHaveHeard()`, #1007). One only refused hasn't reached them, so they hear of the order as it is now, or not at all */
 const HEARD = sql`(l.partner_notified_at is not null or ${mayHaveHeard(sql`l.id`, [ORDER_KIND])})`
-/** Told of up to this long after its time: paid at 18:02 for 18:00, they can still come */
-const TOO_LATE_MS = 2 * 3_600_000
 const STARTS = sql`(l.on_date + coalesce(nullif(l.start_time, ''), '23:59')::time)`
 /** With its time, so one moved after a person was asked to call has them called about the new one */
 const raiseKey = (r: PartnerLine) => `${ORDER_KIND}:${r.id}:${r.on_date}T${r.start_time}`
