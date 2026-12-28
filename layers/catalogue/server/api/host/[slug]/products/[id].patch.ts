@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import { partnership, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { PERCENT_RULES, percentProblem } from '../../../../../shared/utils/percentRules'
+import { PERCENT_RULES, percentProblem, scaleProblem } from '../../../../../shared/utils/percentRules'
 import { agreedPrices, keepUnitChange, lockCardCompanies } from '../../../../../../booking/server/utils/rateCards'
 import { requireTwoStep } from '../../../../../../booking/server/utils/twoStep'
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
@@ -142,8 +142,7 @@ export default defineEventHandler(async (event) => {
   if (seenAt && p.updatedAt.toISOString() !== new Date(seenAt).toISOString()) throw stale()
   // Whole percents inside System → Bookings' bounds (#1084); one already kept is left alone
   const percents = await rulesNow(PERCENT_RULES)
-  const keptPercents = ((p.partnerCancellation ?? []) as Array<{ partnerKeepsPercent: number }>).map(t => t.partnerKeepsPercent)
-  const wrong = percentProblem('markup', input.markupPercent, percents, [p.markupPercent]) ?? input.partnerCancellation?.map(t => percentProblem('keeps', t.partnerKeepsPercent, percents, keptPercents)).find(Boolean)
+  const wrong = percentProblem('markup', input.markupPercent, percents, [p.markupPercent]) ?? scaleProblem(input.partnerCancellation, percents, p.partnerCancellation as Array<{ minDaysBefore: number, partnerKeepsPercent: number }> | null)
   if (wrong) throw createError({ statusCode: 422, statusMessage: wrong })
   // Links, and the partner's own uploads already on it (#744): any other address of ours is refused
   if (photos) {

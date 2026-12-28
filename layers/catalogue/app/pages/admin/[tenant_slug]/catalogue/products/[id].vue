@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PERCENT_RULES, percentBounds, percentLimits, type PercentRules } from '~~/layers/catalogue/shared/utils/percentRules'
+import { keptAt, PERCENT_RULES, percentBounds, percentLimits, startScale, type PercentRules } from '~~/layers/catalogue/shared/utils/percentRules'
 
 /**
  * Edit one product (#28): details, the partner's rate and our markup (the
@@ -240,7 +240,7 @@ const own = reactive({ on: false, steps: [] as Array<{ minDaysBefore: number, pa
 watch(data, () => {
   const t = data.value?.product.partnerCancellation as Array<{ minDaysBefore: number, partnerKeepsPercent: number }> | null | undefined
   own.on = !!t?.length
-  own.steps = t?.length ? t.map(x => ({ ...x })) : [{ minDaysBefore: 3, partnerKeepsPercent: 0 }, { minDaysBefore: 0, partnerKeepsPercent: 100 }]
+  own.steps = t?.length ? t.map(x => ({ ...x })) : startScale([{ minDaysBefore: 3, partnerKeepsPercent: 0 }, { minDaysBefore: 0, partnerKeepsPercent: 100 }], percents.value)
 }, { immediate: true })
 const ownPreview = computed(() => own.on ? termsLine(ownTerms(own.steps)) : null)
 
@@ -462,7 +462,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                   <UInputNumber v-model="f.publicPrice" :min="0" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
                 </UFormField>
                 <UFormField v-if="!commission" label="Markup (%)" :help="`Whole percents, ${percentBounds('markup', percents).join(' to ')}`">
-                  <UInputNumber v-model="f.markupPercent" :min="percentLimits('markup', percents, [data?.product.markupPercent])[0]" :max="percentLimits('markup', percents, [data?.product.markupPercent])[1]" class="w-full" />
+                  <UInputNumber v-model="f.markupPercent" :step-snapping="false" :min="percentLimits('markup', percents, [data?.product.markupPercent])[0]" :max="percentLimits('markup', percents, [data?.product.markupPercent])[1]" class="w-full" />
                 </UFormField>
                 <div class="rounded-md bg-elevated p-3">
                   <p class="text-xs text-muted">Guest price</p>
@@ -753,7 +753,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <template v-if="own.on">
                 <div v-for="(st, i) in own.steps" :key="i" class="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
                   <UFormField :label="i === 0 ? 'Days before, at least' : undefined"><UInputNumber v-model="st.minDaysBefore" :min="0" :max="90" class="w-full" /></UFormField>
-                  <UFormField :label="i === 0 ? 'Partner keeps (whole %)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="percentLimits('keeps', percents, (data?.product.partnerCancellation ?? []).map((t: { partnerKeepsPercent: number }) => t.partnerKeepsPercent))[1]" class="w-full" /></UFormField>
+                  <UFormField :label="i === 0 ? 'Partner keeps (whole %)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="percentLimits('keeps', percents, keptAt(data?.product.partnerCancellation as typeof own.steps | null, st.minDaysBefore))[1]" :step-snapping="false" class="w-full" /></UFormField>
                   <UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" aria-label="Remove step" :disabled="own.steps.length < 2" @click="own.steps.splice(i, 1)" />
                 </div>
                 <UButton v-if="own.steps.length < 6" size="sm" variant="outline" icon="i-lucide-plus" @click="own.steps.push({ minDaysBefore: 1, partnerKeepsPercent: 50 })">Add a step</UButton>

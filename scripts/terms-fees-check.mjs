@@ -13,7 +13,8 @@
  *   the payouts page and the test console read the transfer cap;
  * - the percents agreed with partners (#1084): part of a percent is refused in
  *   words, so is one outside System → Bookings' bounds, and what was agreed
- *   before them stays through other changes.
+ *   before them stays through other changes; typed on the pages, 12.5 is sent
+ *   as typed and refused, never made 13.
  *
  * Usage: NODE_ENV=test node scripts/terms-fees-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
@@ -21,6 +22,7 @@
  * back and removes what it made.
  */
 import { randomUUID } from 'node:crypto'
+import { chromium } from 'playwright-core'
 import pg from 'pg'
 import { checker, inDays, person, sleep, savePrice } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -165,6 +167,44 @@ try {
   check(r.status === 422 && r.json?.statusMessage === 'A commission is from 5% to 15% (System → Bookings).', `a commission above them is refused with the bounds (${r.status} ${r.json?.statusMessage})`)
   r = await admin('PATCH', dealAt, { agreement: { commissionPercent: 20, cancellationScale: deal.scale, guestDataDays: 30 } })
   check(r.status === 200, `what was agreed before stays, saved again with the rest: 20%, and a partner keeping ${Math.max(...deal.scale.map(t => t.partnerKeepsPercent))}% (${r.status} ${r.json?.statusMessage ?? ''})`)
+  // On any step: one kept at 100% says nothing for another that isn't
+  r = await admin('PATCH', dealAt, { agreement: { cancellationScale: deal.scale.map(t => ({ ...t, partnerKeepsPercent: 100 })) } })
+  check(r.status === 422 && r.json?.statusMessage === 'What a partner keeps is from 0% to 50% (System → Bookings).', `but its other steps can't be made 100% too (${r.status} ${r.json?.statusMessage})`)
+  const steps = [{ minDaysBefore: 3, partnerKeepsPercent: 0 }, { minDaysBefore: 0, partnerKeepsPercent: 60 }]
+  const own = async partnerCancellation => admin('PATCH', at, { partnerCancellation, seenAt: (await admin('GET', at)).json.product.updatedAt, reason: 'Terms check' })
+  r = await own(steps)
+  const inside = await own([steps[0], { minDaysBefore: 0, partnerKeepsPercent: 50 }])
+  check(r.status === 422 && /from 0% to 50%/.test(r.json?.statusMessage) && inside.status === 200, `nor a product's own terms: 60% is refused, 50% saves (${r.status}, ${inside.status})`)
+  const basis = (await dealNow()).agreement.rateBasis
+  r = await admin('PATCH', dealAt, { agreement: { rateBasis: 'net_rate', commissionPercent: null } })
+  const empty = await admin('PATCH', dealAt, { agreement: { rateBasis: 'commission', commissionPercent: null } })
+  check(r.status === 200 && empty.status === 422 && /from 5% to 15%/.test(empty.json?.statusMessage), `a commission left empty is none at all, so it is under the least (${empty.status} ${empty.json?.statusMessage})`)
+  await admin('PATCH', dealAt, { agreement: { rateBasis: basis, commissionPercent: 15 } })
+  const slug = `test-terms-partner-${randomUUID().slice(0, 6)}`
+  r = await admin('POST', '/api/host/senchi/partners', { name: 'Terms check partner', slug, partnerType: 'cruise' })
+  const theirs = (await db.query(`SELECT p.cancellation_scale AS scale FROM partnership p JOIN organization o ON o.id = p.partner_organization_id WHERE o.slug = $1`, [slug])).rows[0]
+  await db.query(`DELETE FROM organization WHERE slug = $1`, [slug])
+  check(theirs?.scale.map(t => t.partnerKeepsPercent).join() === '0,50,50', `a new partner's terms start inside it (${r.status} ${theirs?.scale.map(t => t.partnerKeepsPercent)})`)
+  await db.query(`UPDATE partnership SET cancellation_scale = $2 WHERE id = $1`, [deal.id, JSON.stringify(deal.scale)])
+
+  // As a person types it: the box used to make 12.5 into 13 as they left it, and 13 was saved
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] })
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' })).newPage()
+    const into = await page.request.post(`${H}/api/auth/sign-in/email`, { data: { email: adminEmail, password: adminPassword }, headers: { origin: H, 'x-forwarded-for': '10.99.8.1' } })
+    if (!into.ok()) throw new Error(`the browser's sign-in returned ${into.status()}`)
+    await page.goto(`${H}/admin/senchi/catalogue/partners/${deal.id}`, { waitUntil: 'networkidle' })
+    const box = page.getByLabel('Commission (%)')
+    await box.fill('12.5')
+    await box.press('Tab')
+    const typed = await box.inputValue()
+    await page.getByRole('button', { name: /^Save/ }).first().click()
+    await page.getByText('A commission is a whole percent, so 12.5% can\'t be kept.').first().waitFor({ timeout: 10_000 }).catch(() => {})
+    check(typed === '12.5' && await page.getByText('Use 12% or 13%.').count() > 0 && (await dealNow()).agreement.commissionPercent === 15, `12.5 typed in the box stays 12.5, and saving says why not (${typed}, ${(await dealNow()).agreement.commissionPercent}%)`)
+  }
+  finally {
+    await browser.close()
+  }
   r = await savePrice(admin, at, { netRatePesewas: 31_000, markupPercent: 15 })
   check(r.status === 200 && await markupNow() === 15, `a product at 15% takes a new rate with its markup as it is (${r.status} ${r.json?.statusMessage ?? ''})`)
   r = await savePrice(admin, at, { markupPercent: 19 })

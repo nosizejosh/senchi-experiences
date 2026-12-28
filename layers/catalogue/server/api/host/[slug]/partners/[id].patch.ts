@@ -6,7 +6,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { whatsappOn } from '~~/server/utils/whatsapp'
-import { PERCENT_RULES, percentProblem } from '../../../../../shared/utils/percentRules'
+import { PERCENT_RULES, percentProblem, scaleProblem } from '../../../../../shared/utils/percentRules'
 
 /**
  * PATCH /api/host/:slug/partners/:id — the agreement terms and the
@@ -51,8 +51,11 @@ export default defineEventHandler(async (event) => {
   if (!deal) throw createError({ statusCode: 404, statusMessage: 'Partner not found' })
 
   const percents = await rulesNow(PERCENT_RULES)
-  const wrong = percentProblem('commission', input.agreement?.commissionPercent, percents, [deal.commissionPercent])
-    ?? input.agreement?.cancellationScale?.map(t => percentProblem('keeps', t.partnerKeepsPercent, percents, deal.cancellationScale.map(x => x.partnerKeepsPercent))).find(Boolean)
+  // Left empty, a commission is none at all; one agreed that way before stays
+  const next = { basis: input.agreement?.rateBasis ?? deal.rateBasis, commission: input.agreement?.commissionPercent === undefined ? deal.commissionPercent : input.agreement.commissionPercent }
+  const wasEmpty = deal.rateBasis === 'commission' && deal.commissionPercent == null
+  const wrong = percentProblem('commission', next.basis === 'commission' && next.commission == null && !wasEmpty ? 0 : input.agreement?.commissionPercent, percents, [deal.commissionPercent])
+    ?? scaleProblem(input.agreement?.cancellationScale, percents, deal.cancellationScale)
   if (wrong) throw createError({ statusCode: 422, statusMessage: wrong })
   if (input.agreement?.cancellationScale) {
     const s = input.agreement.cancellationScale

@@ -5,6 +5,8 @@ import { organization, partnerProfile, partnership } from '~~/server/database/sc
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { PERCENT_RULES, startScale } from '../../../../../shared/utils/percentRules'
 import { D9_SCALE } from '~~/server/database/schema/organization'
 
 /**
@@ -31,6 +33,7 @@ export default defineEventHandler(async (event) => {
   const [taken] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, input.slug)).limit(1)
   if (taken) throw createError({ statusCode: 409, statusMessage: `The address ${input.slug} is already used` })
 
+  const percents = await rulesNow(PERCENT_RULES)
   const result = await db.transaction(async (tx) => {
     const id = crypto.randomUUID()
     await tx.insert(organization).values({
@@ -42,7 +45,7 @@ export default defineEventHandler(async (event) => {
       id: crypto.randomUUID(),
       hostOrganizationId: org.id,
       partnerOrganizationId: id,
-      cancellationScale: D9_SCALE,
+      cancellationScale: startScale(D9_SCALE, percents),
       ratesAreEstimates: true
     } as typeof partnership.$inferInsert).returning({ id: partnership.id })
     return { partnerId: id, partnershipId: deal!.id }
