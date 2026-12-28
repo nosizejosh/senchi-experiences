@@ -21,7 +21,7 @@ import { waitFor } from './lib/money-test.mjs'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
-const PAGES = ['/', '/?start=stays', '/lake-day-out', '/plan/lake-day-out', '/plan/lake-day-out?with=test-kotoka-pickup', '/stays/senchi-f2', '/saved']
+const PAGES = ['/', '/?start=stays', '/lake-day-out', '/plan/lake-day-out', '/plan/lake-day-out?with=test-kotoka-pickup', '/stays/senchi-f2', '/partners/test-gorge-guides', '/saved']
 const pages = process.argv.length > 3 ? process.argv.slice(3) : PAGES
 
 /**
