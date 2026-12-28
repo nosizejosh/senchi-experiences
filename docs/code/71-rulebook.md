@@ -12,7 +12,7 @@ const { partnerPercent } = await ruleLimits('R5')
 
 It gives **null for a limit nobody has chosen** (`notSet`): handle it, and never read it as 0, or a block such as R10 would stop everything on its first day. What is stored is read field by field, so a bound narrowed later keeps what was saved.
 
-Never write the number, and never copy it into a setting of your own. A limit that already lives in another setting stays there, and the rule names it in `kept` (R14's late quote, R18's time to answer, R29's ask, R32's concierge and Ask Help caps): one number, one place.
+Never write the number, and never copy it into a setting of your own. A limit that already lives in another setting stays there, and the rule names it in `kept` (R14's late quote, R18's time to answer, R29's ask, R32's caps, one for each AI desk): one number, one place. `page: null` is one that is code and no setting, as R33's mark is (D436).
 
 ## Add or change a rule
 
@@ -74,9 +74,9 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R29 | Ask how it was, and answer | `review_reply`, `review_asked` | A review answered within: 48 hours (1 hour to 168 hours) | Every day | 2, 3 | Partly built |
 | R30 | Gates to the next stage | `gates` | G1: paid bookings: 40 (1 to 10,000); G1: company days: 4 (0 to 1,000); G1: ratings: 20 (0 to 10,000); G1: kept of guest spend: 20% (1% to 60%); G2: months above break-even: 3 months (1 month to 24 months); G2: partners tried in person: 25 (1 to 1,000); G2: company accounts: 12 (0 to 1,000); G3: sales a month: GH₵400,000 (GH₵10,000 to GH₵100,000,000); G3: run without the owner for: 30 days (1 day to 365 days) | Every week | 0 | Partly measured |
 | R31 | When to stop and think again | `stop_rules` | First stop date: 30 Sept 2027; …with fewer paid bookings than: 40 (1 to 10,000); …or fewer company days than: 4 (0 to 1,000); Second stop date: 30 Jun 2028; Any quarter keeping under: 18% (1% to 60%); …or with cash for fewer months than: 1 month (1 month to 12 months) | Every week | 1 | Partly measured |
-| R32 | What AI may spend | `ai_spend` | Any other desk, a month: Not set (Not set to GH₵20,000) | As it happens | 2 | Partly built |
-| R33 | AI passes its tests first | `ai_tests` | Passes, at least: 95% (80% to 100%) | Each time, when a prompt or a model changes | block | Not enforced yet |
-| R34 | AI uses only its own tools | `agent_actions` | none: yes or no | As it happens | block | Partly built |
+| R32 | What AI may spend | `ai_spend` | none of its own: The concierge, a month; Ask Help, a month; Each other desk, a month | As it happens | 2 | Built |
+| R33 | AI passes its tests first | `ai_tests` | none of its own: Passes, at least | Each time, when a prompt, a tool or a model changes | block | Blocked in code |
+| R34 | AI uses only its own tools | `agent_actions` | none: yes or no | As it happens | block | Blocked in code |
 | R35 | Personal data stays in | `personal_data` | none: yes or no | Each time, on every send | block | Partly built |
 | R36 | Leaning on one channel | `channel_dependency` | One outside channel, at most: 30% (5% to 100%); Direct, at least: 60% (0% to 100%) | Every week | 1 | Measured |
 | R37 | Fixes finished on time | `capa_clocks` | Contained within: 24 hours (1 hour to 168 hours); Cause found within: 7 days (1 day to 60 days); Closed within: 30 days (1 day to 180 days); Checked again at: 60 days (1 day to 365 days); Late at once, at most: 5 (0 to 100) | Every day | 1 | Pending a measure |
@@ -91,7 +91,7 @@ One function for each measure in `layers/rules/server/measures/work.ts`, listed 
 | **Whose** | 82Brands' rows are the whole platform's. `hosts: true` works one out for each host too (what is kept, refunds) |
 | **Over dates** | Worked out at 06:37 Accra time, after Monday's payout list, to the end of the day before. Worked out again for the 35 days before that and for the ends of the last 12 months, so a late refund or a write-off months on still shows |
 | **First answer stands** (`once`) | R11, R12, R15, R21 and the partners and companies in R30: what they read changes later without anyone correcting it (people are forgotten 60 days after a group's trip, a partner leaves, a quote is sent again). A day that has a value keeps it |
-| **As of now** (`now: true`) | R6, R9, R14, R17, R26 and R32: read each hour for today. A past day of these is what was read then, and can't be worked out again |
+| **As of now** (`now: true`) | R6, R9, R14, R17, R26, R32 and R33: read each hour for today. A past day of these is what was read then, and can't be worked out again |
 | **A setting it reads** | As it was on the day (`ruleLimitsOn()`, `rulesOn()`), so changing one never rewrites the past |
 | **`part`** | `''` is the whole (the largest, or the fewest, where each has its own); else `partner:<id>`, `company:<id>`, `product:<id>`, `channel:<source>`, or a word (`guests`, `direct`, `g1_kept`) |
 | **`value`, `unit`** | A whole number. `bp` is hundredths of a percent, `hundredths` of a star, a trip or a month |
