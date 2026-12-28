@@ -65,7 +65,7 @@ If you need to know which env vars exist, read `.env.example`.
 
 **A model is asked only through `askDesk()`** (D435, `docs/code/72-ai-gateway.md`; `tests/ai/one-door.test.ts`), for a named desk and with only the tools on its list. Text written by someone else (a page, a message, a partner's words) goes in `outside`, never in the question (D437). A changed prompt is a new version's file, and its desk's test set passes first (D436).
 
-**What happens is written with `trace()`** (D402, `docs/code/69-traceability.md`): ids, codes and amounts, never words; new code doesn't call `logAuditEvent()`.
+**What happens is written with `trace()`** (D402, `docs/code/69-traceability.md`): ids, codes and amounts; a reason or an error someone typed goes beside the event by itself (D427). Never search the log to decide something: give it its own state.
 
 **No guest contact details in logs, audit logs or stored webhook payloads** (the smoke test greps the server log for its guests).
 

@@ -233,7 +233,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 ## Sending the quote or the booking again (#378, D146)
 
 - `POST /api/host/:slug/bookings/:code/messages` `{ kind }` (host owners and admins or a sys-admin) runs `sendBookingMessage()` (`layers/booking/server/utils/bookingMessages.ts`). The words are `bookingMessage()` / `bookingSms()` in `layers/booking/shared/utils/bookingMessage.ts` (pure, `tests/unit/booking/booking-message.test.ts`); `messageKindFor()` says which kind a status allows.
-- Email through `resendInstance` (outbox), else `sendSms()` (outbox). Settings from `receiptSettings()` (503 when missing). A repeat of the kind within `RESEND_GAP_MINUTES` (2) is found in the audit log and refused (429). Audited `booking.message_sent` `{ kind, channel, result }`; a failure is audited, then 502.
+- Email through `resendInstance` (outbox), else `sendSms()` (outbox). Settings from `receiptSettings()` (503 when missing). A repeat of the kind within `RESEND_GAP_MINUTES` (2) is found on the booking (`messages_sent`, #1037) and refused (429). Traced `booking.message_sent` `{ kind, channel, result }`; a failure is audited, then 502.
 - **Tests:** `scripts/message-check.mjs` (smoke, with the stand-in Arkesel), `scripts/api-cross-tenant.mjs`.
 
 ## Bookings by where they came from (#431)

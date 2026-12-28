@@ -346,7 +346,7 @@ Worked out with `scripts/weather-change-check.mjs` (section H) on the production
 1. With two-step sign-in off, set **Time to pay** to 6 and tap **Review and save**, write "Test" as the reason and tap **Save**.
 2. Turn two-step sign-in on and save again, with an empty reason, then with "Testing H2".
 
-**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Time to pay a dearer change after the last yes: 24 hours → **6 hours**"; **Save** stays greyed out until the reason has 3 letters; after it, "Weather changes saved" and History shows the time, your name, "Testing H2" and "Time to pay a dearer change after the last yes: 24 hours → 6 hours". The audit log has **rules.settings_changed** for rules.weather.
+**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Time to pay a dearer change after the last yes: 24 hours → **6 hours**"; **Save** stays greyed out until the reason has 3 letters; after it, "Weather changes saved" and History shows the time, your name, "Testing H2" and "Time to pay a dearer change after the last yes: 24 hours → 6 hours". System → Activity has **rules.settings_changed** for rules.weather.
 
 ### H3. Bounds, and a choice that shows a field · 3 min · sysadmin
 **Steps:**

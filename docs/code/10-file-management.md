@@ -305,7 +305,7 @@ All file operations are logged:
 ## Related Documentation
 
 - [Architecture Overview](./00-architecture-overview.md)
-- [Audit Logging](./04-audit-logging.md) - Event tracking
+- [Traceability](./69-traceability.md) - Event tracking
 - [Caching](./07-caching-and-drivers.md) - Rate limit storage
 - [Configuration](./08-configuration.md) - Environment setup
 - [Layers](./layers.md) - Layer architecture

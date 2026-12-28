@@ -381,4 +381,4 @@ console.log({
 - [Architecture Overview](./00-architecture-overview.md)
 - [Database](./02-database.md) - ORM and queries
 - [Configuration](./08-configuration.md) - Environment setup
-- [Audit Logging](./04-audit-logging.md) - Infrastructure logging
+- [Traceability](./69-traceability.md) - Infrastructure logging

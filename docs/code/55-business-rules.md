@@ -170,7 +170,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | `ACTIVITY_FLOORS` (72, 12, 24 months) | `layers/activity/shared/utils/activityRules.ts` | the least each kind of activity is kept: the settings' lowest, and the same three in the table's trigger (fixed guarantee, the Revenue Administration Act 2016 for money, D425) |
 | `CHECK_RECENT_DAYS` (31), `CHECK_OLDER` (200), `CLEAR_MOST` (400), `SETTLED_MS` (an hour) | `layers/activity/server/utils/activityLog.ts` | how much of the log one night checks and clears, the rest waiting for the next; how long a day has been over before it is sealed (technical, #1035) |
 | `USUAL_DAYS` (28) | `layers/activity/server/utils/activityJumps.ts` | the days a usual day is the average of: four whole weeks, so weekends count as they should (technical, #1036) |
-| `MOST_WORDS` (500) | `layers/activity/server/utils/trace.ts` | the most of a typed reason or a provider's answer kept beside an event; the boxes take 300 (technical, #1036) |
+| `MOST_WORDS` (500) | `layers/activity/shared/utils/activity.ts` | the most of a typed reason or a provider's answer kept beside an event; the boxes take 300 (technical, #1036) |
 | `LOOKS` | `layers/activity/server/utils/looks.ts` | the addresses that are a look; the number is the answer's 200 (technical, #1035) |
 | `ACTIVITY_WHO`, `ACTIVITY_KINDS` | `layers/activity/shared/utils/activityPage.ts`, `activity.ts` | the filters: names, not numbers |
 | `LATE_MS`, `SAME_TIME_MS` | `layers/activity/server/utils/trace.ts`, `layers/activity/shared/utils/activityWords.ts` | the event log's own timing (section 5) |
