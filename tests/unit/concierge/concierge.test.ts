@@ -7,9 +7,10 @@ import { checkRules } from '../../../layers/shared/shared/utils/ruleSettings'
 import { CONCIERGE_LIMIT_RULES } from '../../../layers/concierge/shared/utils/conciergeRules'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { conciergeWhatsAppPrompt, conciergeWhatsAppTools,
+import { DESK_PROMPTS } from '../../../layers/concierge/server/prompts/index'
+import { conciergeWhatsAppTools,
   CONCIERGE_DEFAULTS, CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_TOOLS, availabilityDaysFor, capState, conciergeTools, cedisText, conciergeDiff, conciergeMonth, conciergeProblems,
-  conciergeSystemPrompt, conciergeWithDefaults, costMicroUsd, microUsdToPesewas, planContextLine, scrubContact
+  conciergeWithDefaults, costMicroUsd, microUsdToPesewas, planContextLine, scrubContact
 } from '../../../layers/concierge/shared/utils/concierge'
 
 describe('contact details never reach the model (D239)', () => {
@@ -49,7 +50,7 @@ describe('cedis as the guest pages write them', () => {
 })
 
 describe('the instructions every model gets (D237, D249)', () => {
-  const p = conciergeSystemPrompt({ siteName: 'Show Up And Go', today: '2026-12-19' })
+  const p = DESK_PROMPTS['guests.planner'].text({ siteName: 'Show Up And Go', today: '2026-12-19' })
   it('speaks as I, in English, about trips only', () => {
     expect(p).toContain('Speak as "I"')
     expect(p).toContain('Never "we" or "our"')
@@ -68,7 +69,7 @@ describe('the instructions every model gets (D237, D249)', () => {
     expect(p).toMatch(/cannot take payments, hold places or take contact details/)
   })
   it('is the same for every guest and turn (cacheable): nothing but the site name and date varies', () => {
-    expect(conciergeSystemPrompt({ siteName: 'Show Up And Go', today: '2026-12-19' })).toBe(p)
+    expect(DESK_PROMPTS['guests.planner'].text({ siteName: 'Show Up And Go', today: '2026-12-19' })).toBe(p)
   })
 })
 
@@ -192,8 +193,8 @@ describe('the concierge on WhatsApp (#61, D238, D302)', () => {
     expect(tools.some(t => /book|hold|pay|refund|cancel/.test(t.name))).toBe(false)
   })
   it('keeps the planner\'s rules on facts and on where Senchi is, and answers only about our trips', () => {
-    const p = conciergeWhatsAppPrompt({ siteName: 'Site', today: '2026-12-24' })
-    const web = conciergeSystemPrompt({ siteName: 'Site', today: '2026-12-24' })
+    const p = DESK_PROMPTS['guests.whatsapp'].text({ siteName: 'Site', today: '2026-12-24' })
+    const web = DESK_PROMPTS['guests.planner'].text({ siteName: 'Site', today: '2026-12-24' })
     for (const rule of ['Never state a price, total, deposit', 'It is not on the water']) {
       expect(p).toContain(rule)
       expect(web).toContain(rule)

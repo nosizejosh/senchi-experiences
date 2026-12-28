@@ -100,6 +100,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [51 Taxes and withholding tax: the settings, splitting a price, where taxes go, withholding on payouts](code/51-taxes.md)
 - [52 Companies, rate cards and invoices: the tables, the floor, the quote's start, the invoice series](code/52-companies-and-invoices.md)
 - [53 The AI concierge: the talk bar, the tools, the model, the cap, the model test](code/53-concierge.md)
+- [72 The AI gateway: one door to a model, the desks, their tools, caps, tasks and test sets](code/72-ai-gateway.md)
 - [54 Weather changes: the next day or an indoor swap, priced, held, paid or refunded](code/54-weather-changes.md)
 - [55 Business rules: every number the business could want different, where it lives, and the batches that make each a setting](code/55-business-rules.md)
 - [66 Channel calendars: Airbnb, Booking.com and others read and given by iCal, and nights sold twice](code/66-channel-calendars.md)
