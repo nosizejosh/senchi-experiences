@@ -40,11 +40,11 @@ Tests for people who bring their own group (#892, D415 to D418). Expected result
 
 ### A5. Remove someone who asks · 6 min · sysadmin
 **Steps:**
-1. With a second organiser of your own (B1 to B3, name `Ama Test`), open a trip as in 0 and join it from a private window as `Efua`.
+1. With a second organiser of your own (B1 to B3, name `Ama Test`; approve it as in A2), open a trip as in 0, named `Ama goes out`, and join it from a private window as `Efua`.
 2. Under **Tour organisers** tap **Pause** on Ama. Tap **Remove their details**, type `ama-test` and tap **Remove for good**.
-3. As Efua tap **We can't make it** on the trip. Do step 2's removal again. Open `/o/ama-test`, the trip's link, and sign in as Ama.
+3. As Efua tap **We can't make it** on the trip, then **Yes, give them up**. Do step 2's removal again. Open `/o/ama-test`, the trip's link, and sign in as Ama.
 
-**Expected:** there is no **Remove their details** before the pause. 2: the button works only with the address typed exactly, and then: "People are still going on a trip of theirs. Remove them once it is over." 3: "Their details are removed", with the account deleted and 1 past trip that no longer names them. Her page: "Page not found". The trip opens without her name. Signing in as Ama is refused.
+**Expected:** there is no **Remove their details** before the pause. 2: the button works only with the address typed exactly, and then: "People are still going on a trip of theirs. Remove them once it is over." 3: "Their details are removed", with "Their account is deleted, and 1 trip no longer names them." Her page: "Page not found". The trip opens as "Lake day-out", without her name. Signing in as Ama is refused.
 
 ## B. Applying
 
