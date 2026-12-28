@@ -4,7 +4,7 @@
  * @nuxt/icon's own plugin fetches its runtime, @iconify/vue and the back
  * office's bundled icons on every page once the browser is idle, so that the
  * first icon drawn later appears at once. Guest pages draw their icons as
- * <svg>, so there it is about 13 KB for nothing. The plugin asks for `mode`
+ * <svg>, so there it is about 11 KB for nothing. The plugin asks for `mode`
  * only to decide on that fetch: it reads "svg" on a guest page, and the real
  * mode is back before anything is drawn. A guest page that does draw an icon
  * still can: the component fetches the library when it needs it. Crossing to

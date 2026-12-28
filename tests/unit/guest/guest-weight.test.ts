@@ -62,12 +62,21 @@ describe('guest pages without Nuxt UI', () => {
   it('guest files use no Nuxt UI component: one icon brings its helpers to every guest page (#1166)', () => {
     const template = (f: string) => read(f).slice(read(f).indexOf('<template>'))
     const uses = (f: string) => [...template(f).matchAll(/<((?:Lazy)?U[A-Z][A-Za-z]+|(?:lazy-)?u-[a-z-]+)/g)].map(m => m[1])
-    // And every page that says it is a guest page, in any layer (booking, groups, trails, organisers…)
-    const pages = readdirSync(join(root, 'layers')).filter(l => existsSync(join(root, 'layers', l, 'app/pages'))).flatMap(l => files(join('layers', l, 'app/pages')))
-      .filter(f => f.endsWith('.vue') && /layout: 'guest'/.test(read(f)))
+    // Every page that says it is a guest page, in any layer, and every component those draw, however deep
+    const vue = readdirSync(join(root, 'layers')).filter(l => existsSync(join(root, 'layers', l, 'app'))).flatMap(l => files(join('layers', l, 'app'))).filter(f => f.endsWith('.vue'))
+    const byName = new Map(vue.filter(f => f.includes('/components/')).map(f => [componentName(f), f]))
+    const pages = vue.filter(f => f.includes('/pages/') && /layout: 'guest'/.test(read(f)))
     expect(pages.length).toBeGreaterThan(20)
-    const checked = [...new Set([...guestFiles.filter(f => f.endsWith('.vue')), ...pages])]
-    expect(checked.flatMap(f => uses(f).map(u => `${f}: <${u}>`))).toEqual([])
+    const checked = new Set([...guestFiles.filter(f => f.endsWith('.vue')), ...pages, 'layers/themes/app/layouts/guest.vue'])
+    for (const f of checked) {
+      for (const m of read(f).matchAll(/<(?:Lazy)?([A-Z][A-Za-z0-9]+)|import\s[^;]*?\/([A-Za-z0-9]+)\.vue['"]/g)) {
+        const drawn = byName.get((m[1] ?? m[2])!)
+        if (drawn) checked.add(drawn)
+      }
+    }
+    // It follows into other layers: the booking sheet is drawn by the planner
+    expect([...checked]).toContain('layers/booking/app/components/BookSheet.vue')
+    expect([...checked].flatMap(f => uses(f).map(u => `${f}: <${u}>`))).toEqual([])
   })
   it('the laptop calendar is loaded only on a tap: reka-ui and the date library are named nowhere else, and the calendar is only ever imported dynamically (#297, D186)', () => {
     const offenders: string[] = []

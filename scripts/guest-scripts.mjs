@@ -28,7 +28,7 @@ const pages = process.argv.length > 3 ? process.argv.slice(3) : PAGES
 
 /** A staff page, which does load the icon library: it proves the words looked for are still the library's */
 const STAFF = '/signin'
-if (pages === PAGES) pages.push(STAFF)
+if (!pages.includes(STAFF)) pages.push(STAFF)
 /** From the list of icons @nuxt/icon bundles with the library */
 const ICON_LIBRARY = '"prefix":"lucide"'
 
