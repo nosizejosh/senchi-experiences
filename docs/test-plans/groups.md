@@ -932,7 +932,7 @@ Use three browsers, each with its own number: **Kojo**, who shares the plan (+44
 1. As Yaw ask to join, with no line. As Kojo tap **Not this time**.
 2. Clear Yaw's browser data for the site (or use a new private window), open the link and ask again with the same number.
 
-**Expected:** 1: Kojo saw "Didn't say more" under Yaw. Yaw's page says "Not this time" and offers **Plan a day**. 2: "The organisers have closed this plan to you. If that looks wrong, ask them."
+**Expected:** 1: Kojo saw "Didn't say more" under Yaw. Yaw's page says "Not this time" and offers **Plan a day**. 2: "I can't check that number from here. If you've opened or asked to join this plan before, use that phone, or ask an organiser to help." (With a Ghana number and its code: "The organisers have closed this plan to you. If that looks wrong, ask them.")
 
 ### R7. Change your mind · 2 min · guest
 **Steps:** As Kojo open **Who's in**, find Yaw under **Not in this plan** and tap **Allow again**. As Yaw ask once more, then tap **Take it back**.
