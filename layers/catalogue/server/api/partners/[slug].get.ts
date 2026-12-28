@@ -47,7 +47,7 @@ export default defineEventHandler(async (event) => {
   return {
     ...publicPartner,
     checks,
-    rating: partnerRating([...totals.values()], rules),
+    rating: partnerRating([...totals.values()].map(t => ratingBrief(t, rules))),
     draft: !products.some(p => p.status === 'published'),
     products: products.map(({ id, status, hostId: _host, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, ...p }) => ({ ...p, priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), draft: status !== 'published', rating: ratingBrief(totals.get(id), rules) }))
   }

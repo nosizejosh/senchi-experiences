@@ -73,6 +73,8 @@ export async function rateTrip(bookingId: string, list: Array<{ product: string,
       await tx.insert(tripRating).values({ organizationId: b!.org, bookingId, productId, ...set }).onConflictDoUpdate({ target: [tripRating.bookingId, tripRating.productId], set: { ...set, updatedAt: new Date() } })
     }
   })
+  // The lists and the public API keep theirs ten minutes: beside this product's page, which is up to date, the two would say what this guest gave (#774)
+  await clearPublicCaches()
   await logAuditEvent({ category: 'booking', action: 'rating.given', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ stops: list.map(x => x.product) }) })
   return ratingsOf(bookingId)
 }

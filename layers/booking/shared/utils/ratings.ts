@@ -91,13 +91,15 @@ export const ratingBrief = (t: StarTotal | null | undefined, r: Pick<RatingRules
   t && t.count >= Math.max(1, r.minRatings) ? { average: Math.round(t.stars / t.count * 10) / 10, count: t.count } : null
 
 /**
- * A partner's rating (#774, D464): every rating of its products on sale that
- * show their own, counted alike. One that too few have rated stays out: with
- * it in, taking the others away would give what one guest said.
+ * A partner's rating (#774, D464), from what its products on sale show
+ * already and nothing else: each one's average as it is shown, counted by how
+ * many gave it. So it never says more about one guest than those pages do: a
+ * product too few have rated isn't in it, and nor is what rounding took off.
  */
-export function partnerRating(products: Array<StarTotal | null | undefined>, r: Pick<RatingRules, 'minRatings'>): RatingBrief | null {
-  const shown = products.filter((t): t is StarTotal => !!ratingBrief(t, r))
-  return shown.length ? ratingBrief({ stars: shown.reduce((n, t) => n + t.stars, 0), count: shown.reduce((n, t) => n + t.count, 0) }, r) : null
+export function partnerRating(shown: Array<RatingBrief | null | undefined>): RatingBrief | null {
+  const list = shown.filter((b): b is RatingBrief => !!b)
+  const count = list.reduce((n, b) => n + b.count, 0)
+  return count ? { average: Math.round(list.reduce((n, b) => n + b.average * b.count, 0) / count * 10) / 10, count } : null
 }
 
 /** What a product's page may show: null until enough have rated it. `rows` newest first, those left out already gone */

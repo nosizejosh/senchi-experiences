@@ -173,7 +173,14 @@ try {
   check((await stays())?.rating === null, 'a stay nobody has rated has none')
   await db.query(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words_state) SELECT gen_random_uuid(), organization_id, id, $2, 5, 'none' FROM booking WHERE code = ANY($1) ORDER BY created_at LIMIT 5`, [codes, stay.id])
   check(JSON.stringify((await stays())?.rating) === JSON.stringify({ average: 5, count: 5 }), 'rated by five, the stays list has it')
-  await db.query(`DELETE FROM trip_rating WHERE product_id = $1 AND booking_id IN (SELECT id FROM booking WHERE code = ANY($2))`, [stay.id, codes])
+  // The gates measure the stays list with one that is rated
+  if (process.env.KEEP_RATINGS !== '1') await db.query(`DELETE FROM trip_rating WHERE product_id = $1 AND booking_id IN (SELECT id FROM booking WHERE code = ANY($2))`, [stay.id, codes])
+  // One guest changes theirs: the list and the page move together, or the difference would be what they gave
+  await inList(SLUG)
+  await rate(first, 1)
+  const [lists, now] = [(await inList(SLUG))?.rating, (await api()).rating]
+  check(lists?.average === 3.8 && now.average === 3.8 && /<b[^>]*>3\.8<\/b> out of 5/.test(await partnerHtml()), `a rating changed shows in the list as soon as on its page (${lists?.average}, ${now.average})`)
+  await rate(first, 5, 'Lovely, the captain waited')
 
   console.log('== the host reads the words')
   let rows = (await host()).ratings.filter(x => codes.includes(x.code))
@@ -220,7 +227,7 @@ try {
     const row = (await host()).ratings.find(x => x.code === last.code)
     const shown = await answer(row.id, { action: 'show', wordsAt: row.wordsAt })
     check(given.status === 200 && shown.status === 200 && (await page()).includes('Kept for the gates'), 'kept for the gates: a booking to rate and a page with a rating and words')
-    writeFileSync('.rating-pages', `/booking/${last.code}?token=${encodeURIComponent(last.token)} /experiences/${SLUG}`)
+    writeFileSync('.rating-pages', `/booking/${last.code}?token=${encodeURIComponent(last.token)} /experiences/${SLUG} /partners/${partnerSlug}`)
   }
 }
 catch (err) {
@@ -233,12 +240,9 @@ finally {
   await db.query(`UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1`, [adminEmail, twoStepWas])
   const keep = process.env.KEEP_RATINGS === '1'
   if (codes.length && !keep) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [codes])
-  // The gates open the kept page as a product of the host's own, as it was before the partner's page was tried
-  if (secondId) await db.query(`DELETE FROM product WHERE id = $1`, [secondId])
+  if (secondId && !keep) await db.query(`DELETE FROM product WHERE id = $1`, [secondId])
   if (productId && !keep) await db.query(`DELETE FROM product WHERE id = $1`, [productId])
-  if (partnerOrg && keep) await db.query(`UPDATE booking_line SET supplier_organization_id = organization_id WHERE supplier_organization_id = $1`, [partnerOrg])
-  if (productId && keep) await db.query(`UPDATE product SET supplier_organization_id = organization_id, partnership_id = null WHERE id = $1`, [productId])
-  if (partnerOrg) await db.query(`DELETE FROM organization WHERE id = $1`, [partnerOrg])
+  if (partnerOrg && !keep) await db.query(`DELETE FROM organization WHERE id = $1`, [partnerOrg])
   await db.end()
 }
 if (failures.length) {

@@ -95,12 +95,16 @@ describe('in lists and for a partner (#774, D464)', () => {
     expect(ratingBrief({ stars: 20, count: 4 }, r)).toBeNull()
     expect(ratingBrief(undefined, r)).toBeNull()
   })
-  it('counts every rating alike, not an average of averages', () => {
-    expect(partnerRating([{ stars: 200, count: 40 }, { stars: 15, count: 5 }], r)).toEqual({ average: 4.8, count: 45 })
+  it('counts a product by how many rated it, not an average of averages', () => {
+    expect(partnerRating([{ average: 5, count: 40 }, { average: 3, count: 5 }])).toEqual({ average: 4.8, count: 45 })
+    expect(partnerRating([null, { average: 4.6, count: 5 }, undefined])).toEqual({ average: 4.6, count: 5 })
+    expect(partnerRating([null, undefined])).toBeNull()
   })
-  it('leaves out a product too few have rated, so nobody can take the others away and read one guest\'s', () => {
-    expect(partnerRating([{ stars: 25, count: 5 }, { stars: 1, count: 1 }], r)).toEqual({ average: 5, count: 5 })
-    expect(partnerRating([{ stars: 12, count: 3 }, { stars: 12, count: 3 }], r)).toBeNull()
-    expect(partnerRating([], r)).toBeNull()
+  it('says nothing its products don\'t: the same figures shown give the same rating, whatever the stars were', () => {
+    // A thirteenth guest gave 3 or 4: the product shows 4.5 (13) either way, and so must its partner
+    const b = ratingBrief({ stars: 23, count: 5 }, r)
+    const shown = [58, 59].map(stars => ratingBrief({ stars, count: 13 }, r))
+    expect(shown[0]).toEqual(shown[1])
+    expect(partnerRating([shown[0], b])).toEqual(partnerRating([shown[1], b]))
   })
 })

@@ -33,6 +33,8 @@ interface ExperienceCard {
   place?: { lat: number, lng: number } | null
   /** An airport pick-up (#540, D262) */
   pickup?: { bagsPerCar: number, childSeats: number | null, waitMinutes: number } | null
+  /** From guests who went, once enough have (#774, D464) */
+  rating?: { average: number, count: number }
 }
 type Choice = 'escaping' | 'celebrating'
 
@@ -297,7 +299,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
               {{ e.name }}
             </p>
             <p class="text-sm text-ds-ink-muted">
-              {{ e.partnerName }}<template v-if="hours(e.durationMinutes)">, {{ hours(e.durationMinutes) }}</template>
+              {{ e.partnerName }}<template v-if="hours(e.durationMinutes)">, {{ hours(e.durationMinutes) }}</template><RatedMark v-if="e.rating" :rating="e.rating" class="ml-2 text-ds-ink" />
             </p>
             <p v-if="e.minutes != null" class="text-sm font-bold">{{ travelWords(e.minutes) }} by road</p>
             <p v-if="priceLine(e)" class="mt-1 text-sm">
