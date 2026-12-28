@@ -7,6 +7,7 @@ import { prepareRefund, sendRefund, type PreparedRefund } from '../../../booking
 import { BookingError } from '../../../booking/server/utils/submitBooking'
 import { NEVER_OWNED, paymentNet } from '../../../booking/shared/utils/payments'
 import { MIN_REFUND_PESEWAS, REFUND_RULES, sentPesewas, type RefundFor } from '../../../booking/shared/utils/refundRules'
+import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { ACTIONS, nameOf } from '../playbooks/actions'
 import { ACTION_KEYS, playbook, type ActionKey, type Door } from '../playbooks/registry'
 import { approveRunFor } from '../playbooks/run'
@@ -130,6 +131,7 @@ const refund: Kind = {
     const refundId = held!.refundId!
     try { await sendRefund(held!.prepared as PreparedRefund, { reason: 'admin', userId: by }) }
     catch (e) {
+      if (e instanceof RefundUnclear) return { status: 'unsure', result: UNSURE }
       const out = await outcomeOf(refundId)
       // Failed only when the refund itself says so. Anything else may have gone, or will be asked about by the payment sweep
       return out?.status === 'failed' ? { status: 'failed', result: e instanceof BookingError ? e.message.slice(0, 300) : out.result } : { status: 'unsure', result: UNSURE }

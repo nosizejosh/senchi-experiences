@@ -386,7 +386,7 @@ async function work() {
 
   console.log('== what is kept')
   const log = JSON.stringify(await q(`SELECT * FROM activity_event WHERE action LIKE 'rules.approval_%' AND at >= $1`, [startedAt]))
-  const edited = await one(`SELECT change FROM activity_event WHERE action = 'rules.approval_edited' AND at >= $1`, [startedAt])
+  const edited = await one(`SELECT change FROM activity_event WHERE action = 'rules.approval_edited' AND at >= $1 ORDER BY at LIMIT 1`, [startedAt])
   check(edited?.change?.[0]?.field === 'amountPesewas' && edited.change[0].before === 5000 && edited.change[0].after === 3000, `a change is in the event log (${JSON.stringify(edited?.change)})`)
   check(!log.includes(deal.name) && !log.includes('boat broke') && !log.includes('storm'), 'with no name and none of the words typed')
   if (process.env.SERVER_LOG) check(!/Approvals check guest|24 ?000 ?0000/.test(readFileSync(process.env.SERVER_LOG, 'utf8')), 'and no guest in the server\'s log')

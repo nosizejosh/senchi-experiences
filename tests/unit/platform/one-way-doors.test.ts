@@ -500,7 +500,7 @@ describe('what the app may do by itself (#1089, D449)', () => {
     const kinds = at('approvals/kinds.ts').replace(/\/\*[\s\S]*?\*\//g, '')
     const reach = [...kinds.matchAll(/^import (?:type )?\{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|\.\/seal|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim()))
     expect(kinds.match(/^import /gm)!.length).toBe([...kinds.matchAll(/^import (?:type )?\{[^}]*\} from '[^']*'/gm)].length)
-    expect(reach.sort()).toEqual(['ACTIONS', 'ACTION_KEYS', 'BookingError', 'getAdminDB', 'nameOf', 'playbook', 'prepareRefund', 'rulesNow', 'sendRefund', 'approveRunFor', 'type ActionKey', 'type Door', 'type PreparedRefund'].sort())
+    expect(reach.sort()).toEqual(['ACTIONS', 'ACTION_KEYS', 'BookingError', 'getAdminDB', 'nameOf', 'playbook', 'prepareRefund', 'RefundUnclear', 'rulesNow', 'sendRefund', 'approveRunFor', 'type ActionKey', 'type Door', 'type PreparedRefund'].sort())
     expect(kinds.match(/sendRefund\(/g)).toHaveLength(1)
     expect(kinds).toMatch(/const refund: Kind = \{\n {2}label: '[^']*',\n {2}door: 'money',[\s\S]*sendRefund\(held!\.prepared/)
     expect(kinds).toMatch(/door: ACTIONS\[key\]\.door,/)
