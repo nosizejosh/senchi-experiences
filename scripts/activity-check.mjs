@@ -91,6 +91,12 @@ const unguarded = async (work) => {
   finally { await db.query('SET session_replication_role = DEFAULT') }
 }
 const forgetEvents = (where, params) => unguarded(() => db.query(`WITH gone AS (DELETE FROM activity_event WHERE ${where} RETURNING id) DELETE FROM activity_words WHERE event_id IN (SELECT id FROM gone)`, params))
+/** The lines the jumps' part set aside, whether it finished or not */
+const putBack = () => unguarded(async () => {
+  if (!(await one(`SELECT to_regclass('pg_temp.set_aside') AS t`)).t) return
+  await db.query('INSERT INTO activity_event SELECT * FROM set_aside')
+  await db.query('DROP TABLE set_aside')
+})
 const refused = async (q, p) => { try { return (await db.query(q, p)).rowCount } catch (e) { return e.code } }
 
 try {
@@ -415,7 +421,12 @@ try {
   console.log('== a jump is told once a day')
   const put = (n, action, more = {}) => db.query(`INSERT INTO activity_event (id, level, kind, actor_kind, action, outcome, facts, actor_ref, payment_reference, request_id, job_run_id, at) SELECT gen_random_uuid(), 'platform', $2, 'system', $3, $4, $5, $6, $7 || n, CASE WHEN $8 THEN NULL ELSE gen_random_uuid() END, CASE WHEN $8 THEN gen_random_uuid() END, now() - make_interval(days => $9) FROM generate_series(1, $1) n`, [n, more.kind ?? 'system', action, more.outcome ?? 'success', more.facts ?? null, `check-${suffix}`, more.reference ?? null, !!more.job, more.daysAgo ?? 0])
   const alerts = async kind => (await db.query(`SELECT * FROM activity_alert WHERE kind = $1 AND created_at >= $2`, [kind, started])).rows
-  const refundsBefore = (await one(`SELECT count(DISTINCT coalesce(payment_reference, facts->>'reference', id::text))::int AS n FROM activity_event WHERE action IN ('payment.refund_requested', 'refund_requested', 'payment.refund_unclear', 'booking.payment_refunded', 'gift_card.refund_back', 'gift_card.buyer_refund') AND at >= date_trunc('day', now(), 'UTC')`)).n
+  // Other checks share this database and this day: their lines are set aside while it counts, and put back as they were
+  const COUNTED = `action LIKE 'auth.%' OR action LIKE 'guest.%' OR action LIKE '%export%' OR action LIKE '%refund%'`
+  await unguarded(async () => {
+    await db.query(`CREATE TEMP TABLE set_aside AS SELECT * FROM activity_event WHERE ${COUNTED}`)
+    await db.query(`DELETE FROM activity_event WHERE ${COUNTED}`)
+  })
   await db.query(`DELETE FROM activity_alert WHERE kind <> 'digest'`)
   await put(4, 'guest.forgotten', { kind: 'access', facts: { reason: 'request' } })
   await put(30, 'guest.forgotten', { kind: 'access', facts: { reason: 'retention' }, job: true })
@@ -429,7 +440,7 @@ try {
   await runJob(db, boss, 'activity.jumps')
   await runJob(db, boss, 'activity.jumps')
   const [fg, si, rf] = [await alerts('forgets'), await alerts('sign_ins'), await alerts('refunds')]
-  check(fg.length === 1 && fg[0].count === 5 && si.length === 1 && si[0].count >= 20 && rf.length === 1 && rf[0].count === refundsBefore + 6 && [fg, si, rf].every(x => x[0].notified_at), `each at its least, told once, a refund counted once (${fg[0]?.count}, ${si[0]?.count}, ${rf[0]?.count} of ${refundsBefore + 6})`)
+  check(fg.length === 1 && fg[0].count === 5 && si.length === 1 && si[0].count === 20 && rf.length === 1 && rf[0].count === 6 && [fg, si, rf].every(x => x[0].notified_at), `each at its least, told once, a refund counted once (${fg[0]?.count}, ${si[0]?.count}, ${rf[0]?.count})`)
   // What came after yesterday's last look is told today
   await put(25, 'activity.exported', { kind: 'access', daysAgo: 1 })
   await runJob(db, boss, 'activity.jumps')
@@ -446,6 +457,7 @@ try {
     await db.query('DELETE FROM activity_alert WHERE created_at >= $1', [started])
     await db.query('DELETE FROM activity_event WHERE actor_ref = $1', [`check-${suffix}`])
   })
+  await putBack()
 
   console.log('== AI assistants\' calls are a number a day, not lines')
   const calls = async () => (await admin('GET', '/api/admin/activity/agents')).json.days.find(d => d.day === new Date().toISOString().slice(0, 10)) ?? { api: 0, mcp: 0, assistants: '' }
@@ -605,6 +617,7 @@ catch (err) {
   failures.push(String(err.message))
 }
 finally {
+  await putBack().catch(err => failures.push(`the lines set aside: ${err.message}`))
   // Bookings keep their payments and lines (restrict): newest things first. The events stay behind nothing: they go by code
   try {
     await waitFor(async () => (await one(`SELECT count(*)::int AS n FROM payment_event WHERE state = 'received'`)).n, n => n === 0, { ceilingMs: 5_000 })
