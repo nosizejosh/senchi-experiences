@@ -11,9 +11,9 @@ import {
   brandInvoiceNumber,
   brandInvoiceProblems,
   brandProblems,
-  brandStyle,
   tidyBrand
 } from '../../../layers/themes/shared/utils/hostBrand'
+import { brandStyle } from '../../../layers/themes/shared/utils/hostBrandStyle'
 import { storefrontKey } from '../../../layers/themes/shared/utils/storefront'
 
 const fields = (b: object) => brandProblems(tidyBrand({ ...BRAND_START, ...b })).map(p => p.field)

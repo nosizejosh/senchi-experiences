@@ -81,6 +81,9 @@ async function whose(db: DB, type: string | null, id: string | null, facts: Reco
   if (id && uuid && type === 'booking_line') return one(sql`select b.organization_id as "organizationId", b.id as "bookingId", b.code as "bookingCode" from booking_line l join booking b on b.id = l.booking_id where l.id = ${id}::uuid`)
   if (id && type === 'invoice') return one(sql`select b.organization_id as "organizationId", b.id as "bookingId", b.code as "bookingCode" from invoice i join booking b on b.id = i.booking_id where i.number = ${id}`)
   if (id && uuid && type === 'file') return one(sql`select organization_id as "organizationId" from file where id = ${id}::uuid`)
+  // A scout's prospect or area (#1102): the organisation the scout works for
+  if (id && uuid && type === 'field_prospect') return one(sql`select organization_id as "organizationId" from field_prospect where id = ${id}::uuid`)
+  if (id && uuid && type === 'field_area') return one(sql`select organization_id as "organizationId" from field_area where id = ${id}::uuid`)
   // A partner a host added: the host's event, about the partner
   if (id && uuid && type === 'organization' && typeof addedBy === 'string') return one(sql`select id as "organizationId" from organization where slug = ${addedBy} limit 1`)
   if (id && type === 'organization') return one(sql`select id as "organizationId" from organization where ${uuid ? sql`id = ${id}::uuid` : sql`slug = ${id}`} limit 1`)

@@ -3,7 +3,7 @@
  * System → Activity (#1035, #1036; D425, D426): everything that happened, and
  * the log itself (whether it is as it was written, how long it is kept, when
  * a jump is told). Sys-admins only (the server's System guard refuses
- * everyone else, D27). docs/manual/43-system-activity.md
+ * everyone else, D27). docs/manual/44-system-activity.md
  */
 const route = useRoute()
 const VIEWS = [{ value: 'lines', label: 'What happened' }, { value: 'log', label: 'The log itself' }]

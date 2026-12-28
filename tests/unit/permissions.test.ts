@@ -57,15 +57,15 @@ describe('Permissions Module', () => {
 
   describe('Role Hierarchy', () => {
     it('should define correct role order', () => {
-      expect(ROLE_HIERARCHY).toEqual(['owner', 'admin', 'member', 'viewer'])
+      expect(ROLE_HIERARCHY).toEqual(['owner', 'admin', 'member', 'viewer', 'scout'])
     })
 
     it('should have owner as highest privilege', () => {
       expect(ROLE_HIERARCHY[0]).toBe('owner')
     })
 
-    it('should have viewer as lowest privilege', () => {
-      expect(ROLE_HIERARCHY[ROLE_HIERARCHY.length - 1]).toBe('viewer')
+    it('should have scout as lowest privilege, below a viewer', () => {
+      expect(ROLE_HIERARCHY[ROLE_HIERARCHY.length - 1]).toBe('scout')
     })
   })
 
