@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SYSTEM_GROUPS } from '../../../layers/shared/app/utils/systemPages'
 import { ACTIVITY_ALERT_KINDS, activityAlertWords, alertPath } from '../../../layers/activity/shared/utils/activityAlerts'
+import { activityWords } from '../../../layers/activity/shared/utils/activityWords'
 import { ACTIVITY_ALERT_DEFAULTS, jumpAt } from '../../../layers/activity/shared/utils/activityRules'
 import { storyKey } from '../../../layers/activity/shared/utils/platformActivity'
 
@@ -49,6 +50,21 @@ describe('a jump', () => {
     const titles = ACTIVITY_ALERT_KINDS.filter(k => k !== 'gift_cards').map(kind => activityAlertWords({ kind, day: '2027-03-06', count: 9, usual: 1 }).title)
     expect(new Set(titles).size).toBe(titles.length)
   })
+})
+
+describe('in words', () => {
+  const ts: string[] = []
+  const walk = (d: string) => { for (const n of readdirSync(join(root, d))) { const p = `${d}/${n}`; if (statSync(join(root, p)).isDirectory()) walk(p); else if (n.endsWith('.ts')) ts.push(p) } }
+  walk('layers')
+  walk('server')
+  const words = read('layers/activity/shared/utils/activityWords.ts')
+
+  it('every action the code writes by name has words of its own: a sign-in once read "Email"', () => {
+    const written = new Set(ts.filter(f => f.includes('server/')).flatMap(f => [...read(f).matchAll(/\baction: '([a-z_]+\.[a-z_.-]+)'/g)].map(m => m[1]!)))
+    expect(written.size).toBeGreaterThan(200)
+    expect([...written].filter(a => !words.includes(`'${a}'`)).sort()).toEqual([])
+  })
+  it('and sign-in\'s own, named by Better-Auth\'s addresses', () => expect(['auth.sign-in.email', 'auth.two-factor.verify-totp'].map(a => activityWords(a))).toEqual(['Sign-in', 'Two-step code']))
 })
 
 describe('whose it is to read', () => {
