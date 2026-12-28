@@ -20,7 +20,7 @@ await trace({
 - **`level: 'platform'`** keeps an event from the host. You can't ask for the opposite: an event reaches a tenant only when `trace()` finds whose it is.
 - **`change`** for a setting or a field: `[{ field, before, after }]`. A field about a person, and any value that isn't a number, yes or no, a day or one of our own words, says only that it changed.
 
-- **`words`** for what someone typed or a provider answered: `{ reason, error }`. They go to `activity_words`, never into the event: a table that can be changed, whose rows go with their event. Keep contacts out of them all the same.
+- **`words`** for what someone typed or a provider answered: `{ about, reason, error }`. They go to `activity_words`, never into the event: a table that can be changed, whose rows go with their event. Keep contacts out of them all the same.
 - **`at`** when it happened earlier than now. `tracePaymentIn()` writes a payment once, whichever of Paystack's notice, its retry or our own check gets there.
 
 ## What an event may hold

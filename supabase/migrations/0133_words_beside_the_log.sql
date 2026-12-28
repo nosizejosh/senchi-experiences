@@ -1,6 +1,7 @@
 CREATE TABLE "activity_words" (
 	"event_id" uuid PRIMARY KEY NOT NULL,
 	"booking_id" uuid,
+	"about" text,
 	"reason" text,
 	"error" text
 );

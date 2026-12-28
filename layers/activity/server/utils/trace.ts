@@ -43,7 +43,7 @@ export interface TraceInput {
    * `activity_words`, where forgetting a guest reaches them, never in it. A
    * contact in them is still the caller's to keep out
    */
-  words?: { reason?: string | null, error?: string | null }
+  words?: { about?: string | null, reason?: string | null, error?: string | null }
   auditId?: number | null
   /** When it happened, when that isn't now */
   at?: Date
@@ -205,8 +205,8 @@ async function write(input: TraceInput, db: DB): Promise<string> {
     webhookEventId: c.webhookEventId ?? null,
     auditId: input.auditId ?? null
   }).returning({ id: activityEvent.id })
-  const [reason, error] = [input.words?.reason, input.words?.error].map(w => w?.trim().slice(0, MOST_WORDS) || null)
-  if (reason || error) await db.insert(eventWords).values({ eventId: row!.id, bookingId: found.bookingId, reason, error })
+  const [about, reason, error] = [input.words?.about, input.words?.reason, input.words?.error].map(w => w?.trim().slice(0, MOST_WORDS) || null)
+  if (about || reason || error) await db.insert(eventWords).values({ eventId: row!.id, bookingId: found.bookingId, about, reason, error })
   return row!.id
 }
 

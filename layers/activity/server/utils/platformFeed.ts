@@ -89,7 +89,7 @@ export async function platformFeed(f: PlatformFilter, page: { limit: number, aft
   const db = getAdminDB()
   const [host, partner, actedFor] = [alias(organization, 'host_org'), alias(organization, 'partner_org'), alias(organization, 'acted_for')]
   const found = await db.select({
-    e, host: host.name, hostSlug: host.slug, partner: partner.name, actedFor: actedFor.name, by: user.name, role: user.role, reason: eventWords.reason, error: eventWords.error
+    e, host: host.name, hostSlug: host.slug, partner: partner.name, actedFor: actedFor.name, by: user.name, role: user.role, words: eventWords.about, reason: eventWords.reason, error: eventWords.error
   }).from(e)
     .leftJoin(host, eq(host.id, e.organizationId)).leftJoin(partner, eq(partner.id, e.supplierOrganizationId)).leftJoin(actedFor, eq(actedFor.id, e.actorOrganizationId))
     .leftJoin(user, eq(user.id, e.actorUserId)).leftJoin(eventWords, eq(eventWords.eventId, e.id))
@@ -105,7 +105,7 @@ export async function platformFeed(f: PlatformFilter, page: { limit: number, aft
       return {
         id: r.e.id, at: r.e.at.toISOString(), kind: r.e.kind as ActivityKind, action: r.e.action, outcome: r.e.outcome as ActivityOutcome, level: r.e.level,
         by, details: r.e.facts, change: r.e.change,
-        about: [...new Set([names(r.e.subjectId), names(r.e.facts?.product), names(r.e.facts?.person), names(r.e.facts?.partner)].filter((n): n is string => !!n && n !== by && n !== r.host && n !== r.partner))],
+        about: [...new Set([names(r.e.subjectId), names(r.e.facts?.product), names(r.e.facts?.person), names(r.e.facts?.partner), r.words].filter((n): n is string => !!n && n !== by && n !== r.host && n !== r.partner))],
         organization: r.host && r.hostSlug ? { name: r.host, slug: r.hostSlug } : null, partner: r.partner, bookingCode: r.e.bookingCode,
         reason: r.reason, error: r.error,
         keys: [...key('Booking', r.e.bookingCode), ...key('Payment', r.e.paymentReference), ...key('Paystack notice', r.e.webhookEventId), ...key('Job run', r.e.jobRunId), ...key('Request', r.e.requestId), ...key('Line', r.e.id)]

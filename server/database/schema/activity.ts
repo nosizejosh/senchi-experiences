@@ -81,7 +81,7 @@ export const activityEvent = pgTable('activity_event', {
 
 /**
  * The words staff typed beside an event, and what went wrong in a provider's
- * words (#1036, D426): why a refund was given, why the log was downloaded.
+ * words (#1036, D426): why a refund was given, which stop was taken off.
  * They can hold a guest's name, so they are never in the log: this table can
  * be changed, forgetting a guest clears its bookings' rows, and a row goes
  * with its event. 82Brands and, on a booking's own page, its host read them.
@@ -90,6 +90,8 @@ export const eventWords = pgTable('activity_words', {
   /** The event they are about. No foreign key, as the log has none (D330) */
   eventId: uuid('event_id').primaryKey(),
   bookingId: uuid('booking_id'),
+  /** What it was about when only words say it: a stop staff typed, a company */
+  about: text('about'),
   reason: text('reason'),
   error: text('error')
 }, t => [

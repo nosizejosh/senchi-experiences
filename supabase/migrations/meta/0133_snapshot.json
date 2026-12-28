@@ -1,5 +1,5 @@
 {
-  "id": "f872e3aa-9156-4377-9224-7df4a0e64a88",
+  "id": "70e6430e-fc07-4877-9b5a-1758292d6981",
   "prevId": "23ae09df-b1ca-4f56-9c3d-bb39f3704c8d",
   "version": "7",
   "dialect": "postgresql",
@@ -20582,6 +20582,12 @@
         "booking_id": {
           "name": "booking_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "about": {
+          "name": "about",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
