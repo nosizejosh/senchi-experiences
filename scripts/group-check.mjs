@@ -32,6 +32,9 @@
  *   and a member who leaves takes theirs;
  * - an organiser's Remind the provider refuses says it didn't go, isn't kept
  *   for the gap, and goes when tried again (#928, D399);
+ * - the site's own reminder the provider keeps refusing says nothing beside
+ *   the payer while it is tried again, and "I can't reach them" once its six
+ *   hours of tries are over; one that then goes says "Reminded" (#1004, D421);
  * - the nightly job forgets everyone 60 days after the trip, the list and the wishes too;
  * - no phone number in any answer or in the server log (SERVER_LOG).
  *
@@ -83,12 +86,15 @@ const noPhone = (text) => !PHONES.some(p => text.includes(p))
 const sms = []
 /** The stand-in says no to reminders, as Arkesel does with no credit left (#928): its 4xx with a reason */
 let refuseReminders = 0
+/** …and to every text, counted: the site's own reminders too (#1004) */
+let refuseTexts = null
 const arkesel = createServer((req, res) => {
   let body = ''
   req.on('data', c => (body += c))
   req.on('end', () => {
-    if (refuseReminders && /asks you to pay/.test(body)) {
-      refuseReminders++
+    if (refuseTexts != null || (refuseReminders && /asks you to pay/.test(body))) {
+      if (refuseTexts != null) refuseTexts++
+      else refuseReminders++
       res.writeHead(402, { 'content-type': 'application/json' })
       return res.end(JSON.stringify({ status: 'error', message: 'Insufficient balance' }))
     }
@@ -417,6 +423,39 @@ try {
     check(r.status === 200 && r.json.sent === 1 && texted() === 1 && !!him.remindedAt, `once the provider takes it, trying again at once goes, once (${r.status} ${r.json?.statusMessage ?? r.json?.sent}; ${texted()} sent)`)
     r = await split({ do: 'remind', payer: 2 })
     check(r.status === 409 && /had a reminder/.test(r.json?.statusMessage ?? '') && texted() === 1, `and one that went keeps its gap (${r.status} ${r.json?.statusMessage})`)
+
+    // The site's own first reminder, refused every time (#1004, D421): as if Kwame had only just been added
+    const KWAME = `(SELECT id FROM booking_payer WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE group_plan_id = (SELECT id FROM group_plan WHERE code = '${splitGroup}')))`
+    const tries = async () => (await db.query(`SELECT round, channel, status FROM payer_reminder WHERE payer_id = ${KWAME} ORDER BY round, channel`)).rows.map(x => `${x.round}:${x.channel}:${x.status}`).join()
+    await db.query(`DELETE FROM payer_reminder WHERE payer_id = ${KWAME}`)
+    const sweep = new PgBoss({ connectionString: url })
+    sweep.on('error', () => {})
+    await sweep.start()
+    // By his own row's last try, not by how often the provider was asked: the server's own sweep runs every five
+    // minutes too and may fall in here (it did in CI, on the minute), and another check's payer may be asked as well
+    const triedAt = async () => (await db.query(`SELECT updated_at FROM payer_reminder WHERE payer_id = ${KWAME} AND round = 'start' AND channel = 'sms'`)).rows[0]?.updated_at?.getTime() ?? 0
+    refuseTexts = 0
+    await runJob(db, sweep, 'booking.split_reminders')
+    const first = await triedAt()
+    await runJob(db, sweep, 'booking.split_reminders')
+    const second = await triedAt()
+    him = await row()
+    check(first > 0 && second > first && refuseTexts >= 2 && await tries() === 'start:sms:failed', `the site's own reminder is refused, and tried again on the next run (${refuseTexts} asked; ${await tries()})`)
+    check(him.remindedAt === null && !him.unreachable, `while it is being tried the row says nothing (${JSON.stringify([him.remindedAt, him.unreachable])})`)
+    await db.query(`UPDATE payer_reminder SET created_at = now() - interval '6 hours 1 minute' WHERE payer_id = ${KWAME}`)
+    const last = await triedAt()
+    await runJob(db, sweep, 'booking.split_reminders')
+    await runJob(db, sweep, 'booking.split_reminders')
+    him = await row()
+    check(last >= second && await triedAt() === last && await tries() === 'start:sms:failed', `six hours on it isn't tried again, by two runs (${await tries()})`)
+    check(him.remindedAt === null && him.unreachable === true, `and the organisers read that I can't reach him, not nothing (${JSON.stringify([him.remindedAt, him.unreachable])})`)
+    const friendSees = (await call('GET', `/api/groups/${splitGroup}`, undefined, friend)).json.booking.payers.find(p => p.number === 2)
+    check(!friendSees.unreachable && friendSees.remindedAt === null, 'only the organisers read it')
+    refuseTexts = null
+    r = await split({ do: 'remind', payer: 2 })
+    him = await row()
+    check(r.status === 200 && r.json.sent === 1 && texted() === 2 && !!him.remindedAt && !him.unreachable, `a Remind that then goes says "Reminded" again (${r.status} ${r.json?.statusMessage ?? r.json?.sent}; ${JSON.stringify([!!him.remindedAt, him.unreachable])})`)
+    await sweep.stop()
   }
 
   console.log('== organisers and leaving')

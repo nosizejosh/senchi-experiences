@@ -26,7 +26,7 @@ All under `/api/host/:slug/brand`.
 
 ## Things to keep
 
-- Guest buttons and cards read the design system's `--ds-*` variables, not the theme's: a branded page sets both (`brandStyle()`). Check what's on screen, not that a variable is in the page.
+- Guest buttons and cards read the design system's `--ds-*` variables, not the theme's: a branded page sets both (`brandStyle()` in `hostBrandStyle.ts`, apart from the add-on's checks and invoices, #1174). Check what's on screen, not that a variable is in the page.
 - The browser asks for `/api/brands` once a visit, so a switch shows on the next full load; the server render is always current.
 - With no host switched on, `liveBrands()` is one query and returns nothing.
 - A new guest page that belongs to one host must add the `host-brand` middleware and a key in `storefrontKey()`.

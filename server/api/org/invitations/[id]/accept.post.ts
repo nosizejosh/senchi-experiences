@@ -10,6 +10,8 @@ import { getAuthSession } from '../../../../utils/auth'
 import { useDB } from '../../../../utils/db'
 import { invitation, member } from '../../../../database/schema'
 import { eq, and } from 'drizzle-orm'
+import { isScoutRole } from '../../../../utils/permissions'
+import { clearScoutAreas } from '../../../../utils/teamGate'
 import { v7 as uuidv7 } from 'uuid'
 
 export default defineEventHandler(async (event) => {
@@ -90,6 +92,8 @@ export default defineEventHandler(async (event) => {
     })
   }
   
+  if (isScoutRole(inv!.role)) await clearScoutAreas(session.user.id, inv!.organizationId)
+
   // Add user as member
   await db.insert(member).values({
     id: uuidv7(),
