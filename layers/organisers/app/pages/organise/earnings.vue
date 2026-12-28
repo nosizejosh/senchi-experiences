@@ -89,7 +89,7 @@ const tag = (t: EarningLine) => ({ to_come: 'Counts after the trip', working: 'B
         </ul>
         <section v-if="e.months.length" class="mt-6" aria-labelledby="e-st">
           <h2 id="e-st" class="font-heading text-[1.375rem] font-extrabold">Statements</h2>
-          <ul class="mt-2 flex flex-wrap gap-2"><li v-for="m in e.months" :key="m"><a :href="`/api/organiser/statement?month=${m}`" class="chip" download>{{ month(m) }}<span class="sr-only">, statement</span> (PDF)</a></li></ul>
+          <ul class="mt-2 flex flex-wrap gap-2"><li v-for="m in e.months" :key="m"><a :href="`/api/organiser/statement?month=${m}`" class="chip" download><span>{{ month(m) }} (PDF)<span class="sr-only">, statement</span></span></a></li></ul>
         </section>
       </template>
       <section v-else class="card mt-4">
