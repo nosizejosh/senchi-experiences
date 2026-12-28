@@ -88,7 +88,19 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
+  it.each(['field_area', 'field_area_scout', 'field_prospect', 'field_visit', 'field_pack', 'field_photo'])('scouts\' table %s has RLS on and a policy: the scout\'s own, or the organisation\'s owners and admins (D441)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(true)
+  })
+
   it.each(['message_log', 'whatsapp_chat', 'whatsapp_event', 'whatsapp_stop'])('WhatsApp table %s has RLS on and no policy (server only, D299)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['pipeline_lead', 'pipeline_quote'])('the pipeline\'s table %s has RLS on and no policy: leads are 82Brands\' own, never a host\'s or a partner\'s (D439)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)

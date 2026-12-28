@@ -34,6 +34,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, inDays, person, runJob, waitFor, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -49,6 +50,7 @@ if (!url || !adminEmails || !adminPassword) {
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const q = async (sql, v) => (await db.query(sql, v)).rows
 const RUN = randomUUID().slice(0, 6)
 const CODE = RUN.replace(/[01]/g, '2')

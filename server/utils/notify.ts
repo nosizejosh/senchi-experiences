@@ -1,4 +1,4 @@
-import { logAuditEvent } from './auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 import { resendInstance } from './drivers'
 import { auditMessage, markCovered, sendTemplate, type LogTarget } from './messageLog'
 import { safeSubject } from './outbox'
@@ -124,13 +124,12 @@ const AUDIT_STATUS: Record<Outcome, 'success' | 'failure' | 'pending' | 'held'> 
 }
 
 async function audit (m: GuestMessage, channel: Channel, outcome: Outcome, error?: string | null) {
-  await logAuditEvent({
-    category: 'messages',
+  await trace({
     action: m.kind,
-    targetType: m.booking.id ? 'booking' : 'message',
-    targetId: m.booking.id ?? m.subject,
-    status: AUDIT_STATUS[outcome],
-    details: JSON.stringify({ ...(m.booking.code ? { code: m.booking.code } : {}), channel, outcome, ...(error ? { error: safeSubject(error) } : {}) })
+    subject: { type: m.booking.id ? 'booking' : 'message', id: m.booking.id ?? m.subject },
+    outcome: AUDIT_STATUS[outcome],
+    facts: { ...(m.booking.code ? { code: m.booking.code } : {}), channel, outcome, ...(error ? { error: safeSubject(error) } : {}) },
+    kind: 'message'
   })
 }
 

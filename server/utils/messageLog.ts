@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { messageLog, whatsappStop } from '../database/schema'
 import type { MessageStatus } from '../database/schema'
 import { getAdminDB } from './db-admin'
-import { logAuditEvent } from './auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 import { safeSubject } from './outbox'
 import { gsmText, sendSms } from './sms'
 import { attentionPhones } from './attentionPhones'
@@ -67,13 +67,12 @@ export async function claimLog (t: LogTarget, channel: 'whatsapp' | 'sms' | 'ema
 const outcomeOf = (s: MessageStatus): WhatsAppOutcome => s === 'delivered' || s === 'read' ? 'sent' : s
 
 export async function auditMessage (t: LogTarget, channel: string, outcome: string, error?: string | null) {
-  await logAuditEvent({
-    category: 'messages',
+  await trace({
     action: t.kind,
-    targetType: t.bookingId ? 'booking' : 'message',
-    targetId: t.bookingId ?? t.subject,
-    status: outcome === 'sent' || outcome === 'unclear' ? 'success' : outcome === 'held' ? 'held' : outcome === 'sending' ? 'pending' : 'failure',
-    details: JSON.stringify({ ...(t.code ? { code: t.code } : {}), channel, outcome, ...(t.audience === 'partner' ? { to: 'partner' } : {}), ...(error ? { error: safeSubject(error) } : {}) })
+    subject: { type: t.bookingId ? 'booking' : 'message', id: t.bookingId ?? t.subject },
+    outcome: outcome === 'sent' || outcome === 'unclear' ? 'success' : outcome === 'held' ? 'held' : outcome === 'sending' ? 'pending' : 'failure',
+    facts: { ...(t.code ? { code: t.code } : {}), channel, outcome, ...(t.audience === 'partner' ? { to: 'partner' } : {}), ...(error ? { error: safeSubject(error) } : {}) },
+    kind: 'message'
   })
 }
 

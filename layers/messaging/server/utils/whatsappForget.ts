@@ -1,7 +1,7 @@
 import { eq, inArray } from 'drizzle-orm'
 import { messageLog, whatsappChat } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { forgetWhatsAppConversations } from '../../../concierge/server/utils/conciergeService'
 import { contactHash } from '~~/server/utils/whatsapp'
 
@@ -23,5 +23,5 @@ export async function forgetWhatsApp(phones: string[], by: string | null) {
   const gone = await db.delete(whatsappChat).where(inArray(whatsappChat.contactHash, hashes)).returning({ id: whatsappChat.id })
   await forgetWhatsAppConversations(hashes)
   await db.update(messageLog).set({ toHash: null, coverText: null }).where(inArray(messageLog.toHash, hashes))
-  if (gone.length) await logAuditEvent({ userId: by ?? undefined, category: 'guest_data', action: 'guest.whatsapp_chat_forgotten', targetType: 'guest', targetId: 'WhatsApp chat', details: JSON.stringify({ chats: gone.length, reason: by ? 'request' : 'retention' }) })
+  if (gone.length) await trace({ action: 'guest.whatsapp_chat_forgotten', userId: by ?? undefined, subject: { type: 'guest', id: 'WhatsApp chat' }, facts: { chats: gone.length, reason: by ? 'request' : 'retention' } })
 }

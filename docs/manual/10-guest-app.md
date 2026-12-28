@@ -70,7 +70,7 @@ On their booking page (The day), a guest with a booked trip can tap **Remind me 
 - **Turn off reminders** stops them for that booking on that phone. Blocked notifications show how to allow them in the browser's settings.
 - **Before go-live:** while `NUXT_MESSAGES_LIVE` is off, a booking's phones get pushes only when the booking's email or phone is on `NUXT_MESSAGES_ALLOWLIST`; the rest are held (D88).
 - **Settings, in Railway:** `NUXT_PUBLIC_PUSH_KEY`, `NUXT_PUSH_PRIVATE_KEY` and `NUXT_PUSH_SUBJECT` (`mailto:` and an address the push services can write to). Make the key pair once, in PowerShell: `npx web-push generate-vapid-keys`. Without them the button doesn't show. Never change the key pair once guests use it: every phone would have to turn reminders on again.
-- **Check one:** in Supabase's Table Editor, `push_reminder` lists each reminder by booking, kind (trip or balance), date and status (sent, held, none, failed), with how many phones took it; `audit_log` has a row for each (category `messages`, action `push_trip` or `push_balance`). Neither holds an address. No back-office screen shows them yet.
+- **Check one:** in Supabase's Table Editor, `push_reminder` lists each reminder by booking, kind (trip or balance), date and status (sent, held, none, failed), with how many phones took it; System → Activity has a line for each (search `push_trip` or `push_balance`). Neither holds an address.
 
 ## If a release goes wrong
 

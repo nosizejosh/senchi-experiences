@@ -52,7 +52,7 @@ const ACTION: Record<string, string> = {
   'team.invited': 'Invited someone', 'team.invitation_cancelled': 'Invitation cancelled', 'team.invitation_declined': 'An invitation was declined', 'team.joined': 'Joined the team', 'team.left': 'Left the team', 'team.role_changed': 'Role changed',
   'product.create': 'Product added', 'product.update': 'Product changed', 'product.publish': 'Put on sale', 'product.unpublish': 'Taken off sale', 'product.draft': 'Back to a draft',
   'schedule.rule.add': 'Start times added', 'schedule.rule.remove': 'Start times taken off', 'schedule.exception.set': 'A day changed', 'schedule.exception.remove': 'A day put back', 'schedule.partner_days': 'Days and times changed', 'schedule.partner_closed': 'Dates closed', 'schedule.partner_opened': 'A date opened again',
-  'listing.submitted': 'Experience sent to the host', 'listing.accepted': 'Experience accepted', 'listing.changes': 'Changes asked for', 'listing.declined': 'Experience declined', 'listing.photo_added': 'Photo added',
+  'partner.booking_off': 'Off for the partner too', 'partner.booking_moved': 'Moved for the partner too', 'listing.withdrawn': 'Taken back by the partner', 'listing.submitted': 'Experience sent to the host', 'listing.accepted': 'Experience accepted', 'listing.changes': 'Changes asked for', 'listing.declined': 'Experience declined', 'listing.photo_added': 'Photo added',
   'trail.save': 'Trail saved', 'trail.publish': 'Trail published', 'trail.unpublish': 'Trail taken down',
   'partner.create': 'Partner added', 'partner.update': 'Partner changed', 'partner_check.add': 'Partner check recorded', 'partner_check.archive': 'Partner check taken off', 'partner.answer_hours_changed': 'Answering hours changed',
   'payout.marked_paid': 'Payout marked paid', 'payout.recipient_registered': 'Mobile money for payouts set', 'payout.account_told': 'Told that the payout account changed', 'payout.statement_sent': 'Statement sent',
@@ -67,13 +67,31 @@ const ACTION: Record<string, string> = {
   'application.submitted': 'Application sent', 'application.approved': 'Application approved', 'application.changes': 'Changes asked for on the application', 'application.declined': 'Application declined',
   'organiser.trip_opened': 'Trip opened to join', 'organiser.trip_changed': 'Trip to join changed', 'organiser.trip_closed': 'Trip closed to new people', 'organiser.numbers_read': 'Travellers\' numbers read', 'organiser.paused': 'Organiser paused', 'organiser.unpaused': 'Organiser opened again', 'organiser.told': 'Organiser told',
   'group.join_changed': 'Who can join a shared plan changed', 'group.let_in': 'Someone let in to a shared plan', 'group.not_this_time': 'Someone not let in to a shared plan', 'group.taken_out': 'Someone taken out of a shared plan', 'group.allowed_again': 'Someone may ask to join a shared plan again',
-  'activity.exported': 'Activity downloaded',
+  // Only 82Brands reads these (#1036): System → Activity
+  'auth.sign-in.email': 'Sign-in', 'auth.sign-up.email': 'Account made', 'auth.forget-password': 'New password asked for', 'auth.request-password-reset': 'New password asked for', 'auth.reset-password': 'New password set', 'auth.change-email': 'Email changed', 'auth.change-password': 'Password changed',
+  'auth.two-factor.verify-totp': 'Two-step code', 'auth.two-factor.verify-backup-code': 'Two-step backup code', 'auth.two-factor.enable': 'Two-step sign-in turned on', 'auth.two-factor.disable': 'Two-step sign-in turned off', 'user.remove': 'Account removed',
+  'ai.answered': 'An AI desk answered', 'ai.task_done': 'An AI desk\'s work done',
+  'application.owner_told': 'Applicant told', 'application.platform_told': '82Brands told of an application', 'application.removed': 'Application removed',
+  'codes.settings_changed': 'Code settings changed', 'concierge.settings_changed': 'Concierge settings changed', 'taxes.settings_changed': 'Tax settings changed', 'split.settings.update': 'Split payment settings changed', 'suggestions.weights.update': 'Suggestion weights changed', 'theme.publish': 'Theme published',
+  'concierge.conversation_read': 'Conversation with the concierge read', 'help.questions_read': 'Questions to Help read', 'whatsapp.templates_sent': 'WhatsApp templates sent for approval',
+  'gift_card.checkout_started': 'Gift card checkout opened', 'gift_card.issued': 'Gift card issued', 'gift_card.sent': 'Gift card sent', 'gift_card.refund_back': 'Refund put back on a gift card', 'gift_card.buyer_refund': 'Gift card refunded to its buyer', 'gift_card.buyer_refund_found': 'Gift card refund to its buyer found', 'gift_card.sales_alert': 'Gift card sales alert',
+  'guest.gift_cards_forgotten': 'Guest\'s gift cards forgotten', 'guest.whatsapp_chat_forgotten': 'Guest\'s WhatsApp chat forgotten',
+  'founding.invited': 'Founding guest invited', 'host_charge.written_off': 'Host\'s charge written off', 'hunt.opened': 'Hunt opened', 'hunt.stopped': 'Hunt stopped', 'profile.photo_set': 'Profile photo set', 'profile.photo_removed': 'Profile photo removed', 'booking.refunded': 'Refunded in full',
+  'testlab.pay.export': 'Testers\' pay list downloaded', 'testlab.pay.update': 'Tester\'s pay changed', 'testlab.plan.load': 'Test plans loaded', 'testlab.report.accept': 'Tester\'s report accepted', 'testlab.report.reject': 'Tester\'s report sent back', 'testlab.round.assign': 'Test round given out', 'testlab.round.create': 'Test round made', 'testlab.round.unassign': 'Test round taken back', 'testlab.round.update': 'Test round changed', 'testlab.tester.add': 'Tester added', 'testlab.tester.self-update': 'Tester changed their details', 'testlab.tester.update': 'Tester changed',
+  // Who looked (#1035)
+  'activity.exported': 'Activity downloaded', 'booking.contact_opened': 'Guest\'s details opened', 'guest.list_read': 'List of guests read', 'guest.looked_up': 'Guest looked up', 'guest.exported': 'Guest\'s data given to them', 'guest.forgotten': 'Guest forgotten',
+  'file.opened': 'File opened', 'statement.exported': 'Statement downloaded', 'invoice.exported': 'Invoice downloaded', 'report.exported': 'Report downloaded',
+  'activity.cleared': 'Old activity removed, its time was up', 'activity.digest_mismatch': 'A day of activity isn\'t what was written',
+  'prospect.added': 'Prospect added', 'prospect.changed': 'Prospect changed', 'prospect.visited': 'Prospect visited', 'prospect.pack_changed': 'Prospect\'s pack changed', 'prospect.pack_sent': 'Prospect\'s pack sent', 'prospect.pack_taken_back': 'Prospect\'s pack taken back', 'prospect.photo_added': 'Prospect\'s photo added', 'prospect.photo_removed': 'Prospect\'s photo taken off', 'field_area.opened': 'Area opened for scouts', 'field_area.reopened': 'Area opened again', 'field_area.changed': 'Area changed', 'field_area.closed': 'Area closed to scouts', 'field_area.scouts_set': 'Scouts put on an area',
+  'pipeline.lead_added': 'Lead added', 'pipeline.lead_changed': 'Lead changed', 'pipeline.stage_changed': 'Lead moved to another stage', 'pipeline.lead_won': 'Lead won: it is a Company now', 'pipeline.leads_imported': 'Leads imported', 'pipeline.quote_linked': 'Quote linked to a lead', 'pipeline.quote_changed': 'When a lead asked for a quote corrected', 'pipeline.quote_unlinked': 'Quote taken off a lead',
   'note': 'Note'
 }
 
 /** The same, said to the partner it is about */
 const TO_PARTNER: Record<string, string> = {
   'partner.ask_told': 'The host asked for a stop', 'booking.line_accepted': 'Said yes', 'booking.line_declined': 'Said no', 'booking.line_timed_out': 'Not answered in time',
+  'partner.booking_off': 'A booking you were on was cancelled', 'partner.booking_moved': 'A booking you are on moved to another day', 'listing.withdrawn': 'Taken back from the host',
+  'partner.in_stay_told': 'A guest in a flat ordered from you', 'partner.in_stay_moved': 'An order moved', 'partner.in_stay_off': 'An order is off',
   'partner.move_told': 'Told a guest asked to move (weather)', 'payout.marked_paid': 'Payout sent to you', 'listing.partner_told': 'Told the answer about your experience'
 }
 
@@ -92,8 +110,8 @@ export function activityWords(action: string, statusWords: Record<string, { labe
 }
 
 /** Detail keys in words; flags and internal fields left out */
-const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', kind: 'what', channel: 'by', result: 'result', outcome: null, totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by', code: null, line: null, item: null, change: null, order: null, group: null, verified: 'Paystack took', notice: 'its notice said', partnersPesewas: 'to partners', priceOffPesewas: 'refund off the price', amountPesewas: null }
-const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no', admin: 'by staff', late_payment: 'paid too late', overpaid: 'paid twice' }
+const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', about: 'about', kind: 'what', channel: 'by', result: 'result', outcome: null, totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by', code: null, line: null, item: null, change: 'what', order: null, group: null, verified: 'Paystack took', verifiedPesewas: 'Paystack took', notice: 'its notice said', noticePesewas: 'its notice said', partnersPesewas: 'to partners', priceOffPesewas: 'refund off the price', amountPesewas: null, keptAs: 'kept as', itemsBefore: 'items then' }
+const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no', admin: 'by staff', late_payment: 'paid too late', overpaid: 'paid twice', hold_ran_out: 'not paid while we held it', quote_ran_out: 'the quote ran out unpaid', shares_unpaid: 'the group\'s shares weren\'t all in by the deadline', all_said_yes: 'every partner said yes', nothing_to_charge: 'cancelled, nothing to charge' }
 
 /** An event's details in a line: amounts in cedis, statuses in staff's words. The amount itself stands on its own (`timelineAmount()`) */
 export function timelineDetails(d: Record<string, unknown> | null, words: { cedis: (pesewas: number) => string, status: Record<string, { label: string }> }): string {
@@ -116,14 +134,14 @@ export function changedFieldWords(change: TimelineEntry['change'], cedis: (pesew
   const value = (field: string, v: unknown) => v == null ? 'none' : typeof v === 'boolean' ? (v ? 'yes' : 'no') : typeof v === 'number' && /Pesewas$/.test(field) ? cedis(v) : String(v).replace(/_/g, ' ')
   return (change ?? []).map((c) => {
     const name = c.field.replace(/Pesewas$/, '').replace(/[._]/g, ' ').replace(/([A-Z])/g, ' $1').toLowerCase()
-    return c.kept === false ? `${name} changed` : `${name}: ${value(c.field, c.before)} → ${value(c.field, c.after)}`
+    return c.kept === false || isActivityId(c.before) || isActivityId(c.after) ? `${name} changed` : `${name}: ${value(c.field, c.before)} → ${value(c.field, c.after)}`
   }).join(' · ')
 }
 
 export const timelineAmount = (d: Record<string, unknown> | null): number | null => typeof d?.amountPesewas === 'number' ? d.amountPesewas : null
 
-/** A message's own row in WhatsApp's ledger, and the line that already says it was sent */
-const SAID_BY: Record<string, string> = { partner_ask: 'partner.ask_told', partner_move: 'partner.move_told', partner_change: 'partner.change_told', booking_details: 'booking.message_sent', quote_ready: 'booking.message_sent' }
+/** A message's own row in WhatsApp's ledger, or a partner's own line of a booking (#1034), and the line that already says it to the host */
+const SAID_BY: Record<string, string> = { 'partner.booking_off': 'booking.cancelled', 'partner.booking_moved': 'booking.date_changed', partner_ask: 'partner.ask_told', partner_move: 'partner.move_told', partner_change: 'partner.change_told', booking_details: 'booking.message_sent', quote_ready: 'booking.message_sent' }
 const SAME_TIME_MS = 2 * 60_000
 
 /** One telling, one line: a message's own row goes when the line about it is there */

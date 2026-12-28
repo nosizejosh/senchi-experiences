@@ -174,7 +174,7 @@ export async function sendOrganiser(userId: string) {
     if (!a) throw fail(409, 'It was sent already.')
     await tx.update(organiserProfile).set({ agreedVersion: ORGANISER_AGREEMENT, agreedAt: new Date() }).where(eq(organiserProfile.organizationId, mine.id))
   })
-  await trace({ action: 'application.submitted', category: 'organization', userId, subject: { type: 'organization', id: mine.id } })
+  await trace({ action: 'application.submitted', userId, subject: { type: 'organization', id: mine.id } })
   await emailAboutOrg(attentionRecipients(), `${mine.name} applied to organise trips`, [`${mine.name} has sent their page to become a tour organiser.`, '', 'Ring them, then answer in System, Organisations:', '{base}/admin/82brands/system/organizations'], { orgId: mine.id, action: 'application.platform_told' })
   return organiserView((await organiserById(mine.id))!)
 }
@@ -253,7 +253,7 @@ export async function pauseOrganiser(orgId: string, paused: boolean, reason: str
       .where(and(eq(organiserProfile.organizationId, orgId), paused ? isNull(organiserProfile.pausedAt) : sql`${organiserProfile.pausedAt} is not null`)).returning({ id: organiserProfile.organizationId })
     if (!done) throw fail(409, paused ? 'They are paused already.' : 'They aren\'t paused.')
     // Never paused, or opened again, without its record
-    await trace({ action: paused ? 'organiser.paused' : 'organiser.unpaused', category: 'organization', userId: by, subject: { type: 'organization', id: orgId } }, tx as never)
+    await trace({ action: paused ? 'organiser.paused' : 'organiser.unpaused', userId: by, subject: { type: 'organization', id: orgId } }, tx as never)
   })
   await emailAboutOrg(await ownersAndAdmins(orgId), paused ? 'Your organiser page is paused' : 'Your organiser page is open again', paused
     ? ['Nobody new can join your trips for now, and your page is closed. The people already in keep their plans.', '', 'Why:', reason, '', 'Reply to this email to talk to a person.']

@@ -138,6 +138,8 @@ function prettyDetails(details: string | null) {
 
 <template>
   <div class="p-4 pb-16 space-y-4">
+    <!-- Nothing is written here since #1037 (D427) -->
+    <UAlert color="neutral" variant="subtle" icon="i-lucide-history" title="The old log, kept to look things up" description="It stopped when Activity took over: everything since is there." :actions="[{ label: 'Open Activity', to: '/admin/82brands/system/activity', color: 'neutral', variant: 'outline' }]" />
     <div class="flex flex-wrap items-center gap-2">
       <UButton
         v-for="tab in categoryTabs"

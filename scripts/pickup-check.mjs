@@ -29,6 +29,7 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -85,6 +86,7 @@ const trip = (arrivals, extra = {}) => ({ theme: 'lake-day-out', date: DATE, gue
 
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const codes = new Set()
 
 try {

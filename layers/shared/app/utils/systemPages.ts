@@ -1,12 +1,12 @@
 /**
- * Every System page, in two groups (#296): the one list the System tab bar
+ * Every System page, in groups (#296): the one list the System tab bar
  * (`system.vue`) and the sidebar (`layers/shell/app/layouts/admin.vue`) both
  * read, so a new page can't be left out of either. Addresses stay
  * `/admin/<platform>/system/<path>`; the server's System guard (D27) is
  * unchanged. Add a new System page here.
  */
 export interface SystemPage { label: string, icon: string, /** after /system/; '' is the audit log */ path: string }
-export interface SystemGroup { key: 'maintenance' | 'configuration', label: string, icon: string, pages: SystemPage[] }
+export interface SystemGroup { key: 'maintenance' | 'configuration' | 'sales', label: string, icon: string, pages: SystemPage[] }
 
 export const SYSTEM_GROUPS: SystemGroup[] = [
   {
@@ -15,6 +15,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
     icon: 'i-lucide-server',
     pages: [
       { label: 'Audit log', icon: 'i-lucide-scroll-text', path: '' },
+      { label: 'Activity', icon: 'i-lucide-history', path: 'activity' },
       { label: 'Database stats', icon: 'i-lucide-database', path: 'db-stats' },
       { label: 'AI and agents', icon: 'i-lucide-bot', path: 'ai-traffic' },
       { label: 'Guests and data', icon: 'i-lucide-user-search', path: 'guests' },
@@ -27,6 +28,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
     label: 'System configuration',
     icon: 'i-lucide-sliders-horizontal',
     pages: [
+      { label: 'Rules', icon: 'i-lucide-list-checks', path: 'rules' },
       { label: 'Organisations', icon: 'i-lucide-building-2', path: 'organizations' },
       { label: 'Payments', icon: 'i-lucide-credit-card', path: 'payments' },
       { label: 'Hosts\' payouts', icon: 'i-lucide-hand-coins', path: 'host-payouts' },
@@ -38,11 +40,22 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'Reminders', icon: 'i-lucide-bell', path: 'reminders' },
       { label: 'Planner', icon: 'i-lucide-calendar-clock', path: 'planner' },
       { label: 'People around', icon: 'i-lucide-message-circle-warning', path: 'people-around' },
+      { label: 'Scouts', icon: 'i-lucide-binoculars', path: 'scouts' },
       { label: 'Hunts', icon: 'i-lucide-flag', path: 'hunts' },
       { label: 'Themes', icon: 'i-lucide-palette', path: 'themes' },
       { label: 'Suggestions', icon: 'i-lucide-sparkles', path: 'suggestions' },
       { label: 'Concierge', icon: 'i-lucide-message-circle', path: 'concierge' },
+      { label: 'AI desks', icon: 'i-lucide-bot-message-square', path: 'ai-desks' },
       { label: 'Test Lab', icon: 'i-lucide-flask-conical', path: 'test-lab' }
+    ]
+  },
+  {
+    // Winning companies, institutions, organisers and sponsors (#1095, D439)
+    key: 'sales',
+    label: 'Sales',
+    icon: 'i-lucide-handshake',
+    pages: [
+      { label: 'Pipeline', icon: 'i-lucide-kanban', path: 'pipeline' }
     ]
   }
 ]

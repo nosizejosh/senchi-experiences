@@ -7,7 +7,7 @@ import { getAdminDB } from './db-admin'
 export const RESERVED_SLUGS = [
   'accept-invitation', 'admin', 'api', 'app', 'around', 'auth', 'billing', 'booking', 'checkout', 'dashboard', 'docs', 'experiences', 'forgot-password', 'gift', 'help', 'host', 'in', 'lab', 'live', 'login', 'logout', 'mcp',
   'memories',
-  'near', 'o', 'official', 'organise', 'organiser', 'organisers', 'organiser-agreement', 'partners', 'plan', 'pricing', 'privacy', 'reset-password', 'saved', 'settings', 'signin', 'signout', 'signup', 'staff', 'stays', 'support', 'system', 'terms',
+  'near', 'o', 'official', 'organise', 'organiser', 'organisers', 'organiser-agreement', 'partners', 'plan', 'pricing', 'privacy', 'reset-password', 'saved', 'scout', 'scouts', 'settings', 'signin', 'signout', 'signup', 'staff', 'stays', 'support', 'system', 'terms',
   'hunt', 'trail', 'trip', 'upgrade', 'www'
 ]
 

@@ -13,6 +13,9 @@
  * 2. The session's active organisation follows the organisation in the URL,
  *    so organisation-scoped APIs always act on the organisation on screen.
  *
+ * 3. A scout never gets a back-office page (#1102, D441): their organisation's
+ *    address sends them to their own screens, /scout/<org>.
+ *
  * API routes enforce their own checks; this covers pages and payloads.
  */
 import { and, eq, inArray, notExists } from 'drizzle-orm'
@@ -22,10 +25,11 @@ import { getAdminDB } from '../utils/db-admin'
 import { getAuthSession, useServerAuth } from '../utils/auth'
 import { isSystemAdmin } from '../utils/isSystemAdmin'
 import { memberRole } from '../utils/orgKinds'
+import { isScoutRole, isTeamRole } from '../utils/permissions'
 
 const SKIP = /^\/(api|_nuxt|__nuxt|_ipx|_fonts|__)/
 const LOCALES = new Set(['fr', 'es'])
-const RESERVED = new Set(['signin', 'signup', 'logout', 'forgot-password', 'reset-password', 'accept-invitation', 'pricing', 'upgrade', 'lab', 'help', 'near', 'in', 'host', '403', 'favicon.ico', 'robots.txt'])
+const RESERVED = new Set(['signin', 'signup', 'logout', 'forgot-password', 'reset-password', 'accept-invitation', 'pricing', 'upgrade', 'lab', 'help', 'near', 'in', 'host', 'scout', '403', 'favicon.ico', 'robots.txt'])
 
 export default defineEventHandler(async (event) => {
   if (event.method !== 'GET') return
@@ -61,6 +65,14 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = getAdminDB()
+  if (!isSystemAdmin(session.user.role)) {
+    const [there] = await db.select({ id: organization.id, isPlatform: organization.isPlatform }).from(organization).where(eq(organization.slug, slug)).limit(1)
+    const held = there ? await memberRole(there.id, session.user.id) : null
+    if (held && !isTeamRole(held)) {
+      if (there!.isPlatform && isScoutRole(held)) return sendRedirect(event, `/scout/${slug}`, 302)
+      throw createError({ statusCode: 404, statusMessage: 'Page not found' })
+    }
+  }
   // Files (/admin/<org>/files): the organisation's owners and admins, and
   // sys-admins (#267, D164); the API checks the same (requireOrgFiles)
   if (parts[2] === 'files' && !isSystemAdmin(session.user.role)) {

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../server/utils/drivers', () => ({ resendInstance: { emails: { send: vi.fn() } } }))
-vi.mock('../../../server/utils/auditLogger', () => ({ logAuditEvent: vi.fn() }))
+vi.mock('../../../layers/activity/server/utils/trace', () => ({ trace: vi.fn() }))
 import { emailChangeOf, settingsWith } from '../../../server/utils/changeEmail'
 
 const token = (payload: unknown) => `h.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.s`

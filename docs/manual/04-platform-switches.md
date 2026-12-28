@@ -6,7 +6,7 @@ audience: [sys-admin]
 
 # Platform switches
 
-**Settings in the back office.** Some settings change from System instead of Railway, take effect within a minute and are recorded in the audit log:
+**Settings in the back office.** Some settings change from System instead of Railway, take effect within a minute and are recorded in System → Activity:
 
 - **System → Concierge** (#61, D251): the AI concierge's monthly cap, the percent at which you get an email, and the rates its spend is counted at. Needs two-step sign-in and a reason ([32 The concierge](32-concierge.md)).
 - **System → Suggestions** (#216): the points the planner gives when it picks a stay for a trip (made for the occasion, the feel and spend asked for, empty beds, units put together, tight, the host's own stay, on request, and the price bands for stays with none set). Change a number and the **Try a trip** list on the right re-ranks at once, with each stay's points broken down, before you save. **Save** applies them to guests; **Undo changes** goes back to what's saved; **Back to the defaults** puts the code's defaults in the boxes (save to apply). Sys-admins only.
@@ -41,7 +41,7 @@ The full list with explanations is in `.env.example` in the repository.
 
 ## Groups and split payment
 
-**System → Groups and split payment** sets the numbers a group's split payment runs on (#548, D191). Saving needs two-step sign-in, is checked and is recorded in the audit log; new splits use the numbers within a minute, and a split already set keeps its deadline.
+**System → Groups and split payment** sets the numbers a group's split payment runs on (#548, D191). Saving needs two-step sign-in, is checked and is recorded in System → Activity; new splits use the numbers within a minute, and a split already set keeps its deadline.
 
 | Setting | Default | Range |
 | --- | --- | --- |

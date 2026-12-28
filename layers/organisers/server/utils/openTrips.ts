@@ -260,7 +260,7 @@ export async function setTrip(g: GroupRow, org: OrganiserRow, me: MemberRow, use
     return await openedUp(tx as never, g.id)
   })
   for (const id of opened) await tellOpened(g.id, id)
-  await trace({ action: want.open ? (g.openNow ? 'organiser.trip_changed' : 'organiser.trip_opened') : 'organiser.trip_closed', category: 'organization', userId, subject: { type: 'organization', id: org.id }, facts: { group: g.id, ...(want.open ? { guests: want.places, deadline: want.until } : {}) } })
+  await trace({ action: want.open ? (g.openNow ? 'organiser.trip_changed' : 'organiser.trip_opened') : 'organiser.trip_closed', userId, subject: { type: 'organization', id: org.id }, facts: { group: g.id, ...(want.open ? { guests: want.places, deadline: want.until } : {}) } })
 }
 
 /** The numbers travellers chose to share with this organiser (D417), until some days after the trip. Audited with a count, never the numbers */
@@ -271,6 +271,6 @@ export async function sharedNumbers(g: GroupRow, org: OrganiserRow, userId: stri
   const rows = await getAdminDB().select({ firstName: groupMember.firstName, phone: groupMember.phone }).from(groupMember)
     .where(and(eq(groupMember.groupId, g.id), eq(groupMember.sharePhone, true), isNull(groupMember.leftAt), isNotNull(groupMember.phone), inArray(groupMember.role, ['member', 'organiser']))).orderBy(asc(groupMember.firstName))
   // Kept before they are given: a look that can't be recorded gives nothing
-  await trace({ action: 'organiser.numbers_read', category: 'guest_data', userId, subject: { type: 'organization', id: org.id }, facts: { group: g.id, phones: rows.length } }, getAdminDB() as never)
+  await trace({ action: 'organiser.numbers_read', userId, subject: { type: 'organization', id: org.id }, facts: { group: g.id, phones: rows.length } }, getAdminDB() as never)
   return rows
 }
