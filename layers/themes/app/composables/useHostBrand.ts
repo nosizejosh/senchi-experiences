@@ -1,4 +1,4 @@
-import type { PublicBrand } from '../../shared/utils/hostBrand'
+import type { PublicBrand } from '../../shared/utils/hostBrandStyle'
 import { storefrontKey } from '../../shared/utils/storefront'
 
 /** The brands of the storefront pages that show one, fetched once a visit by the host-brand middleware */
