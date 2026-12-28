@@ -1,0 +1,122 @@
+/**
+ * What a scout did on their phone and hasn't been sent yet (#1103, D443):
+ * each thing is the request it will be, kept in the order it was done. Pure:
+ * what waits for what, and the list as the scout sees it with everything
+ * waiting already in it. public/scout/sw.js sends the same queue with the app
+ * closed and keeps the same rules; tests/unit/field/phone-queue.test.ts holds
+ * the two together.
+ */
+import { emptyPack, PACK_KINDS, PACK_MODES, PACK_OUTINGS, packDayWords, noticeWords, rateWords, type FieldPhotoView, type PackFields } from './packs'
+import { pinWords, PROSPECT_CATEGORIES, statusAfter, VISIT_OUTCOMES, type Pin, type ProspectInput, type ProspectView, type ProspectVisit, type VisitOutcome } from './scouts'
+
+export type AddInput = ProspectInput & { id: string, foundAt: string }
+interface Sent { method: 'POST' | 'PATCH' | 'DELETE', /** After /api/scout/<organisation>/ */ path: string }
+export type Doing =
+  | { kind: 'add', send: Sent & { body: AddInput } }
+  | { kind: 'change', send: Sent & { body: { change: Partial<ProspectInput>, was: Partial<ProspectInput> } } }
+  | { kind: 'visit', send: Sent & { body: { id: string, outcome: VisitOutcome, note: string | null, visitedAt: string } } }
+  | { kind: 'pack', send: Sent & { body: { change: Partial<PackFields>, was: Partial<PackFields> } } }
+  /** The picture itself is beside it on the phone, under the photo's own id */
+  | { kind: 'photo', send: Sent & { photo: FieldPhotoView } }
+  | { kind: 'photo-off', send: Sent & { photo: FieldPhotoView } }
+  | { kind: 'send', send: Sent }
+  | { kind: 'back', send: Sent }
+export type QueueKind = Doing['kind']
+/** `seq` is its place in the order, given by the phone's store; one put right keeps its place */
+export type Queued = Doing & { seq: number, slug: string, user: string, at: string, prospect: string, name: string }
+export type Undone = Doing & { slug: string, user: string, at: string, prospect: string, name: string }
+/** One the server refused, with what it said, and for a clash what the answers are now */
+export interface Stuck { seq: number, slug: string, user: string, entry: Queued, said: string, reason: string, now: Record<string, unknown> | null, /** The one they have already, for a duplicate */ theirs: string | null }
+
+const P = (id: string) => `prospects/${id}`
+/** The requests, one place for their addresses */
+export const DO = {
+  add: (body: AddInput): Doing => ({ kind: 'add', send: { method: 'POST', path: 'prospects', body } }),
+  change: (id: string, change: Partial<ProspectInput>, was: Partial<ProspectInput>): Doing => ({ kind: 'change', send: { method: 'PATCH', path: P(id), body: { change, was } } }),
+  visit: (id: string, body: { id: string, outcome: VisitOutcome, note: string | null, visitedAt: string }): Doing => ({ kind: 'visit', send: { method: 'POST', path: `${P(id)}/visits`, body } }),
+  pack: (id: string, change: Partial<PackFields>, was: Partial<PackFields>): Doing => ({ kind: 'pack', send: { method: 'PATCH', path: `${P(id)}/pack`, body: { change, was } } }),
+  photo: (id: string, photo: FieldPhotoView): Doing => ({ kind: 'photo', send: { method: 'POST', path: `${P(id)}/photos`, photo } }),
+  photoOff: (id: string, photo: FieldPhotoView): Doing => ({ kind: 'photo-off', send: { method: 'DELETE', path: `${P(id)}/photos/${photo.id}`, photo } }),
+  send: (id: string): Doing => ({ kind: 'send', send: { method: 'POST', path: `${P(id)}/pack/send` } }),
+  back: (id: string): Doing => ({ kind: 'back', send: { method: 'POST', path: `${P(id)}/pack/take-back` } })
+}
+
+/**
+ * Whether something held up holds up a later thing done to the same prospect:
+ * one not added holds everything; two changes to the same kind of thing stay
+ * in order; and a pack is never sent while a part of it is held up.
+ */
+export const holds = (held: QueueKind, later: QueueKind) => held === 'add' || later === 'send' || (held === later && held !== 'photo')
+
+/** Answers that mean "later", not "no": no signal to speak of, signed out, too many at once, or us being down */
+export const isLater = (status: number) => status === 401 || status === 403 || status === 408 || status === 425 || status === 429 || status >= 500
+
+export type ShownProspect = ProspectView & { waiting?: boolean }
+
+/** The server's list with everything still on the phone done to it, so a scout always sees their own work */
+export function withWaiting(list: ProspectView[], queue: Queued[]): ShownProspect[] {
+  const out = new Map<string, ShownProspect>(list.map(p => [p.id, p]))
+  const added: string[] = []
+  for (const e of queue) {
+    if (e.kind === 'add') {
+      const b = e.send.body
+      if (!out.has(b.id)) added.unshift(b.id)
+      out.set(b.id, out.get(b.id) ?? { ...b, category: b.category as ProspectView['category'], contactName: b.contactName ?? null, contactPhone: b.contactPhone ?? null, note: b.note ?? null, areaId: '', area: '', status: 'found', version: 0, updatedAt: e.at, visits: [], pack: null, photos: [] })
+    }
+    const p = out.get(e.prospect)
+    if (!p) continue
+    const next: ShownProspect = { ...p, waiting: true }
+    if (e.kind === 'change') Object.assign(next, e.send.body.change)
+    if (e.kind === 'visit' && !p.visits.some(v => v.id === e.send.body.id)) {
+      const v: ProspectVisit = e.send.body
+      next.visits = [v, ...p.visits]
+      next.status = statusAfter(p.status, v.outcome)
+    }
+    if (e.kind === 'pack') next.pack = { ...(p.pack ?? emptyPack(p.category)), ...e.send.body.change }
+    if (e.kind === 'photo' && !p.photos.some(x => x.id === e.send.photo.id)) next.photos = [...p.photos, e.send.photo]
+    if (e.kind === 'photo-off') next.photos = p.photos.filter(x => x.id !== e.send.photo.id)
+    if (e.kind === 'send') next.pack = { ...(p.pack ?? emptyPack(p.category)), status: 'submitted', submittedAt: e.at }
+    if (e.kind === 'back' && p.pack) next.pack = { ...p.pack, status: 'draft', submittedAt: null }
+    out.set(p.id, next)
+  }
+  return [...added.map(id => out.get(id)!), ...[...out.values()].filter(p => !added.includes(p.id))]
+}
+
+/* ---- an answer in words, to show what clashed ---- */
+const LABELS: Record<string, string> = { name: 'Name', category: 'What they offer', lat: 'Pin', lng: 'Pin', contactName: 'Who to ask for', contactPhone: 'Phone', note: 'Note', kind: 'What a guest buys', bookingMode: 'How it\'s booked', outing: 'Water or tour', rates: 'What they charge', included: 'What\'s included', days: 'Days', places: 'Places', noticeHours: 'Notice', meeting: 'Where guests meet', meetingNote: 'What to look for' }
+const lookup = (list: Record<string, string | { label: string }>, v: unknown) => { const x = list[String(v)]; return typeof x === 'string' ? x : x?.label }
+export function answerWords(field: string, v: unknown): string {
+  if (v == null || v === '' || (Array.isArray(v) && !v.length)) return 'Nothing'
+  if (field === 'category') return lookup(PROSPECT_CATEGORIES, v) ?? 'Something'
+  if (field === 'kind') return lookup(PACK_KINDS, v) ?? 'Something'
+  if (field === 'bookingMode') return lookup(PACK_MODES, v) ?? 'Something'
+  if (field === 'outing') return lookup(PACK_OUTINGS, v) ?? 'Something'
+  if (field === 'rates') return (v as PackFields['rates']).map(r => `${r.label}: ${rateWords(r)}`).join('; ')
+  if (field === 'included') return (v as string[]).join(', ')
+  if (field === 'days') return packDayWords(v as number[])
+  if (field === 'noticeHours') return noticeWords(v as number)
+  if (field === 'meeting') return pinWords(v as Pin)
+  return String(v)
+}
+
+/** A clash as rows to choose between: what they wrote, and what is there now */
+export function clashRows(s: Stuck): Array<{ label: string, mine: string, now: string }> {
+  if (!s.now || (s.entry.kind !== 'change' && s.entry.kind !== 'pack')) return []
+  const change = s.entry.send.body.change as Record<string, unknown>
+  const pin = 'lat' in s.now || 'lng' in s.now
+  const rows = Object.keys(s.now).filter(k => k !== 'lat' && k !== 'lng').map(k => ({ label: LABELS[k] ?? k, mine: answerWords(k, change[k]), now: answerWords(k, s.now![k]) }))
+  if (pin) rows.push({ label: 'Pin', mine: 'Where you put it', now: 'Somewhere else' })
+  return rows
+}
+
+const WHAT: Record<QueueKind, (name: string) => string> = {
+  'add': n => `${n} wasn't added`, 'change': n => `Your change to ${n} wasn't saved`, 'visit': n => `Your visit to ${n} wasn't saved`, 'pack': n => `Your change to ${n}'s pack wasn't saved`,
+  'photo': n => `A photo of ${n} wasn't saved`, 'photo-off': n => `A photo of ${n} wasn't taken off`, 'send': n => `${n}'s pack wasn't sent`, 'back': n => `${n}'s pack wasn't taken back`
+}
+export const stuckTitle = (e: Queued) => e.kind === 'visit' ? `${WHAT.visit(e.name)} (${VISIT_OUTCOMES[e.send.body.outcome].label.toLowerCase()})` : WHAT[e.kind](e.name)
+
+/** Only the answers that differ, as they are kept: what a form sends. Null when nothing does */
+export function changedAnswers<T extends object>(now: T, next: Partial<T>, same: (a: unknown, b: unknown) => boolean): { change: Partial<T>, was: Partial<T> } | null {
+  const keys = (Object.keys(next) as Array<keyof T>).filter(k => !same(now[k], next[k]))
+  return keys.length ? { change: Object.fromEntries(keys.map(k => [k, next[k]])) as Partial<T>, was: Object.fromEntries(keys.map(k => [k, now[k]])) as Partial<T> } : null
+}

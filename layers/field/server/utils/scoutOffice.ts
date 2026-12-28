@@ -1,16 +1,20 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm'
-import { fieldArea, fieldAreaScout, fieldProspect, fieldVisit, invitation, member, user } from '~~/server/database/schema'
+import { fieldArea, fieldAreaScout, fieldPhoto, fieldProspect, fieldVisit, invitation, member, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isScoutRole, isTeamRole } from '~~/server/utils/permissions'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { fieldsChanged } from '../../../activity/shared/utils/activity'
-import { AREA_LIMITS, isPin, type ProspectCategory, type ProspectStatus, type ProspectVisit, type VisitOutcome } from '../../shared/utils/scouts'
+import { AREA_LIMITS, isPin, type ProspectCategory, type ProspectStatus, type ProspectVisit } from '../../shared/utils/scouts'
+import { PACK_RULES } from '../../shared/utils/packRules'
+import type { FieldPhotoView, PackView } from '../../shared/utils/packs'
+import { prospectRest } from './prospects'
 import { platformOrg } from './scoutAccess'
 
 /** System → Scouts (#1102, D441, D442): the areas, who scouts them, who is invited, and every prospect. Sys-admins only: the routes check */
 export interface OfficeArea { id: string, name: string, lat: number, lng: number, radiusMetres: number, open: boolean, scouts: string[], prospects: number }
 export interface OfficeScout { id: string, name: string, email: string, prospects: number, lastVisit: string | null }
-export interface OfficeProspect { id: string, name: string, category: ProspectCategory, area: string, scout: string | null, status: ProspectStatus, contactName: string | null, contactPhone: string | null, note: string | null, visits: ProspectVisit[], lat: number, lng: number, foundAt: string }
+export interface OfficeProspect { id: string, name: string, category: ProspectCategory, area: string, scout: string | null, status: ProspectStatus, contactName: string | null, contactPhone: string | null, note: string | null, visits: ProspectVisit[], pack: PackView | null, photos: FieldPhotoView[], lat: number, lng: number, foundAt: string }
 
 const PROSPECTS_SHOWN = 200
 
@@ -27,7 +31,7 @@ export async function scoutOffice() {
     db.select({ p: fieldProspect, area: fieldArea.name, scout: user.name }).from(fieldProspect).innerJoin(fieldArea, eq(fieldArea.id, fieldProspect.areaId)).leftJoin(user, eq(user.id, fieldProspect.scoutId))
       .where(eq(fieldProspect.organizationId, org.id)).orderBy(desc(fieldProspect.createdAt), desc(fieldProspect.id)).limit(PROSPECTS_SHOWN)
   ])
-  const visits = prospects.length ? await db.select().from(fieldVisit).where(inArray(fieldVisit.prospectId, prospects.map(x => x.p.id))).orderBy(desc(fieldVisit.visitedAt), desc(fieldVisit.id)) : []
+  const of = await prospectRest(prospects.map(x => x.p.id), db)
   const total = (keep: (c: typeof counts[number]) => boolean) => counts.filter(keep).reduce((n, c) => n + c.n, 0)
   const scouts: OfficeScout[] = members.filter(m => isScoutRole(m.role)).map((m) => {
     const last = lastVisits.find(v => v.scoutId === m.id)?.last
@@ -40,10 +44,19 @@ export async function scoutOffice() {
     invited: invited.filter(i => isScoutRole(i.role)).map(i => ({ id: i.id, email: i.email, until: i.expiresAt.toISOString() })),
     prospects: prospects.map(({ p, area, scout }): OfficeProspect => ({
       id: p.id, name: p.name, category: p.category as ProspectCategory, area, scout, status: p.status as ProspectStatus, contactName: p.contactName, contactPhone: p.contactPhone, note: p.note,
-      visits: visits.filter(v => v.prospectId === p.id).map(v => ({ id: v.id, outcome: v.outcome as VisitOutcome, note: v.note, visitedAt: v.visitedAt.toISOString() })), lat: p.lat, lng: p.lng, foundAt: p.foundAt.toISOString()
+      ...of(p.id), lat: p.lat, lng: p.lng, foundAt: p.foundAt.toISOString()
     })),
-    prospectsInAll: total(() => true)
+    prospectsInAll: total(() => true),
+    packRules: await rulesNow(PACK_RULES)
   }
+}
+
+/** Any prospect's photo of the platform organisation's */
+export async function officePhoto(id: string) {
+  const org = await platformOrg()
+  const [row] = await getAdminDB().select({ id: fieldPhoto.id, organizationId: fieldPhoto.organizationId, prospectId: fieldPhoto.prospectId }).from(fieldPhoto).where(and(eq(fieldPhoto.id, id), eq(fieldPhoto.organizationId, org.id))).limit(1)
+  if (!row) throw createError({ statusCode: 404, statusMessage: 'Photo not found' })
+  return row
 }
 
 export interface AreaInput { name: string, lat: number, lng: number, radiusMetres: number }

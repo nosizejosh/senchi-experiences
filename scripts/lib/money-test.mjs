@@ -187,6 +187,8 @@ export function person(H) {
   }
   /** A file, as a form sends it */
   call.form = async (path, form) => (await fetch(H + path, { method: 'POST', headers: { origin: H, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') }, body: form })).status
+  /** The signed-in cookies, for a request that reads the answer's own headers or bytes */
+  call.cookies = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
   return call
 }
 
