@@ -214,7 +214,7 @@ export const DOORS = [
   },
   {
     door: 'Deleting guest or tenant data',
-    paths: [/^server\/api\/org\/delete/, /^server\/(utils\/removeApplicant\.ts|api\/admin\/organizations\/\[id\]\/remove-application)/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/, /^layers\/files\/server\/(utils\/(destroyFile|fieldPhoto)\.ts|api\/admin\/files\/)/, /^layers\/field\/server\/utils\/prospectClear\.ts$/],
+    paths: [/^server\/api\/org\/delete/, /^server\/(utils\/removeApplicant\.ts|api\/admin\/organizations\/\[id\]\/remove-application)/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/, /^layers\/files\/server\/(utils\/(destroyFile|fieldPhoto)\.ts|api\/admin\/files\/)/, /^layers\/field\/server\/(utils\/(prospectClear|photoCopies)\.ts|api\/admin\/scouts\/prospects\/)/],
     lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile|fieldProspect)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },

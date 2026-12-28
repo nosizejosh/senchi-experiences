@@ -238,7 +238,7 @@ const photoWords = (x: OfficeProspect['photos'][number]) => x.kind === 'photo' ?
 
     <UModal :open="!!clearing" :title="`Clear ${clearing?.name ?? ''} for good?`" description="This can't be undone." @update:open="v => { if (!v) clearing = null }">
       <template #body>
-        <p class="mb-4">Its contact, pin, notes, visits, pack and photos are deleted, papers included. Do this when the business asks. Tell its scout, so nobody adds it again.</p>
+        <p class="mb-4">Its contact, pin, notes, visits, pack and photos are deleted, papers included. Do this when the business asks. Tell its scout too: any picture on their own phone goes, and nobody adds it again.</p>
         <UFormField label="Type CLEAR to go ahead"><UInput v-model="typed" autocomplete="off" class="w-40" /></UFormField>
       </template>
       <template #footer><UButton label="Clear" color="error" :disabled="typed.trim().toUpperCase() !== 'CLEAR'" :loading="busy === 'clear'" @click="clear" /><UButton label="Keep" color="neutral" variant="ghost" @click="clearing = null" /></template>

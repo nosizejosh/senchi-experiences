@@ -52,7 +52,7 @@ export const RETENTION_RULES: RuleGroup<RetentionRules> = {
     { key: 'conciergeDays', kind: 'number', label: 'The AI helper\'s conversations, after the last message', unit: 'days', min: 7, max: 60 },
     { key: 'evidenceUnusedDays', kind: 'number', label: 'A tester\'s screenshot not sent with a report', unit: 'days', min: 1, max: 14 },
     { key: 'evidenceReviewedDays', kind: 'number', label: 'A tester\'s screenshots, after the report is reviewed', unit: 'days', min: 30, max: 180 },
-    { key: 'prospectMonths', kind: 'number', label: 'A business a scout found, after the last visit or change', help: 'Then its contact, notes, pack and photos, papers included, are deleted that night. One that joined has its own record by then.', unit: 'months', min: 3, max: 24 },
+    { key: 'prospectMonths', kind: 'number', label: 'A business a scout found, after the last visit or change', help: 'Then its contact, notes, pack and photos, papers included, are deleted that night. Move what you need of one that joined to the partner first.', unit: 'months', min: 3, max: 24 },
     { key: 'prospectNoMonths', kind: 'number', label: 'A business that said no to a scout, after the last visit or change', unit: 'months', min: 1, max: 12 }
   ],
   defaults: RETENTION_DEFAULTS

@@ -8,7 +8,8 @@
  * another scout has is refused, put right and sent, and the visit made to it
  * follows. With the app closed the browser sends it. Another scout on the same
  * phone never sends the first one's work as their own, nor loses it by signing
- * out elsewhere, and scout mode's own Sign out leaves nothing. Every screen is checked with axe, for buttons too small to tap,
+ * out elsewhere, and scout mode's own Sign out leaves nothing. A business
+ * cleared for good leaves the phone, with whatever waited for it (#1139). Every screen is checked with axe, for buttons too small to tap,
  * and for words cut off or a page wider than the phone.
  */
 import { randomUUID } from 'node:crypto'
@@ -16,6 +17,7 @@ import { mkdirSync } from 'node:fs'
 import { AxeBuilder } from '@axe-core/playwright'
 import pg from 'pg'
 import sharp from 'sharp'
+import { withTwoStep } from './money-test.mjs'
 
 const HERE = { lat: 6.2036, lng: 0.0893 }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -23,6 +25,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 export async function scoutPhoneChecks({ browser, base, expect }) {
   const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: admins, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
   if (!url || !admins || !adminPassword) { expect(false, 'scout mode needs NUXT_DATABASE_URL and the sys-admin\'s email and password'); return }
+  const adminEmail = admins.split(',')[0].trim()
   const db = new pg.Client({ connectionString: url })
   await db.connect()
   const q = async (sql, params) => (await db.query(sql, params)).rows
@@ -48,7 +51,7 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
       }
       return false
     }
-    await signIn(adminCtx, admins.split(',')[0].trim(), adminPassword)
+    await signIn(adminCtx, adminEmail, adminPassword)
     const org = (await one(`SELECT id FROM organization WHERE slug = '82brands'`)).id
     await q(`INSERT INTO field_area (id, organization_id, name, lat, lng, radius_metres) VALUES ($1, $2, $3, $4, $5, 5000)`, [area, org, `Senchi ${s}`, HERE.lat, HERE.lng])
     for (const [who, email] of Object.entries(people)) {
@@ -391,6 +394,53 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     await settled(other).catch(() => {})
     const late = await one(`SELECT count(*)::int AS n FROM field_visit v JOIN field_prospect p ON p.id = v.prospect_id WHERE v.outcome = 'away' AND p.name = $1 AND v.scout_id = $2`, [`Chop Bar ${s}`, users.ama])
     expect(late.n === 1, `and it is sent, as hers (${late.n})`)
+
+    /* ---- a business cleared for good while the phone still holds things about it (#1139): nothing of it stays on the phone, sent by the page or by its worker */
+    const clearIt = async (name) => {
+      const { id } = await one('SELECT id FROM field_prospect WHERE area_id = $1 AND name = $2', [area, name])
+      const office = await browser.newContext()
+      await signIn(office, adminEmail, adminPassword)
+      const status = await withTwoStep(db, adminEmail, async () => (await office.request.post(`${base}/api/admin/scouts/prospects/${id}/clear`, { data: { expectName: name }, headers: { origin: base } })).status())
+      await office.close()
+      if (status !== 200) throw new Error(`clearing ${name} returned ${status}`)
+      return id
+    }
+    const holds = id => other.evaluate(id => new Promise((r) => { const o = indexedDB.open('senchi-scout'); o.onsuccess = () => { const tx = o.result.transaction(['home', 'queue', 'stuck', 'photos']); const all = ['home', 'queue', 'stuck', 'photos'].map(n => tx.objectStore(n).getAll()); tx.oncomplete = () => { o.result.close(); r(all.map(x => x.result.filter(v => JSON.stringify(v).includes(id)).length)) } } }), id)
+    const visitAndPhoto = async (name) => {
+      await ctx.setOffline(true)
+      await other.getByRole('button', { name }).first().click()
+      await tap(other, 'Log a visit')
+      await other.getByText('Nobody there', { exact: true }).click()
+      await tap(other, 'Save the visit')
+      await other.getByRole('button', { name: /of \d there/ }).click()
+      await other.getByRole('button', { name: /^Photos/ }).click()
+      await other.locator('input[type=file]').last().setInputFiles({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: await picture('#884422') })
+      await other.waitForSelector('text=The photo is kept.', { state: 'attached' })
+    }
+    const goneFrom = async (id) => { let n; for (let i = 0; i < 60; i++) { n = await holds(id); if (String(n) === '0,0,0,0') break; await sleep(250) } return String(n) }
+    const CHOP = `Chop Bar ${s}`
+    await visitAndPhoto(CHOP)
+    const chopId = await clearIt(CHOP)
+    expect(String(await holds(chopId)) === '1,2,0,1', `her phone, with no signal, still holds the business, a visit and a photo (${await holds(chopId)})`)
+    await ctx.setOffline(false)
+    expect(await goneFrom(chopId) === '0,0,0,0', `the signal is back: nothing about it is on the phone (${await holds(chopId)})`)
+    await other.goto(APP, { waitUntil: 'domcontentloaded' })
+    await other.waitForSelector('text=Up to date')
+    expect(!(await other.locator('body').innerText()).includes(CHOP), 'nor on the screen')
+    const [second] = await q('SELECT name FROM field_prospect p WHERE area_id = $1 AND scout_id = $2 AND NOT EXISTS (SELECT 1 FROM field_pack k WHERE k.prospect_id = p.id AND k.status = \'submitted\') ORDER BY created_at LIMIT 1', [area, users.ama])
+    await visitAndPhoto(second.name)
+    const secondId = await clearIt(second.name)
+    // Another page of the site, so only the worker can send
+    await other.goto('about:blank')
+    await ctx.setOffline(false)
+    await other.goto(`${base}/privacy`, { waitUntil: 'domcontentloaded' })
+    const cdp3 = await ctx.newCDPSession(other)
+    await cdp3.send('ServiceWorker.enable')
+    await cdp3.send('ServiceWorker.dispatchSyncEvent', { origin: base, registrationId: reg.registrationId, tag: 'senchi-scout-send', lastChance: false })
+    expect(await goneFrom(secondId) === '0,0,0,0', `with the app closed, the browser takes a cleared one off the phone as well (${await holds(secondId)})`)
+
+    await other.goto(APP, { waitUntil: 'domcontentloaded' })
+    await other.waitForSelector('text=Up to date')
     await other.getByRole('button', { name: 'Sign out' }).click()
     await other.waitForURL(/signin/)
     const left = await other.evaluate(async () => ({ dbs: (await indexedDB.databases()).map(d => d.name).filter(n => n.startsWith('senchi-scout')), caches: (await caches.keys()).filter(n => n.startsWith('senchi-scout')) }))
