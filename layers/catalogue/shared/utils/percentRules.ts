@@ -59,11 +59,11 @@ export function percentProblem(kind: PercentKind, value: number | null | undefin
 
 interface KeepsStep { minDaysBefore: number, partnerKeepsPercent: number }
 /** What the same step of the terms kept has now; none for a new step */
-export const keptAt = (kept: ReadonlyArray<KeepsStep> | null | undefined, days: number): number[] => (kept ?? []).filter(t => t.minDaysBefore === days).map(t => t.partnerKeepsPercent)
+export const stepKept = (kept: ReadonlyArray<KeepsStep> | null | undefined, days: number): number[] => (kept ?? []).filter(t => t.minDaysBefore === days).map(t => t.partnerKeepsPercent)
 
 /** Why these terms can't be kept, step by step: each against the bound, or what that very step has already */
 export const scaleProblem = (steps: ReadonlyArray<KeepsStep> | null | undefined, r: PercentRules, kept?: ReadonlyArray<KeepsStep> | null): string | null =>
-  (steps ?? []).map(t => percentProblem('keeps', t.partnerKeepsPercent, r, keptAt(kept, t.minDaysBefore))).find(Boolean) ?? null
+  (steps ?? []).map(t => percentProblem('keeps', t.partnerKeepsPercent, r, stepKept(kept, t.minDaysBefore))).find(Boolean) ?? null
 
 /** The terms a new partner or product starts with, inside the bound */
 export const startScale = (scale: ReadonlyArray<KeepsStep>, r: PercentRules): KeepsStep[] => scale.map(t => ({ ...t, partnerKeepsPercent: Math.min(t.partnerKeepsPercent, r.keepsMost) }))

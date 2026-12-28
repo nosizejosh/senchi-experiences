@@ -5,7 +5,7 @@
  * in yet. Payout details are a Paystack recipient code only.
  */
 import type { PartnerAnswer } from '~~/layers/catalogue/app/components/PartnerAnswerHours.vue'
-import { keptAt, PERCENT_RULES, percentBounds, percentLimits, type PercentKind, type PercentRules } from '~~/layers/catalogue/shared/utils/percentRules'
+import { stepKept, PERCENT_RULES, percentBounds, percentLimits, type PercentKind, type PercentRules } from '~~/layers/catalogue/shared/utils/percentRules'
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -185,7 +185,7 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
               <div v-for="(t, i) in f.scale" :key="i" class="grid grid-cols-[1fr_6rem_6rem] items-center gap-2 mb-2 text-sm">
                 <span class="text-muted">{{ scaleLine(t) }}</span>
                 <UInputNumber v-model="t.minDaysBefore" :min="0" :max="365" aria-label="Days before" />
-                <UInputNumber v-model="t.partnerKeepsPercent" :min="0" :max="limits('keeps', ...keptAt(data?.agreement.cancellationScale, t.minDaysBefore))[1]" :step-snapping="false" aria-label="Partner keeps %" />
+                <UInputNumber v-model="t.partnerKeepsPercent" :min="0" :max="limits('keeps', ...stepKept(data?.agreement.cancellationScale, t.minDaysBefore))[1]" :step-snapping="false" aria-label="Partner keeps %" />
               </div>
               <p class="text-xs text-muted">Days before the date · whole % of the net rate the partner keeps{{ data && data.percents.keepsMost < 100 ? `, ${data.percents.keepsMost}% at most` : '' }}. Guest refunds can never be more generous than this (D9).</p>
             </div>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { keptAt, PERCENT_RULES, percentBounds, percentLimits, startScale, type PercentRules } from '~~/layers/catalogue/shared/utils/percentRules'
+import { stepKept, PERCENT_RULES, percentBounds, percentLimits, startScale, type PercentRules } from '~~/layers/catalogue/shared/utils/percentRules'
 
 /**
  * Edit one product (#28): details, the partner's rate and our markup (the
@@ -753,7 +753,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <template v-if="own.on">
                 <div v-for="(st, i) in own.steps" :key="i" class="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
                   <UFormField :label="i === 0 ? 'Days before, at least' : undefined"><UInputNumber v-model="st.minDaysBefore" :min="0" :max="90" class="w-full" /></UFormField>
-                  <UFormField :label="i === 0 ? 'Partner keeps (whole %)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="percentLimits('keeps', percents, keptAt(data?.product.partnerCancellation as typeof own.steps | null, st.minDaysBefore))[1]" :step-snapping="false" class="w-full" /></UFormField>
+                  <UFormField :label="i === 0 ? 'Partner keeps (whole %)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="percentLimits('keeps', percents, stepKept(data?.product.partnerCancellation as typeof own.steps | null, st.minDaysBefore))[1]" :step-snapping="false" class="w-full" /></UFormField>
                   <UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" aria-label="Remove step" :disabled="own.steps.length < 2" @click="own.steps.splice(i, 1)" />
                 </div>
                 <UButton v-if="own.steps.length < 6" size="sm" variant="outline" icon="i-lucide-plus" @click="own.steps.push({ minDaysBefore: 1, partnerKeepsPercent: 50 })">Add a step</UButton>
