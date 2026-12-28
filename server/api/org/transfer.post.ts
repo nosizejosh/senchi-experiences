@@ -9,6 +9,7 @@ import { trace } from '~~/layers/activity/server/utils/trace'
 import { getAuthSession } from '../../utils/auth'
 import { useDB } from '../../utils/db'
 import { member, user } from '../../database/schema'
+import { onTheTeam } from '../../utils/teamGate'
 import { eq, and } from 'drizzle-orm'
 import { checkOrgRole } from '../../utils/orgHelpers'
 
@@ -49,7 +50,9 @@ export default defineEventHandler(async (event) => {
     .from(member)
     .where(and(
       eq(member.organizationId, activeOrgId),
-      eq(member.userId, targetUser[0]?.id ?? session.user.id)
+      eq(member.userId, targetUser[0]?.id ?? session.user.id),
+      // A scout is in the organisation but not on its team, so never its owner (#1102, D441)
+      onTheTeam
     ))
     .limit(1)
   

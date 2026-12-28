@@ -2,10 +2,11 @@ import type { H3Event } from 'h3'
 import type { User as BetterAuthUser } from 'better-auth/types'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { APIError, createAuthMiddleware } from 'better-auth/api'
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { admin, jwt, openAPI, organization, twoFactor } from 'better-auth/plugins'
 import { adminAc, defaultAc, userAc } from 'better-auth/plugins/admin/access'
-import { ac, roles } from './permissions'
+import { ac, isScoutRole, roles } from './permissions'
+import { clearScoutAreas, isPlatformOrg, refusedByTeamGate } from './teamGate'
 import { checkProfileUpdate } from './profileUpdate'
 import { v7 as uuidv7 } from 'uuid'
 import * as schema from '../database/schema'
@@ -273,6 +274,12 @@ export const createBetterAuth = () => betterAuth({
     // Invitation-only sign-up unless NUXT_TENANT_SIGNUP_ENABLED=true (D24)
     // (gives a clear message; the databaseHooks.user.create.before rule is the backstop)
     before: createAuthMiddleware(async (ctx) => {
+      // A scout is in the organisation but not one of its people (#1102, D441): never its team list, invitations or settings
+      if (ctx.path?.startsWith('/organization/')) {
+        const signedIn = await getSessionFromCtx(ctx).catch(() => null)
+        if (signedIn && await refusedByTeamGate(ctx, signedIn.user.id, (signedIn.session as { activeOrganizationId?: string | null }).activeOrganizationId)) throw new APIError('FORBIDDEN', { message: 'Only this organisation\'s own team can do that.' })
+        return
+      }
       // Settings → Profile saves the name only (#472, D175): never a photo's address (#501: POST /api/profile/photo), a name of 2 to 80 characters, trimmed
       if (ctx.path === '/update-user') {
         checkProfileUpdate(ctx.body)
@@ -428,9 +435,15 @@ export const createBetterAuth = () => betterAuth({
           const problem = await orgChangeProblem(m.organizationId, change)
           if (problem) throw new APIError('BAD_REQUEST', { message: problem })
         },
-        beforeCreateInvitation: async ({ organization: org }) => {
+        beforeCreateInvitation: async ({ invitation, inviter, organization: org }) => {
+          // Scouts work for the platform, and only a sys-admin invites one (System → Scouts, #1102, D441)
+          if (isScoutRole(invitation.role) && !((inviter as { role?: string }).role === 'sys-admin' && await isPlatformOrg(org.id))) throw new APIError('FORBIDDEN', { message: 'Scouts are invited in System → Scouts.' })
           const { isApplying } = await import('./orgApplications')
           if (await isApplying(org.id)) throw new APIError('FORBIDDEN', { message: 'You can invite people once 82Brands approves your business.' })
+        },
+        // Nobody goes between the team and scouting by a change of role: their account would keep both lives
+        beforeUpdateMemberRole: async ({ member: m, newRole }) => {
+          if (isScoutRole(m.role) || isScoutRole(newRole)) throw new APIError('FORBIDDEN', { message: 'Scouts are looked after in System → Scouts.' })
         },
         // Who joined, left or changed role in a business's own Activity (#991, D403): by id, never the address invited
         afterCreateInvitation: async ({ invitation, organization: org, inviter }) => {
@@ -438,6 +451,7 @@ export const createBetterAuth = () => betterAuth({
         },
         afterAcceptInvitation: async ({ member: m, organization: org, user }) => {
           await trace({ action: 'team.joined', subject: { type: 'organization', id: org.id }, userId: user.id, facts: { role: m.role, person: user.id } })
+          if (isScoutRole(m.role)) await clearScoutAreas(user.id, org.id)
         },
         // Better-Auth's own page for an invitation answers here; who said no is nobody's in the team, so no one is named
         afterRejectInvitation: async ({ organization: org }) => {
