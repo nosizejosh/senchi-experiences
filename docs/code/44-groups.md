@@ -50,7 +50,7 @@ Once `opened_at` is set, the first column above no longer holds: `groupView()` g
 
 ## The words under its link (#1198)
 
-WhatsApp and search show the page's description: "The plan for <day> in <town>. Vote on the choices and comment." `groupView().town` comes from `planTown()` (`layers/groups/server/utils/planTown.ts`): the towns of the stops' own places, each within System → Planner's `outKm` (5 km) of a town in `ghanaTowns.ts`, in the day's order and never a ride's. Two are both named, more end in "and more". With no stop on the map it is the town the hosts' other listings are in, when that is one town; otherwise no town is said. A trip open to join names it too (a town isn't where to meet, D416); a locked surprise never does (D180). Tests: `tests/unit/groups/plan-town.test.ts`, `scripts/group-check.mjs`.
+WhatsApp and search show the page's description: "The plan for <day> in <town>. Vote on the choices and comment." `groupView().town` comes from `planTown()` (`layers/groups/server/utils/planTown.ts`): the towns of the stops' own places, each within System → Planner's `outKm` (5 km by default) of a town in `ghanaTowns.ts`, or Accra within its `accraKm`, in the day's order and never a ride's. A stop on the map but far from any town is named by none. An occasion's own stop counts while it is still a draft (D41); of two businesses' products with one slug, the oldest published. Two are both named, more end in "and more". With no stop on the map it is the town the hosts' other listings are in, when every one of them is in one town; otherwise no town is said. A trip open to join names it too (a town isn't where to meet, D416); a locked surprise never does (D180). Tests: `tests/unit/groups/plan-town.test.ts`, `scripts/group-check.mjs`.
 
 ## Versions
 
