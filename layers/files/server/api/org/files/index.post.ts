@@ -6,7 +6,7 @@ import { file, organization } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isApplying } from '~~/server/utils/orgApplications'
 import { APPLICANT_FILES_MAX } from '~~/layers/shared/shared/utils/orgApplication'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { UploadRateLimiter } from '~~/server/services/file/rateLimiter'
 import { generateRuntimeConfig } from '~~/server/utils/runtimeConfig'
 
@@ -65,10 +65,11 @@ export default defineEventHandler(async (event) => {
     throw err
   }
 
-  await logAuditEvent({
-    userId: user.id, category: 'file', action: 'org_upload', targetType: 'file', targetId: id, status: 'success',
-    // An applicant's address can be its own name, and its details go when it asks (#729): the id says which
-    details: JSON.stringify({ org: cap ? org.id : org.slug, type, size: part.data.length })
+  await trace({
+    action: 'org_upload',
+    userId: user.id,
+    subject: { type: 'file', id },
+    facts: { org: cap ? org.id : org.slug, type, size: part.data.length }
   })
   return { file: row }
 })

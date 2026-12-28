@@ -40,6 +40,7 @@ import sharp from 'sharp'
 import { checker, inDays, person as call0, waitFor, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { signupServer } from './lib/signup-server.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -63,6 +64,7 @@ const person = () => {
 }
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const q = (text, values) => db.query(text, values).then(r => r.rows)
 const one = (text, values) => q(text, values).then(r => r[0])
 const suffix = randomUUID().slice(0, 6).replace(/\d/g, 'x')

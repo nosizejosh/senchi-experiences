@@ -32,6 +32,13 @@ Each organisation (host, partner, the platform) has its own file store for docum
 - Rules (`layers/catalogue/server/utils/listingPhotos.ts`): `allowedPhotos()` (which addresses a listing may hold), `photoAudience()` (who sees one), `sweepListingPhotos()` (the job `catalogue.photo-sweep`, 03:41: unused for a day, the stored copies first, then the row).
 - Check: `scripts/partner-photos-days-check.mjs`.
 
+### Scouts' photos (#1103, D444)
+
+- `POST /api/scout/:slug/prospects/:id/photos`, `GET` and `DELETE …/photos/:photoId` (the prospect's scout; taken off only until the pack is sent), `GET /api/admin/scouts/photos/:id` (sys-admins).
+- `drawFieldPhoto()` (`layers/files/server/utils/fieldPhoto.ts`): 2,048 pixels at most on the longer side, WebP, metadata left behind; the phone makes it that size first. Kept at `org/<organisation>/scout/<prospect>/<photo>.webp`, with its row in `field_photo`, not in `file`.
+- `destroyFieldPhoto()` tries three times and logs the key of a copy the store won't delete.
+- Rules: `layers/field/server/utils/packs.ts`, `docs/code/74-scouts.md`. Check: `scripts/scout-check.mjs`.
+
 ### Setting up the store (Josh, once per environment)
 
 1. Supabase → the project (staging, later production) → **Storage** → **New bucket**: name `senchi-files`, **Public bucket off**.
@@ -305,7 +312,7 @@ All file operations are logged:
 ## Related Documentation
 
 - [Architecture Overview](./00-architecture-overview.md)
-- [Audit Logging](./04-audit-logging.md) - Event tracking
+- [Traceability](./69-traceability.md) - Event tracking
 - [Caching](./07-caching-and-drivers.md) - Rate limit storage
 - [Configuration](./08-configuration.md) - Environment setup
 - [Layers](./layers.md) - Layer architecture

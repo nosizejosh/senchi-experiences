@@ -16,7 +16,7 @@ import { format } from 'date-fns'
 import { and, desc, eq } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { file as fileTable } from '../../database/schema'
-import { logAuditEvent } from '../../utils/auditLogger'
+import { trace } from '../../../layers/activity/server/utils/trace'
 
 /**
  * Gets the file manager configuration from runtime config.
@@ -81,9 +81,7 @@ export class FileService {
     fileBuffer: Buffer,
     originalName: string,
     mimeType: string,
-    uploadedBy?: string,
-    ipAddress?: string,
-    userAgent?: string
+    uploadedBy?: string
   ): Promise<FileRecord> {
     const db = await useDB()
     const fileId = uuidv7()
@@ -115,40 +113,32 @@ export class FileService {
         })
       }
 
-      await logAuditEvent({
-        userId: uploadedBy,
-        category: 'file',
+      await trace({
         action: 'upload',
-        targetType: 'file',
-        targetId: fileRecord.id,
-        ipAddress,
-        userAgent,
-        status: 'success',
-        details: JSON.stringify({
+        userId: uploadedBy,
+        subject: { type: 'file', id: fileRecord.id },
+        facts: {
           originalName,
           fileName,
           mimeType,
           size: formatFileSize(fileBuffer.length),
           storageProvider: this.storage.name
-        })
+        }
       })
 
       return fileRecord
     } catch (error) {
-      await logAuditEvent({
-        userId: uploadedBy,
-        category: 'file',
+      await trace({
         action: 'upload',
-        targetType: 'file',
-        ipAddress,
-        userAgent,
-        status: 'failure',
-        details: JSON.stringify({
+        userId: uploadedBy,
+        subject: { type: 'file' },
+        outcome: 'failure',
+        facts: {
           originalName,
           mimeType,
           size: formatFileSize(fileBuffer.length),
           error: error instanceof Error ? error.message : 'Unknown error'
-        })
+        }
       })
       throw error
     }
@@ -170,7 +160,7 @@ export class FileService {
   /**
    * Deletes a file from storage and database.
    */
-  async deleteFile(id: string, userId?: string, ipAddress?: string, userAgent?: string): Promise<boolean> {
+  async deleteFile(id: string, userId?: string): Promise<boolean> {
     const db = await useDB()
     const file = await this.getFile(id)
 
@@ -186,21 +176,16 @@ export class FileService {
 
     await db.delete(fileTable).where(eq(fileTable.id, id))
 
-    await logAuditEvent({
-      userId,
-      category: 'file',
+    await trace({
       action: 'delete',
-      targetType: 'file',
-      targetId: id,
-      ipAddress,
-      userAgent,
-      status: 'success',
-      details: JSON.stringify({
+      userId,
+      subject: { type: 'file', id },
+      facts: {
         originalName: file.originalName,
         fileName: file.fileName,
         mimeType: file.mimeType,
         size: file.size
-      })
+      }
     })
 
     return true

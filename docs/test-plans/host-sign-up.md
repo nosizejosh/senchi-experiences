@@ -147,8 +147,8 @@ A business signs itself up, applies to sell, and 82Brands decides (#68, D291). R
 
 **Expected:** "Request sent". The partner isn't a host until you approve the request.
 
-### D7. The audit log · 3 min · sysadmin
-**Steps:** System → Audit log, search `application`, and open each row.
+### D7. What the log keeps · 3 min · sysadmin
+**Steps:** System → Activity, search `application`, and open **What it belongs to** on each line.
 
 **Expected:** A row each for sent, sent back and approved, with the checks you ticked on the approval. No phone number, contact name or email address in any of them.
 
@@ -186,10 +186,10 @@ With the switch on. Make one more business as in A1 for E2 to E4, fill in its ap
 
 **Expected:** It is signed out, and the sign-in is refused.
 
-### E5. The audit log · 2 min · sysadmin
-**Steps:** System → Audit log, search `application.removed` and open the row.
+### E5. What the log keeps · 2 min · sysadmin
+**Steps:** System → Activity, search `application.removed` and look at the line.
 
-**Expected:** "declined", 1 file and 1 person, by number. No business name, web address, email, phone number or contact name.
+**Expected:** That it was declined, 1 file and 1 account. No business name, web address, email, phone number or contact name.
 
 ### E6. Without two-step sign-in · 2 min · sysadmin
 **Steps:** As a sys-admin without two-step sign-in, try E3 on another declined or unsent business.
