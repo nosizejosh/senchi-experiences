@@ -20523,7 +20523,7 @@
         },
         "rule_measure_words_check": {
           "name": "rule_measure_words_check",
-          "value": "\"rule_measure\".\"measure\" ~ '^[a-z][a-z0-9_]{2,60}$' and \"rule_measure\".\"part\" ~ '^[a-z0-9_.:-]{0,120}$' and (\"rule_measure\".\"why\" is null or \"rule_measure\".\"why\" ~ '^[a-z_]{3,40}$')"
+          "value": "\"rule_measure\".\"measure\" ~ '^[a-z][a-z0-9_]{2,60}$' and \"rule_measure\".\"part\" ~ '^[a-z0-9_.:-]{0,140}$' and (\"rule_measure\".\"why\" is null or \"rule_measure\".\"why\" ~ '^[a-z_]{3,40}$')"
         },
         "rule_measure_unit_check": {
           "name": "rule_measure_unit_check",
