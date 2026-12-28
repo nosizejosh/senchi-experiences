@@ -68,7 +68,7 @@ A visit moves the status by itself. Nobody there changes nothing.
 
 ## How long a business is kept
 
-Each business is deleted by itself **12 months after the last visit or change** by default, or **6 months** after it if they said no. That is its contact, pin, notes, visits, pack and photos, papers included. **Kept until**, in the table, says the day. A visit or a change starts the time again.
+Each business is deleted by itself **12 months after the last visit or change** by default, or **6 months** after it if they said no. That is its contact, pin, notes, visits, pack and photos, papers included. The table says the day, under **Found**. A visit or a change starts the time again.
 
 Change the two periods in **System → Guests and data**, at the bottom. They are common practice, not a number in the law, so ask the lawyer before making one longer. What a scout already found keeps the time it was found under, and the privacy notice says the new one at once.
 
