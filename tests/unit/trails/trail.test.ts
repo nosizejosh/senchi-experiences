@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { cleanTrail, sameTrail, trailBlockers, type TrailDoc } from '../../../layers/trails/shared/utils/trail'
 import { phoneRules, TRAIL_RULES } from '../../../layers/trails/shared/utils/trailRules'
 import { guestPricePesewas } from '../../../layers/catalogue/shared/utils/pricing'
-import { cleanPhotos } from '../../../layers/catalogue/shared/utils/photos'
+import { cleanPhotos } from '../../../layers/catalogue/shared/utils/photosCheck'
 
 const file = JSON.parse(readFileSync(join(__dirname, '../../../seeds/test-stays.json'), 'utf8'))
 const walk = file.walks[0]
