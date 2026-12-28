@@ -1,4 +1,4 @@
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { submitTemplate, templateStatuses } from '~~/server/utils/whatsapp'
 import { z } from '../../../../../shared/app/utils/zod'
 import { requireMoneyAdmin } from '../../../../../payments/server/utils/requireSysAdmin'
@@ -27,6 +27,6 @@ export default defineEventHandler(async (event) => {
     if (r.ok) sent.push(name)
     else refused.push({ name, why: r.error ?? 'refused' })
   }
-  await logAuditEvent({ userId: user.id, category: 'platform', action: 'whatsapp.templates_sent', targetType: 'whatsapp', targetId: 'templates', status: refused.length ? 'failure' : 'success', details: JSON.stringify({ sent, refused: refused.map(r => r.name) }) })
+  await trace({ action: 'whatsapp.templates_sent', userId: user.id, subject: { type: 'whatsapp', id: 'templates' }, outcome: refused.length ? 'failure' : 'success', facts: { sent, refused: refused.map(r => r.name) } })
   return { sent, refused }
 })
