@@ -80,6 +80,6 @@ describe('settingStore', () => {
       const code = readFileSync(f, 'utf8')
       return /from\(platformSetting\)/.test(code) && /(let|const) \w+(: [^=\n]*)? = (null|new Map)/.test(code) && /Date\.now\(\) - \w+\.at/.test(code)
     })
-    expect(own).toEqual(['layers/concierge/server/utils/conciergeService.ts'])
+    expect(own).toEqual(['layers/concierge/server/utils/conciergeService.ts', 'layers/concierge/server/utils/conciergeSettings.ts'])
   })
 })
