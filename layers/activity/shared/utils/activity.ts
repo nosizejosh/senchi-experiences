@@ -82,7 +82,7 @@ const FACTS: Record<string, FactKind[]> = {
   // Days
   date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'], month: ['month'],
   // How many
-  day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], items: ['count'], itemsBefore: ['count'], treasures: ['count'], photos: ['count'], days: ['count'],
+  day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], bookings: ['count'], items: ['count'], itemsBefore: ['count'], treasures: ['count'], photos: ['count'], days: ['count'],
   // Yes or no
   termsApply: ['yes'], late: ['yes'], onCredit: ['yes'], priceKept: ['yes'], inStay: ['yes'], weatherChange: ['yes'], cancellationCharge: ['yes'], extraNight: ['yes'], paidBack: ['yes'], byHand: ['yes'], active: ['yes'], replaced: ['yes'], document: ['yes']
 }

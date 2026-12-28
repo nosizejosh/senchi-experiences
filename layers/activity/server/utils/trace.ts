@@ -87,6 +87,11 @@ async function whose(db: DB, type: string | null, id: string | null, facts: Reco
   return NOBODY
 }
 
+/** Forgetting a guest takes the words typed beside their bookings' events too (#1036, D426): a reason can name them. The events hold nothing of theirs */
+export async function forgetWords(codes: string[], tx: DB): Promise<void> {
+  if (codes.length) await tx.execute(sql`delete from activity_words w using booking b where w.booking_id = b.id and b.code = any(${sql.param(codes)}::text[])`)
+}
+
 /** The database's code alone: its message can quote the row */
 export function notKept(action: string, err: unknown) {
   const e = err as Error & { code?: string, cause?: { code?: string } }
@@ -96,7 +101,9 @@ export function notKept(action: string, err: unknown) {
 export async function trace(input: TraceInput, tx?: DB): Promise<string | null> {
   if (tx) return write(input, tx)
   try {
-    return await write(input, getAdminDB())
+    const db = getAdminDB()
+    // The words are half of it: both or neither
+    return input.words ? await db.transaction(async tx => await write(input, tx)) : await write(input, db)
   }
   catch (err) {
     notKept(input.action, err)
@@ -130,7 +137,8 @@ async function onlyReal(db: DB, facts: Record<string, string | number | boolean>
 /** Paystack's news of a refund names the refund; the story is pulled by the payment it came from */
 async function refundedPayment(db: DB, refundId: unknown): Promise<string | null> {
   if (!/^\d{1,18}$/.test(String(refundId ?? ''))) return null
-  const [r] = (await db.execute(sql`select p.reference from payment_refund r join payment p on p.id = r.payment_id where r.paystack_refund_id = ${String(refundId)}::bigint limit 1`)).rows as Array<{ reference: string }>
+  const [r] = (await db.execute(sql`select p.reference from payment_refund r join payment p on p.id = r.payment_id where r.paystack_refund_id = ${String(refundId)}::bigint
+    union all select g.purchase_reference from gift_card g where g.buyer_refund_paystack_id = ${String(refundId)}::bigint limit 1`)).rows as Array<{ reference: string }>
   return r?.reference ?? null
 }
 
