@@ -5,7 +5,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { requireSysAdmin } from '../../../../../payments/server/utils/requireSysAdmin'
 import { microUsdToPesewas } from '../../../../../concierge/shared/utils/concierge'
-import { getConciergeSettings } from '../../../../../concierge/server/utils/conciergeService'
+import { getConciergeSettings } from '../../../../../concierge/server/utils/conciergeSettings'
 import { ASK_HELP_LIMITS, askHelpCapState } from '../../../../shared/utils/askHelp'
 import { askHelpMonthSpend, getAskHelpSettings, providerName } from '../../../utils/askHelpService'
 

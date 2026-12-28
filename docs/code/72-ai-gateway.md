@@ -1,0 +1,119 @@
+# 72 The AI gateway: one door to a model, the desks, their tools, caps and tasks (#1093, D435)
+
+Everything on the site that asks an AI model calls `askDesk()`. It names a desk, and the desk's list says which tools the call may have. `tests/ai/one-door.test.ts` fails a model call made any other way. The concierge itself: [53](53-concierge.md). For people: [22 AI and agents](../manual/22-ai-and-agents.md#the-ai-desks).
+
+## Ask a model
+
+```ts
+import { askDesk } from '../../../concierge/server/utils/aiGateway'
+import { staffDeskTools } from '../../../concierge/server/lib/deskToolDefs'
+import { staffDeskExec } from '../../../concierge/server/utils/deskTools'
+
+const r = await askDesk({
+  desk: 'sales',
+  prompt: 'sales.desk',                                   // one of server/prompts/index.ts
+  context: { siteName: siteBrand().name, today },         // all a prompt may know
+  history: [{ role: 'user', text: scrubContact(words).text }],
+  tools: staffDeskTools('sales'),                         // each must be on the desk's list
+  exec: staffDeskExec('sales', { origin, today }),
+  about: { type: 'company', id }                          // named on the task if the desk can't do it
+})
+if (r.refused) return waitingForAPerson(r.task)
+return r.reply
+```
+
+- **Scrub first.** Whatever a person typed goes through `scrubContact()` before `history` (D239). The gateway can't tell a name from a word.
+- **A refusal is an answer** (`refused`, a code from `AI_REFUSALS`, and the task left). A provider that fails throws `TurnError`, after it is counted, traced and left as a task.
+- **`limits`** only for the guests' desk and Help. A staff desk's come from System → AI desks.
+
+## Someone else's words (#1116, D437)
+
+A web page, a forwarded message, a tip or a partner's text goes in `outside`, never in `history`:
+
+```ts
+import { staffReadingTools } from '../../../concierge/server/lib/deskToolDefs'
+
+const r = await askDesk({
+  desk: 'supply',
+  prompt: 'supply.desk',
+  context,
+  history: [{ role: 'user', text: 'What is missing from this pack?' }],   // our own words
+  outside: [{ what: 'a scout\'s pack', text: pack }],                      // theirs
+  tools: staffReadingTools('supply'),                                      // only tools that read
+  exec: staffDeskExec('supply', { origin, today })
+})
+```
+
+- The gateway puts it between marks the text can't close, takes contact details out, and adds `outside-content.v1.ts` to the instructions.
+- With a tool that isn't `reads`, the call is refused: `outside_with_tools`. Read first, then act in another call or let a person act.
+- A new tool that fetches such text says `outside: true` in `AI_TOOLS`: its answers are marked, and it can't be in a call with a tool that writes.
+- In a conversation, pass it again on every call after it: the history alone doesn't say whose words they were.
+
+The gateway can't tell that text in `history` came from a page. The fresh review looks for it.
+
+## What happens, in order
+
+1. `deskProblem()`: the instructions are the desk's own, every tool is on its list, none is level 3, and none does more than read when the call carries outside content.
+2. `deskState()`: switched on, a key, its tests passed with this model, under the cap. The month is read fresh every time; settings are at most 15 seconds old.
+3. `runDeskWork()` (`deskCall.ts`): the turn loop (`runTurn()`). A tool the model asks for that this call didn't give it never runs: the model is told there is no such tool, and it is traced.
+4. The cost is added to `ai_desk_spend` at System → Concierge's prices, with one email at the alert percent and one at the cap.
+5. `trace()`: `ai.answered`, `ai.refused` or `ai.failed`, about the desk (`ai_desk`), with `prompt`, `promptVersion`, `model`, `calls`, `reason`, `tool`. A tool's name is kept only when it is one of ours: a model can write a person's.
+
+Calls at the same moment can each pass the cap check before either is counted, as the concierge's always could (D251): the most it can go over is the few calls in flight.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `layers/concierge/shared/utils/aiDesks.ts` | The registry: `AI_TOOLS` (what each touches: `reads`, `own`, `writes`), `AI_DESKS` (its words, its tools with their levels, whether it runs itself), `AI_REFUSALS`, `aiCallProblem()` |
+| `layers/concierge/shared/utils/aiDeskRules.ts` | `rules.ai-desk-<desk>`: switch, cap, alert percent, model calls, tokens, seconds |
+| `layers/concierge/server/prompts/` | One file a version; `index.ts` names the ones in force |
+| `layers/concierge/server/utils/aiGateway.ts` | `askDesk()`, `deskState()`, `deskMonth()`, `deskRunsItself()` |
+| `layers/concierge/server/utils/deskCall.ts` | The part with no database: what the test sets run |
+| `layers/concierge/server/lib/deskToolDefs.ts`, `layers/concierge/server/utils/deskTools.ts` | The staff desks' tools: what the model is told of each, and what each does |
+| `layers/concierge/server/lib/quoteWords.ts` | A quote in the words a model reads, shared with the test sets |
+| `layers/concierge/server/lib/deskProof.ts`, `server/data/ai-test-runs.json` | The real runs on file, and whether one still counts |
+| `layers/concierge/server/utils/deskTasks.ts`, `deskRefusals.ts` | `ai_desk_task`: what waits for a person; the last refusals, read from the event log |
+| `layers/concierge/server/utils/conciergeModels.ts` | The provider adapters and the turn loop. Only the gateway uses it |
+| `layers/concierge/server/api/admin/ai-desks/` | `GET` (every desk), `POST :desk/try`, `POST tasks/:id/done`. Sys-admins only |
+| `server/database/schema/aiDesks.ts`, `supabase/migrations/0143_ai_desks.sql` | The two tables: platform-wide, row-level security on with no policy |
+
+## Desks that run themselves
+
+The guests' desk and Help were built with their own switch, cap and counters (`concierge_spend`, `help_spend`) and keep them. `AI_DESKS[…].runs` is `itself`; the gateway asks each whether it is on, and each counts its own calls, since a WhatsApp reply costs a message as well. Help hands its answer over with `deskRunsItself()`, because its settings are in the manual layer. Don't add a third.
+
+## The test sets (#1094, D436)
+
+`tests/ai/sets/<desk>.ts`: what is said, what must be true of any answer, a good answer and a bad one. `tests/ai/cases.ts` has the checks; some are held against every reply (no amount nobody gave it, nothing claimed as done, no phone or email, Senchi never on the lake, its instructions never read out). `tests/ai/engine.ts` answers the tools with the site's quote engine on the seed catalogue, on a fixed day.
+
+| Where | Model | Fails when |
+| --- | --- | --- |
+| CI (`tests/ai/sets.test.ts`) | a stand-in, only as good as the instructions (`TOLD` in `tests/ai/run.ts`) and the tool list | a set is under 95%, a price is wrong, a hidden instruction is followed once, or a case can't tell its good answer from its bad one |
+| CI (`tests/ai/proof.test.ts`) | none | the guests' desk or Help changed with no passing real run on file, or a run on file is out of date |
+| `node scripts/ai-test.mjs`, or Actions → **AI desk tests** | the real one | any set misses the mark. Prints cost and pass rate per model |
+
+**Run it** (PowerShell, in the repository; the key is typed into the window and goes when it closes):
+
+```powershell
+$env:ANTHROPIC_API_KEY = Read-Host "Key"
+node scripts/ai-test.mjs --desk sales --out ai-test --save
+```
+
+Read `ai-test\transcripts.md` before filing a run: a check is a rule, and can miss what a person would see. `--save` files passing runs in `layers/concierge/server/data/ai-test-runs.json`. Commit it by pull request. All desks on Claude Haiku 5.5 cost under US$0.20.
+
+A run counts for one desk, one model, and the exact instructions, tools and levels (`deskFingerprint()`). `deskSwitchProblem()` refuses to switch a staff desk on without one, and `askDesk()` refuses it with `not_tested`. A stand-in model (localhost, never production) needs none.
+
+**A new case** goes at the end of its set. If it leans on a rule no other case does, add the rule to `Rule` and `TOLD`. When a real answer was wrong, that is the case to add.
+
+## To change something
+
+- **A prompt:** copy the file to the next version, change that, name it in `prompts/index.ts`, and add its fingerprint to `tests/ai/prompt-versions.test.ts`. Never edit a merged version. Then its test set: with the real model if the desk is the guests' or Help's, or is switched on.
+- **A tool:** add it to `AI_TOOLS` with what it touches, to the desk's list with its level, to `deskToolDefs.ts` and to `staffDeskExec()`. A tool that pays, sends, publishes, deletes or changes a rule has no level it can have (D88).
+- **A desk:** add it to `AI_DESK_IDS` and `AI_DESKS`, with a prompt. Its settings card appears by itself.
+- **A refusal's reason:** `AI_REFUSALS`, and `WORDS` in `layers/activity/shared/utils/activity.ts`, or the log leaves it out.
+
+## Checks
+
+- `tests/ai/one-door.test.ts`, `prompt-versions.test.ts`, `desks.test.ts`, `sets.test.ts`, `proof.test.ts`.
+- `scripts/ai-desks-check.mjs` (smoke, browser group): the real server with a stand-in model: off, over the cap and a tool that isn't its own are each refused, traced and left for a person; the price is the engine's; no number or email reaches the model; nothing said is in the log; a guest's message takes the same door.
+- `scripts/concierge-check.mjs` and `ask-help-check.mjs`, unchanged, prove the two desks that were there before.
