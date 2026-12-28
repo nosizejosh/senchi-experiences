@@ -27,7 +27,7 @@ Type or paste what you have in **Pull the story of** and press Enter:
 
 Narrow it with **Business**, **Who**, **Outcome**, **Seen by** and the days. **Only 82Brands** marks a line no host or partner sees.
 
-People are shown by name here. A guest is "the guest": no line knows who they were.
+People are shown by name here. A guest is "the guest": no line knows who they were. A sign-in that failed is "someone not signed in".
 
 ## Download it
 
