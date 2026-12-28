@@ -54,6 +54,10 @@ const WORDS = new Set([
   'email', 'sms', 'whatsapp', 'push', 'mobile_money', 'card', 'bank', 'bank_transfer', 'ussd', 'qr', 'eft', 'apple_pay', 'gift_card', 'manual', 'paystack', 'quote', 'booking', 'full', 'deposit', 'balance', 'share',
   'in_stay_order', 'weather_change', 'equal', 'choices', 'custom', 'new', 'change', 'before', 'after', 'next_day', 'swap', 'airbnb', 'booking_com', 'other',
   'partner', 'staff', 'guest', 'host', 'sys-admin', 'admin', 'agent', 'site', 'owner', 'member', 'user', 'both', 'yes', 'no',
+  // Scouts: where a prospect stands, and what came of a visit (#1102)
+  'talking', 'agreed', 'met', 'away', 'scout',
+  // What a scout's photo is of (#1103)
+  'photo', 'licence', 'insurance',
   // Why, when code decided it
   'full_refund', 'late_payment', 'overpaid', 'partner_declined', 'partner_timeout', 'timeout', 'applicant_removed', 'retention', 'request', 'closed', 'too_many',
   'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed', 'day_started', 'unpaid', 'found', 'none',
@@ -85,6 +89,8 @@ const FACTS: Record<string, FactKind[]> = {
   item: ['id'], line: ['id'], change: ['id', 'word'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], photo: ['id'], member: ['id'], card: ['last4'], tester: ['id'], affiliate: ['id'], version: ['count', 'day'],
   // An AI desk's call (#1093, D435): the desk, its instructions and their version, the model, a tool of ours, how many times the model was asked
   desk: ['slug'], prompt: ['slug'], promptVersion: ['count'], model: ['slug'], tool: ['slug'], calls: ['count'],
+  // A scout's prospect: its area, and what it offers (#1102)
+  area: ['id'], category: ['slug'], metres: ['count'],
   // Days
   date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'], cutoff: ['day'], month: ['month'],
   // How many
@@ -193,7 +199,7 @@ export function activityKind(action: string): ActivityKind {
   if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.numbers_read$|\.export(?:ed)?$|\.contact_opened$|^file\.opened$/.test(action)) return 'access'
   if (action.startsWith('team.')) return 'team'
   if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted)|^company\.credit_|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
-  if (/^(?:partner|partner_check|listing)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
+  if (/^(?:partner|partner_check|listing|prospect|field_area)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
   if (/^booking\.(?:message_sent|payers_reminded)$|^push_|^whatsapp\./.test(action)) return 'message'
   return KIND_OF[action.split('.')[0]!] ?? 'system'
 }

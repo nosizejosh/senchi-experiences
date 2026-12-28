@@ -53,7 +53,8 @@ const retry = () => {
         <div class="mt-6 flex flex-wrap gap-3">
           <button type="button" class="btn is-main" @click="home">Back to the start</button>
           <button type="button" class="btn" @click="occasions">See the occasions</button>
-          <NuxtLink v-if="staff" to="/admin" class="btn">Back office</NuxtLink>
+          <!-- Loaded afresh, as every way from a guest page to the back office is: this page left the icon library out (#1175) -->
+          <NuxtLink v-if="staff" to="/admin" external class="btn">Back office</NuxtLink>
         </div>
         <h2 class="mt-10 font-heading text-lg font-bold">Or tell me what you were looking for</h2>
         <TellMe input-id="tell-me-lost" class="mt-3" placeholder="A boat cruise for six next Saturday" />

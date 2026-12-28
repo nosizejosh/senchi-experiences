@@ -5,6 +5,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { getAuthSession } from '~~/server/utils/auth'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { trace } from '../../../activity/server/utils/trace'
+import { onTheTeam } from '~~/server/utils/teamGate'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { clearPublicCaches } from '../../../catalogue/server/utils/publicCache'
 import { cleanTrail, EMPTY_TRAIL, sameTrail, trailBlockers, type GuestTrail, type TrailDoc } from '../../shared/utils/trail'
@@ -117,7 +118,7 @@ async function mayPreview (event: H3Event, orgIds: string[]): Promise<boolean> {
   const session = await getAuthSession(event).catch(() => null)
   if (!session?.user) return false
   if (isSystemAdmin(session.user.role)) return true
-  const [m] = await getAdminDB().select({ id: member.id }).from(member).where(and(eq(member.userId, session.user.id), inArray(member.organizationId, orgIds))).limit(1)
+  const [m] = await getAdminDB().select({ id: member.id }).from(member).where(and(eq(member.userId, session.user.id), inArray(member.organizationId, orgIds), onTheTeam)).limit(1)
   return !!m
 }
 

@@ -20,7 +20,7 @@
  *   buyer within the window (Paystack refunds it), a used one can't;
  * - freezing stops a card paying, with a reason and a tick;
  * - referral: a guest who earned a code gets one (the hourly job), it shows
- *   on their booking; it can't be used on their own phone, only for a
+ *   on their booking, though never on a funeral's page (#1006); it can't be used on their own phone, only for a
  *   friend's first booking; the friend's money off comes from the settings;
  *   the referrer's gift card comes once the friend's trip is done, once;
  * - affiliates: added with two-step sign-in; their link takes the setting's
@@ -434,6 +434,23 @@ try {
   check(/^AKO[0-9A-HJKMNP-TV-Z]{4}$/.test(ref ?? ''), `a paid booking earns its guest a code from their first name (${ref})`)
   view = await guest('GET', `/api/bookings/${ownerBooking.code}?token=${encodeURIComponent(ownerBooking.token)}`)
   check(view.json?.referral?.code === `AKO-${ref?.slice(3)}` && view.json.referral.friendOffPesewas === 10000, `their booking page shows it (${JSON.stringify(view.json?.referral)})`)
+  {
+    // What is read on the page, not the data its script carries: the card is there for a day out, and never on a funeral's page (#1006)
+    const CARD = /Send a friend your code/
+    const words = async () => {
+      const p = await guest('GET', `/booking/${ownerBooking.code}?token=${encodeURIComponent(ownerBooking.token)}`)
+      return p.status === 200 ? p.text.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') : `status ${p.status}`
+    }
+    const was = (await bookingRow(ownerBooking.code)).theme_slug
+    const day = await words()
+    await db.query(`UPDATE booking SET theme_slug = 'funeral-weekend' WHERE code = $1`, [ownerBooking.code])
+    const quiet = await words()
+    const still = await guest('GET', `/api/bookings/${ownerBooking.code}?token=${encodeURIComponent(ownerBooking.token)}`)
+    await db.query(`UPDATE booking SET theme_slug = $2 WHERE code = $1`, [ownerBooking.code, was])
+    check(CARD.test(day) && day.includes(`AKO-${ref?.slice(3)}`), `the page offers "Send a friend your code" with it (${day.match(CARD)?.[0] ?? day.slice(0, 40)})`)
+    check(/Group/.test(quiet) && !CARD.test(quiet) && !quiet.includes(`AKO-${ref?.slice(3)}`), `a funeral weekend's page has no such card (${quiet.match(CARD)?.[0] ?? 'none'})`)
+    check(still.json?.referral?.code === `AKO-${ref?.slice(3)}`, 'and the code is still theirs')
+  }
   r = await book({ guests: 2, code: ref, contact: { name: 'Akosua Again', phone: OWNER_PHONE } })
   check(r.status === 409 && /your own code/.test(r.text), `not on the owner's own phone (got ${r.status})`)
   r = await guest('POST', '/api/plan/quote', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [STOP], code: ref }, '10.86.0.1')

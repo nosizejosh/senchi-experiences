@@ -3,7 +3,7 @@
  * System → Activity, what happened (#1036, D426): every line there is, newest
  * first by day, with a search that pulls a whole story by any of its keys.
  * The filters are in the address, so a story can be sent to someone and an
- * alert's link opens on it. docs/manual/43-system-activity.md
+ * alert's link opens on it. docs/manual/44-system-activity.md
  */
 import { ACTIVITY_KINDS } from '../../shared/utils/activity'
 import { ACTIVITY_KIND_WORDS, activityByDay } from '../../shared/utils/activityWords'

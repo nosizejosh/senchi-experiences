@@ -8,8 +8,9 @@ import { CorporateError } from '../../../booking/server/utils/corporate'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import {
   brandInvoiceLines, brandInvoiceNumber, brandInvoiceProblems, brandProblems, tidyBrand,
-  isDay, type BrandInput, type BrandInvoiceContent, type BrandInvoiceInput, type PublicBrand
+  isDay, type BrandInput, type BrandInvoiceContent, type BrandInvoiceInput
 } from '../../shared/utils/hostBrand'
+import type { PublicBrand } from '../../shared/utils/hostBrandStyle'
 
 /**
  * The host brand add-on (#142, D38, D304): one host's look for its own
