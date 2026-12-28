@@ -30,14 +30,15 @@ Each task says which number was crossed and what doing it changes.
 - **Do it** does what is written, and nothing else. If that has changed since it was written, nothing is done: read it again.
 - **Decline** asks why. That is kept, so you can judge later whether the rule asks for the right thing.
 - A task goes by itself when the number comes back inside its limit.
-- One crossed limit writes one task, however long it stays crossed. It writes another only after coming back inside.
+- One crossed limit writes one task, however long it stays crossed. It writes another only after coming back inside, or when another line of the same rule is crossed too.
+- **Keep … paused**, or **Keep … off credit**: another task did it already. Doing this one keeps it that way when the other is undone.
 
 ## Undo
 
 What was done stays under **Done, and still in force**, also after the number comes back. **Undo** puts back what was there before:
 
 - **A partner** is booked at once again, unless another rule paused it too. It says so, and you undo that one as well.
-- **A company** gets the same credit terms back. If somebody has given it new ones since, those stay.
+- **A company** gets the same credit terms back, unless another task holds them off too. If somebody has given it new ones since, those stay. If System → Bookings allows less by now, it says what the company had, and you give it new terms on its own page.
 - **A banner** comes down. It also comes down by itself when the number is back.
 
 ## Levels

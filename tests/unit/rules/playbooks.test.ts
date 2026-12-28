@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { businessRule, limitsToUse, RULE_LEVELS } from '../../../layers/rules/shared/utils/rulebook'
-import { judge, type Part } from '../../../layers/rules/server/playbooks/judge'
+import { judge, newlyCrossed, type Part } from '../../../layers/rules/server/playbooks/judge'
 import { ACTION_KEYS, DOOR_WORDS, playbook, PLAYBOOK_RULES, playbookProblems, PLAYBOOKS, runLevel, type Door, type Playbook } from '../../../layers/rules/server/playbooks/registry'
 import { checkRules } from '../../../layers/shared/shared/utils/ruleSettings'
 import { activityFacts } from '../../../layers/activity/shared/utils/activity'
@@ -84,6 +84,14 @@ describe('the judge', () => {
     expect(states(r6, of(14, 10_000))).toEqual({ [`company:${C1}`]: 'clear' })
     // Its credit is off and it still owes: that isn't back inside the limit
     expect(states(r6, of(0, null, 'no_limit'), [`company:${C1}`])).toEqual({ [`company:${C1}`]: 'unknown' })
+  })
+  it('a line crossed later is news; the same one again isn\'t', () => {
+    const p = playbook('stop-rule')!
+    const kept = part({ measure: 'stop_rules', day: '2027-10-01', part: 'quarter_kept', value: 1500 })
+    const [first] = judge(p, [kept], limits('R31'))
+    const [then] = judge(p, [{ ...kept, value: 1400 }, part({ measure: 'stop_rules', day: '2027-10-01', part: 'bookings', unit: 'count', value: 3 })], limits('R31'))
+    expect(newlyCrossed(first!.crossed, first!.crossed)).toEqual([])
+    expect(newlyCrossed(first!.crossed, then!.crossed).map(c => c.part)).toEqual(['bookings'])
   })
   it('R18 is under a least', () => {
     expect(states(playbook('answers-pause')!, [part({ measure: 'partner_answers', part: P1, value: 8999 }), part({ measure: 'partner_answers', part: 'partner:b', value: 9000 })])).toEqual({ [P1]: 'crossed', 'partner:b': 'clear' })

@@ -42,7 +42,7 @@ export const ruleMeasure = pgTable('rule_measure', {
 ])
 
 /** One limit a run was over when it started, as it was read: kept, so a run still says why once the number has moved */
-export interface RunCrossed { measure: string, part: string, day: string, value: number | null, unit: string, limit: number, says: string }
+export interface RunCrossed { measure: string, part: string, day: string, value: number | null, why?: string, unit: string, limit: number, says: string }
 
 /**
  * A playbook's run (#1089, D449): one for each breach, not for each look. The
@@ -52,12 +52,13 @@ export interface RunCrossed { measure: string, part: string, day: string, value:
  *
  * open (level 1, a task) | waiting (level 3, a yes) | acting | done | failed |
  * declined | undone | passed (the number came back before anyone acted) |
- * nothing (there was nothing left to do)
+ * nothing (there was nothing left to do) | expired (nobody approved it in its
+ * time, #1090: here from the start, since a check can't be changed later, D173)
  *
  * Always 82Brands' own. Businesses by id and name, never a guest. RLS on with
  * no policy: only the server reads it, for sys-admins. docs/code/76-playbooks.md
  */
-export const RUN_STATUSES = ['open', 'waiting', 'acting', 'done', 'failed', 'declined', 'undone', 'passed', 'nothing'] as const
+export const RUN_STATUSES = ['open', 'waiting', 'acting', 'done', 'failed', 'declined', 'undone', 'passed', 'nothing', 'expired'] as const
 export const ruleRun = pgTable('rule_run', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   /** Always the platform organisation; the server sets it */
@@ -96,7 +97,7 @@ export const ruleRun = pgTable('rule_run', {
   uniqueIndex('rule_run_once_a_breach').on(t.organizationId, t.playbook, t.subject).where(sql`${t.endedAt} is null`),
   index('rule_run_status_idx').on(t.organizationId, t.status, t.createdAt),
   index('rule_run_rule_idx').on(t.organizationId, t.ruleId),
-  check('rule_run_status_check', sql`${t.status} in ('open', 'waiting', 'acting', 'done', 'failed', 'declined', 'undone', 'passed', 'nothing')`),
+  check('rule_run_status_check', sql`${t.status} in ('open', 'waiting', 'acting', 'done', 'failed', 'declined', 'undone', 'passed', 'nothing', 'expired')`),
   check('rule_run_level_check', sql`${t.level} between 1 and 3`),
   check('rule_run_words_check', sql`${t.playbook} ~ '^[a-z][a-z0-9-]{2,60}$' and ${t.ruleId} ~ '^R[1-9][0-9]{0,2}$' and ${t.subject} ~ '^[a-z0-9:-]{0,80}$' and ${t.action} ~ '^[a-z][a-z_]{2,60}$' and coalesce(char_length(${t.reason}), 0) <= 300`),
   check('rule_run_undone_check', sql`(${t.status} = 'undone') = (${t.undoneAt} is not null)`)

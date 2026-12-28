@@ -30,7 +30,11 @@ export async function instantProducts(partnerId: string): Promise<Array<{ id: st
   return rows as Array<{ id: string, name: string }>
 }
 
-export const instantIsPaused = async (partnerId: string) => await getAdminDB().$count(partnership, and(eq(partnership.partnerOrganizationId, partnerId), isNotNull(partnership.instantPausedAt))) > 0
+/** Paused with every host it supplies: one that took it on since the pause sells its stops at once, so that isn't paused */
+export async function instantIsPaused(partnerId: string): Promise<boolean> {
+  const deals = await getAdminDB().select({ at: partnership.instantPausedAt }).from(partnership).where(eq(partnership.partnerOrganizationId, partnerId))
+  return deals.length > 0 && deals.every(d => d.at)
+}
 
 /** Pauses it with every host the partner supplies. Again does nothing. Bookings already made keep the way they were made */
 export async function pauseInstant(partnerId: string): Promise<number> {

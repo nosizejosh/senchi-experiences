@@ -421,31 +421,52 @@ describe('the guard knows what sends and what moves money (#715, #723)', () => {
 describe('what the app may do by itself (#1089, D449)', () => {
   const dir = join(root, 'layers/rules/server/playbooks')
   const actions = readFileSync(join(dir, 'actions.ts'), 'utf8')
-  /** What each door looks like in code: a call that moves money, writes to somebody, deletes or publishes */
-  const OPENS: Record<string, RegExp> = {
-    money: /\b(?:refundPayment|prepareRefund|sendRefund|createRefund|refundOnce|payPayout|sendPayout|markPaid|createTransfer|confirmOnCredit|recordTransfer|startCheckout|initializeCheckout|moveBalance|cancelBooking)\s*\(/,
-    new_contact: /\b(?:notifyGuest|sendSms|sendWhatsApp|sendTemplate|sendToPhone|sendPush|emailAboutOrg|sendInvoice|alertTeam)\s*\(|emails\.send\(/,
-    delete: /\.delete\(|delete\s+from\b/i,
-    publish: /status:\s*'published'|\bpublish\w*\s*\(/i
+  /**
+   * All that actions.ts may use from other files, each read and found to open
+   * no door: nothing here moves money, writes to anybody, deletes or publishes.
+   * `setCreditTerms` changes what may be owed next, never what is; giving it
+   * back is an undo, by a sys-admin with two-step sign-in. One more function is
+   * a line here, read by Josh; one behind a door goes with `door` set, and its
+   * action is then only ever level 3
+   */
+  const MAY_USE: Record<string, string[]> = {
+    'drizzle-orm': ['and', 'desc', 'eq', 'ne'],
+    '~~/server/database/schema': ['corporateAccount', 'organization', 'ruleRun'],
+    '~~/server/utils/db-admin': ['getAdminDB'],
+    '../../../catalogue/server/utils/instantPause': ['instantIsPaused', 'instantProducts', 'pauseInstant', 'resumeInstant'],
+    '../../../booking/server/utils/credit': ['creditOf', 'setCreditTerms'],
+    './gate': ['mustBeApproved'],
+    './registry': ['ActionKey', 'Door', 'Playbook']
   }
-  /** The actions of the fixed list, each with its own code: `  name: {` to the next one */
-  const listed = (text: string) => [...text.slice(text.indexOf('export const ACTIONS')).matchAll(/^ {2}([a-z_]+): \{\n([\s\S]*?)^ {2}\}/gm)].map(m => ({ key: m[1]!, code: m[2]!, door: /^ {4}door: (?:'(\w+)'|null),$/m.exec(m[2]!)?.[1] ?? null }))
-  const undeclared = (text: string) => listed(text).flatMap(a => Object.entries(OPENS).filter(([door, r]) => r.test(a.code) && a.door !== door).map(([door]) => `${a.key} opens ${door}`))
+  const OWN = ['idIn', 'nameOf', 'alsoHeldBy', 'blockedByATask', 'dayOf', 'list', 'companyHost', 'cedis', 'perform', 'putBack']
+  const WORDS = ['if', 'for', 'return', 'catch', 'async', 'await', 'function', 'switch', 'while', 'ready', 'act', 'undo', 'createError']
+  /** What it uses that isn't listed: an import, one made as it runs, a request, SQL of its own, a function Nuxt would bring in by itself, a delete, or a write to a table that isn't the runs' */
+  const notListed = (text: string) => [
+    ...[...text.matchAll(/^import (?:type )?\{([^}]*)\} from '([^']+)'/gm)].flatMap(m => m[1]!.split(',').map(n => n.trim()).filter(n => !MAY_USE[m[2]!]?.includes(n)).map(n => `${n} from ${m[2]}`)),
+    ...(text.match(/^import (?!(?:type )?\{)[^\n]*|\bimport\s*\(|\brequire\s*\(|\$?\bfetch\s*\(|\bsql\b|\.execute\s*\(|\.delete\s*\(|\.insert\s*\(|\.update\s*\((?!ruleRun\))/gm) ?? []),
+    ...[...text.replace(/'[^'\n]*'/g, '\'\'').matchAll(/(?<![.\w$])([a-z]\w*)\s*\(/g)].map(m => m[1]!).filter(n => !WORDS.includes(n) && !OWN.includes(n) && !['import', 'require', 'fetch'].includes(n) && !Object.values(MAY_USE).flat().includes(n)).map(n => `${n}()`)
+  ]
 
-  it('an action whose code moves money, writes to somebody, deletes or publishes says which door it is behind', () => {
-    expect(listed(actions).map(a => a.key).sort()).toEqual([...ACTION_KEYS].sort())
-    expect(undeclared(actions)).toEqual([])
-    // Told apart, one of each
-    const fake = (door: string, code: string) => `export const ACTIONS = {\n  fake_one: {\n    door: ${door},\n    async act() { ${code} }\n  }\n}\n`
-    expect(undeclared(fake('null', 'await refundPayment(id, {})'))).toEqual(['fake_one opens money'])
-    expect(undeclared(fake('null', 'await notifyGuest(m)'))).toEqual(['fake_one opens new_contact'])
-    expect(undeclared(fake('null', 'await db.delete(product)'))).toEqual(['fake_one opens delete'])
-    expect(undeclared(fake('null', 'await publishStory(s)'))).toEqual(['fake_one opens publish'])
-    expect(undeclared(fake('\'money\'', 'await refundPayment(id, {})'))).toEqual([])
+  it('an action uses only what is listed here, so none can open a door unnoticed', () => {
+    const code = actions.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\\'/g, '')
+      // A sentence in backticks keeps only what it works out
+      .replace(/`[^`]*`/g, m => [...m.matchAll(/\$\{([^}]*)\}/g)].map(x => x[1]).join(';'))
+    expect(notListed(code)).toEqual([])
+    // Each way round it is seen
+    const seen = (more: string) => notListed(`${code}\n${more}`)
+    expect(seen(`import { refundIfOwed } from '../../../booking/server/utils/refundPayment'`)).toEqual(['refundIfOwed from ../../../booking/server/utils/refundPayment'])
+    expect(seen(`import { confirmOnCredit } from '../../../booking/server/utils/credit'`)).toEqual(['confirmOnCredit from ../../../booking/server/utils/credit'])
+    expect(seen('const x = await import(\'../../../booking/server/utils/refundPayment\')')).toEqual(['import('])
+    expect(seen('await approvePayout(id)')).toEqual(['approvePayout()'])
+    expect(seen('await getAdminDB().delete(ruleRun)')).toEqual(['.delete('])
+    expect(seen('await getAdminDB().update(corporateAccount).set({})')).toEqual(['.update('])
+    expect(seen('await $fetch(\'/api/payments/refunds\')')).toHaveLength(1)
   })
 
   it('money, a message to someone new, a delete and publishing are level 3, whatever the rule is set to', () => {
-    expect(Object.keys(DOOR_WORDS).sort()).toEqual(Object.keys(OPENS).sort())
+    expect(Object.keys(DOOR_WORDS).sort()).toEqual(['delete', 'money', 'new_contact', 'publish'])
+    // What each action says it is behind today: none, since none uses anything that opens one
+    expect([...actions.matchAll(/^ {4}door: (.+),$/gm)].map(m => m[1])).toEqual(ACTION_KEYS.map(() => 'null'))
     for (const door of Object.keys(DOOR_WORDS) as Array<keyof typeof DOOR_WORDS>) for (const level of [1, 2, 3] as const) expect(runLevel(level, door), `${door} at ${level}`).toBe(3)
     // The one place a run gets its level, from the action's own door
     const run = readFileSync(join(dir, 'run.ts'), 'utf8')
@@ -461,6 +482,9 @@ describe('what the app may do by itself (#1089, D449)', () => {
     const calls = serverFiles().filter(f => f.file.startsWith('layers/rules/')).flatMap(f => [...f.text.matchAll(/\.act\(/g)].map(() => f.file))
     expect(calls).toEqual(['layers/rules/server/playbooks/actions.ts'])
     expect(actions).toMatch(/export async function perform\([\s\S]*?\n {2}mustBeApproved\(a\.door, approvalId\)\n {2}return a\.act\(run, by\)\n\}/)
+    // And what is behind a door has no undo to be reached by
+    expect(serverFiles().filter(f => f.file.startsWith('layers/rules/')).flatMap(f => [...f.text.matchAll(/\.undo\(/g)].map(() => f.file))).toEqual(['layers/rules/server/playbooks/actions.ts'])
+    expect(actions).toMatch(/export async function putBack\([\s\S]*?if \(!a \|\| a\.door\) throw [^\n]*\n {2}return a\.undo\(run, by\)\n\}/)
   })
 
   it('doing a task and undoing one need two-step sign-in: an undo can give a company its credit back (D254)', () => {

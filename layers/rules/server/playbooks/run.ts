@@ -6,12 +6,15 @@ import { resendInstance } from '~~/server/utils/drivers'
 import { getRules } from '~~/server/utils/ruleSettings'
 import { alertTeam } from '~~/server/utils/teamAlert'
 import { trace } from '../../../activity/server/utils/trace'
+import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { businessRule, RULE_LEVELS, type RuleLevel } from '../../shared/utils/rulebook'
+import { accraToday } from '../measures/series'
+import { MEASURES } from '../measures/work'
 import { ruleLimits, ruleOwnerEmail } from '../utils/rulebook'
-import { ACTIONS, nameOf, perform, type Run } from './actions'
-import { judge, type Crossed, type Part } from './judge'
+import { ACTIONS, nameOf, perform, putBack, type Run } from './actions'
+import { judge, newlyCrossed, type Crossed, type Part } from './judge'
 import { DOOR_WORDS, PLAYBOOK_RULES, playbook, PLAYBOOKS, runLevel, type ActionKey, type Playbook } from './registry'
 
 /**
@@ -29,20 +32,31 @@ export const PLAYBOOKS_QUEUE = 'rules.playbooks'
 const CUT_OFF = sql`now() - interval '5 minutes'`
 
 const platformId = async () => (await getAdminDB().select({ id: organization.id }).from(organization).where(eq(organization.isPlatform, true)).limit(1))[0]?.id ?? null
-const factsOf = (r: Pick<Run, 'ruleId' | 'playbook' | 'level' | 'crossed' | 'subject'>, more: Record<string, unknown> = {}) => {
-  const c = r.crossed[0]
+const factsOf = (r: Run, c: Run['crossed'][number] | undefined, more: Record<string, unknown> = {}) => {
   const [kind, id] = r.subject.split(':')
-  return { rule: r.ruleId.toLowerCase(), playbook: r.playbook, level: r.level, ...(c ? { measure: c.measure, value: c.value, limit: c.limit, date: c.day } : {}), ...(kind === 'partner' ? { partner: id } : {}), ...more }
+  return { rule: r.ruleId.toLowerCase(), playbook: r.playbook, level: r.level, ...(c ? { measure: c.measure, value: c.value, reason: c.why, limit: c.limit, date: c.day } : {}), ...(kind === 'partner' ? { partner: id } : {}), ...more }
 }
 type Said = 'task' | 'done' | 'failed' | 'declined' | 'undone' | 'over'
-const say = (what: Said, r: Run, o: { userId?: string | null, facts?: Record<string, unknown>, words?: { reason?: string | null, error?: string | null } } = {}, tx?: Parameters<typeof trace>[1]) =>
-  trace({ action: `rules.playbook_${what}`, level: 'platform', outcome: what === 'failed' ? 'failure' : what === 'task' ? 'pending' : 'success', userId: o.userId, subject: { type: 'rule_run', id: r.id }, facts: factsOf(r, o.facts), words: o.words }, tx)
+/** One line in the event log for each number that was over, with its value: two limits crossed are two lines */
+async function say(what: Said, r: Run, o: { userId?: string | null, facts?: Record<string, unknown>, words?: { reason?: string | null, error?: string | null }, crossed?: Run['crossed'] } = {}, tx?: Parameters<typeof trace>[1]) {
+  const each = o.crossed ?? r.crossed
+  for (const [i, c] of (each.length ? each : [undefined]).entries()) {
+    await trace({ action: `rules.playbook_${what}`, level: 'platform', outcome: what === 'failed' ? 'failure' : what === 'task' ? 'pending' : 'success', userId: o.userId, subject: { type: 'rule_run', id: r.id }, facts: factsOf(r, c, o.facts), words: i ? undefined : o.words }, tx)
+  }
+}
 
-/** The measure's latest day, every part of it, for the whole platform */
+/** Days a measure over dates may be behind: before the morning's run, the last one is the day before yesterday's */
+const NIGHTS_BEHIND = 2
+/**
+ * The measure's latest day, every part of it, for the whole platform. One
+ * whose job has stopped working it out is left out, so nothing is decided on an
+ * old number: how things stand must be today's, a night's no older than the last two
+ */
 async function latest(org: string, measures: string[]): Promise<Part[]> {
+  const today = accraToday()
   const rows = await getAdminDB().select().from(ruleMeasure).where(and(eq(ruleMeasure.organizationId, org), inArray(ruleMeasure.measure, measures),
     sql`(${ruleMeasure.measure}, ${ruleMeasure.day}) in (select measure, max(day) from rule_measure where organization_id = ${org}::uuid group by measure)`))
-  return rows.map(r => ({ measure: r.measure, day: r.day, part: r.part, value: r.value, unit: r.unit, why: r.why }))
+  return rows.filter(r => r.day >= (MEASURES[r.measure]?.now ? today : addDays(today, -NIGHTS_BEHIND))).map(r => ({ measure: r.measure, day: r.day, part: r.part, value: r.value, unit: r.unit, why: r.why }))
 }
 
 export interface Looked { started: number, ended: number, failed: number }
@@ -52,10 +66,13 @@ export async function lookAtPlaybooks(): Promise<Looked> {
   const org = await platformId()
   if (!org) return out
   const db = getAdminDB()
-  // Taken up again after a stop: an action finds what it did already
-  for (const r of await db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), eq(ruleRun.status, 'acting'), sql`coalesce(${ruleRun.decidedAt}, ${ruleRun.createdAt}) < ${CUT_OFF}`))) await finish(r, r.decidedBy)
   // Read as it is now, never the 15-second copy: a switch just turned off starts nothing
   const { settings: on } = await getRules(PLAYBOOK_RULES, { fresh: true })
+  // Cut off by a stop: an action finds what it did already. One nobody asked for goes on only while its playbook is on; else it is a task
+  for (const r of await db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), eq(ruleRun.status, 'acting'), sql`coalesce(${ruleRun.decidedAt}, ${ruleRun.createdAt}) < ${CUT_OFF}`))) {
+    if (r.decidedBy || on[r.playbook] === 'on') await finish(r, r.decidedBy)
+    else await db.update(ruleRun).set({ status: 'failed', result: 'The server stopped while it was being done, and its playbook is off now. Do it, or decline it.', toldAt: null }).where(and(eq(ruleRun.id, r.id), eq(ruleRun.status, 'acting')))
+  }
   for (const p of PLAYBOOKS) {
     try {
       const open = await db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), eq(ruleRun.playbook, p.id), isNull(ruleRun.endedAt)))
@@ -65,7 +82,10 @@ export async function lookAtPlaybooks(): Promise<Looked> {
       const level = on[p.id] === 'on' ? runLevel(Number(limits[p.breach] ?? 0) as RuleLevel, ACTIONS[p.action].door) : 0
       for (const v of judge(p, await latest(org, [...new Set(p.when.map(t => t.measure))]), limits, open.map(r => r.subject))) {
         const run = open.find(r => r.subject === v.subject)
-        if (v.state === 'crossed' && !run && level > 0) {
+        if (v.state === 'crossed' && run) {
+          if (await goOn(run, p, v.crossed, level)) out.started++
+        }
+        else if (v.state === 'crossed' && level > 0) {
           if (await start(org, p, level, v.subject, v.crossed)) out.started++
         }
         else if (v.state === 'clear' && run) {
@@ -81,6 +101,30 @@ export async function lookAtPlaybooks(): Promise<Looked> {
   }
   await tellOwners(org)
   return out
+}
+
+/**
+ * A breach that goes on. The same numbers over are the same breach, and
+ * nothing starts. Another line of the rule crossed since (R31's stop date, a
+ * month after its quarter) is news: added to a task that still waits or a
+ * banner that is up, and a task of its own when the first was answered
+ * already. So is one that had nothing to do and has now. True when it starts one
+ */
+async function goOn(run: Run, p: Playbook, crossed: Crossed[], level: RuleLevel): Promise<boolean> {
+  const db = getAdminDB()
+  const fresh = newlyCrossed(run.crossed, crossed)
+  const nowThereIs = run.status === 'nothing' && !(await ACTIONS[p.action].ready(run.subject, p, await nameOf(run.subject))).nothing
+  if (!fresh.length && !nowThereIs) return false
+  if (['open', 'waiting', 'failed', 'acting', 'done'].includes(run.status)) {
+    const name = await nameOf(run.subject)
+    const more = fresh.map(c => ({ ...c, says: c.says.replaceAll('{name}', name) }))
+    const [r] = await db.update(ruleRun).set({ crossed: [...run.crossed, ...more], toldAt: null }).where(and(eq(ruleRun.id, run.id), eq(ruleRun.status, run.status), isNull(ruleRun.endedAt))).returning()
+    if (r) await say('task', r, { facts: { status: r.status }, crossed: more })
+    return false
+  }
+  if (level < 1) return false
+  await db.update(ruleRun).set({ endedAt: new Date() }).where(and(eq(ruleRun.id, run.id), isNull(ruleRun.endedAt)))
+  return start(run.organizationId, p, level, run.subject, crossed)
 }
 
 async function start(org: string, p: Playbook, level: RuleLevel, subject: string, crossed: Crossed[]): Promise<boolean> {
@@ -135,7 +179,7 @@ async function runOf(id: string): Promise<Run> {
   if (!r) throw gone()
   return r
 }
-const ALREADY: Partial<Record<Run['status'], string>> = { acting: 'It is being done now. Look again in a moment.', done: 'It is done already.', declined: 'Somebody declined it.', undone: 'It was undone.', passed: 'The number came back inside its limit, so there is nothing to do.', nothing: 'There was nothing to do.', waiting: 'This one waits for an approval.' }
+const ALREADY: Partial<Record<Run['status'], string>> = { acting: 'It is being done now. Look again in a moment.', done: 'It is done already.', declined: 'Somebody declined it.', undone: 'It was undone.', passed: 'The number came back inside its limit, so there is nothing to do.', nothing: 'There was nothing to do.', expired: 'It ran out before anyone approved it.', waiting: 'This one waits for an approval.' }
 
 /**
  * The owner does what a level 1 task suggests, as it is written. What it would
@@ -154,7 +198,8 @@ export async function acceptRun(id: string, userId: string) {
   if (now.nothing) {
     // One that failed half way may have done it: acting again says so and keeps its undo
     if (r.status === 'open') {
-      await db.update(ruleRun).set({ status: 'nothing', result: now.nothing, decidedBy: userId, decidedAt: new Date() }).where(asRead)
+      const [r2] = await db.update(ruleRun).set({ status: 'nothing', result: now.nothing, decidedBy: userId, decidedAt: new Date() }).where(asRead).returning()
+      if (r2) await say('over', r2, { userId, facts: { status: 'nothing' } })
       return { status: 'nothing' as const, result: now.nothing }
     }
   }
@@ -183,7 +228,7 @@ export async function declineRun(id: string, reason: string, userId: string) {
 export async function undoRun(id: string, userId: string) {
   const r = await runOf(id)
   if (r.status !== 'done') throw createError({ statusCode: 409, statusMessage: r.status === 'undone' ? 'It was undone already.' : 'There is nothing done to undo.' })
-  const result = await ACTIONS[r.action as ActionKey].undo(r, userId)
+  const result = await putBack(r, userId)
   const [done] = await getAdminDB().update(ruleRun).set({ status: 'undone', undoneBy: userId, undoneAt: new Date(), result }).where(and(eq(ruleRun.id, id), eq(ruleRun.status, 'done'))).returning()
   if (done) await say('undone', done, { userId })
   return { status: 'undone' as const, result }
@@ -205,7 +250,7 @@ export async function flagsUp(): Promise<Array<{ id: string, rule: string, title
  */
 async function tellOwners(org: string) {
   const db = getAdminDB()
-  const news = await db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), isNull(ruleRun.toldAt), or(inArray(ruleRun.status, ['open', 'waiting', 'failed']), and(eq(ruleRun.status, 'done'), eq(ruleRun.level, 2))))).orderBy(ruleRun.createdAt).limit(50)
+  const news = await db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), isNull(ruleRun.toldAt), inArray(ruleRun.status, ['open', 'waiting', 'failed', 'done']))).orderBy(ruleRun.createdAt).limit(50)
   if (!news.length) return
   const config = useRuntimeConfig()
   const base = String(config.public.baseURL || process.env.NUXT_APP_URL || '').replace(/\/$/, '')
@@ -233,7 +278,7 @@ async function tellOwners(org: string) {
   if (!refused) await db.update(ruleRun).set({ toldAt: new Date() }).where(inArray(ruleRun.id, news.map(r => r.id)))
 }
 
-export const RUN_WORDS: Record<Run['status'], string> = { open: 'Waits for you', waiting: 'Waits for an approval', acting: 'Being done', done: 'Done', failed: 'Didn\'t work', declined: 'Declined', undone: 'Undone', passed: 'Back inside its limit', nothing: 'Nothing to do' }
+export const RUN_WORDS: Record<Run['status'], string> = { open: 'Waits for you', waiting: 'Waits for an approval', acting: 'Being done', done: 'Done', failed: 'Didn\'t work', declined: 'Declined', undone: 'Undone', passed: 'Back inside its limit', nothing: 'Nothing to do', expired: 'Ran out' }
 const WAITING = ['open', 'waiting', 'acting', 'failed'] as const
 
 /** What System → Rules shows: the playbooks with their switch and level, what waits, what stands and what was */
@@ -245,7 +290,7 @@ export async function playbooksNow() {
   const who = (id: string | null) => id ? people.find(p => p.id === id)?.name ?? 'Someone who has left' : null
   const [now, before] = !org ? [[], []] : await Promise.all([
     db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), inArray(ruleRun.status, [...WAITING, 'done']))).orderBy(desc(ruleRun.createdAt)).limit(200),
-    db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), inArray(ruleRun.status, ['declined', 'undone', 'passed', 'nothing']))).orderBy(desc(ruleRun.createdAt)).limit(30)
+    db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), inArray(ruleRun.status, ['declined', 'undone', 'passed', 'nothing', 'expired']))).orderBy(desc(ruleRun.createdAt)).limit(30)
   ])
   const shown = (r: Run) => ({
     id: r.id, rule: r.ruleId, ruleName: businessRule(r.ruleId)?.name ?? r.ruleId, title: r.title, will: r.will, why: r.crossed.map(c => c.says), level: r.level, status: r.status, words: RUN_WORDS[r.status], result: r.result, reason: r.reason,

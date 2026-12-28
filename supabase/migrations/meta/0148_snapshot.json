@@ -21952,7 +21952,7 @@
       "checkConstraints": {
         "rule_run_status_check": {
           "name": "rule_run_status_check",
-          "value": "\"rule_run\".\"status\" in ('open', 'waiting', 'acting', 'done', 'failed', 'declined', 'undone', 'passed', 'nothing')"
+          "value": "\"rule_run\".\"status\" in ('open', 'waiting', 'acting', 'done', 'failed', 'declined', 'undone', 'passed', 'nothing', 'expired')"
         },
         "rule_run_level_check": {
           "name": "rule_run_level_check",

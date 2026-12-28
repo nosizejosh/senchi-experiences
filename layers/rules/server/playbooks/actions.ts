@@ -1,4 +1,4 @@
-import { and, eq, ne } from 'drizzle-orm'
+import { and, desc, eq, ne } from 'drizzle-orm'
 import { corporateAccount, organization, ruleRun } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { instantIsPaused, instantProducts, pauseInstant, resumeInstant } from '../../../catalogue/server/utils/instantPause'
@@ -16,6 +16,8 @@ import type { ActionKey, Door, Playbook } from './registry'
  *   approval, whoever calls.
  * - `act` may be called again after a stop half way: the second time finds the
  *   work done and says so.
+ * - What is done already, by another task, is no reason to say nothing: this one
+ *   holds it too, or undoing the other would lift it in the middle of a breach.
  * - `undo` puts back what stood before. Anything changed since by a person is
  *   left as they made it, and said.
  */
@@ -48,6 +50,13 @@ export async function nameOf(subject: string): Promise<string> {
   if (!r) throw createError({ statusCode: 404, statusMessage: 'The business this is about isn\'t here any more.' })
   return r.name
 }
+/** Another task whose doing still stands for the same business. What it holds isn't this one's to put back */
+async function alsoHeldBy(run: Run): Promise<Run | null> {
+  const [r] = await getAdminDB().select().from(ruleRun).where(and(eq(ruleRun.organizationId, run.organizationId), eq(ruleRun.action, run.action), eq(ruleRun.subject, run.subject), eq(ruleRun.status, 'done'), ne(ruleRun.id, run.id))).orderBy(desc(ruleRun.doneAt)).limit(1)
+  return r ?? null
+}
+const blockedByATask = async (subject: string) => await getAdminDB().$count(ruleRun, and(eq(ruleRun.action, 'block_credit'), eq(ruleRun.subject, subject), eq(ruleRun.status, 'done'))) > 0
+const dayOf = (r: Run) => (r.doneAt ?? r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const list = (names: string[]) => names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? ''
 const companyHost = async (id: string) => (await getAdminDB().select({ org: corporateAccount.organizationId }).from(corporateAccount).where(eq(corporateAccount.id, id)).limit(1))[0]?.org
 const cedis = (pesewas: number) => `GH₵${(pesewas / 100).toLocaleString('en-GB')}`
@@ -59,7 +68,8 @@ export const ACTIONS: Record<ActionKey, Action> = {
     async ready(subject, _p, name) {
       const id = idIn(subject, 'partner')
       const title = `Pause ${name}'s instant booking`
-      if (await instantIsPaused(id)) return { title, will: '', nothing: 'It is paused already.' }
+      // Paused for another rule, or an earlier breach: this one can hold it too, so undoing the other doesn't lift it
+      if (await instantIsPaused(id)) return { title: `Keep ${name}'s instant booking paused`, will: 'It is paused already, from an earlier task. This keeps it paused when that one is undone.' }
       const stops = await instantProducts(id)
       if (!stops.length) return { title, will: '', nothing: 'None of its stops is booked at once: each asks the partner first.' }
       return { title, will: `${list(stops.map(s => s.name))} ${stops.length === 1 ? 'is' : 'are'} sold on request: the partner says yes to each before it is confirmed. Bookings already made stay as they are.` }
@@ -68,9 +78,8 @@ export const ACTIONS: Record<ActionKey, Action> = {
       return await pauseInstant(idIn(run.subject, 'partner')) ? 'Paused. New bookings ask the partner first.' : 'It was paused already.'
     },
     async undo(run) {
-      // Another rule may hold the same partner: its pause isn't this one's to lift
-      const [other] = await getAdminDB().select({ rule: ruleRun.ruleId }).from(ruleRun).where(and(eq(ruleRun.organizationId, run.organizationId), eq(ruleRun.action, run.action), eq(ruleRun.subject, run.subject), eq(ruleRun.status, 'done'), ne(ruleRun.id, run.id))).limit(1)
-      if (other) return `Still paused: ${other.rule} paused it too. Undo that one as well to book at once again.`
+      const other = await alsoHeldBy(run)
+      if (other) return `Still paused: ${other.ruleId} holds it too, since ${dayOf(other)}. Undo that one as well to book at once again.`
       return await resumeInstant(idIn(run.subject, 'partner')) ? 'Its stops are booked the way they were before.' : 'It wasn\'t paused any more, so nothing changed.'
     }
   },
@@ -80,7 +89,11 @@ export const ACTIONS: Record<ActionKey, Action> = {
     async ready(subject, _p, name) {
       const title = `Stop new bookings on credit for ${name}`
       const now = await creditOf(idIn(subject, 'company'))
-      if (!now) return { title, will: '', nothing: 'It has no credit terms, so nothing new can go on credit.' }
+      if (!now) {
+        return await blockedByATask(subject)
+          ? { title: `Keep ${name} off credit`, will: 'Its credit terms are off already, from an earlier task. This keeps them off when that one is undone.' }
+          : { title, will: '', nothing: 'It has no credit terms, so nothing new can go on credit.' }
+      }
       return { title, will: `Its credit terms (${now.days} days, up to ${cedis(now.limitPesewas)}) come off, so a new booking is paid like anyone's. Bookings already on credit keep their terms, and what it owes stays owed.` }
     },
     async act(run, by) {
@@ -96,10 +109,22 @@ export const ACTIONS: Record<ActionKey, Action> = {
     async undo(run, by) {
       const id = idIn(run.subject, 'company')
       const was = run.before as { days: number, limitPesewas: number } | null
+      const other = await alsoHeldBy(run)
+      if (other) {
+        // Two may hold it: the one that stays keeps what to put back, unless it took newer terms off itself
+        if (was && !other.before) await getAdminDB().update(ruleRun).set({ before: run.before }).where(eq(ruleRun.id, other.id))
+        return `Still off credit: ${other.ruleId} holds it too, since ${dayOf(other)}. Undo that one as well to put its terms back.`
+      }
       const [host, now] = [await companyHost(id), await creditOf(id)]
       if (!host || !was) return 'It had no credit terms before, so nothing changed.'
       if (now) return 'Somebody has given it credit terms since. They are left as they are.'
-      await setCreditTerms(host, id, { days: was.days, limitPesewas: was.limitPesewas }, by)
+      try { await setCreditTerms(host, id, { days: was.days, limitPesewas: was.limitPesewas }, by) }
+      catch (e) {
+        // System → Bookings may allow less than it had by now (#663): said, and left for a person to choose
+        const x = e as { statusCode?: number, message?: string }
+        if (!x.statusCode || x.statusCode >= 500) throw e
+        throw createError({ statusCode: 409, statusMessage: `It had ${was.days} days, up to ${cedis(was.limitPesewas)}, and that can't be given back now: ${x.message} Give it new terms on its own page.` })
+      }
       return `Its credit terms are back: ${was.days} days, up to ${cedis(was.limitPesewas)}.`
     }
   },
@@ -125,4 +150,11 @@ export async function perform(run: Run, by: string | null, approvalId: string | 
   if (!a) throw createError({ statusCode: 409, statusMessage: 'The app can\'t do this any more.' })
   mustBeApproved(a.door, approvalId)
   return a.act(run, by)
+}
+
+/** The only way one is undone. What is behind a door can't be: there is nothing to put back */
+export async function putBack(run: Run, by: string): Promise<string> {
+  const a = ACTIONS[run.action as ActionKey]
+  if (!a || a.door) throw createError({ statusCode: 409, statusMessage: 'This can\'t be undone.' })
+  return a.undo(run, by)
 }

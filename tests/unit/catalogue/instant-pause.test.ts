@@ -18,6 +18,8 @@ const AS_SET = [
   'layers/booking/server/utils/inStayOrders.ts',
   'layers/booking/server/utils/inStayHost.ts'
 ]
+/** A product's own way of booking read in SQL: `p.booking_mode`. A booking's line keeps the one it was made with (`l.booking_mode`) */
+const readsInSql = (all: typeof files) => all.filter(f => f.file !== AS_SET[0] && /\b(?:p|prod|product)"?\."?booking_mode\b/.test(f.text)).map(f => f.file)
 const readsRaw = (all: typeof files) => all.filter(f => !AS_SET.includes(f.file) && /\bproduct\.bookingMode\b/.test(f.text)).map(f => f.file)
 
 describe('a paused partner is on request everywhere a guest looks', () => {
@@ -25,6 +27,8 @@ describe('a paused partner is on request everywhere a guest looks', () => {
     expect(files.length).toBeGreaterThan(100)
     expect(readsRaw(files)).toEqual([])
     expect(readsRaw([{ file: 'layers/catalogue/server/utils/other.ts', text: 'select({ bookingMode: product.bookingMode })' }])).toHaveLength(1)
+    expect(readsInSql(files)).toEqual([])
+    expect(readsInSql([{ file: 'x.ts', text: 'select p.booking_mode from product p' }])).toHaveLength(1)
     // Each named above is still there and still reads it
     for (const f of AS_SET) expect(files.find(x => x.file === f)?.text, f).toMatch(/product\.bookingMode/)
   })

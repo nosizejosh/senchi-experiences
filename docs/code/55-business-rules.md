@@ -188,6 +188,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | How far back a measure looks when its name doesn't say: partners' answers (90 days), days to pay a partner, quotes sent and guests asked (30) | `layers/rules/shared/measures/sums.ts` `LOOKS_BACK` | technical: part of what each measure is, as 30d is of `kept_share_30d`; another length would be another measure (D431) |
 | Month ends the measures work out again each night, beyond the days the setting says (12) | `layers/rules/shared/measures/sums.ts` `MONTH_ENDS_AGAIN` | technical: keeps a year of months equal to Reports |
 | How long a run of the measures may take (2 hours a night, 15 minutes an hour's), and how many failing in a row end it (5) | `layers/rules/server/plugins/measures.ts` `RUN_SECONDS`, `layers/rules/server/measures/series.ts` `GIVE_UP` | technical |
+| How old a night's measure may be before a playbook takes it as unknown (2 days; how things stand must be today's) | `layers/rules/server/playbooks/run.ts` `NIGHTS_BEHIND` | technical: before the morning's run the last one is the day before yesterday's; nothing is decided on an older number (D449) |
 | What a playbook may do | `layers/rules/server/playbooks/actions.ts` `ACTIONS` | the fixed list (D449); its numbers are answers' codes and how a list of names reads, not rules |
 | The most days one run of the measures works out again (120) | `layers/rules/shared/utils/rulebook.ts` `AGAIN_MAX` | technical: keeps a run to minutes; how many a night does is the rulebook's own setting (D431) |
 

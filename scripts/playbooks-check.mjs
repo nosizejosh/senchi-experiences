@@ -59,7 +59,7 @@ const said = r => r.json?.statusMessage ?? r.status
 const startedAt = (await one('SELECT now() AS t')).t
 const MINE = `key ~ '^rules\\.(r5|r6|r18|r31|rulebook|playbooks)$'`
 const MEASURED = `measure IN ('refund_share_60d', 'partner_answers', 'company_overdue', 'fixed_cost_share_quarter', 'cash_reserve', 'stop_rules')`
-const before = { settings: await q(`SELECT key, value, updated_by, updated_at FROM platform_setting WHERE ${MINE}`), measures: await q(`SELECT * FROM rule_measure WHERE ${MEASURED}`), bundle: null }
+const before = { settings: await q(`SELECT key, value, updated_by, updated_at FROM platform_setting WHERE ${MINE}`), measures: await q(`SELECT * FROM rule_measure WHERE ${MEASURED}`), companies: await one(`SELECT * FROM platform_setting WHERE key = 'rules.companies'`), bundle: null }
 const made = { user: null, company: null, booking: null, products: [] }
 
 const org = (await one('SELECT id FROM organization WHERE is_platform'))?.id
@@ -148,7 +148,7 @@ async function work() {
   check(run.crossed[0].value === 725 && run.crossed[0].limit === 500 && /got back 7\.3% .*The most is 5\.0%/.test(run.crossed[0].says) && run.crossed[0].says.includes(deal.name), `it says why: ${run.crossed[0].says}`)
   check(/Check bundled cruise and Check cruise|Check cruise/.test(run.will) && /on request/.test(run.will), `and what doing it does: ${run.will}`)
   const [e] = await events('task', run)
-  check(e?.facts?.measure === 'refund_share_60d' && e.facts.value === 725 && e.facts.limit === 500 && e.facts.rule === 'r5' && e.level === 'platform' && e.actor_kind === 'job', `traced with the measure's value (${JSON.stringify(e?.facts)}, by a ${e?.actor_kind})`)
+  check((await events('task', run)).length === 1 && e?.facts?.measure === 'refund_share_60d' && e.facts.value === 725 && e.facts.limit === 500 && e.facts.rule === 'r5' && e.level === 'platform' && e.actor_kind === 'job', `traced with the measure's value (${JSON.stringify(e?.facts)}, by a ${e?.actor_kind})`)
   const nothing = await last('refunds-pause', `partner:${quiet.id}`)
   check(nothing?.status === 'nothing' && nothing.told_at === null, `a partner nothing of whose is booked at once: ${nothing?.result}`)
   await look(); await look()
@@ -241,13 +241,47 @@ async function work() {
   await setting('rules.playbooks', { ...switches, 'answers-pause': 'on' })
   await measured('partner_answers', [{ part: P, value: 5000 }])
   await look()
-  const second = await last('answers-pause', P)
-  check(second?.status === 'nothing' && /paused already/.test(second.result), `the second finds it paused: ${second?.result}`)
-  await q(`UPDATE rule_run SET status = 'done', done_at = now() WHERE id = $1`, [second.id])
+  let second = await last('answers-pause', P)
+  check(second?.status === 'open' && /^Keep .* paused$/.test(second.title) && /when that one is undone/.test(second.will), `the second asks to hold it too: ${second?.title}`)
+  await ask(second, 'accept')
   r = await ask(run, 'undo')
-  check(/R18 paused it too/.test(r.json?.result) && same(await seen(), PAUSED), `one undone, the other still holds it: ${r.json?.result}`)
+  check(/R18 holds it too/.test(r.json?.result) && same(await seen(), PAUSED), `one undone, the other still holds it: ${r.json?.result}`)
   r = await ask(second, 'undo')
   check(same(await seen(), INSTANT), `both undone: ${r.json?.result}`)
+  // Not answered yet when the first is undone: the task that waits is still about something
+  await refundsFine(); await measured('partner_answers', [{ part: P, value: 9500 }]); await look()
+  await refunds(925); await look()
+  await measured('partner_answers', [{ part: P, value: 4000 }]); await look()
+  run = await last('refunds-pause', P)
+  second = await last('answers-pause', P)
+  await ask(run, 'undo')
+  r = await ask(second, 'accept')
+  check(r.status === 409 && same(await seen(), INSTANT), `the first undone first, the waiting task is written again: ${said(r)}`)
+  r = await ask(second, 'accept')
+  check(r.json?.status === 'done' && same(await seen(), PAUSED), `and still pauses the partner: ${r.json?.result}`)
+  await ask(second, 'undo')
+
+  console.log('== an old number decides nothing')
+  await refundsFine(); await look(); await refunds(940)
+  await q(`UPDATE rule_measure SET day = day - 3 WHERE measure = 'refund_share_60d'`)
+  await look()
+  check((await last('refunds-pause', P)).ended_at !== null, 'one the nights stopped working out three days ago starts nothing')
+  await q(`UPDATE rule_measure SET day = day + 1 WHERE measure = 'refund_share_60d'`)
+  await look()
+  run = await last('refunds-pause', P)
+  check(run.ended_at === null && run.status === 'done', 'two days ago still counts, before the morning\'s run')
+
+  console.log('== cut off, and switched off since')
+  await ask(run, 'undo'); await refundsFine(); await look(); await refunds(950); await look()
+  run = await last('refunds-pause', P)
+  await q(`UPDATE rule_run SET status = 'acting', done_at = NULL, created_at = now() - interval '10 minutes' WHERE id = $1`, [run.id])
+  await q('UPDATE partnership SET instant_paused_at = NULL WHERE id = $1', [deal.id])
+  await setting('rules.playbooks', { ...switches, 'refunds-pause': 'off' })
+  await look()
+  after = await one('SELECT * FROM rule_run WHERE id = $1', [run.id])
+  check(after.status === 'failed' && same(await seen(), INSTANT), `it does nothing by itself: ${after.result}`)
+  await ask(after, 'decline', { reason: 'Playbooks check' })
+  await setting('rules.playbooks', switches)
 
   console.log('== level 3 waits for an approval')
   await setting('rules.r5', { ...r5.settings, level: 3 })
@@ -267,6 +301,8 @@ async function work() {
   await owes(15, 12_000)
   await look()
   run = await last('overdue-credit', C)
+  const each = (await events('task', run)).map(x => x.facts.value).sort((a, b) => a - b)
+  check(same(each, [15, 12000]), `both numbers are in the event log (${each})`)
   check((await runs('overdue-credit', C)).length === 1 && run.crossed.length === 2 && /21 days, up to GH₵12,345/.test(run.will), `one task with both reasons (${run.crossed.map(c => c.says).join(' ')}) ${run.will}`)
   const terms = () => one('SELECT credit_days AS days, credit_limit_pesewas AS "limit" FROM corporate_account WHERE id = $1', [made.company])
   r = await ask(run, 'accept')
@@ -279,6 +315,43 @@ async function work() {
   await q('UPDATE corporate_account SET credit_days = 7, credit_limit_pesewas = 50000 WHERE id = $1', [made.company])
   r = await ask(run, 'undo')
   check(same(await terms(), { days: 7, limit: 50000 }), `terms somebody gave it since are left: ${r.json?.result}`)
+  // Taken off, back inside, given again, taken off again: each task holds its own
+  await owes(0, 100); await look(); await owes(17, 100); await look()
+  const older = await last('overdue-credit', C)
+  await ask(older, 'accept')
+  await owes(0, 100); await look()
+  await q('UPDATE corporate_account SET credit_days = 30, credit_limit_pesewas = 90000 WHERE id = $1', [made.company])
+  await owes(18, 100); await look()
+  const newer = await last('overdue-credit', C)
+  await ask(newer, 'accept')
+  r = await ask(older, 'undo')
+  check((await terms()).days === null && /holds it too/.test(r.json?.result), `undoing the older one gives nothing back during the newer breach: ${r.json?.result}`)
+  r = await ask(newer, 'undo')
+  check(same(await terms(), { days: 30, limit: 90000 }), `undoing the newer gives back what it took: ${r.json?.result}`)
+  // Never given again: the second task holds the first one's terms
+  await owes(0, 100); await look(); await owes(19, 100); await look()
+  const first = await last('overdue-credit', C)
+  await ask(first, 'accept')
+  await owes(0, 100); await look(); await owes(20, 100); await look()
+  const holds = await last('overdue-credit', C)
+  await ask(holds, 'accept')
+  await ask(first, 'undo')
+  const between = (await terms()).days
+  r = await ask(holds, 'undo')
+  check(holds.id !== first.id && between === null && same(await terms(), { days: 30, limit: 90000 }), `held by two, the terms come back with the last one undone: ${r.json?.result}`)
+  // What it had is more than the business allows by now
+  await owes(0, 100); await look(); await owes(21, 100); await look()
+  run = await last('overdue-credit', C)
+  await ask(run, 'accept')
+  const bounds = (await admin('GET', '/api/admin/rules/companies')).json
+  // Through its own page, so the server reads it at once
+  await admin('PUT', '/api/admin/rules/companies', { settings: { ...bounds.settings, creditDaysMax: 10 }, reason: 'Playbooks check', basedOn: bounds.updatedAt })
+  r = await ask(run, 'undo')
+  check(r.status === 409 && /30 days, up to GH₵900/.test(said(r)) && (await last('overdue-credit', C)).status === 'done', `refused with what it had, and still there to undo: ${said(r)}`)
+  const lowered = (await admin('GET', '/api/admin/rules/companies')).json
+  await admin('PUT', '/api/admin/rules/companies', { settings: bounds.settings, reason: 'Playbooks check', basedOn: lowered.updatedAt })
+  await q(`DELETE FROM platform_setting WHERE key = 'rules.companies'`)
+  if (before.companies) await q('INSERT INTO platform_setting (key, value, updated_by, updated_at) VALUES ($1, $2, $3, $4)', ['rules.companies', JSON.stringify(before.companies.value), before.companies.updated_by, before.companies.updated_at])
 
   console.log('== a stop rule\'s banner')
   await setting('rules.playbooks', { ...switches, 'stop-rule': 'on' })
@@ -297,6 +370,17 @@ async function work() {
   await look()
   after = await one('SELECT * FROM rule_run WHERE id = $1', [run.id])
   check((await admin('GET', `${API}/flags`)).json.length === 0 && after.status === 'passed', `down by itself: ${after.result}`)
+  // One line answered, another crossed later: the second is news of its own
+  await setting('rules.r31', { ...(await admin('GET', '/api/admin/rulebook/R31')).json.settings, reserveMonths: 1 })
+  const lines31 = (kept, reserve) => measured('stop_rules', [{ part: 'quarter_kept', value: kept }, { part: 'reserve', unit: 'hundredths', value: reserve }])
+  await lines31(1500, 300); await look()
+  run = await last('stop-rule')
+  await ask(run, 'decline', { reason: 'We know, and have a plan' })
+  await look()
+  check((await last('stop-rule')).id === run.id, 'a no to one line isn\'t asked again')
+  await lines31(1500, 50); await look()
+  const newLine = await last('stop-rule')
+  check(newLine.id !== run.id && newLine.status === 'open' && newLine.crossed.some(c => c.part === 'reserve'), `another line crossed since is a task (${newLine.crossed.map(c => c.part)})`)
 
   console.log('== nobody is named where they shouldn\'t be')
   const kept = JSON.stringify(await q(`SELECT * FROM activity_event WHERE action LIKE 'rules.playbook_%' AND at >= $1`, [startedAt]))
@@ -337,7 +421,7 @@ finally {
   for (const m of before.measures) await q('INSERT INTO rule_measure (id, organization_id, measure, day, part, value, unit, top, bottom, why, worked_at) VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, $9, $10, $11)', [m.id, m.organization_id, m.measure, m.day, m.part, m.value, m.unit, m.top, m.bottom, m.why, m.worked_at])
   await q(`DELETE FROM platform_setting WHERE ${MINE}`)
   for (const x of before.settings) await q('INSERT INTO platform_setting (key, value, updated_by, updated_at) VALUES ($1, $2, $3, $4)', [x.key, JSON.stringify(x.value), x.updated_by, x.updated_at])
-  await q(`DELETE FROM setting_change WHERE key = 'rules.playbooks' AND created_at >= $1`, [startedAt])
+  await q(`DELETE FROM setting_change WHERE key IN ('rules.playbooks', 'rules.companies') AND created_at >= $1`, [startedAt])
   if (made.user) await admin('POST', '/api/auth/admin/remove-user', { userId: made.user }).then(() => q('DELETE FROM "user" WHERE id = $1', [made.user]))
   await db.end()
 }

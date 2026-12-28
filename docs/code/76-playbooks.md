@@ -15,9 +15,10 @@ Decisions D449 and D450 (#1089, epic #1085). The limits are the rulebook's ([71]
 `rules.playbooks` runs at 52 minutes past each hour, after the measures (:07, and 06:37 for the night's). For each playbook that is on:
 
 1. `judge()` holds the measure's latest day against the rule's limits. Each partner or company is a subject of its own; two limits crossed by one subject are one breach with two reasons.
-2. **Crossed, with no open run:** `ready()` says what acting would do, and a `rule_run` row is written with the measure's values, traced as `rules.playbook_task`. Level 1 is `open`, 2 is `acting` and done at once, 3 is `waiting`. Nothing to do (it is paused already) is `nothing`, and nobody is told.
+2. **Crossed, with no open run:** `ready()` says what acting would do, and a `rule_run` row is written with the measure's values, traced as `rules.playbook_task`. Level 1 is `open`, 2 is `acting` and done at once, 3 is `waiting`. Nothing to do (no stop of the partner's is booked at once) is `nothing`, nobody is told, and it is looked at again each hour. What another task did already isn't nothing: this one asks to hold it too.
+   **Crossed, with an open run:** the same breach, and nothing starts, unless `newlyCrossed()` finds another line of the rule over (`goOn()`).
 3. **Clear, with an open run:** the breach ends. A task nobody answered is `passed`, a banner comes down, and what was done stays until somebody undoes it.
-4. **Unknown:** nothing.
+4. **Unknown:** nothing. A measure whose job stopped is unknown too (`NIGHTS_BEHIND`).
 
 `rule_run_once_a_breach` (unique while `ended_at` is empty) is what makes it once a breach, however many looks and servers there are. The row is the state: nothing searches the event log.
 
@@ -35,12 +36,12 @@ A row in `PLAYBOOKS`. `playbookProblems()` (run by `playbooks.test.ts`) names wh
 
 A key in `ACTION_KEYS` and a row in `ACTIONS`:
 
-- **`door`** is the one-way door it is behind, or null. Money, a message to someone new, a delete and publishing each have one, and then it is only ever level 3. `one-way-doors.test.ts` reads the action's code and fails one that opens a door it doesn't name.
+- **`door`** is the one-way door it is behind, or null. Money, a message to someone new, a delete and publishing each have one, and then it is only ever level 3. `one-way-doors.test.ts` lists all that `actions.ts` may use (`MAY_USE`): a new function is a line there, read by Josh.
 - **`ready()`** looks and says; it changes nothing. A person does what these words say, so they name what changes and what doesn't.
 - **`act()`** goes through the other layers' own functions, never their tables. `by` is null when the app does it by itself.
 - **`undo()`** puts back what stood before, and leaves what somebody changed since.
 
-Call `perform()`, never `act()`.
+Call `perform()` and `putBack()`, never `act()` or `undo()`.
 
 ## A partner's instant booking, paused
 

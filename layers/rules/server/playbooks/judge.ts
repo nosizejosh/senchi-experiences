@@ -10,8 +10,10 @@ import { measureWords, type MeasureUnit, type WhyNot } from '../../shared/measur
 import type { Playbook, Test } from './registry'
 
 export interface Part { measure: string, day: string, part: string, value: number | null, unit: string, why: string | null }
-export interface Crossed { measure: string, part: string, day: string, value: number | null, unit: string, limit: number, /** In words, {name} still to be filled in */ says: string }
+export interface Crossed { measure: string, part: string, day: string, /** None when more went back than came in: `why` says so */ value: number | null, why?: string, unit: string, limit: number, /** In words, {name} still to be filled in */ says: string }
 export interface Verdict { /** '' for the platform's own, else `partner:<id>`, `company:<id>` */ subject: string, state: 'crossed' | 'clear' | 'unknown', crossed: Crossed[] }
+/** What is over now and wasn't when the run started: another line of the same rule, crossed since */
+export const newlyCrossed = (had: Array<Pick<Crossed, 'measure' | 'part'>>, now: Crossed[]) => now.filter(c => !had.some(h => h.measure === c.measure && h.part === c.part))
 export type Limits = Record<string, number | string | null>
 
 /** More went back than came in: worse than any share there could be, so it is over a most and under a least */
@@ -57,7 +59,7 @@ export function judge(p: Playbook, parts: Part[], limits: Limits, open: string[]
       s.states.push(state)
       if (state === 'crossed') {
         const words = (v: number | null) => v == null ? 'more than all' : measureWords({ value: v, unit: x.unit as MeasureUnit })
-        s.crossed.push({ measure: x.measure, part: x.part, day: x.day, value: x.value, unit: x.unit, limit: line, says: t.says.replace('{value}', words(x.value)).replace('{limit}', words(line)) })
+        s.crossed.push({ measure: x.measure, part: x.part, day: x.day, value: x.value, ...(x.value == null && x.why ? { why: x.why } : {}), unit: x.unit, limit: line, says: t.says.replace('{value}', words(x.value)).replace('{limit}', words(line)) })
       }
     }
   }

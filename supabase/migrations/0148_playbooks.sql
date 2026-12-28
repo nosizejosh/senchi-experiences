@@ -22,7 +22,7 @@ CREATE TABLE "rule_run" (
 	"told_at" timestamp with time zone,
 	"ended_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "rule_run_status_check" CHECK ("rule_run"."status" in ('open', 'waiting', 'acting', 'done', 'failed', 'declined', 'undone', 'passed', 'nothing')),
+	CONSTRAINT "rule_run_status_check" CHECK ("rule_run"."status" in ('open', 'waiting', 'acting', 'done', 'failed', 'declined', 'undone', 'passed', 'nothing', 'expired')),
 	CONSTRAINT "rule_run_level_check" CHECK ("rule_run"."level" between 1 and 3),
 	CONSTRAINT "rule_run_words_check" CHECK ("rule_run"."playbook" ~ '^[a-z][a-z0-9-]{2,60}$' and "rule_run"."rule_id" ~ '^R[1-9][0-9]{0,2}$' and "rule_run"."subject" ~ '^[a-z0-9:-]{0,80}$' and "rule_run"."action" ~ '^[a-z][a-z_]{2,60}$' and coalesce(char_length("rule_run"."reason"), 0) <= 300),
 	CONSTRAINT "rule_run_undone_check" CHECK (("rule_run"."status" = 'undone') = ("rule_run"."undone_at" is not null))
