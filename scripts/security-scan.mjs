@@ -482,6 +482,9 @@ export function known (issues) {
 /** Words from a report, safe in an issue: one line, no mark-up, nobody mentioned */
 export const plain = s => String(s ?? '').replace(/\s+/g, ' ').replace(/[`<>@[\]|\\*]/g, '').slice(0, 200).trim()
 
+/** A file's path as shown between backticks: [slug] stays, or its link leads nowhere */
+const pathOf = s => String(s ?? '').replace(/[\t\r\n`<>@|\\]/g, '').slice(0, 300)
+
 const ORDER = ['critical', 'high', 'unknown', 'moderate', 'low']
 const TITLES = { secrets: 'Committed secrets', code: 'Code patterns', dependencies: 'Dependencies' }
 
@@ -496,8 +499,8 @@ export function buildIssue ({ report, repo, seen, day, limit = LIMITS.listed }) 
   const listed = fresh.slice(0, limit)
   const link = (f) => {
     const commit = [f.commit, report.commit].find(c => /^[a-f0-9]{40}$/.test(c ?? ''))
-    const text = `\`${plain(f.path)}${f.line ? `:${Number(f.line)}` : ''}\``
-    return commit ? `[${text}](https://github.com/${repo}/blob/${commit}/${encodeURI(plain(f.path)).replace(/[()#?]/g, encodeURIComponent)}${f.line ? `#L${Number(f.line)}` : ''})` : text
+    const text = `\`${pathOf(f.path)}${f.line ? `:${Number(f.line)}` : ''}\``
+    return commit ? `[${text}](https://github.com/${repo}/blob/${commit}/${pathOf(f.path).split('/').map(encodeURIComponent).join('/').replace(/[()]/g, c => c === '(' ? '%28' : '%29')}${f.line ? `#L${Number(f.line)}` : ''})` : text
   }
   const line = (f) => {
     const doors = doorsOf(f)

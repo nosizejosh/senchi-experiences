@@ -218,6 +218,7 @@ describe('the weekly issue', () => {
     expect(issue.body).not.toMatch(/@josh|@someone|\n## Heading/)
     expect(issue.body.match(/<!--/g)).toHaveLength(1)
     expect(plain('a\nb `c` <d>')).toBe('a b c d')
+    expect(issueOf(report([finding({ path: 'layers/x/[slug]/a (b).vue' })]))!.body).toContain('[`layers/x/[slug]/a (b).vue:3`](https://github.com/o/r/blob/cccccccccccccccccccccccccccccccccccccccc/layers/x/%5Bslug%5D/a%20%28b%29.vue#L3)')
   })
 })
 
