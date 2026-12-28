@@ -1,8 +1,8 @@
 import { eq, inArray } from 'drizzle-orm'
 import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { getRules, rulesHistory, rulesNow, saveRules } from '~~/server/utils/ruleSettings'
-import { rulesKey, ruleValueWords, type RuleGroup, type RuleValues } from '../../../shared/shared/utils/ruleSettings'
+import { getRules, rulesEras, rulesHistory, rulesNow, saveRules } from '~~/server/utils/ruleSettings'
+import { eraAt, rulesKey, ruleValueWords, type RuleGroup, type RuleValues } from '../../../shared/shared/utils/ruleSettings'
 import { HOST_BOOKING_RULES } from '../../../booking/shared/utils/hostBookingRules'
 import { PARTNER_ANSWER_RULES } from '../../../booking/shared/utils/partnerAnswerRules'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
@@ -34,6 +34,15 @@ export async function ruleLimits(id: string): Promise<Record<string, number | st
   if (!r) throw new Error(`No rule ${id} in the rulebook (layers/rules/shared/utils/rulebook.ts)`)
   const key = rulesKey(ruleGroupFor(r))
   return limitsToUse(r, (await storedRows([key])).get(key)?.value)
+}
+
+/** A settings group as it was at the end of a day, so working a past day out again gives what it gave then (D267: forward only) */
+export const rulesOn = async <T extends RuleValues>(g: RuleGroup<T>, day: string): Promise<T> => eraAt(await rulesEras(g), new Date(`${day}T23:59:59.999Z`))
+/** …and a rule's own limits */
+export async function ruleLimitsOn(id: string, day: string): Promise<Record<string, number | string | null>> {
+  const r = businessRule(id)
+  if (!r) throw new Error(`No rule ${id} in the rulebook (layers/rules/shared/utils/rulebook.ts)`)
+  return limitsToUse(r, await rulesOn(ruleGroupFor(r), day))
 }
 
 /**
@@ -103,7 +112,7 @@ const asListed = async (r: BusinessRule, stored: unknown, owner: string) => {
     owner,
     state: rulebookState(r),
     built: (r.built ?? []).map(b => ({ what: b.what, decision: b.decision })),
-    except: r.except ?? null
+    except: r.except ?? r.gap ?? null
   }
 }
 export type ListedRule = Awaited<ReturnType<typeof asListed>>
