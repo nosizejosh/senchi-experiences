@@ -24,7 +24,7 @@ After that their name, address and photo are locked. Someone who needs one chang
 
 ## Pause someone
 
-System → Organisations, **Tour organisers**, **Pause**, and say why: they read it in an email. At once their page and photo close and nobody new can join. People already in keep their plan, and bookings go on. **Open again** undoes it.
+System → Organisations, **Tour organisers**, **Pause**, and say why: they read it in an email. At once their page and photo close, nobody new can join, and the sitemap and what AI assistants read no longer have them or their trips. People already in keep their plan, and bookings go on. **Open again** undoes it.
 
 You need two-step sign-in for both.
 

@@ -186,7 +186,7 @@ The back office uses the same font and ember for its main buttons. Partner organ
 ## Search engines and AI assistants
 
 The site tells Google, ChatGPT, Claude, Perplexity and other AI assistants what we offer, so they can find us and recommend us.
-- **Sitemap and robots.txt.** `/sitemap.xml` lists every occasion page, published experience and partner. `/robots.txt` welcomes search and AI crawlers by name and keeps them out of the back office, checkout, bookings and sign-in.
+- **Sitemap and robots.txt.** `/sitemap.xml` lists every occasion page, published experience and partner, and every tour organiser whose page is open. `/robots.txt` welcomes search and AI crawlers by name and keeps them out of the back office, checkout, bookings and sign-in.
 - **llms.txt.** `/llms.txt` is a short Markdown summary written for AI assistants, and `/llms-full.txt` carries each occasion's questions and answers, and each experience's and stay's details and the same Questions its page shows (#391).
 - **Public API.** `/api/v1/openapi.json` describes a read-only API that AI agents and partners' sites can use without a key: the occasions, published experiences and stays with guest prices, partners, and whether a product is open on a date for a group and what it costs. It books nothing; it sends people to the site's pages. Each address may make 120 requests a minute. Details for developers: `docs/code/31-public-api.md`.
 - **Structured data.** Every guest page has hidden structured data saying what it is: the agency (with its logo and Accra address; its phone number waits for the business line, #189), the trip and its stops in order, its questions, the experience or stay and what its price is for, the partner, and where each page sits on the site (breadcrumbs).
