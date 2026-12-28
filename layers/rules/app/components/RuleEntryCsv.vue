@@ -15,8 +15,11 @@ const busy = ref(false)
 const problem = ref('')
 watch(csv, () => { answer.value = null })
 async function pick(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
   if (file) csv.value = await file.text()
+  // So the same file, put right, can be chosen again
+  input.value = ''
 }
 async function send(save: boolean) {
   busy.value = true

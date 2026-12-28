@@ -112,9 +112,9 @@ One function for each measure in `layers/rules/server/measures/work.ts`, listed 
 
 What the money rules need and the app can't know, entered in System → Costs and cash. One table, `rule_entry`: `kind` is `cost` (the 1st of its month, one of six lines), `cash` (a day, `bank` or `paystack`) or `spend` (a day, the channel and campaign as the links have them). The pure part is `layers/rules/shared/measures/entries.ts`; reading, saving and what is missing are `layers/rules/server/entries/entries.ts`.
 
-- **Missing is never 0.** `costsByMonth()` gives a month only when all six lines are in. `cashOn()` needs both accounts, no older than the setting. `spendGaps()` asks for each day of a channel from its first entry, until a day entered as 0 says it stopped. A measure that lacks one answers `needs_costs`, `needs_cash` or `needs_spend`.
+- **Missing is never 0.** `costsByMonth()` gives a month only when all six lines are in. `cashOn()` needs both accounts on one day, no older than the setting. `spendGaps()` asks for each day of a campaign from its first entry, until a day entered as 0 says it stopped. `monthsAbove()` gives null for a month it can't say about. A measure that lacks one answers `needs_costs`, `needs_cash` or `needs_spend`.
 - **`missingEntries()`** is what the page lists, and what the control room is to flag (#1088).
-- **An entry is ended, never changed:** `ended_at` and `ended_by`, and a new row. A partial unique index allows one live row for each thing, and saves take turns on a lock.
+- **An entry is ended, never changed:** `ended_at` and `ended_by`, and a new row. A partial unique index allows one live row for each thing, and changes take turns on a lock. `basedOn` in a save is the entry the page showed (409 when it is another now).
 - **Routes,** sys-admins only: `GET` and `PUT /api/admin/rule-entries`, `POST …/import` (`save: false` only checks), `DELETE …/:id`. RLS is on with no policy.
 
 ## Checks

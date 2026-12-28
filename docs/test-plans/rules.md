@@ -113,30 +113,38 @@ Use months and days nobody has entered yet, and take off what you entered when y
 
 ### C4. A cash balance · 2 min · sysadmin
 **Steps:**
-1. Under **Cash**, enter today's balance for Bank only.
-2. Enter Paystack's.
+1. Under **Cash**, type today's balance for Bank only.
+2. Type Paystack's too and save.
 
-**Expected:** After step 1 only Paystack is missing: "Paystack: no balance in the last 7 days". After step 2 neither is.
+**Expected:** With one of the two, **Save the balance** can't be pressed. After step 2 no balance is missing, and the list has both, with your name.
 
 ### C5. Ad spend, and a channel that stops · 4 min · sysadmin
 **Steps:**
-1. Under **Ad spend**, enter `20` for the channel `testads` three days ago.
-2. Enter `0` for `testads` two days ago.
+1. Under **Ad spend**, enter `20` for the channel `testads`, campaign `Easter 2027`, three days ago. Do the same for the campaign `summer`.
+2. Enter `0` for `testads`, `summer`, two days ago.
+3. Enter `0` for `testads` with no campaign, two days ago.
 
-**Expected:** After step 1 the two days since, yesterday's included, are missing for testads. After step 2 nothing is: it has stopped.
+**Expected:** After step 1 the two days since, yesterday's included, are missing for both, and the first is listed as easter-2027. After step 2 only easter-2027's are. After step 3 none is.
 
 ### C6. A CSV with mistakes in it · 4 min · sysadmin
 **Steps:**
-1. Under **Ad spend**, open **Import a CSV** and paste these lines, with days that have been:
+1. Under **Ad spend**, open **Import a CSV** and paste these lines, with yesterday's date in place of DAY:
    `date,channel,campaign,amount`
-   `2026-12-01,testads,easter,12.50`
-   `2026-12-32,testads,easter,5`
-   `2026-12-02,testads,easter`
+   `DAY,testads,csv,12.50`
+   `2027-02-30,testads,csv,5`
+   `DAY,testads,csv`
 2. Press **Check it**, then **Save 1 row**.
 
-**Expected:** 1 row can be saved. Lines 3 and 4 can't: "2026-12-32" isn't a day on the calendar, and 3 columns, not 4. Nothing is listed until you save; then the first row is, **from a CSV**, and the two that weren't read stay on screen. testads' days up to the next one entered are now missing: take the row off again.
+**Expected:** 1 row can be saved. Lines 3 and 4 can't: "2027-02-30" isn't a day on the calendar, and 3 columns, not 4. Nothing is listed until you save; then the first row is, **from a CSV**, and the two that weren't read stay on screen. Take the row off again.
 
-### C7. On a phone · 2 min · sysadmin
+### C7. Two people at once · 3 min · sysadmin
+**Steps:**
+1. Open the page in two tabs. In the first save `400` for last month's Tools.
+2. In the second, without refreshing, type `500` for Tools and save. Then refresh it.
+
+**Expected:** The second says "Someone changed Tools since you opened this. Nothing was saved: refresh to see theirs." Refreshed, it says 400.
+
+### C8. On a phone · 2 min · sysadmin
 **Steps:**
 1. Open the page on a phone and go through the three tabs.
 

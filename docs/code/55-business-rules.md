@@ -169,12 +169,13 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | `ACTIVITY_WHO`, `ACTIVITY_KINDS` | `layers/activity/shared/utils/activityPage.ts`, `activity.ts` | the filters: names, not numbers |
 | `LATE_MS`, `SAME_TIME_MS` | `layers/activity/server/utils/trace.ts`, `layers/activity/shared/utils/activityWords.ts` | the event log's own timing (section 5) |
 | `TESTS` | `layers/activity/shared/utils/activity.ts` | how long a code kept in the event log may be: part of what keeps words out of it (fixed guarantee, D402) |
-| How far back a measure looks when its name doesn't say: partners' answers (90 days), days to pay a partner, quotes sent, guests asked and calls an AI desk was refused (30) | `layers/rules/shared/measures/sums.ts` `LOOKS_BACK` | technical: part of what each measure is, as 30d is of `kept_share_30d`; another length would be another measure (D431) |
+| How far back a measure looks when its name doesn't say: partners' answers (90 days), days to pay a partner, quotes sent, guests asked, calls an AI desk was refused and bookings won by ads (30) | `layers/rules/shared/measures/sums.ts` `LOOKS_BACK` | technical: part of what each measure is, as 30d is of `kept_share_30d`; another length would be another measure (D431) |
 | Month ends the measures work out again each night, beyond the days the setting says (12) | `layers/rules/shared/measures/sums.ts` `MONTH_ENDS_AGAIN` | technical: keeps a year of months equal to Reports |
 | How long a run of the measures may take (2 hours a night, 15 minutes an hour's), and how many failing in a row end it (5) | `layers/rules/server/plugins/measures.ts` `RUN_SECONDS`, `layers/rules/server/measures/series.ts` `GIVE_UP` | technical |
 | The most days one run of the measures works out again (120) | `layers/rules/shared/utils/rulebook.ts` `AGAIN_MAX` | technical: keeps a run to minutes; how many a night does is the rulebook's own setting (D431) |
 | The most one cost, balance or day of ad spend may be (GH₵1,000,000,000) | `layers/rules/shared/measures/entries.ts` `MOST_PESEWAS` | technical: past it, it is a typing mistake; the database refuses it too (D432) |
 | The most rows one CSV of them holds (4,000) | `layers/rules/server/api/admin/rule-entries/import.post.ts` `ROWS_MAX` | technical: a year of daily spend for a handful of campaigns |
+| The balances and days of ad spend the page lists before Show all (100) | `layers/rules/server/entries/entries.ts` `LISTED` | technical |
 
 ## 5. Spans of time written inline
 

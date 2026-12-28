@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountFrom, cashOn, costOfWinning, costsByMonth, entryProblem, monthsIn, readCsv, spendGaps, COST_LINES, type Entry } from '../../../layers/rules/shared/measures/entries'
+import { adsIn, amountFrom, asTag, cashOn, costOfWinning, costsByMonth, entryProblem, monthsIn, readCsv, spendGaps, COST_LINES, type Entry } from '../../../layers/rules/shared/measures/entries'
 
 /** What the money rules are typed or sent (#1091, D432) */
 const TODAY = '2027-03-10'
@@ -21,6 +21,7 @@ describe('what may be entered', () => {
     expect(entryProblem(entry('cost', '2027-04-01', 'tools', 1), TODAY)).toBe('That month hasn\'t started')
     expect(entryProblem(entry('cash', '2027-03-11', 'bank', 1), TODAY)).toBe('That day hasn\'t come')
     expect(entryProblem(entry('cash', '2027-02-30', 'bank', 1), TODAY)).toContain('isn\'t a day on the calendar')
+    expect(entryProblem(entry('cost', '2025-12-01', 'tools', 1), TODAY)).toContain('before 2026')
     expect(entryProblem(entry('cost', '2027-02-02', 'tools', 1), TODAY)).toBe('A cost is for a whole month')
     expect(entryProblem(entry('cost', '2027-02-01', 'constructor', 1), TODAY)).toContain('isn\'t a line')
     expect(entryProblem(entry('cash', '2027-02-01', 'momo', 1), TODAY)).toContain('isn\'t an account')
@@ -36,8 +37,13 @@ describe('a CSV', () => {
     expect(entries).toEqual([entry('cost', '2027-01-01', 'tools', 120050), entry('cost', '2027-01-01', 'one_offs', 0)])
     expect(refused.map(r => `${r.line}: ${r.why}`)).toEqual([
       '3: "2027-13" isn\'t a month, such as 2027-03', '6: "rent" isn\'t a line: people, scouts, marketing, tools, legal, one_offs', '7: "abc" isn\'t an amount in cedis, such as 1234.50',
-      '8: 2 columns, not 3: month, line, amount', '9: The same as line 2: only one amount each', '10: A quote is never closed'
+      '8: 2 columns, not 3: month, line, amount', '9: The same as line 2: only one amount each', '10: The quotes don\'t match'
     ])
+  })
+  it('guesses at nothing after a closing quote, and keeps tags as a booking does', () => {
+    expect(readCsv('cost', '2027-01,tools,"100"50\n2027-01,legal,"1,200".50\n2027-01,people, "7" ', TODAY)).toMatchObject({ entries: [entry('cost', '2027-01-01', 'people', 700)], refused: [{ line: 1, why: 'The quotes don\'t match' }, { line: 2 }] })
+    expect(['Easter 2027', ' Instagram ', 'easter-2027', '', '  '].map(asTag)).toEqual(['easter-2027', 'instagram', 'easter-2027', '', ''])
+    expect(readCsv('spend', '2027-03-05,Instagram,Easter 2027,5', TODAY).entries).toEqual([entry('spend', '2027-03-05', 'instagram', 500, 'easter-2027')])
   })
   it('needs no heading, and takes a wrong one for a row it can\'t read', () => {
     expect(readCsv('spend', '2027-03-05,Instagram,easter,120\n2027-03-05,instagram,,30', TODAY).entries).toEqual([entry('spend', '2027-03-05', 'instagram', 12000, 'easter'), entry('spend', '2027-03-05', 'instagram', 3000)])
@@ -54,18 +60,30 @@ describe('what is missing is never 0', () => {
     expect(monthsIn({ from: '2026-11-15', to: '2027-02-01' })).toEqual(['2026-11', '2026-12', '2027-01', '2027-02'])
   })
   it('a balance counts for so many days, and both accounts are needed', () => {
-    const cash = [entry('cash', '2027-03-01', 'bank', 900), entry('cash', '2027-03-04', 'bank', 700), entry('cash', '2027-03-02', 'paystack', 50), entry('cash', '2027-03-09', 'bank', 1)]
-    expect(cashOn(cash, '2027-03-08', 7)).toEqual({ pesewas: 750, missing: [] })
-    expect(cashOn(cash, '2027-03-09', 7)).toEqual({ pesewas: null, missing: ['paystack'] })
-    expect(cashOn([], '2027-03-09', 7)).toEqual({ pesewas: null, missing: ['bank', 'paystack'] })
+    // 400 went from Paystack to the bank between the 1st and the 3rd: 500 in all, never 900
+    const cash = [entry('cash', '2027-03-01', 'bank', 100), entry('cash', '2027-03-01', 'paystack', 400), entry('cash', '2027-03-03', 'bank', 500)]
+    expect(cashOn(cash, '2027-03-03', 7)).toEqual({ pesewas: 500, missing: [], beside: null })
+    expect(cashOn([...cash, entry('cash', '2027-03-03', 'paystack', 20)], '2027-03-07', 7)).toEqual({ pesewas: 520, missing: [], beside: null })
+    expect(cashOn(cash, '2027-03-07', 7).pesewas).toBe(500)
+    expect(cashOn(cash, '2027-03-08', 7)).toEqual({ pesewas: null, missing: ['paystack'], beside: '2027-03-03' })
+    expect(cashOn(cash, '2027-03-10', 7)).toEqual({ pesewas: null, missing: ['bank', 'paystack'], beside: null })
   })
   it('a channel\'s days are asked for while it runs; 0 says it stopped', () => {
     const spend = [entry('spend', '2027-03-01', 'instagram', 10), entry('spend', '2027-03-03', 'instagram', 5, 'easter'), entry('spend', '2027-03-04', 'instagram', 0), entry('spend', '2027-03-08', 'instagram', 7), entry('spend', '2027-03-02', 'tiktok', 9)]
-    expect(spendGaps(spend, 'instagram', { from: '2027-02-20', to: '2027-03-10' })).toEqual(['2027-03-02', '2027-03-09', '2027-03-10'])
+    expect(spendGaps(spend, 'instagram', { from: '2027-02-20', to: '2027-03-10' })).toEqual([{ campaign: '', days: ['2027-03-02', '2027-03-03', '2027-03-09', '2027-03-10'] }])
     expect(spendGaps(spend, 'instagram', { from: '2027-03-05', to: '2027-03-08' })).toEqual([])
     expect(spendGaps(spend, 'facebook', { from: '2027-03-01', to: '2027-03-10' })).toEqual([])
     // It was running when the dates begin, whatever day it started
-    expect(spendGaps(spend, 'tiktok', { from: '2027-03-09', to: '2027-03-10' })).toEqual(['2027-03-09', '2027-03-10'])
+    expect(spendGaps(spend, 'tiktok', { from: '2027-03-09', to: '2027-03-10' })).toEqual([{ campaign: '', days: ['2027-03-09', '2027-03-10'] }])
+    expect(adsIn(spend, { from: '2027-03-01', to: '2027-03-02' })).toBeNull()
+    expect(adsIn(spend.filter(e => e.line === 'instagram'), { from: '2027-03-04', to: '2027-03-08' })).toBe(7)
+    expect(adsIn([], { from: '2027-03-01', to: '2027-03-31' })).toBe(0)
+  })
+  it('one campaign that stops says nothing about another', () => {
+    const two = [entry('spend', '2027-03-04', 'instagram', 100, 'easter'), entry('spend', '2027-03-04', 'instagram', 100, 'summer'), entry('spend', '2027-03-05', 'instagram', 0, 'easter')]
+    const to7 = { from: '2027-03-01', to: '2027-03-07' }
+    expect(spendGaps(two, 'instagram', to7)).toEqual([{ campaign: 'summer', days: ['2027-03-05', '2027-03-06', '2027-03-07'] }])
+    expect(spendGaps([...two, entry('spend', '2027-03-06', 'instagram', 0)], 'instagram', to7)).toEqual([{ campaign: 'summer', days: ['2027-03-05'] }])
   })
 })
 
@@ -78,7 +96,11 @@ describe('what a booking cost to win', () => {
       { part: 'channel:instagram', unit: 'pesewas', value: 200, top: 600, bottom: 3 },
       { part: 'share:instagram', unit: 'bp', value: 3000, top: 600, bottom: 2000 },
       { part: 'day_out:instagram', unit: 'pesewas', value: 100, top: 200, bottom: 2 },
-      { part: 'weekend:instagram', unit: 'pesewas', value: 400, top: 400, bottom: 1 }
+      { part: 'day_out_share:instagram', unit: 'bp', value: 2000, top: 200, bottom: 1000 },
+      { part: 'weekend:instagram', unit: 'pesewas', value: 400, top: 400, bottom: 1 },
+      { part: 'weekend_share:instagram', unit: 'bp', value: 4000, top: 400, bottom: 1000 },
+      { part: 'campaign:instagram:easter', unit: 'pesewas', value: 300, top: 300, bottom: 1 },
+      { part: 'campaign:instagram:jan', unit: 'pesewas', value: null, why: 'no_bookings', top: 150, bottom: 0 }
     ])
   })
   it('spend that won nothing has no cost a booking, and says so with what was spent', () => {

@@ -20,13 +20,15 @@ A month counts once all six lines have an amount. You can save some now and the 
 
 ## Cash, once a week
 
-Type the day, the bank's balance and Paystack's, and press **Save the balance**. A balance counts for 7 days (System → Rules, **How the rules work**, changes that). After that the reserve waits for a new one.
+Type the day, the bank's balance and Paystack's on that same day, and press **Save the balance**. Both are needed: money on its way from Paystack to the bank would otherwise be counted twice. They count for 7 days (System → Rules, **How the rules work**, changes that). After that the reserve waits for new ones.
 
-## Ad spend, every day a channel runs
+## Ad spend, every day a campaign runs
 
-Type the day, the channel, the campaign if there is one, and what was spent. Write the channel and campaign as your links have them (`utm_source` and `utm_campaign`), or the spend can't be matched to the bookings it brought.
+Type the day, the channel, the campaign if there is one, and what was spent. Write the channel and campaign as your links have them (`utm_source` and `utm_campaign`), or the spend can't be matched to the bookings it brought. Capitals and spaces don't matter: `Easter 2027` is kept as `easter-2027`.
 
-When a channel stops, enter **0** for that day. The days after it count as 0 until you enter an amount again. Without that 0, each day is asked for.
+When a campaign stops, enter **0** for it that day. The days after it count as 0 until you enter an amount again. Without that 0, each day is asked for. A 0 with no campaign stops the whole channel.
+
+Until you enter a first day for a channel, the rules take it that no ads run there.
 
 ## From a CSV
 
@@ -42,7 +44,7 @@ The lines are `people`, `scouts`, `marketing`, `tools`, `legal` and `one_offs`; 
 
 ## Put one right
 
-Enter it again with the right amount: the old one stops counting and stays on record. If it is on the wrong day or channel, press the cross beside it to take it off. **Corrected or taken off**, at the bottom, shows what was there, who entered it and when.
+Enter it again with the right amount: the old one stops counting and stays on record. If it is on the wrong day or channel, press the cross beside it to take it off. **Corrected or taken off**, at the bottom, shows what was there, who entered it, and who changed it and when. The lists show the newest hundred; **Show all** has the rest. If someone else changed a line while you had the page open, yours is refused: refresh to see theirs.
 
 The rules count a change from the next morning. They put right the last 35 days, and the ends of the last 12 months.
 
@@ -52,7 +54,7 @@ The rules count a change from the next morning. They put right the last 35 days,
 | --- | --- |
 | R2 | Three months of fixed costs, as a share of what we kept |
 | R3 | How many months the cash would last, with a share of guest spend set aside |
-| R8 | What a booking cost to win, by channel and kind of trip |
-| R30, R31 | Months above break-even, and the guest spend a month needs |
+| R8 | What a booking cost to win, by channel, campaign and kind of trip |
+| R30, R31 | Months above break-even, and the guest spend a month needs, counting ads |
 
 These are the platform's own costs. The Senchi build has its own tracker.

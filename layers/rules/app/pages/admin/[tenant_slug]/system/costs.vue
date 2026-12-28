@@ -8,8 +8,9 @@
  */
 import { CASH_ACCOUNTS, COST_LINES, type EntryKind, type EntryRow } from '../../../../../shared/measures/entries'
 
-interface Page { today: string, costs: EntryRow[], cash: EntryRow[], spend: EntryRow[], ended: EntryRow[], channels: string[], missing: { costs: Array<{ month: string, lines: string[] }>, cash: string[], cashDays: number, spend: Array<{ channel: string, days: string[] }> } }
-const { data, refresh, pending, error } = await useFetch<Page>('/api/admin/rule-entries', { key: 'admin-rule-entries' })
+interface Page { today: string, costs: EntryRow[], cash: EntryRow[], spend: EntryRow[], ended: EntryRow[], more: boolean, channels: string[], missing: { costs: Array<{ month: string, lines: string[] }>, cash: string[], cashBeside: string | null, cashDays: number, spend: Array<{ channel: string, campaign: string, days: string[] }>, noAds: boolean } }
+const all = ref<'1' | undefined>()
+const { data, refresh, pending, error } = await useFetch<Page>('/api/admin/rule-entries', { key: 'admin-rule-entries', query: { all }, watch: [all] })
 const toast = useToast()
 
 const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GB', { minimumFractionDigits: p % 100 ? 2 : 0, maximumFractionDigits: 2 })}`
@@ -27,8 +28,14 @@ const tab = ref<EntryKind>('cost')
 const lastMonth = computed(() => { const [y, m] = (data.value?.today ?? '2027-01-01').split('-').map(Number) as [number, number]; return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7) })
 const month = ref(data.value?.missing.costs[0]?.month ?? lastMonth.value)
 const costs = ref<Record<string, string>>({})
+/** What each line showed when it was filled in, so only what someone typed over is sent, and only over what they saw */
+const shown = ref<Record<string, { text: string, id: string | null }>>({})
 const ofMonth = (m: string) => (data.value?.costs ?? []).filter(r => r.day.startsWith(m))
-const fill = () => { costs.value = Object.fromEntries(Object.keys(COST_LINES).map((l) => { const had = ofMonth(month.value).find(r => r.line === l); return [l, had ? typed(had.amountPesewas) : ''] })) }
+const fill = () => {
+  shown.value = Object.fromEntries(Object.keys(COST_LINES).map((l) => { const had = ofMonth(month.value).find(r => r.line === l); return [l, { text: had ? typed(had.amountPesewas) : '', id: had?.id ?? null }] }))
+  costs.value = Object.fromEntries(Object.entries(shown.value).map(([l, s]) => [l, s.text]))
+}
+const changed = computed(() => Object.entries(costs.value).filter(([l, v]) => v.trim() && v.trim() !== shown.value[l]?.text))
 watch(month, fill, { immediate: true })
 const months = computed(() => [...new Set((data.value?.costs ?? []).map(r => r.day.slice(0, 7)))])
 const total = (rows: EntryRow[]) => rows.reduce((n, r) => n + r.amountPesewas, 0)
@@ -39,7 +46,7 @@ const spend = ref({ day: data.value?.today ?? '', line: '', campaign: '', amount
 const busy = ref(false)
 const problem = ref('')
 watch(tab, () => { problem.value = '' })
-async function save(entries: Array<{ kind: EntryKind, day: string, line: string, campaign?: string, amount: string }>) {
+async function save(entries: Array<{ kind: EntryKind, day: string, line: string, campaign?: string, amount: string, basedOn?: string | null }>) {
   busy.value = true
   problem.value = ''
   try {
@@ -56,13 +63,13 @@ async function save(entries: Array<{ kind: EntryKind, day: string, line: string,
     busy.value = false
   }
 }
-/** Only the lines with something typed: an empty one stays missing */
+/** Only the lines someone typed over: an empty one stays missing, and one left alone is left to whoever puts it right */
 async function saveCosts() {
-  const entries = Object.entries(costs.value).filter(([, v]) => v.trim()).map(([line, amount]) => ({ kind: 'cost' as const, day: `${month.value}-01`, line, amount }))
+  const entries = changed.value.map(([line, amount]) => ({ kind: 'cost' as const, day: `${month.value}-01`, line, amount, basedOn: shown.value[line]!.id }))
   if (await save(entries)) fill()
 }
 async function saveCash() {
-  const entries = (['bank', 'paystack'] as const).filter(l => cash.value[l].trim()).map(line => ({ kind: 'cash' as const, day: cash.value.day, line, amount: cash.value[line] }))
+  const entries = (['bank', 'paystack'] as const).map(line => ({ kind: 'cash' as const, day: cash.value.day, line, amount: cash.value[line] }))
   if (await save(entries)) cash.value = { ...cash.value, bank: '', paystack: '' }
 }
 async function saveSpend() {
@@ -104,8 +111,8 @@ const missing = computed(() => {
   if (!m) return []
   return [
     ...m.costs.map(c => `${monthWords(c.month)}: ${c.lines.length === Object.keys(COST_LINES).length ? 'no costs entered' : c.lines.map(lineWords).join(', ')}`),
-    ...(m.cash.length ? [`${m.cash.map(lineWords).join(' and ')}: no balance in the last ${m.cashDays} days`] : []),
-    ...m.spend.map(s => `Ads on ${s.channel}: ${daySpans(s.days)}`)
+    ...(m.cash.length ? [`${m.cash.map(lineWords).join(' and ')}: ${m.cashBeside ? `no balance for ${dayWords(m.cashBeside)}, when the other was entered` : `no balance in the last ${m.cashDays} days`}`] : []),
+    ...m.spend.map(s => `Ads on ${s.channel}${s.campaign ? `, ${s.campaign}` : ''}: ${daySpans(s.days)}`)
   ]
 })
 </script>
@@ -140,7 +147,7 @@ const missing = computed(() => {
           </div>
           <p class="text-xs text-muted">A month counts once every line has an amount, 0 included. Ads by channel go under Ad spend, not here.</p>
           <p v-if="problem" class="text-sm text-error" role="alert">{{ problem }}</p>
-          <UButton type="submit" label="Save the month" :loading="busy" :disabled="!month || !Object.values(costs).some(v => v.trim())" />
+          <UButton type="submit" label="Save the month" :loading="busy" :disabled="!month || !changed.length" />
         </form>
         <RuleEntryCsv kind="cost" example="2027-03,tools,850.00" @saved="refresh().then(fill)" />
         <div v-if="months.length" class="overflow-x-auto rounded-lg border border-default" tabindex="0" role="region" aria-label="Fixed costs by month">
@@ -171,12 +178,12 @@ const missing = computed(() => {
             <UFormField label="Balance on"><UInput v-model="cash.day" type="date" :max="data.today" class="w-full" /></UFormField>
             <UFormField v-for="(label, key) in CASH_ACCOUNTS" :key="key" :label="label"><UInput v-model="cash[key]" inputmode="decimal" autocomplete="off" class="w-full" :ui="{ base: 'ps-13' }"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput></UFormField>
           </div>
-          <p class="text-xs text-muted">Once a week is enough: a balance counts for {{ data.missing.cashDays }} days.</p>
+          <p class="text-xs text-muted">Both on the same day, or money on its way from Paystack to the bank counts twice. Once a week is enough: they count for {{ data.missing.cashDays }} days.</p>
           <p v-if="problem" class="text-sm text-error" role="alert">{{ problem }}</p>
-          <UButton type="submit" label="Save the balance" :loading="busy" :disabled="!cash.day || !(cash.bank.trim() || cash.paystack.trim())" />
+          <UButton type="submit" label="Save the balance" :loading="busy" :disabled="!cash.day || !cash.bank.trim() || !cash.paystack.trim()" />
         </form>
         <RuleEntryCsv kind="cash" example="2027-03-05,bank,48250.00" @saved="refresh()" />
-        <RuleEntryList :rows="data.cash" :what="what" :amount="cedis" none="No balance in the last 90 days." @off="(r: EntryRow) => { off = r }" />
+        <RuleEntryList :rows="data.cash" :what="what" :amount="cedis" none="No balance yet." @off="(r: EntryRow) => { off = r }" />
       </section>
 
       <section v-else class="space-y-4" aria-label="Ad spend">
@@ -188,18 +195,20 @@ const missing = computed(() => {
             <UFormField label="Spent that day"><UInput v-model="spend.amount" inputmode="decimal" autocomplete="off" class="w-full" :ui="{ base: 'ps-13' }"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput></UFormField>
           </div>
           <datalist id="rule-channels"><option v-for="c in data.channels" :key="c" :value="c" /></datalist>
-          <p class="text-xs text-muted">Every day a channel runs needs an amount. When it stops, enter 0 for that day: the days after it count as 0 until you enter an amount again.</p>
+          <p class="text-xs text-muted">Every day a campaign runs needs an amount. When it stops, enter 0 for that day: the days after it count as 0 until you enter an amount again. A 0 with no campaign stops the whole channel.</p>
           <p v-if="problem" class="text-sm text-error" role="alert">{{ problem }}</p>
           <UButton type="submit" label="Save the day" :loading="busy" :disabled="!spend.day || !spend.line.trim() || !spend.amount.trim()" />
         </form>
         <RuleEntryCsv kind="spend" example="2027-03-05,instagram,easter,120.00" @saved="refresh()" />
-        <RuleEntryList :rows="data.spend" :what="what" :amount="cedis" none="No ad spend in the last 60 days." @off="(r: EntryRow) => { off = r }" />
+        <RuleEntryList :rows="data.spend" :what="what" :amount="cedis" none="No ad spend yet. The rules take it that no ads run." @off="(r: EntryRow) => { off = r }" />
       </section>
+
+      <UButton v-if="data.more && tab !== 'cost'" label="Show all" color="neutral" variant="outline" :loading="pending" @click="all = '1'" />
 
       <details v-if="data.ended.length" class="text-sm">
         <summary class="cursor-pointer text-muted">Corrected or taken off ({{ data.ended.length }} latest)</summary>
         <ul class="mt-2 divide-y divide-default rounded-lg border border-default">
-          <li v-for="r in data.ended" :key="r.id" class="p-3"><span class="font-medium">{{ cedis(r.amountPesewas) }}</span> · {{ what(r) }} <span class="block text-xs text-muted">{{ r.by }} entered it {{ when(r.enteredAt) }}; it stopped counting {{ when(r.endedAt!) }}</span></li>
+          <li v-for="r in data.ended" :key="r.id" class="p-3"><span class="font-medium">{{ cedis(r.amountPesewas) }}</span> · {{ what(r) }} <span class="block text-xs text-muted">{{ r.by }} entered it {{ when(r.enteredAt) }}; {{ r.endedBy }} corrected it or took it off {{ when(r.endedAt!) }}</span></li>
         </ul>
       </details>
     </template>
