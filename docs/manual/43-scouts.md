@@ -55,7 +55,7 @@ You decide what is needed under **What a pack needs** at the bottom of **System 
 
 ## Prospects
 
-The table shows 200 businesses, packs sent to you first and then the newest: what it offers, its contact, the area, who found it, where it stands and how often it was visited. **Map** opens its pin, and the number of visits opens each visit and the scout's note. **Pack** says how much of it is there or when it was sent, and opens every answer and photo.
+The table shows 200 businesses, packs sent to you first and then the newest: what it offers, its contact, the area, who found it, where it stands and how often it was visited. **Map** opens its pin, and the number of visits opens each visit and the scout's note. **Pack** says how much of it is there or when it was sent, and opens every answer and photo. **Find** looks through all of them, by part of a name or a phone number.
 
 | Status | It means |
 | --- | --- |
@@ -65,6 +65,16 @@ The table shows 200 businesses, packs sent to you first and then the newest: wha
 | Said no | They said no |
 
 A visit moves the status by itself. Nobody there changes nothing.
+
+## How long a business is kept
+
+Each business is deleted by itself **12 months after the last visit or change**, or **6 months** after it if they said no. That is its contact, pin, notes, visits, pack and photos, papers included. **Kept until**, in the table, says the day. A visit or a change starts the time again.
+
+Change the two periods in **System → Guests and data**, at the bottom. They are common practice, not a number in the law, so ask the lawyer before making one longer. What a scout already found keeps the time it was found under, and the privacy notice says the new one at once.
+
+**When a business asks us to delete it,** find it by name or number, tap **Clear**, and type CLEAR. It needs two-step sign-in and can't be undone. Tell its scout: we keep nothing to stop somebody adding it again. If they ask what we hold, search their number in **System → Guests and data** and tap **Download their copy**.
+
+Once a partner has joined, move what you need from the pack to the partner first: the pack still goes when its time is up.
 
 ## When two scouts find the same business
 

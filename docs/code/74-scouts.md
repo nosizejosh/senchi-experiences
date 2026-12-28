@@ -40,13 +40,21 @@ Better-Auth compares ids as Postgres does, which reads capitals, braces and miss
 
 Every query in `prospects.ts` and `packs.ts` is by organisation **and** scout, so another scout's id is a 404. A pin put right keeps its area while it is still in it, closed or not; the status is worked out from all the visits in the order they were made; a change sent twice isn't a conflict. **Settings are read before the transaction**, never in it: with a cold cache that needs a second connection, and the pool has five. Refusals carry `data.reason`: `duplicate`, `outside`, `area_closed`, `changed` (with `now`, the answers that clash and nothing else), `day`, `check`, `id`, `sent`, `many`, `incomplete` (with `missing`), `declined`. The phone decides what to show by it. A request with an `x-scout` header is refused (403 `person`) from anyone but that person: what waits on a phone carries it.
 
-Sys-admins: `/api/admin/scouts` (areas, people, prospects with their packs, photos) through `scoutOffice.ts`.
+Sys-admins: `/api/admin/scouts` (areas, people, prospects with their packs, photos, `find`) through `scoutOffice.ts`, and `POST /api/admin/scouts/prospects/:id/clear`.
 
 ## The pack
 
 `layers/field/shared/utils/packs.ts` is the whole of it: the answers (`checkPack()`), what is there and what is missing (`packItems()`, both the phone's meter and `sendPack()`'s check), and which answers clash (`clashes()`). A new answer is a column, a line in `CHECKS`, and a part in `packItems()`. What is needed is `PACK_RULES`.
 
 Photos go through `layers/files` (`fieldPhoto.ts`): drawn again, kept at `org/<organisation>/scout/<prospect>/<photo>.webp`. The row in `field_photo` makes one readable; taking it off deletes the row, then the copy, outside the lock. A copy the store won't delete after three tries is logged by its key.
+
+## How long a prospect is kept
+
+`prospectClear.ts` (#1139, D442). `runProspectRetention()` runs every night (`field.retention`, 04:07) and clears each prospect past `prospectKeptUntil()`: months after `prospectLast`, the last anyone did with it by our own clock (the prospect, a visit, the pack, a photo), by the periods in force when it reached us (`retentionEras()`). `clearProspect()` does the same when the business asks: a sys-admin with two-step sign-in, naming it.
+
+Both go through `clear()`, which locks the prospect, checks again, deletes the stored photos, writes `prospect.cleared` and deletes the row; the visits, pack and photo rows go with it. **The copies go first:** a store that refuses leaves the record, so it is tried again the next night and no copy is left with nothing pointing at it. A phone that still holds something for it gets a 404, which the scout reads as "We don't have this business any more."
+
+**A new table or file about a prospect** hangs from `field_prospect` with `on delete cascade`, and a stored file is deleted in `clear()`. One that shows somebody still works on it is added to `prospectLast`.
 
 ## The phone
 
@@ -67,7 +75,7 @@ The worker is plain JavaScript and repeats `holds`, `isLater`, `inOrder` and the
 
 ## What happened
 
-`trace()` writes `prospect.added`, `.changed`, `.visited`, `.pack_changed`, `.pack_sent`, `.pack_taken_back`, `.photo_added`, `.photo_removed` and `field_area.opened`, `.changed`, `.closed`, `.reopened`, `.scouts_set`: ids, the category, the outcome and the status. A changed prospect or pack names the fields only; a pin is where somebody works.
+`trace()` writes `prospect.added`, `.changed`, `.visited`, `.pack_changed`, `.pack_sent`, `.pack_taken_back`, `.photo_added`, `.photo_removed`, `.cleared` and `field_area.opened`, `.changed`, `.closed`, `.reopened`, `.scouts_set`: ids, the category, the outcome and the status. A changed prospect or pack names the fields only; a pin is where somebody works.
 
 ## Checks
 

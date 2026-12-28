@@ -517,6 +517,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | A quote typed as 1,235 became 1,240, a net rate of 120.50 became 121 and a refund of GH₵176.01 became 176, with nothing said | `UInputNumber` rounds what is typed to its `step` when the box is left, counting from `min`, and the step is 1 when none is given. The step was meant for the + and − buttons | `:step-snapping="false"` on amounts and stepped boxes, with two decimals shown so the box never reads finer than what is saved: the buttons keep their step, and `min` and `max` still hold. Where only steps, whole cedis or whole percents are kept, the box says so | `vue-traps.test.ts` reads every page's boxes; `price-change-check.mjs` types into a rate and a quote as a person does, since `fill()` with a round number never showed it |
 
+## The outer id trap again, this time in a delete (28 Dec 2026, #1139)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The nightly job cleared a business a scout had visited that day (found before opening the pull request) | The same as #45: `${fieldProspect.id}` inside a subquery in Drizzle's `sql`. In a query that reads one table Drizzle prints a bare `"id"`, which was the visit's own, so no visit was ever found. The same words in System → Scouts, a query with joins, were right, so the page said one thing and the job did another | The tables are spelled out: `field_prospect.id` | `scout-check.mjs` runs the job on an old business with a visit since, and on one with a photo since. A job that deletes is tried on what it must keep, not only on what it must delete |
+
 ## Three things the gates never looked at (27 Dec 2026, #1059, #1004, #1006)
 
 | What happened | Why | Fix | Check |

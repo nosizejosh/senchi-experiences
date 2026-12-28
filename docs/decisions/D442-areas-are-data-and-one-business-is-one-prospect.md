@@ -8,5 +8,12 @@
   - **Made for a phone with no signal (#1103):** the phone makes each id, so one sent twice is one; each change names the version it was made on, and an old copy is refused with what it is now. (Since D443 a change names what the phone showed, not a version.)
   - **What they offer** is the eight kinds #1109 lists, in code until that issue makes them data.
 - **Settings (D267):** the distance, how far past an area's edge a pin still counts (300 metres), and prospects one scout can add in a day (60).
-- **Personal data:** a contact's name, number and the scout's note are read by their scout and by sys-admins, and are never in an event or a log. How long they are kept is #1139.
+- **Personal data:** a contact's name, number and the scout's note are read by their scout and by sys-admins, and are never in an event or a log. How long they are kept is below.
+- **How long they are kept (28 Dec 2026, #1139; Josh: "use recommended length of time", as a setting):**
+  - **12 months after the last visit or change** (3 to 24), and **6 months for one that said no** (1 to 12). System → Guests and data, with the other periods, forward only both ways as D282 has it: each keeps the months in force when we first had it.
+  - **Why these.** Act 843 (section 24) sets no number: no longer than the purpose needs. Twelve months is what is commonly kept for a lead nobody has followed up, and lets a seasonal business be asked again a year on. Six is the short end of the 6 to 12 months commonly kept after a no: long enough that a scout doesn't ask again the same season. The lawyer confirms both with the notice (#107).
+  - **All of it goes, not only the contact:** the business, its visits, pack, photos and papers, stored copies included, each night. With the phone taken out, a name, a pin and what they sell still say who it is, and a guest's booking is kept without a name only because the law on accounts needs it. What stays is the event `prospect.cleared`: its id, its status, how many photos and why.
+  - **When the business asks,** a sys-admin with two-step sign-in clears it at once in System → Scouts, by its name and typing CLEAR. It is a one-way door (D88). A person asking what we hold is found by their number in Guests and data, and their copy has what the scout wrote, not who the scout was.
+  - **Nothing remembers a cleared business,** so it can be found again. Remembering it would be keeping it; the office tells the scout.
+  - **The privacy notice says it,** under "Businesses our scouts visit", with the two periods, so a change to one is a new version of it.
 - **Why:** two scouts bringing the same partner means two payments and a confused partner; a rule on distance alone would merge neighbours in a craft market.

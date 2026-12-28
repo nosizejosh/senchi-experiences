@@ -64,6 +64,23 @@ Tests for scouts, their areas, the businesses they find and their packs (#1102, 
 
 **Expected:** 1: every answer as the scout wrote it, the price in cedis, and each photo with who took it; a photo opens large. 2: "The fewest photos can't be more than the most." 3: on the phone the licence and the insurance now say "if they have it" and the bar counts 7 parts, not 9; put back, 9 again.
 
+### A9. Find one, and clear it when it asks · 4 min · sysadmin
+**Steps:**
+1. Add a business on the scout's phone with the number `024 555 0199` and a photo. In **System → Scouts**, type `0245550199` in **Find one by name or phone number** and tap **Find**.
+2. In **System → Guests and data**, search the same number.
+3. Back in Scouts, tap **Clear** beside it, type CLEAR and tap **Clear**, with two-step sign-in off, then on.
+4. Open the scout's page.
+
+**Expected:** 1: "1 found.", with "kept until" a day one year from today. 2: "A scout wrote this number down for" its name, and there is no **Forget this guest** button. 3: with it off, "Two-step sign-in required" and nothing goes; with it on, it is cleared and the count above the table is one less. 4: it is gone from the phone too.
+
+### A10. How long a business is kept · 3 min · sysadmin
+**Steps:**
+1. In **System → Guests and data**, at the bottom, set **A business a scout found, after the last visit or change** to 6 and save with a reason. Open the privacy notice.
+2. In **System → Scouts**, read "kept until" for a business found before, and for one the scout adds now.
+3. Put it back to 12 and save.
+
+**Expected:** 1: under **Businesses our scouts visit** the notice says 6 months within a minute, and its version at the bottom has changed. 2: the old one still says 12 months from its last visit or change; the new one says 6 months from today. 3: the notice says 12 again.
+
 ## B. On the scout's phone
 
 Do these on a phone, signed in as the scout, on an open area. Allow location when asked. For a business, use your own number and a made-up name.

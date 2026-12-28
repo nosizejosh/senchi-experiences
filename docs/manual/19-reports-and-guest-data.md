@@ -47,6 +47,7 @@ It lists:
 - **Also used:** other phone numbers and emails on their own bookings and sign-ups. Search each too: a booking or sign-up that carries only that one is found only by it.
 - **Shared trip plans** (#515): each plan they joined with that phone number (members give no email): the occasion, its date, the first name they used, whether they are an organiser, when they joined and how many comments they left, and whether its trip is still to come. Never the plan's link or the other members.
 - **Interest sign-ups and consent:** each occasion they asked to hear about, when they agreed to be contacted, and whether they also agreed to offers. Under each, the exact sentence they ticked (and the offers sentence if they ticked that) and the version of the privacy notice it went with (like `privacy-2026-12-15-3c0accd7`). Sign-ups from before versions were kept say "Words not recorded".
+- **A scout's business** (#1139): when a scout wrote this number down for a business, its name, when it was found and until when it is kept. It is in their copy. Forgetting a guest doesn't delete it: clear it in System → Scouts ([43 Scouts](43-scouts.md#how-long-a-business-is-kept)).
 
 **Download their copy** saves a JSON file of everything we hold: each booking with its stops, what they said in How was it? (stars and words), what they turned on, wrote and reported in People around (#935, #982, never who else was there, nor that somebody reported them), payers, payments, refunds and receipts, each sign-up with its consent, each shared plan with their first name, their place on the list, their comments, what they asked the host for and their team in its hunt (#934), each surprise organisers made for them by their number (the first name and words the organisers gave, never the friends),  and each group trip's album their number opened (the trip, how many items they added, the day it is deleted and on how many phones the anniversary note waits; never a photo or push address: the guest saves photos from the album with **Save all**, #133). Albums are found by number only while the group keeps it, 60 days (by default) after the trip. It needs two-step sign-in. Send the file to the guest yourself. It tells them that Paystack keeps its own payment record and that partners kept their details for at most 30 days.
 
@@ -77,6 +78,8 @@ The last card on the page (#664, D282). A change needs two-step sign-in and a re
 | The AI helper's conversations, after the last message | 30 days | 7 to 60 days |
 | A tester's screenshot not sent with a report | 2 days | 1 to 14 days |
 | A tester's screenshots, after the report is reviewed | 60 days | 30 to 180 days |
+| A business a scout found, after the last visit or change ([43 Scouts](43-scouts.md#how-long-a-business-is-kept)) | 12 months | 3 to 24 months |
+| A business that said no to a scout, after the last visit or change | 6 months | 1 to 12 months |
 
 - **What was given before a change keeps its period.** A booking made under 24 months keeps its 24, whether you shorten or lengthen it; bookings, sign-ups, plans, conversations and screenshots from then on follow the new one. So a shorter period frees nothing at once.
 - **The privacy notice changes with it.** It says these numbers (all but testers' screenshots), so saving publishes a new version of it. Ask the lawyer first if the period gets longer.
