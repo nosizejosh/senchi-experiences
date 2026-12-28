@@ -55,7 +55,7 @@ Pure, shared by the server, the pages and `tests/unit/booking/corporate.test.ts`
 | `GET /api/host/:slug/companies` | members |
 | `POST /api/host/:slug/companies`, `PUT /api/host/:slug/companies/:id` | owners, admins, sys-admins |
 | `GET /api/host/:slug/companies/:id` | members (billing email only for owners and admins) |
-| `POST /api/host/:slug/companies/:id/cards`, `PUT …/cards/:cardId` | owners, admins, sys-admins; new prices or days with two-step sign-in, `reason` and (`PUT`) `seenAt`, the card's `updatedAt` (D380) |
+| `POST /api/host/:slug/companies/:id/cards`, `PUT …/cards/:cardId` | owners, admins, sys-admins; new prices or days with two-step sign-in, `reason` and (`PUT`) `seenAt`, the card's `updatedAt` (D380); a product new to the card, or any on a card that is over, with its `priceBasis` (#1003) |
 | `POST /api/host/:slug/bookings/:code/company` | owners, admins, sys-admins |
 | `POST /api/host/:slug/bookings/:code/invoices` | owners, admins, sys-admins |
 | `GET /api/host/:slug/invoices/:number` (PDF) | members; the pay link only for owners and admins |

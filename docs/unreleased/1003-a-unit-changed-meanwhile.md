@@ -3,3 +3,4 @@
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): B
+- [Senchi test plan: pipeline](test-plans/pipeline.md): D
