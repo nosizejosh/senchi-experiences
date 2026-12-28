@@ -161,10 +161,10 @@ Tests for people who bring their own group (#892, D415 to D418). Expected result
 
 ### F4. The share is a setting · 4 min · sysadmin
 **Steps:**
-1. In **System → Groups and split payment**, **Tour organisers**, change **An organiser's share of our margin** from 10% to 12% with a reason. Set it back.
+1. In **System → Groups and split payment**, **Tour organisers**, **An organiser's share of our margin** is typed in hundredths of a percent: change 1,000 (10%) to 1,200 with a reason. Type 6,000 in it. Set it back to 1,000.
 2. In **System → Gift cards and codes**, **Affiliates**, open an organiser's row.
 
-**Expected:** 1: saved, and bookings already made keep 10%. 51% is refused. 2: they are marked **tour organiser**; their name and link can't be changed, their own share and payout recipient can.
+**Expected:** 1: saved, and bookings already made keep 10%. 6,000 becomes 5,000, the most it can be (50%). 2: they are marked **tour organiser**; their name and link can't be changed, their own share and payout recipient can.
 
 ### F5. Not them, not here · 1 min · guest
 **Steps:**

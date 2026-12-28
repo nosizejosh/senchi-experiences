@@ -35,11 +35,11 @@ Our privacy notice says anyone can ask us to delete what we hold.
 1. **Pause** them and say it is because they asked.
 2. **Remove their details**, type their web address and tap **Remove for good**. If they also booked or joined trips as a guest, copy their number from that window first and search for it in [Guests and data](19-reports-and-guest-data.md).
 
-Their page, photo, number and account are deleted, with their own photos in their trips' albums, and past trips no longer name them. The people who went keep their plan. It is refused while someone is still going on a trip of theirs: wait until it is over, or until everyone else has left it. It is refused too while a share is still to earn or be paid: pay it first. If they were ever paid, their name and tax number stay in the payment records, which the law asks for. Delete the emails with them in our mailbox by hand.
+Their page, photo, number and account are deleted, with their own photos in their trips' albums, and past trips no longer name them. The people who went keep their plan. It is refused while someone is still going on a trip of theirs: wait until it is over, or until everyone else has left it. It is refused too while a share is still to earn or be paid: pay it first. While they're paused the payout list takes what they're owed for ended months however small it is. If they were ever paid, their name and tax number stay in the payment records, which the law asks for. Delete the emails with them in our mailbox by hand.
 
 ## Pay them
 
-An organiser earns a share of our margin on every booking of a trip they opened, and on bookings by people who came from their page in the last 30 days. It counts once the trip is over, on what was kept after refunds, and is paid with the affiliates' on the [payout list](18-payouts.md#affiliates), a month at a time.
+An organiser earns a share of our margin on every booking of a trip they opened, and on bookings by people their page brought (within 30 days by default, the affiliates' link window), unless another partner's link did first. It counts once the trip is over, on what was kept after refunds, and is paid with the affiliates' on the [payout list](18-payouts.md#affiliates), a month at a time.
 
 - **Where they're paid:** in System → Gift cards and codes, **Affiliates**, find them (marked **tour organiser**) and add their Paystack recipient, and their Ghana Card number in System → Taxes. Until then their page says you don't have their mobile money.
 - **A different share for one person:** set it on the same row. It is for bookings from then on; so is a change to everyone's share.
@@ -59,7 +59,7 @@ What an organiser does, all from their phone at `/organise`:
 
 `/organise/earnings`, from **What I've earned** on `/organise`: the next payment and its Monday, trips still to come, and a line for each booking with its code, day and share. **Statements** has a PDF for each month. It never shows who travelled or what they paid.
 
-A trip counts once it's over. A whole month is paid on the first Monday after it, once it comes to the smallest payment (GH₵50); less waits for the next month. Tax we must hold back goes to GRA in the organiser's name.
+A trip counts once it's over. A whole month is paid on the first Monday after it, once it comes to the smallest payment (GH₵50 by default); less waits for the next month. Tax we must hold back goes to GRA in the organiser's name.
 
 ## Join a trip
 

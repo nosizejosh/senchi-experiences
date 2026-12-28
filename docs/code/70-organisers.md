@@ -32,7 +32,7 @@ Someone approved to run group trips has a public page and shared plans open to j
 
 ## Their share (#992, D429)
 
-- `affiliate.organiser_id` (0135) ties one affiliate row to one organiser. `ensureShareRow()` makes it at approval, and again as a trip opens. Everything after a booking carries that row is the affiliates' code: `recordAffiliateEarnings()`, the part refund, the Monday list, withholding and statements ([38](38-payouts.md)).
+- `affiliate.organiser_id` (0135) ties one affiliate row to one organiser. `ensureShareRow()` makes it at approval, or the first time a booking or their page asks. Everything after a booking carries that row is the affiliates' code: `recordAffiliateEarnings()`, the part refund, the Monday list, withholding and statements ([38](38-payouts.md)).
 - `earningRowOf()` is the one test of whether a booking made now earns: page open, row active, a share above 0. `submitBooking()` asks it for the plan's organiser (`planEarnsFor()`) before any code or link; `linkedAffiliate()` asks it for a page's link. The terms are copied onto the booking, so a pause or a new share changes nothing already booked.
 - The page leaves `ref` (`o-<slug>`) on the phone through `useCameFrom`, not in the address. It never takes money off (`planQuote.ts`).
 - `earningsView()` (shared, pure) turns bookings into the page's lines, the next payment and its Monday. `organiserEarnings()` reads them. Add a field only if it is theirs: never a guest, a price, a margin or a rate.
