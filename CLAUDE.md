@@ -71,6 +71,8 @@ If you need to know which env vars exist, read `.env.example`.
 
 **Business rules are settings with sensible defaults (D267, #650).** An amount, percentage, time window, limit or choice the business could want different is a setting (today's value as the default, bounds on the server, two-step sign-in, a reason, audited, applied forward), never a number in code; fixed guarantees that keep money, data or the law safe stay code (D193). List each in `docs/code/55-business-rules.md`.
 
+**A business limit is read from the rulebook by its id, never written as a number** (D430, `docs/code/71-rulebook.md`): `ruleLimits('R5')` on the server; `rulebook.test.ts` fails an id that isn't registered.
+
 **One-way doors** (money, messages, destructive migrations, deletes, publishing, auth, secrets) have hard blocks and Josh's review: `docs/code/35-one-way-doors.md` (D88; the docs guard labels them, `one-way-doors.test.ts` and the smoke test prove the blocks).
 
 ## Platform, tenants and partners (D24) — read before any schema work
@@ -110,9 +112,11 @@ nuxt.config.ts extends: [
   layers/trails,         # AR treasure trails /trail/<product>, their editor and clips (D306, D307, docs/code/56); Go hunts /hunt/<plan code> (D383, D386, docs/code/67)
   layers/around,         # People around /around/<booking code>: what guests are up for, open tables, a chat after a yes (D384, D387, D388, D409, docs/code/68); off, and on the live site only once System → Planner has the lawyer's yes too
   layers/organisers,     # tour organisers /o/<slug>, /organise; shared plans open to join by link (D415 to D418, docs/code/70); off by default
+  layers/pipeline,       # 82Brands' own leads, their quotes' times, won as Companies (D439, D440, docs/code/73)
   layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set; the AI gateway every model call goes through, System → AI desks (D435, docs/code/72)
   layers/activity,       # the one event log, trace(), a booking's history (D402, docs/code/69)
   layers/messaging,      # WhatsApp: templates, notices, partners' Yes/No, chats (D299 to D302, docs/code/58); off unless its switch and settings are there
+  layers/rules,          # the rulebook: business limits as numbered rules R1…, System → Rules (D430, docs/code/71)
   layers/auth            # Better-Auth (must be last)
 ]
 ```
