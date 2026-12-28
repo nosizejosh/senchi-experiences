@@ -553,10 +553,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   // A surprise plan shows nothing of itself to someone who hasn't joined: the guest of honour may have the link (D180)
   if (g.surprise && !me) return lockedView(g)
   // A trip ever opened to join is read by strangers: they get its day, never who is going, what they say or where to meet (D416)
-  if (g.openedAt && !me) {
-    const trip = await strangerTrip(g)
-    return { ...lockedView(g), ...trip, town: await planTown(trip.stops.map(s => s.product)), open: await openViewOf(g, null), locked: false }
-  }
+  if (g.openedAt && !me) return { ...lockedView(g), ...await strangerTrip(g), open: await openViewOf(g, null), locked: false }
   const db = getAdminDB()
   const plan = g.plan
   const [[t], members, questions, comments, suggestions, roster, stays] = await Promise.all([

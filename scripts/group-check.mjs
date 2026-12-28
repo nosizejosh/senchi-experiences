@@ -384,6 +384,11 @@ try {
     await put(PRICED_B, 6.21, 0.08)
     said = await about(pc)
     check(/ in Akosombo and Senchi\. Vote/.test(said ?? ''), `two towns: "${said}"`)
+    // On the map, but in no town: its host's town isn't said instead
+    await put(PRICED_A, 7.6, -0.5)
+    await put(PRICED_B, null, null)
+    said = await about(pc)
+    check(/^The plan for \S+ \d+ \S+\. Vote/.test(said ?? ''), `a stop far from any town: no town: "${said}"`)
     // Neither on the map: a host of its own, so nobody else's listings count
     await put(PRICED_A, null, null)
     await put(PRICED_B, null, null)
@@ -398,12 +403,19 @@ try {
       await list(other[0], 5.848, -0.174)
       said = await about(pc)
       check(/ in Aburi\. Vote/.test(said ?? ''), `the host's other listing is in Aburi: "${said}"`)
+      // Another business uses the same slug, for something in Kumasi it hasn't put on sale
+      await db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, lat, lng, created_at)
+        VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Group check twin', 'per_person', 1000, 'on_request', 'draft', 6.6885, -1.6244, now() - interval '1 day')`, [host, PRICED_A])
+      said = await about(pc)
+      check(/ in Aburi\. Vote/.test(said ?? ''), `another business's draft with the same slug changes nothing: "${said}"`)
+      await db.query(`DELETE FROM product WHERE slug = $1 AND organization_id = $2`, [PRICED_A, host])
       await list(other[1], 6.6885, -1.6244)
       said = await about(pc)
       check(/^The plan for \S+ \d+ \S+\. Vote/.test(said ?? ''), `the host is in two towns: neither is guessed: "${said}"`)
     }
     finally {
       await db.query('DELETE FROM product WHERE slug = ANY($1)', [other])
+      await db.query(`DELETE FROM product WHERE slug = $1 AND organization_id = $2`, [PRICED_A, host])
       await db.query('UPDATE product SET organization_id = $1, supplier_organization_id = $1 WHERE slug IN ($2, $3)', [host, PRICED_A, PRICED_B])
       await db.query('DELETE FROM organization WHERE id = $1', [own])
     }
@@ -539,9 +551,18 @@ try {
     SELECT gen_random_uuid(), p.id, 'T' || n, '+4477009004' || lpad(n::text, 2, '0'), false, 'member', md5(p.id::text || n)
     FROM group_plan p, generate_series(1, 8) n WHERE p.code = $1`, [fullCode])
   const groupRulesWas = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.groups'`)).rows[0]?.value
+  // How near a town counts as in it is System → Planner's (#1198): a stop 4 km from Akosombo, tried beside this wait for a setting
+  const nearRulesWas = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.near_you'`)).rows[0]?.value
+  await db.query('UPDATE product SET lat = 6.26, lng = 0.051 WHERE slug = $1', [PRICED_A])
+  const nearCode = (await call('POST', '/api/groups', { plan: { theme: 'lake-day-out', date: day, guests: 2, stops: [{ product: PRICED_A, label: 'Boat' }] }, firstName: 'Efua', phone: '+44 7700 900213' }, undefined, from)).json?.code
+  const nearWords = async () => (await call('GET', `/g/${nearCode}`)).text.match(/name="description" content="([^"]*)"/)?.[1] ?? ''
+  const nearBefore = await nearWords()
   try {
     await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.groups', $1, now()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`, [{ membersMax: 10, rosterMax: 200, surpriseOpenBeforeMinutes: 30 }])
+    await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.near_you', $1, now()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`, [{ roadFactorPercent: 130, roadKmh: 60, startMinutes: 10, nameWithinKm: 25, outKm: 1, accraKm: 15 }])
     await new Promise(done => setTimeout(done, 16_000)) // the server keeps a setting 15 seconds
+    const nearAfter = await nearWords()
+    check(/ in \S+\. Vote/.test(nearBefore) && /^The plan for \S+ \d+ \S+\. Vote/.test(nearAfter), `4 km from a town is in it, until System → Planner says 1 km: "${nearBefore}" then "${nearAfter}"`)
     full = await call('POST', `/api/groups/${fullCode}/join`, { firstName: 'Tenth', phone: '+44 7700 900410' }, undefined, from)
     check(full.status === 200, `set to 10, the tenth joins (${full.status})`)
     full = await call('POST', `/api/groups/${fullCode}/join`, { firstName: 'Eleventh', phone: '+44 7700 900411' }, undefined, from)
@@ -550,7 +571,9 @@ try {
   finally {
     if (groupRulesWas) await db.query(`UPDATE platform_setting SET value = $1 WHERE key = 'rules.groups'`, [groupRulesWas])
     else await db.query(`DELETE FROM platform_setting WHERE key = 'rules.groups'`)
-    await db.query('DELETE FROM group_plan WHERE code = $1', [fullCode])
+    if (nearRulesWas) await db.query(`UPDATE platform_setting SET value = $1 WHERE key = 'rules.near_you'`, [nearRulesWas])
+    else await db.query(`DELETE FROM platform_setting WHERE key = 'rules.near_you'`)
+    await db.query('DELETE FROM group_plan WHERE code = ANY($1)', [[fullCode, nearCode]])
   }
 
   console.log('== a surprise (#134, D180)')
