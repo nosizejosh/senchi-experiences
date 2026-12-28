@@ -193,6 +193,8 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | The most rows one CSV of them holds (4,000) | `layers/rules/server/api/admin/rule-entries/import.post.ts` `ROWS_MAX` | technical: a year of daily spend for a handful of campaigns |
 | The balances and days of ad spend the page lists before Show all (100) | `layers/rules/server/entries/entries.ts` `LISTED` | technical |
 | The rows the control room lists behind one figure (100; its sums are of all of them) | `layers/rules/server/utils/controlRoomBehind.ts` `LISTED` | technical |
+| The scales a colour is worked out on: a share is of 10,000 hundredths of a percent, a rating of 5 stars, R12 is for every 10 trips | `layers/rules/shared/utils/controlRoom.ts` `WHOLE`, `CONTROL_JUDGES` | technical: units, never a limit; each limit is the rulebook's (D446) |
+| The months and days behind a figure (30, 60 and 90 days, 1, 3, 6 and 12 months) | `layers/rules/server/utils/controlRoomBehind.ts` `SOURCES` | technical: the measure's own dates, as 30d is of `kept_share_30d` (D431) |
 
 ## 5. Spans of time written inline
 
