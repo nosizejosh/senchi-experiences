@@ -9,7 +9,7 @@
  * nobody. RLS on with no policy: only the server reads it, for sys-admins.
  * docs/code/71-rulebook.md
  */
-import { bigint, boolean, check, date, index, jsonb, pgTable, smallint, text, timestamp, unique, uniqueIndex, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, date, index, jsonb, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
