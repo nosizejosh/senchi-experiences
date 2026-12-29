@@ -6,7 +6,7 @@
  * signed in is asked once the page is on the phone, so the page itself is the
  * same for everyone.
  */
-import type { OrganiserTrip } from '../../server/utils/openTrips'
+import type { OrganiserTrip } from '../../../server/utils/openTrips'
 
 definePageMeta({ layout: 'guest', auth: false })
 const brand = useSiteBrand()
@@ -141,6 +141,7 @@ const LICENCE = [{ key: 'have', label: 'I have one' }, { key: 'applied', label: 
         <p class="mt-3 text-base">Nobody new can join your trips. The people already in keep their plans, and you can still reach them there. </p>
         <p v-if="page.pausedReason" class="note mt-4">{{ page.pausedReason }}</p>
         <a v-if="support" :href="support" target="_blank" rel="noopener" class="main mt-5">Talk to a person</a>
+        <NuxtLink to="/organise/earnings" class="chip mt-3">What I've earned</NuxtLink>
       </template>
       <template v-else-if="approved">
         <h1 class="h1">{{ me!.trips.length ? 'Your trips' : 'Your page is live' }}</h1>
@@ -155,6 +156,7 @@ const LICENCE = [{ key: 'have', label: 'I have one' }, { key: 'applied', label: 
         </ul>
         <NuxtLink to="/#occasions" class="main mt-5">{{ me!.trips.length ? 'Plan another trip' : 'Plan my first trip' }}</NuxtLink>
         <div class="mt-3 flex flex-wrap gap-2">
+          <NuxtLink to="/organise/earnings" class="chip">What I've earned</NuxtLink>
           <NuxtLink v-if="me!.on" :to="`/o/${page.slug}`" class="chip">See my page</NuxtLink>
           <button type="button" class="chip" @click="editing = true">Change my line</button>
           <ShareButton v-if="me!.on" :url="() => `${origin()}/o/${page!.slug}`" :title="`Come along with ${page.name}`" :text="page.line ?? ''" />

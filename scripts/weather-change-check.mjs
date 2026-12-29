@@ -27,6 +27,9 @@
  *   longer trip; one paid in time and verified after another added the night
  *   doesn't add a second, and is refunded in full; and the other way round, the
  *   change still waiting to be paid ends at once, with its places back;
+ * - or both are asked for together (#1008, D463): one change with one more
+ *   night, one ask to a partner with both stops, held, paid and moved as one,
+ *   and one no leaves both where they were;
  * - on a stay with orders from the flat (#846, D360): a paid trip stays paid,
  *   so its orders can still be done, refused and refunded; a trip never drops
  *   below a cedi of its own; a company's bank transfers above the new total
@@ -473,11 +476,11 @@ try {
       await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, $4, current_date)`, [host.id, id, times, cap])
     }
     /** A one-night trip from day `d` in the hut, paid, with the cruise and the walk on its last day, both in the rain */
-    const twoStops = async (d) => {
-      const made = await book({ theme: 'anniversary-or-birthday', date: inDays(d), guests: 2, nights: 1, stops: [HUT, { product: WX, day: 1 }, { product: WALK, day: 1 }], times: { [WX]: '14:00', [WALK]: '10:00' } })
+    const twoStops = async (d, first = WX, second = WALK) => {
+      const made = await book({ theme: 'anniversary-or-birthday', date: inDays(d), guests: 2, nights: 1, stops: [HUT, { product: first, day: 1 }, { product: second, day: 1 }], times: { [first]: '14:00', [second]: '10:00' } })
       if (made.status !== 201) throw new Error(`booking the two stops returned ${made.status} ${made.text.slice(0, 160)}`)
       await payInFull(made.json)
-      for (const x of [WX, WALK]) await stormOn(made.json.code, x)
+      for (const x of [first, second]) await stormOn(made.json.code, x)
       return made.json
     }
     const changesOf = async code => (await db.query(`SELECT c.*, l.product_slug FROM weather_change c JOIN booking b ON b.id = c.booking_id JOIN booking_line l ON l.id = c.line_id WHERE b.code = $1 ORDER BY c.asked_at`, [code])).rows
@@ -574,6 +577,92 @@ try {
     check(vm.nights === 2 && vm.totalPesewas === total4 + 60000 && back4.length === 1 && back4[0].reference === secondPay.reference && back4[0].amount_pesewas === 60000, `the guest who was at Paystack for it gets it all back (${vm.nights} nights; +${vm.totalPesewas - total4}; ${JSON.stringify(back4)})`)
     r = await offers(m4, 1, WALK)
     check(r.json?.nextDay?.extraNight === false && r.json.nextDay.differencePesewas === 0, `and the walk can follow at no cost (${JSON.stringify(r.json?.nextDay)?.slice(0, 120)} ${r.json?.nextDayWhy})`)
+
+    // Both at once (#1008, D463), with one room again: one change, one night, one price, one yes from each
+    console.log('== N: both stops asked for together, with the one more night (#1008, D463)')
+    // Its own two stops, both Dodi World's, so its places are only its own
+    const SAIL = `test-wxc-sail-${RUN}`
+    const HIKE = `test-wxc-hike-${RUN}`
+    const outdoors = {}
+    for (const [slug, name, time] of [[SAIL, 'Weather check sail', '14:00'], [HIKE, 'Weather check hike', '10:00']]) {
+      outdoors[slug] = (await db.query(`
+        INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, lat, lng, outdoors, weather_rain_mm, weather_wind_kmh)
+        VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', $5, 'per_person', 10000, 13200, 'instant', 'published', true, true, current_date, 60, 6.2546, 0.0839, true, 2, 30) RETURNING id`, [host.id, dodi, deal.id, slug, name])).rows[0].id
+      productIds.push(outdoors[slug])
+      await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, 6, current_date)`, [host.id, outdoors[slug], `{${time}}`])
+    }
+    const [sail, hike] = [outdoors[SAIL], outdoors[HIKE]]
+    const n1 = await twoStops(9, SAIL, HIKE)
+    const { totalPesewas: wasN, status: statusN } = await view(n1)
+    await offers(n1, 1, SAIL)
+    // The next night has a single room
+    await db.query(`UPDATE slot SET capacity = 1 WHERE product_id = $1 AND on_date = $2`, [hut, inDays(10)])
+    r = await offers(n1, 1, SAIL)
+    const t1 = r.json?.nextDay?.together
+    check(r.json?.nextDay?.differencePesewas === 60000 && t1?.stops.length === 1 && t1.stops[0].label === 'Weather check hike' && t1.stops[0].toTime === '10:00' && t1.differencePesewas === 60000 && t1.suppliers.length === 2, `the sail's card offers both, for the one night's GH₵600 (${JSON.stringify(t1)?.slice(0, 200)} ${r.json?.nextDayWhy})`)
+    check((await offers(n1, 1, HIKE)).json?.nextDay?.together?.stops[0]?.label === 'Weather check sail', 'and so does the hike\'s')
+    await db.query(`UPDATE booking_line l SET weather_kept_at = now() FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [n1.code, HIKE])
+    check((await offers(n1, 1, SAIL)).json?.nextDay?.together === null, 'a hike the guest chose to keep isn\'t taken along')
+    await db.query(`UPDATE booking_line l SET weather_kept_at = null FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [n1.code])
+    r = await ask(n1, 1, { kind: 'next_day', together: [HIKE, WX] }, n1.token, SAIL)
+    check(r.status === 409 && /just changed/.test(r.text) && !(await changesOf(n1.code)).length, `other stops than the ones that can move now: asked to pick again, nothing asked (${r.status} ${r.json?.statusMessage})`)
+    r = await ask(n1, 1, { kind: 'next_day', together: [HIKE] }, n1.token, SAIL)
+    const cn = await changeOf(n1.code, SAIL)
+    check(r.status === 200 && r.json.differencePesewas === 60000 && cn.suppliers.map(x => x.role).sort().join() === 'stay,stop' && cn.priced.also.length === 1, `asked once: Dodi World for both stops, Senchi for the night (${r.status} ${JSON.stringify(cn.suppliers.map(x => `${x.name} ${x.role}`))})`)
+    r = await ask(n1, 1, { kind: 'next_day' }, n1.token, HIKE)
+    check(r.status === 409 && /already asked/.test(r.text) && (await changesOf(n1.code)).length === 1, `the hike can't be asked for by itself meanwhile (${r.status} ${r.json?.statusMessage})`)
+    r = await ask(n1, 1, { kind: 'swap', swap: SWAP }, n1.token, HIKE)
+    check(r.status === 409 && /already asked/.test(r.text), `nor swapped (${r.status} ${r.json?.statusMessage})`)
+    let vn = await view(n1)
+    const hikeCard = vn.weatherChanges.find(c => c.product === HIKE)
+    check(hikeCard?.with === 'Weather check sail' && hikeCard.id === cn.id && hikeCard.toTime === '10:00' && !vn.weatherOffers[`${HIKE}-1`], `the hike's card says it moves with the sail, and offers nothing (${JSON.stringify(hikeCard)?.slice(0, 140)})`)
+    const heldN = await allYes(n1, SAIL)
+    const usesN = async d => [(await slotUse(sail, inDays(d), '14:00')).held, (await slotUse(hike, inDays(d), '10:00')).held].join()
+    check(heldN.status === 'held' && heldN.pay_pesewas === 60000 && await nightsSold(n1.code) === `${inDays(9)}:1,${inDays(10)}:1` && await usesN(11) === '2,2', `every yes: both stops and the hut's one room are held, for GH₵600 (${heldN.status}; ${await nightsSold(n1.code)}; ${await usesN(11)})`)
+    const payN = (await payStart(`/api/bookings/${n1.code}/weather-change/pay`, { token: n1.token, change: heldN.id })).json
+    await settle(payN.reference, 60000)
+    vn = await view(n1)
+    const dayN = slug => vn.lines.find(l => l.product === slug)?.date
+    check(vn.nights === 2 && vn.totalPesewas === wasN + 60000 && vn.status === statusN && dayN(SAIL) === inDays(11) && dayN(HIKE) === inDays(11) && vn.lines.filter(l => l.product === HUT).length === 2, `paid: both on ${inDays(11)}, two nights, one night's price (${vn.nights}; +${vn.totalPesewas - wasN}; ${dayN(SAIL)}, ${dayN(HIKE)}; ${vn.status})`)
+    check((await slotUse(sail, inDays(10), '14:00')).booked === 0 && (await slotUse(hike, inDays(10), '10:00')).booked === 0 && (await slotUse(sail, inDays(11), '14:00')).booked === 2 && (await slotUse(hike, inDays(11), '10:00')).booked === 2 && await usesN(11) === '0,0', 'the old day\'s places of both went back, and the new day\'s are booked')
+    await stormOn(n1.code, HIKE)
+    r = await offers(n1, 2, HIKE)
+    check(r.json?.nextDay === null && /moved once/.test(r.json.nextDayWhy ?? ''), `the hike has had its one move too (${r.json?.nextDayWhy})`)
+
+    const n2 = await twoStops(13, SAIL, HIKE)
+    const wasN2 = await view(n2)
+    // The hike's next departure is full: only the sail is offered
+    check((await offers(n2, 1, SAIL)).json?.nextDay?.together?.stops.length === 1, 'with room for both, both are offered')
+    const had = (await slotUse(hike, inDays(15), '10:00')).booked
+    await db.query(`UPDATE slot SET booked = capacity WHERE product_id = $1 AND on_date = $2`, [hike, inDays(15)])
+    r = await offers(n2, 1, SAIL)
+    check((await slotUse(hike, inDays(15), '10:00')).booked === 6 && r.json?.nextDay?.differencePesewas === 60000 && r.json.nextDay.together === null, `the hike full the next day: only the sail is offered (${JSON.stringify(r.json?.nextDay?.together)})`)
+    await db.query(`UPDATE slot SET booked = $3 WHERE product_id = $1 AND on_date = $2`, [hike, inDays(15), had])
+    await ask(n2, 1, { kind: 'next_day', together: [SAIL] }, n2.token, HIKE)
+    const noN = await changeOf(n2.code, HIKE)
+    r = await record(n2, noN, dodi, 'no')
+    vn = await view(n2)
+    check(r.status === 200 && (await changeOf(n2.code, HIKE)).status === 'declined' && vn.totalPesewas === wasN2.totalPesewas && vn.nights === 1 && [SAIL, HIKE].every(x => vn.lines.find(l => l.product === x).date === inDays(14)), `one no leaves both where they were, nothing charged (${r.status} ${vn.nights} night)`)
+    check((await offers(n2, 1, SAIL)).json?.nextDay?.toDate === inDays(15), 'and either can be asked for again')
+
+    // Paid in time, but verified only after the sail was swapped for the class: neither moves, and it all goes back
+    await ask(n2, 1, { kind: 'next_day', together: [SAIL] }, n2.token, HIKE)
+    const lateN = await allYes(n2, HIKE)
+    const latePay = (await payStart(`/api/bookings/${n2.code}/weather-change/pay`, { token: n2.token, change: lateN.id })).json
+    const latePaidAt = new Date(Date.now() - 60_000).toISOString()
+    await db.query(`UPDATE weather_change SET hold_until = now() - interval '30 seconds' WHERE id = $1`, [lateN.id])
+    await db.query(`UPDATE hold SET expires_at = now() - interval '30 seconds' WHERE weather_change_id = $1`, [lateN.id])
+    await minuteJob()
+    r = await ask(n2, 1, { kind: 'swap', swap: SWAP }, n2.token, SAIL)
+    const swapN = await allYes(n2, SAIL)
+    if (swapN.status === 'held') await settle((await payStart(`/api/bookings/${n2.code}/weather-change/pay`, { token: n2.token, change: swapN.id })).json.reference, swapN.pay_pesewas)
+    const swappedN = (await changeOf(n2.code, SAIL)).status
+    const totalN = (await view(n2)).totalPesewas
+    const usedN = [(await slotUse(sail, inDays(15), '14:00')).booked, (await slotUse(hike, inDays(15), '10:00')).booked].join()
+    await settle(latePay.reference, lateN.pay_pesewas, latePaidAt)
+    vn = await view(n2)
+    const backN = (await db.query(`SELECT f.amount_pesewas FROM payment_refund f JOIN payment p ON p.id = f.payment_id WHERE p.reference = $1`, [latePay.reference])).rows
+    check(r.status === 200 && swappedN === 'applied' && vn.nights === 1 && vn.totalPesewas === totalN && vn.lines.find(l => l.product === HIKE).date === inDays(14) && !vn.lines.some(l => l.product === SAIL && l.status !== 'cancelled') && usedN === [(await slotUse(sail, inDays(15), '14:00')).booked, (await slotUse(hike, inDays(15), '10:00')).booked].join() && backN.length === 1 && backN[0].amount_pesewas === lateN.pay_pesewas, `the sail swapped before the payment for both was verified: nothing moves, no place is taken, and it goes back in full (${r.status} ${swappedN}; ${vn.nights} night; ${vn.lines.find(l => l.product === HIKE)?.date}; ${JSON.stringify(backN)})`)
   }
 
   console.log('== F: money owed back isn\'t sent after a cancellation; the cancellation keeps the swapped stop\'s share')

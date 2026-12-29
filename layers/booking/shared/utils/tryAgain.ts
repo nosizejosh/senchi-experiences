@@ -43,3 +43,12 @@ export const openSince = (rows: MessageRow[]): Date | null => {
  */
 export const callNow = (since: Date | null, stopDay: string, now: Date): boolean =>
   !!since && now.getTime() - since.getTime() >= CALL_AFTER_MINUTES * 60_000 && since.getTime() + (TRY_AGAIN_HOURS + CALL_ROOM_HOURS) * 3_600_000 > Date.parse(`${stopDay}T00:00:00Z`)
+
+/**
+ * The same for a message that must be acted on by an hour, not a day (#1007,
+ * D462): a partner's ask before its deadline, an order before it is due. It
+ * has been refused for an hour, or for half the time there was when that is
+ * less, so a person has the other half.
+ */
+export const callSoon = (since: Date | null, by: Date, now: Date): boolean =>
+  !!since && now.getTime() - since.getTime() >= Math.min(CALL_AFTER_MINUTES * 60_000, (by.getTime() - since.getTime()) / 2)

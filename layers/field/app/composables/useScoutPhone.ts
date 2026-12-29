@@ -68,6 +68,10 @@ export function useScoutPhone(slug: string) {
       return 'done'
     }
     const answer: Answer = res ? await res.json().catch(() => ({})) : { statusMessage: 'Its picture is no longer on this phone. Take it again.', data: { reason: 'gone' } }
+    if (answer.data?.reason === 'cleared') {
+      await scoutStore.forget(slug, e.user, e.prospect)
+      return 'done'
+    }
     if (res && isLater(res.status)) {
       if (res.status === 401 || res.status === 403) return 'stop'
       held.value = res.status === 429 ? answer.statusMessage ?? '' : 'We couldn\'t take it just now. It\'s tried again every minute.'

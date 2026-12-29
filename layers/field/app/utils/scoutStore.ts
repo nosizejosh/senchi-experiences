@@ -11,7 +11,7 @@ import type { Queued, Stuck, Undone } from '../../shared/utils/phoneQueue'
 import type { ProspectView, ScoutArea } from '../../shared/utils/scouts'
 
 export const SCOUT_DB = 'senchi-scout'
-export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules }
+export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules, /** Their part of the manual, as HTML (#1196); none on a phone that last had signal before it was sent */ help?: string }
 export interface KeptPhoto { id: string, prospect: string, blob: Blob }
 
 function open(): Promise<IDBDatabase> {
@@ -96,6 +96,24 @@ export const scoutStore = {
       }
     })
   },
+  /** The business was cleared for good (#1139): nothing the phone still holds about it stays, sent or not */
+  forget: (slug: string, user: string, prospect: string) => write(['queue', 'stuck', 'photos', 'home'], (tx) => {
+    const each = <T>(store: string, about: (v: T) => boolean) => {
+      const r = tx.objectStore(store).openCursor()
+      r.onsuccess = () => {
+        const c = r.result
+        if (!c) return
+        if (about(c.value as T)) c.delete()
+        c.continue()
+      }
+    }
+    each<Queued>('queue', q => q.slug === slug && q.prospect === prospect)
+    each<Stuck>('stuck', s => s.slug === slug && s.entry.prospect === prospect)
+    each<KeptPhoto>('photos', p => p.prospect === prospect)
+    const homes = tx.objectStore('home')
+    const r = homes.get(slug) as IDBRequest<{ slug: string, home: ScoutHome } | undefined>
+    r.onsuccess = () => { if (r.result?.home.user === user) homes.put({ ...r.result, home: { ...r.result.home, prospects: r.result.home.prospects.filter(p => p.id !== prospect) } }) }
+  }),
   /** Still waiting: not taken off, nor sent by the worker, since the list was read */
   waits: async (seq: number) => (await run(['queue'], 'readonly', tx => tx.objectStore('queue').count(seq))) === 1,
   photo: async (id: string) => (await run(['photos'], 'readonly', tx => tx.objectStore('photos').get(id) as IDBRequest<KeptPhoto | undefined>))?.blob ?? null

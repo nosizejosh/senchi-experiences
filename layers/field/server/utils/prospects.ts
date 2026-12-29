@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, getTableColumns, gte, inArray, ne, sql } from 'drizzle-orm'
-import { fieldArea, fieldAreaScout, fieldPack, fieldPhoto, fieldProspect, fieldVisit } from '~~/server/database/schema'
+import { activityEvent, fieldArea, fieldAreaScout, fieldPack, fieldPhoto, fieldProspect, fieldVisit } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { distanceMetres } from '../../../booking/shared/utils/liveDay'
@@ -10,8 +10,8 @@ import { areaFor, checkProspect, phoneTime, sameProspect, statusAfter, type Pros
 
 /**
  * A scout's prospects and visits (#1102, D442). Every read and write here is
- * by organisation and scout, so another scout's prospect is "no such
- * prospect" whatever id is sent. Names, numbers and notes stay in these
+ * by organisation and scout, so another scout's prospect is a 404
+ * whatever id is sent. Names, numbers and notes stay in these
  * tables: events hold ids and our own words.
  *
  * The settings are read before a transaction opens, never inside one: reading
@@ -22,6 +22,11 @@ export type FieldTx = Parameters<Parameters<ReturnType<typeof getAdminDB>['trans
 export interface ScoutMe { orgId: string, userId: string }
 
 export const scoutRefusal = (statusCode: number, statusMessage: string, data?: Record<string, unknown>) => createError({ statusCode, statusMessage, data })
+
+const cleared = async (me: ScoutMe, id: string, db: Pick<FieldTx, 'select'>) => (await db.select({ id: activityEvent.id }).from(activityEvent)
+  .where(and(eq(activityEvent.organizationId, me.orgId), eq(activityEvent.action, 'prospect.cleared'), eq(activityEvent.subjectId, id.toLowerCase()))).limit(1)).length > 0
+/** Not theirs, or never there. One that was cleared (#1139) says so: the phone then drops what it still holds about it */
+export const noProspect = async (me: ScoutMe, id: string, db: Pick<FieldTx, 'select'>) => scoutRefusal(404, 'We don\'t have this business any more.', await cleared(me, id, db) ? { reason: 'cleared' } : undefined)
 
 /** The areas a scout works, closed ones too */
 export async function areasOf(me: ScoutMe, db: Pick<FieldTx, 'select'> = getAdminDB()): Promise<ScoutArea[]> {
@@ -63,7 +68,7 @@ export async function prospectsOf(me: ScoutMe): Promise<ProspectView[]> {
 
 export async function oneProspect(me: ScoutMe, id: string, db: Pick<FieldTx, 'select'> = getAdminDB()): Promise<ProspectView> {
   const [p] = await db.select(withArea).from(fieldProspect).innerJoin(fieldArea, eq(fieldArea.id, fieldProspect.areaId)).where(ownProspect(me, id)).limit(1)
-  if (!p) throw scoutRefusal(404, 'No such prospect')
+  if (!p) throw await noProspect(me, id, db)
   return view(p, (await prospectRest([id], db))(id))
 }
 const one = oneProspect
@@ -115,6 +120,8 @@ export async function addProspect(me: ScoutMe, input: ProspectInput & { id: stri
       if (sent.scoutId !== me.userId || sent.organizationId !== me.orgId) throw scoutRefusal(409, 'That didn\'t save. Add it again.', { reason: 'id' })
       return await one(me, input.id, tx)
     }
+    // Sent before, its answer lost, and cleared since: sending it again doesn't bring it back
+    if (await cleared(me, input.id, tx)) throw await noProspect(me, input.id, tx)
     const today = new Date(new Date().toISOString().slice(0, 10))
     if (await tx.$count(fieldProspect, and(eq(fieldProspect.scoutId, me.userId), gte(fieldProspect.createdAt, today))) >= rules.prospectsADay) throw scoutRefusal(429, `That's ${rules.prospectsADay} prospects today, the most for one day. Send the rest tomorrow.`, { reason: 'day' })
     const area = await areaOf(tx, me, rules, f)
@@ -134,7 +141,7 @@ export async function changeProspect(me: ScoutMe, id: string, change: Partial<Pr
   const rules = await rulesNow(SCOUT_RULES)
   return await getAdminDB().transaction(async (tx) => {
     const [now] = await tx.select().from(fieldProspect).where(ownProspect(me, id)).for('update').limit(1)
-    if (!now) throw scoutRefusal(404, 'No such prospect')
+    if (!now) throw await noProspect(me, id, tx)
     const checked = checkProspect({ ...now, ...change })
     if ('problem' in checked) throw scoutRefusal(422, checked.problem, { reason: 'check' })
     const f = checked.fields
@@ -157,7 +164,7 @@ export async function changeProspect(me: ScoutMe, id: string, change: Partial<Pr
 export async function logVisit(me: ScoutMe, id: string, input: { id: string, outcome: VisitOutcome, note?: string | null, visitedAt?: string }): Promise<ProspectView> {
   return await getAdminDB().transaction(async (tx) => {
     const [p] = await tx.select().from(fieldProspect).where(ownProspect(me, id)).for('update').limit(1)
-    if (!p) throw scoutRefusal(404, 'No such prospect')
+    if (!p) throw await noProspect(me, id, tx)
     const [sent] = await tx.select({ prospectId: fieldVisit.prospectId }).from(fieldVisit).where(eq(fieldVisit.id, input.id)).limit(1)
     if (sent) {
       if (sent.prospectId !== id) throw scoutRefusal(409, 'That didn\'t save. Log it again.', { reason: 'id' })
