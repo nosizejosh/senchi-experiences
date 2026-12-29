@@ -6,7 +6,8 @@
  * Names the seller (configuration, D6) as the booking agent of licensed
  * partners (D7) and covers bookings, the booking link and trip card, and
  * what stays on the guest's phone (#54), and the AI helper in the planner
- * (#61, D239, D251): who runs the model, what it gets, how long we keep it.
+ * (#61, D239, D251): who runs the model, what it gets, how long we keep it,
+ * and the businesses scouts visit (#1139).
  * How long everything is kept is a setting (System → Guests and data, #664,
  * D282): the notice reads the periods, and a change to one is a new version
  * of it (`privacyVersion()`).
@@ -32,6 +33,8 @@ const kept = computed(() => ({
   link: words(periods.value?.linkDays, 'day'),
   linkLeast: words(periods.value?.linkMinDays, 'day'),
   concierge: words(periods.value?.conciergeDays, 'day'),
+  business: words(periods.value?.prospectMonths, 'month'),
+  businessNo: words(periods.value?.prospectNoMonths, 'month'),
   version: periods.value?.version ?? '(reload the page to see it)'
 }))
 </script>
@@ -87,6 +90,10 @@ const kept = computed(() => ({
     <h2 class="font-heading text-xl">Applying to sell on this site</h2>
     <p>If you or your business sign up to sell here, we keep your account (name and email), what you tell us about what you sell, any registration number and licence, and the name and phone number of the person we should talk to. Only {{ seller }}'s system administrators and your own organisation can read them, and we use them only to decide on your application and to work with you. If we decline it or you change your mind, message us and we'll remove them.</p>
 
+    <h2 id="scouts" class="font-heading text-xl">Businesses our scouts visit</h2>
+    <p>Our scouts visit local businesses that might like to sell on this site. If one visits you, we write down your business's name, what it offers and where it is, who to ask for and a phone number, what came of each visit and the scout's notes. If you would like to join, we also keep your prices, days and meeting place, photos with the name of who took them, and photos of your licence and insurance. We use it only to decide with you whether to work together, and to reach you about that. The scout who visited you and {{ seller }}'s system administrators can read it; nobody else can, and none of it is shown on the site. Scouts never ask how to pay you.</p>
+    <p>We delete all of it from our systems {{ kept.business }} after the last visit or change, or {{ kept.businessNo }} after it if you said no. If you join, what you then give us as a partner is kept on its own. You can ask us for a copy, to put something right or to delete it sooner, by messaging us or telling the scout; then we also ask the scout to delete any picture still on their phone.</p>
+
     <h2 class="font-heading text-xl">Your booking's link and the trip card</h2>
     <p>Your booking page opens from a private link, with no account. The link works until {{ kept.link }} after the trip (or after the day payment is due, when a company pays later), and for at least {{ kept.linkLeast }} from when we send it. It shows your booking and what's paid, but never your name or contact details, and search engines don't list it. If you use <strong>Plan it with your group</strong>, the trip card you share shows the occasion, the date, the day's stops and where to meet, and no names, numbers, prices or payments. Tapping it adds one to a daily count for that occasion on our server: only the host, the day, the occasion and the number, nothing about you or your booking.</p>
 
@@ -97,7 +104,7 @@ const kept = computed(() => ({
     <p>If you join a list or save something with no signal, your phone keeps it for up to a day and sends it when the signal returns.</p>
     <h2 class="font-heading text-xl">How long we keep it</h2>
     <p>We keep your name, phone number and email, and the flight numbers of your airport pick-ups and drop-offs, for {{ kept.guest }} after your last trip or sign-up with us, then remove them at our next monthly clear-out. The bookings and payments stay without them, as the law on accounts requires. If you book or sign up again, that time starts again from then, and we keep them while a trip is still to come or we still owe you a refund. You can ask us to remove them sooner (below). A group's album of photos and clips follows its own rule, in Memories above: {{ kept.album }} after the trip, then deleted for good.</p>
-    <p>We may change how long we keep things; this notice then says the new time. What you gave us before the change keeps the time it was given under: a booking the one in force when it was made, a sign-up the one its page showed, a shared plan and its album the one in force when the plan was first shared (for everyone in it, whenever they join), and a conversation with the AI helper the one in force when it began. We keep your name, phone number and email until the last of your bookings and sign-ups has had its time. This is version {{ kept.version }} of the notice.</p>
+    <p>We may change how long we keep things; this notice then says the new time. What you gave us before the change keeps the time it was given under: a booking the one in force when it was made, a sign-up the one its page showed, a shared plan and its album the one in force when the plan was first shared (for everyone in it, whenever they join), a conversation with the AI helper the one in force when it began, and what a scout wrote about your business the one in force when we first had it. We keep your name, phone number and email until the last of your bookings and sign-ups has had its time. This is version {{ kept.version }} of the notice.</p>
 
     <h2 class="font-heading text-xl">Your choices</h2>
     <p>You can stop messages at any time by replying STOP on WhatsApp or using the link in an email. You can ask for a copy of what we hold about you, or for it to be deleted, by messaging us.</p>

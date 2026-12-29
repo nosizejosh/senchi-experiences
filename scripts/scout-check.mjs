@@ -17,6 +17,9 @@
  *   two are sent at once; farther apart is two; outside every area and in a
  *   closed one are refused with why; one sent twice is one; an answer changed meanwhile
  *   is never written over; a visit moves the status and is counted once;
+ * - cleared for good, copies included: by a sys-admin with two-step sign-in
+ *   when the business asks, and by the nightly job when its months are up,
+ *   the ones in force when we first had it (#1139);
  * - removed, a scout reads nothing at once, and their prospects stay;
  * - no name, number or note in the event log or the server's log.
  *
@@ -27,9 +30,10 @@
  * NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import pg from 'pg'
+import { PgBoss } from 'pg-boss'
 import sharp from 'sharp'
 import { COVERED, EXEMPT } from './api-cross-tenant-routes.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -335,7 +339,7 @@ try {
   const copyAt = join(process.env.NUXT_LOCAL_UPLOAD_DIR ?? './uploads', key)
   check(existsSync(copyAt), 'its copy is in the private store, under the organisation')
   r = await ama('DELETE', `${PHOTOS}/${photoId}`); check(r.status === 200 && r.json?.photos?.length === 7, `a photo is taken off (${r.status}, ${r.json?.photos?.length} left)`)
-  check(!existsSync(copyAt), 'and its copy is gone from the store')
+  check(await waitFor(() => existsSync(copyAt), x => !x) === false, 'and its copy goes from the store')
   r = await ama('DELETE', `${PHOTOS}/${photoId}`); check(r.status === 200, `taken off twice is taken off once (${r.status})`)
   r = await ama('GET', `${PHOTOS}/${photoId}`); check(r.status === 404, `and nobody can open it (${r.status})`)
 
@@ -370,6 +374,98 @@ try {
   await admin('POST', '/api/admin/scouts/people', { email: people.ama })
   await ama('POST', '/api/auth/organization/accept-invitation', { invitationId: (await one(`SELECT id FROM invitation WHERE email = $1 AND status = 'pending'`, [people.ama]))?.id })
   r = await ama('GET', '/api/scout/82brands/home'); check(r.status === 200 && r.json.areas.length === 0 && r.json.prospects.length > 0, `invited again, she starts on no area, with what she found (${r.json?.areas?.length} areas, ${r.json?.prospects?.length} prospects)`)
+
+  console.log('== cleared when the business asks')
+  r = await admin('POST', '/api/admin/scouts/find', { q: '024 777 8899' }); check(r.status === 200 && r.json?.length === 1 && r.json[0].id === next.id, `found by its number, however it is typed (${r.json?.length})`)
+  r = await admin('POST', '/api/admin/scouts/find', { q: 'zongo ken' }); check(r.json?.some(p => p.id === first), `and by part of its name (${r.json?.length})`)
+  r = await admin('POST', '/api/admin/scouts/find', { q: '%%' }); check(r.json?.length === 0, `a % is a %, not everything (${r.json?.length})`)
+  r = await ama('POST', '/api/admin/scouts/find', { q: 'Zongo' }); check(r.status === 403, `a scout can't search everyone's (got ${r.status})`)
+  r = await nobody('POST', '/api/admin/scouts/find', { q: 'Zongo' }); check(r.status === 401, `nor can anyone signed out (got ${r.status})`)
+  const held = await one('SELECT name, contact_phone FROM field_prospect WHERE id = $1', [first])
+  r = await admin('POST', '/api/admin/guests/find', { q: held.contact_phone }); check(r.json?.prospects?.some(p => p.name === held.name), `Guests and data says a scout wrote the number down (${r.json?.prospects?.length})`)
+  const CLEAR = `/api/admin/scouts/prospects/${first}/clear`
+  r = await nobody('POST', CLEAR, { expectName: held.name }); check(r.status === 401, `signed out → 401 (got ${r.status})`)
+  r = await ama('POST', CLEAR, { expectName: held.name }); check(r.status === 403, `its own scout → 403 (got ${r.status})`)
+  r = await admin('POST', CLEAR, { expectName: held.name }); check(r.status === 403, `a sys-admin without two-step sign-in → 403 (got ${r.status})`)
+  const photosOf = async id => (await q('SELECT id FROM field_photo WHERE prospect_id = $1', [id])).map(x => x.id)
+  const papers = await photosOf(first)
+  const stored = photo => existsSync(join(dirname(copyAt), `${photo}.webp`))
+  check(papers.length > 0 && papers.every(stored), `it has ${papers.length} photos in the store`)
+  await withTwoStep(db, adminEmail, async () => {
+    r = await admin('POST', '/api/admin/guests/export', { q: held.contact_phone }); check(r.json?.businessWeVisited?.some(p => p.name === held.name && p.visits.length) && !r.text.includes('Scout ama'), 'the person\'s copy has it, and not who the scout was')
+    r = await admin('POST', CLEAR, { expectName: 'Another name' }); check(r.status === 409 && (await photosOf(first)).length === papers.length, `a name that isn't its own → 409, and nothing goes (got ${r.status})`)
+    // A store that refuses one: a folder where the copy was can't be deleted as a file
+    const [stubborn] = papers
+    const at = join(dirname(copyAt), `${stubborn}.webp`)
+    renameSync(at, `${at}.away`); mkdirSync(join(at, 'x'), { recursive: true })
+    r = await admin('POST', CLEAR, { expectName: held.name }); check(r.status === 200, `cleared (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+    const others = await waitFor(() => papers.filter(x => x !== stubborn && stored(x)).length, n => n === 0)
+    check(others === 0 && stored(stubborn), `its photos go from the store, all but the one it won't let go (${others} others left)`)
+    rmSync(at, { recursive: true }); renameSync(`${at}.away`, at)
+    check(await waitFor(() => stored(stubborn), x => !x, { ceilingMs: 90_000 }) === false, 'and that one when it is asked again')
+    r = await admin('POST', CLEAR, { expectName: held.name }); check(r.status === 404, `twice → 404 (got ${r.status})`)
+  })
+  const rows = await one(`SELECT (SELECT count(*) FROM field_prospect WHERE id = $1)::int + (SELECT count(*) FROM field_visit WHERE prospect_id = $1)::int + (SELECT count(*) FROM field_pack WHERE prospect_id = $1)::int + (SELECT count(*) FROM field_photo WHERE prospect_id = $1)::int AS n`, [first])
+  check(rows.n === 0 && !papers.some(stored), `nothing of it is left: no record, visit, pack or photo, nor a copy in the store (${rows.n} rows, ${papers.filter(stored).length} copies)`)
+  r = await add(ama, { id: first }); check(r.status === 404 && r.json?.data?.reason === 'cleared' && !await one('SELECT 1 FROM field_prospect WHERE id = $1', [first]), `her phone sending it again, its answer lost, doesn't bring it back (${r.status})`)
+  r = await ama('POST', `/api/scout/82brands/prospects/${first}/visits`, { id: randomUUID(), outcome: 'met' }); check(r.status === 404 && r.json?.data?.reason === 'cleared', `a visit her phone still held is refused, and says it was cleared (${r.status} ${r.json?.data?.reason})`)
+
+  console.log('== cleared by itself when its time is up')
+  const boss = new PgBoss({ connectionString: url })
+  boss.on('error', () => {})
+  await boss.start()
+  const night = async () => {
+    const id = await boss.send('field.retention', {})
+    return (await waitFor(() => boss.getJobById('field.retention', id), j => ['completed', 'failed'].includes(j?.state), { ceilingMs: 60_000 }))?.state
+  }
+  // Quiet for so many months, and a few days more or less; `made` is when we first had it, which says whose periods it keeps
+  const old = async (name, status, months, days, made = '3 years') => (await one(`INSERT INTO field_prospect (id, organization_id, area_id, scout_id, name, category, lat, lng, status, found_at, created_at, updated_at)
+    VALUES (gen_random_uuid(), $1, $2, $3, $4, 'craft', 6.2, 0.09, $5, now() - $7::interval, now() - $7::interval, now() - make_interval(months => $6, days => $8)) RETURNING id`, [orgs['82brands'], senchi, users.kojo, name, status, months, made, days])).id
+  const there = async id => !!(await one('SELECT 1 FROM field_prospect WHERE id = $1', [id]))
+  const [quiet, recent, no, noRecent, visited, papered] = [await old('Quiet', 'agreed', 12, 3), await old('Recent', 'found', 12, -3), await old('No', 'declined', 6, 3), await old('No, recent', 'declined', 6, -3), await old('Visited since', 'talking', 14, 0), await old('A photo since', 'talking', 14, 0)]
+  await q(`INSERT INTO field_visit (id, organization_id, prospect_id, scout_id, outcome, visited_at) VALUES (gen_random_uuid(), $1, $2, $3, 'met', now())`, [orgs['82brands'], visited, users.kojo])
+  await q(`INSERT INTO field_photo (id, organization_id, prospect_id, kind) VALUES (gen_random_uuid(), $1, $2, 'photo')`, [orgs['82brands'], papered])
+  const offId = (await one('SELECT id FROM field_photo WHERE prospect_id = $1', [papered])).id
+  r = await kojo('DELETE', `/api/scout/82brands/prospects/${papered}/photos/${offId}`); check(r.status === 200, `the photo is taken off again (got ${r.status})`)
+  r = await admin('GET', '/api/admin/scouts')
+  const until = id => r.json.prospects.find(p => p.id === id)?.keptUntil
+  const inAYear = (await one(`SELECT ((now() at time zone 'UTC')::date + interval '12 months')::date::text AS d`)).d
+  check(until(visited) === inAYear && until(papered) === inAYear, `the page says until when: ${until(visited)}, 12 months after today's visit`)
+  check(await night() === 'completed', 'the nightly job runs')
+  const left = [await there(quiet), await there(recent), await there(no), await there(noRecent), await there(visited), await there(papered)]
+  check(left.join() === 'false,true,false,true,true,true', `quiet for 12 months and 3 days: gone, 3 days less: kept; said no 6 months and 3 days ago: gone, 3 days less: kept; an old one visited since, or with a photo put on and taken off since: kept (${left})`)
+  check(await there(next.id), 'and one found today stays')
+
+  console.log('== how long is a setting, and what came before a change keeps its time')
+  const KEPT = 'rules.retention'
+  const periods = (await admin('GET', '/api/admin/rules/retention')).json
+  const was = { setting: (await one('SELECT to_jsonb(p) AS row FROM platform_setting p WHERE key = $1', [KEPT]))?.row, changes: (await q('SELECT id FROM setting_change WHERE key = $1', [KEPT])).map(x => x.id) }
+  try {
+    const put = settings => admin('PUT', '/api/admin/rules/retention', { settings: { ...periods.settings, ...settings }, basedOn: periods.updatedAt, reason: 'scout-check' })
+    r = await put({ prospectMonths: 3 }); check(r.status === 403, `without two-step sign-in → 403 (got ${r.status})`)
+    await withTwoStep(db, adminEmail, async () => {
+      r = await put({ prospectMonths: 25 }); check(r.status === 422, `past its bounds → 422 (got ${r.status})`)
+      r = await put({ prospectMonths: 3, prospectNoMonths: 1 }); check(r.status === 200, `3 months, and 1 after a no, are saved (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+    })
+    // As if it was changed five months ago
+    await q(`UPDATE setting_change SET created_at = now() - interval '5 months' WHERE key = $1 AND NOT (id = ANY($2))`, [KEPT, was.changes])
+    const [before, after, afterNo] = [await old('Before', 'found', 4, 0, '6 months'), await old('After', 'found', 4, 0, '4 months'), await old('After, no', 'declined', 2, 0, '4 months')]
+    const notice = async () => (await nobody('GET', '/privacy')).text.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+    const says = await waitFor(notice, t => t.includes('We delete all of it from our systems 3 months after the last visit or change, or 1 month after it if you said no.'), { everyMs: 2000 })
+    check(says.includes('We delete all of it from our systems 3 months after'), 'the privacy notice says the new ones')
+    check(await night() === 'completed', 'the job runs again')
+    const now = [await there(before), await there(after), await there(afterNo)]
+    check(now.join() === 'true,false,false', `quiet for 4 months: kept when found before the change, gone when after; a no 2 months ago, after it: gone (${now})`)
+  }
+  finally {
+    await q('DELETE FROM setting_change WHERE key = $1 AND NOT (id = ANY($2))', [KEPT, was.changes])
+    await q('DELETE FROM platform_setting WHERE key = $1', [KEPT])
+    if (was.setting) await q('INSERT INTO platform_setting SELECT * FROM jsonb_populate_record(NULL::platform_setting, $1::jsonb)', [JSON.stringify(was.setting)])
+    await boss.stop({ graceful: false }).catch(() => {})
+  }
+  const cleared = await q(`SELECT subject_id, actor_kind, actor_user_id, facts FROM activity_event WHERE action = 'prospect.cleared' AND subject_id = ANY($1)`, [[first, quiet, no]])
+  const [asked, byItself] = [cleared.find(x => x.subject_id === first), cleared.find(x => x.subject_id === quiet)]
+  check(cleared.length === 3 && asked?.actor_user_id === ownerId && asked.facts.why === 'request' && asked.facts.photos === papers.length && byItself?.actor_kind === 'job' && byItself.facts.why === 'retention', `the event log keeps that each was there, who cleared it and why, by id (${JSON.stringify(cleared.map(x => [x.actor_kind, x.facts]))})`)
 
   console.log('== nothing about anyone in the logs')
   const said = JSON.stringify([await q(`SELECT * FROM activity_event WHERE action LIKE 'prospect.%' OR action LIKE 'field_area.%'`), await q(`SELECT * FROM audit_log WHERE created_at > now() - interval '1 hour'`)])
