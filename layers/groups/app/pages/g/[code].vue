@@ -13,7 +13,9 @@
  * A surprise plan (#134, D180) shows nothing of itself until you join:
  * whoever opens the link might be the guest of honour. A trip a tour
  * organiser opened to join (#892, D416) shows someone new its day and a way
- * to take a place (OpenTrip), and nothing about anyone going.
+ * to take a place (OpenTrip), and nothing about anyone going. A plan on Ask to
+ * join (#1130, D428) shows someone outside its day and a way to ask (GroupAsk);
+ * its organisers let each one in here (GroupDoor).
  */
 import { groupError, stillOpen, useGroupApi, readGroupToken, type GroupStopView, type GroupView } from '../../composables/useGroup'
 
@@ -38,6 +40,8 @@ const days = computed(() => [...new Set(view.value.stops.map(s => s.date))])
 const me = computed(() => view.value.me)
 /** Someone new on a trip open to join (#892): the server sends no names, and the page is OpenTrip */
 const openToMe = computed(() => !!view.value.open && !me.value)
+/** Someone who has to ask to join (#1130): the server sends no names, and the page is GroupAsk */
+const askFirst = computed(() => !!view.value.ask && !me.value)
 const organisers = computed(() => view.value.members.filter(m => m.organiser).map(m => m.firstName))
 const listWords = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? ''
 // Open by the server's word and the clock: a vote can close between two looks
@@ -71,12 +75,16 @@ async function refresh(full = false) {
     const r = await api.get(full ? undefined : view.value.version, { stamp: view.value.booking?.stamp, check: checking, open: view.value.open?.state })
     if ('same' in r) return
     const known = new Set(view.value.questions.map(q => q.id))
+    // They asked, and an organiser let them in while this page was open
+    if (r.me && view.value.ask?.mine?.state === 'waiting') letIn.value = true
     view.value = r
     // A new question comes up: a member gets the cards for it, unless a sheet is open (D160)
     if (r.me && !joining.value && !stopOpen.value && !people.value && !roster.value && !flightsOpen.value && r.questions.some(q => !known.has(q.id) && stillOpen(q) && !q.mine)) deckOpen.value = true
   }
   catch { /* no signal: the page shows what it last had */ }
 }
+/** Let in just now: said once, at the top of the plan they can read now */
+const letIn = ref(false)
 /* Back from Paystack (#101): for two minutes, each look also asks the server to check my share with Paystack */
 let checking = false
 let poll: ReturnType<typeof setInterval> | undefined
@@ -101,7 +109,7 @@ onBeforeUnmount(() => {
 
 /** The footer ends above the bar at the bottom (#841) */
 const dock = ref<HTMLElement | null>(null)
-useDockSpace(dock, { guess: '12rem', on: () => !view.value.locked && !openToMe.value })
+useDockSpace(dock, { guess: '12rem', on: () => !view.value.locked && !openToMe.value && !askFirst.value })
 
 /* Sheets, each loaded only when opened */
 const joining = ref(false)
@@ -145,18 +153,21 @@ async function decide(id: string, add: boolean) {
 }
 
 const openSettings = ref(false)
+const doorOpen = ref(false)
 /** An approved organiser's phone may open this plan for people to join; the server decides */
 const mayOpen = ref(false)
 onMounted(() => { mayOpen.value = readOrganiserMax() > 0 })
 async function openJoined() {
   await refresh(true)
+  letIn.value = false
   window.scrollTo({ top: 0 })
 }
 
-const inviteUrl = () => `${location.origin}/g/${code}?utm_source=whatsapp&utm_campaign=group-invite`
+const inviteUrl = () => `${location.origin}/g/${code}?utm_source=share&utm_campaign=group-invite`
 const inviteText = computed(() => view.value.surprise
   ? `Help plan a surprise for ${view.value.surprise.forName}: see the day, vote and comment. Don't send this link to ${view.value.surprise.forName}.`
   : view.value.open ? `${title.value}, ${longDay(view.value.date)}. See the day and take a place.`
+  : view.value.joinBy === 'ask' ? `${view.value.occasion}, ${longDay(view.value.date)}. See the day and ask to join.`
   : view.value.locked ? 'Help plan this: join to see the day, vote and comment.' : `Help plan ${title.value}, ${longDay(view.value.date)}: see the day, vote and comment.`)
 /** A booking that still stands has the wishes already (#868): they can't be changed here */
 const wishesSent = computed(() => !!view.value.booked || (!!view.value.booking && !['cancelled', 'refunded', 'expired'].includes(view.value.booking.status)))
@@ -166,10 +177,12 @@ const albumOpen = computed(() => !view.value.locked && !!view.value.date && new 
 
 /** The day, and the town the trip is in when its stops' places say (#1198) */
 const when = () => `${longDay(view.value.date)}${view.value.town ? ` in ${view.value.town}` : ''}`
-const about = () => view.value.locked ? 'A plan shared with you. Join to see it.' : openToMe.value ? `${when()}, with ${view.value.open!.organiser?.name ?? 'your organiser'}. See the day and take a place.` : `The plan for ${when()}. Vote on the choices and comment.`
+/** On Ask to join the link may be anywhere: its preview names the occasion and the day, not the name they gave the plan, which can be a person's (#1130) */
+const linkTitle = computed(() => view.value.joinBy === 'ask' ? view.value.occasion : title.value)
+const about = () => view.value.locked ? 'A plan shared with you. Join to see it.' : openToMe.value ? `${when()}, with ${view.value.open!.organiser?.name ?? 'your organiser'}. See the day and take a place.` : view.value.joinBy === 'ask' ? `${longDay(view.value.date)}. See the day and ask to join.` : `The plan for ${when()}. Vote on the choices and comment.`
 useSeoMeta({
-  title: () => openToMe.value ? `${title.value}, ${shortDay(view.value.date)} · ${appName}` : `${title.value}, planned together · ${appName}`,
-  ogTitle: () => openToMe.value ? (isQuiet(view.value.theme) ? title.value : `Come along: ${title.value}`) : `${title.value}: plan it together`,
+  title: () => openToMe.value ? `${title.value}, ${shortDay(view.value.date)} · ${appName}` : `${linkTitle.value}, planned together · ${appName}`,
+  ogTitle: () => openToMe.value ? (isQuiet(view.value.theme) ? title.value : `Come along: ${title.value}`) : `${linkTitle.value}: plan it together`,
   description: about,
   ogDescription: about,
   robots: 'noindex, nofollow'
@@ -179,11 +192,12 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 
 <template>
   <LazyOpenTrip v-if="openToMe" :view="view" :code="code" :ready="ready" @joined="openJoined" @changed="refresh(true)" />
+  <LazyGroupAsk v-else-if="askFirst" :view="view" :code="code" :ready="ready" @changed="refresh(true)" @back="openJoined" />
   <div v-else class="pb-6 font-sans">
     <div class="mx-auto max-w-xl px-4">
       <div class="flex min-h-[52px] items-center justify-between gap-2">
         <span class="text-sm font-bold text-theme-muted">{{ me ? `You're in as ${me.firstName}` : view.locked ? 'Planning together' : `Planning together · ${view.members.length} in` }}</span>
-        <ShareButton label="Invite" :title="`${title}, ${shortDay(view.date)}`" :text="inviteText" :url="inviteUrl" />
+        <ShareButton label="Invite" :title="`${linkTitle}, ${shortDay(view.date)}`" :text="inviteText" :url="inviteUrl" />
       </div>
 
       <!-- The pass -->
@@ -199,6 +213,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           </div>
         </template>
       </DsTicket>
+
+      <p v-if="letIn && me" class="letin mt-3" role="status"><b class="block font-extrabold">You're in, {{ me.firstName }}</b><span class="block text-sm">Now you can see who's coming, vote and comment.</span></p>
+      <LazyGroupDoor v-if="me && !view.open" :view="view" :code="code" @changed="refresh(true)" @change="doorOpen = true" />
 
       <OfflineNote text="No signal. This is the plan as it was when you last opened it." class="mt-3" />
 
@@ -318,6 +335,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     <LazyGroupSurpriseSheet v-if="surpriseOpen" :view="view" :code="code" @changed="refresh(true)" @close="surpriseOpen = false" />
     <LazyGroupRosterSheet v-if="roster" :view="view" :code="code" @changed="refresh(true)" @close="roster = false" />
     <LazyGroupFlightSheet v-if="flightsOpen && view.flights" :view="view" :code="code" @changed="refresh(true)" @close="flightsOpen = false" />
+    <LazyGroupDoorSheet v-if="doorOpen" :view="view" :code="code" @changed="refresh(true)" @close="doorOpen = false" />
     <LazyOpenTripSheet v-if="openSettings" :code="code" :version="view.version" :title="title" @changed="refresh(true)" @close="openSettings = false" />
     <LazyGroupPeopleSheet v-if="people" :view="view" :code="code" :start="people" @changed="refresh(true)" @left="refresh(true)" @close="people = null" />
   </div>
@@ -329,6 +347,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 .stub { display: flex; flex-direction: column; gap: 0.375rem; padding: 0.75rem; font-size: 0.875rem; }
 .stub small { display: block; font-size: 0.6875rem; opacity: 0.88; }
 .join { padding: 1rem; border: 2px solid var(--theme-accent); border-radius: 20px; }
+.letin { padding: 0.75rem 1rem; border: 2px solid var(--theme-accent); border-radius: 18px; }
 .answer { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 56px; padding: 0.75rem 1rem; border-radius: 18px; background: var(--ds-surface-tint); color: var(--ds-ink); text-align: left; }
 .sky { position: relative; display: flex; flex-direction: column; gap: 0.625rem; padding: 0; list-style: none; }
 .sky::before { content: ''; position: absolute; left: 3.25rem; top: 0; bottom: 0; width: 0.875rem; border-radius: 0.5rem; background: linear-gradient(180deg, #fde2c4 0%, #fff1c9 14%, #cfe9f7 34%, #9fd3ee 58%, #fbd59a 84%, #f0a37a 100%); }

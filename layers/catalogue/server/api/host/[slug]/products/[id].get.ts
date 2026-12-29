@@ -5,6 +5,7 @@ import { organization, partnerProfile, partnership, product, scheduleException, 
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '~~/layers/booking/shared/utils/reminderRules'
+import { PERCENT_RULES } from '../../../../../shared/utils/percentRules'
 
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
 import { agreedPrices } from '../../../../../../booking/server/utils/rateCards'
@@ -55,6 +56,8 @@ export default defineEventHandler(async (event) => {
     partnership: deal ?? null,
     rateBasis,
     margin: marginPesewas({ rateBasis, netRatePesewas: p.netRatePesewas, publicPricePesewas: p.publicPricePesewas, markupPercent: p.markupPercent, commissionPercent: deal?.commissionPercent }, kindTaxes, fee),
+    /** How far a markup and what a partner keeps can go (#1084) */
+    percents: await rulesNow(PERCENT_RULES),
     /** Paystack's fee as a fraction, from System → Payments (#659): the price preview grosses it in as saving will */
     feeRate: fee,
     /** The taxes on this kind of item while they're on (#549, D215): the price preview splits them out */

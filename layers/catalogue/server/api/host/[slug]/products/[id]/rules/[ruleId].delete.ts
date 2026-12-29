@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 
 /** DELETE /api/host/:slug/products/:id/rules/:ruleId (#28) */
 export default defineEventHandler(async (event) => {
@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
     .where(and(eq(scheduleRule.id, ruleId), eq(scheduleRule.productId, productId), eq(scheduleRule.organizationId, org.id)))
     .returning({ id: scheduleRule.id })
   if (!deleted.length) throw createError({ statusCode: 404, statusMessage: 'Rule not found' })
-  await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'schedule.rule.remove', targetType: 'product', targetId: productId, status: 'success' })
+  await trace({ action: 'schedule.rule.remove', userId: user.id, subject: { type: 'product', id: productId } })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
   // The product's slots follow its schedule within a minute (#34)

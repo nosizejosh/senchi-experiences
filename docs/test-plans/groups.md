@@ -18,7 +18,7 @@ Tests for planning together: sharing a plan, joining, votes, comments, suggestio
 **Steps:**
 1. On Phone A open `/plan/lake-day-out`, pick a date a month ahead and 6 people.
 2. Under the day, tap **Plan it together**.
-3. Type a first name (Ama) and Phone A's number, tap **Next**.
+3. Leave **Who can join?** on **Anyone with the link**. Type a first name (Ama) and Phone A's number, tap **Next**.
 
 **Expected:** a sheet asks for a 6-digit code and says it was texted to that number. A text arrives: "123456 is your code to plan a Lake day-out together. It works for 10 minutes." (with your code).
 
@@ -477,7 +477,7 @@ System → Groups and split payment (#548, D191, D193) and an occasion that pays
 ### J4. Saving · 3 min · sysadmin
 **Steps:**
 1. Tap **Undo changes** (J3's numbers weren't saved), then set the hours to pay to 48 and the group booking hold to 30, and tap **Save**.
-2. Open System → Audit log.
+2. Open System → Activity.
 
 **Expected:** after 1: "Saved" with "payHours: 24 → 48, chooseMinutes: 15 → 30" and "Last saved …". After 2: an entry `split.settings.update` with the same changes.
 
@@ -752,7 +752,7 @@ Saving needs two-step sign-in. Put the settings back at the end (N4).
 ### N1. The settings and their defaults · 2 min · sysadmin
 **Steps:** Open **System → Groups and split payment** and scroll below the split payment's settings.
 
-**Expected:** a **Shared plans** card: **People who may join one plan** 200 (10 to 200, "Members with their own link, not names on the list. At most 200: a day is priced for up to 200 guests."), **People a plan's list can name** 200 (10 to 200, "At most 200: a day is priced for up to 200 guests.") and **A surprise's stop opens before it starts** 30 minutes (0 minutes to 240 minutes, in steps of 5: 32 is refused).
+**Expected:** a **Shared plans** card: **People who may join one plan** 200 (10 to 200, "Members with their own link, not names on the list. At most 200: a day is priced for up to 200 guests."), **People a plan's list can name** 200 (10 to 200, "At most 200: a day is priced for up to 200 guests.") and **A surprise's stop opens before it starts** 30 minutes (0 minutes to 240 minutes, in steps of 5: 32 is refused). Under them (#1130): **Who can join a new plan, to begin with** Anyone with the link, **People who may wait to be let in to one plan** 30 (5 to 200), **Plans one phone number may be waiting on at once** 5 (1 to 20), **Requests this close together go as one message** 5 minutes (1 to 120) and **A no keeps the person's first name for** 14 days (1 to 60).
 
 ### N2. The list stops at the set number · 6 min · guest
 **Steps:**
@@ -902,3 +902,106 @@ Phone A is the organiser and Phone B a friend, as in section 0.
 **Steps:** Make Phone B an organiser. On Phone B add a wish and save it, then leave the plan. Look at Phone A.
 
 **Expected:** Phone B's wish is gone; Phone A's stay.
+
+## R. Who can join (#1130, #1065, D428)
+
+Use three browsers, each with its own number: **Kojo**, who shares the plan (+44 7700 900601), **Efua** (+44 7700 900602) and **Yaw** (+44 7700 900603). Numbers outside Ghana need no code. For the messages in R8, share the plan with Phone A's number from section 0 instead.
+
+### R1. Both ways explained before the link exists · 3 min · guest
+**Steps:** As Kojo, in the planner, tap **Plan it together**.
+
+**Expected:** **Who can join?** shows two choices, both with their words: **Anyone with the link** ("For a group chat…"), chosen, and **Ask to join** ("For a post, or a link that may travel…"). First name and phone number are under them.
+
+### R2. Share it as Ask to join · 2 min · guest
+**Steps:** Pick **Ask to join**, type Kojo and his number, tap **Next**.
+
+**Expected:** the plan opens. Under the ticket: "Ask to join is on. People with the link see the day, never who's in." and **Change**.
+
+### R3. What someone outside sees · 3 min · guest
+**Steps:** Tap **Invite**, copy the link, and open it as Efua.
+
+**Expected:** "Kojo is planning this", the occasion, the day and about what it costs a person, the day's stops at their times, and **Ask to join**. No names but Kojo's, no comments, no votes, no meeting place. The shared words say "See the day and ask to join."
+
+### R4. Ask · 3 min · guest
+**Steps:**
+1. As Efua tap **Ask to join**. Type Efua, her number, and "ring me on 024 455 5019" as the line. Tap **Next**.
+2. Change the line to "Ama's cousin, from the choir" and tap **Next**.
+
+**Expected:** 1: "Keep your line to 200 characters, with no links or phone numbers." 2: "You've asked, Efua", and, as her number is abroad, that I can't message it, so she should come back to this page.
+
+### R5. Let her in · 3 min · guest
+**Steps:** Leave both pages open. On Kojo's page wait up to 15 seconds, then tap **Let in**.
+
+**Expected:** "1 person wants to join", with Efua and her line, and no number. After **Let in**, Efua's page turns into the plan within 15 seconds: "You're in, Efua", who's in, comments and where to meet.
+
+### R6. Not this time · 4 min · guest
+**Steps:**
+1. As Yaw ask to join, with no line. As Kojo tap **Not this time**.
+2. Clear Yaw's browser data for the site (or use a new private window), open the link and ask again with the same number.
+
+**Expected:** 1: Kojo saw "Didn't say more" under Yaw. Yaw's page says "Not this time" and offers **Plan a day**. 2: "I can't check that number from here. If you've opened or asked to join this plan before, use that phone, or ask an organiser to help." (With a Ghana number and its code: "The organisers have closed this plan to you. If that looks wrong, ask them.")
+
+### R7. Change your mind · 2 min · guest
+**Steps:** As Kojo open **Who's in**, find Yaw under **Not in this plan** and tap **Allow again**. As Yaw ask once more, then tap **Take it back**.
+
+**Expected:** Yaw can ask again, and nobody was added by Allow again. After **Take it back** his page offers **Ask to join** as at first, and Kojo's list of who asks is empty.
+
+### R8. The messages · 10 min · sysadmin
+**Steps:** With a plan shared by Phone A on **Ask to join**, have two people ask within a minute. Wait 6 minutes. Then let one of them in, using an allowlisted Ghana number for that person if you have a second.
+
+**Expected:** Phone A gets one text: "… 2 people ask to join your trip on …. Let them in, or say not this time." with the plan's link and no names. The one let in gets "… you're in, for the trip on …".
+
+### R9. Take someone out · 4 min · guest
+**Steps:** As Efua write a comment. As Kojo open **Who's in**, tap **Take out** by Efua, read the box, then **Take Efua out**.
+
+**Expected:** the box says her comments, votes and place go, that her number can't join again unless allowed, that she stops seeing the plan now, and that I won't message her. After it, her comment is gone, **Not in this plan** lists her as taken out, and her page is back to what R3 shows. Asking again is refused as in R6.
+
+### R10. Open it to anyone with the link · 3 min · guest
+**Steps:** As Kojo tap **Change**, pick **Anyone with the link**, read, tap **Yes, let anyone with the link join**. Open the link in a new private window.
+
+**Expected:** before the yes: "This opens the plan up. Everyone with the link will read first names and comments again, wherever you've posted it." After it the page says "Anyone with the link can join.", and the new window reads the plan and who's in, with **Join**. Efua, taken out in R9, is still refused if she joins with her number.
+
+### R11. A plan left alone · 2 min · guest
+**Steps:** Share another plan without touching **Who can join?**. Open its link in a private window.
+
+**Expected:** as before this change: the plan, who's in, and **Join**.
+
+### R12. A surprise people ask to join · 4 min · guest
+**Steps:** On a plan set to **Ask to join**, tap **Make it a surprise** for Kofi with his number (+44 7700 900604). Open the link in a private window, and ask to join with Kofi's number.
+
+**Expected:** the page shows no name, day or stops, only a way to ask. Kofi is told "That code didn't work. Check the message, or ask for a new code."
+
+### R13. The guest of honour asked first · 4 min · guest
+**Steps:** On a plan set to **Ask to join** that isn't a surprise, ask to join as Kofi (+44 7700 900605) in a private window. As the organiser, see Kofi under "1 person wants to join". Then tap **Make it a surprise** for Kofi with that number.
+
+**Expected:** Kofi's request is gone from the organiser's page, and nobody can let him in. His page shows no name, day or stops, and asking again says "That code didn't work. Check the message, or ask for a new code."
+
+## S. Going with friends? on the home page (#1131)
+
+### S1. From the home page to a shared plan · 5 min · guest
+**Steps:**
+1. On a phone, in a private window, open the home page and scroll to the dark **Going with friends?** box near the end. Tap anywhere on it.
+2. Tap an occasion that isn't marked "Coming soon", then **Plan your day** (or trip) near the top.
+3. Answer the questions, or tap **Show me my day**.
+
+**Expected:** the box reads "Plan it together, vote on the stops, and each pay your own share." with nothing about "soon". 1: the page goes up to **Pick an occasion**, with "Pick one that's open and I'll lay out a day. Then you send it to your friends, and they vote." 3: as the day appears, **Plan it together** opens by itself.
+
+### S2. It opens once · 2 min · guest
+**Steps:** In the sheet from S1 tap **Not now**. Reload the page.
+
+**Expected:** the day stays, the address no longer has `together`, and the sheet doesn't open again. The **Plan it together** button under the day still opens it.
+
+### S3. Without the box · 1 min · guest
+**Steps:** In a new private window open the home page and tap an occasion, then **Plan your day** and **Show me my day**.
+
+**Expected:** the heading over the occasions says "Or pick an occasion", and no sheet opens by itself.
+
+### S4. By way of the ideas · 3 min · guest
+**Steps:** In a new private window tap the box, tap an occasion, then **Or build your own from ideas**. Keep two ideas and tap **See my day**.
+
+**Expected:** the day has the two you kept, and **Plan it together** opens by itself.
+
+### S5. With the keyboard · 2 min · guest
+**Steps:** On a laptop, press Tab until the box has a ring round it. Press Enter, then Tab.
+
+**Expected:** a screen reader says a link: "Going with friends? Plan it together, vote on the stops, and each pay your own share. Pick an occasion to start." After Enter the page is at **Pick an occasion**, and Tab goes on to the kinds of occasion.

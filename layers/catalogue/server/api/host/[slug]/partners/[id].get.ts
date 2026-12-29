@@ -6,6 +6,7 @@ import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { PARTNER_ANSWER_RULES, PARTNER_HOURS_MIN, partnerHoursMax } from '~~/layers/booking/shared/utils/partnerAnswerRules'
 import { partnerHoursHistory } from '~~/layers/booking/server/utils/partnerHours'
 import { REMINDER_RULES } from '~~/layers/booking/shared/utils/reminderRules'
+import { PERCENT_RULES } from '../../../../../shared/utils/percentRules'
 
 /** GET /api/host/:slug/partners/:id — one partnership: terms, partner profile, products (#28), licences and checks (#136) */
 export default defineEventHandler(async (event) => {
@@ -47,6 +48,8 @@ export default defineEventHandler(async (event) => {
       openHour: window.openHour, closeHour: window.closeHour, nextMorningHour: window.nextMorningHour,
       canEdit: isSystemAdmin(user.role) || role === 'owner', history: await partnerHoursHistory(deal.id)
     },
+    /** How far a commission and what a partner keeps can go (#1084) */
+    percents: await rulesNow(PERCENT_RULES),
     profile: profile ?? null,
     products,
     // Licences and checks this host keeps for the partner (#136, D166), archived ones too

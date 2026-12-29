@@ -119,7 +119,6 @@ nuxt-layers-starter/
 │   ├── middleware/               # Request middleware
 │   └── utils/                    # Server utilities
 │       ├── auth.ts               # Better Auth configuration
-│       ├── auditLogger.ts        # Audit logging
 │       ├── db.ts                 # Database connection
 │       ├── drivers.ts            # Redis, Resend, PostgreSQL
 │       ├── stripe.ts             # Stripe integration
@@ -222,7 +221,7 @@ const { isNotificationsSlideoverOpen } = useDashboard()
 - [Accounts & Identity](./01a-accounts.md) - User vs Account model
 - [Database](./02-database.md) - Schema and ORM usage
 - [Payments](./03-billing.md) - Stripe and Polar integration
-- [Audit Logging](./04-audit-logging.md) - Event logging system
+- [Traceability](./69-traceability.md) - Event logging system
 - [Admin API](./05-admin-api.md) - Admin endpoints and AdminTable
 - [Middleware](./06-middleware.md) - Request processing chain
 - [Caching](./07-caching-and-drivers.md) - Redis/KV caching and drivers

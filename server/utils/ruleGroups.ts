@@ -3,6 +3,7 @@ import { WEATHER_RULES } from '../../layers/booking/shared/utils/weatherRules'
 import { REMINDER_RULES } from '../../layers/booking/shared/utils/reminderRules'
 import { LIVE_DAY_RULES } from '../../layers/booking/shared/utils/liveDayRules'
 import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES } from '../../layers/catalogue/shared/utils/plannerRules'
+import { PERCENT_RULES } from '../../layers/catalogue/shared/utils/percentRules'
 import { PARTNER_SCHEDULE_RULES } from '../../layers/catalogue/shared/utils/partnerScheduleRules'
 import { GROUP_RULES } from '../../layers/groups/shared/utils/groupRules'
 import { MEMORY_RULES } from '../../layers/memories/shared/utils/memoryRules'
@@ -29,6 +30,7 @@ import { RETENTION_RULES } from '../../layers/booking/shared/utils/retentionRule
 import { COMPANY_RULES } from '../../layers/booking/shared/utils/companyRules'
 import { REFUND_RULES } from '../../layers/booking/shared/utils/refundRules'
 import { RATING_RULES } from '../../layers/booking/shared/utils/ratings'
+import { ACTIVITY_ALERT_RULES, ACTIVITY_KEEP_RULES } from '../../layers/activity/shared/utils/activityRules'
 import { MESSAGE_RULES } from '../../layers/messaging/shared/utils/messageRules'
 
 /**
@@ -36,7 +38,7 @@ import { MESSAGE_RULES } from '../../layers/messaging/shared/utils/messageRules'
  * `/api/admin/rules/<key>` and the page's `<AdminRuleSettings group="…">`
  * name one of these. Add a group here when its area moves to settings.
  */
-export const RULE_GROUPS: Record<string, RuleGroup<RuleValues>> = Object.fromEntries(([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, KEEP_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, HUNT_RULES, AROUND_RULES, AROUND_HOST_RULES, ORGANISER_RULES, SCOUT_RULES, PACK_RULES, PIPELINE_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, HOST_CHARGE_RULES, COMPANY_RULES, REFUND_RULES, RETENTION_RULES, MESSAGE_RULES, IN_STAY_RULES, RATING_RULES, ...Object.values(AI_DESK_RULES)] as unknown as RuleGroup<RuleValues>[]).map(g => [g.key, g]))
+export const RULE_GROUPS: Record<string, RuleGroup<RuleValues>> = Object.fromEntries(([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, KEEP_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, HUNT_RULES, AROUND_RULES, AROUND_HOST_RULES, ORGANISER_RULES, SCOUT_RULES, PACK_RULES, PIPELINE_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, PERCENT_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, HOST_CHARGE_RULES, COMPANY_RULES, REFUND_RULES, RETENTION_RULES, ACTIVITY_KEEP_RULES, ACTIVITY_ALERT_RULES, MESSAGE_RULES, IN_STAY_RULES, RATING_RULES, ...Object.values(AI_DESK_RULES)] as unknown as RuleGroup<RuleValues>[]).map(g => [g.key, g]))
 
 export function ruleGroupOf(key: string | undefined): RuleGroup<RuleValues> {
   const g = key ? RULE_GROUPS[key] : undefined

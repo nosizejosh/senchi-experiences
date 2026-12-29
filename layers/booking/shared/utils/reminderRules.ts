@@ -37,6 +37,9 @@ export interface ReminderRules {
   companyCatchUpDays: number
 }
 
+/** Each setting's default, kept apart from the group so a guest page that needs one carries only these (#1174) */
+export const REMINDER_DEFAULTS: ReminderRules = { pushDaysAhead: 2, pushFrom: 480, pushUntil: 1200, splitLastHours: 3, splitLastAfterStartMinutes: 60, splitNudgeGapHours: 6, checkWarnDays: 30, checkCatchUpDays: 3, themeBundleAgainDays: 3, companyBeforeDays: 7, companyAfterDays: 1, companyFrom: 480, companyCatchUpDays: 3 }
+
 export const REMINDER_RULES: RuleGroup<ReminderRules> = {
   key: 'reminders',
   title: 'Reminders and alerts',
@@ -56,5 +59,5 @@ export const REMINDER_RULES: RuleGroup<ReminderRules> = {
     { key: 'companyFrom', kind: 'number', label: '…from this time of day', unit: 'time', min: 0, max: 720, step: 60 },
     { key: 'companyCatchUpDays', kind: 'number', label: '…the one after the due day still up to this many days late', help: 'In case the job was down, or the billing email was added late. The one before can go until the day before the due day.', unit: 'days', min: 1, max: 7 }
   ],
-  defaults: { pushDaysAhead: 2, pushFrom: 480, pushUntil: 1200, splitLastHours: 3, splitLastAfterStartMinutes: 60, splitNudgeGapHours: 6, checkWarnDays: 30, checkCatchUpDays: 3, themeBundleAgainDays: 3, companyBeforeDays: 7, companyAfterDays: 1, companyFrom: 480, companyCatchUpDays: 3 }
+  defaults: REMINDER_DEFAULTS
 }

@@ -20,10 +20,11 @@ export function isEmail(input: string | null | undefined): boolean {
 /**
  * The Ask on WhatsApp link (#189): wa.me with the page the guest is on, so
  * the person answering knows what they are looking at. The number is site
- * configuration; null when it is missing or not a phone number.
+ * configuration; null when it is missing or not a phone number. Nuxt hands
+ * over a setting written in digits alone as a number (#1176).
  */
-export function whatsappLink(number: string | null | undefined, pageUrl?: string): string | null {
-  const phone = normalisePhone(number ?? '')
+export function whatsappLink(number: string | number | null | undefined, pageUrl?: string): string | null {
+  const phone = normalisePhone(String(number ?? ''))
   if (!phone) return null
   const text = pageUrl ? `Hi! I have a question about this page: ${pageUrl}` : 'Hi! I have a question.'
   return `https://wa.me/${phone.slice(1)}?text=${encodeURIComponent(text)}`

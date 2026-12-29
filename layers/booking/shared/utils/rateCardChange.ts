@@ -18,6 +18,22 @@ const price = (c: CardFacts | null, id: string) => {
   return p ? [formatCedis(p.pesewas), priceBasisLabel(p.basis ?? '')].filter(Boolean).join(' ') : 'none'
 }
 
+/**
+ * A price is agreed for a unit, and the page said which. The products whose
+ * unit isn't what it said any more, in words, and whether one that is new to
+ * the card came with none, from a page opened before it was asked for (#1003).
+ */
+export function unitsMoved(rows: Array<{ productId: string, priceBasis?: string }>, now: Map<string, { name: string, priceBasis: string }>, onCard: ReadonlySet<string>): { missing: boolean, moved: string[] } {
+  const words = (basis: string) => priceBasisLabel(basis) || basis
+  return {
+    missing: rows.some(r => !r.priceBasis && !onCard.has(r.productId)),
+    moved: rows.flatMap((r) => {
+      const p = now.get(r.productId)
+      return p && r.priceBasis && r.priceBasis !== p.priceBasis ? [`${p.name} is now priced for ${words(p.priceBasis)}, not ${words(r.priceBasis)}.`] : []
+    })
+  }
+}
+
 /** Every part that differs, in words, the days first; empty when only the note did. `before` is null for a new card */
 export function cardChanges(before: CardFacts | null, after: CardFacts): CardChange[] {
   const ids = [...new Set([...Object.keys(before?.prices ?? {}), ...Object.keys(after.prices)])]

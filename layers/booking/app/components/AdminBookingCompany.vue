@@ -269,7 +269,7 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
             <template v-if="i.share">The company's share of the team trip · </template>Issued {{ i.issuedAt.slice(0, 10) }}{{ i.po ? ` · purchase order ${i.po}` : '' }}<template v-if="i.status === 'issued' && i.paid.leftPesewas"> · {{ staffCedis(i.paid.leftPesewas) }} left to pay</template><template v-if="i.status === 'void'"> · void: {{ i.voidReason }}</template>
           </p>
           <p v-if="i.outOfDate" class="text-xs text-warning">Out of date: the company's share is now {{ staffCedis(i.sharePesewas ?? null) }}. Issue it again.</p>
-          <p v-if="i.lastSentAt" class="text-xs text-muted">{{ i.lastSendResult === 'held' ? 'Held in the outbox' : 'Emailed' }} {{ i.lastSentAt.slice(0, 10) }}<template v-if="(i.sentCount ?? 0) > 1"> ({{ i.sentCount }} times)</template></p>
+          <p v-if="i.lastSentAt" class="text-xs text-muted">{{ i.lastSendResult === 'held' ? 'Held in the outbox' : i.lastSendResult ? 'Emailed' : 'Emailed or held' }} {{ i.lastSentAt.slice(0, 10) }}<template v-if="(i.sentCount ?? 0) > 1"> ({{ i.sentCount }} times)</template></p>
           <div v-if="canEdit && i.status === 'issued'" class="flex gap-3">
             <UButton v-if="(!ended || credit?.chargePesewas) && i.emailable" size="xs" variant="link" icon="i-lucide-mail" label="Email it" class="px-0" @click="sending = i.number" />
             <UButton size="xs" color="error" variant="link" label="Void it" class="px-0" @click="voiding = i.number" />

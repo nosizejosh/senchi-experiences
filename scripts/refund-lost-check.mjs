@@ -57,6 +57,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -74,6 +75,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
 boss.on('error', () => {})
 await boss.start()
@@ -556,7 +558,7 @@ try {
     said = await textFor(g, from, 'paid for')
     check(v.status === 'paid' && v.leftPesewas === 0, `the rest paid: paid, nothing left (${v.status}, ${v.leftPesewas})`)
     check(said.includes(`Paid GHS ${gh(v.totalPesewas)} of GHS ${gh(v.totalPesewas)}.`) && !said.includes('due by'), `its receipt asks for nothing (${said.slice(0, 160)})`)
-    await db.query(`UPDATE audit_log SET created_at = created_at - interval '10 minutes' WHERE target_id = $1 AND action = 'booking.message_sent'`, [g.code])
+    await db.query(`UPDATE booking SET messages_sent = NULL WHERE code = $1`, [g.code])
     from = texts.length
     await admin('POST', `/api/host/senchi/bookings/${g.code}/messages`, { kind: 'booking' })
     said = await textFor(g, from, 'booking')
@@ -580,13 +582,15 @@ try {
 
     // One a change put back to booked before D360: the migration finds it, once, and nothing else
     const again = readFileSync(new URL('../supabase/migrations/0123_paid_again_after_a_goodwill.sql', import.meta.url), 'utf8')
+    // A migration writes the old log's own table, not this check's view of the new one (#1037)
+    const migrate = async () => { await db.query('SET search_path = public, pg_temp'); try { return await db.query(again) } finally { await db.query('RESET search_path') } }
     const k = await book([SLUG], 2, inDays(46))
     await paid(await checkout(k))
     await db.query(`UPDATE booking SET status = 'confirmed' WHERE code = $1`, [h.code])
     // …nor one that is short for another reason: each made from the paid one, then put back
     const only = async (what, change, undo) => {
       await db.query(change, [h.code])
-      await db.query(again)
+      await migrate()
       const s = (await db.query('SELECT status FROM booking WHERE code = $1', [h.code])).rows[0].status
       await db.query(undo, [h.code])
       check(s === 'confirmed', `not one ${what} (${s})`)
@@ -596,11 +600,11 @@ try {
     await only('paid in shares', `UPDATE booking SET split = 'equal' WHERE code = $1`, 'UPDATE booking SET split = NULL WHERE code = $1')
     await only('with a payment held to go back', `UPDATE payment SET refund_held_at = now() WHERE purpose = 'balance' AND booking_id = ${mine}`, `UPDATE payment SET refund_held_at = NULL WHERE booking_id = ${mine}`)
     await only('whose total rose', 'UPDATE booking SET total_pesewas = total_pesewas + 100 WHERE code = $1', 'UPDATE booking SET total_pesewas = total_pesewas - 100 WHERE code = $1')
-    await db.query(again)
+    await migrate()
     const now = async x => (await db.query('SELECT status FROM booking WHERE code = $1', [x.code])).rows[0].status
     check(await now(h) === 'paid' && await now(k) === 'confirmed', `a paid one put back to booked is paid again; one with its balance to come isn't (${await now(h)}, ${await now(k)})`)
-    await db.query(again)
-    const told = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = $1 AND details LIKE '%#918%'`, [h.code])).rows[0].n
+    await migrate()
+    const told = (await db.query(`SELECT count(*)::int AS n FROM public.audit_log WHERE target_id = $1 AND details LIKE '%#918%'`, [h.code])).rows[0].n
     check(told === 1, `in its history once, however often it runs (${told})`)
 
     // A cheaper weather change came off the price: a dearer date later is owed in full. The change's row as applyChange() leaves it
