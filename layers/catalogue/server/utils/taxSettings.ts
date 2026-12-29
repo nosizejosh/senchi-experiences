@@ -1,7 +1,7 @@
 import { desc, eq, sql } from 'drizzle-orm'
 import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { settingStore } from '~~/server/utils/settingStore'
 import { taxDiff, taxProblems, taxWithDefaults, type TaxSettings } from '../../shared/utils/tax'
 
@@ -43,7 +43,7 @@ export async function saveTaxSettings(next: TaxSettings, opts: { userId: string,
     return { changes, updatedAt: now.toISOString() }
   })
   store.drop()
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'taxes.settings_changed', targetType: 'platform_setting', targetId: TAXES_KEY, details: JSON.stringify({ reason, changes: out.changes }) })
+  await trace({ action: 'taxes.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: TAXES_KEY }, facts: { reason }, change: out.changes })
   return out
 }
 

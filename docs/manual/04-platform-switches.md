@@ -6,7 +6,7 @@ audience: [sys-admin]
 
 # Platform switches
 
-**Settings in the back office.** Some settings change from System instead of Railway, take effect within a minute and are recorded in the audit log:
+**Settings in the back office.** Some settings change from System instead of Railway, take effect within a minute and are recorded in System → Activity:
 
 - **System → Concierge** (#61, D251): the AI concierge's monthly cap, the percent at which you get an email, and the rates its spend is counted at. Needs two-step sign-in and a reason ([32 The concierge](32-concierge.md)).
 - **System → Suggestions** (#216): the points the planner gives when it picks a stay for a trip (made for the occasion, the feel and spend asked for, empty beds, units put together, tight, the host's own stay, on request, and the price bands for stays with none set). Change a number and the **Try a trip** list on the right re-ranks at once, with each stay's points broken down, before you save. **Save** applies them to guests; **Undo changes** goes back to what's saved; **Back to the defaults** puts the code's defaults in the boxes (save to apply). Sys-admins only.
@@ -41,7 +41,7 @@ The full list with explanations is in `.env.example` in the repository.
 
 ## Groups and split payment
 
-**System → Groups and split payment** sets the numbers a group's split payment runs on (#548, D191). Saving needs two-step sign-in, is checked and is recorded in the audit log; new splits use the numbers within a minute, and a split already set keeps its deadline.
+**System → Groups and split payment** sets the numbers a group's split payment runs on (#548, D191). Saving needs two-step sign-in, is checked and is recorded in System → Activity; new splits use the numbers within a minute, and a split already set keeps its deadline.
 
 | Setting | Default | Range |
 | --- | --- | --- |
@@ -137,6 +137,12 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | Shared plans | People who may join one plan | 200 | 10 to 200; people already in stay |
 | | People a plan's list can name | 200 | 10 to 200 (a day is priced for up to 200) |
 | | A surprise's stop opens before it starts | 30 minutes | 0 to 240 minutes |
+| | Who can join a new plan, to begin with (#1130) | Anyone with the link | or Ask to join; its organiser can pick the other |
+| | People who may wait to be let in to one plan | 30 | 5 to 200 |
+| | The organisers are messaged about requests at most once in | 60 minutes | 5 to 1,440 |
+| | Plans one phone number may be waiting on at once | 5 | 1 to 20 |
+| | Requests this close together go as one message | 5 minutes | 1 to 120 minutes |
+| | A no keeps the person's first name for | 14 days | 1 to 60 days; the no itself lasts as long as the plan |
 | Memories | Photos and clips one person may add; an album holds; a photographer's set holds | 60; 300; 200 | 10 to 500; 50 to 2,000; 20 to 1,000 |
 | | A clip's length; a photo as sent; a clip as sent | 30 seconds; 10 MB; 40 MB | 10 to 120 seconds; 2 to 25 MB; 10 to 50 MB (the file store's upload limit) |
 | | The guest of honour's invite works for | 7 days | 1 to 30 days |

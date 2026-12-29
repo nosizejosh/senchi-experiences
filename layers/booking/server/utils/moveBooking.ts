@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { booking, bookingLine, bookingPayer, hold, payment, paymentRefund, payoutItem, paymentSplit, slot, weatherChange } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { planDay, type PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import type { Ride } from '../../../catalogue/shared/utils/pickup'
 import { PICKUP_RULES, type BookingRuleSnapshot } from '../../../catalogue/shared/utils/plannerRules'
@@ -255,13 +255,13 @@ export async function moveBooking(organizationId: string, code: string, input: M
     await groupLooksAgain(tx, b!.id)
     return shares?.parts ?? []
   })
-  await logAuditEvent({
-    userId: by.userId,
-    category: 'booking',
+  await trace({
     action: 'booking.date_changed',
-    targetType: 'booking',
-    targetId: code,
-    details: JSON.stringify({ from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.priceOffPesewas ? { priceOffPesewas: preview.priceOffPesewas } : {}), ...(preview.needsPartners ? { partnersAgreed: true } : {}), ...(preview.partnerPay.length ? { partnerPay: preview.partnerPay } : {}), ...(shareParts.length ? { shares: Object.fromEntries(shareParts.map(p => [`P${p.number}`, p.changePesewas])) } : {}), ...(orders.going.length || orders.off.length ? { orders: { moved: orders.going.map(g => g.item.label), refunded: orders.off.map(i => ({ item: i.id, label: i.label, amountPesewas: i.amountPesewas })) } } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) })
+    userId: by.userId,
+    subject: { type: 'booking', id: code },
+    facts: { from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.priceOffPesewas ? { priceOffPesewas: preview.priceOffPesewas } : {}), ...(shareParts.length ? { payers: shareParts.length } : {}), ...(orders.going.length ? { items: orders.going.length } : {}), ...(orders.off.length ? { refunds: orders.off.length } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) },
+    // What the guest had ordered for the stay, by name: what came along and what went back
+    words: { about: [...orders.going.map(g => `${g.item.label} moved`), ...orders.off.map(i => `${i.label} off`)].join(', ') }
   })
   const refunds = await settleOrders(orders, { organizationId, code, ...by }, now)
   return { ...preview, result: 'moved' as const, /** What came off the guest's orders: none, sent, owed (an owner or admin sends it from Today) or unclear (82Brands checks) */ refunds }

@@ -22,6 +22,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -39,6 +40,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const SLUG = `test-quote-check-${randomUUID().slice(0, 6)}`
 const codes = new Set()

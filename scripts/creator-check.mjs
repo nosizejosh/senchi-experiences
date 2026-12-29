@@ -25,6 +25,7 @@ import { chromium } from 'playwright-core'
 import { checker, fakePaystack, handled, inDays, notify, person as call } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { signupServer } from './lib/signup-server.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -42,6 +43,7 @@ const paystack = await fakePaystack(sk)
 const server = await signupServer({ main: MAIN, port: process.env.SIGNUP_CHECK_PORT ?? '3018' })
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const q = (text, values) => db.query(text, values).then(r => r.rows)
 const one = (text, values) => q(text, values).then(r => r[0])
 const suffix = randomUUID().slice(0, 6)

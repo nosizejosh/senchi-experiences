@@ -2,7 +2,8 @@ import { platformSetting } from '~~/server/database/schema'
 import { requireAuth } from '~~/server/utils/auth'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
+import { fieldsChanged } from '~~/layers/activity/shared/utils/activity'
 import { checkSplitSettings, type SplitSettings } from '../../../../shared/utils/split'
 import { requireTwoStep } from '../../../utils/twoStep'
 import { SPLIT_SETTINGS_KEY, clearSplitSettings, getSplitSettings } from '../../../utils/splitSettings'
@@ -29,6 +30,6 @@ export default defineEventHandler(async (event) => {
     .onConflictDoUpdate({ target: platformSetting.key, set: { value: next, updatedBy: user.id, updatedAt: new Date() } })
   clearSplitSettings()
   const changed = (Object.keys(next) as Array<keyof SplitSettings>).filter(k => next[k] !== before[k]).map(k => `${k}: ${before[k]} → ${next[k]}`)
-  await logAuditEvent({ userId: user.id, category: 'payment', action: 'split.settings.update', targetType: 'platform_setting', targetId: SPLIT_SETTINGS_KEY, status: 'success', details: JSON.stringify({ changed }) })
+  await trace({ action: 'split.settings.update', userId: user.id, subject: { type: 'platform_setting', id: SPLIT_SETTINGS_KEY }, change: fieldsChanged({ ...before }, { ...next }, Object.keys(next)) })
   return { ok: true, settings: next, changed }
 })

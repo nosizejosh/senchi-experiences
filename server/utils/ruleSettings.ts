@@ -1,7 +1,7 @@
 import { asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 import { settingStore } from '~~/server/utils/settingStore'
 import { checkRules, rulesAsMade, rulesAtFrom, rulesDiff, rulesFrom, rulesKey, titleInSentence, type RuleEra, type RuleGroup, type RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
 
@@ -95,7 +95,7 @@ export async function saveRules<T extends RuleValues>(g: RuleGroup<T>, input: un
     return { changes, updatedAt: now.toISOString() }
   })
   clearKey(key)
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'rules.settings_changed', targetType: 'platform_setting', targetId: key, details: JSON.stringify({ reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }), change: valuesOf(out.changes, was, next) })
+  await trace({ action: 'rules.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: key }, facts: { reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }, change: valuesOf(out.changes, was, next) })
   return { ok: true, settings: next, ...out }
 }
 
@@ -121,7 +121,7 @@ export async function clearHostRules<T extends RuleValues>(g: RuleGroup<T>, host
     return { changes: rulesDiff(g, before, after), settings: after }
   })
   clearKey(key)
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'rules.host_settings_cleared', targetType: 'platform_setting', targetId: key, details: JSON.stringify({ reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }), change: valuesOf(out.changes, was, out.settings) })
+  await trace({ action: 'rules.host_settings_cleared', userId: opts.userId, subject: { type: 'platform_setting', id: key }, facts: { reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }, change: valuesOf(out.changes, was, out.settings) })
   return { ok: true, ...out }
 }
 

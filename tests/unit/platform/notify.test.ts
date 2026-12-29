@@ -1,20 +1,21 @@
 /**
  * The guest message dispatcher (#401, D148): WhatsApp first once it exists,
  * SMS when WhatsApp didn't reach the phone, the email as the copy; once per
- * channel; an audit row per attempt with no address or text.
+ * channel; an event per attempt with no address or text.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { channelsFor, MessageRetry, notifyGuest, payerContact, reached, type GuestMessage } from '../../../server/utils/notify'
 
 const email = vi.fn()
 const sms = vi.fn()
-const audits: Record<string, unknown>[] = []
+interface Said { action: string, kind?: string, subject?: { type: string, id: string }, outcome?: string, facts?: Record<string, unknown> }
+const said: Said[] = []
 vi.mock('../../../server/utils/drivers', () => ({ resendInstance: { emails: { send: (...a: unknown[]) => email(...a) } } }))
 vi.mock('../../../server/utils/sms', () => ({ sendSms: (...a: unknown[]) => sms(...a) }))
 const wa = { on: false, send: vi.fn(), covered: [] as Array<string | null> }
 vi.mock('../../../server/utils/whatsapp', () => ({ whatsappOn: () => wa.on }))
 vi.mock('../../../server/utils/messageLog', () => ({ sendTemplate: (...a: unknown[]) => wa.send(...a), markCovered: async (_t: unknown, c: string | null) => { wa.covered.push(c) }, auditMessage: async () => {} }))
-vi.mock('../../../server/utils/auditLogger', () => ({ logAuditEvent: async (e: Record<string, unknown>) => { audits.push(e) } }))
+vi.mock('../../../layers/activity/server/utils/trace', () => ({ trace: async (e: Said) => { said.push(e) } }))
 
 
 /** An in-memory ledger with the receipt table's claim rules */
@@ -49,7 +50,7 @@ const HELD = { data: { id: 'outbox' }, error: null }
 beforeEach(() => {
   email.mockReset().mockResolvedValue(SENT)
   sms.mockReset().mockResolvedValue({ status: 'sent', id: 'ark-1' })
-  audits.length = 0
+  said.length = 0
   wa.on = false
   wa.covered.length = 0
   wa.send.mockReset().mockResolvedValue({ outcome: 'sent', retry: false })
@@ -164,7 +165,7 @@ describe('notifyGuest (#401, D148)', () => {
     expect(busy.rows).toEqual({ email: { status: 'sending' }, sms: { status: 'sending' } })
     expect(email).not.toHaveBeenCalled()
     expect(sms).not.toHaveBeenCalled()
-    expect(audits).toEqual([])
+    expect(said).toEqual([])
   })
 
   it('no email and no phone: recorded once as no_address on the email line', async () => {
@@ -172,7 +173,7 @@ describe('notifyGuest (#401, D148)', () => {
     expect((await notifyGuest(m)).outcomes).toEqual({ email: 'no_address' })
     expect(l.rows.email?.status).toBe('no_address')
     expect((await notifyGuest(m)).outcomes).toEqual({ email: 'no_address' })
-    expect(audits).toHaveLength(1)
+    expect(said).toHaveLength(1)
   })
 
   it('settings missing: not_configured with their names, and nothing sent on that channel', async () => {
@@ -183,17 +184,17 @@ describe('notifyGuest (#401, D148)', () => {
     expect(email).not.toHaveBeenCalled()
   })
 
-  it('one audit row per attempt: kind, booking, channel and outcome, never an address, number or the text', async () => {
+  it('one event per attempt: kind, booking, channel and outcome, never an address, number or the text', async () => {
     email.mockResolvedValue({ data: null, error: { name: 'x', message: 'Refused g@gmail.com' } })
     await notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }).m).catch(() => {})
-    expect(audits.map(a => [a.category, a.action, a.targetType, a.targetId, a.status])).toEqual([
-      ['messages', 'payment_receipt', 'booking', 'b-1', 'success'],
-      ['messages', 'payment_receipt', 'booking', 'b-1', 'failure']
+    expect(said.map(a => [a.kind, a.action, a.subject?.type, a.subject?.id, a.outcome])).toEqual([
+      ['message', 'payment_receipt', 'booking', 'b-1', 'success'],
+      ['message', 'payment_receipt', 'booking', 'b-1', 'failure']
     ])
-    const all = JSON.stringify(audits)
+    const all = JSON.stringify(said)
     expect(all).not.toMatch(/gmail|233240000001|GHS 100|Paid/)
-    expect(JSON.parse(String(audits[0]!.details))).toEqual({ code: 'SNCH-1', channel: 'sms', outcome: 'sent' })
-    expect(JSON.parse(String(audits[1]!.details))).toEqual({ code: 'SNCH-1', channel: 'email', outcome: 'failed', error: 'Refused [email]' })
+    expect(said[0]!.facts).toEqual({ code: 'SNCH-1', channel: 'sms', outcome: 'sent' })
+    expect(said[1]!.facts).toEqual({ code: 'SNCH-1', channel: 'email', outcome: 'failed', error: 'Refused [email]' })
   })
 
   it('a message that can\'t be written is failed and retried, never recorded as sent', async () => {
@@ -214,7 +215,7 @@ describe('notifyGuest (#401, D148)', () => {
   it('a held message is audited as held, not sent (D88)', async () => {
     email.mockResolvedValue(HELD)
     await notifyGuest(msg({ email: 'g@gmail.com', phone: null }).m)
-    expect(audits[0]!.status).toBe('held')
+    expect(said[0]!.outcome).toBe('held')
   })
 })
 

@@ -36,6 +36,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { checker, fakePaystack, handled, inDays, notify, paidOrder, person, sleep, waitFor } from './lib/money-test.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -53,6 +54,7 @@ const { check, failures } = checker()
 const fake = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const RUN = randomUUID().slice(0, 6)
 const WX = `test-wxs-cruise-${RUN}`
 const SWAP = `test-wxs-class-${RUN}`
@@ -468,7 +470,7 @@ try {
   check(mine.length === 1 && /with one more night at Wx cabin$/.test(mine[0].words) && !/big flat/.test(mine[0].words), `the lodge reads its own cabin only (${mine[0]?.words})`)
   await minuteJob()
   const askLog = (await one(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'partner.change_told' ORDER BY created_at LIMIT 1`, [n.code]))?.details ?? ''
-  check(/"stay staff email (held|sent|not_configured)"/.test(askLog) && new RegExp(`"stay:${lodge.partner} email (held|sent|not_configured)"`).test(askLog), `both stays are told, each under a key of its own (${askLog})`)
+  check(/\bstay staff email (held|sent|not_configured)\b/.test(askLog) && new RegExp(`\\bstay:${lodge.partner} email (held|sent|not_configured)\\b`).test(askLog), `both stays are told, each under a key of its own (${askLog})`)
   // Each on record by itself before it goes (#949, D398): one row for the role would leave the lodge untold
   const rows = (await db.query(`SELECT subject FROM message_log WHERE kind = 'change_ask' AND subject LIKE $1 ORDER BY subject`, [`${c.id}:%`])).rows.map(x => x.subject.slice(c.id.length + 1)).join()
   check(rows === `stay,stay:${lodge.partner},stop`, `and each ask has a record of its own (${rows})`)

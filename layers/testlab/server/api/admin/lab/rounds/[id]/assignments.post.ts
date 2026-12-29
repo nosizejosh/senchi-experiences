@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { testAssignment, testCase, testRound, tester } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireLabAdmin } from '../../../../../utils/requireLabAdmin'
 import { canCover, labCell } from '../../../../../../shared/utils/labMatrix'
 
@@ -43,7 +43,7 @@ export default defineEventHandler(async (event) => {
   if (empty.length) throw createError({ statusCode: 400, statusMessage: `No ${cell.access === 'guest' ? 'phone' : 'laptop'} tests in section ${empty.join(', ')}` })
   const made = await db.insert(testAssignment).values(sections.map(section => ({ roundId, testerId: t.id, planId: b.planId, section, cell: cell.key })))
     .onConflictDoNothing().returning({ id: testAssignment.id })
-  await logAuditEvent({ userId: admin.id, category: 'platform', action: 'testlab.round.assign', targetType: 'test_round', targetId: roundId, status: 'success', details: JSON.stringify({ tester: t.id, cell: cell.key, sections, made: made.length }) })
+  await trace({ action: 'testlab.round.assign', userId: admin.id, subject: { type: 'test_round', id: roundId }, facts: { tester: t.id, cell: cell.key, sections, made: made.length } })
   setResponseStatus(event, 201)
   return { made: made.length, skipped: sections.length - made.length }
 })

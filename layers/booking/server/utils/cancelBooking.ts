@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, inArray, like, isNull, or, sql } from 'drizzle-orm'
 import { booking, bookingLine, moneyAttention, payment, paymentRefund, weatherChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { paymentNet, tripMoney, tripTotal } from '../../shared/utils/payments'
 import { CANCELLABLE, CancelTermsMissing, ghanaToday, planCancel, splitRefund, type CancelPayment, type CancelPlan, type CancelWhy } from '../../shared/utils/cancel'
 import { byHandMoney, chargeDueOn, creditCancelMoney, type CreditCancelMoney } from '../../shared/utils/credit'
@@ -171,7 +171,7 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
     return { code: b.code, from: b.status, plan, shares, credit, settled, overOpen: closed.some(x => x.key.startsWith('in_stay_credit_over:')) }
   })
 
-  await logAuditEvent({ userId: opts.userId, category: 'booking', action: 'booking.cancelled', targetType: 'booking', targetId: done.code, details: JSON.stringify({ from: done.from, reason: opts.why, daysBefore: done.plan.daysBefore, termsApply: done.plan.termsApply, keptPesewas: done.plan.keptPesewas, refundPesewas: done.plan.refundPesewas, ...(done.settled ? { chargePesewas: done.credit!.chargePesewas, payBackByBankPesewas: done.credit!.backPesewas } : {}) }) })
+  await trace({ action: 'booking.cancelled', userId: opts.userId, subject: { type: 'booking', id: done.code }, facts: { from: done.from, reason: opts.why, daysBefore: done.plan.daysBefore, termsApply: done.plan.termsApply, keptPesewas: done.plan.keptPesewas, refundPesewas: done.plan.refundPesewas, ...(done.settled ? { chargePesewas: done.credit!.chargePesewas, payBackByBankPesewas: done.credit!.backPesewas } : {}) } })
   if (done.settled) await auditCreditCancel(done.code, done.settled, opts.userId ?? null)
   if (done.settled && done.credit!.backPesewas > 0) await raiseTransferBack(done.code, done.credit!.backPesewas)
   // Settled by hand (D287), the alert that said to pay the company back is closed above: one for what is owed now takes its place (#926)
@@ -192,7 +192,7 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
       }
       notStarted.push(share.reference)
       console.error(`[bookings] Refund after cancelling ${done.code} did not start: ${(err as Error).message}`)
-      await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'payment.refund_not_started', targetType: 'booking', targetId: done.code, status: 'failure', details: JSON.stringify({ reason: opts.why, reference: share.reference }) })
+      await trace({ action: 'payment.refund_not_started', userId: opts.userId, subject: { type: 'booking', id: done.code }, outcome: 'failure', facts: { reason: opts.why, reference: share.reference } })
       await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${share.id}`, bookingCode: done.code, reference: share.reference, amountPesewas: share.amountPesewas, detail: `The booking was cancelled (${opts.why}) but ${share.tooSmall ? 'its refund can\'t go by Paystack:' : 'Paystack refused the refund of'} ${(share.amountPesewas / 100).toFixed(2)} cedis on ${share.reference}: ${String((err as Error).message).slice(0, 150)}` })
     }
   }

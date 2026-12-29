@@ -34,6 +34,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { checker, fakePaystack, handled, inDays, notify, person, waitFor } from './lib/money-test.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -129,6 +130,7 @@ await new Promise(ok => met.listen(Number(new URL(wxBase).port), '127.0.0.1', ok
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
 boss.on('error', () => {})
 await boss.start()

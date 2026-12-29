@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { booking } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { TERMS_CHANGED } from '../../../../../themes/shared/utils/wording'
 import { termsVersionNow } from '../../../utils/bookingWords'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -65,7 +65,7 @@ export default defineEventHandler(async (event) => {
     // Recorded once the card paid, so a refused try never shows terms agreed
     if (agreeing) {
       const set = await getAdminDB().update(booking).set({ termsAcceptedAt: new Date(), termsVersion, launchTerms: agreedLaunchTerms }).where(and(eq(booking.id, b.id), isNull(booking.termsAcceptedAt))).returning({ id: booking.id })
-      if (set.length) await logAuditEvent({ category: 'booking', action: 'booking.terms_accepted', targetType: 'booking', targetId: code, details: JSON.stringify({ via: 'booking page', reference: paid.reference, version: termsVersion }) })
+      if (set.length) await trace({ action: 'booking.terms_accepted', subject: { type: 'booking', id: code }, facts: { via: 'booking_page', reference: paid.reference, version: termsVersion } })
     }
     return paid
   }

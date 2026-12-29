@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { messageLog, whatsappStop } from '../database/schema'
 import type { MessageStatus } from '../database/schema'
 import { getAdminDB } from './db-admin'
-import { logAuditEvent } from './auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 import { safeSubject } from './outbox'
 import { gsmText, sendSms } from './sms'
 import { attentionPhones } from './attentionPhones'
@@ -67,13 +67,12 @@ export async function claimLog (t: LogTarget, channel: 'whatsapp' | 'sms' | 'ema
 const outcomeOf = (s: MessageStatus): WhatsAppOutcome => s === 'delivered' || s === 'read' ? 'sent' : s
 
 export async function auditMessage (t: LogTarget, channel: string, outcome: string, error?: string | null) {
-  await logAuditEvent({
-    category: 'messages',
+  await trace({
     action: t.kind,
-    targetType: t.bookingId ? 'booking' : 'message',
-    targetId: t.bookingId ?? t.subject,
-    status: outcome === 'sent' || outcome === 'unclear' ? 'success' : outcome === 'held' ? 'held' : outcome === 'sending' ? 'pending' : 'failure',
-    details: JSON.stringify({ ...(t.code ? { code: t.code } : {}), channel, outcome, ...(t.audience === 'partner' ? { to: 'partner' } : {}), ...(error ? { error: safeSubject(error) } : {}) })
+    subject: { type: t.bookingId ? 'booking' : 'message', id: t.bookingId ?? t.subject },
+    outcome: outcome === 'sent' || outcome === 'unclear' ? 'success' : outcome === 'held' ? 'held' : outcome === 'sending' ? 'pending' : 'failure',
+    facts: { ...(t.code ? { code: t.code } : {}), channel, outcome, ...(t.audience === 'partner' ? { to: 'partner' } : {}), ...(error ? { error: safeSubject(error) } : {}) },
+    kind: 'message'
   })
 }
 
@@ -139,7 +138,7 @@ export async function sendToPhone (t: LogTarget, phone: string | null, template:
  * Where a message that wasn't delivered goes now: the guest's number on the
  * booking or their own share; a partner's business number, for its stop or a
  * change it was asked for; for one about no booking, the sign-up's number
- * unless forgotten since, or the team's.
+ * unless forgotten since, someone's on a shared plan or asking to join one, or the team's.
  */
 async function numberFor (row: { bookingId: string | null, lineId: string | null, audience: string | null, toHash: string | null, kind: string, subject: string }): Promise<string | null> {
   const db = getAdminDB()
@@ -148,6 +147,8 @@ async function numberFor (row: { bookingId: string | null, lineId: string | null
     ? attentionPhones()
     : ((row.kind === 'occasion_open'
         ? await db.execute(sql`select phone from interest_signup where id = ${id}::uuid and forgotten_at is null`)
+        : row.kind.startsWith('plan_')
+          ? await db.execute(sql`select phone from group_member where id::text = any(string_to_array(${row.subject}, ':')) and left_at is null union select phone from group_ask where id = ${id}::uuid`)
         : row.audience === 'partner'
           ? await db.execute(sql`select p.whatsapp_contact as phone from partner_profile p where p.organization_id in (
               select supplier_organization_id from booking_line where id = ${row.lineId}::uuid

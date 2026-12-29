@@ -55,8 +55,8 @@ const leave = () => act({ do: 'leave' }, () => {
   <section v-else class="in" aria-labelledby="oi-h">
     <h2 id="oi-h" class="text-lg font-extrabold">{{ mine ? `You're in, ${me.firstName}` : `${me.firstName}, you've joined the plan` }}</h2>
     <p v-if="mine" class="mt-1 text-sm">{{ placesWords }}{{ othersWords }}</p>
-    <p v-if="!view.booking" class="mt-2 text-sm"><b>Next:</b> {{ who }} books the trip. Then I ask you for your share, here. If anyone asks you to pay another way, tell me first.</p>
-    <label class="mt-3 flex items-start gap-3 text-sm">
+    <p v-if="!view.booking && o.organiser" class="mt-2 text-sm"><b>Next:</b> {{ who }} books the trip. Then I ask you for your share, here. If anyone asks you to pay another way, tell me first.</p>
+    <label v-if="o.organiser" class="mt-3 flex items-start gap-3 text-sm">
       <input type="checkbox" class="mt-0.5 size-6 flex-none accent-ds-ink" :checked="!!o.sharing" :disabled="busy" @change="share(($event.target as HTMLInputElement).checked)">
       <span><b>{{ who }} can have my number</b>, for this trip only</span>
     </label>
