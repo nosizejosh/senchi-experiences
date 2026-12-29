@@ -541,6 +541,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | For 15 seconds after a save the old setting could still be used, and a guest page made then kept it for 5 minutes | A read that began before the save finished after it, and put the old value back in the copy the save had just dropped. #906 had fixed the same thing for the pages, and six settings each kept a copy of their own | One store for settings, `settingStore()`: a save raises a count, and what a read brings back under an older one isn't kept. The concierge's is still its own (#1135) | `setting-store.test.ts` holds a read open across a save, and fails a file that reads `platform_setting` and keeps it any other way. It doesn't see a copy of what `rulesNow()` or `rulesEras()` gave: `retentionPeriods.ts` keeps one for 15 seconds, which no guest page is made from |
+## Told, on record, and nobody was (27 Dec 2026, #1007)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| An order moved and still not seen was never emailed about a second time, though the code asked for it | Both emails had the order's id as their Resend key, and Resend drops a repeat of a key for 24 hours | The key says what the email is about: the order, and since when it has waited | `weather-whatsapp-check.mjs`, whose stand-in Resend drops a repeated key as the real one does (red first: 1 email, not 2) |
+| A partner's ask was lost when the server stopped at the wrong moment, and the booking was cancelled for want of an answer | Marked as told before it was sent; #949 had fixed the same thing for the weather and left these | A row first, then the send (D462) | The same check kills the server while it sends |
 
 ## Three things the gates never looked at (27 Dec 2026, #1059, #1004, #1006)
 
