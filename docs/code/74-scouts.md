@@ -30,7 +30,7 @@ Better-Auth compares ids as Postgres does, which reads capitals, braces and miss
 | Route | Does |
 | --- | --- |
 | `GET /api/scout/me` | where the person signed in scouts, or null |
-| `GET /api/scout/:slug/home` | their areas, and prospects with visits, packs and photos; the numbers the phone checks by |
+| `GET /api/scout/:slug/home` | their areas, and prospects with visits, packs and photos; the numbers the phone checks by; their Help |
 | `POST /api/scout/:slug/prospects` | adds one; `id` is the phone's |
 | `GET`, `PATCH /api/scout/:slug/prospects/:id` | reads or changes one: `change`, and `was`, what the phone showed for those answers |
 | `POST /api/scout/:slug/prospects/:id/visits` | logs a visit; `id` is the phone's |
@@ -70,6 +70,8 @@ Both go through `clear()`: it locks the prospect, checks again, writes `prospect
 | `public/scout/sw.js` | keeps the page, and sends the same queue with the app closed |
 | `app/plugins/scoutPage.server.ts` | leaves the session out of the page, which is kept |
 | `app/pages/scout/[slug].vue`, `app/components/Scout*.vue`, `app/assets/scout.css` | the screens, each a step in the phone's own history |
+
+**Help** (#1196) is the manual's own words: `home` carries the sections marked `<!-- for: scout -->` (`partsFor()`, `code/36-in-app-manual.md`), so they are kept with the rest and open with no signal. A scout still can't open the manual. Write such a section to the scout ("you"), with no link and nothing for the office.
 
 The worker is plain JavaScript and repeats `holds`, `isLater`, `inOrder` and the store's name and version; `phone-queue.test.ts` runs the same tests on both. One sender at a time (a Web Lock), so a pack sent and taken back can't arrive the wrong way round. Each answer from the server is the prospect as it is now, and takes the sent thing's place in the kept list in one step, so a signal lost right after a send never makes the phone forget it. Everything can be sent twice: the phone makes the ids, and a change that is already so is no change.
 

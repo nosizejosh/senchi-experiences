@@ -202,6 +202,9 @@ try {
   r = await admin('PUT', `/api/admin/scouts/areas/${ada}/scouts`, { scouts: [users.ama] })
   r = await kojo('GET', '/api/scout/82brands/home'); check(r.json?.areas?.length === 1 && r.json.areas[0].id === senchi, `Kojo sees his one area, not Ada (${r.json?.areas?.map(a => a.name)})`)
 
+  r = await kojo('GET', '/api/scout/82brands/home'); check(r.json?.help?.includes('In the field') && !/Open an area|two-step|href=/i.test(r.json.help), 'and his own part of the manual, with nothing written for anyone else and no link into it')
+  r = await kojo('GET', '/api/manual/scouts'); check(r.status === 404, `the manual itself stays closed to him (got ${r.status})`)
+
   console.log('== prospects')
   const add = (who, more = {}) => who('POST', '/api/scout/82brands/prospects', { id: randomUUID(), name: NAME, category: 'craft', ...HERE, contactName: CONTACT, contactPhone: '055 501 0203', note: NOTE, ...more })
   const first = randomUUID()
