@@ -28,7 +28,9 @@ const found = computed(() => {
 const areas = computed(() => (Object.entries(data.value?.areas ?? {}) as Array<[RuleArea, string]>)
   .map(([key, label]) => ({ key, label, rules: found.value.filter(r => r.area === key) })).filter(a => a.rules.length))
 
-const open = ref<string | null>(null)
+/** `?rule=R5` opens on it: the control room's way to a rule's limits (#1088) */
+const asked = useRoute().query.rule
+const open = ref<string | null>(typeof asked === 'string' && data.value?.rules.some(r => r.id === asked) ? asked : null)
 </script>
 
 <template>

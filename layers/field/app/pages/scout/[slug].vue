@@ -20,7 +20,7 @@ const said = ref('')
 const today = ref('')
 
 /* ---- which screen: kept in the phone's own history, so Back goes back one screen and never out of the app ---- */
-type Screen = { at: 'list' | 'add' | 'prospect' | 'visit' | 'change' | 'pack', id?: string, item?: PackItemKey, stuck?: number }
+type Screen = { at: 'list' | 'help' | 'add' | 'prospect' | 'visit' | 'change' | 'pack', id?: string, item?: PackItemKey, stuck?: number }
 const LIST: Screen = { at: 'list' }
 const screen = shallowRef<Screen>(LIST)
 async function go(to: Screen) {
@@ -45,7 +45,7 @@ const shown = computed(() => prospects.value.find(p => p.id === screen.value.id)
 const seen = shallowRef<ShownProspect | null>(null)
 watch(screen, () => { seen.value = shown.value }, { flush: 'sync' })
 // Opened again on a screen, or its prospect is gone: the list, until there is one to show
-const at = computed(() => screen.value.at !== 'list' && screen.value.at !== 'add' && !shown.value && screen.value.stuck == null ? 'list' : screen.value.at)
+const at = computed(() => !['list', 'help', 'add'].includes(screen.value.at) && !shown.value && screen.value.stuck == null ? 'list' : screen.value.at)
 
 /* ---- the list ---- */
 const ORDER: ProspectStatus[] = ['agreed', 'talking', 'found', 'declined']
@@ -175,7 +175,8 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
   <div class="scout">
     <p class="sr-only" role="status">{{ said }}</p>
     <p v-if="trouble" class="trouble" role="alert"><span>{{ trouble }}</span><button type="button" class="icon" aria-label="Close" @click="trouble = ''"><ScoutIcon name="close" /></button></p>
-    <ScoutAdd v-if="at === 'add' && home" :home="home" :prospects="prospects" @save="add" @close="back" />
+    <ScoutHelp v-if="at === 'help' && home?.help" :html="home.help" @close="back" />
+    <ScoutAdd v-else-if="at === 'add' && home" :home="home" :prospects="prospects" @save="add" @close="back" />
     <ScoutAdd v-else-if="at === 'change' && home && formFrom" :home="home" :prospects="prospects" :from="formFrom" :there="fixing?.entry.kind !== 'add'" @save="change" @close="back" />
     <ScoutVisit v-else-if="at === 'visit' && shown" :prospect="shown" @save="visit" @close="back" />
     <ScoutPackItem v-else-if="at === 'pack' && screen.item && shown && home" :key="screen.item" :item="screen.item" :prospect="shown" :home="home" :slug="slug" :taking="shrinking > 0" @save="answer" @photo="(file, kind, by) => keepPhoto(shown!, file, kind, by)" @off="takePhotoOff" @close="back" />
@@ -188,7 +189,10 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
           <h1 tabindex="-1">Your prospects</h1>
           <p v-if="home" class="sub">{{ openAreas.length ? openAreas.map(a => a.name).join(', ') : 'No open area yet' }}</p>
         </div>
-        <span v-if="state === 'ok' && home" class="state">Up to date · {{ clock(home.at) }}</span>
+        <div class="right">
+          <span v-if="state === 'ok' && home" class="state">Up to date · {{ clock(home.at) }}</span>
+          <button v-if="home?.help" type="button" class="icon" aria-label="Help" @click="go({ at: 'help' })"><ScoutIcon name="help" /></button>
+        </div>
       </header>
       <p v-if="state === 'offline'" class="net" role="status"><ScoutIcon name="nosignal" /><span><b>No signal.</b> {{ home ? 'Carry on: everything is kept on this phone and sent when it\'s back.' : 'This opens once your phone has had signal.' }}</span></p>
       <p v-if="queue.length && state !== 'loading'" class="net is-wait" role="status"><span>{{ queue.length }} waiting to send<template v-if="held"><br>{{ held }}</template></span></p>
@@ -238,6 +242,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
 .trouble { position: fixed; inset: 3.75rem 0 auto; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; max-width: 34rem; margin-inline: auto; padding: 0.5rem 0.5rem 0.5rem 1rem; background: var(--ds-danger); font-weight: 600; line-height: 1.35; color: var(--ds-surface-raised); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 4rem; padding: 0.625rem 1rem; border-bottom: 1px solid var(--ds-line); background: var(--ds-surface-raised); }
 .top h1 { font-size: 1.25rem; font-weight: 800; }
+.top .right { display: flex; align-items: center; gap: 0.25rem; margin-right: -0.5rem; }
 .state { flex: none; padding: 0.1875rem 0.625rem; border-radius: 999px; background: var(--ds-calm); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; color: var(--ds-success); }
 .net { display: flex; align-items: center; gap: 0.625rem; padding: 0.75rem 1rem; background: var(--ds-ink); font-size: 0.9375rem; line-height: 1.35; color: var(--ds-surface-raised); }
 .net svg { flex: none; font-size: 1.25rem; }

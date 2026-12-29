@@ -1,6 +1,6 @@
 # Senchi test plan: rules
 
-Tests for System → Rules (#1086, D430). Expected results were worked out by running the code: `scripts/rulebook-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
+Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432) and System → Control room with its risks (#1088, #1125, D446 to D448). Expected results were worked out by running the code: `scripts/rulebook-check.mjs`, `scripts/rule-entries-check.mjs`, `scripts/control-room-check.mjs`, `scripts/risk-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
 
 ## 0. Test data
 
@@ -41,7 +41,7 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 **Steps:**
 1. Choose **Pending a measure**, then **Measured**.
 
-**Expected:** Eleven wait: R2, R3, R8, R22, R23, R24, R25, R27, R28, R37 and R38. Thirteen are measured, R1, R4 and R5 among them. **Partly measured** has R19, R30 and R31, and each says which part when opened.
+**Expected:** Seven wait: R22, R23, R24, R25, R27, R28 and R37. Eighteen are measured, R1, R2, R3, R8 and R38 among them. **Partly measured** has R19 and R30, and each says which part when opened.
 
 ## B. Changing one
 
@@ -115,3 +115,182 @@ Tests for System → Rules (#1086, D430). Expected results were worked out by ru
 2. Write why and press **Decline**.
 
 **Expected:** Without a reason the button can't be pressed. With one the task leaves the list and is under **Earlier**, with why.
+
+## C. Costs and cash
+
+Use months and days nobody has entered yet, and take off what you entered when you are done. No two-step sign-in is needed.
+
+### C1. A month of fixed costs · 4 min · sysadmin
+**Steps:**
+1. Open **System → Costs and cash**. Read **Missing**.
+2. Choose last month. Type `1,234.50` for People and `300` for Tools, and press **Save the month**.
+3. Type `0` on the four other lines and save.
+
+**Expected:** Before, last month is among what is missing. After step 2 the table has People GH₵1,234.50, Tools GH₵300, a total of GH₵1,534.50 and **Missing** on the other four, and **Missing** at the top names those four. After step 3 last month is missing nothing. The table has your name and the time.
+
+### C2. What it refuses · 2 min · sysadmin
+**Steps:**
+1. For last month's Tools type `1.234,50`, then `-5`, saving each.
+2. Under **Cash**, choose tomorrow in the day's box.
+
+**Expected:** Each is refused, such as "-5" isn't an amount in cedis, such as 1234.50, and Tools stays as it was. Tomorrow can't be chosen.
+
+### C3. Put one right · 3 min · sysadmin
+**Steps:**
+1. Enter last month's Tools again as `350`.
+2. Press the cross beside Legal and **Take it off**.
+3. Open **Corrected or taken off**.
+
+**Expected:** Tools says GH₵350. Legal is **Missing**, in the table and at the top, not GH₵0. The list at the bottom has GH₵300 for Tools and GH₵0 for Legal, with your name and when each stopped counting.
+
+### C4. A cash balance · 2 min · sysadmin
+**Steps:**
+1. Under **Cash**, type today's balance for Bank only.
+2. Type Paystack's too and save.
+
+**Expected:** With one of the two, **Save the balance** can't be pressed. After step 2 no balance is missing, and the list has both, with your name.
+
+### C5. Ad spend, and a channel that stops · 4 min · sysadmin
+**Steps:**
+1. Under **Ad spend**, enter `20` for the channel `testads`, campaign `Easter 2027`, three days ago. Do the same for the campaign `summer`.
+2. Enter `0` for `testads`, `summer`, two days ago.
+3. Enter `0` for `testads` with no campaign, two days ago.
+
+**Expected:** After step 1 the two days since, yesterday's included, are missing for both, and the first is listed as easter-2027. After step 2 only easter-2027's are. After step 3 none is.
+
+### C6. A CSV with mistakes in it · 4 min · sysadmin
+**Steps:**
+1. Under **Ad spend**, open **Import a CSV** and paste these lines, with yesterday's date in place of DAY:
+   `date,channel,campaign,amount`
+   `DAY,testads,csv,12.50`
+   `2027-02-30,testads,csv,5`
+   `DAY,testads,csv`
+2. Press **Check it**, then **Save 1 row**.
+
+**Expected:** 1 row can be saved. Lines 3 and 4 can't: "2027-02-30" isn't a day on the calendar, and 3 columns, not 4. Nothing is listed until you save; then the first row is, **from a CSV**, and the two that weren't read stay on screen. Take the row off again.
+
+### C7. Two people at once · 3 min · sysadmin
+**Steps:**
+1. Open the page in two tabs. In the first save `400` for last month's Tools.
+2. In the second, without refreshing, type `500` for Tools and save. Then refresh it.
+
+**Expected:** The second says "Someone changed Tools since you opened this. Nothing was saved: refresh to see theirs." Refreshed, it says 400.
+
+### C8. On a phone · 2 min · sysadmin
+**Steps:**
+1. Open the page on a phone and go through the three tabs.
+
+**Expected:** Nothing runs off the side; the table of months scrolls inside its own box. Amounts open the number keyboard.
+
+## D. The control room
+
+What the numbers are depends on the bookings there are. These check that the page says what it has, and why it hasn't.
+
+### D1. From the top · 3 min · sysadmin
+**Steps:**
+1. Open **System → Control room** and read down to **Every rule**.
+
+**Expected:** Three gates, each with how many of its needs are met. Four stop rules: 30 Sept 2027 and 30 Jun 2028 with the days left, then what was kept in the last quarter and the cash. This month's sales, with break-even or why it isn't known. Seven AI desks, each with its cap. In Gate 3, **Days run without the owner** and **VAT** both say the app doesn't keep them.
+
+### D2. A number that isn't there · 2 min · sysadmin
+**Steps:**
+1. Choose **No number**.
+2. Open R22.
+
+**Expected:** Each rule in the list says why in a few words, and none has a colour. R22 says it waits for a part of the app that isn't built yet (#1107).
+
+### D3. A lead left too long, from inside to crossed · 8 min · sysadmin
+**Steps:**
+1. In **System → Pipeline**, add a company, `Control test`, with the next step `Ring them` on the day five days ago. Every other open lead needs a next step from today on.
+2. Wait until 10 minutes past the next hour. Open the control room and find R13.
+3. In **System → Rules**, set R13 to 5 days, with a reason. Go back and refresh. Then set it to 4.
+4. Set it back to 7 and mark the lead lost.
+
+**Expected:** R13 says **5 days**. With 7 it is **Inside**. With 5 it is **Close**. With 4 it is **Crossed**, moves to the top, and says "Draft the follow-up for whoever holds the lead."
+
+### D4. What is behind a number · 3 min · sysadmin
+**Steps:**
+1. Under **Gate 1**, tap the number beside **Paid bookings**.
+2. Tap one of the codes.
+
+**Expected:** The list has as many as the number said, by their codes, with no guest's name. The code opens that booking, or its story in Activity if you aren't in that host's team.
+
+### D5. A rule, open · 3 min · sysadmin
+**Steps:**
+1. Open a rule that has a line drawn on its tile. Move along the line, then open **Every day in a table**.
+2. Tap **Its limits and history**.
+
+**Expected:** The line's reading changes with the day, and the table has the same numbers, newest first. The button opens System → Rules with that rule already open.
+
+### D6. What counts as close · 3 min · sysadmin
+**Steps:**
+1. At the bottom, set **Amber within** to 0, say why and save. Then set it back to 10.
+2. Try 51.
+
+**Expected:** With 0 no rule says **Close** for being near its limit. Both saves are in the history. 51 isn't taken: the most is 50%.
+
+### D7. On a phone · 2 min · sysadmin
+**Steps:**
+1. Open the page on a phone, go to the bottom, then open a rule and close it.
+
+**Expected:** Nothing runs off the side. The gates, the desks and the rules are one under the other, and the sheet closes with its cross.
+
+## E. Risks and dates to keep
+
+### E1. The plan's sixteen · 3 min · sysadmin
+**Steps:**
+1. Open **System → Control room** and go to **Risks**.
+
+**Expected:** Sixteen the first time, the highest score first: **Bookings come too slowly**, 20 (4 × 5), then **The owner's hours run out**, 16, and **VAT falls on the full guest price**, 15. The last four are 8. Each has its warning rules under it with their colours, or says no rule warns of it.
+
+### E2. Review one · 2 min · sysadmin
+**Steps:**
+1. Open **Fraud** and press **Reviewed, nothing to change**.
+2. Open it again and read **History**.
+
+**Expected:** It says **reviewed today**. The history's first line is **Reviewed, nothing changed**, with your name and the time.
+
+### E3. A new score, with why · 4 min · sysadmin
+**Steps:**
+1. Open **Fraud** and set **How likely** to 5. Try to save without a reason.
+2. Write `Two chargebacks this week` and save.
+3. Set it back to 3 the same way.
+
+**Expected:** **Save** can't be pressed without a reason. Then Fraud is 15 (5 × 3) and moves up. The history has **How likely: 3 → 5** with your reason.
+
+### E4. Close one and open it again · 3 min · sysadmin
+**Steps:**
+1. Add a risk, `Test risk`, with **How likely** and **How bad** at 1 and `Nothing` under **What is done about it**.
+2. Open it, choose **It is no longer a risk…**, say why and close it.
+3. Open **Closed**, then the risk, and open it again with a reason. Close it once more.
+
+**Expected:** It is last, with 1. Closed, it is only under **Closed**, and its fields can't be changed. Opened again it is back in the list, reviewed today.
+
+### E5. A paper with no date · 3 min · sysadmin
+**Steps:**
+1. Under **Dates to keep**, open **Add a date**. Name it `Test licence`, leave the day empty and add it.
+2. Find R38 under **Every rule**.
+
+**Expected:** It is among the first with **It needs a date** and **No number**, and the box at the top of the page counts one more missing date. R38 has no colour while any paper has none, unless something else is due.
+
+### E6. A paper that is due, and renewed · 5 min · sysadmin
+**Steps:**
+1. Open `Test licence`. Type the day 20 days from today, 12 for **Comes round every**, a reason, and save.
+2. Find R38 and press its button.
+3. Open `Test licence`, press **Renewed to**, give a reason and save. Then close it: **It isn't needed any more…**
+
+**Expected:** It says **Lapses in 20 days** and **Crossed** at once. R38 is **Crossed** and its button says how many papers there are to renew; it leads back to **Risks**. Renewed, it lapses a year later, says **Inside**, and R38's button no longer counts it.
+
+### E7. A crossed rule and its risk · 2 min · sysadmin
+**Steps:**
+1. Do D3 up to where R13 is **Crossed**.
+2. Open **The owner's hours run out**, add R13 to its warning rules, say why and save. Take it off again after.
+
+**Expected:** With R13 the risk is **Crossed**, and still 16. Without it, it has the colour of R14 again.
+
+### E8. Two people at once · 3 min · sysadmin
+**Steps:**
+1. Open **Fraud** in two tabs. Review it in the first.
+2. In the second, change **How bad**, give a reason and save.
+
+**Expected:** The second says "Someone changed this since you opened it. Close it and open it again to see theirs." Closed and opened again, it can be saved.

@@ -7,7 +7,7 @@ import { whatsappOn } from '~~/server/utils/whatsapp'
 import { GROUP_CODE } from '../../../shared/utils/groupPlan'
 import { groupPhone, joinCodeOn, loadGroup, phoneKey, isGuestOfHonour, sendJoinCode } from '../../utils/groupData'
 
-/** Codes an hour for a trip open to join: from one address (a shared connection), and for the whole trip */
+/** Codes an hour for a trip open to join, or a plan people ask to join: from one address (a shared connection), and for the whole trip */
 const OPEN_CODES_AN_ADDRESS = 40
 const OPEN_CODES_A_TRIP = 120
 
@@ -17,7 +17,7 @@ const OPEN_CODES_A_TRIP = 120
  * to join (the link's code) or { phone, theme } to start (the occasion's
  * slug). The text names the occasion from the database, never words from
  * the request. Only while NUXT_GROUP_JOIN_CODE is on. 5 an hour per address
- * (more for a trip a tour organiser opened, #892: a church or a school shares
+ * (more for a trip a tour organiser opened, #892, and a plan people ask to join, #1130: a church or a school shares
  * one address, so the trip has a limit of its own too)
  * and 3 an hour per number; the number is never logged or echoed. Answers
  * { sent: true, whatsapp } (whether to look there too), or { sent: false, why } where why is `off` or `not_ghana`
@@ -34,7 +34,8 @@ export default defineEventHandler(async (event) => {
   const key = createHash('sha256').update(phone).digest('hex').slice(0, 16)
   if (!allowRequest(`group-code-try:${clientIp(event)}`, 60, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
   const g = typeof body?.group === 'string' && GROUP_CODE.test(body.group) ? await loadGroup(body.group) : null
-  const opened = !!g?.openedAt
+  // A trip people take places on, or a plan people ask to join (#1130): its link may be anywhere
+  const opened = !!g && (!!g.openedAt || g.joinBy === 'ask')
   const spent = opened ? !allowRequest(`group-code-open-ip:${clientIp(event)}`, OPEN_CODES_AN_ADDRESS, 3_600_000) || !allowRequest(`group-code-open:${g!.id}`, OPEN_CODES_A_TRIP, 3_600_000) : !allowRequest(`group-code-ip:${clientIp(event)}`, 5, 3_600_000)
   if (spent || !allowRequest(`group-code-phone:${key}`, 3, 3_600_000)) {
     throw createError({ statusCode: 429, statusMessage: 'That\'s a lot of codes. Wait a while, then try again.' })

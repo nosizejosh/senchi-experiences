@@ -63,6 +63,8 @@ const WORDS = new Set([
   'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed', 'day_started', 'unpaid', 'found', 'none',
   // What becomes of someone reported in People around (#982)
   'back', 'off',
+  // Who can join a shared plan (#1130)
+  'link', 'ask',
   // What code did, or why, that was a sentence in the old log (#1037)
   'organiser', 'stay_moved', 'booking_page', 'transfer_paid_back', 'transfer_reversed', 'in_stay_off', 'in_stay_on_credit', 'refund', 'quote_ran_out', 'shares_unpaid', 'all_said_yes', 'nothing_to_charge', 'guest_forgotten',
   // How long an event is kept (#1035)
@@ -195,7 +197,7 @@ export function activityAction(action: string): string {
 const KIND_OF: Record<string, ActivityKind> = {
   booking: 'booking', company: 'booking', referral: 'booking', rating: 'booking',
   product: 'product', schedule: 'product', trail: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product',
-  rules: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
+  rules: 'settings', risk: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
   auth: 'team', brand: 'team', organiser: 'team', org: 'team', profile: 'team', user: 'team', application: 'team', created_by_platform: 'team', host_requested: 'team', kind_changed: 'team', change_email: 'team',
   reset_password: 'message', verification: 'message', change_email_link: 'message', change_email_notice: 'message', in_stay_order_late: 'message'
 }

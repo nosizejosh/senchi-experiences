@@ -6,6 +6,8 @@ import { ownTerms } from '../../shared/utils/cancellation'
 import { priceVaries, stayRatesOf } from '../../shared/utils/stayRates'
 import { rideKey } from '../../shared/utils/vehicles'
 import { publicVersion } from './publicCache'
+import { starTotals } from '../../../booking/server/utils/ratings'
+import { partnerRating, ratingBrief, type RatingBrief } from '../../../booking/shared/utils/ratings'
 import { stayRateColumns } from './stayRateColumns'
 import { bookingModeNow } from './instantPause'
 import { stayRules } from '../../shared/utils/stayFit'
@@ -96,6 +98,9 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
   const schedules = await productSchedules(listed.map(p => p.id))
   // System → Planner's when the product doesn't say (#661, D275); kept with these records, so a change shows when they are next made
   const pickupRules = await rulesNow(PICKUP_RULES)
+  // What guests who went gave each (#774, D464): the same average and number its page shows
+  const { rules: ratingRules, totals } = await starTotals(listed.map(p => p.id))
+  const ratedBy = new Map<string | null, Array<RatingBrief | null>>()
   const rides = new Map<string, string>()
   for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, airportDropoff, dropoffLeadMinutes, supplierIsPartner, stayFit, hostId, ride, ...p } of listed) {
     const updatedAt = p.updatedAt.toISOString()
@@ -108,7 +113,9 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
     // Vehicles for the same ride of one host share a mark (#1083, D419), which names neither
     const rideOf = ride ? `${hostId} ${!!pickup} ${!!dropoff} ${rideKey(ride)}` : null
     if (rideOf && !rides.has(rideOf)) rides.set(rideOf, `ride-${rides.size + 1}`)
-    experiences.push({ ...p, ride: rideOf ? rides.get(rideOf)! : null, ...stayRules(p.kind, stayFit), priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
+    const rating = ratingBrief(totals.get(id), ratingRules)
+    experiences.push({ ...p, ride: rideOf ? rides.get(rideOf)! : null, ...stayRules(p.kind, stayFit), priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] }, rating })
+    ratedBy.set(p.partnerSlug, [...ratedBy.get(p.partnerSlug) ?? [], rating])
     const had = partners.get(p.partnerSlug)
     const noPage = p.ownProduct && !supplierIsPartner
     if (!had) partners.set(p.partnerSlug, { slug: p.partnerSlug, name: p.partnerName, partnerType: p.partnerType ?? 'other', updatedAt, noPage })
@@ -118,7 +125,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       had.noPage &&= noPage
     }
   }
-  return { themes, experiences, partners: [...partners.values()].sort((a, b) => a.name.localeCompare(b.name)) }
+  return { themes, experiences, partners: [...partners.values()].map(p => ({ ...p, rating: partnerRating(ratedBy.get(p.slug) ?? []) })).sort((a, b) => a.name.localeCompare(b.name)) }
 }, { name: 'geo-records', maxAge: 600, swr: true, getKey: publicVersion })
 
 /**

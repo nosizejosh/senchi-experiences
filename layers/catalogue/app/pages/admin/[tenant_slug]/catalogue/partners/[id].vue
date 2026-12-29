@@ -5,6 +5,7 @@
  * in yet. Payout details are a Paystack recipient code only.
  */
 import type { PartnerAnswer } from '~~/layers/catalogue/app/components/PartnerAnswerHours.vue'
+import { stepKept, PERCENT_RULES, percentBounds, percentLimits, type PercentKind, type PercentRules } from '~~/layers/catalogue/shared/utils/percentRules'
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -17,6 +18,7 @@ interface Detail {
   partner: { id: string, name: string, slug: string }
   agreement: { rateBasis: string, commissionPercent: number | null, ratesFixedUntil: string | null, cancellationScale: Tier[], guestDataDays: number, ratesAreEstimates: boolean, status: string, signedOn: string | null }
   answer: PartnerAnswer
+  percents: PercentRules
   profile: { partnerType: string, whatsappContact: string | null, licenceExpiresOn: string | null, insuranceExpiresOn: string | null, payoutSet: boolean, payoutHint: string | null, status: string } | null
   products: { id: string, name: string, status: string, netRatePesewas: number | null, guestPricePesewas: number | null, rateIsEstimate: boolean, requiredChecks: string[] }[]
   checks: PartnerCheckRow[]
@@ -56,6 +58,8 @@ watch(data, (d) => {
 }, { immediate: true })
 
 const canEdit = computed(() => !!data.value?.canEdit)
+// System → Bookings' bounds (#1084). A percent agreed before they changed stays typed: the box never pulls it inside them
+const limits = (kind: PercentKind, ...had: Array<number | null | undefined>) => percentLimits(kind, data.value?.percents ?? PERCENT_RULES.defaults, had)
 const saving = ref(false)
 async function save() {
   saving.value = true
@@ -166,7 +170,7 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
               <UFormField label="How we pay">
                 <USelect v-model="f.rateBasis" :items="[{ label: 'Net rate + our markup', value: 'net_rate' }, { label: 'Their price, we keep a commission', value: 'commission' }]" class="w-full" />
               </UFormField>
-              <UFormField v-if="f.rateBasis === 'commission'" label="Commission (%)" help="Whole percents"><UInputNumber v-model="f.commissionPercent" :min="0" :max="100" class="w-full" /></UFormField>
+              <UFormField v-if="f.rateBasis === 'commission'" label="Commission (%)" :help="`Whole percents, ${percentBounds('commission', data?.percents ?? PERCENT_RULES.defaults).join(' to ')}`"><UInputNumber v-model="f.commissionPercent" :step-snapping="false" :min="limits('commission', data?.agreement.commissionPercent)[0]" :max="limits('commission', data?.agreement.commissionPercent)[1]" class="w-full" /></UFormField>
               <UFormField label="Rates fixed until"><UInput v-model="f.ratesFixedUntil" type="date" class="w-full" /></UFormField>
               <UFormField label="Signed on"><UInput v-model="f.signedOn" type="date" class="w-full" /></UFormField>
               <UFormField label="Keep guest details (days)"><UInputNumber v-model="f.guestDataDays" :min="1" :max="365" class="w-full" /></UFormField>
@@ -181,9 +185,9 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
               <div v-for="(t, i) in f.scale" :key="i" class="grid grid-cols-[1fr_6rem_6rem] items-center gap-2 mb-2 text-sm">
                 <span class="text-muted">{{ scaleLine(t) }}</span>
                 <UInputNumber v-model="t.minDaysBefore" :min="0" :max="365" aria-label="Days before" />
-                <UInputNumber v-model="t.partnerKeepsPercent" :min="0" :max="100" aria-label="Partner keeps %" />
+                <UInputNumber v-model="t.partnerKeepsPercent" :min="0" :max="limits('keeps', ...stepKept(data?.agreement.cancellationScale, t.minDaysBefore))[1]" :step-snapping="false" aria-label="Partner keeps %" />
               </div>
-              <p class="text-xs text-muted">Days before the date · whole % of the net rate the partner keeps. Guest refunds can never be more generous than this (D9).</p>
+              <p class="text-xs text-muted">Days before the date · whole % of the net rate the partner keeps{{ data && data.percents.keepsMost < 100 ? `, ${data.percents.keepsMost}% at most` : '' }}. Guest refunds can never be more generous than this (D9).</p>
             </div>
           </fieldset>
         </UCard>

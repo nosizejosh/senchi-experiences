@@ -16,7 +16,8 @@
 import { Marked } from 'marked'
 import { headingSlug, parseFeatureMap } from '../../../shared/shared/utils/featureMap'
 
-export const AUDIENCES = ['tester', 'host', 'partner', 'applicant', 'sys-admin', 'guest'] as const
+/** `scout`: sections kept on scouts' phones (#1196). No reader of the manual ever is one */
+export const AUDIENCES = ['tester', 'host', 'partner', 'applicant', 'sys-admin', 'guest', 'scout'] as const
 export type Audience = typeof AUDIENCES[number]
 /**
  * Who "everyone" means in a `<!-- for: everyone -->` tag: the people with an
@@ -200,6 +201,10 @@ export function canRead(page: Pick<ManualPage, 'audience'>, readers: Set<Audienc
 }
 
 export const sees = (audience: Audience[] | null | undefined, readers: Set<Audience>) => !audience || readers.has('sys-admin') || audience.some(a => readers.has(a))
+
+/** The parts written for this reader by name, and nothing else of the manual: links to its other pages become plain words (#1196) */
+export const partsFor = (pages: ManualPage[], who: Audience): string =>
+  pages.map(p => htmlFor({ ...p, sections: p.sections.filter(s => s.audience?.includes(who)) }, new Set(), new Set([who]))).join('')
 
 /** The sections a reader sees in search and "On this page" */
 export function headingsFor(page: ManualPage, readers: Set<Audience>) {

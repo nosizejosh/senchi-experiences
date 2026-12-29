@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { stepKept, PERCENT_RULES, percentBounds, percentLimits, startScale, type PercentRules } from '~~/layers/catalogue/shared/utils/percentRules'
+
 /**
  * Edit one product (#28): details, the partner's rate and our markup (the
  * guest price is shown live and saved by the server), what's included,
@@ -35,9 +37,12 @@ interface Detail {
   agreedPrices: Array<{ cardId: string, company: string, unitPricePesewas: number }>
   /** Paystack's fee as a fraction (System → Payments, #659) */
   feeRate?: number
+  /** How far a markup and what a partner keeps can go (System → Bookings, #1084) */
+  percents: PercentRules
 }
 
 const { data, refresh, error } = await useFetch<Detail>(() => `/api/host/${slug.value}/products/${id.value}`)
+const percents = computed(() => data.value?.percents ?? PERCENT_RULES.defaults)
 useHead({ title: computed(() => data.value ? `${data.value.product.name} · Catalogue` : 'Product') })
 
 // Form state in cedis for money; converted to pesewas on save
@@ -235,7 +240,7 @@ const own = reactive({ on: false, steps: [] as Array<{ minDaysBefore: number, pa
 watch(data, () => {
   const t = data.value?.product.partnerCancellation as Array<{ minDaysBefore: number, partnerKeepsPercent: number }> | null | undefined
   own.on = !!t?.length
-  own.steps = t?.length ? t.map(x => ({ ...x })) : [{ minDaysBefore: 3, partnerKeepsPercent: 0 }, { minDaysBefore: 0, partnerKeepsPercent: 100 }]
+  own.steps = t?.length ? t.map(x => ({ ...x })) : startScale([{ minDaysBefore: 3, partnerKeepsPercent: 0 }, { minDaysBefore: 0, partnerKeepsPercent: 100 }], percents.value)
 }, { immediate: true })
 const ownPreview = computed(() => own.on ? termsLine(ownTerms(own.steps)) : null)
 
@@ -456,8 +461,8 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField v-else label="Partner's public price (GH₵)">
                   <UInputNumber v-model="f.publicPrice" :min="0" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
                 </UFormField>
-                <UFormField v-if="!commission" label="Markup (%)" help="Whole percents">
-                  <UInputNumber v-model="f.markupPercent" :min="0" :max="300" class="w-full" />
+                <UFormField v-if="!commission" label="Markup (%)" :help="`Whole percents, ${percentBounds('markup', percents).join(' to ')}`">
+                  <UInputNumber v-model="f.markupPercent" :step-snapping="false" :min="percentLimits('markup', percents, [data?.product.markupPercent])[0]" :max="percentLimits('markup', percents, [data?.product.markupPercent])[1]" class="w-full" />
                 </UFormField>
                 <div class="rounded-md bg-elevated p-3">
                   <p class="text-xs text-muted">Guest price</p>
@@ -748,7 +753,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <template v-if="own.on">
                 <div v-for="(st, i) in own.steps" :key="i" class="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
                   <UFormField :label="i === 0 ? 'Days before, at least' : undefined"><UInputNumber v-model="st.minDaysBefore" :min="0" :max="90" class="w-full" /></UFormField>
-                  <UFormField :label="i === 0 ? 'Partner keeps (whole %)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="100" class="w-full" /></UFormField>
+                  <UFormField :label="i === 0 ? 'Partner keeps (whole %)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="percentLimits('keeps', percents, stepKept(data?.product.partnerCancellation as typeof own.steps | null, st.minDaysBefore))[1]" :step-snapping="false" class="w-full" /></UFormField>
                   <UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" aria-label="Remove step" :disabled="own.steps.length < 2" @click="own.steps.splice(i, 1)" />
                 </div>
                 <UButton v-if="own.steps.length < 6" size="sm" variant="outline" icon="i-lucide-plus" @click="own.steps.push({ minDaysBefore: 1, partnerKeepsPercent: 50 })">Add a step</UButton>
