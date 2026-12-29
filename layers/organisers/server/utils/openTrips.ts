@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { bump, heldOrBooked, linkedBooking, planStops, rosterOf, staysAmong, type GroupRow, type MemberRow } from '../../../groups/server/utils/groupData'
+import { planTown } from '../../../groups/server/utils/planTown'
 import { openedUp, tellOpened } from '../../../groups/server/utils/groupAsks'
 import { GROUP_RULES } from '../../../groups/shared/utils/groupRules'
 import { applyRoster } from '../../../groups/shared/utils/groupRoster'
@@ -138,6 +139,8 @@ export async function strangerTrip(g: GroupRow) {
     name: g.plan.name ?? null,
     date: g.onDate,
     nights: g.plan.nights ?? null,
+    /** The town alone, for the link's words (#1198): never where to meet */
+    town: await planTown(stops.map(s => s.product)),
     stops: stops.map(s => ({ product: s.product, time: s.time, label: s.label, date: s.date, day: s.day, transfer: s.transfer, place: null, amountPesewas: null, unitPricePesewas: null, units: null, unitLabel: null, availability: null, startTimes: [], fullTimes: [] }))
   }
 }

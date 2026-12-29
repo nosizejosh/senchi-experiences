@@ -30,6 +30,7 @@ import { dropHuntPlayers, forgetHunts, huntOnPlan } from '../../../trails/server
 import { openViewOf, strangerTrip, type OpenTripView } from '../../../organisers/server/utils/openTrips'
 import { asksFirst, askViewOf, doorOf, forgetOldAsks, keepOut, type AskRow, type AskView, type DoorView } from './groupAsks'
 import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
+import { planTown } from './planTown'
 
 /**
  * Shared trip plans (#99, D160, D161). Everything the group routes share:
@@ -356,6 +357,8 @@ export interface GroupView {
   booked: boolean
   plan: GroupPlanBody
   stops: GroupViewStop[]
+  /** The town the trip is in, in words, for its link (#1198); null when no stop's place is known, and on a locked plan */
+  town: string | null
   total: { totalPesewas: number | null, pricedTotalPesewas: number, perPersonPesewas: number | null, toConfirm: number } | null
   members: Array<{ id: string, firstName: string, face: string, organiser: boolean }>
   questions: GroupViewQuestion[]
@@ -654,6 +657,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null, asked: AskRow
     booked: !!booked,
     plan,
     stops,
+    town: await planTown(stops.map(s => s.product)),
     total,
     members: members.map(m => ({ id: m.id, firstName: m.firstName, face: faceLetters(m.firstName, allNames), organiser: m.role === 'organiser' })),
     // Booked: nothing is left to decide, and its stop may be gone (#753)
@@ -733,6 +737,7 @@ function lockedView(g: GroupRow): GroupView {
     booked: false,
     plan: { theme: '', date: '', guests: 0, stops: [] },
     stops: [],
+    town: null,
     total: null,
     members: [],
     questions: [],
