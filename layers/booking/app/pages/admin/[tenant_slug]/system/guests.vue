@@ -12,7 +12,9 @@ interface Signup { theme: string, name: string | null, phone: string | null, ema
 interface Plan { theme: string, date: string, firstName: string, role: string, joinedAt: string, comments: number, albumItems: number, live: boolean }
 /** A surprise for them (#604, D266): found by their number's keyed hash */
 interface Surprise { theme: string, date: string, firstName: string, albumItems: number, live: boolean }
-interface Found { bookings: GuestBooking[], signups: Signup[], plans: Plan[], surprises: Surprise[], alsoUsed: string[], fields: string[] }
+/** A shared plan they asked to join, or that an organiser keeps them out of (#1130) */
+interface Asked { theme: string, date: string, firstName: string, waiting: boolean }
+interface Found { bookings: GuestBooking[], signups: Signup[], plans: Plan[], surprises: Surprise[], asks: Asked[], alsoUsed: string[], fields: string[] }
 
 const toast = useToast()
 const q = ref('')
@@ -45,7 +47,7 @@ const livePlans = computed(() => (found.value?.plans ?? []).filter(p => p.live))
 const liveSurprises = computed(() => (found.value?.surprises ?? []).filter(p => p.live))
 /** Photos and clips they added to their trips' albums: forgetting destroys them (#589, D259) */
 const albumItems = computed(() => [...(found.value?.plans ?? []), ...(found.value?.surprises ?? [])].reduce((n, p) => n + p.albumItems, 0))
-const nothing = computed(() => !!found.value && !found.value.bookings.length && !found.value.signups.length && !found.value.plans.length && !found.value.surprises.length)
+const nothing = computed(() => !!found.value && !found.value.bookings.length && !found.value.signups.length && !found.value.plans.length && !found.value.surprises.length && !found.value.asks.length)
 
 // Archived organisation files (#494, D190): a partner or host's documents, destroyed for good on request
 interface ArchivedFile { id: string, name: string, type: string, size: number, archivedAt: string, uses: string[] }
@@ -123,7 +125,7 @@ const typed = ref('')
 async function forget() {
   busy.value = 'forget'
   try {
-    const r = await $fetch<{ bookings: string[], signups: number, plans: number, surprises: number, albumItems: number, alsoUsed: string[] }>('/api/admin/guests/forget', { method: 'POST', body: { q: asked.value, expect: { bookings: found.value!.bookings.length, signups: found.value!.signups.length, plans: found.value!.plans.length, surprises: found.value!.surprises.length, albumItems: albumItems.value } } })
+    const r = await $fetch<{ bookings: string[], signups: number, plans: number, surprises: number, albumItems: number, alsoUsed: string[] }>('/api/admin/guests/forget', { method: 'POST', body: { q: asked.value, expect: { bookings: found.value!.bookings.length, signups: found.value!.signups.length, plans: found.value!.plans.length, surprises: found.value!.surprises.length, asks: found.value!.asks.length, albumItems: albumItems.value } } })
     toast.add({ title: 'Forgotten', description: `${r.bookings.length} bookings, ${r.signups} sign-ups and ${r.plans} shared plans${r.surprises ? ` (and ${r.surprises} ${r.surprises === 1 ? 'surprise' : 'surprises'} for them)` : ''} no longer carry this${r.albumItems ? `, and the ${r.albumItems === 1 ? 'photo or clip' : `${r.albumItems} photos and clips`} they added to albums ${r.albumItems === 1 ? 'is' : 'are'} destroyed` : ''}.${r.alsoUsed.length ? ` They also used ${r.alsoUsed.join(', ')}: search that too.` : ''}` })
     leftover.value = r.alsoUsed
     confirming.value = false
@@ -217,6 +219,17 @@ async function forget() {
           <li v-for="p in found.surprises" :key="p.theme + p.date" class="p-3">
             <span class="font-medium text-highlighted">{{ p.theme }}</span> · {{ p.date }} · for {{ p.firstName }}, the guest of honour<span v-if="p.live" class="font-medium text-warning"> · still to come</span>
             <span class="block text-xs text-muted">The organisers gave their number, kept only as a keyed hash · {{ p.albumItems }} {{ p.albumItems === 1 ? 'photo or clip' : 'photos and clips' }} in the album</span>
+          </li>
+        </ul>
+      </section>
+      <section v-if="found.asks.length" class="space-y-2">
+        <h2 class="text-sm font-semibold text-highlighted">
+          Plans they asked to join ({{ found.asks.length }})
+        </h2>
+        <ul class="divide-y divide-default rounded-lg border border-default text-sm">
+          <li v-for="(p, i) in found.asks" :key="i" class="p-3">
+            <span class="font-medium text-highlighted">{{ p.theme }}</span> · {{ p.date }} · as {{ p.firstName }}
+            <span class="block text-xs text-muted">{{ p.waiting ? 'Waiting for an organiser. Forgetting takes the request away.' : 'An organiser said no, or took them out. Before the trip, forgetting leaves only the number\'s keyed hash, so the no still holds.' }}</span>
           </li>
         </ul>
       </section>
