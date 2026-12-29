@@ -90,6 +90,11 @@ describe('the merge gate', () => {
     expect(Object.keys(on).sort()).toEqual(['pull_request', 'schedule'])
     expect(on.pull_request.types).toEqual(expect.arrayContaining(['labeled', 'unlabeled', 'ready_for_review']))
     expect(jobs.build.if).toBe('needs.gate.outputs.smoke == \'true\'')
+    // A gate that failed before it could say must be answered for, or an older green would stand
+    expect(jobs.verdict.if).toContain('needs.gate.result == \'failure\'')
+    // Word for the night is never in the answer's way
+    const upload = jobs.verdict.steps.find((s: { uses?: string }) => s.uses?.startsWith('actions/upload-artifact'))
+    expect(upload['continue-on-error']).toBe(true)
     // Another label must not start it, nor cancel the one that is going
     expect(jobs.gate.if).toContain('github.event.label.name == \'smoke\'')
     expect(concurrency.group).toContain('github.run_id')

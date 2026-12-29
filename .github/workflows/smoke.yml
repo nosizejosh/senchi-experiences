@@ -138,7 +138,7 @@ jobs:
         # guest: public API and agents, axe on the guest pages, offline, the guest flows and the treasure trail
         # browser: the back office's accessibility gate, and the real-browser checks of the back office, sign-in and the concierge (#977, D400)
         # lighthouse: the phone-profile gate on the pages anyone can open (27 pages, about 11 minutes)
-        # lighthouse-trips: the same gate on the pages of a trip (17, about 7 minutes), after the checks that leave them, and the app on the phone (#980, #1188)
+        # lighthouse-trips: the same gate on the pages of a trip (19, about 8 minutes), after the checks that leave them, and the app on the phone (#980, #1188)
         group: [admin, people, money, payments, company, guest, browser, lighthouse, lighthouse-trips]
     runs-on: ubuntu-latest
     timeout-minutes: 25  # a group past about 20 minutes is split, not given longer (#796, #977)
@@ -1980,7 +1980,8 @@ jobs:
   # The answer. Runs whatever happened above, so a cancelled or failed group is said, not left yellow
   verdict:
     needs: [gate, build, smoke]
-    if: always() && github.event_name == 'pull_request' && needs.gate.outputs.smoke == 'true'
+    # A gate that failed before it could say counts too: a green from before must not stand
+    if: always() && github.event_name == 'pull_request' && (needs.gate.result == 'failure' || needs.gate.outputs.smoke == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -1993,11 +1994,13 @@ jobs:
       # So the night after a chain merges is skipped (#1134). Before the answer, which can be no for a guard's sake
       - name: Leave word that this code passed
         if: needs.smoke.result == 'success'
+        continue-on-error: true  # at worst a night runs again
         run: echo "$CODE" > smoke-passed.txt
         env:
           CODE: ${{ needs.gate.outputs.code }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: needs.smoke.result == 'success'
+        continue-on-error: true  # at worst a night runs again
         with:
           name: smoke-passed-${{ needs.gate.outputs.code }}
           path: smoke-passed.txt

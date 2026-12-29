@@ -27,6 +27,8 @@ let gh: {
   files: string[]
   /** What the check runs are at each reading; the last stays */
   checks: Run[][]
+  /** The label goes on after this many readings of the pull request */
+  labelAfter: number
   said: { state: string, description: string }[]
   artifacts: { name: string, expired: boolean, created_at: string }[]
   jobs: { name: string, status: string, conclusion: string | null }[]
@@ -36,7 +38,7 @@ let gh: {
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'gate-'))
-  gh = { pr: { draft: false, head: { ref: 'feature/1-x' }, labels: [] }, files: ['server/a.ts'], checks: [[]], said: [], artifacts: [], jobs: [], issues: [], written: [] }
+  gh = { pr: { draft: false, head: { ref: 'feature/1-x' }, labels: [] }, files: ['server/a.ts'], checks: [[]], labelAfter: Infinity, said: [], artifacts: [], jobs: [], issues: [], written: [] }
   server = createServer((req, res) => {
     const url = new URL(req.url!, 'http://x')
     const path = url.pathname.replace('/repos/o/r', '')
@@ -49,7 +51,7 @@ beforeEach(async () => {
         else gh.written.push({ path, body })
         return send({ html_url: 'https://github.com/o/r/issues/9' })
       }
-      if (path === '/pulls/7') return send(gh.pr)
+      if (path === '/pulls/7') return send(gh.labelAfter-- > 0 ? gh.pr : { ...gh.pr, labels: [{ name: 'smoke' }] })
       if (path === '/pulls/7/files') return send(gh.files.map(filename => ({ filename })))
       if (path === '/commits/abc/check-runs') return send({ check_runs: gh.checks.length > 1 ? gh.checks.shift() : gh.checks[0] })
       if (path === '/actions/artifacts') return send({ artifacts: gh.artifacts.filter(a => a.name === url.searchParams.get('name')) })
@@ -110,6 +112,13 @@ describe('a pull request nobody asked the full test for (#1134)', () => {
 })
 
 describe('asking for the full test (#1134)', () => {
+  it('the label put on while CI waits for a guard is seen: no green over the new yellow', async () => {
+    const ending = [run('docs-guard', 'success'), run('migration-guard', null), run('build-and-test', null)]
+    gh.checks = [ending, [ending[0]!, run('migration-guard', 'success'), ending[2]!]]
+    gh.labelAfter = 1
+    await gate('again', { SELF: 'build-and-test', RESULT: 'success' })
+    expect(states()).toEqual([])
+  })
   it('the label starts it and the status waits; CI ending first says nothing', async () => {
     gh.pr.labels = [{ name: 'smoke' }]
     gh.checks = [[run('docs-guard', 'success'), run('migration-guard', 'success'), run('build-and-test', null), run('build', null)]]

@@ -98,16 +98,17 @@ async function main() {
   const pause = () => new Promise(r => setTimeout(r, Number(GATE_PAUSE_MS ?? 10_000)))
 
   // As it is now, not as the event had it: a label or a draft can change while a check runs
-  const pr = await api(`/pulls/${PR}`)
+  const pull = () => api(`/pulls/${PR}`)
+  const pr = await pull()
   if (how === 'again' && pr.draft) return console.log('A draft: no status')
   const docs = docsOnly((await all(`/pulls/${PR}/files`)).flatMap(f => [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])]))
-  const smoke = !docs && asksForSmoke(pr)
   const groups = smokeGroups(readFileSync('.github/workflows/smoke.yml', 'utf8'))
-  const ask = async () => verdict({ docs, smoke, groups, runs: await all(`/commits/${SHA}/check-runs`, 'check_runs'), self: how === 'again' ? { name: SELF, result: RESULT } : undefined })
+  // The label is read each time, before the checks: put on while this waits, it must not find a green said over its yellow
+  const ask = async () => verdict({ docs, smoke: asksForSmoke(await pull()), groups, runs: await all(`/commits/${SHA}/check-runs`, 'check_runs'), self: how === 'again' ? { name: SELF, result: RESULT } : undefined })
 
   if (how === 'start') {
     // A label coming off starts nothing, on a release either; it only changes what is asked for
-    const run = smoke && ACTION !== 'unlabeled'
+    const run = !docs && asksForSmoke(pr) && ACTION !== 'unlabeled'
     if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `smoke=${run}\n`)
     if (run) return say({ state: 'pending', why: 'The smoke test is running, about 25 minutes' })
     let v = await ask()
