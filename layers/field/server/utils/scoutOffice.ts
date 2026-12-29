@@ -22,13 +22,18 @@ export interface OfficeProspect { id: string, name: string, category: ProspectCa
 const PROSPECTS_SHOWN = 200
 
 /** Prospects with everything about them, packs sent to us first and then the newest */
-async function officeProspects(orgId: string, only?: SQL): Promise<OfficeProspect[]> {
+/** The person's own copy (Guests and data) carries the contact itself; the office never does (D455) */
+type HeldProspect = OfficeProspect & { contactName: string | null, contactPhone: string | null }
+
+const withoutContact = ({ contactName: _n, contactPhone: _p, ...p }: HeldProspect): OfficeProspect => p
+
+async function officeProspects(orgId: string, only?: SQL): Promise<HeldProspect[]> {
   const db = getAdminDB()
   const rows = await db.select({ p: fieldProspect, area: fieldArea.name, scout: user.name, last: prospectLast }).from(fieldProspect).innerJoin(fieldArea, eq(fieldArea.id, fieldProspect.areaId)).leftJoin(user, eq(user.id, fieldProspect.scoutId)).leftJoin(fieldPack, eq(fieldPack.prospectId, fieldProspect.id))
     .where(and(eq(fieldProspect.organizationId, orgId), only)).orderBy(sql`coalesce(${fieldPack.status} = 'submitted', false) desc`, desc(fieldProspect.createdAt), desc(fieldProspect.id)).limit(PROSPECTS_SHOWN)
   const [of, keptUntil] = [await prospectRest(rows.map(x => x.p.id), db), await keptDays()]
   return rows.map(({ p, area, scout, last }) => ({
-    id: p.id, name: p.name, category: p.category as ProspectCategory, area, scout, status: p.status as ProspectStatus, contactName: p.contactName, contactPhone: p.contactPhone, note: p.note,
+    id: p.id, name: p.name, category: p.category as ProspectCategory, area, scout, status: p.status as ProspectStatus, hasContact: !!(p.contactName || p.contactPhone), contactName: p.contactName, contactPhone: p.contactPhone, note: p.note,
     ...of(p.id), lat: p.lat, lng: p.lng, foundAt: p.foundAt.toISOString(), keptUntil: keptUntil({ status: p.status, createdAt: p.createdAt, last })
   }))
 }
@@ -37,8 +42,9 @@ async function officeProspects(orgId: string, only?: SQL): Promise<OfficeProspec
 export async function findProspects(q: string): Promise<OfficeProspect[]> {
   const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`
   const phone = normalisePhone(q)
-  return await officeProspects((await platformOrg()).id, or(ilike(fieldProspect.name, like), ilike(fieldProspect.contactName, like), phone ? eq(fieldProspect.contactPhone, phone) : undefined))
+  return (await officeProspects((await platformOrg()).id, or(ilike(fieldProspect.name, like), ilike(fieldProspect.contactName, like), phone ? eq(fieldProspect.contactPhone, phone) : undefined))).map(withoutContact)
 }
+
 
 /** What we hold about the businesses with this number, for the person's own copy (Guests and data): the scout's words as they are, never who the scout was */
 export async function prospectsHeld(phone: string) {
@@ -55,7 +61,7 @@ export async function scoutOffice() {
     db.select({ id: invitation.id, email: invitation.email, role: invitation.role, expiresAt: invitation.expiresAt }).from(invitation).where(and(eq(invitation.organizationId, org.id), eq(invitation.status, 'pending'), gt(invitation.expiresAt, new Date()))),
     db.select({ areaId: fieldProspect.areaId, scoutId: fieldProspect.scoutId, n: sql<number>`count(*)::int` }).from(fieldProspect).where(eq(fieldProspect.organizationId, org.id)).groupBy(fieldProspect.areaId, fieldProspect.scoutId),
     db.select({ scoutId: fieldVisit.scoutId, last: sql<string>`max(${fieldVisit.visitedAt})` }).from(fieldVisit).where(eq(fieldVisit.organizationId, org.id)).groupBy(fieldVisit.scoutId),
-    officeProspects(org.id)
+    officeProspects(org.id).then(all => all.map(withoutContact))
   ])
   const total = (keep: (c: typeof counts[number]) => boolean) => counts.filter(keep).reduce((n, c) => n + c.n, 0)
   const scouts: OfficeScout[] = members.filter(m => isScoutRole(m.role)).map((m) => {
