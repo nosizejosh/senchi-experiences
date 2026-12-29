@@ -22,6 +22,9 @@
  *   the trip, counted and never written in the audit log;
  * - a pause closes the page, the photo and joining at once, and people in keep
  *   their plan;
+ * - one who asks is removed (#1071, D459): paused first, nobody still going on
+ *   a trip of theirs, their address typed; page, photo, number and account go,
+ *   and past plans keep their travellers and lose the organiser;
  * - on a phone: the organiser page, a ticket, taking two places and the way
  *   back out, and the planner's larger groups; pages with no axe problems
  *   (SHOTS=<folder> keeps pictures).
@@ -35,8 +38,9 @@
  * pages to .organiser-page for Lighthouse. Refuses NODE_ENV=production.
  */
 import { createHmac, randomUUID } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
@@ -347,6 +351,7 @@ try {
   const orgB = await one(`SELECT id FROM organization WHERE slug = $1`, [r.json?.slug])
   made.orgs.push(orgB.id)
   check((await other('GET', trip)).status === 403, 'someone still applying can\'t open or read a trip (403)')
+  await upload(await cookieOf('b'), face)
   await q(`UPDATE org_application SET status = 'approved' WHERE organization_id = $1`, [orgB.id])
   const as = (m, path, b) => other(m, path, b, undefined, { 'x-group-member': ticked.json.token })
   const theirs = [await as('GET', trip), await as('GET', `${trip}/numbers`), await as('PUT', trip, { open: false, places: 6, until, listed: true })].map(x => x.status)
@@ -436,6 +441,64 @@ try {
   const left = (await call('GET', `/api/groups/${gone.code}`, undefined, heir.json.token)).json
   check(left.roster.map(x => x.firstName).join() === 'Written,Heir' && left.open.state === 'closed' && left.open.runs === false, `whoever opened it leaves: the people they wrote down stay, and it takes nobody new (${left.roster.map(x => x.firstName).join()} ${left.open.state})`)
   check((await set2({})).status === 404 && (await run('GET', `/api/organiser/trips/${gone.code}/numbers`, undefined, gone.token)).status === 404, 'and they can\'t open it again or read a number')
+
+  console.log('== removed because they ask (#1071)')
+  {
+    const b = await one(`SELECT o.slug, o.name, p.photo_id, a.contact_phone FROM organization o JOIN organiser_profile p ON p.organization_id = o.id JOIN org_application a ON a.organization_id = o.id WHERE o.id = $1`, [orgB.id])
+    const face2 = join(process.env.NUXT_LOCAL_UPLOAD_DIR ?? './uploads', `organisers/${orgB.id}/${b.photo_id}.webp`)
+    const removal = (who, confirmSlug = b.slug) => who('POST', `/api/admin/organizations/${orgB.id}/remove-application`, { confirmSlug })
+    const why = x => `${x.status} ${x.json?.data?.reason ?? ''}`
+    const hers = '+447700901777'
+    const trips = [await newPlan(`${b.name.split(' ')[1]} goes`, hers), await newPlan('Nobody came', hers)]
+    for (const t of trips) r = await other('PUT', `/api/organiser/trips/${t.code}`, { open: true, places: 6, until, listed: true }, undefined, { 'x-group-member': t.token })
+    await act(trips[0].code, trips[0].token, { do: 'coming' })
+    await act(trips[0].code, trips[0].token, { do: 'comment', target: `stop:${WALK}`, body: 'beewashere' })
+    const [first, second] = await Promise.all(trips.map(t => one(`SELECT id, opened_by FROM group_plan WHERE code = $1`, [t.code])))
+    // The rest of what they leave behind: a wish for the host, and a photo in the trip's album with the key that opens it
+    await q(`UPDATE group_plan SET wishes = $2 WHERE id = $1`, [first.id, JSON.stringify([{ at: '', text: 'beewish', by: first.opened_by }])])
+    const album = (await one(`INSERT INTO memory_member (id, group_id, group_member_id, role) VALUES (gen_random_uuid(), $1, $2, 'organiser') RETURNING id`, [first.id, first.opened_by])).id
+    await q(`INSERT INTO memory_item (id, group_id, member_id, kind, taken_at, size, type, object_key, client_id) VALUES (gen_random_uuid(), $1, $2, 'photo', now(), 18, 'image/jpeg', $3, $4)`, [first.id, album, `memories/${first.id}/zz-check.jpg`, `oc-${suffix}`])
+    await q(`INSERT INTO memory_key (id, member_id, key_hash) VALUES (gen_random_uuid(), $1, $2)`, [album, `oc-key-${suffix}`])
+    const friend = await joinTrip(trips[0].code, { firstName: 'Zfriend', sharePhone: true })
+    check(r.status === 200 && friend.status === 200 && existsSync(face2) && (await call('GET', `/api/organisers/${b.slug}`)).json?.trips.length === 2, `a second organiser, with a photo, a trip someone joined and one nobody did (${r.status} ${friend.status})`)
+    await q(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
+    const doors = [await removal(person()), await removal(other), await removal(admin)].map(x => x.status)
+    check(doors.join() === '401,403,403', `only 82Brands, with two-step sign-in (${doors})`)
+    const asAdmin = (...a) => withTwoStep(db, adminEmail, () => removal(admin, ...a))
+    r = await asAdmin()
+    check(r.status === 409 && r.json?.data?.reason === 'not_paused', `an open page is paused first (${why(r)})`)
+    await withTwoStep(db, adminEmail, () => admin('POST', `/api/admin/organisers/${orgB.id}/pause`, { paused: true, reason: 'They asked us to remove them' }))
+    r = await asAdmin()
+    check(r.status === 409 && r.json?.data?.reason === 'trips_to_come' && existsSync(face2) && (await one(`SELECT count(*) n FROM group_plan WHERE organiser_id = $1`, [orgB.id])).n === '2', `while someone is still going on a trip of theirs it is refused, and nothing is touched (${why(r)})`)
+    await q(`UPDATE group_plan SET on_date = current_date - 3, ends_on = current_date - 3, open_until = current_date - 9 WHERE code = $1`, [trips[0].code])
+    // The one nobody joined: a name written down, or a booking, is somebody still going
+    const written = (await one(`INSERT INTO group_traveller (id, group_id, added_by, first_name) VALUES (gen_random_uuid(), $1, $2, 'Written') RETURNING id`, [second.id, second.opened_by])).id
+    const byName = why(await asAdmin())
+    await q(`DELETE FROM group_traveller WHERE id = $1`, [written])
+    const held = (await one(`INSERT INTO booking (id, organization_id, code, theme_slug, on_date, guests, status, contact_name, contact_phone, group_plan_id, idempotency_key, request_hash, terms_accepted_at, terms_version)
+      SELECT gen_random_uuid(), $2, 'ZZORH' || upper(substr(md5(random()::text), 1, 4)), 'lake-day-out', $3, 4, 'requested', 'Zz check', '+233240000001', $1, gen_random_uuid(), 'x', now(), 'x' RETURNING id`, [second.id, base.organization_id, DAY])).id
+    const byBooking = why(await asAdmin())
+    await q(`DELETE FROM booking WHERE id = $1`, [held])
+    check(byName === '409 trips_to_come' && byBooking === '409 trips_to_come', `so do a name written down and a booking (${byName}, ${byBooking})`)
+    r = await asAdmin('somebody-else')
+    check(r.status === 400 && existsSync(face2), `another address typed: refused (${why(r)})`)
+    const typed = await q(`INSERT INTO activity_words (event_id, reason) SELECT id, 'Zz Bee asked' FROM activity_event WHERE subject_id = $1 AND action = 'organiser.paused' LIMIT 1 RETURNING event_id`, [orgB.id])
+    r = await asAdmin()
+    const gone = await one(`SELECT (SELECT count(*) FROM organization WHERE id = $1) + (SELECT count(*) FROM organiser_profile WHERE organization_id = $1) + (SELECT count(*) FROM org_application WHERE organization_id = $1) + (SELECT count(*) FROM "user" WHERE email = $2) n`, [orgB.id, email('b')])
+    check(r.status === 200 && r.json.accounts === 1 && r.json.plans === 2 && gone.n === '0' && !existsSync(face2), `removed: page, application, account and photo (${r.text})`)
+    check((await call('GET', `/api/organisers/${b.slug}`)).status === 404 && (await signIn(person(), 'b')).status === 401 && (await other('GET', '/api/organiser/me')).json?.signedIn === false, 'their page is not found, and they are signed out')
+    const plans = await q(`SELECT organiser_id, opened_by, open_now, wishes, plan->>'name' name FROM group_plan WHERE code = ANY($1)`, [trips.map(t => t.code)])
+    const them = await q(`SELECT first_name, phone, token_hash, role, left_at FROM group_member WHERE id = ANY($1)`, [[first.opened_by, second.opened_by]])
+    const memories = (await one(`SELECT (SELECT count(*) FROM memory_member WHERE id = $1) + (SELECT count(*) FROM memory_item WHERE member_id = $1) + (SELECT count(*) FROM memory_key WHERE member_id = $1) n`, [album])).n
+    check(memories === '0' && !JSON.stringify(plans).includes('beewish'), `their album photos, its key and their wishes are gone with them (${memories})`)
+    check(plans.map(p => p.name).sort().join() === 'Nobody came,', `a title with their name in it goes, another stays (${plans.map(p => p.name)})`)
+    const after = (await call('GET', `/api/groups/${trips[0].code}`, undefined, friend.json.token)).json
+    check(plans.length === 2 && plans.every(p => !p.organiser_id && !p.opened_by && !p.open_now) && them.length === 2 && them.every(m => m.first_name === 'Guest' && !m.phone && !m.token_hash && m.role === 'member' && m.left_at), 'their plans stay, without them: no link, name, number or key')
+    check(after.me?.firstName === 'Zfriend' && after.roster.map(x => x.firstName).join() === 'Guest,Zfriend' && !/beewashere/.test(JSON.stringify(after)) && after.open?.organiser === null && after.open.sharing === false, `the friend still has the trip (${after.roster?.map(x => x.firstName)})`)
+    const log = JSON.stringify([await q(`SELECT * FROM activity_event WHERE subject_id = $1`, [orgB.id]), await q(`SELECT w.* FROM activity_words w JOIN activity_event e ON e.id = w.event_id WHERE e.subject_id = $1`, [orgB.id])])
+    check(/application\.removed/.test(log) && /"plans":2/.test(log) && !log.includes(b.name) && !log.includes(b.slug) && typed.length === 1 && !log.includes('Bee asked') && !log.includes(b.contact_phone), 'the log says it was done, by an id, and holds nothing of theirs')
+    check((await asAdmin()).status === 404, 'asked again: nothing there (404)')
+  }
 
   console.log('== on a phone')
   await set({ places: 24 })
