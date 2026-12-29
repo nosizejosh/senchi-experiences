@@ -24,7 +24,7 @@ After that their name, address and photo are locked. Someone who needs one chang
 
 ## Pause someone
 
-System → Organisations, **Tour organisers**, **Pause**, and say why: they read it in an email. At once their page and photo close and nobody new can join. People already in keep their plan, and bookings go on. **Open again** undoes it.
+System → Organisations, **Tour organisers**, **Pause**, and say why: they read it in an email. At once their page and photo close, nobody new can join, and our list for search engines and AI assistants no longer has them or their trips. One that has read it already may keep it a while. People already in keep their plan, and bookings go on. **Open again** undoes it.
 
 You need two-step sign-in for both.
 
@@ -33,7 +33,7 @@ You need two-step sign-in for both.
 What an organiser does, all from their phone at `/organise`:
 
 1. **Plan a day** in the planner, then **Plan it together** to make a shared plan.
-2. On the plan, **Let people join**: the places, the last day to join, and whether it shows on their page. **Open it and send the link.**
+2. On the plan, **Let people join**: the places, the last day to join, and whether it shows on their page. What shows there can be found by search engines and AI assistants too. **Open it and send the link.**
 3. When the group is set, close it if places are left: the group then becomes the people who are in. Then **Change or book**. Each person then pays their own share ([17 Bookings](17-bookings.md)). A group over the host's quote size is priced by the host first.
 
 **Places, last day and numbers** on the plan changes any of it, and shows the numbers of people who ticked that the organiser may have theirs.

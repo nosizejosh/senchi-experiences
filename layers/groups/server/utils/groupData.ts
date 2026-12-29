@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { booking, bookingLine, groupAsk, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, weatherChange, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -445,9 +445,12 @@ export async function linkedCompany(groupId: string): Promise<string | null> {
   return (r.rows[0] as { name?: string } | undefined)?.name ?? null
 }
 
+/** A plan's booking that stands: not ended, and not a hold that ran out. `b`: the booking's alias in the caller's query */
+export const heldOrBooked = (b: SQL) => sql`${b}.status not in ('cancelled', 'refunded', 'expired') and not (${b}.status = 'awaiting_payment' and ${b}.hold_expires_at < now())`
+
 /** The group has a booking that still stands, a held one included */
 export async function linkedBooking(tx: Pick<Db, 'execute'>, groupId: string): Promise<boolean> {
-  const r = await tx.execute(sql`select 1 from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') and not (status = 'awaiting_payment' and hold_expires_at < now()) limit 1`)
+  const r = await tx.execute(sql`select 1 from booking b where b.group_plan_id = ${groupId}::uuid and ${heldOrBooked(sql`b`)} limit 1`)
   return r.rows.length > 0
 }
 
