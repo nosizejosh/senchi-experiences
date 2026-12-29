@@ -88,6 +88,9 @@
   "overrides": {
     "@mapbox/node-pre-gyp": {
       "tar": "^8.1.8"
+    },
+    "js-beautify": {
+      "glob": "^14.0.9"
     }
   }
 }
