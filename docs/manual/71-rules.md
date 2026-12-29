@@ -35,7 +35,7 @@ Rules start at 1. **Meant for 2** says where the plan wants a rule to be. Level 
 - What partners are owed counts once a stop is on a payout, the Monday after, as in Reports. So what we keep looks better for the newest days, and the rule also has it with those stops taken off.
 - Changing a limit doesn't change what was worked out for earlier days.
 - A number that can't be worked out says why (nothing was sold, a figure nobody has entered yet), never 0. Costs, cash and ad spend are entered in **System → Costs and cash** ([70](70-costs-and-cash.md)).
-- The control room will show them; until then they are kept, not shown.
+- **System → Control room** shows each against its limit ([72](72-control-room.md)).
 
 ## Change a rule
 

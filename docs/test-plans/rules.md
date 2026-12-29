@@ -1,6 +1,6 @@
 # Senchi test plan: rules
 
-Tests for System → Rules (#1086, D430) and System → Costs and cash (#1091, D432). Expected results were worked out by running the code: `scripts/rulebook-check.mjs`, `scripts/rule-entries-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
+Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432) and System → Control room (#1088, D446). Expected results were worked out by running the code: `scripts/rulebook-check.mjs`, `scripts/rule-entries-check.mjs`, `scripts/control-room-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
 
 ## 0. Test data
 
@@ -149,3 +149,56 @@ Use months and days nobody has entered yet, and take off what you entered when y
 1. Open the page on a phone and go through the three tabs.
 
 **Expected:** Nothing runs off the side; the table of months scrolls inside its own box. Amounts open the number keyboard.
+
+## D. The control room
+
+What the numbers are depends on the bookings there are. These check that the page says what it has, and why it hasn't.
+
+### D1. From the top · 3 min · sysadmin
+**Steps:**
+1. Open **System → Control room** and read down to **Every rule**.
+
+**Expected:** Three gates, each with how many of its needs are met. Four stop rules: 30 Sept 2027 and 30 Jun 2028 with the days left, then what was kept in the last quarter and the cash. This month's sales, with break-even or why it isn't known. Seven AI desks, each with its cap. In Gate 3, **Days run without the owner** and **VAT** both say the app doesn't keep them.
+
+### D2. A number that isn't there · 2 min · sysadmin
+**Steps:**
+1. Choose **No number**.
+2. Open R22.
+
+**Expected:** Each rule in the list says why in a few words, and none has a colour. R22 says it waits for a part of the app that isn't built yet (#1107).
+
+### D3. A lead left too long, from inside to crossed · 8 min · sysadmin
+**Steps:**
+1. In **System → Pipeline**, add a company, `Control test`, with the next step `Ring them` on the day five days ago. Every other open lead needs a next step from today on.
+2. Wait until 10 minutes past the next hour. Open the control room and find R13.
+3. In **System → Rules**, set R13 to 5 days, with a reason. Go back and refresh. Then set it to 4.
+4. Set it back to 7 and mark the lead lost.
+
+**Expected:** R13 says **5 days**. With 7 it is **Inside**. With 5 it is **Close**. With 4 it is **Crossed**, moves to the top, and says "Draft the follow-up for whoever holds the lead."
+
+### D4. What is behind a number · 3 min · sysadmin
+**Steps:**
+1. Under **Gate 1**, tap the number beside **Paid bookings**.
+2. Tap one of the codes.
+
+**Expected:** The list has as many as the number said, by their codes, with no guest's name. The code opens that booking, or its story in Activity if you aren't in that host's team.
+
+### D5. A rule, open · 3 min · sysadmin
+**Steps:**
+1. Open a rule that has a line drawn on its tile. Move along the line, then open **Every day in a table**.
+2. Tap **Its limits and history**.
+
+**Expected:** The line's reading changes with the day, and the table has the same numbers, newest first. The button opens System → Rules with that rule already open.
+
+### D6. What counts as close · 3 min · sysadmin
+**Steps:**
+1. At the bottom, set **Amber within** to 0, say why and save. Then set it back to 10.
+2. Try 51.
+
+**Expected:** With 0 no rule says **Close** for being near its limit. Both saves are in the history. 51 isn't taken: the most is 50%.
+
+### D7. On a phone · 2 min · sysadmin
+**Steps:**
+1. Open the page on a phone, go to the bottom, then open a rule and close it.
+
+**Expected:** Nothing runs off the side. The gates, the desks and the rules are one under the other, and the sheet closes with its cross.
