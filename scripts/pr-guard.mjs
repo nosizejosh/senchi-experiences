@@ -346,8 +346,8 @@ export function checkUnreleasedFiles ({ unreleased = {}, base, head }) {
 /**
  * Dependabot's own pull requests (D109): GitHub's account, not a branch name
  * anyone could choose. Their descriptions aren't ours, so Proof, Test plan
- * sections and the fresh review are skipped (CI and the smoke test are their
- * proof); a one-way door they touch is still labelled and must be named.
+ * sections and the fresh review are skipped (CI is their proof, and the smoke
+ * test at night or with its label, D423); a one-way door they touch is still labelled and must be named.
  */
 export const isDependabot = pr => pr.author === 'dependabot[bot]' && /^dependabot\//.test(pr.head ?? '')
 
