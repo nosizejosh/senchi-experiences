@@ -22,6 +22,7 @@ useHead({ titleTemplate: null })
     <h2 class="font-heading text-xl">What you do</h2>
     <ul class="list-disc space-y-1 pl-6">
       <li>You use your own name and your own photo, and you say only what is true about your trips.</li>
+      <li>Your page, and the trips you put on it, are public: anyone can open them, and search engines and AI assistants can find them.</li>
       <li>You turn up for the trips you open, or you tell the people on them, and us, as soon as you know you can't.</li>
       <li>You hold any licence Ghana's rules ask of you for what you do, and you show it to us when we ask.</li>
     </ul>
@@ -30,6 +31,9 @@ useHead({ titleTemplate: null })
     <ul class="list-disc space-y-1 pl-6">
       <li>Everyone pays their own share on this site. You never take money from a traveller for a trip booked here, in cash, by mobile money or any other way.</li>
       <li>The booking is between the traveller and {{ seller }}, on the <NuxtLink to="/terms" class="font-semibold underline underline-offset-2">booking terms</NuxtLink>, not with you.</li>
+      <li>You earn a share of each booking made from your trips, or by someone your page brought to us, once the trip is over. If another partner's link brought them first, it is that partner's, and a booking through a company's own link earns nothing. It is a share of what {{ seller }} keeps, not of the price: ask us how much it is at any time. A booking keeps the share it was made with, and earns once.</li>
+      <li>If part of a booking is refunded your share gets smaller in the same proportion, and a trip that doesn't happen earns nothing. A trip booked while your page is paused doesn't earn; one booked before still does.</li>
+      <li>We pay it monthly to your own mobile money, after the month your trip was in, once it reaches our smallest payment. If the law asks us to hold back tax, we do, and send it to the Ghana Revenue Authority in your name.</li>
     </ul>
 
     <h2 class="font-heading text-xl">Your travellers</h2>

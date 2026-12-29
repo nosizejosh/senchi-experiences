@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
 import { product, scheduleException } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 
 /** POST /api/host/:slug/products/:id/exceptions — a closed date or changed capacity (#28) */
 const body = z.object({
@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
     .values({ organizationId: org.id, productId: p.id, onDate: x.onDate, ...values })
     .onConflictDoUpdate({ target: [scheduleException.productId, scheduleException.onDate], set: values })
     .returning({ id: scheduleException.id })
-  await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'schedule.exception.set', targetType: 'product', targetId: p.id, status: 'success' })
+  await trace({ action: 'schedule.exception.set', userId: user.id, subject: { type: 'product', id: p.id } })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
   // The product's slots follow its schedule within a minute (#34)

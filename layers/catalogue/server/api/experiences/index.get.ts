@@ -35,6 +35,8 @@ export default defineEventHandler(async () => {
     ...(e.ride ? { ride: e.ride, vehicle: e.vehicle } : {}),
     // The cover only: the list feeds cards and the planner (#193)
     photo: e.photos[0] ?? null,
+    // What guests who went gave it, only once enough have (#774, D464)
+    ...(e.rating ? { rating: e.rating } : {}),
     // Every photo, for the planner's stop sheet (#228)
     photos: e.photos
   }))

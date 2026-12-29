@@ -16,7 +16,7 @@ A card with a QR code in each flat opens a menu on the guest's phone. They order
 2. **Flats and their QR cards:** give the flat a short name (F2) and tap **Turn on**, then **Print card**. Put it where guests see it. Until a card is on, nothing changes for guests.
 3. **New code** if a card is lost or photographed: the old card, and every phone that opened the menu with it, stop at once. Print the new one before the next guest.
 
-The times and limits are in **Settings → Booking rules → In-stay ordering**. By default a guest has 15 minutes to pay, an order nobody has seen is late after 15, one thing is for at most 10 people (a ride takes as many as its biggest vehicle), on the last day meals and extras stop at 11:00, guests can move or cancel their own order until 2 hours before its time, and orders on a company's bill stop at GH₵1,000 a stay.
+The times and limits are in **Settings → Booking rules → In-stay ordering**. By default a guest has 15 minutes to pay, an order nobody has seen is late after 15, a partner is still told of an order until 2 hours after its time (later than that, 82Brands is asked to call them), one thing is for at most 10 people (a ride takes as many as its biggest vehicle), on the last day meals and extras stop at 11:00, guests can move or cancel their own order until 2 hours before its time, and orders on a company's bill stop at GH₵1,000 a stay.
 
 ## What the guest does
 

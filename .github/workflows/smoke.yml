@@ -54,7 +54,7 @@ jobs:
     outputs:
       docs: ${{ steps.start.outputs.docs }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: start
         name: Say the checks have started, and whether only docs changed
         if: github.event_name == 'pull_request'
@@ -76,9 +76,9 @@ jobs:
     env:
       NUXT_NITRO_PRESET: node-server
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -93,7 +93,7 @@ jobs:
         # With the commit it was made from, checked after unpacking: the reason the stale-build guard can be off
         run: echo "$GITHUB_SHA" > .output/ci-build-sha && tar -czf smoke-build.tgz .output
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smoke-build
           path: smoke-build.tgz
@@ -188,9 +188,9 @@ jobs:
       FRESH_BUILD_SKIP: '1'
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -238,7 +238,7 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/senchi
           PGPASSWORD: postgres
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: smoke-build
 
@@ -361,7 +361,7 @@ jobs:
           check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":$ver,\"draftUpdatedAt\":\"2020-01-01T00:00:00.000Z\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 409 ]   # not the draft reviewed
           check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":$ver,\"draftUpdatedAt\":\"$at\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 200 ]; jq -e '.version == 1 and (.changes | index("Tagline")) != null' /tmp/body
           check $H/api/themes/lake-day-out; [ "$code" = 200 ]; grep -q 'home in Accra by dark' /tmp/body   # the cache was cleared
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'theme.publish'"); [ "$n" = 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'theme.publish'"); [ "$n" = 1 ]
           out="$(node scripts/seed-catalogue.mjs)"; echo "$out" | grep -q '(1 kept as published in System → Themes)'
           check -b /tmp/cj $H/api/admin/themes/lake-day-out; jq -e '.live.content.tagline == "A day on the Volta, home in Accra by dark." and .version == 1' /tmp/body; cp /tmp/body /tmp/live.json
           jq '{record: (.live | .defaultBundle = .defaultBundle[1:])}' /tmp/body > /tmp/draft.json   # a changed bundle on a bookable theme must be all published
@@ -384,7 +384,7 @@ jobs:
           check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" -d "$W" $H/api/admin/suggestions; [ "$code" = 200 ]; grep -q 'tight: 2 → 3' /tmp/body
           check -b /tmp/cj $H/api/admin/suggestions; jq -e '.weights.tight == 3 and .updatedAt != null' /tmp/body
           check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" -d "$(echo "$W" | jq -c '.tight = 2')" $H/api/admin/suggestions; [ "$code" = 200 ]  # back to the default for the checks below
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'suggestions.weights.update'"); [ "$n" -ge 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'suggestions.weights.update'"); [ "$n" -ge 1 ]
           check -X GET $H/api/admin/suggestions; [ "$code" = 401 ]
           echo "== System → AI and agents: assistants' visits and API calls are counted by month, with no address or user agent kept (#122, D113)"
           check -A 'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)' $H/api/v1/themes; [ "$code" = 200 ]
@@ -515,7 +515,7 @@ jobs:
           echo "== the quote carries the terms the guest agrees to, and any stop's own (#311, #273, D75)"
           jq -e '(.policy.refundTiers | length) == 3 and (.policy.cancellation | startswith("Cancel 14")) and (.ownTerms | type) == "array"' /tmp/body
           echo "== public API v1: published records only, no net rates, open to any site, 120 a minute (#118, D55)"
-          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 10 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
+          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 11 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
           check -D /tmp/hdr $H/api/v1/themes; [ "$code" = 200 ]; jq -e '[.themes[].slug] | index("lake-day-out") != null' /tmp/body; grep -qi '^access-control-allow-origin: \*' /tmp/hdr
           check $H/api/v1/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.planUrl != null and (.stops | map(select(.product == "dodi-island-cruise"))[0].published == false)' /tmp/body; nogrep -q 'Dodi World' /tmp/body
           check $H/api/v1/themes/no-such-theme; [ "$code" = 404 ]
@@ -756,7 +756,7 @@ jobs:
           held=$(grep -c '\[outbox\] email held, not sent' server.log || true)
           check -H 'content-type: application/json' -H "origin: $H" -d '{"email":"plain@example.com","redirectTo":"/reset-password"}' $H/api/auth/request-password-reset; [ "$code" = 200 ]
           sleep 1; n=$(grep -c '\[outbox\] email held, not sent' server.log || true); echo "held emails: $held -> $n"; [ "$n" -gt "$held" ]; nogrep -q 'plain@example.com' server.log
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'reset_password' and status = 'held'"); [ "$n" -ge 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'reset_password' and outcome = 'held'"); [ "$n" -ge 1 ]
           check -c /tmp/cjp -H 'content-type: application/json' -H "origin: $H" \
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
           [ "$code" = 200 ]
@@ -835,8 +835,8 @@ jobs:
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from partner_profile where payout_recipient_ref = 'RCP_smokesteal'"); [ "$n" = 0 ]
           check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"agreement":{"cancellationScale":[{"minDaysBefore":7,"partnerKeepsPercent":50}]}}' $P; [ "$code" = 400 ]
           check -b /tmp/cj $P; [ "$(jq .agreement.guestDataDays /tmp/body)" = "$G1" ]
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and target_id = '$PAR' and status = 'success'"); [ "$n" -ge 1 ]
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and details ~ '\\+?[0-9]{9,}|RCP_'"); [ "$n" = 0 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'partner.update' and subject_id = '$PAR' and outcome = 'success'"); [ "$n" -ge 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'partner.update' and concat(facts, change) ~ '\\+?[0-9]{9,}|RCP_'"); [ "$n" = 0 ]
           check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "$(body $G0)" $P; [ "$code" = 200 ]
           # The add-on partner types (#94): added as each, saved as each, anything else refused. "Zz" sorts after the partners the steps above and below take first
           for t in photographer banner food_trays laundry; do
@@ -853,6 +853,8 @@ jobs:
             nogrep -qi 'photograph\|branded banner' <(jq -c '.content.faqs // .content' /tmp/body)
           done
           echo "== System pages' data: audit log sorting, paging and search; users banned and promoted; sys-admin counts; database numbers (#339, feature map S1, S3, S4, S5)"
+          # Nothing is written there since #1037 (D427): a dozen rows from before, as production has
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into audit_log (category, action, target_type, created_at) select 'auth', case when n = 1 then 'reset_password' else '/sign-in/email' end, 'user', now() - make_interval(hours => n) from generate_series(1, 12) n"
           A=$H/api/admin/audit-logs
           check -b /tmp/cj "$A?limit=100&sortBy=createdAt&sortDir=asc"; [ "$code" = 200 ]
           jq -e '.total >= 10 and (.data | length) > 1 and ((.data | map(.createdAt)) == (.data | map(.createdAt) | sort))' /tmp/body > /dev/null
@@ -1816,7 +1818,7 @@ jobs:
 
       - name: Lighthouse reports
         if: always() && matrix.group == 'lighthouse'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lighthouse-reports
           path: .lighthouseci/reports
@@ -1879,10 +1881,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           # Security baseline rule 7. Every check above signs people up, in and out, and wrong; a setting's key may hold "@<host id>"
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from audit_log where coalesce(target_id, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' or coalesce(details, '') ~ '[^@ ]+@[^@ ]+[.][a-z]'")
-          echo "audit rows with an email address: $n"
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from activity_event e left join activity_words w on w.event_id = e.id where concat_ws(' ', e.subject_id, e.facts, e.change, w.about, w.reason, w.error) ~ '[^@ ]+@[^@ ]+[.][a-z]'")
+          echo "events with an email address: $n"
           if [ "$n" != 0 ]; then
-            PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select action, target_type, count(*) from audit_log where coalesce(target_id, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' or coalesce(details, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' group by 1, 2"
+            PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select e.action, e.subject_type, count(*) from activity_event e left join activity_words w on w.event_id = e.id where concat_ws(' ', e.subject_id, e.facts, e.change, w.about, w.reason, w.error) ~ '[^@ ]+@[^@ ]+[.][a-z]' group by 1, 2"
             exit 1
           fi
 
@@ -1902,7 +1904,7 @@ jobs:
       checks: read
       statuses: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Smoke test, CI and the guards
         env:
           GH_TOKEN: ${{ github.token }}

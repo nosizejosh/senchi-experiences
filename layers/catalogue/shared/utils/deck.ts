@@ -48,6 +48,8 @@ export interface DeckOption {
   included?: string[]
   excluded?: string[]
   photo?: Photo | null
+  /** From guests who went, once enough have (#774, D464) */
+  rating?: { average: number, count: number } | null
   photos?: Photo[]
 }
 
@@ -68,6 +70,8 @@ export interface DeckCard {
   included: string[]
   excluded: string[]
   photo: Photo | null
+  /** From guests who went, once enough have (#774, D464) */
+  rating?: { average: number, count: number } | null
   /** Part of the occasion's ready-made plan */
   fromOccasion: boolean
   /** A published product with its own page */
@@ -107,6 +111,7 @@ export function buildDeck({ bundle, options, max = DECK_MAX }: BuildDeckInput): 
       included: o?.included ?? [],
       excluded: o?.excluded ?? [],
       photo: o?.photo ?? b.photo ?? null,
+      rating: o?.rating ?? null,
       fromOccasion: true,
       published: !!o
     }
@@ -136,6 +141,7 @@ export function buildDeck({ bundle, options, max = DECK_MAX }: BuildDeckInput): 
       included: o.included ?? [],
       excluded: o.excluded ?? [],
       photo: o.photo ?? null,
+      rating: o.rating ?? null,
       fromOccasion: false,
       published: true
     }))

@@ -16,7 +16,7 @@ export type OrganiserGroup = typeof ORGANISER_GROUPS[number]['key']
 export const organiserGroupWords = (keys: string[]) => ORGANISER_GROUPS.filter(g => keys.includes(g.key)).map(g => g.label)
 
 /** The organiser agreement someone agreed to when they applied: new words mean a new version */
-export const ORGANISER_AGREEMENT = 'organiser-2026-12-27'
+export const ORGANISER_AGREEMENT = 'organiser-2026-12-28'
 
 export const ORGANISER_LINE_MAX = 160
 /** A photo as it arrives: the page draws it smaller before it is sent */

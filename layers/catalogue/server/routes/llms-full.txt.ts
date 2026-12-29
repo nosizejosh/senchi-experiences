@@ -1,3 +1,4 @@
+import { publicOrganisers } from '../../../organisers/server/utils/publicOrganisers'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { LAUNCH_TERMS_RULES, launchTermsOf } from '../../../booking/shared/utils/termsFeesRules'
 
@@ -8,5 +9,5 @@ import { LAUNCH_TERMS_RULES, launchTermsOf } from '../../../booking/shared/utils
 export default defineEventHandler(async (event) => {
   setHeader(event, 'content-type', 'text/markdown; charset=utf-8')
   setHeader(event, 'cache-control', 'public, max-age=600')
-  return llmsFullTxt({ ...geoSite(event), launchTerms: launchTermsOf(await rulesNow(LAUNCH_TERMS_RULES)) }, await loadGeoRecords(), await guestHelpLinks())
+  return llmsFullTxt({ ...geoSite(event), launchTerms: launchTermsOf(await rulesNow(LAUNCH_TERMS_RULES)) }, await loadGeoRecords(), await guestHelpLinks(), await publicOrganisers())
 })

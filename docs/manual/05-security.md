@@ -19,6 +19,16 @@ audience: [sys-admin]
 
 Two-step sign-in with an authenticator app is in Settings → Security; sys-admins need it on before money moves (D61, see [Signing in](01-signing-in.md)). Still to come, tracked in GitHub Issues: a content security policy (#51) and removing the starter's demo pages (#49).
 
+## The weekly security scan
+
+Every Monday morning GitHub checks the code for passwords and keys left in it, risky patterns, and known flaws in the software we build on (#1115). When it finds something new it opens one issue called **Security scan**, with a line for each. No issue means nothing new.
+
+- **A password or key:** if it is real, replace it at its provider first (Railway, Paystack, Supabase), then tell the Site chat. Deleting it from the code isn't enough.
+- **Anything else** can wait for the Site chat, which opens a `bug` for each one worth fixing. An issue labelled `one-way-door` touches payments, sign-in or the AI gateway, so you review its fix.
+- **Closing it:** "Close as completed" once all of it is fixed; "Close as not planned" if what is left is no danger to us. Otherwise it comes back the next week.
+
+To run one now: GitHub → Actions → **Weekly security scan** → **Run workflow**. It takes about ten minutes at most.
+
 ## If you suspect a problem
 
 1. Take the site offline: Railway → service → Settings → Networking → remove the public domain (or stop the service).
@@ -37,4 +47,4 @@ delete from "session";
 delete from "jwks";
 ```
 
-Then sign in again and change your password (Settings → Security). If an attacker could have reached a sys-admin session, also check System → Users for unknown users or roles, and System → Audit Log for changes you didn't make.
+Then sign in again and change your password (Settings → Security). If an attacker could have reached a sys-admin session, also check System → Users for unknown users or roles, and System → Activity for changes you didn't make.

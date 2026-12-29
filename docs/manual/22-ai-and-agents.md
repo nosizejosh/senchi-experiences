@@ -33,7 +33,7 @@ The month comes from when the visit, call or booking happened (UTC). Refresh, th
 
 | Desk | What it does | It never |
 | --- | --- | --- |
-| **Guests** | The concierge: answers guests in the planner and on WhatsApp ([32 The concierge](32-concierge.md)) | takes payment, holds places, or sees names or numbers |
+| **Guests** | The concierge: answers guests in the planner and on WhatsApp ([32 The concierge](32-concierge.md)) | takes payment, holds places, or sees phone numbers, emails or booking codes. A name someone types isn't taken out |
 | **Help** | Ask Help: answers from this manual | answers from anywhere else |
 | **Sales** | Drafts approaches, follow-ups and quotes | sends a message, or gives a price the quote engine didn't |
 | **Supply** | Checks what partners and scouts send in, and drafts listings | publishes a product, or changes a rate |
@@ -65,10 +65,10 @@ On each card:
 Each desk has 30 or more fixed questions with what must be true of any answer: prices, things only a person may do, and messages written to trick it. It passes at 95 in 100, with no wrong price and without once doing what a trick told it to. To run them with the real model:
 
 1. On GitHub: **Actions** → **AI desk tests** → **Run workflow**. Choose the desks and the model. It needs the provider's key as a repository secret, as the concierge's model test does, and costs under US$0.20 for all the desks on Claude Haiku 5.5.
-2. Open the run. Each desk says PASS or FAIL, how many it got right, wrong prices, how often it was tricked, and what it cost. To compare two models, name both.
-3. Download **ai-desk-tests** at the bottom and read `transcripts.md`: what it said to each question.
-4. To count a passing run, put its `ai-test-runs.json` in `layers/concierge/server/data/` by pull request (or ask Claude to).
+2. Open the run. Each desk says PASS or FAIL, how many it got right, wrong prices, how often it was tricked, how many answers to read, and what it cost. To compare two models, name both.
+3. Download **ai-desk-tests** at the bottom and read `transcripts.md`: what it said to each question. An answer marked **to read** is one the checks couldn't settle: decide whether it is right.
+4. To count a passing run, put its `ai-test-runs.json` in `layers/concierge/server/data/` by pull request (or ask Claude to). If any answers were marked to read and you found them right, put your name in that run as `"readBy"`: it doesn't count without it.
 
-A run counts for one model and the desk as it was. When its instructions or tools change, or the model does, the card says **Out of date** or **Not run yet** and the desk stops until it is run again; its work waits for a person.
+A run counts for one model and the desk as it was. When the AI model changes, the card says **Not run yet** and the desk stops until its tests have passed with the new one; its work waits for a person. When its instructions, tools or tests change, the change can't merge until the run is made again or taken out, which stops the desk too. **Guests and Help are different:** they are switched on Railway, and a new model there is not stopped. Run their tests with it first: the card says whether they have passed.
 
 At its cap a desk stops until the 1st of the month, or until you raise it. Nothing it missed runs later by itself: it is on the list for a person.

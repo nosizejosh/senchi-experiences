@@ -28,6 +28,7 @@ import { chromium } from 'playwright-core'
 import sharp from 'sharp'
 import { checker, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -44,6 +45,7 @@ const UPLOADS = process.env.UPLOADS_DIR ?? 'uploads'
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const adminEmail = adminEmails.split(',')[0].trim()
 const suffix = randomUUID().slice(0, 6)
 const PASSWORD = `Ph-${suffix}-Passw0rd!`

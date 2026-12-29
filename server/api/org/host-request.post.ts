@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { createKindRequest, latestKindRequest, requireOrgAccess } from '../../utils/orgKinds'
 import { applicationOf } from '../../utils/orgApplications'
-import { logAuditEvent } from '../../utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 
 /**
  * POST /api/org/host-request — a partner's owner or admin asks to become a
@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
   if (last?.status === 'pending') throw createError({ statusCode: 409, statusMessage: 'Already requested', message: 'A request is already waiting for 82Brands' })
 
   await createKindRequest(org.id, user.id, body.note)
-  await logAuditEvent({ userId: user.id, category: 'organization', action: 'host_requested', targetType: 'organization', targetId: org.id, status: 'pending' })
+  await trace({ action: 'host_requested', userId: user.id, subject: { type: 'organization', id: org.id }, outcome: 'pending' })
 
   return { status: 'pending' }
 })
