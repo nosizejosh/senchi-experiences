@@ -75,7 +75,46 @@ function writesIntoFetched(source: string): string[] {
   return [...names].filter(name => new RegExp(`Object\\.assign\\(\\s*${name.replace('.', '\\.')}\\.value\\b`).test(source))
 }
 
+/** Lines with a number box that rounds what is typed to its step, whatever it holds */
+function snapping(source: string): number[] {
+  const template = parse(source).descriptor.template?.content
+  if (!template) return []
+  const found: number[] = []
+  const walk = (node: Node) => {
+    if (node.type === 1 && node.tag === 'UInputNumber' && !(node.props ?? []).some(p => (p as unknown as { loc: { source: string } }).loc.source === ':step-snapping="false"')) found.push(node.loc.start.line)
+    for (const child of node.children ?? []) walk(child)
+  }
+  walk(parseTemplate(template) as unknown as Node)
+  return found
+}
+
+/**
+ * Boxes left to round 12.5 to 13 without a word (#1214): each holds a whole
+ * count. How many per file, and what they count. The numbers only go down;
+ * a new box says `:step-snapping="false"`, so the server's refusal is seen,
+ * or raises its file's number here with what it counts.
+ */
+const WHOLE: Record<string, [number, string]> = {
+  'layers/booking/app/components/AdminFoundingGuests.vue': [1, 'how many codes to make'],
+  'layers/booking/app/components/BookingTestCard.vue': [2, 'guests, nights'],
+  'layers/booking/app/pages/admin/[tenant_slug]/system/gift-cards.vue': [11, 'months, days, weeks and how many times'],
+  'layers/booking/app/pages/admin/[tenant_slug]/system/split-payment.vue': [1, 'hours and minutes; the smallest share has its own box'],
+  'layers/catalogue/app/components/PartnerAnswerHours.vue': [1, 'hours'],
+  'layers/catalogue/app/pages/admin/[tenant_slug]/catalogue/partners/[id].vue': [2, 'days'],
+  'layers/catalogue/app/pages/admin/[tenant_slug]/catalogue/products/[id].vue': [17, 'nights, days, hours, minutes, km/h, guests, places, bags and seats'],
+  'layers/catalogue/app/pages/admin/[tenant_slug]/partner/experiences/[id].vue': [4, 'hours, guests, places'],
+  'layers/catalogue/app/pages/admin/[tenant_slug]/system/suggestions.vue': [3, 'points, nights, people'],
+  'layers/trails/app/pages/admin/[tenant_slug]/system/hunts/index.vue': [1, 'teams']
+}
+
 describe('traps in pages (#764)', () => {
+  it('a number box that rounds what is typed is listed with what it counts (#1214)', () => {
+    expect(snapping('<template><UInputNumber v-model="a" />\n<UInputNumber v-model="b" :step-snapping="false" /></template>')).toEqual([1])
+    const found = Object.fromEntries(FILES.map(f => [relative(ROOT, f).replaceAll('\\', '/'), snapping(readFileSync(f, 'utf8')).length] as const).filter(([, n]) => n))
+    const listed = Object.fromEntries(Object.entries(WHOLE).map(([f, [n]]) => [f, n]))
+    expect(found, 'a new box: add :step-snapping="false", or list it in WHOLE with what it counts. A box gone: lower its number').toEqual(listed)
+  })
+
   it('the checkbox finder finds a repeated box in one field, and leaves the right shapes alone', () => {
     const sfc = (t: string) => `<template>${t}</template>`
     expect(checkboxesSharingAField(sfc('<UFormField><UCheckbox v-for="d in days" :key="d" /></UFormField>'))).toHaveLength(1)
