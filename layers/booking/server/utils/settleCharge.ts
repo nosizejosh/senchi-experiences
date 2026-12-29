@@ -16,7 +16,7 @@ import { isOwnRefundReference, matchRefund } from '../../shared/utils/refundNoti
 import { startPartnerClocks } from './partnerClock'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PARTNER_ANSWER_RULES, type PartnerAnswerRules } from '../../shared/utils/partnerAnswerRules'
-import { prepareRefund, refundPayment, refundTooSmall, sendRefund, type RefundReason } from './refundPayment'
+import { prepareRefund, refundTooSmall, sendRefund, type RefundReason } from './refundPayment'
 import { neverGoes, TOO_SMALL } from '../../shared/utils/refundRules'
 import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
@@ -207,6 +207,14 @@ async function refundExtraOnce(paymentId: string, reason: RefundReason, extraOf:
 }
 
 /**
+ * A whole payment's refund, reserved only if nothing has reserved one since we
+ * looked: the minute's sweep on a split that ended, or this notice and our own
+ * check of the payment at once, may get there first. That is done, not an error
+ * that sends the notice round again (#1255). Whether this run sent it.
+ */
+const refundWholeOnce = async (pay: PaymentRow, reason: RefundReason) => await refundExtraOnce(pay.id, reason, async () => pay.amountPesewas) > 0
+
+/**
  * Gives a payment back in full when its booking can't keep it: a booking
  * that ended (expired, cancelled, refunded) keeps nothing, any other keeps
  * its total. Only a payment with no refund yet, and only when the extra
@@ -238,7 +246,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
       await raiseAttention({ kind: 'refund_not_started', key: `change_late:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for a weather change after its deadline, or a change already paid. System → Weather leaves it for the host\'s owners and admins to refund on the booking\'s page.' })
       return null
     }
-    await refundPayment(pay.id, { reason: 'late_payment' })
+    if (!await refundWholeOnce(pay, 'late_payment')) return null
     await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: b!.code }, outcome: 'pending', facts: { reference: pay.reference, reason: 'late_payment', weatherChange: true } })
     await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for a weather change that had ended (its time ran out or its places went) or was already paid, so it was refunded in full (late_payment).' })
     return { reason: 'late_payment' }
@@ -246,7 +254,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   // An in-stay order's payment (#66, D310): kept only by the order it paid; anything else (paid after its places went, or twice) goes back in full
   if (pay.stayOrderId) {
     if (!await orderPaymentRefund(db, pay)) return null
-    await refundPayment(pay.id, { reason: 'late_payment' })
+    if (!await refundWholeOnce(pay, 'late_payment')) return null
     await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: b!.code }, outcome: 'pending', facts: { reference: pay.reference, reason: 'late_payment', inStay: true } })
     await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for an in-stay order that had ended (its time ran out and its places went) or was already paid, so it was refunded in full (late_payment).' })
     return { reason: 'late_payment' }
@@ -290,7 +298,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
     if (!sent) return null
     partial = sent
   }
-  else await refundPayment(pay.id, { reason })
+  else if (!await refundWholeOnce(pay, reason)) return null
   await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: b!.code }, outcome: 'pending', facts: { reference: pay.reference, reason } })
   const why = reason === 'late_payment' ? (b!.split ? 'It was a share paid after the group\'s deadline' : 'It was paid after its hold ran out and its places had gone') : reason === 'overpaid' ? (payer ? 'It was a second payment for a share already paid' : 'It was a second payment for a booking already paid') : 'It arrived for a booking that had ended'
   await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: partial ?? pay.amountPesewas, detail: `${why}, so ${partial ? `${(partial / 100).toFixed(2)} cedis of it was` : 'it was'} refunded (${reason}).` })
