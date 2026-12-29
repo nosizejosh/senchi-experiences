@@ -1,0 +1,23 @@
+import type { PgBoss } from 'pg-boss'
+import { lookAtPlaybooks, PLAYBOOKS_QUEUE } from '../playbooks/run'
+
+/**
+ * The playbooks' look (#1089, D449): each hour at 52 minutes past, once the
+ * hour's measures (:07) and the morning's (06:37) are worked out. One at a
+ * time; a look somebody asks for takes its turn. Logs counts only.
+ */
+export default defineNitroPlugin((nitroApp) => {
+  nitroApp.hooks.hook('pgboss:ready' as never, async (boss: PgBoss) => {
+    try {
+      if (!(await boss.getQueue(PLAYBOOKS_QUEUE))) await boss.createQueue(PLAYBOOKS_QUEUE, { policy: 'singleton', expireInSeconds: 600 })
+      await boss.work(PLAYBOOKS_QUEUE, async () => {
+        const r = await lookAtPlaybooks()
+        if (r.started || r.ended || r.failed) console.log(`[rules] playbooks: ${r.started} started, ${r.ended} over${r.failed ? `, ${r.failed} not looked at` : ''}`)
+      })
+      await boss.schedule(PLAYBOOKS_QUEUE, '52 * * * *', {}, { tz: 'Africa/Accra' })
+    }
+    catch (err) {
+      console.error('[rules] Could not start the playbooks\' job:', err)
+    }
+  })
+})

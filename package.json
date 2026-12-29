@@ -86,8 +86,13 @@
     "node": "22.x"
   },
   "overrides": {
+    "minimatch@^10": "^11.0.10",
+    "minimatch@^11": "^11.0.10",
     "@mapbox/node-pre-gyp": {
       "tar": "^8.1.8"
+    },
+    "js-beautify": {
+      "glob": "^14.0.9"
     }
   }
 }

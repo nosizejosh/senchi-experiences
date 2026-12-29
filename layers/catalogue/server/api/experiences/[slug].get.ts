@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../../shared/utils/cancellation'
 import { priceVaries, stayRatesOf } from '../../../shared/utils/stayRates'
 import { stayRateColumns } from '../../utils/stayRateColumns'
+import { bookingModeNow } from '../../utils/instantPause'
 import { stayRules } from '../../../shared/utils/stayFit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { soldOutDays } from '../../../shared/utils/slots'
@@ -52,7 +53,7 @@ export default defineEventHandler(async (event) => {
       stayFit: product.stayFit,
       ...stayRateColumns,
       noticeHours: product.noticeHours,
-      bookingMode: product.bookingMode,
+      bookingMode: bookingModeNow,
       showPlaces: product.showPlaces,
       id: product.id,
       status: product.status,

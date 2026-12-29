@@ -237,7 +237,7 @@ As the sys-admin, with two-step sign-in on. Worked out with `scripts/retention-r
 ### E1. The card and its defaults · 2 min · sysadmin
 **Steps:** Open System → Guests and data and find **How long data is kept**.
 
-**Expected:** eight settings, each with "Default …" and its range under it: guests' names, phones and emails 24 months (12 months to 36 months); a group's album 13 months (13 months to 24 months); a shared plan's names, numbers and comments 60 days (30 days to 180 days); a booking's link and trip card 60 days (30 days to 180 days); a booking's link for at least 14 days (7 days to 60 days); the AI helper's conversations 30 days (7 days to 60 days); a tester's screenshot not sent with a report 2 days (1 day to 14 days); a tester's screenshots after the review 60 days (30 days to 180 days).
+**Expected:** ten settings, each with "Default …" and its range under it: guests' names, phones and emails 24 months (12 months to 36 months); a group's album 13 months (13 months to 24 months); a shared plan's names, numbers and comments 60 days (30 days to 180 days); a booking's link and trip card 60 days (30 days to 180 days); a booking's link for at least 14 days (7 days to 60 days); the AI helper's conversations 30 days (7 days to 60 days); a tester's screenshot not sent with a report 2 days (1 day to 14 days); a tester's screenshots after the review 60 days (30 days to 180 days); a business a scout found 12 months (3 months to 24 months); a business that said no to a scout 6 months (1 month to 12 months).
 
 ### E2. A change is a new privacy notice · 4 min · sysadmin
 **Steps:**
@@ -245,7 +245,7 @@ As the sys-admin, with two-step sign-in on. Worked out with `scripts/retention-r
 2. In the card set guests to 12 months and the AI helper's conversations to 10 days. Press **Review and save**, read the box, give a reason and save. Wait a minute.
 3. Reload `/privacy` and System → Guests and data.
 
-**Expected:** 1: "This is version privacy-" with a date and 8 letters and digits. 2: the box lists both changes, says "New bookings, sign-ups, plans, conversations and screenshots follow it; what was given before keeps its period.", and warns that saving publishes a new version of the notice and that what goes can't be brought back; **Save** is grey until there is a reason. 3: the notice says 12 months after your last trip or sign-up and 10 days after your last message, and its version is the old one with 8 more letters and digits. The page's second paragraph says "Kept for 12 months".
+**Expected:** 1: "This is version privacy-" with a date and 8 letters and digits. 2: the box lists both changes, says "New bookings, sign-ups, plans, conversations, screenshots and prospects follow it; what was given before keeps its period.", and warns that saving publishes a new version of the notice and that what goes can't be brought back; **Save** is grey until there is a reason. 3: the notice says 12 months after your last trip or sign-up and 10 days after your last message, and its version is the old one with 8 more letters and digits. The page's second paragraph says "Kept for 12 months".
 
 ### E3. What was given before keeps its period · 3 min · sysadmin
 **Steps:** After E2, find a guest who signed up or booked before it (C's G1 or a new sign-up made earlier). On a phone, open an album or booking link made before E2, if you have one.
