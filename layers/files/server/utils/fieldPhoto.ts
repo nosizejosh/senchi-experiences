@@ -22,14 +22,18 @@ const keyOf = (p: FieldPhotoAt) => {
   return key
 }
 export const storeFieldPhoto = async (p: FieldPhotoAt, bytes: Buffer) => { await (await orgFileStorage()).upload(bytes, keyOf(p), 'image/webp') }
-/** Deletes a copy nothing points at any more. Tried three times and never throws: one left behind can't be opened by anyone, and is logged by its key so it can be cleared by hand */
-export async function destroyFieldPhoto(p: FieldPhotoAt) {
+/** Deletes a copy. Tried three times and never throws: one left behind is logged by its key, and the answer says whether it is gone */
+export async function destroyFieldPhoto(p: FieldPhotoAt): Promise<boolean> {
   const key = keyOf(p)
   for (let i = 1; ; i++) {
-    try { return await (await orgFileStorage()).delete(key) }
+    try {
+      await (await orgFileStorage()).delete(key)
+      return true
+    }
     catch (e) {
       if (i < 3) { await new Promise(r => setTimeout(r, 250 * i)); continue }
-      return console.warn(`[scout photos] ${key} not deleted: ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+      console.warn(`[scout photos] ${key} not deleted: ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+      return false
     }
   }
 }

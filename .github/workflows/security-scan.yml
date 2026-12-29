@@ -1,0 +1,76 @@
+name: Weekly security scan
+
+# Three open-source scanners over the whole repository once a week (#1115,
+# D27): committed secrets, risky code patterns and known flaws in our
+# dependencies (scripts/security-scan.mjs; what each is and how to read its
+# findings: docs/code/16-security-baseline.md, The security scans). It opens
+# one issue with what isn't on an earlier one, and none when nothing is new.
+#
+# Never on a push or a pull request: GitHub minutes are limited (D68), and
+# scripts/ready.mjs scans a branch before it is ready.
+#
+# Two jobs, so that no scanner ever runs beside a token that can write: the
+# first runs them with a read-only token and no secrets, the second reads their
+# report and opens the issue.
+
+on:
+  schedule:
+    - cron: '41 4 * * 1'  # Mondays 04:41 GMT, before Dependabot's 06:00; runs from develop, the default branch
+  workflow_dispatch:
+
+concurrency:
+  group: security-scan
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  scan:
+    name: scan (read only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0  # a secret stays in the history, on every branch
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # A scanner that can't run, or misses a planted flaw, is written in the report; the next job tells it and fails
+      - run: node scripts/security-scan.mjs --out security-report.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-report
+          path: security-report.json  # rules, files and lines; never a secret's value
+          retention-days: 7
+          if-no-files-found: error
+
+  report:
+    name: open an issue for what is new
+    needs: scan
+    if: ${{ !cancelled() }}  # a scan that stopped is told too
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: security-report
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/security-scan.mjs --issue security-report.json
