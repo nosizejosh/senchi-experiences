@@ -7,13 +7,17 @@ name: Nightly production backup
 # holds the private key, in his password manager. The repository is public,
 # so anyone signed in to GitHub can download an artifact: the encryption is
 # what keeps guests' details safe, so nothing unencrypted is ever uploaded,
-# printed or cached here.
+# printed or cached here (the cache's key is a hash of row counts, D466).
 #
 # Fails loudly: a missing secret or key, or an empty or unreadable dump,
 # fails the run and emails the attention addresses. Until production exists
 # (the repository variable PRODUCTION_EXISTS, set with its secret in
 # docs/code/42-production.md step 6) it says so and stops without failing,
 # as migrate.yml does.
+#
+# A night nothing changed since a backup made the same week is skipped (D466),
+# to spare the free plan's egress. In any doubt it backs up: a hash that can't
+# be read, a run started by hand, and the first night of every week.
 #
 # Restore: docs/code/42-production.md, "Restoring the nightly backup".
 # Keep it after Supabase Pro too, as an off-site copy (D245).
@@ -55,11 +59,47 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.ready.outputs.go == 'true'
         with:
-          sparse-checkout: scripts/db-backup.sh
+          sparse-checkout: |
+            scripts/db-backup.sh
+            scripts/db-fingerprint.sh
           sparse-checkout-cone-mode: false
 
-      - name: Install age and the database's own pg_dump
+      # Read before the dump, so what is written during it counts as new tomorrow. The week in the key makes
+      # sure a green run's backup is never older than the 14 days its artifact is kept
+      - name: What the database holds tonight, as a hash
         if: steps.ready.outputs.go == 'true'
+        id: tonight
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: |
+          hash=$(scripts/db-fingerprint.sh) || { hash="unread-$GITHUB_RUN_ID"; echo "::warning::Couldn't tell whether anything changed, so this backs up."; }
+          echo "key=production-backup-$(date -u +%G-W%V)-$hash" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@v6
+        if: steps.ready.outputs.go == 'true'
+        id: same
+        continue-on-error: true
+        with:
+          path: backed-up.txt
+          key: ${{ steps.tonight.outputs.key }}
+          lookup-only: true
+
+      - name: Back up, or skip a night nothing changed
+        if: steps.ready.outputs.go == 'true'
+        id: night
+        env:
+          SAME: ${{ steps.same.outputs.cache-hit }}
+          BY: ${{ github.event_name }}
+        run: |
+          if [ "$SAME" = "true" ] && [ "$BY" = "schedule" ]; then
+            echo "Nothing changed since this week's last backup, so tonight is skipped. That backup is the newest green run with an artifact."
+            echo "dump=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "dump=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install age and the database's own pg_dump
+        if: steps.night.outputs.dump == 'true'
         env:
           URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
         run: |
@@ -73,7 +113,7 @@ jobs:
           echo "/usr/lib/postgresql/$major/bin" >> "$GITHUB_PATH"
 
       - name: Dump and encrypt
-        if: steps.ready.outputs.go == 'true'
+        if: steps.night.outputs.dump == 'true'
         env:
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
           AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
@@ -83,12 +123,24 @@ jobs:
           scripts/db-backup.sh "backup/senchi-production-$(date -u +%Y-%m-%d).dump.age"
 
       - uses: actions/upload-artifact@v7
-        if: steps.ready.outputs.go == 'true'
+        if: steps.night.outputs.dump == 'true'
         with:
           name: senchi-production-backup
           path: backup/*.dump.age
           retention-days: 14
           if-no-files-found: error
+
+      # Only once the artifact is up: a night that failed is never the reason to skip the next
+      - name: Remember what this backup held
+        if: steps.night.outputs.dump == 'true'
+        run: date -u +%FT%TZ > backed-up.txt
+
+      - uses: actions/cache/save@v6
+        if: steps.night.outputs.dump == 'true'
+        continue-on-error: true
+        with:
+          path: backed-up.txt
+          key: ${{ steps.tonight.outputs.key }}
 
       # Loud: GitHub's own failure email reaches only the person who last changed the schedule,
       # so the attention addresses are emailed through Resend as well (a sending-only 82Brands key).
