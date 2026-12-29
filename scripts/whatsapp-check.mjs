@@ -43,6 +43,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { sameDayFor } from './lib/new-day.mjs'
 import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 import { clearEvents, readTheLog } from './lib/the-log.mjs'
 
@@ -506,8 +507,11 @@ try {
   check((await logs(b5.code, 'payment_receipt'))[0]?.status === 'held' && sent(HELD).length === 0 && texts(HELD).length === 0, 'a number not on the allowlist: held, and no text in its place')
 
   console.log('== the calendar\'s messages')
+  // Each date below counts from today, and the server's jobs read them by their own today (#1053)
+  await sameDayFor(3)
   await db.query(`UPDATE booking SET on_date = current_date + 2, created_at = now() - interval '20 days', balance_due_date = current_date, balance_pesewas = 40000, total_pesewas = deposit_pesewas + 40000 WHERE code = $1`, [b1.code])
-  await db.query(`UPDATE booking_line SET on_date = current_date + 1, start_time = to_char(now() at time zone 'UTC' - interval '20 minutes', 'HH24:MI') WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])
+  // A day less 20 minutes from now, its date and time from the one moment: taken apart, the time wrapped to 23:45 just after midnight and the stop was two days off (#1053)
+  await db.query(`UPDATE booking_line SET (on_date, start_time) = (SELECT at::date, to_char(at, 'HH24:MI') FROM (SELECT (now() at time zone 'UTC') + interval '23 hours 40 minutes' AS at) x) WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])
   // Two more trips that ended the same day: a funeral, and one with no stop anybody sells, so nothing to rate
   const quiet = await book(GUEST, [INSTANT], inDays(37), 'funeral-weekend')
   const nothing = await book(GUEST, [INSTANT], inDays(38))
