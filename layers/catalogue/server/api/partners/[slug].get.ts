@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { organization, partnerCheck, partnerProfile, product } from '~~/server/database/schema'
 import { priceVaries } from '../../../shared/utils/stayRates'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { bookingModeNow } from '../../utils/instantPause'
 import { starTotals } from '../../../../booking/server/utils/ratings'
 import { partnerRating, ratingBrief } from '../../../../booking/shared/utils/ratings'
 
@@ -28,7 +29,7 @@ export default defineEventHandler(async (event) => {
   if (!partner) throw createError({ statusCode: 404, statusMessage: 'Not found' })
 
   const products = await db
-    .select({ id: product.id, slug: product.slug, name: product.name, kind: product.kind, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, status: product.status, hostId: product.organizationId })
+    .select({ id: product.id, slug: product.slug, name: product.name, kind: product.kind, bookingMode: bookingModeNow, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, status: product.status, hostId: product.organizationId })
     .from(product)
     .where(preview ? eq(product.supplierOrganizationId, partner.id) : and(eq(product.supplierOrganizationId, partner.id), and(eq(product.status, 'published'), ne(product.inStay, 'only'))))
     .orderBy(asc(product.name))

@@ -12,6 +12,8 @@ import { is } from 'drizzle-orm'
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
 import { DOORS } from '../../../scripts/pr-guard.mjs'
 import * as schema from '../../../server/database/schema'
+import { mustBeApproved } from '../../../layers/rules/server/playbooks/gate'
+import { ACTION_KEYS, DOOR_WORDS, runLevel } from '../../../layers/rules/server/playbooks/registry'
 
 const root = join(__dirname, '../../..')
 
@@ -426,5 +428,84 @@ describe('the guard knows what sends and what moves money (#715, #723)', () => {
   it('in-stay orders, their refunds and cancelling a booking are money', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
     for (const f of ['inStayOrders', 'inStayHost', 'cancelBooking']) expect(paths.some(r => r.test(`layers/booking/server/utils/${f}.ts`)), f).toBe(true)
+  })
+})
+
+describe('what the app may do by itself (#1089, D449)', () => {
+  const dir = join(root, 'layers/rules/server/playbooks')
+  const actions = readFileSync(join(dir, 'actions.ts'), 'utf8')
+  /**
+   * All that actions.ts may use from other files, each read and found to open
+   * no door: nothing here moves money, writes to anybody, deletes or publishes.
+   * `setCreditTerms` changes what may be owed next, never what is; giving it
+   * back is an undo, by a sys-admin with two-step sign-in. One more function is
+   * a line here, read by Josh; one behind a door goes with `door` set, and its
+   * action is then only ever level 3
+   */
+  const MAY_USE: Record<string, string[]> = {
+    'drizzle-orm': ['and', 'desc', 'eq', 'ne'],
+    '~~/server/database/schema': ['corporateAccount', 'organization', 'ruleRun'],
+    '~~/server/utils/db-admin': ['getAdminDB'],
+    '../../../catalogue/server/utils/instantPause': ['instantIsPaused', 'instantProducts', 'pauseInstant', 'resumeInstant'],
+    '../../../booking/server/utils/credit': ['creditOf', 'setCreditTerms'],
+    './gate': ['mustBeApproved'],
+    './registry': ['ActionKey', 'Door', 'Playbook']
+  }
+  const OWN = ['idIn', 'nameOf', 'alsoHeldBy', 'blockedByATask', 'dayOf', 'list', 'companyHost', 'cedis', 'perform', 'putBack']
+  const WORDS = ['if', 'for', 'return', 'catch', 'async', 'await', 'function', 'switch', 'while', 'ready', 'act', 'undo', 'createError']
+  /** What it uses that isn't listed: an import, one made as it runs, a request, SQL of its own, a function Nuxt would bring in by itself, a delete, or a write to a table that isn't the runs' */
+  const notListed = (text: string) => [
+    ...[...text.matchAll(/^import (?:type )?\{([^}]*)\} from '([^']+)'/gm)].flatMap(m => m[1]!.split(',').map(n => n.trim()).filter(n => !MAY_USE[m[2]!]?.includes(n)).map(n => `${n} from ${m[2]}`)),
+    ...(text.match(/^import (?!(?:type )?\{)[^\n]*|\bimport\s*\(|\brequire\s*\(|\$?\bfetch\s*\(|\bsql\b|\.execute\s*\(|\.delete\s*\(|\.insert\s*\(|\.update\s*\((?!ruleRun\))/gm) ?? []),
+    ...[...text.replace(/'[^'\n]*'/g, '\'\'').matchAll(/(?<![.\w$])([a-z]\w*)\s*\(/g)].map(m => m[1]!).filter(n => !WORDS.includes(n) && !OWN.includes(n) && !['import', 'require', 'fetch'].includes(n) && !Object.values(MAY_USE).flat().includes(n)).map(n => `${n}()`)
+  ]
+
+  it('an action uses only what is listed here, so none can open a door unnoticed', () => {
+    const code = actions.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\\'/g, '')
+      // A sentence in backticks keeps only what it works out
+      .replace(/`[^`]*`/g, m => [...m.matchAll(/\$\{([^}]*)\}/g)].map(x => x[1]).join(';'))
+    expect(notListed(code)).toEqual([])
+    // Each way round it is seen
+    const seen = (more: string) => notListed(`${code}\n${more}`)
+    expect(seen(`import { refundIfOwed } from '../../../booking/server/utils/refundPayment'`)).toEqual(['refundIfOwed from ../../../booking/server/utils/refundPayment'])
+    expect(seen(`import { confirmOnCredit } from '../../../booking/server/utils/credit'`)).toEqual(['confirmOnCredit from ../../../booking/server/utils/credit'])
+    expect(seen('const x = await import(\'../../../booking/server/utils/refundPayment\')')).toEqual(['import('])
+    expect(seen('await approvePayout(id)')).toEqual(['approvePayout()'])
+    expect(seen('await getAdminDB().delete(ruleRun)')).toEqual(['.delete('])
+    expect(seen('await getAdminDB().update(corporateAccount).set({})')).toEqual(['.update('])
+    expect(seen('await $fetch(\'/api/payments/refunds\')')).toHaveLength(1)
+  })
+
+  it('money, a message to someone new, a delete and publishing are level 3, whatever the rule is set to', () => {
+    expect(Object.keys(DOOR_WORDS).sort()).toEqual(['delete', 'money', 'new_contact', 'publish'])
+    // What each action says it is behind today: none, since none uses anything that opens one
+    expect([...actions.matchAll(/^ {4}door: (.+),$/gm)].map(m => m[1])).toEqual(ACTION_KEYS.map(() => 'null'))
+    for (const door of Object.keys(DOOR_WORDS) as Array<keyof typeof DOOR_WORDS>) for (const level of [1, 2, 3] as const) expect(runLevel(level, door), `${door} at ${level}`).toBe(3)
+    // The one place a run gets its level, from the action's own door
+    const run = readFileSync(join(dir, 'run.ts'), 'utf8')
+    expect(run).toMatch(/const level = on\[p\.id\] === 'on' \? runLevel\(Number\(limits\[p\.breach\] \?\? 0\) as RuleLevel, ACTIONS\[p\.action\]\.door\) : 0/)
+  })
+
+  it('perform() is the only way an action is done, and it refuses one behind a door without its approval', () => {
+    for (const door of Object.keys(DOOR_WORDS) as Array<keyof typeof DOOR_WORDS>) {
+      expect(() => mustBeApproved(door, null), door).toThrow()
+      expect(() => mustBeApproved(door, 'an approval'), door).not.toThrow()
+    }
+    expect(() => mustBeApproved(null, null)).not.toThrow()
+    const calls = serverFiles().filter(f => f.file.startsWith('layers/rules/')).flatMap(f => [...f.text.matchAll(/\.act\(/g)].map(() => f.file))
+    expect(calls).toEqual(['layers/rules/server/playbooks/actions.ts'])
+    expect(actions).toMatch(/export async function perform\([\s\S]*?\n {2}mustBeApproved\(a\.door, approvalId\)\n {2}return a\.act\(run, by\)\n\}/)
+    // And what is behind a door has no undo to be reached by
+    expect(serverFiles().filter(f => f.file.startsWith('layers/rules/')).flatMap(f => [...f.text.matchAll(/\.undo\(/g)].map(() => f.file))).toEqual(['layers/rules/server/playbooks/actions.ts'])
+    expect(actions).toMatch(/export async function putBack\([\s\S]*?if \(!a \|\| a\.door\) throw [^\n]*\n {2}return a\.undo\(run, by\)\n\}/)
+  })
+
+  it('doing a task and undoing one need two-step sign-in: an undo can give a company its credit back (D254)', () => {
+    for (const f of ['accept', 'undo']) expect(readFileSync(join(root, `layers/rules/server/api/admin/playbooks/runs/[id]/${f}.post.ts`), 'utf8'), f).toMatch(/const me = await requireMoneyAdmin\(event\)/)
+  })
+
+  it('the docs guard labels it', () => {
+    const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'The app acting by itself')!
+    for (const f of ['layers/rules/server/playbooks/actions.ts', 'layers/rules/server/playbooks/registry.ts', 'layers/rules/server/api/admin/playbooks/runs/[id]/undo.post.ts', 'layers/catalogue/server/utils/instantPause.ts']) expect(paths.some(r => r.test(f)), f).toBe(true)
   })
 })

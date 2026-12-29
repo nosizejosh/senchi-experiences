@@ -84,6 +84,38 @@ Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432
 
 **Expected:** Both saves are in its history. 121 isn't taken: the most is 120 days.
 
+## D. Playbooks
+
+### D1. All off · 2 min · sysadmin
+**Steps:**
+1. Open System → Rules and read **What needs you**. Press **Playbooks**.
+
+**Expected:** "Nothing runs yet: every playbook is off." The panel lists six, for R5, R18, R6, R2, R3 and R31, each level 1, and each switch says **Off**.
+
+### D2. Switch one on · 3 min · sysadmin
+**Steps:**
+1. In **Playbooks**, set **R31 · A stop rule is met: the banner** to **On**, say why and save.
+2. Set it back to **Off** the same way.
+
+**Expected:** The button says **1 of 6 on**, then **all off**. The history has both changes with why.
+
+### D3. A task, done and undone · 6 min · sysadmin
+**Steps:**
+1. Open R31, set **Any quarter keeping under** to 60, say why and save. Switch R31's playbook on.
+2. Wait for the next hour (it looks at 52 minutes past), then open System → Rules.
+3. Press **Do it**. Open System → Taxes.
+4. Back in Rules, under **Done, and still in force**, press **Undo**.
+5. Set R31 back to 18 and switch the playbook off.
+
+**Expected:** One task, "R31 Put up: A stop rule is met", with what the last quarter kept and "The least is 60.0%." (only if something was sold in the last quarter; otherwise no task, since there is no number). After **Do it** the banner is at the top of System → Taxes too. After **Undo** it is gone, and the next hour doesn't write the task again.
+
+### D4. Saying no · 3 min · sysadmin
+**Steps:**
+1. With a task waiting as in D3, press **Decline** and then **Decline** again without a reason.
+2. Write why and press **Decline**.
+
+**Expected:** Without a reason the button can't be pressed. With one the task leaves the list and is under **Earlier**, with why.
+
 ## C. Costs and cash
 
 Use months and days nobody has entered yet, and take off what you entered when you are done. No two-step sign-in is needed.

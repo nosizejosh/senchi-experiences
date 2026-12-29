@@ -151,7 +151,8 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { maxBp: 150, partnerPercent: 5 },
     checked: 'daily', response: 'Pause the partner\'s instant booking and read what its refunds were for.',
-    level: [on('level', 'Over either limit', 2)], owner: PLATFORM_OWNER
+    level: [on('level', 'Over either limit', 2)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Once its playbook is switched on, when one partner is over its limit: its instant booking is paused, at the rule\'s level', code: 'layers/rules/server/playbooks/registry.ts', decision: 'D449' }]
   },
   {
     id: 'R6', area: 'selling', name: 'Companies that owe us',
@@ -160,7 +161,7 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { days: 14 },
     checked: 'daily', response: 'Stop new bookings on credit for that company and send the invoice again.',
     level: [on('level', 'An invoice past its time, or a company over its limit', 2)], owner: PLATFORM_OWNER,
-    built: [{ what: 'A booking that would pass a company\'s credit limit, or while it is late paying, can\'t go on credit', code: 'layers/booking/shared/utils/credit.ts', decision: 'D254' }]
+    built: [{ what: 'Once its playbook is switched on, when a company is past the limit: its credit terms come off, at the rule\'s level', code: 'layers/rules/server/playbooks/registry.ts', decision: 'D449' }, { what: 'A booking that would pass a company\'s credit limit, or while it is late paying, can\'t go on credit', code: 'layers/booking/shared/utils/credit.ts', decision: 'D254' }]
   },
   {
     id: 'R7', area: 'selling', name: 'Leaning on one company',
@@ -279,7 +280,7 @@ export const RULEBOOK: BusinessRule[] = [
     checked: 'daily', response: 'Pause the partner\'s instant booking and call them.',
     level: [on('level', 'Late, or under the share', 2)], owner: PLATFORM_OWNER,
     kept: [{ key: 'partnerAnswers', label: 'Time to answer', page: 'bookings', where: 'System → Bookings' }],
-    built: [{ what: 'An ask with no answer in its time is a no, and the guest is refunded', code: 'layers/booking/server/utils/partnerAnswers.ts', decision: 'D80, D271' }]
+    built: [{ what: 'Once its playbook is switched on, when one partner is under the share: its instant booking is paused, at the rule\'s level', code: 'layers/rules/server/playbooks/registry.ts', decision: 'D449' }, { what: 'An ask with no answer in its time is a no, and the guest is refunded', code: 'layers/booking/server/utils/partnerAnswers.ts', decision: 'D80, D271' }]
   },
   {
     id: 'R19', area: 'partners', name: 'What guests rate a stop',
@@ -435,7 +436,8 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { firstDay: '2027-09-30', firstBookings: 40, firstCompanyDays: 4, secondDay: '2028-06-30', keptPercent: 18, reserveMonths: 1 },
     cross: s => String(s.secondDay) <= String(s.firstDay) ? 'The second stop date comes after the first.' : null,
     checked: 'weekly', response: 'Say so at the top of the control room and stop new spending until the owner has decided.',
-    level: [on('level', 'A stop rule met', 1)], owner: PLATFORM_OWNER
+    level: [on('level', 'A stop rule met', 1)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Once its playbook is switched on, when a stop rule is met: a banner says so on every System page, at the rule\'s level', code: 'layers/rules/server/playbooks/registry.ts', decision: 'D449' }]
   },
   {
     id: 'R32', area: 'ai', name: 'What AI may spend',
@@ -590,15 +592,15 @@ export function ownerGroupFor(r: BusinessRule, people: Array<{ id: string, name:
  * Where a rule stands: `blocked` in code; `part` of it built; `pending` a
  * measure; or a block nobody has built yet, said as such, so the page never
  * claims a protection that isn't there. `measured`: worked out on a schedule,
- * with nothing acting on it yet (#1089).
+ * and acted on only by a playbook somebody switched on (#1089).
  */
 export type RulebookState = 'blocked' | 'built' | 'part' | 'measured' | 'partly' | 'pending' | 'unbuilt'
 export const RULEBOOK_STATES: Record<RulebookState, { label: string, says: string }> = {
   blocked: { label: 'Blocked in code', says: 'The app refuses it today, and no setting turns that off. Anything that gets past is said on the rule.' },
   built: { label: 'Built', says: 'The app does this today.' },
   part: { label: 'Partly built', says: 'The app does some of this today. Nothing acts on the rest yet.' },
-  measured: { label: 'Measured', says: 'The app works its number out. Nothing acts on it yet.' },
-  partly: { label: 'Partly measured', says: 'The app works some of its numbers out. Nothing acts on them yet.' },
+  measured: { label: 'Measured', says: 'The app works its number out. Nothing acts on it by itself, unless a playbook for it is switched on.' },
+  partly: { label: 'Partly measured', says: 'The app works some of its numbers out. Nothing acts on them by itself, unless a playbook for it is switched on.' },
   pending: { label: 'Pending a measure', says: 'The limit is set. Nothing measures it yet, so it can\'t be breached.' },
   unbuilt: { label: 'Not enforced yet', says: 'Nothing stops this today. The limit is set for when it is built.' }
 }

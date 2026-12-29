@@ -73,6 +73,10 @@ const WORDS = new Set([
   'company', 'institution', 'organiser', 'sponsor', 'approached', 'talking', 'won', 'lost',
   // An AI desk: its switch, why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093), and a task it left on purpose (#1200)
   'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
+  // What became of a rule's task (#1089): RUN_STATUSES in server/database/schema/rules.ts
+  'open', 'waiting', 'acting', 'done', 'passed', 'nothing', 'undone',
+  // Why a measure over its limit has no number (WHY_NOT in layers/rules/shared/measures/sums.ts)
+  'refunds_over_sales',
   // What needed a person (server/database/schema/alerts.ts)
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])
@@ -91,6 +95,8 @@ const FACTS: Record<string, FactKind[]> = {
   item: ['id'], line: ['id'], change: ['id', 'word'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], photo: ['id'], member: ['id'], card: ['last4'], tester: ['id'], affiliate: ['id'], version: ['count', 'day'],
   // An AI desk's call (#1093, D435): the desk, its instructions and their version, the model, a tool of ours, how many times the model was asked
   desk: ['slug'], prompt: ['slug'], promptVersion: ['count'], model: ['slug'], tool: ['slug'], calls: ['count'],
+  // A rule's playbook and why it ran (#1089, D449): the rule and its measure by name, the number and the limit it was over, in the measure's own unit
+  rule: ['slug'], playbook: ['slug'], measure: ['slug'], level: ['count'], value: ['amount'], limit: ['amount'],
   // A scout's prospect: its area, and what it offers (#1102)
   area: ['id'], category: ['slug'], metres: ['count'],
   // Days

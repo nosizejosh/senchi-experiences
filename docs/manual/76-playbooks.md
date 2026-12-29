@@ -1,0 +1,46 @@
+---
+title: "Playbooks: what the rules do by themselves"
+order: 76
+audience: [sys-admin]
+---
+
+# 76 Playbooks
+
+When a rule's number crosses its limit, its playbook runs: it writes you a task, or acts and tells you, depending on the rule's level. They are at the top of **System → Rules**. Every one is off until you switch it on.
+
+## Switch one on
+
+1. In **System → Rules**, press **Playbooks**.
+2. Choose **On**, press **Review and save** and say why. It needs two-step sign-in (Settings → Security).
+3. The next look is within the hour. A limit crossed already writes its task then.
+
+| Rule | What its playbook does |
+| --- | --- |
+| R5, R18 | Pauses one partner's instant booking: its stops are sold on request until you undo it |
+| R6 | Takes a company's credit terms off, so new bookings are paid like anyone's |
+| R2, R3 | Puts up a banner: hiring and new fixed costs, or spending that can wait, on hold |
+| R31 | Puts up a banner: a stop rule is met |
+
+R2 and R3 can't run until the fixed costs and the cash are entered.
+
+## What needs you
+
+Each task says which number was crossed and what doing it changes.
+
+- **Do it** does what is written, and nothing else. If that has changed since it was written, nothing is done: read it again.
+- **Decline** asks why. That is kept, so you can judge later whether the rule asks for the right thing.
+- A task goes by itself when the number comes back inside its limit.
+- One crossed limit writes one task, however long it stays crossed. It writes another only after coming back inside, or when another line of the same rule is crossed too.
+- **Keep … paused**, or **Keep … off credit**: another task did it already. Doing this one keeps it that way when the other is undone.
+
+## Undo
+
+What was done stays under **Done, and still in force**, also after the number comes back. **Undo** puts back what was there before:
+
+- **A partner** is booked at once again, unless another rule paused it too. It says so, and you undo that one as well.
+- **A company** gets the same credit terms back, unless another task holds them off too. If somebody has given it new ones since, those stay. If System → Bookings allows less by now, it says what the company had, and you give it new terms on its own page.
+- **A banner** comes down. It also comes down by itself when the number is back.
+
+## Levels
+
+The level is the rule's own: open the rule to change it. **1** writes a task. **2** does it, tells you and offers the undo; it opens after 20 tasks done as they were written. **3** prepares it and waits for a yes. Anything that moves money, writes to someone new, deletes or publishes always waits for a yes, whatever the level.

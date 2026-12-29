@@ -154,6 +154,8 @@ export const partnership = pgTable('partnership', {
   confirmationWindowHours: integer('confirmation_window_hours').notNull().default(4),
   /** Hours this partner has to answer an ask made in the day, when its agreement says so (#677, D280); null follows the host's window (D271) */
   answerHours: integer('answer_hours'),
+  /** Its instant booking is paused since then: its stops are sold on request, whatever each says (#1089, D450). Only `pauseInstant()` and `resumeInstant()` set it */
+  instantPausedAt: timestamp('instant_paused_at', { withTimezone: true }),
   /**
    * What the partner keeps when a guest cancels (D9), longest notice first:
    * [{ minDaysBefore, partnerKeepsPercent }]. Guest terms may never refund

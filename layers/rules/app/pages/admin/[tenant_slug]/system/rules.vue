@@ -2,7 +2,8 @@
 /**
  * System → Rules (#1086, D430): every business limit as a numbered rule, with
  * its limits, levels, owner and whether the app enforces it yet. Opening one
- * shows its bounds and history and changes it (`RuleSheet`). Sys-admins only
+ * shows its bounds and history and changes it (`RuleSheet`). On top, what the
+ * playbooks ask or did (`RulePlaybooks`, #1089). Sys-admins only
  * (server middleware and the API both check).
  */
 import type { ListedRule } from '../../../../../server/utils/rulebook'
@@ -46,6 +47,7 @@ const open = ref<string | null>(typeof asked === 'string' && data.value?.rules.s
 
     <UAlert v-if="error" color="error" variant="subtle" title="The rules didn't load" :description="error.statusMessage || 'Try again in a moment.'" />
     <template v-else-if="data">
+      <RulePlaybooks />
       <div class="flex flex-wrap items-center gap-2">
         <UInput v-model="looking" icon="i-lucide-search" placeholder="R5, refunds, partner…" aria-label="Find a rule" class="w-full sm:w-64" />
         <USelect v-model="state" :items="states" aria-label="Where it stands" class="w-full sm:w-60" />

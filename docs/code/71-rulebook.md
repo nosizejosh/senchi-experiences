@@ -34,7 +34,7 @@ Never write the number, and never copy it into a setting of your own. A limit th
 - All go through `saveRules()`: a sys-admin with two-step sign-in, a reason, the bounds, the version read (409), `setting_change`, and the event log. `GET /api/admin/rulebook` lists the rules; `GET /api/admin/rulebook/:id` gives one with its history.
 - **The keys are lower case** (`rules.r5`), or the event log keeps no id and a change wouldn't say which rule it was.
 - **The owner is apart** because a stored group that fails its check falls back whole to its defaults: an owner who stops being a sys-admin must not take the limits with them. The rule is then the platform's owner's, whose is the first address in `NUXT_SUPER_ADMIN_EMAILS`, and the page says who had it. The stored owner stays until someone chooses, so it is theirs again if they become a sys-admin again.
-- **Level 2** is refused until `acceptedUnchanged()` reaches the number set. It answers 0 until the playbooks (#1089) count responses; they change that one function.
+- **Level 2** is refused until `acceptedUnchanged()` reaches the number set: the playbooks' tasks done as they were written ([76](76-playbooks.md)).
 - These groups aren't in `server/utils/ruleGroups.ts`, so `/api/admin/rules/R5` is a 404: the rulebook's own routes are the only way in, and the only place level 2 is checked.
 
 ## The rules
@@ -47,7 +47,7 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R2 | Fixed costs against what we keep | `fixed_cost_share_quarter` | At most, in 2028: 70% (20% to 200%); At most, from 2029: 55% (20% to 200%) | Every month | 1 | Measured |
 | R3 | Cash in reserve | `cash_reserve` | Keep at least: 2 months (1 month to 12 months); …and of last month's guest spend: 10% (0% to 100%); Ads pause under: 1 month (1 month to 12 months) | Every week | 1, 2 | Measured |
 | R4 | How close sales are to VAT | `vat_turnover_12m` | VAT registration at: GH₵750,000 (GH₵100,000 to GH₵10,000,000); Warn at: 60% (10% to 95%); Warn again at: 80% (10% to 100%) | Every week | 1 | Measured |
-| R5 | Refunds | `refund_share_60d` | At most, overall: 1.50% (0.10% to 20.00%); At most, for one partner: 5% (1% to 50%) | Every day | 2 | Measured |
+| R5 | Refunds | `refund_share_60d` | At most, overall: 1.50% (0.10% to 20.00%); At most, for one partner: 5% (1% to 50%) | Every day | 2 | Partly built |
 | R6 | Companies that owe us | `company_overdue` | No invoice unpaid more than: 14 days (1 day to 90 days) | Every day | 2 | Partly built |
 | R7 | Leaning on one company | `company_concentration_12m` | One company, at most: 20% (5% to 100%) | Every month | 1 | Measured |
 | R8 | What a booking costs to win | `cost_to_win` | At most, of what a booking leaves us: 25% (5% to 100%); A breach after: 7 days (1 day to 60 days); A day out, until we can measure it: GH₵155 (GH₵0 to GH₵20,000); A weekend: GH₵200 (GH₵0 to GH₵20,000); A group trip: GH₵304 (GH₵0 to GH₵20,000); A company day: GH₵848 (GH₵0 to GH₵20,000); A hunt: GH₵575 (GH₵0 to GH₵20,000) | Every day | 2 | Measured |
@@ -73,7 +73,7 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R28 | Someone answers when it goes wrong | `incident_first_response` | Within: 15 minutes (1 minute to 120 minutes) | As it happens | 2, 3 | Pending a measure |
 | R29 | Ask how it was, and answer | `review_reply`, `review_asked` | A review answered within: 48 hours (1 hour to 168 hours) | Every day | 2, 3 | Partly built |
 | R30 | Gates to the next stage | `gates` | G1: paid bookings: 40 (1 to 10,000); G1: company days: 4 (0 to 1,000); G1: ratings: 20 (0 to 10,000); G1: kept of guest spend: 20% (1% to 60%); G2: months above break-even: 3 months (1 month to 24 months); G2: partners tried in person: 25 (1 to 1,000); G2: company accounts: 12 (0 to 1,000); G3: sales a month: GH₵400,000 (GH₵10,000 to GH₵100,000,000); G3: run without the owner for: 30 days (1 day to 365 days) | Every week | 0 | Partly measured |
-| R31 | When to stop and think again | `stop_rules` | First stop date: 30 Sept 2027; …with fewer paid bookings than: 40 (1 to 10,000); …or fewer company days than: 4 (0 to 1,000); Second stop date: 30 Jun 2028; Any quarter keeping under: 18% (1% to 60%); …or with cash for fewer months than: 1 month (1 month to 12 months) | Every week | 1 | Measured |
+| R31 | When to stop and think again | `stop_rules` | First stop date: 30 Sept 2027; …with fewer paid bookings than: 40 (1 to 10,000); …or fewer company days than: 4 (0 to 1,000); Second stop date: 30 Jun 2028; Any quarter keeping under: 18% (1% to 60%); …or with cash for fewer months than: 1 month (1 month to 12 months) | Every week | 1 | Partly built |
 | R32 | What AI may spend | `ai_spend` | none of its own: The concierge, a month; Ask Help, a month; Each other desk, a month | As it happens | 2 | Built |
 | R33 | AI passes its tests first | `ai_tests` | none of its own: Passes, at least | Each time, when a prompt, a tool or a model changes | block | Blocked in code |
 | R34 | AI uses only its own tools | `agent_actions` | none: yes or no | As it happens | block | Blocked in code |

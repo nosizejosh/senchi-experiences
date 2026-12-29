@@ -56,6 +56,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 42. [Activity: what happened, and who did it](manual/42-activity.md) (hosts, partners)
 43. [Scouts](manual/43-scouts.md) (sys-admins)
 73. [The pipeline: companies, institutions, organisers and sponsors to win](manual/73-pipeline.md) (sys-admins)
+76. [Playbooks: what the rules do by themselves](manual/76-playbooks.md) (sys-admins)
 34. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
@@ -112,6 +113,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [68 People around: who has it, what one guest is given of another, tables, the chat, reports, forgetting](code/68-people-around.md)
 - [69 Traceability: the one event log, what an event may hold, the ids it is pulled by](code/69-traceability.md)
 - [70 Tour organisers: the account, a trip open to join, what a stranger is given, numbers by a tick](code/70-organisers.md)
+- [76 Playbooks: what the app does when a rule is crossed, its levels, its actions and the undo; a partner's instant booking, paused](code/76-playbooks.md)
 - [71 The rulebook: business limits as numbered rules, reading one, adding one, levels and owners, the measures worked out for them, and the costs, cash and ad spend people enter](code/71-rulebook.md)
 - [73 The pipeline: leads, whose they are, a quote's time, winning one as a Company, the CSV](code/73-pipeline.md)
 - [74 Scouts: a role refused by default, areas, prospects, packs and the phone](code/74-scouts.md)
