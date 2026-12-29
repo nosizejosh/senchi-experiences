@@ -19,7 +19,7 @@ The **Products** tab lists everything you sell, with:
 
 Tap a product to edit it.
 
-**Price.** Enter the partner's net rate in cedis and the markup (15% unless you change it). The guest price appears straight away: rate plus markup, with Paystack's 1.95% built in (System → Payments sets it; a change reaches a product when its price is next changed or worked out again), rounded up to the cedi. You also see what we keep after the partner and the fee. Guests never see the partner's rate. Turn off **This rate is an estimate** once the rate is in writing.
+**Price.** Enter the partner's net rate in cedis and the markup (it starts at 15% by default; 82Brands sets that in System → Bookings). The guest price appears straight away: rate plus markup, with Paystack's 1.95% built in (System → Payments sets it; a change reaches a product when its price is next changed or worked out again), rounded up to the cedi. You also see what we keep after the partner and the fee. Guests never see the partner's rate. Turn off **This rate is an estimate** once the rate is in writing.
 
 **Changing a price (#710).** A new rate, markup, weekend or peak rate, or what it's priced by asks **Why does the price change?** and needs two-step sign-in (Settings → Security). A draft's first price doesn't. If a company's rate card has the product, changing what it's **Priced** by changes what the company agreed: the page says how, and asks why even on a draft. New quotes and bookings follow it; bookings already made keep their price. **Price history** under the price shows each change, who made it and why. If somebody saved the product since you opened it, you're asked to reload. When Paystack's fee or the partner's agreement has changed since the price was set, a tick box offers to **work the guest price out again**; until you do, guests pay the price they see now.
 
@@ -124,7 +124,7 @@ Phone numbers are saved in +233 form. Never enter account numbers or MoMo number
 
 ## From partners
 
-Guides, cooks and other partners write their own experiences and send them to you ([34 Writing and changing your experiences](34-your-experiences.md)). You're emailed, and **From partners** shows how many wait for you, the longest wait first. Each one shows every answer, the partner's photos, its price, and what guests would pay with a 15% markup, which you can change on the product.
+Guides, cooks and other partners write their own experiences and send them to you ([34 Writing and changing your experiences](34-your-experiences.md)). You're emailed, and **From partners** shows how many wait for you, the longest wait first. Each one shows every answer, the partner's photos, its price, and what guests would pay with our markup (15% by default), which you can change on the product.
 
 - **Take it on** makes it a draft in your catalogue, sold on request, with its days and times. You're asked whether it's on water or a guided tour: if it is, their licence and insurance must be on file (82Brands may have seen them, but ask the partner for copies). Then do the usual checks: try it yourself, put the partner's terms on file and any licence in date, and publish it. The price they sent counts as their rate in writing.
 - **Send back** asks for a change. **Decline** closes it. Both need a note, which they read in the app and by email.

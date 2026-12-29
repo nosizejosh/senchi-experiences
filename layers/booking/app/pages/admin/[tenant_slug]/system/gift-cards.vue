@@ -396,7 +396,7 @@ async function saveSettings() {
           <legend class="px-1 text-sm font-semibold">Founding guests</legend>
           <USwitch v-model="draft.founding.enabled" label="Accept founding guest codes" />
           <div class="grid grid-cols-2 gap-3">
-            <UFormField label="Off the room (%)" help="Whole percents, the host's own rooms only"><UInputNumber v-model="draft.founding.percentOff" :min="5" :max="50" /></UFormField>
+            <UFormField label="Off the room (%)" help="Whole percents, the host's own rooms only"><UInputNumber v-model="draft.founding.percentOff" :step-snapping="false" :min="5" :max="50" /></UFormField>
             <UFormField label="Stays, at most"><UInputNumber v-model="draft.founding.maxStays" :min="1" :max="200" /></UFormField>
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
