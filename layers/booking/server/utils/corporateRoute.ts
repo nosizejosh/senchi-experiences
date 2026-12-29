@@ -27,12 +27,12 @@ export function cardBodyProblem(issues: Array<{ path: PropertyKey[] }>): string 
   return field === 'seenAt' ? 'Reload the page, then change the card again.' : 'Give the first and last day (YYYY-MM-DD) and a price for each product, in pesewas.'
 }
 
-/** A rate card as the routes take it; the rules are cardProblems() and belowFloor(). `reason` and `seenAt` (the card's `updatedAt` as read) go with a change of prices or days (#779, D380) */
+/** A rate card as the routes take it; the rules are cardProblems() and belowFloor(). `reason` and `seenAt` (the card's `updatedAt` as read) go with a change of prices or days (#779, D380), and `priceBasis`, what the page said a price is for, with each product new to the card (#1003) */
 export const cardBody = z.object({
   validFrom: z.string().max(10),
   validTo: z.string().max(10),
   note: z.string().max(600).nullish(),
-  prices: z.array(z.object({ productId: z.string().regex(UUID).toLowerCase(), unitPricePesewas: z.number().int() })).max(100),
+  prices: z.array(z.object({ productId: z.string().regex(UUID).toLowerCase(), unitPricePesewas: z.number().int(), priceBasis: z.string().max(20).optional() })).max(100),
   reason: z.string().trim().max(300).optional(),
   seenAt: z.iso.datetime().transform(s => new Date(s).toISOString()).optional()
 })

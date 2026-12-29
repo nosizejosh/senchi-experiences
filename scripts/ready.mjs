@@ -6,6 +6,8 @@
  * - the whole unit suite and lint, never one file, without the smoke test's
  *   settings (#907 was called ready on its own test file, merged red, and
  *   every open pull request then failed);
+ * - the types, as CI counts them (#1138 was marked ready over the ceiling, and
+ *   a merge without a clash left it importing a function that had moved);
  * - `db:generate` finds nothing to write (two branches each adding a
  *   migration can leave the newest snapshot without one of the columns);
  * - the docs guard, on the pull request's own description;
@@ -43,6 +45,21 @@ export function testLines(output) {
   return {
     totals: lines.filter(l => /^\s*(Test Files|Tests)\s+\d/.test(l)).map(l => l.trim().replace(/\s+/g, ' ')),
     failed: lines.filter(l => /^\s*(FAIL\s|AssertionError|Error:|[+-]\s{2,}\S)/.test(l)).slice(0, 30)
+  }
+}
+
+/**
+ * What `type-slips.mjs` said: its count, and when it fails, the errors in the
+ * files this branch changed. Every other one was there before; with none in a
+ * changed file, a merge moved something, so all of them are worth a look.
+ */
+export function typeLines(output, changed) {
+  const lines = String(output).split(/\r?\n/)
+  const errors = lines.filter(l => /^\s*(FAIL )?\S.*:\d+ TS\d+ /.test(l)).map(l => l.trim().replace(/^FAIL /, ''))
+  const mine = errors.filter(e => changed.some(f => e.startsWith(`${f}:`)))
+  return {
+    total: lines.map(l => l.match(/^(?:FAIL )?(\d+ type errors, (?:over the ceiling of|ceiling) \d+)/)?.[1]).find(Boolean) ?? 'names or sums that can\'t work',
+    errors: [...new Set(mine.length ? mine : errors)].slice(0, 30)
   }
 }
 
@@ -91,7 +108,7 @@ async function main(number) {
     for (const m of ok ? [] : more) console.log(`     ${m}`)
   }
 
-  console.log('The whole unit suite, lint, db:generate, the docs guard and the trial merges. A few minutes.')
+  console.log('The whole unit suite, lint, types, db:generate, the docs guard and the trial merges. A few minutes.')
   const t = run('npm', ['run', 'test:run'], { env })
   const { totals, failed } = testLines(t.out)
   note(t.status === 0, `\`npm run test:run\`: ${totals.join(', ') || 'no totals: it didn\'t run'}`, failed)
@@ -111,6 +128,13 @@ async function main(number) {
 
   const base = pr.base.ref
   git('fetch', '-q', 'origin', base)
+
+  // Nuxt's own list of names first: one from before a merge calls a new name unknown, or an old one known
+  const p = run('npx', ['--no-install', 'nuxt', 'prepare'], { env, shell: process.platform === 'win32' })
+  const y = p.status === 0 ? run('node', ['scripts/type-slips.mjs'], { env }) : p
+  const types = typeLines(y.out, git('diff', '--name-only', `origin/${base}...HEAD`).split('\n'))
+  note(y.status === 0, `\`node scripts/type-slips.mjs\`: ${p.status !== 0 ? 'nuxt prepare failed' : y.status === 2 ? 'vue-tsc didn\'t run' : types.total}`, types.errors.length ? types.errors : stripVTControlCharacters(y.out).trim().split(/\r?\n/).slice(-8))
+
   const dir = mkdtempSync(join(tmpdir(), 'ready-'))
   try {
     writeFileSync(join(dir, 'body.md'), withLines(pr.body ?? '', proof))

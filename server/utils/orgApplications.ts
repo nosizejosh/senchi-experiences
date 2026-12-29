@@ -3,6 +3,8 @@ import { isBrowserOnlyAddress, ORG_LOGO_WORDS, orgLogoKey } from '../../layers/f
 import { v7 as uuidv7 } from 'uuid'
 import { file, member, organiserProfile, organization, orgApplication, partnerProfile, partnership } from '../database/schema'
 import { D9_SCALE } from '../database/schema/organization'
+import { PERCENT_RULES, startScale } from '../../layers/catalogue/shared/utils/percentRules'
+import { rulesNow } from './ruleSettings'
 import { applicationProblems, APPLICATION_WORDS, applicationWords, APPROVAL_CHECKS, canEditApplication, type ApplicationFields, type ApplicationKind, type ApplicationStatus, type ApprovalCheck } from '../../layers/shared/shared/utils/orgApplication'
 import { normalisePhone } from '../../layers/themes/shared/utils/contact'
 import { attentionRecipients } from '../../layers/booking/server/utils/attention'
@@ -10,6 +12,7 @@ import { trace } from '../../layers/activity/server/utils/trace'
 import { getAdminDB } from './db-admin'
 import { emailAboutOrg, ownersAndAdmins } from './orgEmail'
 import { setOrgKinds } from './orgKinds'
+import { ensureShareRow } from '../../layers/organisers/server/utils/organiserShare'
 import { slugProblem } from './orgSlug'
 import { businessNameProblem } from './plainText'
 
@@ -189,10 +192,14 @@ export async function decideApplication(orgId: string, d: Decision, readAt: stri
       // The number they gave is where bookings to answer are texted: with no answer in time the guest is refunded (D80)
       const whatsappContact = normalisePhone(r.contactPhone)
       await tx.insert(partnerProfile).values({ organizationId: orgId, partnerType: d.partnerType ?? 'other', status: 'active', whatsappContact }).onConflictDoNothing({ target: partnerProfile.organizationId })
-      await tx.insert(partnership).values({ id: uuidv7(), hostOrganizationId: through.id, partnerOrganizationId: orgId, cancellationScale: D9_SCALE, ratesAreEstimates: false }).onConflictDoNothing({ target: [partnership.hostOrganizationId, partnership.partnerOrganizationId] })
+      await tx.insert(partnership).values({ id: uuidv7(), hostOrganizationId: through.id, partnerOrganizationId: orgId, cancellationScale: startScale(D9_SCALE, await rulesNow(PERCENT_RULES)), ratesAreEstimates: false }).onConflictDoNothing({ target: [partnership.hostOrganizationId, partnership.partnerOrganizationId] })
     }
     // An organiser stays neither: being approved is what opens their page, and no host route answers them
-    if (kind === 'organiser') return r
+    if (kind === 'organiser') {
+      // What they earn is kept from their first booking (#992, D429)
+      if (org) await ensureShareRow(tx as never, org)
+      return r
+    }
     await setOrgKinds(orgId, through ? { isPartner: true } : { isHost: true }, by, 'application approved', tx)
     return r
   })

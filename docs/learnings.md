@@ -536,6 +536,23 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | A quote typed as 1,235 became 1,240, a net rate of 120.50 became 121 and a refund of GH₵176.01 became 176, with nothing said | `UInputNumber` rounds what is typed to its `step` when the box is left, counting from `min`, and the step is 1 when none is given. The step was meant for the + and − buttons | `:step-snapping="false"` on amounts and stepped boxes, with two decimals shown so the box never reads finer than what is saved: the buttons keep their step, and `min` and `max` still hold. Where only steps, whole cedis or whole percents are kept, the box says so | `vue-traps.test.ts` reads every page's boxes; `price-change-check.mjs` types into a rate and a quote as a person does, since `fill()` with a round number never showed it |
 
+## A setting read while it was being saved (27 Dec 2026, #1005)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| For 15 seconds after a save the old setting could still be used, and a guest page made then kept it for 5 minutes | A read that began before the save finished after it, and put the old value back in the copy the save had just dropped. #906 had fixed the same thing for the pages, and six settings each kept a copy of their own | One store for settings, `settingStore()`: a save raises a count, and what a read brings back under an older one isn't kept. The concierge's is still its own (#1135) | `setting-store.test.ts` holds a read open across a save, and fails a file that reads `platform_setting` and keeps it any other way. It doesn't see a copy of what `rulesNow()` or `rulesEras()` gave: `retentionPeriods.ts` keeps one for 15 seconds, which no guest page is made from |
+## Told, on record, and nobody was (27 Dec 2026, #1007)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| An order moved and still not seen was never emailed about a second time, though the code asked for it | Both emails had the order's id as their Resend key, and Resend drops a repeat of a key for 24 hours | The key says what the email is about: the order, and since when it has waited | `weather-whatsapp-check.mjs`, whose stand-in Resend drops a repeated key as the real one does (red first: 1 email, not 2) |
+| A partner's ask was lost when the server stopped at the wrong moment, and the booking was cancelled for want of an answer | Marked as told before it was sent; #949 had fixed the same thing for the weather and left these | A row first, then the send (D462) | The same check kills the server while it sends |
+## Ready, and red on the type check (27 Dec 2026, #1086)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| #1138 passed `ready.mjs`, was marked ready and failed CI on 292 type errors. The next day a merge from `develop` with no clash left it importing a function that had moved, and the whole unit suite passed | `ready.mjs` ran the suite, lint, the docs guard and the trial merges, not `type-slips.mjs` | The two types put right, the import moved | `ready.mjs` runs `nuxt prepare` and `type-slips.mjs`, and names the errors in the files the branch changed (#1179, `ready.test.ts`) |
+
 ## Three things the gates never looked at (27 Dec 2026, #1059, #1004, #1006)
 
 | What happened | Why | Fix | Check |

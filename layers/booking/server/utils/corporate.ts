@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
-import { booking, bookingPayer, corporateAccount, groupPlan, invoice, payment, paymentRefund, rateCard, rateCardPrice, theme, type InvoiceContent } from '~~/server/database/schema'
+import { booking, bookingPayer, corporateAccount, groupPlan, invoice, payment, paymentRefund, product, rateCard, rateCardPrice, theme, type InvoiceContent } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '../../../activity/server/utils/trace'
 import type { ActivityOutcome } from '../../../activity/shared/utils/activity'
@@ -17,6 +17,7 @@ import { linkKeep } from './retentionPeriods'
 import { receivedFor } from './transfers'
 import { changesGaveBack, changesOwedBack, unsentSql } from './changesOwedBack'
 import { keepCardChange, type CardSaid } from './rateCards'
+import { unitsMoved } from '../../shared/utils/rateCardChange'
 import { resendInstance } from '~~/server/utils/drivers'
 import { sendStatus } from '~~/server/utils/outbox'
 import { textPdf } from '~~/server/utils/simplePdf'
@@ -197,7 +198,15 @@ export async function saveCard(orgId: string, accountId: string, cardId: string 
     const problems = cardProblems(card, others, cardId, sameDates ? COMPANY_LIMITS.cardMaxMonths : cardMaxMonths)
     if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
     if (low.length) throw new CorporateError(422, `Below what it costs us: ${low.map(l => `${l.name} (at least GH₵${(l.minPesewas / 100).toFixed(2)})`).join(', ')}.`, { below: low })
-    const { id, changes } = await keepCardChange(tx, { accountId, cardId, card, names: costs, by, said })
+    // What each price is for, read again under a lock the product's own save waits for (after the company's, as it takes them): a draft on no card can change it unasked (#1003)
+    const now = prices.length ? await tx.select({ id: product.id, name: product.name, priceBasis: product.priceBasis }).from(product).where(inArray(product.id, prices.map(p => p.productId))).orderBy(asc(product.id)).for('share') : []
+    // Nothing watched over the unit of a card that is over, so each price says what it is for, as on a new card
+    const over = !!stored && stored.validTo < new Date().toISOString().slice(0, 10)
+    const onCard = new Set(cardId && !over ? (await tx.select({ id: rateCardPrice.productId }).from(rateCardPrice).where(eq(rateCardPrice.rateCardId, cardId))).map(r => r.id) : [])
+    const { missing, moved } = unitsMoved(input.prices, new Map(now.map(p => [p.id, p])), onCard)
+    if (missing) throw new CorporateError(400, 'Reload the page, then save the card again.')
+    if (moved.length) throw new CorporateError(409, `${moved.join(' ')} Reload the page and look at ${moved.length === 1 ? 'its price' : 'their prices'} again.`)
+    const { id, changes } = await keepCardChange(tx, { accountId, cardId, card, names: now, by, said })
     if (cardId) await tx.update(rateCard).set({ validFrom: card.validFrom, validTo: card.validTo, note: card.note }).where(eq(rateCard.id, id))
     else await tx.insert(rateCard).values({ id, organizationId: orgId, accountId, validFrom: card.validFrom, validTo: card.validTo, note: card.note, createdBy: by })
     await tx.delete(rateCardPrice).where(eq(rateCardPrice.rateCardId, id))

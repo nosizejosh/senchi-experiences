@@ -42,11 +42,12 @@ import { receiptSettings } from '../../shared/utils/receipt'
 import { weatherCrosses, weatherHoursDuring, weatherWorst } from '../../shared/utils/weather'
 import { WEATHER_RULES, type WeatherRules } from '../../shared/utils/weatherRules'
 import {
-  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changePartMessage, changeWords, emailOutcome, names, nextDayOf, nightCountOf, pickSwaps, staysOnLastNight, supplierKey, SWAP_KINDS, swapRefund, swapTakes, TRY_AGAIN_HOURS, TRY_AGAIN_MINUTES, whenWords, endedWhy, nightAskedWhy,
+  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeGuestMessage, changeMoney, changePartMessage, changeWords, emailOutcome, names, nextDayOf, nightCountOf, pickSwaps, staysOnLastNight, supplierKey, SWAP_KINDS, swapRefund, swapTakes, TRY_AGAIN_HOURS, TRY_AGAIN_MINUTES, whenWords, earliestDeadline, endedWhy, nightAskedWhy, stopsOfSupplier, stopsFrom,
   type ChangeKind, type ChangeSummary, type Count,
   statusAfterChange
 } from '../../shared/utils/weatherChange'
 import { attentionRecipients, raiseAttention } from './attention'
+import { changeCovers } from './changeCovers'
 import { emailOnce, needsCall, phoneOnce, raiseUntold, type Sent } from './sendOnce'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
@@ -111,9 +112,14 @@ async function priceStop(b: Pick<BookingRow, 'id' | 'themeSlug' | 'guests' | 'or
 type Priced = NonNullable<Awaited<ReturnType<typeof priceStop>>>
 
 /** What a change keeps of the quote that priced it (`weather_change.priced`). `count` and `nightCount`: a moved stop, or the stay's one more night, that takes another number than was booked, in words (#828, D359) */
-interface PricedChange { stop?: Priced, stay?: Priced, /** One more night at each stay of a group in several (#914, D413); for one stay it is `stay` */ nights?: ExtraNight[], swap?: Priced, count?: Count, nightCount?: Count }
+interface PricedChange { stop?: Priced, stay?: Priced, /** One more night at each stay of a group in several (#914, D413); for one stay it is `stay` */ nights?: ExtraNight[], swap?: Priced, count?: Count, nightCount?: Count, /** The other stops of the last day it takes along (#1008, D463) */ also?: AlsoMoved[], /** …and whose the first one is */ stopSupplierId?: string }
 interface ExtraNight { lineId: string, label: string, supplierId: string, price: Priced, count: Count | null }
-type Offered = { stop?: Priced, nights?: ExtraNight[], swap?: Priced }
+/** Another stop of the trip's last day that moves in the same change (#1008, D463): the same days, its own time and price; `wasPesewas` comes off, as the first stop's does */
+interface AlsoMoved { lineId: string, product: string, label: string, supplierId: string, time: string, price: Priced, wasPesewas: number, count: Count | null }
+type Offered = { stop?: Priced, nights?: ExtraNight[], swap?: Priced, also?: AlsoMoved[] }
+const alsoIn = (c: Pick<ChangeRow, 'priced'>): AlsoMoved[] => (c.priced as PricedChange).also ?? []
+/** Every stop a change moves, by its line, the one it was asked for first */
+const stopsIn = (c: Pick<ChangeRow, 'priced' | 'lineId'>): string[] => [c.lineId, ...alsoIn(c).map(a => a.lineId)]
 
 /** The one more nights a change adds, each by its stay's own line; one asked before #914 has its single stay */
 const nightsIn = (c: Pick<ChangeRow, 'priced' | 'stayLineId' | 'extraNight'>): Array<Pick<ExtraNight, 'lineId' | 'price'>> => {
@@ -157,7 +163,9 @@ async function orgNames(ids: string[]) {
   return new Map(rows.map(r => [r.id, r.name]))
 }
 
-export interface NextDayOffer { toDate: string, toTime: string, toDay: number, extraNight: boolean, stayLabel: string | null, severalStays: boolean, rainMm: number | null, windKmh: number | null, addedPesewas: number, refundPesewas: number, differencePesewas: number, /** When the group pays by parts (#642): the organiser's own */ yourPartPesewas: number | null, /** The stop, or the stay's one more night, now takes another number than was booked (#828, D359) */ count: Count | null, nightCount: Count | null, suppliers: string[] }
+export interface NextDayOffer { toDate: string, toTime: string, toDay: number, extraNight: boolean, stayLabel: string | null, severalStays: boolean, rainMm: number | null, windKmh: number | null, addedPesewas: number, refundPesewas: number, differencePesewas: number, /** When the group pays by parts (#642): the organiser's own */ yourPartPesewas: number | null, /** The stop, or the stay's one more night, now takes another number than was booked (#828, D359) */ count: Count | null, nightCount: Count | null, suppliers: string[], together: TogetherOffer | null }
+/** This stop and the others of the last day the weather hits, moved in one change with the one more night (#1008, D463) */
+export interface TogetherOffer { stops: Array<{ product: string, label: string, toTime: string, count: Count | null }>, addedPesewas: number, refundPesewas: number, differencePesewas: number, yourPartPesewas: number | null, suppliers: string[] }
 export interface SwapOffer { product: string, label: string, toTime: string, pricePesewas: number, refundPesewas: number, differencePesewas: number, yourPartPesewas: number | null, supplier: string }
 export interface ChangeOffers { why: string | null, /** A booking paid in shares (#642, D288): who pays what is more; null for any other */ shares: 'organiser' | 'everyone' | null, nextDay: NextDayOffer | null, swaps: SwapOffer[], nextDayWhy: string | null, /** Another stop's change is adding the night this one needs too (#901, D397): said on the guest's card */ nextDayWaits: boolean }
 
@@ -174,7 +182,7 @@ async function loadStop(db: Db | Tx, bookingId: string, stop: { product: string,
 
 /** Whether the stop can be changed now, in the guest's words (null: it can) */
 async function whyNot(db: Db | Tx, s: Loaded, now: Date, rules: WeatherRules): Promise<string | null> {
-  const open = await db.select({ id: weatherChange.id }).from(weatherChange).where(and(eq(weatherChange.lineId, s.l.id), inArray(weatherChange.status, [...CHANGE_OPEN]))).limit(1)
+  const open = await openChangeOf(db, s.l.id)
   return cantChange({
     status: s.b.status,
     holdLive: s.b.status === 'awaiting_payment' && !!s.b.holdExpiresAt && s.b.holdExpiresAt.getTime() > now.getTime(),
@@ -184,16 +192,20 @@ async function whyNot(db: Db | Tx, s: Loaded, now: Date, rules: WeatherRules): P
     today: today(now),
     outdoors: s.outdoors,
     over: !!s.l.weather?.over,
-    openChange: open.length > 0,
+    openChange: open,
     moveWaiting: !!s.l.moveAskedAt && !s.l.moveAnswer
   })
 }
 
-/** The stop whose open change is adding one more night to this trip; null when none is (#901, D397) */
+/** Whether a change still open moves this stop, asked for it or taking it along (#1008) */
+const openChangeOf = async (db: Db | Tx, lineId: string): Promise<boolean> =>
+  (await db.execute(sql`select 1 from weather_change c where ${changeCovers(sql`${lineId}::uuid`)} and c.status in ('asked', 'held') limit 1`)).rows.length > 0
+
+/** The stop, or stops, whose open change is adding one more night to this trip; null when none is (#901, D397) */
 async function addingNight(db: Db | Tx, bookingId: string): Promise<{ lineId: string, label: string } | null> {
-  const [c] = await db.select({ lineId: bookingLine.id, label: bookingLine.label }).from(weatherChange).innerJoin(bookingLine, eq(bookingLine.id, weatherChange.lineId))
+  const [c] = await db.select({ lineId: bookingLine.id, label: bookingLine.label, priced: weatherChange.priced }).from(weatherChange).innerJoin(bookingLine, eq(bookingLine.id, weatherChange.lineId))
     .where(and(eq(weatherChange.bookingId, bookingId), eq(weatherChange.extraNight, true), inArray(weatherChange.status, [...CHANGE_OPEN]))).limit(1)
-  return c ?? null
+  return c ? { lineId: c.lineId, label: names([c.label, ...alsoIn(c).map(a => a.label)]) } : null
 }
 
 /**
@@ -257,8 +269,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   // The next day
   let nextDay: NextDayOffer | null = null
   let nextDayWhy: string | null = null
-  const [moved] = await db.select({ n: sql<number>`count(*)::int` }).from(weatherChange).where(and(eq(weatherChange.lineId, l.id), eq(weatherChange.kind, 'next_day'), eq(weatherChange.status, 'applied')))
-  const moves = moved?.n ?? 0
+  const moves = await movesOf(db, l.id)
   const stays = await staysOf(db, b)
   const nd = nextDayOf({ day: l.day, nights: b.nights, hasStay: stays.length > 0, moves, maxMoves: rules.nextDayMoves })
   // One more night is added once (#901, D397): while another stop's change is adding it, this one waits, then moves inside the longer trip
@@ -273,19 +284,8 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   }
   else {
     const toDate = addDaysIso(l.onDate, 1)
-    const newStop = await priceStop(b, l.productSlug, toDate, l.guests)
-    // Room for as many as the new day is priced for (#828, D359); one it can't be priced for has none, or isn't open
-    const booked = await lineQuantity(db, l.id, l.units)
-    const dep = (await departuresWithRoom(l.productId!, toDate, newStop?.places ?? booked, NO_LINE)).find(d => d.time === time)
-    let weather: { rainMm: number | null, windKmh: number | null } | null = null
-    if (s.lat != null && s.lng != null) {
-      const hours = await forecastHours(s.lat, s.lng).catch(() => [])
-      const span = weatherHoursDuring(hours, toDate, time, s.minutes)
-      if (span.length) weather = weatherWorst(span)
-    }
-    if (!dep?.room) nextDayWhy = newStop && newStop.places > booked && dep?.free ? `${time} the next day hasn't room for ${newStop.unitLabel}, which it now takes.` : `${time} the next day is full.`
-    else if (!weather) nextDayWhy = 'The forecast doesn\'t reach the next day yet.'
-    else if (weatherCrosses(weather, { rainMm: s.rain, windKmh: s.wind })) nextDayWhy = 'The next day looks no better.'
+    const { why: cant, newStop, weather } = await onNextDay(db, s, toDate)
+    if (cant || !weather) nextDayWhy = cant
     else if (adding) {
       nextDayWhy = nightAskedWhy(adding.label)
       waits = true
@@ -320,7 +320,17 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
         const money = changeMoney({ totalBeforePesewas: total, addedPesewas: added, refundPesewas: refund, netPaidPesewas: paid })
         const supplierIds = [l.supplierOrganizationId ?? b.organizationId, ...nights.map(x => x.supplierId)]
         const n = await orgNames(supplierIds)
-        nextDay = { toDate, toTime: time, toDay: nd.toDay, extraNight: nd.kind === 'extend', stayLabel: nights.length ? names(nights.map(x => x.label)) : null, severalStays: nights.length > 1, rainMm: weather.rainMm, windKmh: weather.windKmh, addedPesewas: added, refundPesewas: refund, differencePesewas: money.differencePesewas, yourPartPesewas: partOf(money.differencePesewas), count: countOf(l, newStop), nightCount: nightCountOf(nights), suppliers: [...new Set(supplierIds.map(id => n.get(id) ?? ''))] }
+        // The other stops of the last day the weather hits, with the same one more night (#1008, D463)
+        const also = nd.kind === 'extend' ? await alsoMoving(db, s, toDate, now, rules) : []
+        const allAdded = added + also.reduce((n, a) => n + a.price.amountPesewas, 0)
+        const allRefund = refund + also.reduce((n, a) => n + a.wasPesewas, 0)
+        const allMoney = changeMoney({ totalBeforePesewas: total, addedPesewas: allAdded, refundPesewas: allRefund, netPaidPesewas: paid })
+        const alsoNames = await orgNames(also.map(a => a.supplierId))
+        const together: TogetherOffer | null = also.length
+          ? { stops: also.map(a => ({ product: a.product, label: a.label, toTime: a.time, count: a.count })), addedPesewas: allAdded, refundPesewas: allRefund, differencePesewas: allMoney.differencePesewas, yourPartPesewas: partOf(allMoney.differencePesewas), suppliers: [...new Set([...supplierIds.map(id => n.get(id) ?? ''), ...also.map(a => alsoNames.get(a.supplierId) ?? '')])] }
+          : null
+        if (also.length) priced.set('together', { stop: newStop, nights, also })
+        nextDay = { together, toDate, toTime: time, toDay: nd.toDay, extraNight: nd.kind === 'extend', stayLabel: nights.length ? names(nights.map(x => x.label)) : null, severalStays: nights.length > 1, rainMm: weather.rainMm, windKmh: weather.windKmh, addedPesewas: added, refundPesewas: refund, differencePesewas: money.differencePesewas, yourPartPesewas: partOf(money.differencePesewas), count: countOf(l, newStop), nightCount: nightCountOf(nights), suppliers: [...new Set(supplierIds.map(id => n.get(id) ?? ''))] }
         priced.set('next_day', { stop: newStop, nights })
       }
     }
@@ -358,6 +368,54 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   return { why: null, shares, nextDay, nextDayWhy, nextDayWaits: waits, swaps, loaded: s, rules, priced }
 }
 
+/** How many times a stop has moved to the next day, with its own change or another's (System → Weather caps it, D268) */
+async function movesOf(db: Db | Tx, lineId: string): Promise<number> {
+  const [r] = (await db.execute(sql`select count(*)::int as n from weather_change c where ${changeCovers(sql`${lineId}::uuid`)} and c.kind = 'next_day' and c.status = 'applied'`)).rows as Array<{ n: number }>
+  return Number(r?.n ?? 0)
+}
+
+/** A stop on the next day at its own time: its price, and the forecast there; `why` it can't, in the guest's words (D261) */
+async function onNextDay(db: Db | Tx, s: Loaded, toDate: string): Promise<{ why: string | null, newStop: Priced | null, weather: { rainMm: number | null, windKmh: number | null } | null }> {
+  const { b, l } = s
+  const time = hhmm(l.startTime)
+  const newStop = await priceStop(b, l.productSlug, toDate, l.guests)
+  // Room for as many as the new day is priced for (#828, D359); one it can't be priced for has none, or isn't open
+  const booked = await lineQuantity(db, l.id, l.units)
+  const dep = (await departuresWithRoom(l.productId!, toDate, newStop?.places ?? booked, NO_LINE)).find(d => d.time === time)
+  let weather: { rainMm: number | null, windKmh: number | null } | null = null
+  if (s.lat != null && s.lng != null) {
+    const hours = await forecastHours(s.lat, s.lng).catch(() => [])
+    const span = weatherHoursDuring(hours, toDate, time, s.minutes)
+    if (span.length) weather = weatherWorst(span)
+  }
+  const why = !dep?.room
+    ? (newStop && newStop.places > booked && dep?.free ? `${time} the next day hasn't room for ${newStop.unitLabel}, which it now takes.` : `${time} the next day is full.`)
+    : !weather
+        ? 'The forecast doesn\'t reach the next day yet.'
+        : weatherCrosses(weather, { rainMm: s.rain, windKmh: s.wind }) ? 'The next day looks no better.' : null
+  return { why, newStop, weather }
+}
+
+/**
+ * The other stops of the trip's last day that could move with this one, in
+ * one change with one more night (#1008, D463): each hit by the weather too,
+ * with nothing asked for it and not kept by the guest, and with room, a price
+ * and a dry forecast at its own time the next day. One that can't is left out.
+ */
+async function alsoMoving(db: Db | Tx, s: Loaded, toDate: string, now: Date, rules: WeatherRules): Promise<AlsoMoved[]> {
+  const rows = await db.select({ slug: bookingLine.productSlug, day: bookingLine.day }).from(bookingLine)
+    .where(and(eq(bookingLine.bookingId, s.b.id), ne(bookingLine.id, s.l.id), eq(bookingLine.day, s.l.day), isNull(bookingLine.stayOrderId), isNull(bookingLine.weatherKeptAt), sql`${bookingLine.status} not in ('cancelled', 'declined')`, sql`(${bookingLine.weather}->>'over')::boolean`)).orderBy(asc(bookingLine.sortOrder))
+  const out: AlsoMoved[] = []
+  for (const r of rows) {
+    const other = await loadStop(db, s.b.id, { product: r.slug, day: r.day })
+    if (other.l.id === s.l.id || out.some(a => a.lineId === other.l.id) || await whyNot(db, other, now, rules) || await movesOf(db, other.l.id) >= rules.nextDayMoves) continue
+    const { why, newStop } = await onNextDay(db, other, toDate)
+    if (why || !newStop) continue
+    out.push({ lineId: other.l.id, product: other.l.productSlug, label: other.l.label, supplierId: other.l.supplierOrganizationId ?? s.b.organizationId, time: hhmm(other.l.startTime), price: newStop, wasPesewas: other.l.amountPesewas ?? 0, count: countOf(other.l, newStop) })
+  }
+  return out
+}
+
 /** What the organiser's own part of a dearer change would be, when each payer pays theirs (#642, D288); null for one that isn't dearer */
 async function organisersPart(db: Db | Tx, bookingId: string) {
   const payers = await db.select().from(bookingPayer).where(eq(bookingPayer.bookingId, bookingId))
@@ -377,27 +435,36 @@ const addEvent = (e: WeatherChangeEvent) => sql`events || ${JSON.stringify([e])}
  * refuses a second), and one more night from one stop at a time (#901, D397);
  * nothing is held or charged yet.
  */
-export async function askChange(bookingId: string, stop: { product: string, day: number }, choice: { kind: 'next_day' } | { kind: 'swap', product: string }, now = new Date()) {
+export async function askChange(bookingId: string, stop: { product: string, day: number }, choice: { kind: 'next_day', /** With these other stops of the last day, in one change (#1008): the ones the guest was shown, by product */ together?: string[] } | { kind: 'swap', product: string }, now = new Date()) {
   const offers = await changeOffers(bookingId, stop, now)
   if (offers.why) throw new BookingError(409, offers.why)
   const { b, l } = offers.loaded
   const paid = await netPaid(getAdminDB(), b.id)
   let row: typeof weatherChange.$inferInsert
+  let alsoIds: string[] = []
+  let alsoSlugs: string[] = []
   const roles: Array<{ organizationId: string, role: WeatherChangeSupplier['role'] }> = []
   if (choice.kind === 'next_day') {
     const o = offers.nextDay
-    const p = offers.priced.get('next_day')
-    if (!o || !p?.stop) throw new BookingError(409, offers.nextDayWhy ?? 'The next day isn\'t open for this stop any more.')
-    const money = changeMoney({ totalBeforePesewas: tripTotal(b) ?? 0, addedPesewas: o.addedPesewas, refundPesewas: o.refundPesewas, netPaidPesewas: paid })
-    roles.push({ organizationId: l.supplierOrganizationId ?? b.organizationId, role: 'stop' })
+    const p = offers.priced.get(choice.together ? 'together' : 'next_day')
+    if (!o) throw new BookingError(409, offers.nextDayWhy ?? 'The next day isn\'t open for this stop any more.')
+    const also = p?.also ?? []
+    // Only the very stops they picked: one that filled up, or one the rain has reached since, makes it another change
+    if (!p?.stop || (choice.together && (!o.together || also.map(a => a.product).sort().join() !== [...choice.together].sort().join()))) throw new BookingError(409, 'What can move together has just changed. Pick again.')
+    alsoIds = also.map(a => a.lineId)
+    alsoSlugs = [l.productSlug, ...also.map(a => a.product)]
+    const { addedPesewas, refundPesewas } = choice.together ? o.together! : o
+    const money = changeMoney({ totalBeforePesewas: tripTotal(b) ?? 0, addedPesewas, refundPesewas, netPaidPesewas: paid })
+    // One ask a supplier, for all its stops (#1008)
+    for (const id of new Set([l.supplierOrganizationId ?? b.organizationId, ...also.map(a => a.supplierId)])) roles.push({ organizationId: id, role: 'stop' })
     const nights = p.nights ?? []
     // One ask a supplier, for all its flats (#914)
     for (const id of new Set(nights.map(x => x.supplierId))) roles.push({ organizationId: id, role: 'stay' })
     row = {
       organizationId: b.organizationId, bookingId: b.id, lineId: l.id, kind: 'next_day', fromDate: l.onDate, fromTime: hhmm(l.startTime), toDate: o.toDate, toTime: o.toTime, toDay: o.toDay,
       extraNight: o.extraNight, stayLineId: nights[0]?.lineId ?? null, quantity: p.stop.places,
-      addedPesewas: o.addedPesewas, refundPesewas: o.refundPesewas, differencePesewas: money.differencePesewas, totalBeforePesewas: tripTotal(b) ?? 0, totalAfterPesewas: money.totalAfterPesewas,
-      priced: { stop: p.stop, ...(nights.length > 1 ? { nights } : nights[0] ? { stay: nights[0].price } : {}), ...(o.count ? { count: o.count } : {}), ...(o.nightCount ? { nightCount: o.nightCount } : {}) }, suppliers: []
+      addedPesewas, refundPesewas, differencePesewas: money.differencePesewas, totalBeforePesewas: tripTotal(b) ?? 0, totalAfterPesewas: money.totalAfterPesewas,
+      priced: { stop: p.stop, ...(also.length ? { also, stopSupplierId: l.supplierOrganizationId ?? b.organizationId } : {}), ...(nights.length > 1 ? { nights } : nights[0] ? { stay: nights[0].price } : {}), ...(o.count ? { count: o.count } : {}), ...(o.nightCount ? { nightCount: o.nightCount } : {}) }, suppliers: []
     }
   }
   else {
@@ -422,6 +489,9 @@ export async function askChange(bookingId: string, stop: { product: string, day:
   // Under the booking's lock, so two stops asked at the same moment can't each add the night (#901, D397)
   const made = await getAdminDB().transaction(async (tx) => {
     const [fresh] = (await tx.execute(sql`select nights from booking where id = ${b.id}::uuid for update`)).rows as Array<{ nights: number | null }>
+    // The unique index knows only the stop a change was asked for, not those it takes along (#1008)
+    if (await openChangeOf(tx, l.id)) throw new BookingError(409, 'A change is already asked for this stop. I\'ll show the answer here.')
+    for (const id of alsoIds) if (await openChangeOf(tx, id)) throw new BookingError(409, 'A change is already asked for one of them. Pick again.')
     if (row.extraNight) {
       const adding = await addingNight(tx, b.id)
       // The same stop asked twice is the unique index's to refuse, in its own words
@@ -431,7 +501,7 @@ export async function askChange(bookingId: string, stop: { product: string, day:
     return (await tx.insert(weatherChange).values(row).onConflictDoNothing().returning({ id: weatherChange.id }))[0]
   })
   if (!made) throw new BookingError(409, 'A change is already asked for this stop. I\'ll show the answer here.')
-  await trace({ action: 'booking.weather_change_asked', subject: { type: 'booking', id: b.code }, facts: { kind: row.kind, product: l.productSlug, day: l.day, to: `${row.toDate} ${row.toTime}`, swap: row.swapProductSlug ?? undefined, extraNight: row.extraNight || undefined, differencePesewas: row.differencePesewas } })
+  await trace({ action: 'booking.weather_change_asked', subject: { type: 'booking', id: b.code }, facts: { kind: row.kind, product: l.productSlug, day: l.day, to: `${row.toDate} ${row.toTime}`, swap: row.swapProductSlug ?? undefined, extraNight: row.extraNight || undefined, ...(alsoIds.length ? { stops: alsoSlugs } : {}), differencePesewas: row.differencePesewas } })
   return { asked: true, id: made.id, kind: row.kind, differencePesewas: row.differencePesewas }
 }
 
@@ -491,6 +561,7 @@ function changeNeeds(c: ChangeRow, b: BookingRow) {
   const places = (p: Priced) => p.places ?? p.units ?? c.quantity
   if (c.kind === 'next_day') {
     needs.push({ productId: pr.stop!.productId, date: c.toDate, time: c.toTime, quantity: places(pr.stop!), lineId: c.lineId })
+    for (const a of alsoIn(c)) needs.push({ productId: a.price.productId, date: c.toDate, time: a.time, quantity: places(a.price), lineId: a.lineId })
     for (const n of nightsIn(c)) needs.push({ productId: n.price.productId, date: addDaysIso(b.onDate, b.nights ?? 0), time: null, quantity: places(n.price), lineId: n.lineId })
   }
   else needs.push({ productId: c.swapProductId!, date: c.toDate, time: c.toTime, quantity: places(pr.swap!), lineId: c.lineId })
@@ -528,7 +599,8 @@ async function holdChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promi
     ? swapRefund({ amountPesewas: l!.amountPesewas, terms: l!.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, launchTerms: b.launchTerms ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 }, rules)
     : c.refundPesewas
   const money = changeMoney({ totalBeforePesewas: tripTotal(b) ?? 0, addedPesewas: c.addedPesewas, refundPesewas: refund, netPaidPesewas: await netPaid(tx, b.id) })
-  const until = changeDeadline(now, c.toDate, c.toTime, c.fromDate, c.fromTime, rules)
+  // The earliest of its stops' (#1008): none may be waited for past its own
+  const until = earliestDeadline(now, c.toDate, c.fromDate, [{ from: c.fromTime, to: c.toTime }, ...alsoIn(c).map(a => ({ from: a.time, to: a.time }))], rules)
   if (!until) return end('day_started')
   // Asked before #914 for the first of several stays: the others would have no bed, so it ends and can be asked again
   if (c.extraNight && !(c.priced as PricedChange).nights && (await staysOf(tx, b)).length > 1) return end('full')
@@ -579,7 +651,9 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   const holds = (await tx.execute(sql`select id, slot_id, quantity, status, booking_line_id, (status = 'active' and expires_at > now()) as live from hold where weather_change_id = ${c.id}::uuid and status in ('active', 'expired', 'released')`)).rows as Array<{ id: string, slot_id: string, quantity: number, status: string, booking_line_id: string, live: boolean }>
   if (!holds.length) return false
   const [l] = await tx.select().from(bookingLine).where(eq(bookingLine.id, c.lineId)).limit(1)
-  const old = (await tx.execute(sql`select id, slot_id, quantity from hold where booking_line_id = ${c.lineId}::uuid and status = 'converted'`)).rows as Array<{ id: string, slot_id: string, quantity: number }>
+  // Every stop it moves or swaps is still where it was asked from: paid in time but verified late, one may have been swapped or moved since (#1008)
+  if (await tx.$count(bookingLine, and(inArray(bookingLine.id, stopsIn(c)), eq(bookingLine.onDate, c.fromDate), sql`${bookingLine.status} not in ('cancelled', 'declined')`)) !== stopsIn(c).length) return false
+  const old = (await tx.execute(sql`select id, slot_id, quantity from hold where booking_line_id in (${sql.join(stopsIn(c).map(id => sql`${id}::uuid`), sql`, `)}) and status = 'converted'`)).rows as Array<{ id: string, slot_id: string, quantity: number }>
   // With the places of the changes this one ends (#901), so every slot is locked in one order
   const others = c.extraNight ? (await othersAddingNight(tx, c)).map(o => o.id) : []
   const theirs = others.length ? await tx.select({ slotId: hold.slotId }).from(hold).where(and(inArray(hold.weatherChangeId, others), eq(hold.status, 'active'))) : []
@@ -604,7 +678,9 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   let nights = b.nights
   if (c.kind === 'next_day') {
     // The moved stop keeps its partner's rate (D145, D261); its guest price is the engine's for the new day
-    await tx.update(bookingLine).set({ day: c.toDay, onDate: c.toDate, startTime: c.toTime, units: pr.stop!.units, unitLabel: pr.stop!.unitLabel || null, unitPricePesewas: pr.stop!.unitPricePesewas, amountPesewas: pr.stop!.amountPesewas, ...clearWeather }).where(eq(bookingLine.id, c.lineId))
+    for (const m of [{ lineId: c.lineId, time: c.toTime, price: pr.stop! }, ...alsoIn(c)]) {
+      await tx.update(bookingLine).set({ day: c.toDay, onDate: c.toDate, startTime: m.time, units: m.price.units, unitLabel: m.price.unitLabel || null, unitPricePesewas: m.price.unitPricePesewas, amountPesewas: m.price.amountPesewas, ...clearWeather }).where(eq(bookingLine.id, m.lineId))
+    }
     const nightDate = addDaysIso(b.onDate, b.nights ?? 0)
     // Each stay's own line, for the same few (#914, D413)
     for (const { lineId, price } of nightsIn(c)) {
@@ -1012,7 +1088,7 @@ export async function sendChangeRefund(code: string, changeId: string, hostId: s
 
 /* ---------------------------------------------------------------- messages */
 
-const countsOf = (priced: PricedChange) => ({ count: priced.count ?? null, nightCount: priced.nightCount ?? null, nightsAt: priced.nights?.map(n => n.label) ?? null })
+const countsOf = (priced: PricedChange) => ({ count: priced.count ?? null, nightCount: priced.nightCount ?? null, nightsAt: priced.nights?.map(n => n.label) ?? null, also: priced.also?.map(a => ({ label: a.label, time: a.time, count: a.count })) ?? null })
 const summaryOf = (c: ChangeRow, label: string): ChangeSummary => ({ kind: c.kind as ChangeKind, label, fromDate: c.fromDate, fromTime: c.fromTime, toDate: c.toDate, toTime: c.toTime, extraNight: c.extraNight, swapLabel: c.swapLabel, ...countsOf(c.priced) })
 
 /** A swap's number, in words, for the `people` its stop is for (#900, D412); null for the next day */
@@ -1021,6 +1097,7 @@ const swapForOf = (priced: PricedChange, people: number) => priced.swap ? swapTa
 /** The change as one supplier hears it: how many a swap is for (#900, D412), and of a group's several stays only its own (#914, D413) */
 function toldTo(change: ChangeSummary, priced: PricedChange, organizationId: string, people: number): ChangeSummary {
   const own = priced.nights?.filter(n => n.supplierId === organizationId)
+  if (priced.also) change = stopsOfSupplier(change, [{ label: change.label, time: change.toTime, count: change.count ?? null, supplierId: priced.stopSupplierId }, ...priced.also], organizationId)
   return { ...change, swapFor: swapForOf(priced, people), ...(own ? { nightsAt: own.map(n => n.label), nightCount: nightCountOf(own) } : {}) }
 }
 
@@ -1151,7 +1228,7 @@ export async function notifyChangeAsks(): Promise<string[]> {
       const theirs = sent.filter(x => x.orgId === orgId)
       if (theirs.some(x => x.went) || !theirs.some(x => needsCall(x, c!.fromDate))) continue
       const name = c!.suppliers.find(x => x.organizationId === orgId)!.name
-      if (!await raiseUntold(`ask:${c!.id}:${orgId}`, r.code, `A guest asked for a weather change to ${r.label} on ${whenWords(c!.fromDate, c!.fromTime)}, and ${name} couldn't be told: every message was refused. Call them, then record their yes or no on the booking's page. The ask ends by itself when that day comes.`)) raised = false
+      if (!await raiseUntold(`ask:${c!.id}:${orgId}`, r.code, `A guest asked for a weather change to ${stopsFrom(toldTo(whole, c!.priced as PricedChange, orgId, r.people))}, and ${name} couldn't be told: every message was refused. Call them, then record their yes or no on the booking's page. The ask ends by itself when that day comes.`)) raised = false
     }
     if (!raised || sent.some(x => x.state === 'waiting')) continue
     await db.execute(sql`update weather_change set notified_at = now() where id = ${r.id}::uuid and notified_at is null`)
@@ -1179,12 +1256,22 @@ const suppliersDue = (round: SQL) => {
  * of the stop has applied. Applied: the booking is going ahead, and the stop
  * (or the one swapped in) is still where the change put it.
  */
-async function stillStands(c: ChangeRow, kind: 'applied' | 'ended'): Promise<boolean> {
+async function stillStands(c: ChangeRow, kind: 'applied' | 'ended', lines = stopsIn(c)): Promise<boolean> {
   const [r] = (await getAdminDB().execute(kind === 'ended'
-    ? sql`select not exists (select 1 from weather_change n where n.line_id = ${c.lineId}::uuid and n.status = 'applied' and n.asked_at > ${c.askedAt.toISOString()}::timestamptz) as ok`
-    : sql`select exists (select 1 from booking b join booking_line l on l.booking_id = b.id where b.id = ${c.bookingId}::uuid and b.status in ('confirmed', 'balance_due', 'paid')
-        and ${c.kind === 'swap' ? sql`l.product_id = ${c.swapProductId}::uuid` : sql`l.id = ${c.lineId}::uuid`} and l.status not in ('cancelled', 'declined') and l.on_date = ${c.toDate}::date and l.start_time = ${c.toTime}) as ok`)).rows as Array<{ ok: boolean }>
+    ? sql`select not exists (select 1 from weather_change n where (${sql.join(lines.map(id => changeCovers(sql`${id}::uuid`, sql`n`)), sql` or `)}) and n.status = 'applied' and n.asked_at > ${c.askedAt.toISOString()}::timestamptz) as ok`
+    : c.kind === 'swap'
+      ? sql`select exists (select 1 from booking b join booking_line l on l.booking_id = b.id where ${ON_BOOKING(c)} and l.product_id = ${c.swapProductId}::uuid and l.start_time = ${c.toTime}) as ok`
+      : sql`select (select count(*) from booking b join booking_line l on l.booking_id = b.id where ${ON_BOOKING(c)} and l.id in (${sql.join(lines.map(id => sql`${id}::uuid`), sql`, `)})
+          and l.start_time = case l.id ${sql.join([sql`when ${c.lineId}::uuid then ${c.toTime}`, ...alsoIn(c).map(a => sql`when ${a.lineId}::uuid then ${a.time}`)], sql` `)} end) = ${lines.length} as ok`)).rows as Array<{ ok: boolean }>
   return !!r?.ok
+}
+/** A live line of a booking going ahead, on the day the change moved it to */
+const ON_BOOKING = (c: ChangeRow) => sql`b.id = ${c.bookingId}::uuid and b.status in ('confirmed', 'balance_due', 'paid') and l.status not in ('cancelled', 'declined') and l.on_date = ${c.toDate}::date`
+/** The stops of a change that are this supplier's to hear of: its own when several move together, else all of it (#1008) */
+const stopsFor = (c: ChangeRow, organizationId: string): string[] => {
+  const pr = c.priced as PricedChange
+  const own = pr.also ? [...(pr.stopSupplierId === organizationId ? [c.lineId] : []), ...pr.also.filter(a => a.supplierId === organizationId).map(a => a.lineId)] : []
+  return own.length ? own : stopsIn(c)
 }
 
 /** Whether a step of a change is still what the guest should hear on a later try (#831, D362): the latest one, and so */
@@ -1224,13 +1311,12 @@ async function tellOutcome(c: ChangeRow, code: string, label: string, people: nu
     to.push({ organizationId: gone?.id ?? c.organizationId, name: gone?.name ?? '', key: 'dropped', text: `Cancelled: ${label || 'the stop'} on ${whenWords(c.fromDate, c.fromTime)} was swapped for an indoor stop because of the weather, so the guests won't come. What your terms keep for it is on your payout list.` })
   }
   const results: string[] = []
-  const stands = await stillStands(c, kind)
   const keep = (own: string, outcome: string) => db.execute(sql`update weather_change set told = told || jsonb_build_object(${own}::text, jsonb_build_object('email', ${outcome}::text)) where id = ${c.id}::uuid`)
   for (const t of to) {
     const own = `supplier:${kind}:${t.key}`
     const had = mine.told[own]?.email
     if (had && had !== 'failed') continue
-    if (!stands && t.key !== 'dropped') {
+    if (t.key !== 'dropped' && !await stillStands(c, kind, stopsFor(c, t.organizationId))) {
       await keep(own, 'out_of_date')
       results.push(`${t.key} out_of_date`)
       continue
@@ -1270,9 +1356,9 @@ export async function raiseUntoldOutcomes(): Promise<string[]> {
   for (const r of rows) {
     const [c] = await db.select().from(weatherChange).where(eq(weatherChange.id, r.id)).limit(1)
     const kind = c!.status as 'applied' | 'ended'
-    const stands = await stillStands(c!, kind)
     const unheard = (key: string) => ['failed', undefined].includes(c!.told[`supplier:${kind}:${key}`]?.email)
-    const who = stands ? c!.suppliers.filter(x => unheard(supplierKey(c!.suppliers, x))).map(x => x.name) : []
+    const who: string[] = []
+    for (const x of c!.suppliers) if (unheard(supplierKey(c!.suppliers, x)) && await stillStands(c!, kind, stopsFor(c!, x.organizationId))) who.push(x.name)
     const lines = who.length ? [`${names(who)}: ${kind === 'applied' ? 'confirmed' : 'not going ahead'}, ${changeWords(summaryOf(c!, r.label))}.`] : []
     if (kind === 'applied' && c!.kind === 'swap' && unheard('dropped')) lines.push(`${r.dropped_name ?? 'The stop\'s partner'}: cancelled, ${r.label} on ${whenWords(c!.fromDate, c!.fromTime)}.`)
     if (lines.length && !await raiseUntold(`outcome:${c!.id}:${kind}`, r.code, `Suppliers of a weather change couldn't be told what came of it: the emails couldn't be sent for a day. Call them. ${lines.join(' ')}`)) continue
@@ -1478,6 +1564,10 @@ export interface ChangeView {
   shared: boolean
   /** Each pays their part: the booker's own, how many are in and what is still open. No names or anyone else's amount: every payer's receipt links to this page (D217, #624) */
   group: { yourPesewas: number, youPaid: boolean, restPesewas: number, paid: number, of: number } | null
+  /** The other stops that move with it (#1008, D463) */
+  also: Array<{ label: string, time: string, count: Count | null }> | null
+  /** On one of those: the stop whose card has the whole change */
+  with: string | null
   suppliers: Array<{ name: string, role: string, answer: string | null }>
 }
 
@@ -1506,17 +1596,19 @@ export async function groupChanges(bookingId: string) {
 
 /** The latest change of each stop of a booking, for the guest's page (no ids of partners, no rates) */
 export async function changesForBooking(bookingId: string): Promise<Map<string, ChangeView>> {
-  const rows = await getAdminDB().select().from(weatherChange).where(eq(weatherChange.bookingId, bookingId)).orderBy(desc(weatherChange.askedAt))
+  const rows = await getAdminDB().select({ c: weatherChange, label: bookingLine.label }).from(weatherChange).innerJoin(bookingLine, eq(bookingLine.id, weatherChange.lineId)).where(eq(weatherChange.bookingId, bookingId)).orderBy(desc(weatherChange.askedAt))
   const out = new Map<string, ChangeView>()
-  for (const c of rows) {
-    if (out.has(c.lineId)) continue
-    out.set(c.lineId, {
+  for (const { c, label } of rows) {
+    const view: ChangeView = {
       id: c.id, kind: c.kind as ChangeKind, status: c.status, endedReason: endedWhy(c), toDate: c.toDate, toTime: c.toTime, extraNight: c.extraNight, swapLabel: c.swapLabel, ...countsOf(c.priced),
       differencePesewas: c.differencePesewas, payPesewas: c.payPesewas, backPesewas: c.backPesewas, holdUntil: c.holdUntil?.toISOString() ?? null, refundSent: !!c.refundSentAt,
       shared: c.backs != null || c.parts != null,
       group: c.parts ? partsView(c.parts) : null,
+      with: null,
       suppliers: c.suppliers.map(s => ({ name: s.name, role: s.role, answer: s.answer }))
-    })
+    }
+    if (!out.has(c.lineId)) out.set(c.lineId, view)
+    for (const a of alsoIn(c)) if (!out.has(a.lineId)) out.set(a.lineId, { ...view, toTime: a.time, count: a.count, also: null, with: label })
   }
   return out
 }

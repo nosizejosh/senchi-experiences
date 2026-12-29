@@ -230,6 +230,11 @@ Affiliates paid on the list each month for the month before (#533, D228). You ne
 
 **Expected:** A separate payout for the affiliate, marked **Affiliate**, beside Dodi World's partner payout. Any withholding uses Dodi World's kind and counts its year with its partner payouts; Withheld for GRA shows Dodi World once, as a partner.
 
+### F8. A tour organiser on the list · 5 min · sysadmin
+**Steps:** With a tour organiser who had a trip booked and over last month (Organisers G2), build the list. Tap **See the bookings** on their payout, then look at **Monthly statement** → them and last month → **PDF**.
+
+**Expected:** One payout in their name, marked **Affiliate**. Each booking says "Share of a group trip". The PDF starts "Tour organiser:" with their name and lists booking codes, never a guest.
+
 ## G. Partners paid at checkout
 
 On staging with payouts on (0.2), as a sys-admin with two-step sign-in, and withholding tax off (System → Taxes). Paystack must be on its **test** key. Dodi World's island cruise is GH₵350.00 a person net in the seed: change the amounts if yours differs.

@@ -4,7 +4,9 @@ import { and, eq } from 'drizzle-orm'
 import { organization, partnerProfile, partnership, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '~~/layers/activity/server/utils/trace'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 import { whatsappOn } from '~~/server/utils/whatsapp'
+import { PERCENT_RULES, percentProblem, scaleProblem } from '../../../../../shared/utils/percentRules'
 
 /**
  * PATCH /api/host/:slug/partners/:id — the agreement terms and the
@@ -12,13 +14,14 @@ import { whatsappOn } from '~~/server/utils/whatsapp'
  * the host keeps their profile. Where a partner is paid is never changed
  * here: only `savePayoutAccount()` does, with two-step sign-in (#67, D290).
  */
-const tier = z.object({ minDaysBefore: z.number().int().min(0).max(365), partnerKeepsPercent: z.number().int().min(0).max(100) })
+// Whole percents inside System → Bookings' bounds: `percentProblem()` says so in words (#1084)
+const tier = z.object({ minDaysBefore: z.number().int().min(0).max(365), partnerKeepsPercent: z.number().min(0).max(100) })
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable()
 const body = z.object({
   name: z.string().trim().min(2).max(80).optional(),
   agreement: z.object({
     rateBasis: z.enum(['net_rate', 'commission']).optional(),
-    commissionPercent: z.number().int().min(0).max(100).nullable().optional(),
+    commissionPercent: z.number().min(0).max(100).nullable().optional(),
     ratesFixedUntil: date.optional(),
     cancellationScale: z.array(tier).min(1).max(6).optional(),
     guestDataDays: z.number().int().min(1).max(365).optional(),
@@ -47,6 +50,13 @@ export default defineEventHandler(async (event) => {
     .where(and(eq(partnership.id, id), eq(partnership.hostOrganizationId, org.id))).limit(1)
   if (!deal) throw createError({ statusCode: 404, statusMessage: 'Partner not found' })
 
+  const percents = await rulesNow(PERCENT_RULES)
+  // Left empty, a commission is none at all; one agreed that way before stays
+  const next = { basis: input.agreement?.rateBasis ?? deal.rateBasis, commission: input.agreement?.commissionPercent === undefined ? deal.commissionPercent : input.agreement.commissionPercent }
+  const wasEmpty = deal.rateBasis === 'commission' && deal.commissionPercent == null
+  const wrong = percentProblem('commission', next.basis === 'commission' && next.commission == null && !wasEmpty ? 0 : input.agreement?.commissionPercent, percents, [deal.commissionPercent])
+    ?? scaleProblem(input.agreement?.cancellationScale, percents, deal.cancellationScale)
+  if (wrong) throw createError({ statusCode: 422, statusMessage: wrong })
   if (input.agreement?.cancellationScale) {
     const s = input.agreement.cancellationScale
     const sorted = [...s].sort((a, b) => b.minDaysBefore - a.minDaysBefore)
