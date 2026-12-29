@@ -56,7 +56,7 @@ Adding a guest page needs nothing here. Adding a top-level path that is **not** 
 - **What an iPhone's plan doesn't carry:** its link has the stops, days, nights, date and group (`planShareUrl`) and an own day's mood, not times the guest chose, flights, wishes or a company's prices. The card isn't offered on an iPhone while planning by a company's link.
 - **Never put a booking's link in a manifest**, nor a page's own link in one that Android reads: Chrome sends the start address to Google's servers when it makes the app, and the link opens the booking.
 - `open.js` goes only to a plan or a booking (`POCKET_TO`); a unit test runs it against the same list as the site's own reader.
-- `scripts/keep-on-phone-check.mjs` (smoke, lighthouse group, after the paid booking's page) goes through all of it with a stand-in install prompt. What Safari does with a manifest that has no start address is only checked by hand: test plan guest booking N3.
+- `scripts/keep-on-phone-check.mjs` (smoke, lighthouse-trips group, after the paid booking's page) goes through all of it with a stand-in install prompt. What Safari does with a manifest that has no start address is only checked by hand: test plan guest booking N3.
 
 ## The offline page (#235, D185)
 

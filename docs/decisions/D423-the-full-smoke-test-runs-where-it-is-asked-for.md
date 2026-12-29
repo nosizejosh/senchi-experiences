@@ -2,7 +2,7 @@
 
 - **Decision (#1134; Josh said yes on 27 December; he decides the change to the gate in its pull request, #347):** the full smoke test (`smoke.yml`) runs only:
   - on a ready pull request with the label **`smoke`**: the last of a chain, which holds all the others. A push to it runs it again, and a newer push cancels the older run;
-  - on every `release/*` and `hotfix/*` pull request, with no label;
+  - on every `release/*` and `hotfix/*` pull request that changes more than docs, with no label;
   - at 01:23 GMT on `develop`, unless that code has passed already.
 - **Every other ready pull request is answered by CI and the guards.** **All checks passed** goes green when `build-and-test`, `docs-guard` and `migration-guard` have all passed, and says that the full test wasn't asked for. The last of the three to end gives the answer (`scripts/merge-gate.mjs`).
 - **Once a full test has started on a commit, it counts.** Taking the label off starts nothing, stops nothing and hides nothing: a group that failed there keeps the status red until a new push. Only docs changed: it never runs, label or not (D68).

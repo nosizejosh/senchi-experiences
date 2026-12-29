@@ -63,7 +63,8 @@ Twice in two days a pull request was merged while its smoke test was still runni
 - **Only docs changed:** the guards answer for it in about a minute; the smoke test and CI don't run (D68).
 - **No status yet:** a draft; a pull request pointed at another branch until it is pointed at `develop` (push, or close and reopen it); and those that were already open when this was turned on (the same).
 - **After a red check:** push a fix, or **Re-run failed jobs** on the smoke test; the last job then answers again. A check that failed for a known unsteady reason is re-run, never merged past.
-- **The release's back-merge** is pushed by `release.yml`, not merged in a pull request: it puts the status on its own commit first, since that commit holds what passed on `master`. If GitHub refuses the push, or there is a conflict, it opens a pull request from `back-merge/…` for the Site chat to finish. Watch the first release after this is turned on.
+- **Yellow with nothing running:** a check was cancelled or lost its machine. Its name is in the status: re-run that one, and it answers.
+- **The release's back-merge** is pushed by `release.yml`, not merged in a pull request: it puts the status on its own commit first, since that commit holds what passed on the release's own pull request. If GitHub refuses the push, or there is a conflict, it opens a pull request from `back-merge/…` for the Site chat to finish. Watch the first release after this is turned on.
 
 **Turning it on (Josh, once, when the pull request for #881 and #849 are merged):**
 
@@ -82,8 +83,8 @@ To merge in an emergency, set the ruleset to **Disabled**, merge, and set it bac
 
 | Where | When |
 | --- | --- |
-| A pull request into `develop` | Only with the label **`smoke`**: on the right of the pull request, **Labels** → `smoke`. The status turns yellow and waits about 25 minutes. Without it, CI and the guards answer |
-| `release/*` and `hotfix/*` | Always |
+| A pull request into `develop` | Only with the label **`smoke`**: on the right of the pull request, **Labels** → `smoke`. The status turns yellow and waits about 25 minutes; on one that was green, wait for the yellow before merging. Without it, CI and the guards answer |
+| `release/*` and `hotfix/*` | Always, unless only docs changed |
 | `develop`, at 01:23 GMT | Unless this code, docs aside, has passed already. A red night opens an issue, **The nightly smoke test is red on develop** |
 
 - **A chain:** the Site chat puts the label on the last pull request, once, when the order is settled. That branch holds all the others, so its run tests what `develop` will be, and the night after is skipped.
@@ -95,7 +96,7 @@ To merge in an emergency, set the ruleset to **Disabled**, merge, and set it bac
 Migration numbers must rise in the order the pull requests merge, and each snapshot must come from the one before it; the migration guard fails a pull request where they don't. A number reserved for a chat is only a count. When the order is settled, on each branch, from first to last:
 
 1. Merge the branch before it. In `supabase/migrations/meta/_journal.json`, keep the entries it brings first and this branch's own last, with a later `when`.
-2. `node scripts/migration-renumber.mjs <tag> <new number>` moves the `.sql` and its snapshot, changes the journal, and lists the docs and tests that say the old number.
+2. `node scripts/migration-renumber.mjs <tag> <new number>` moves the `.sql` and its snapshot, changes the journal's tag and `idx`, and lists the docs and tests that say the old number.
 3. If the guard says "made from another parent": copy any SQL written by hand, delete this branch's `.sql`, snapshot and journal entry, and run `npm run db:generate` again.
 4. `npm run db:generate` then says **No schema changes**, and all the migrations run on an empty database.
 

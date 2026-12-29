@@ -10,7 +10,7 @@
  *
  * The id is made from every file but the docs, so a night with only docs new is
  * the same code. A full run that passes, on a pull request or at night, leaves
- * an empty artifact named after its id. A pull request's run tests the branch as
+ * a small artifact named after its id. A pull request's run tests the branch as
  * merged into develop, so once a chain has merged, develop has the id its
  * labelled pull request passed with. GitHub keeps the artifact 90 days.
  *
