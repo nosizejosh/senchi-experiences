@@ -103,7 +103,7 @@ describe('what a scout types', () => {
     expect([categoryName('water', FIRST_CATEGORIES), categoryName('wellness', FIRST_CATEGORIES)]).toEqual(['On the water', 'Something else'])
   })
   it('the first eight are the ones the migration makes', () => {
-    const sql = readFileSync(join(root, 'supabase/migrations/0150_atlas.sql'), 'utf8')
+    const sql = readFileSync(join(root, 'supabase/migrations/0152_atlas.sql'), 'utf8')
     for (const [i, c] of FIRST_CATEGORIES.entries()) expect(sql).toContain(`('${c.key}', '${c.name}', ${i + 1})`)
   })
   it('reads a pin as Google Maps copies it', () => {
