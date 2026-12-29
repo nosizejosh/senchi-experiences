@@ -57,6 +57,8 @@ let ip = 0
 const from = () => `10.78.${Math.floor(++ip / 250)}.${ip % 250 + 1}`
 const codes = []
 let productId = null
+let secondId
+let partnerOrg
 let twoStepWas = false
 /** Settings this check changes, as they were */
 const had = {}
@@ -139,6 +141,49 @@ try {
   check(html.includes('4.6 out of 5') && /"ratingValue":\s*4\.6/.test(ld) && /"ratingCount":\s*5/.test(ld), 'the page and its structured data say the same')
   check(!html.includes('captain waited') && !html.includes('boat was wet'), 'words nobody has read aren\'t on the page')
 
+  console.log('== in lists, on the partner\'s page and in the public API (#774, D464)')
+  // The experiences and /api/v1 are kept ten minutes: saving the setting clears them, as a person at 82Brands would see
+  const fresh = async () => {
+    await set('ratings', { wordsShown: 5 })
+    await set('ratings', { wordsShown: 6 })
+    // As it was, so nothing to put back at the end
+    delete had.ratings
+  }
+  const partnerSlug = `test-ratings-partner-${RUN}`
+  partnerOrg = (await one(`INSERT INTO organization (id, name, slug, is_partner) VALUES (gen_random_uuid(), 'Ratings check partner', $1, true) RETURNING id`, [partnerSlug])).id
+  await db.query(`INSERT INTO partner_profile (id, organization_id, partner_type) VALUES (gen_random_uuid(), $1, 'cruise')`, [partnerOrg])
+  const deal = (await one(`INSERT INTO partnership (id, host_organization_id, partner_organization_id) VALUES (gen_random_uuid(), $1, $2) RETURNING id`, [org, partnerOrg])).id
+  await db.query(`UPDATE product SET supplier_organization_id = $2, partnership_id = $3 WHERE id = $1`, [productId, partnerOrg, deal])
+  // A second one, which a single guest gave one star
+  secondId = (await one(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, partnership_id)
+    VALUES (gen_random_uuid(), $1, $2, $3, 'experience', 'Ratings check walk', 'per_person', 1000, 'instant', 'published', true, true, current_date, $4) RETURNING id`, [org, partnerOrg, `${SLUG}-walk`, deal])).id
+  await db.query(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words_state) SELECT gen_random_uuid(), organization_id, id, $2, 1, 'none' FROM booking WHERE code = $1`, [first.code, secondId])
+  await fresh()
+  const shown = JSON.stringify({ average: 4.6, count: 5 })
+  const inList = async slug => (await guest('GET', '/api/experiences', undefined, from())).json.find(x => x.slug === slug)
+  check(JSON.stringify((await inList(SLUG))?.rating) === shown && (await inList(`${SLUG}-walk`)) && !('rating' in await inList(`${SLUG}-walk`)), 'the list has 4.6 from 5, and nothing for the one a single guest rated')
+  const v1 = (await guest('GET', `/api/v1/experiences/${SLUG}`, undefined, from())).json
+  const v1List = (await guest('GET', '/api/v1/experiences', undefined, from())).json.experiences
+  const v1P = (await guest('GET', `/api/v1/partners/${partnerSlug}`, undefined, from())).json
+  check(JSON.stringify(v1.rating) === shown && JSON.stringify(v1List.find(x => x.slug === SLUG)?.rating) === shown && v1List.find(x => x.slug === `${SLUG}-walk`)?.rating === null, `the public API too, one and all (got ${JSON.stringify(v1.rating)})`)
+  check(JSON.stringify(v1P.rating) === shown, `the partner's is its shown product's alone, never the single guest's one star (got ${JSON.stringify(v1P.rating)})`)
+  const partnerHtml = async () => (await guest('GET', `/partners/${partnerSlug}`, undefined, from())).text
+  html = await partnerHtml()
+  check(/<b[^>]*>4\.6<\/b> out of 5, from 5 ratings of what they run/.test(html) && html.includes('4.6 out of 5, from 5 guests who went') && !html.includes('AggregateRating'), 'the partner\'s page says it, its product\'s line too, and its structured data doesn\'t')
+  const stay = (await one(`SELECT id, slug FROM product WHERE slug = 'senchi-f2' ORDER BY created_at LIMIT 1`))
+  const stays = async () => (await guest('GET', `/api/stays?date=${inDays(20)}&nights=2&guests=2`, undefined, from())).json.stays.find(x => x.slug === stay.slug)
+  check((await stays())?.rating === null, 'a stay nobody has rated has none')
+  await db.query(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words_state) SELECT gen_random_uuid(), organization_id, id, $2, 5, 'none' FROM booking WHERE code = ANY($1) ORDER BY created_at LIMIT 5`, [codes, stay.id])
+  check(JSON.stringify((await stays())?.rating) === JSON.stringify({ average: 5, count: 5 }), 'rated by five, the stays list has it')
+  // The gates measure the stays list with one that is rated
+  if (process.env.KEEP_RATINGS !== '1') await db.query(`DELETE FROM trip_rating WHERE product_id = $1 AND booking_id IN (SELECT id FROM booking WHERE code = ANY($2))`, [stay.id, codes])
+  // One guest changes theirs: the list and the page move together, or the difference would be what they gave
+  await inList(SLUG)
+  await rate(first, 1)
+  const [lists, now] = [(await inList(SLUG))?.rating, (await api()).rating]
+  check(lists?.average === 3.8 && now.average === 3.8 && /<b[^>]*>3\.8<\/b> out of 5/.test(await partnerHtml()), `a rating changed shows in the list as soon as on its page (${lists?.average}, ${now.average})`)
+  await rate(first, 5, 'Lovely, the captain waited')
+
   console.log('== the host reads the words')
   let rows = (await host()).ratings.filter(x => codes.includes(x.code))
   const lovely = rows.find(x => x.code === first.code)
@@ -161,6 +206,7 @@ try {
   await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
   check((await answer(low.id, { action: 'leave_out', reason: 'Bad' })).status === 400, 'without saying why: 400')
   check((await answer(low.id, { action: 'leave_out', reason: 'A test booking of ours' })).status === 200 && (await api()).rating === null, 'left out: four count, so the page shows none')
+  check(!('rating' in await inList(SLUG)) && !(await partnerHtml()).includes('out of 5'), 'nor the list or the partner\'s page, at once')
   check((await answer(low.id, { action: 'count' })).status === 200 && (await api()).rating?.count === 5, 'counted again: five')
 
   console.log('== forgetting the guest')
@@ -183,7 +229,7 @@ try {
     const row = (await host()).ratings.find(x => x.code === last.code)
     const shown = await answer(row.id, { action: 'show', wordsAt: row.wordsAt })
     check(given.status === 200 && shown.status === 200 && (await page()).includes('Kept for the gates'), 'kept for the gates: a booking to rate and a page with a rating and words')
-    writeFileSync('.rating-pages', `/booking/${last.code}?token=${encodeURIComponent(last.token)} /experiences/${SLUG}`)
+    writeFileSync('.rating-pages', `/booking/${last.code}?token=${encodeURIComponent(last.token)} /experiences/${SLUG} /partners/${partnerSlug}`)
   }
 }
 catch (err) {
@@ -196,7 +242,9 @@ finally {
   await db.query(`UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1`, [adminEmail, twoStepWas])
   const keep = process.env.KEEP_RATINGS === '1'
   if (codes.length && !keep) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [codes])
+  if (secondId && !keep) await db.query(`DELETE FROM product WHERE id = $1`, [secondId])
   if (productId && !keep) await db.query(`DELETE FROM product WHERE id = $1`, [productId])
+  if (partnerOrg && !keep) await db.query(`DELETE FROM organization WHERE id = $1`, [partnerOrg])
   await db.end()
 }
 if (failures.length) {

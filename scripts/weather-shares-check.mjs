@@ -527,7 +527,8 @@ try {
   const boat = productIds.at(-2)
   companyId = (await call('POST', '/api/host/senchi/companies', { name: `Weather Company ${RUN} Ltd` })).json?.id
   const agreed = { [boat]: 9000, [cabin]: 36000, [klass]: 9000 }
-  r = await call('POST', `/api/host/senchi/companies/${companyId}/cards`, { validFrom: inDays(0), validTo: inDays(200), reason: 'Weather shares check', prices: Object.entries(agreed).map(([productId, unitPricePesewas]) => ({ productId, unitPricePesewas })) })
+  const basisOf = new Map((await db.query('SELECT id, price_basis FROM product WHERE id = ANY($1)', [Object.keys(agreed)])).rows.map(p => [p.id, p.price_basis]))
+  r = await call('POST', `/api/host/senchi/companies/${companyId}/cards`, { validFrom: inDays(0), validTo: inDays(200), reason: 'Weather shares check', prices: Object.entries(agreed).map(([productId, unitPricePesewas]) => ({ productId, priceBasis: basisOf.get(productId), unitPricePesewas })) })
   if (r.status !== 200) throw new Error(`no rate card: ${r.status} ${r.text.slice(0, 200)}`)
   const company = (await call('POST', `/api/host/senchi/companies/${companyId}/link`)).json.url.split('/c/')[1]
   const w5 = await five({}, { from: 9, company })

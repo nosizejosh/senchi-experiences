@@ -84,15 +84,17 @@ A day's price on the site and in the API says its own host's group size; the API
 
 **Partner answers** (#658, D271), on the same page: the platform's window for a partner to answer an ask, D8's by default (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning; from 05:00 to 12:00, until 16:00 to 23:00, 1 to 12 hours, by 07:00 to 14:00). Each host follows it until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)), and a host may give one partner its own hours on the partner's page (#677, D280). The booking terms quote the platform's as the usual window, so a change here is a new version of the terms; a host's own isn't.
 
+**Percents agreed with partners** (#1084), on the same page: how far a commission (0% to 100%), a product's markup (0% to 300%) and what a partner keeps when a guest cancels (100% at most) can go, and the markup a new product starts with (15%). Whole percents only: 12.5% is refused, and the page says to use 12% or 13%. A change moves no price and no agreement. What was agreed before stays as it is, even outside the new bounds, until someone changes it.
+
 **Partners' days and times** (#745, D325), on the same page: whether partners change the days and start times of what they supply themselves, with the host told (the default), or only the host does. Each host follows it until its owner sets its own. Partners can close a date either way.
 
 **Airbnb, Booking.com and other channels** (#65, D316), on the same page: how often each stay's channel calendars are read, how many of the nearest nights are kept off the channels, and when a host is told one has stopped ([17 Channel calendars](17-bookings.md#channel-calendars)). Each host follows these until its owner sets its own.
 
-**Ratings from guests** (#742, D334), on the same page. A change applies to every product's page at once. The day How was it? opens on the booking page, and whether it does, is **Ask guests how it was** in System → Reminders. It never opens after a funeral weekend.
+**Ratings from guests** (#742, D334), on the same page. A change applies at once to every product's page, the lists, partners' pages and the public API. The day How was it? opens on the booking page, and whether it does, is **Ask guests how it was** in System → Reminders. It never opens after a funeral weekend.
 
 | Setting | Default | Range |
 | --- | --- | --- |
-| Ratings a product needs before its page shows them | 5 | 3 to 50 |
+| Ratings a product needs before guests see them (its page, the lists, its partner's page and the public API) | 5 | 3 to 50 |
 | A guest can rate a trip for | 30 days | 7 to 60 days |
 | …and for at least this long after **How was it?** goes | 7 days | 3 to 14 days |
 | Guests' words on a product's page, at most | 6 | 0 to 12 |

@@ -101,6 +101,14 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 
 **Expected:** 1: "This also changes agreed prices with companies." and "`<test company>`: GH₵2,500 a group becomes GH₵2,500 a person". The save says "Say why the price changes" and saves nothing. 2: it saves. 3: the newest line has “Test B9”, the card's days and "Group transfer from Accra: GH₵2,500 a group → GH₵2,500 a person".
 
+### B10. The unit changes while the page is open · 4 min · backoffice
+**Steps:**
+1. In Catalogue, use a draft product priced a group that is on no company's card. Open a company's page in one tab.
+2. In another tab, change the draft's **Priced** to a person and save.
+3. In the first tab, **Add a card**, add the draft at GH₵2,500 with dates and a reason, and save. Then reload the page and add it again.
+
+**Expected:** 3: "Rate card not saved": "<the product> is now priced for a person, not a group. Reload the page and look at its price again.", and no card is added. After the reload the box says "GH₵ a person", and it saves
+
 ## C. A booking for a company
 
 ### C1. Name the company · 3 min · backoffice

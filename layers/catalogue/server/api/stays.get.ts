@@ -7,6 +7,8 @@ import { priceVaries } from '../../shared/utils/stayRates'
 import { takesChildren } from '../../shared/utils/stayFit'
 import { rangeOffer } from '../../shared/utils/stayOffers'
 import { readOnSale } from '../utils/readOnSale'
+import { starTotals } from '../../../booking/server/utils/ratings'
+import { ratingBrief } from '../../../booking/shared/utils/ratings'
 import { aheadWords, BOOKING_RULES, earliestBookable, latestBookable, tooSoonWords } from '../../../booking/shared/utils/bookingRules'
 
 /**
@@ -50,6 +52,8 @@ export default defineEventHandler(async (event) => {
   // One quote per product: units, amount, and availability (a stay on every night, #201)
   const quoted = chosen.map(p => ({ p, line: quoteDay([stopOf(p)], { date, guests, nights, depositPercent: 100 }).lines[0]! }))
 
+  const rated = await starTotals(quoted.filter(q => q.p.kind === 'stay_night').map(q => q.p.id))
+
   // No one stay fits the group: the cheapest rooms of one place put together (#867, D376), the price the When and who sheet gives
   const stays = quoted.filter(q => q.p.kind === 'stay_night' && takesChildren(q.p.stayFit, children))
   const offer = stays.some(q => q.line.availability === 'open' || q.line.availability === 'on_request') ? null : rangeOffer(stays.map(q => stopOf(q.p)), { date, nights }, guests, { places })
@@ -64,6 +68,8 @@ export default defineEventHandler(async (event) => {
       slug: p.slug,
       name: p.name,
       partnerName: p.partnerName,
+      // What guests who went gave it, only once enough have (#774, D464)
+      rating: ratingBrief(rated.totals.get(p.id), rated.rules),
       photo: p.photos?.[0] ?? null,
       // Every photo, for the card's swipe (#226)
       photos: p.photos ?? [],

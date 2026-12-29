@@ -85,7 +85,7 @@ try {
   check(r.status === 200 && !!early, `a company with a GH₵10 allowance is saved under the defaults (${r.status})`)
   const cruise = ((await admin('GET', `${B}/companies/${early}`)).json?.products ?? []).find(p => p.slug === 'dodi-island-cruise')
   if (!cruise?.floorPesewas) throw new Error('Seed the catalogue first (no dodi-island-cruise with a floor)')
-  const card = { validFrom: inDays(0), note: 'Bounds check', reason: 'Company bounds check', prices: [{ productId: cruise.id, unitPricePesewas: cruise.floorPesewas + 1000 }] }
+  const card = { validFrom: inDays(0), note: 'Bounds check', reason: 'Company bounds check', prices: [{ productId: cruise.id, priceBasis: cruise.priceBasis, unitPricePesewas: cruise.floorPesewas + 1000 }] }
   r = await withTwoStep(db, adminEmail, () => admin('POST', `${B}/companies/${early}/cards`, { ...card, validTo: monthsOn(inDays(0), 12) }))
   const yearCard = r.json?.id
   check(r.status === 200 && !!yearCard, `a year's card is saved under the defaults, to ${monthsOn(inDays(0), 12)} (${r.status} ${r.json?.statusMessage ?? ''})`)
