@@ -3,8 +3,9 @@
  * The job worker does its work on time without asking the database all day
  * (#1241, D465), against a running server nobody is using and its database:
  * every queue wakes its worker; every job that runs each minute runs again,
- * within its minute; a job a guest waits on starts within two seconds; and
- * the database answers a few hundred statements a minute, not the 1,100 of
+ * within its minute; a job starts as soon as it is queued on a queue that is
+ * asked only every 25 seconds, so the wake-up itself works, and six queued
+ * together run one after another, not one every 25 seconds; and the database answers a few hundred statements a minute, not the 1,100 of
  * pg-boss's own 2-second asking, which was 440 MB a day out of Supabase.
  *
  * Usage: node scripts/job-pace-check.mjs
@@ -14,7 +15,7 @@
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { runJob, waitFor } from './lib/money-test.mjs'
+import { waitFor } from './lib/money-test.mjs'
 
 requireFreshBuild('http://localhost:3000')
 const url = process.env.NUXT_DATABASE_URL
@@ -22,8 +23,9 @@ if (process.env.NODE_ENV === 'production' || !url) {
   console.error(url ? 'Refusing to run with NODE_ENV=production' : 'NUXT_DATABASE_URL must be set')
   process.exit(2)
 }
-/** Statements a minute with nobody there: about 250 after D465, 525 just after a first start. Before it never under 1,082, the asking alone */
+/** Statements a minute with nobody there: about 250 after D465, 525 just after a first start. Before it never under 1,290, the asking alone */
 const MOST = 800
+const REFERENCE = 'JOB-PACE-CHECK-1'
 const db = new pg.Client({ connectionString: url })
 await db.connect()
 let fails = 0
@@ -54,14 +56,25 @@ try {
   const perMinute = Math.round((to.n - from.n) / (to.at - from.at) * 60)
   check(perMinute < MOST, `the database answered ${perMinute} statements a minute with nobody there (under ${MOST})`)
 
-  // A payment the guest came back from, with a reference that is nobody's: the job looks, finds nothing and ends
-  const at = Date.now()
-  await runJob(db, boss, 'payments.verify', { reference: 'JOB-PACE-CHECK-1' }, { ceilingMs: 15_000 }).catch(err => console.log(`     ${err.message}`))
-  const { rows: [job] } = await db.query(`SELECT extract(epoch FROM started_on - created_on)::float AS wait FROM pgboss.job WHERE name = 'payments.verify' AND data->>'reference' = 'JOB-PACE-CHECK-1' AND created_on > to_timestamp($1) ORDER BY created_on DESC LIMIT 1`, [at / 1000 - 5])
-  check(job?.wait != null && job.wait < 2, `a payment a guest waits on is looked at after ${job?.wait?.toFixed(2) ?? 'no'} s (under 2)`)
+  // The payment check a guest waits on, and a sweep asked only every 25 s: under 2 s there is the wake-up, not luck.
+  // Neither finds anything to do: a reference that is nobody's, and the every-minute sweep once more
+  const waited = async (queue, data, n = 1) => {
+    const ids = []
+    for (let i = 0; i < n; i++) ids.push(await boss.send(queue, data))
+    const read = async () => (await db.query(`SELECT extract(epoch FROM started_on - created_on)::float AS wait FROM pgboss.job WHERE id = ANY($1) AND state = 'completed'`, [ids])).rows
+    const rows = await waitFor(read, r => r.length === n, { ceilingMs: 40_000 })
+    return rows.length === n ? Math.max(...rows.map(r => r.wait)) : null
+  }
+  const said = w => w == null ? 'not within 40 s' : `after ${w.toFixed(2)} s`
+  const verify = await waited('payments.verify', { reference: REFERENCE })
+  check(verify != null && verify < 2, `a payment a guest waits on is looked at ${said(verify)} (under 2)`)
+  const sweep = await waited('bookings.holds', {})
+  check(sweep != null && sweep < 2, `a sweep is woken, not waited for: it started ${said(sweep)} (under 2)`)
+  const six = await waited('payments.event-sweep', {}, 6)
+  check(six != null && six < 10, `six jobs queued together: the last started ${said(six)} (under 10)`)
 }
 finally {
-  await db.query(`DELETE FROM pgboss.job WHERE name = 'payments.verify' AND data->>'reference' = 'JOB-PACE-CHECK-1'`)
+  await db.query(`DELETE FROM pgboss.job WHERE name = 'payments.verify' AND data->>'reference' = $1`, [REFERENCE])
   await boss.stop({ graceful: false })
   await db.end()
 }
