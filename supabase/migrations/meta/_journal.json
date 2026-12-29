@@ -960,6 +960,13 @@
       "when": 1798568908082,
       "tag": "0147_rule_measures",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1798568923394,
+      "tag": "0148_rule_entries",
+      "breakpoints": true
     }
   ]
 }

@@ -24,9 +24,11 @@ export const WHY_NOT = {
   no_quotes: 'No quote was sent in these dates',
   nothing_on_sale: 'Nothing is on sale',
   no_companies: 'No company has credit',
-  needs_costs: 'Waits for the fixed costs to be entered',
-  needs_cash: 'Waits for the cash balance to be entered',
-  needs_spend: 'Waits for the ad spend to be entered',
+  no_bookings: 'Money was spent and no booking came of it',
+  no_costs: 'There were no costs in these months',
+  needs_costs: 'Waits for a month\'s fixed costs to be entered',
+  needs_cash: 'Waits for a cash balance to be entered',
+  needs_spend: 'Waits for a day\'s ad spend to be entered',
   not_tested: 'No run of its tests with this AI model is on file',
   not_built: 'Waits for a part of the app that isn\'t built yet',
   not_kept: 'The app doesn\'t keep this',
@@ -40,10 +42,10 @@ export interface Worked { part: string, unit: MeasureUnit, value: number | null,
 export const realDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && addDays(d, 0) === d
 /**
  * How far back the measures look whose name doesn't say (R14's time to send,
- * R18, R20, R29, R34): part of what each one is, as 30d is of kept_share_30d. A
+ * R8, R18, R20, R29, R34): part of what each one is, as 30d is of kept_share_30d. A
  * different length would be a different measure, and its series would jump.
  */
-export const LOOKS_BACK = { answers: 90, paid: 30, quotes: 30, asked: 30, refused: 30 }
+export const LOOKS_BACK = { answers: 90, paid: 30, quotes: 30, asked: 30, refused: 30, won: 30 }
 /** Month ends worked out again each night, beyond the days the settings say, so a year of months stays equal to Reports */
 export const MONTH_ENDS_AGAIN = 12
 

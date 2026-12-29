@@ -107,8 +107,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R2', area: 'money', name: 'Fixed costs against what we keep',
-    waits: '#1091',
-    measure: 'fixed_cost_share_quarter', measures: 'The quarter\'s fixed costs, as a share of what 82Brands kept in it.',
+    measure: 'fixed_cost_share_quarter', measures: 'The quarter\'s fixed costs, ads included, as a share of what 82Brands kept in it.',
     limits: [
       { key: 'max2028Percent', kind: 'number', label: 'At most, in 2028', help: 'There is no limit before 2028; the share is still worked out.', unit: 'percent', min: 20, max: 200 },
       { key: 'max2029Percent', kind: 'number', label: 'At most, from 2029', unit: 'percent', min: 20, max: 200 }
@@ -119,12 +118,11 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R3', area: 'money', name: 'Cash in reserve',
-    waits: '#1091',
-    measure: 'cash_reserve', measures: 'Cash in the bank and at Paystack, in months of fixed costs, once a share of last month\'s guest spend is set aside.',
+    measure: 'cash_reserve', measures: 'Cash in the bank and at Paystack, in months of fixed costs and ads, once a share of last month\'s guest spend is set aside.',
     limits: [
-      { key: 'months', kind: 'number', label: 'Keep at least', help: 'Months of fixed costs.', unit: 'months', min: 1, max: 12 },
+      { key: 'months', kind: 'number', label: 'Keep at least', help: 'Months of fixed costs and ads.', unit: 'months', min: 1, max: 12 },
       { key: 'spendPercent', kind: 'number', label: '…and of last month\'s guest spend', unit: 'percent', min: 0, max: 100 },
-      { key: 'pauseMonths', kind: 'number', label: 'Ads pause under', help: 'Months of fixed costs.', unit: 'months', min: 1, max: 12 }
+      { key: 'pauseMonths', kind: 'number', label: 'Ads pause under', help: 'Months of fixed costs and ads.', unit: 'months', min: 1, max: 12 }
     ],
     defaults: { months: 2, spendPercent: 10, pauseMonths: 1 },
     cross: s => Number(s.pauseMonths) > Number(s.months) ? 'Ads can\'t pause above the reserve to keep.' : null,
@@ -174,7 +172,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R8', area: 'winning', name: 'What a booking costs to win',
-    waits: '#1091',
     measure: 'cost_to_win', measures: 'Ad spend for each booking won, by channel and kind of product, against what that kind leaves us.',
     limits: [
       { key: 'maxPercent', kind: 'number', label: 'At most, of what a booking leaves us', unit: 'percent', min: 5, max: 100 },
@@ -407,7 +404,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R30', area: 'gates', name: 'Gates to the next stage',
-    gap: 'Break-even and the months above it wait for the fixed costs (#1091). Days run without the owner aren\'t kept.',
+    gap: 'Days run without the owner aren\'t kept, so nothing says when that part of G3 is met.',
     measure: 'gates', measures: 'How far each gate is from open. G3 also needs VAT settled.',
     limits: [
       { key: 'g1Bookings', kind: 'number', label: 'G1: paid bookings', unit: 'count', min: 1, max: 10_000 },
@@ -426,7 +423,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R31', area: 'gates', name: 'When to stop and think again',
-    gap: 'The months above break-even and the cash in reserve wait for the costs and balances (#1091).',
     measure: 'stop_rules', measures: 'Whether a stop date passed without its numbers, or any quarter fell under the lines.',
     limits: [
       stopDay('firstDay', 'First stop date'),
@@ -464,7 +460,7 @@ export const RULEBOOK: BusinessRule[] = [
     checked: 'event', checkedWords: 'when a prompt, a tool or a model changes', response: 'The change can\'t be merged, and a staff desk can\'t be switched on or work.',
     level: 'block', owner: PLATFORM_OWNER,
     kept: [{ key: 'aiTestMark', label: 'Passes, at least', page: null, where: 'It is part of the code, so a pull request changes it' }],
-    built: [{ what: 'A desk works only with a passing run on file for its instructions, its tools and the model in use', code: 'layers/concierge/server/lib/deskProof.ts', decision: 'D436, D437', whole: true }],
+    built: [{ what: 'A staff desk works only with a passing run on file for its instructions, its tools and the model in use, and a change to the concierge or Ask Help can\'t be merged without one', code: 'layers/concierge/server/lib/deskProof.ts', decision: 'D436, D437', whole: true }],
     except: 'The concierge and Ask Help were taken as they were built and have no run on file yet: only a change to them needs one. Test them before they are switched on.'
   },
   {
@@ -532,17 +528,18 @@ export const businessRule = (id: string | undefined): BusinessRule | null => byI
 
 /** The most days one run of the measures works out again */
 export const AGAIN_MAX = 120
-/** How the rulebook itself works: what raising a rule to level 2 asks first (#1086), and how far back the measures are put right each night (#1087) */
+/** How the rulebook itself works: what raising a rule to level 2 asks first (#1086), how far back the measures are put right each night (#1087), and how long a balance counts (#1091) */
 export const RAISING_GROUP: RuleGroup = {
   key: 'rulebook',
   title: 'How the rules work',
-  intro: 'What a rule needs before it acts by itself, and how far back a late change is counted.',
+  intro: 'What a rule needs before it acts by itself, how far back a late change is counted, and how long a cash balance is good for.',
   applies: 'It applies to the next rule raised, one already at level 2 staying there, and from the next night\'s run.',
   fields: [
     { key: 'acceptedFirst', kind: 'number', label: 'Responses accepted unchanged before level 2', help: 'A rule acts by itself only after its owner has accepted what it suggested, as it was, this many times.', unit: 'count', min: 5, max: 200 },
-    { key: 'againDays', kind: 'number', label: 'Work the measures out again for the last', help: 'Each night, so a refund or a transfer entered late puts the days it touches right.', unit: 'days', min: 7, max: AGAIN_MAX }
+    { key: 'againDays', kind: 'number', label: 'Work the measures out again for the last', help: 'Each night, so a refund or a transfer entered late puts the days it touches right.', unit: 'days', min: 7, max: AGAIN_MAX },
+    { key: 'cashDays', kind: 'number', label: 'A cash balance counts for', help: 'After that the reserve (R3) waits for a new one.', unit: 'days', min: 1, max: 31 }
   ],
-  defaults: { acceptedFirst: 20, againDays: 35 }
+  defaults: { acceptedFirst: 20, againDays: 35, cashDays: 7 }
 }
 
 const levelField = (b: RuleBreach): NumberField => ({ key: b.key, kind: 'number', label: `Level: ${b.when.replace(/^[A-Z](?=[a-z ])/, c => c.toLowerCase())}`, unit: 'count', min: 0, max: 3 })
