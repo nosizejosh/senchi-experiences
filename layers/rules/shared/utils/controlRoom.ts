@@ -9,6 +9,7 @@
  * with why: neither is ever green. docs/code/75-control-room.md
  */
 import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
+import { paperDue, paperNotice } from './riskDates'
 import type { MeasureUnit } from '../measures/sums'
 import { measureWords, wholeMonths } from '../measures/sums'
 
@@ -23,7 +24,7 @@ export const CONTROL_STATES: Record<ControlState, { label: string, says: string 
 /** Worst first */
 export const CONTROL_ORDER: ControlState[] = ['red', 'amber', 'green', 'watch', 'none']
 /** Reasons for no number that mean a rule can't be told to be inside, rather than that nothing happened to count */
-const CANT_SAY = new Set(['needs_costs', 'needs_cash', 'needs_spend', 'not_tested'])
+const CANT_SAY = new Set(['needs_costs', 'needs_cash', 'needs_spend', 'not_tested', 'no_date'])
 /** Reasons that mean a part of the rule isn't built: said on its tile, and no fault of anyone's figures */
 const UNBUILT = new Set(['not_kept', 'not_built'])
 /** A line's place: one nobody can say about comes before the ones inside, so it is never hidden by them */
@@ -294,7 +295,21 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
   R36: { trend: 'direct', judge: x => [
     ...held(x.of('direct'), { label: 'Direct', limit: percent(x.limits, 'directPercent') }, x.nearPercent, 'least'),
     ...each(x.each('channel'), p => held(p, { label: `By ${nameOf(p)}`, limit: percent(x.limits, 'outsidePercent') }, x.nearPercent, 'most'))
-  ] }
+  ] },
+  // A paper inside its days is due, and so is a review past its own; one with no date may have lapsed already
+  R38: { trend: 'review', judge: (x) => {
+    const [review, lapse] = [num(x.limits, 'reviewDays') ?? 0, num(x.limits, 'lapseDays') ?? 0]
+    const days = (n: number) => `${Math.abs(n)} ${Math.abs(n) === 1 ? 'day' : 'days'}`
+    return [
+      ...each(x.each('paper'), (p) => {
+        const notice = paperNotice(lapse, p.bottom)
+        if (p.value == null) return [bare(p, nameOf(p), { limit: `Said ${days(notice)} before` })]
+        const state = paperDue(p.value, notice) ? 'red' as const : p.value <= notice + nearBand(notice, x.nearPercent, null) ? 'amber' as const : 'green' as const
+        return [{ part: p.part, label: nameOf(p), state, value: p.value < 0 ? `Lapsed ${days(p.value)} ago` : p.value === 0 ? 'Lapses today' : `Lapses in ${days(p.value)}`, limit: `Said ${days(notice)} before`, at: p.value, limitAt: notice, why: null }]
+      }),
+      ...each(x.each('risk'), p => held(p, { label: `${nameOf(p)}, since its review`, limit: review }, x.nearPercent, 'most'))
+    ]
+  } }
 }
 
 /** A day of a rule's trend in words */

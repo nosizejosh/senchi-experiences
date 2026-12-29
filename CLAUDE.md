@@ -117,7 +117,7 @@ nuxt.config.ts extends: [
   layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set; the AI gateway every model call goes through, System → AI desks (D435, docs/code/72)
   layers/activity,       # the one event log, trace(), a booking's history (D402, docs/code/69)
   layers/messaging,      # WhatsApp: templates, notices, partners' Yes/No, chats (D299 to D302, docs/code/58); off unless its switch and settings are there
-  layers/rules,          # the rulebook: business limits as numbered rules R1…, System → Rules (D430, docs/code/71); System → Control room (D446, docs/code/75)
+  layers/rules,          # the rulebook: business limits as numbered rules R1…, System → Rules (D430, docs/code/71); System → Control room and the risk register (D446 to D448, docs/code/75)
   layers/auth            # Better-Auth (must be last)
 ]
 ```

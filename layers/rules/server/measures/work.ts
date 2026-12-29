@@ -17,6 +17,7 @@ import { AI_DESK_IDS, STAFF_DESK_IDS } from '../../../concierge/shared/utils/aiD
 import { RAISING_GROUP } from '../../shared/utils/rulebook'
 import { adsIn, cashOn, channelsIn, costOfWinning, costsByMonth, firstSpend, monthsIn, spendGaps, type Entry } from '../../shared/measures/entries'
 import { liveEntries } from '../entries/entries'
+import { riskReviewParts } from '../utils/riskMeasure'
 import { ruleLimitsOn, rulesOn } from '../utils/rulebook'
 import { is, LOOKS_BACK, lastDays, lastMonths, lastQuarter, monthOf, monthSoFar, no, refundsByPartner, share, sharesOf, tripKind, wholeMonths, type Dates, type Worked } from '../../shared/measures/sums'
 import { bookingsMoney, inDates, keptOn, moneyFor, notListedYet, type Money, type PaidBooking } from './money'
@@ -476,15 +477,15 @@ export async function personalData(_: Ask): Promise<Worked[]> {
   return [no('', 'count', 'a_block')]
 }
 
-// ---------------------------------------------------------------- risks and fixes (not built yet)
+// ---------------------------------------------------------------- risks and fixes
 
 /** R37 */
 export async function capaClocks(_: Ask): Promise<Worked[]> {
   return [no('', 'count', 'not_built')]
 }
-/** R38 */
-export async function riskReview(_: Ask): Promise<Worked[]> {
-  return [no('', 'days', 'not_built')]
+/** R38, now: days since each open risk was reviewed, and until each open paper lapses, from the register (#1125, D448) */
+export async function riskReview(a: Ask): Promise<Worked[]> {
+  return riskReviewParts(a.day)
 }
 
 /**
@@ -536,5 +537,5 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   personal_data: { work: personalData },
   channel_dependency: { work: channelDependency },
   capa_clocks: { work: capaClocks },
-  risk_review: { work: riskReview }
+  risk_review: { work: riskReview, now: true }
 }

@@ -21,6 +21,7 @@ import {
   CONTROL_JUDGES, CONTROL_ROOM_RULES, CONTROL_STATES, controlLines, controlWeek, daysApart, gatesOf, ruleControl, stopsOf,
   type ControlAsk, type ControlLimits, type ControlLine, type ControlPart, type ControlRoomRules, type ControlState
 } from '../../shared/utils/controlRoom'
+import { riskNames, riskTasksWaiting, theRegister } from './riskRegister'
 import { ruleLimitsOn, rulesOn, theRulebook } from './rulebook'
 
 /**
@@ -42,8 +43,8 @@ function deskName(part: string): string | null {
   return kind === 'desk' || kind === 'wrong_prices' ? AI_DESKS[id as AiDeskId]?.name ?? null : null
 }
 const listed = async (rows: Array<typeof ruleMeasure.$inferSelect>): Promise<Array<{ row: typeof rows[number], part: ControlPart }>> => {
-  const names = await namesOf(rows.map(r => r.part))
-  return rows.map((row) => { const p = shown(row, names); return { row, part: { ...p, name: p.name ?? deskName(p.part) } } })
+  const [names, risks] = await Promise.all([namesOf(rows.map(r => r.part)), rows.some(r => r.measure === 'risk_review') ? riskNames() : new Map<string, string>()])
+  return rows.map((row) => { const p = shown(row, names); return { row, part: { ...p, name: p.name ?? deskName(p.part) ?? risks.get(p.part) ?? null } } })
 }
 async function asOf(id: string, day: string, measures?: string[]): Promise<AsOf> {
   const only = measures ? sql`and measure in (${sql.join(measures.map(m => sql`${m}`), sql`, `)})` : sql``
@@ -135,13 +136,19 @@ export interface ControlTask { label: string, to: string }
 /**
  * What a rule has already opened for a person: the tasks and approvals its
  * tile leads to. Work an AI desk couldn't do because it was at its cap waits
- * in System → AI desks today (D435). The playbooks (#1089) and the approvals inbox (#1090) add theirs
+ * in System → AI desks, and a review or a paper that is due under Risks (D448).
+ * The playbooks (#1089) and the approvals inbox (#1090) add theirs
  * here, by the rule's id, and nothing else has to change.
  */
 export async function controlRoomTasks(): Promise<Record<string, ControlTask[]>> {
   const [w] = await getAdminDB().select({ n: sql<number>`count(*)::int` }).from(aiDeskTask).where(and(isNull(aiDeskTask.doneAt), eq(aiDeskTask.why, 'over_cap')))
   const waiting = w!.n
-  return waiting ? { R32: [{ label: waiting === 1 ? '1 piece of AI work waits for a person' : `${waiting} pieces of AI work wait for a person`, to: 'ai-desks' }] } : {}
+  const { reviews, papers } = await riskTasksWaiting()
+  const due = [reviews ? `${reviews} ${reviews === 1 ? 'risk' : 'risks'} to review` : '', papers ? `${papers} ${papers === 1 ? 'paper' : 'papers'} to renew` : ''].filter(Boolean).join(', ')
+  return {
+    ...(waiting ? { R32: [{ label: waiting === 1 ? '1 piece of AI work waits for a person' : `${waiting} pieces of AI work wait for a person`, to: 'ai-desks' }] } : {}),
+    ...(due ? { R38: [{ label: due, to: 'control-room#risks' }] } : {})
+  }
 }
 
 /** The days of the number each tile shows, oldest first: its worst line's, so the trend and the number are of the same thing */
@@ -178,6 +185,7 @@ export async function theControlRoom() {
   return {
     today, states: CONTROL_STATES, areas: RULE_AREAS, trendDays: s.trendDays,
     rules, gates: j.gates, gatesDay: j.gatesDay, stops: j.stops, sales: await sales(j, today), desks: desksOf(j),
+    register: await theRegister(new Map(j.rules.map(r => [r.id, r.state])), today),
     missing: missing.costs.length + missing.cash.length + missing.spend.length
   }
 }
@@ -201,5 +209,7 @@ export async function controlRoomWeek(day?: string) {
     return { id: r.id, name: b.name, state: r.state, was, changed: was !== r.state, says: top ? { label: top.label, value: top.value, limit: top.limit, why: top.why } : null, day: r.day, ...(r.partly ? { partly: true } : {}), ...(r.state === 'red' ? { response: b.response } : {}) }
   })
   const count = (x: Array<{ state: ControlState }>) => Object.fromEntries((Object.keys(CONTROL_STATES) as ControlState[]).map(k => [k, x.filter(r => r.state === k).length])) as Record<ControlState, number>
-  return { ...week, counts: count(rules), before: count(before.rules), rules, gates: now.gates, stops: now.stops, sales: await sales(now, week.to), desks: desksOf(now) }
+  // The register keeps no past of its own, so its scores are today's; the colours are the week's rules'
+  const { risks, waiting } = await theRegister(new Map(now.rules.map(r => [r.id, r.state])), today)
+  return { ...week, risks: { red: risks.filter(r => r.state === 'red').map(r => ({ name: r.name, score: r.score, rules: r.warnings.filter(w => w.state === 'red').map(w => w.id), mitigations: r.mitigations })), waiting }, counts: count(rules), before: count(before.rules), rules, gates: now.gates, stops: now.stops, sales: await sales(now, week.to), desks: desksOf(now) }
 }

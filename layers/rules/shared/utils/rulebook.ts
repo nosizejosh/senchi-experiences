@@ -511,7 +511,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R38', area: 'risk', name: 'Risks looked at, papers renewed',
-    waits: '#1125',
     measure: 'risk_review', measures: 'Days since each risk was last reviewed, and days until each licence, registration or filing lapses.',
     limits: [
       { key: 'reviewDays', kind: 'number', label: 'Every risk reviewed in the last', unit: 'days', min: 7, max: 365 },

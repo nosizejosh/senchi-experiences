@@ -46,7 +46,7 @@ const open = ref<string | null>(null)
           <p v-if="rule.partly" class="text-muted">A part of this rule isn't measured yet: its line says which.</p>
           <p v-if="rule.except && rule.except !== ''" class="text-muted">{{ rule.except }}</p>
           <p v-if="rule.tasks.length" class="flex flex-wrap gap-2">
-            <UButton v-for="t in rule.tasks" :key="t.label" :to="`${system}/${t.to}`" :label="t.label" size="sm" trailing-icon="i-lucide-arrow-right" />
+            <UButton v-for="t in rule.tasks" :key="t.label" :to="`${system}/${t.to}`" :label="t.label" size="sm" trailing-icon="i-lucide-arrow-right" @click="emit('close')" />
           </p>
         </section>
 

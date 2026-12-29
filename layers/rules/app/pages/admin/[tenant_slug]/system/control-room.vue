@@ -2,7 +2,8 @@
 /**
  * System → Control room (#1088, D446): whether the business is inside its
  * limits, on a phone. The gates, the stop rules, this month's sales against
- * break-even and each AI desk against its cap, then every rule by colour. A
+ * break-even, each AI desk against its cap, the risks and the dates to keep
+ * (#1125), then every rule by colour. A
  * figure opens the bookings or entries behind it. Sys-admins only (server
  * middleware and the API both check). docs/manual/72-control-room.md
  */
@@ -30,6 +31,24 @@ const figure = ref<{ title: string, measure: string, part: string, day: string |
 const behindGate = (part: string | null, title: string) => { if (part) figure.value = { title, measure: 'gates', part, day: data.value?.gatesDay ?? null } }
 const stopDay = computed(() => data.value?.rules.find(r => r.id === 'R31')?.day ?? null)
 
+/** #risks and #papers: the page scrolls inside its panel, which the browser's own jump doesn't reach. The address is cleared after, so the same way works twice */
+const router = useRouter()
+async function toPlace() {
+  const id = route.hash.slice(1)
+  if (id !== 'risks' && id !== 'papers') return
+  rule.value = null
+  figure.value = null
+  await nextTick()
+  // Once a closing sheet has let the page scroll again
+  setTimeout(() => {
+    document.getElementById(id)?.scrollIntoView({ block: 'start' })
+    void router.replace({ query: route.query, hash: '' })
+  }, 350)
+}
+onMounted(toPlace)
+watch(() => route.hash, toPlace)
+const undated = computed(() => data.value?.register.papers.filter(p => !p.lapsesOn).length ?? 0)
+
 const sold = computed(() => {
   const s = data.value?.sales
   if (!s?.breakEvenPesewas) return null
@@ -52,6 +71,8 @@ const barColor = (s: ControlState) => s === 'red' ? 'error' : s === 'amber' ? 'w
     <UAlert v-if="error" color="error" variant="subtle" title="The control room didn't load" :description="error.statusMessage || 'Try again in a moment.'" />
     <template v-else-if="data">
       <UAlert v-if="data.missing" color="warning" variant="subtle" icon="i-lucide-pencil-line" title="Some rules wait for figures from you" :description="`${data.missing} ${data.missing === 1 ? 'thing is' : 'things are'} missing from Costs and cash.`" :actions="[{ label: 'Enter them', to: `${system}/costs`, color: 'neutral', variant: 'outline' }]" />
+
+      <UAlert v-if="undated" color="warning" variant="subtle" icon="i-lucide-calendar-x" :title="undated === 1 ? 'One of the dates to keep is missing' : `${undated} of the dates to keep are missing`" description="Nobody can say whether these have lapsed. Give each the day on its paper." :actions="[{ label: 'Give them', to: '#papers', color: 'neutral', variant: 'outline' }]" />
 
       <section class="space-y-3" aria-labelledby="gates">
         <h2 id="gates" class="text-base font-semibold text-highlighted">Gates</h2>
@@ -118,6 +139,8 @@ const barColor = (s: ControlState) => s === 'red' ? 'error' : s === 'amber' ? 'w
           </ul>
         </section>
       </div>
+
+      <RiskRegister :register="data.register" :rules="data.rules" @saved="refresh()" @rule="(id: string) => { rule = id }" />
 
       <section class="space-y-3" aria-labelledby="rules">
         <h2 id="rules" class="text-base font-semibold text-highlighted">Every rule</h2>
