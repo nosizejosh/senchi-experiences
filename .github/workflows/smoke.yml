@@ -20,7 +20,7 @@ name: Smoke test
 # So does any label but `smoke` going on, and any label coming off: each has a group of its own, or it
 # would cancel the full test that is going.
 
-# One build job, then eight groups in parallel (#572, D233, D286, D344, D400), each with its own
+# One build job, then nine groups in parallel (#572, D233, D286, D344, D400, D424), each with its own
 # database and server from that build: about 40 minutes as one job became about
 # 15 to wait for (build included), and a failure in one group no longer hides the others.
 # Steps that leave something for a later step (.group-page, .live-page, the
@@ -137,8 +137,9 @@ jobs:
         # company: taxes, companies, their invoices, credit and links (out of money when it passed 25 minutes, #633), and partner logins (#854)
         # guest: public API and agents, axe on the guest pages, offline, the guest flows and the treasure trail
         # browser: the back office's accessibility gate, and the real-browser checks of the back office, sign-in and the concierge (#977, D400)
-        # lighthouse: the phone-profile gate (about 11 minutes), after the two checks that leave pages for it, and the app on the phone (#980)
-        group: [admin, people, money, payments, company, guest, browser, lighthouse]
+        # lighthouse: the phone-profile gate on the pages anyone can open (27 pages, about 11 minutes)
+        # lighthouse-trips: the same gate on the pages of a trip (17, about 7 minutes), after the checks that leave them, and the app on the phone (#980, #1188)
+        group: [admin, people, money, payments, company, guest, browser, lighthouse, lighthouse-trips]
     runs-on: ubuntu-latest
     timeout-minutes: 25  # a group past about 20 minutes is split, not given longer (#796, #977)
     services:
@@ -279,7 +280,7 @@ jobs:
         # Back-office pages and host routes in these groups need membership, sys-admins included. In one job
         # the security step did this first and every later check relied on it (#572). Not in admin: its smoke
         # lines prove the sys-admin bypass (D24) before the security step adds the membership, as before
-        if: contains(fromJSON('["people", "money", "payments", "company", "guest", "browser", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["people", "money", "payments", "company", "guest", "browser", "lighthouse", "lighthouse-trips"]'), matrix.group)
         run: |
           q() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "$1"; }
           # The bootstrap creates the admin as the server starts and health can answer first: wait for it
@@ -1173,8 +1174,9 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/channel-check.mjs http://localhost:3000
 
       - name: Ratings only from guests who went, shown once enough have rated, words read first (#742, D334)
-        # Before the accessibility and Lighthouse gates, which check the pages it keeps
-        if: contains(fromJSON('["guest", "browser", "lighthouse"]'), matrix.group)
+        # Before the accessibility and Lighthouse gates, which check the pages it keeps. In lighthouse too, so the lists
+        # there are measured with a rating in them (D464)
+        if: contains(fromJSON('["guest", "browser", "lighthouse", "lighthouse-trips"]'), matrix.group)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           KEEP_RATINGS=1 NODE_ENV=test node scripts/ratings-check.mjs http://localhost:3000
@@ -1212,7 +1214,7 @@ jobs:
           NODE_ENV=test node scripts/partner-portal-check.mjs http://localhost:3000
 
       - name: The trip on the day, partner taps, check-in, share my trip (#132)
-        if: contains(fromJSON('["guest", "browser", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["guest", "browser", "lighthouse-trips"]'), matrix.group)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           echo "== the trip on the day: Now, taps, check-in, the family link"
@@ -1221,7 +1223,7 @@ jobs:
 
       # With the companies' checks: the money group is at its time limit (#796), and a company's credit pays for orders here (#723)
       - name: In-stay ordering, its money, the host's taps and refunds (#66)
-        if: contains(fromJSON('["company", "guest", "browser", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["company", "guest", "browser", "lighthouse-trips"]'), matrix.group)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           echo "== in-stay ordering: the card, the menu, orders, the host"
@@ -1526,14 +1528,14 @@ jobs:
           NODE_ENV=test node scripts/theme-first-day-check.mjs http://localhost:3000
 
       - name: Shared trip plans, codes, votes and organisers (#99, D160, D161)
-        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["guest", "lighthouse-trips"]'), matrix.group)
         run: |
           echo "== a plan shared with a group"
           # Keeps its group for the axe and Lighthouse steps (.group-page)
           KEEP_GROUP=1 SERVER_LOG=server.log NODE_ENV=test node scripts/group-check.mjs http://localhost:3000
 
       - name: Memories, a group trip's private album (#133, D208 to D211, D240 to D242, #587)
-        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["guest", "lighthouse-trips"]'), matrix.group)
         run: |
           echo "== who sees an album, adding, removing, the 13 months and the anniversary note"
           # Keeps one album with photos for the axe and Lighthouse steps (.memories-page, .memories-key), and its guest of honour's invite page (D258)
@@ -1545,15 +1547,15 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/memories-partner-check.mjs http://localhost:3000
 
       - name: A paid booking's own page, kept for the gates (#488)
-        if: contains(fromJSON('["guest", "browser", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["guest", "browser", "lighthouse-trips"]'), matrix.group)
         run: |
           echo "== a paid booking's own page, kept for axe and Lighthouse"
           sleep 11  # one sign-in; let the rate-limit window pass (#126)
           KEEP_BOOKING=1 NODE_ENV=test node scripts/booking-page-check.mjs http://localhost:3000
 
-      # In the lighthouse group, which had the time when it came (#977)
+      # In the group that measures a trip's pages, which had the time when it came (#977)
       - name: The app offered in the page, and what it opens on (#980, D389)
-        if: matrix.group == 'lighthouse'
+        if: matrix.group == 'lighthouse-trips'
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -1698,13 +1700,13 @@ jobs:
           ALBUM_PAGE="$(cat .memories-page 2>/dev/null)" ALBUM_KEY="$(cat .memories-key 2>/dev/null)" node scripts/trail-flow-check.mjs http://localhost:3000
 
       - name: Go hunts, a hunt between one group's teams (#934, D383, D386)
-        if: contains(fromJSON('["money", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["money", "lighthouse-trips"]'), matrix.group)
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
           echo "== who opens one, what a player is never sent, words, the wait, forgetting"
           sleep 11  # let the sign-in rate-limit window pass (#126)
-          # Leaves one hunt: the money group plays it in a browser, the lighthouse group scores its page (.hunt-page)
+          # Leaves one hunt: the money group plays it in a browser, the lighthouse-trips group scores its page (.hunt-page)
           KEEP_HUNT=1 SERVER_LOG=server.log NODE_ENV=test node scripts/hunt-check.mjs http://localhost:3000
 
       - name: A hunt played on a phone (#934)
@@ -1716,7 +1718,7 @@ jobs:
           NODE_ENV=test node scripts/hunt-flow-check.mjs http://localhost:3000
 
       - name: Tour organisers, their page and trips open to join (#892, D415 to D418)
-        if: matrix.group == 'lighthouse'
+        if: matrix.group == 'lighthouse-trips'
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -1726,13 +1728,13 @@ jobs:
           KEEP_ORGANISER=1 SERVER_LOG=server.log NODE_ENV=test node scripts/organiser-check.mjs http://localhost:3000
 
       - name: People around, who is shown what (#935, D384, D387)
-        if: contains(fromJSON('["money", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["money", "lighthouse-trips"]'), matrix.group)
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
           echo "== off by default, who has it, tables, what one guest is never sent of another, forgetting"
           sleep 11  # let the sign-in rate-limit window pass (#126)
-          # Leaves it on, with five trips: the money group uses them in a browser, the lighthouse group scores one's page (.around-page)
+          # Leaves it on, with five trips: the money group uses them in a browser, the lighthouse-trips group scores one's page (.around-page)
           KEEP_AROUND=1 SERVER_LOG=server.log NODE_ENV=test node scripts/around-check.mjs http://localhost:3000
 
       - name: People around on a phone (#935)
@@ -1795,10 +1797,14 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/concierge-check.mjs http://localhost:3000
 
-      - name: Lighthouse gate on a phone profile (#115, D52)
+      # The gate in two halves, side by side: in one it ran into the group's 25 minutes (#1188, D424). Every page keeps
+      # its three runs and its bars (D52). `LHCI_PAGES` says which half; tests/unit/platform/lighthouse-pages.test.ts
+      # holds them to every page there is
+      - name: Lighthouse gate on a phone profile, the pages anyone can open (#115, D52)
         if: ${{ !cancelled() && matrix.group == 'lighthouse' }}  # like axe: never hidden by another check's failure
         env:
           CHROME_PATH: /usr/bin/google-chrome
+          LHCI_PAGES: public
         run: |
           set -e
           # Warm the server first so the first page isn't measured cold
@@ -1810,6 +1816,18 @@ jobs:
           WALK=$(echo "$EXP" | jq -r '[.[] | select(.trail)][0].slug // empty')  # its treasure trail and Look around (#128, #137)
           [ -n "$WALK" ] && node scripts/photo-page-fixture.mjs "$WALK"  # with photos of our own (#744): Unsplash is blocked here, so no other page's photos are measured
           for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK}; do curl -s -o /dev/null http://localhost:3000$p; done
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK}"
+          npx lhci autorun --config=./lighthouserc.cjs
+          [ -n "$STAY" ] && [ -n "$THING" ] && [ -n "$WALK" ] || { echo "::error::no stay, experience or treasure trail on sale: its page wasn't measured"; exit 1; }
+
+      - name: Lighthouse gate on a phone profile, the pages of a trip (#115, D52)
+        if: ${{ !cancelled() && matrix.group == 'lighthouse-trips' }}
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          LHCI_PAGES: trips
+        run: |
+          set -e
+          for p in / /lake-day-out /plan/lake-day-out; do curl -s -o /dev/null http://localhost:3000$p; done
           GROUP=$(cat .group-page 2>/dev/null)  # a shared plan (#99), left by the group check
           for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done
           LIVE=$(cat .live-page 2>/dev/null)  # the live day and the family page (#132), left by the trip companion check
@@ -1824,23 +1842,24 @@ jobs:
           for p in $INSTAY; do curl -s -o /dev/null "http://localhost:3000$p"; done
           RATED=$(cat .rating-pages 2>/dev/null)  # a past trip asking How was it? and a rated product (#742), left by the ratings check
           for p in $RATED; do curl -s -o /dev/null "http://localhost:3000$p"; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} $GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED $(cat .hunt-page 2>/dev/null) $(cat .around-page 2>/dev/null) $(cat .organiser-page 2>/dev/null)"
+          export LHCI_EXTRA="$GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED $(cat .hunt-page 2>/dev/null) $(cat .around-page 2>/dev/null) $(cat .organiser-page 2>/dev/null)"
           npx lhci autorun --config=./lighthouserc.cjs
           [ -n "$BOOKING" ]
+          [ -n "$GROUP" ] && [ -n "$LIVE" ] && [ -n "$ALBUM" ] || { echo "::error::no .group-page, .live-page or .memories-page: a shared plan, a live day or an album wasn't measured"; exit 1; }
           [ -n "$INSTAY" ] || { echo "::error::no .in-stay-page: the flat's card wasn't measured"; exit 1; }
           [ -s .hunt-page ] && [ -s .around-page ] || { echo "::error::no .hunt-page or .around-page: a hunt or People around wasn't measured"; exit 1; }
           [ -s .organiser-page ] || { echo "::error::no .organiser-page: an organiser's page and an open trip weren't measured"; exit 1; }
           [ -n "$RATED" ] || { echo "::error::no .rating-pages: How was it? and a rated page weren't measured"; exit 1; }
 
       - name: Lighthouse numbers per page
-        if: always() && matrix.group == 'lighthouse'
+        if: ${{ always() && contains(fromJSON('["lighthouse", "lighthouse-trips"]'), matrix.group) }}
         run: node scripts/lhci-summary.mjs .lighthouseci/reports
 
       - name: Lighthouse reports
-        if: always() && matrix.group == 'lighthouse'
+        if: ${{ always() && contains(fromJSON('["lighthouse", "lighthouse-trips"]'), matrix.group) }}
         uses: actions/upload-artifact@v7
         with:
-          name: lighthouse-reports
+          name: ${{ matrix.group }}-reports
           path: .lighthouseci/reports
           if-no-files-found: ignore
 
