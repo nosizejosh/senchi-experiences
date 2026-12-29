@@ -67,6 +67,12 @@ describe('the merge gate', () => {
       expect(ask([...quick(), run(name, 'failure')], { smoke: false }).state, name).toBe('failure')
     }
   })
+  it('a run replaced before it built anything never started: its cancelled build isn\'t a no (seen on #1245)', () => {
+    const replaced = [run('build', 'cancelled'), run('smoke (${{ matrix.group }})', 'cancelled')]
+    expect(ask([...replaced, run('build', 'skipped'), ...quick()], { smoke: false }).state).toBe('success')
+    // Asked for, it is
+    expect(ask([...quick(), run('build', 'cancelled')]).state).toBe('failure')
+  })
   it('asked for: nothing is green until every group has passed', () => {
     expect(ask(quick()).state).toBe('pending')
     expect(ask([...quick(), run('build', null)]).state).toBe('pending')

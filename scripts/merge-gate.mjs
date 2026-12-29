@@ -55,12 +55,14 @@ export const waitsFor = (self, waiting) => waiting.length > 0 && waiting.every(n
  * `self` is the job asking, which GitHub still calls unfinished.
  *
  * A full test that has started on this commit counts whether or not it is still
- * asked for, so taking the label off never hides a group that failed (#1134).
+ * asked for, so taking the label off never hides a group that failed (#1134). A
+ * build that was cancelled tested nothing, and GitHub says that of one that
+ * never began too, in a run that a newer event replaced.
  */
 export function verdict({ docs, smoke, groups, runs, self }) {
   const bad = []
   const waiting = []
-  const full = !docs && (smoke || runs.some(r => smokeJobs(groups).includes(r.name) && r.conclusion !== 'skipped'))
+  const full = !docs && (smoke || runs.some(r => smokeJobs(groups).includes(r.name) && r.conclusion !== 'skipped' && !(r.name === 'build' && r.conclusion === 'cancelled')))
   for (const name of needed({ docs, smoke: full, groups })) {
     const newest = runs.filter(r => r.name === name && r.conclusion !== 'skipped').sort((a, b) => b.id - a.id)[0]
     const result = self?.name === name ? self.result : newest?.status === 'completed' ? newest.conclusion : null
