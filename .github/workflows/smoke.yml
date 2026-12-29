@@ -1858,7 +1858,7 @@ jobs:
           for p in / /lake-day-out /plan/lake-day-out /saved; do curl -s -o /dev/null http://localhost:3000$p; done
           EXP=$(curl -s http://localhost:3000/api/experiences)
           STAY=$(echo "$EXP" | jq -r '[.[] | select(.kind=="stay_night")][0].slug // empty')
-          THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night")][0].slug // empty')
+          THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night" and (.trail | not))][0].slug // empty')  # not the walk below, or it is measured twice and this never
           # Warm those two as well (#243): the first visit compiles their server code
           WALK=$(echo "$EXP" | jq -r '[.[] | select(.trail)][0].slug // empty')  # its treasure trail and Look around (#128, #137)
           [ -n "$WALK" ] && node scripts/photo-page-fixture.mjs "$WALK"  # with photos of our own (#744): Unsplash is blocked here, so no other page's photos are measured

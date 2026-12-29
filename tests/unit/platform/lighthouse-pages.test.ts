@@ -40,6 +40,12 @@ describe('the Lighthouse gate in two halves (#1188)', () => {
     expect(gates.map(s => [s.if!.match(/matrix\.group == '([^']+)'/)![1], s.env!.LHCI_PAGES])).toEqual([['lighthouse', 'public'], ['lighthouse-trips', 'trips']])
     for (const s of gates) expect(s.if).toContain('!cancelled()')
   })
+  it('the experience it picks is an ordinary one, not the treasure walk again', () => {
+    const pick = steps.find(s => s.env?.LHCI_PAGES === 'public')!.run!.match(/THING=.*jq -r '([^']+)'/)![1]!
+    // The walk is first on sale in a group where no other check ran: it was measured twice and no other experience once
+    const onSale = JSON.stringify([{ kind: 'stay_night', slug: 'stay' }, { kind: 'activity', slug: 'walk', trail: true }, { kind: 'activity', slug: 'boat' }])
+    expect(execFileSync('jq', ['-r', pick], { input: onSale, encoding: 'utf8' }).trim()).toBe('boat')
+  })
   it('every page a check leaves is measured, or the group fails', () => {
     const gate = steps.find(s => s.env?.LHCI_PAGES === 'trips')!.run!
     // Every file some smoke check leaves for the gates: a new one must be read here
