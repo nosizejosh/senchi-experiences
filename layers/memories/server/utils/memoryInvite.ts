@@ -3,7 +3,7 @@ import { and, eq, gt, isNull } from 'drizzle-orm'
 import { memoryInvite, memoryMember, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { INVITE_TOKEN, addPhoneKey, albumGroupById, albumNotFound, albumStateOf, hashInviteToken, newAlbumKey, setAlbumCookies, type AlbumGroup } from './memoryData'
 
 /**
@@ -70,6 +70,6 @@ export async function redeemInvite(event: H3Event) {
     return { invite: inv.id, member: me!.id, code: open.g.code, keptUntil: open.keptUntil, groupId: inv.groupId }
   })
   setAlbumCookies(event, out.code, key, out.keptUntil)
-  await logAuditEvent({ category: 'memories', action: 'memory_invite_used', targetType: 'memory_invite', targetId: out.invite, status: 'success', details: JSON.stringify({ group: out.groupId, member: out.member }) })
+  await trace({ action: 'memory_invite_used', subject: { type: 'memory_invite', id: out.invite }, facts: { group: out.groupId, member: out.member } })
   return { code: out.code, key, keptUntil: out.keptUntil }
 }

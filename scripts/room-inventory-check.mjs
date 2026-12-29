@@ -25,6 +25,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -43,6 +44,7 @@ const same = (got, want, label) => check(JSON.stringify(got) === JSON.stringify(
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const one = async (q, v) => (await db.query(q, v)).rows[0]
 const admin = person(H)
 const guest = person(H)
@@ -142,7 +144,7 @@ try {
   r = await admin('GET', `/api/host/senchi/products/${suite}`)
   same([r.json?.parts.map(p => p.name), r.json?.wholes], [['Room check deck studio', 'Room check garden studio'], []], 'the suite\'s page lists its parts')
   const log = await one(`SELECT details FROM audit_log WHERE target_id = $1 AND details LIKE '%partOf%' ORDER BY created_at DESC LIMIT 1`, [garden])
-  check(JSON.parse(log?.details ?? '{}').partOf?.after === suite, 'and the change is in the audit log')
+  check(JSON.parse(log?.details ?? '{}').change?.some(c => c.field === 'partOfProductId' && c.after === suite), 'and the change is in the audit log')
 
   console.log('== what a sale takes, everywhere a guest looks')
   const A = inDays(70)

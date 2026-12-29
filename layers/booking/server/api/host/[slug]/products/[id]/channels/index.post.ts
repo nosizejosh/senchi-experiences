@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireHostAccess, routeId } from '../../../../../../../../catalogue/server/utils/hostCatalogue'
 import { CHANNELS } from '../../../../../../../shared/utils/channels'
 import { addChannel, hostStay } from '../../../../../../utils/hostChannels'
@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'Choose the channel and paste its calendar link' })
   try {
     const id = await addChannel(org.id, stay, b.data)
-    await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'channel.added', targetType: 'product', targetId: stay.id, status: 'success', details: JSON.stringify({ host: org.slug, stay: stay.slug, channel: b.data.channel }) })
+    await trace({ action: 'channel.added', userId: user.id, subject: { type: 'product', id: stay.id }, facts: { host: org.slug, stay: stay.slug, channel: b.data.channel } })
     await clearPublicCaches()
     return { id }
   }

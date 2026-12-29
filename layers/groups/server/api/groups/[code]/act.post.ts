@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, sql, ne } from 'drizzle-orm'
-import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, type GroupWish, type MemberFlight } from '~~/server/database/schema'
+import { groupAsk, groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, type GroupWish, type MemberFlight } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
@@ -9,7 +9,9 @@ import { cleanNote } from '../../../../shared/utils/groupRoster'
 import { GROUP_RULES } from '../../../../shared/utils/groupRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { checkSurprise, setClue } from '../../../../shared/utils/surprise'
-import { dropOnLeave } from '../../../../../booking/server/utils/splitPayment'
+import { allowAgain, letIn, notThisTime, setJoinBy } from '../../../utils/groupAsks'
+import { trace } from '../../../../../activity/server/utils/trace'
+import { dropOnLeave, payerFor } from '../../../../../booking/server/utils/splitPayment'
 import { endSurpriseInAlbum } from '../../../../../memories/server/utils/memoryHonour'
 import { arrivalMissing, cleanArrival } from '../../../../../catalogue/shared/utils/pickup'
 import { PICKUP_RULES } from '../../../../../catalogue/shared/utils/plannerRules'
@@ -38,6 +40,12 @@ const action = z.discriminatedUnion('do', [
   // Who is coming (#100, D176)
   // My own flight in or home (#644, D298); null takes it back
   z.object({ do: z.literal('flight'), way: z.enum(['in', 'out']), flight: z.object({ flight: z.string().max(12), at: z.string().max(5), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), people: z.number(), childSeats: z.number(), bags: z.number() }).nullable() }),
+  // Who can join, and the people who ask (#1130, D428); taking someone out (#1065)
+  z.object({ do: z.literal('door'), by: z.enum(['link', 'ask']) }),
+  z.object({ do: z.literal('letin'), ask: ID }),
+  z.object({ do: z.literal('notnow'), ask: ID }),
+  z.object({ do: z.literal('allow'), ask: ID }),
+  z.object({ do: z.literal('takeout'), member: ID }),
   z.object({ do: z.literal('coming') }),
   z.object({ do: z.literal('add'), firstName: z.string().max(60) }),
   z.object({ do: z.literal('drop'), person: ID }),
@@ -59,7 +67,7 @@ const action = z.discriminatedUnion('do', [
   z.object({ do: z.literal('clue'), stop: SLUG, clue: z.string().max(400) }),
   z.object({ do: z.literal('open'), stop: z.union([SLUG, z.literal('all')]) })
 ])
-const ORGANISER_ONLY = new Set(['ask', 'settle', 'withdraw', 'decide', 'organiser', 'plan', 'wishes', 'surprise', 'clue', 'open'])
+const ORGANISER_ONLY = new Set(['ask', 'settle', 'withdraw', 'decide', 'organiser', 'plan', 'wishes', 'surprise', 'clue', 'open', 'door', 'letin', 'notnow', 'allow', 'takeout'])
 
 const bad = (statusMessage: string) => createError({ statusCode: 400, statusMessage })
 const conflict = (statusMessage: string) => createError({ statusCode: 409, statusMessage })
@@ -109,6 +117,11 @@ async function newWishes(tx: Parameters<typeof linkedBooking>[0], groupId: strin
  * - on a trip a tour organiser opened (#892, D416): `share`, whether they may
  *   have my number; adding a name or myself follows its places and last day;
  *   its last organiser hands over before leaving, and it can't be a surprise.
+ * - who can join (#1130, D428), organisers only: `door` (anyone with the link,
+ *   or people ask), `letin` and `notnow` on a request, `allow` to lift a no;
+ *   `takeout` (#1065) takes a member out as leaving does, and keeps their
+ *   number out. Never an organiser, nor someone with a share they have paid
+ *   or can't be dropped from (409).
  * Every change goes through the quote engine's checks when it touches the
  * plan, bumps the group's version and answers { ok, version }. No token or a
  * left member: 401; a member asking for an organiser's move: 403.
@@ -193,6 +206,34 @@ export default defineEventHandler(async (event) => {
       // Never a plan with no organiser: leaveGroup hands over under a lock, and join.post makes the next joiner one
       await leaveGroup(g.id, me.id)
       return { ok: true }
+    }
+    case 'takeout': {
+      const [m] = await db.select({ id: groupMember.id, role: groupMember.role, firstName: groupMember.firstName }).from(groupMember).where(and(eq(groupMember.id, a.member), eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))).limit(1)
+      if (!m) throw conflict('They have left already.')
+      if (m.role === 'organiser') throw conflict(`${m.firstName} organises this plan too, so only ${m.firstName} can leave it.`)
+      // Their share goes to the others, as when they leave (D178). One that was paid, or that can't be dropped, keeps them in: the page is where they pay and see it
+      await dropOnLeave(g.id, m.id)
+      const share = await payerFor(g.id, m.id)
+      if (share && (share.payer.status === 'due' || (share.payer.sharePesewas ?? 0) > 0)) throw conflict(`${m.firstName} has a share of this trip that can't be taken off here. Ask a person.`)
+      await leaveGroup(g.id, m.id, true)
+      await trace({ action: 'group.taken_out', level: 'platform', facts: { group: g.id } })
+      return await done()
+    }
+    case 'door': {
+      await setJoinBy(g, a.by)
+      return await done()
+    }
+    case 'letin': {
+      await letIn(g, a.ask)
+      return await done()
+    }
+    case 'notnow': {
+      await notThisTime(g, a.ask)
+      return await done()
+    }
+    case 'allow': {
+      await allowAgain(g, a.ask)
+      return await done()
     }
     case 'ask': {
       const stop = g.plan.stops.find(s => s.product === a.stop)
@@ -294,6 +335,8 @@ export default defineEventHandler(async (event) => {
             const [inPlan] = await tx.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, g.id), eq(groupMember.phone, phone), isNull(groupMember.leftAt))).limit(1)
             if (inPlan) throw conflict('That number is already in this plan, so they can see it. Ask them to leave it first.')
             key = phoneKey(phone)
+            // They asked to join before it was their surprise (#1130): the request goes, so nobody lets them in
+            await tx.delete(groupAsk).where(and(eq(groupAsk.groupId, g.id), eq(groupAsk.phoneKey, key), eq(groupAsk.state, 'waiting')))
           }
         }
         await tx.update(groupPlan).set({ surprise: next, surpriseCode: row?.surpriseCode ?? newGroupCode(), surprisePhoneKey: key }).where(eq(groupPlan.id, g.id))

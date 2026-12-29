@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm'
 import { booking, bookingLine, organization, product, tripRating } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
@@ -72,7 +72,7 @@ export async function rateTrip(bookingId: string, list: Array<{ product: string,
       await tx.insert(tripRating).values({ organizationId: b!.org, bookingId, productId, ...set }).onConflictDoUpdate({ target: [tripRating.bookingId, tripRating.productId], set: { ...set, updatedAt: new Date() } })
     }
   })
-  await logAuditEvent({ category: 'booking', action: 'rating.given', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ stops: list.map(x => x.product) }) })
+  await trace({ action: 'rating.given', subject: { type: 'booking', id: b!.code }, facts: { stops: list.map(x => x.product) } })
   return ratingsOf(bookingId)
 }
 
@@ -131,7 +131,7 @@ async function gone(organizationId: string, id: string, changed: string) {
 }
 async function audited(bookingId: string, action: string, details: Record<string, unknown>, userId: string) {
   const [b] = await getAdminDB().select({ code: booking.code }).from(booking).where(eq(booking.id, bookingId)).limit(1)
-  await logAuditEvent({ userId, category: 'booking', action, targetType: 'booking', targetId: b?.code ?? '', details: JSON.stringify(details) })
+  await trace({ action, userId, subject: { type: 'booking', id: b?.code ?? '' }, facts: details })
 }
 
 /** A forgotten guest's words go (D125); the stars stay, and say nothing about who gave them */

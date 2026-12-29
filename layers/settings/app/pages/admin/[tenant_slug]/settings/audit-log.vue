@@ -81,6 +81,7 @@ function getStatusColor(status: string) {
 
     <template #body>
       <div class="p-4 space-y-4">
+        <UAlert color="neutral" variant="subtle" icon="i-lucide-history" title="The old log, kept to look things up" description="It stopped when Activity took over: everything since is there." :actions="[{ label: 'Open Activity', to: '/admin/82brands/system/activity', color: 'neutral', variant: 'outline' }]" />
         <!-- Filters -->
         <div class="flex flex-wrap gap-4">
           <UInput

@@ -4,7 +4,7 @@ import { file, partnerCheck, partnership } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '~~/layers/booking/shared/utils/reminderRules'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { z } from 'zod'
 import { noteProblem } from '~~/layers/booking/shared/utils/notes'
 
@@ -59,9 +59,11 @@ export default defineEventHandler(async (event) => {
     id: checkId, organizationId: org.id, partnershipId: deal.id, partnerOrganizationId: deal.partnerOrganizationId,
     kind: input.kind, checkedOn: input.checkedOn, expiresOn: input.expiresOn, fileId: input.fileId ?? null, note, checkedBy: user.id
   })
-  await logAuditEvent({
-    userId: user.id, category: 'catalogue', action: 'partner_check.add', targetType: 'partnership', targetId: deal.id, status: 'success',
-    details: JSON.stringify({ host: org.slug, check: checkId, kind: input.kind, expiresOn: input.expiresOn, document: !!input.fileId })
+  await trace({
+    action: 'partner_check.add',
+    userId: user.id,
+    subject: { type: 'partnership', id: deal.id },
+    facts: { host: org.slug, check: checkId, kind: input.kind, expiresOn: input.expiresOn, document: !!input.fileId }
   })
   // Guests see the new line on their next page load (#177)
   await clearPublicCaches()

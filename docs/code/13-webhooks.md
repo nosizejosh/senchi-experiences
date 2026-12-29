@@ -716,7 +716,7 @@ Use `/create-webhook` slash command to access it.
 
 - [Billing](./03-billing.md) - Payment integration details
 - [Database](./02-database.md) - Schema definitions
-- [Audit Logging](./04-audit-logging.md) - Event logging patterns
+- [Traceability](./69-traceability.md) - Event logging patterns
 
 ---
 

@@ -88,6 +88,9 @@ export interface GeoRecords {
   partners: GeoPartner[]
 }
 
+/** A tour organiser with an open page (#1066) */
+export interface GeoOrganiser { slug: string, name: string, line: string, updatedAt: string }
+
 export interface GeoSite {
   origin: string
   /** The platform's name (D355) */
@@ -131,7 +134,9 @@ export const partnerUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(s
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
 const day = (iso: string) => iso.slice(0, 10)
 
-export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: HelpLink[] = []): string {
+export const organiserUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/o/${slug}`)
+
+export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = []): string {
   const newest = [...r.themes, ...r.experiences].map(x => x.updatedAt).sort().at(-1)
   const entries: { loc: string, lastmod?: string }[] = [
     { loc: url(site, '/'), lastmod: newest && day(newest) },
@@ -139,6 +144,8 @@ export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: H
     ...r.experiences.map(e => ({ loc: experienceUrl(site, e.slug), lastmod: day(e.updatedAt) })),
     ...r.experiences.filter(e => e.trail).map(e => ({ loc: trailUrl(site, e.slug), lastmod: day(e.updatedAt) })),
     ...r.partners.filter(p => !p.noPage).map(p => ({ loc: partnerUrl(site, p.slug), lastmod: day(p.updatedAt) })),
+    // Tour organisers whose page is open (#1066)
+    ...organisers.map(o => ({ loc: organiserUrl(site, o.slug), lastmod: day(o.updatedAt) })),
     // Near a place (#131): only once something has a place, dated like the newest of those
     ...(r.experiences.some(e => e.lat != null) ? START_PLACES.map(p => ({ loc: nearUrl(site, p.slug), lastmod: day(r.experiences.filter(e => e.lat != null).map(e => e.updatedAt).sort().at(-1)!) })) : []),
     // Guest help (#334): written in the repository, so no date of its own
@@ -192,7 +199,12 @@ function intro(site: GeoSite): string[] {
   ]
 }
 
-export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): string {
+/** Group trips anyone can join, and who runs them (#1066); nothing while no organiser's page is open */
+const organiserLines = (site: GeoSite, organisers: GeoOrganiser[]) => organisers.length
+  ? ['', '## Group trips to join', '', 'People who run group trips. Each traveller joins from the trip\'s page, which costs nothing, and pays their own share there once the trip is booked.', '', ...organisers.map(o => `- [${md(o.name)}](${organiserUrl(site, o.slug)})${o.line ? `: ${md(o.line)}` : ''}`), `- [Trips open to join, as JSON](${url(site, '/api/v1/trips')}): the day, the price a person and the places left`]
+  : []
+
+export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = []): string {
   const lines = [...intro(site), '', '## Occasions', '']
   for (const t of r.themes) {
     const note = md([t.tagline, t.status === 'interest' ? 'Coming soon' : null].filter(Boolean).join(' '))
@@ -215,6 +227,7 @@ export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): st
     lines.push('', '## Partners', '')
     for (const p of paged) lines.push(`- [${md(p.name)}](${partnerUrl(site, p.slug)})`)
   }
+  lines.push(...organiserLines(site, organisers))
   if (help.length) {
     // Guest help (#334, D183): each answer on its own page, answer first
     lines.push('', '## Help', '', `- [Help](${helpUrl(site)}): cancelling, paying, getting there and what to bring`)
@@ -226,7 +239,7 @@ export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): st
   return lines.join('\n')
 }
 
-export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): string {
+export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = []): string {
   const lines = [...intro(site)]
   lines.push('', '## Occasions')
   for (const t of r.themes) {
@@ -256,6 +269,7 @@ export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [])
       for (const f of faqs) lines.push('', `**${line(f.q)}**`, line(f.a))
     }
   }
+  lines.push(...organiserLines(site, organisers))
   if (help.length) {
     // Guest help (#334): each answer's first paragraph, with its page for the detail
     lines.push('', '## Help')

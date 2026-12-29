@@ -1,11 +1,10 @@
 /**
  * @fileoverview Audit Log Database Schema
  *
- * Defines the audit_log table for tracking user actions, system events,
- * and debugging throughout the application.
+ * The starter's audit log. Nothing writes it since #1037 (D427): its rows are
+ * kept to read. What happens now is in `activity_event`.
  *
  * @module server/database/schema/auditLog
- * @see {@link ../../utils/auditLogger.ts} for the logging function
  */
 
 import { pgTable, serial, text, timestamp, uuid } from 'drizzle-orm/pg-core'

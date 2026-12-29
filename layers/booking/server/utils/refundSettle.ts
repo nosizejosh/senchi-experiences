@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import type { BookingStatus } from '~~/server/database/schema'
 import { booking, payment, paymentEvent, paymentRefund, stayOrderItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { owedInAll } from '../../shared/utils/credit'
 import { sentPesewas } from '../../shared/utils/refundRules'
@@ -53,7 +53,7 @@ export async function matchPaid(tx: Tx, bookingId: string, r: { reason: string, 
 
 /** Its audit line, after the change is saved */
 export async function auditCreditPaid(m: { code: string, from: BookingStatus, to: BookingStatus } | null) {
-  if (m) await logAuditEvent({ category: 'booking', action: `booking.${m.to}`, targetType: 'booking', targetId: m.code, details: JSON.stringify({ from: m.from, by: m.to === 'paid' ? 'refund failed' : 'refund' }) })
+  if (m) await trace({ action: `booking.${m.to}`, subject: { type: 'booking', id: m.code }, facts: { from: m.from, by: m.to === 'paid' ? 'refund_failed' : 'refund' } })
 }
 
 /**
@@ -89,9 +89,9 @@ export async function settleRefundRow(refundId: string, status: 'processed' | 'f
     return { code: b!.code, from: b!.status, to: credit?.to ?? next }
   })
   if (!out) return 'already settled'
-  await logAuditEvent({ category: 'payment', action: `payment.refund_${status}`, targetType: 'booking', targetId: out.code, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId: ref.paystackRefundId ?? null, amountPesewas: sentPesewas(r) }) })
+  await trace({ action: `payment.refund_${status}`, subject: { type: 'booking', id: out.code }, outcome: status === 'processed' ? 'success' : 'failure', facts: { paystackRefundId: ref.paystackRefundId ?? null, amountPesewas: sentPesewas(r) } })
   if (status === 'processed') await queueReceipt('refund', r.id)
   if (status === 'failed') await raiseAttention({ kind: 'refund_failed', key: `refund_failed:${ref.paystackRefundId ?? r.id}`, bookingCode: out.code, amountPesewas: r.amountPesewas, detail: `Paystack says refund ${ref.paystackRefundId ?? ''} failed. The guest hasn't got this money back yet.` })
-  if (out.to !== out.from) await logAuditEvent({ category: 'booking', action: `booking.${out.to}`, targetType: 'booking', targetId: out.code, details: JSON.stringify({ from: out.from }) })
+  if (out.to !== out.from) await trace({ action: `booking.${out.to}`, subject: { type: 'booking', id: out.code }, facts: { from: out.from } })
   return status === 'processed' ? (out.to !== out.from ? `refund processed; booking ${out.to}` : 'refund processed') : 'refund failed'
 }

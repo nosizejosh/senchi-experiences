@@ -1,7 +1,7 @@
 import { and, eq, gte, inArray, lt } from 'drizzle-orm'
 import { testReport, tester, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireLabAdmin } from '../../../utils/requireLabAdmin'
 import { labPaySettings, monthRange } from '../../../utils/labData'
 import { monthPay } from '../../../../shared/utils/labPay'
@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
   const lines = pay.lines.map(l => ({ ...l, ...people.find(p => p.id === l.testerId) })).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
 
   if (query.format === 'csv') {
-    await logAuditEvent({ userId: admin.id, category: 'platform', action: 'testlab.pay.export', targetType: 'test_report', targetId: month, status: 'success', details: JSON.stringify({ testers: lines.length, totalPesewas: pay.totalPesewas }) })
+    await trace({ action: 'testlab.pay.export', userId: admin.id, subject: { type: 'test_report', id: month }, facts: { testers: lines.length, totalPesewas: pay.totalPesewas } })
     const rows = [
       ['Month', 'Tester', 'MoMo name', 'MoMo number', 'Network', 'Verified minutes', 'New issues', 'Base GHS', 'Bonus GHS', 'Total GHS'],
       ...lines.map(l => [month, l.name ?? '', l.momoName, l.momoNumber, l.momoNetwork, l.verifiedMinutes, l.newIssues, (l.basePesewas / 100).toFixed(2), (l.bonusPesewas / 100).toFixed(2), (l.totalPesewas / 100).toFixed(2)])

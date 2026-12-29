@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { booking, bookingLine, hold } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { splitPayment } from '../../../catalogue/shared/utils/quote'
 import { BookingError } from './submitBooking'
 import { stopLines, type NewStop } from './quoteStops'
@@ -103,9 +103,9 @@ export async function sendQuote(code: string, body: QuoteBody, by: { userId: str
     await refreshBookingTaxes(tx, b!.id)
     return { code: b!.code, from: b!.status as BookingStatus, total, deposit: split.depositPesewas, ...changes }
   })
-  for (const label of result.added) await logAuditEvent({ userId: by.userId, category: 'booking', action: 'booking.stop_added', targetType: 'booking', targetId: result.code, details: JSON.stringify({ stop: label }) })
-  for (const label of result.removed) await logAuditEvent({ userId: by.userId, category: 'booking', action: 'booking.stop_removed', targetType: 'booking', targetId: result.code, details: JSON.stringify({ stop: label }) })
-  await logAuditEvent({ userId: by.userId, category: 'booking', action: result.from === 'quoted' ? 'booking.requoted' : 'booking.quoted', targetType: 'booking', targetId: result.code, details: JSON.stringify({ from: result.from, totalPesewas: result.total, depositPesewas: result.deposit, validUntil: body.validUntil }) })
+  for (const label of result.added) await trace({ action: 'booking.stop_added', userId: by.userId, subject: { type: 'booking', id: result.code }, facts: { stop: label } })
+  for (const label of result.removed) await trace({ action: 'booking.stop_removed', userId: by.userId, subject: { type: 'booking', id: result.code }, facts: { stop: label } })
+  await trace({ action: result.from === 'quoted' ? 'booking.requoted' : 'booking.quoted', userId: by.userId, subject: { type: 'booking', id: result.code }, facts: { from: result.from, totalPesewas: result.total, depositPesewas: result.deposit, validUntil: body.validUntil } })
   return { result: result.from === 'quoted' ? 'quote updated' : 'quote sent', totalPesewas: result.total, depositPesewas: result.deposit }
 }
 
