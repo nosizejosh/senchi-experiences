@@ -3,7 +3,9 @@
 # Actions (one open at most), into develop, and no automatic rebases: each
 # would rerun the smoke test. Comment "@dependabot rebase" when one is due. Security updates (turned on in the
 # repository's settings) come as their own pull requests whenever an advisory
-# appears. The docs guard skips Proof and Test plan sections for dependabot/
+# appears. Version updates wait 7 days after a release (#1172): one taken over
+# by an attacker is usually found and pulled within days. Security updates
+# don't wait. The docs guard skips Proof and Test plan sections for dependabot/
 # branches: CI and the smoke test are their proof.
 version: 2
 updates:
@@ -15,6 +17,9 @@ updates:
       day: monday
       time: "06:00"
       timezone: Africa/Accra
+    # A release is offered once it has been out a week (#1172)
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     rebase-strategy: disabled
     labels: [dependencies, chore]
@@ -37,6 +42,9 @@ updates:
     target-branch: develop
     schedule:
       interval: monthly
+    # A release is offered once it has been out a week (#1172)
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 1
     rebase-strategy: disabled
     labels: [dependencies, chore]
