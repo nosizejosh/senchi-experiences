@@ -12,14 +12,17 @@ import { member, organization, orgKindRequest } from '../database/schema'
 import { getAdminDB } from './db-admin'
 import { requireAuth } from './auth'
 import { isSystemAdmin } from './isSystemAdmin'
-import { logAuditEvent } from './auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
+import { fieldsChanged } from '../../layers/activity/shared/utils/activity'
+import { isTeamRole } from './permissions'
 
 export type OrgKindFlags = { isHost?: boolean, isPartner?: boolean }
 export type JoinedAs = 'platform' | 'host' | 'partner' | 'organiser'
 export type JoinedVia = 'bootstrap' | 'platform' | 'self_signup'
 
-/** Set kind flags, stamping host_since / partner_since the first time, and audit it. `db`: a transaction it must stand or fall with */
-export async function setOrgKinds(orgId: string, flags: OrgKindFlags, actorId: string | null, reason: string, db: Pick<ReturnType<typeof getAdminDB>, 'select' | 'update'> = getAdminDB()) {
+/** Set kind flags, stamping host_since / partner_since the first time, and audit it. `tx`: a transaction it must stand or fall with, its line too */
+export async function setOrgKinds(orgId: string, flags: OrgKindFlags, actorId: string | null, reason: string, tx?: Pick<ReturnType<typeof getAdminDB>, 'select' | 'update' | 'insert' | 'execute'>) {
+  const db = tx ?? getAdminDB()
   const [org] = await db.select().from(organization).where(eq(organization.id, orgId)).limit(1)
   if (!org) throw createError({ statusCode: 404, statusMessage: 'Organisation not found' })
   const now = new Date()
@@ -34,15 +37,13 @@ export async function setOrgKinds(orgId: string, flags: OrgKindFlags, actorId: s
   }
   if (!Object.keys(update).length) return org
   await db.update(organization).set(update).where(eq(organization.id, orgId))
-  await logAuditEvent({
-    userId: actorId ?? undefined,
-    category: 'organization',
+  await trace({
     action: 'kind_changed',
-    targetType: 'organization',
-    targetId: orgId,
-    status: 'success',
-    details: JSON.stringify({ from: { isHost: org.isHost, isPartner: org.isPartner }, to: flags, reason })
-  })
+    userId: actorId ?? undefined,
+    subject: { type: 'organization', id: orgId },
+    facts: { reason },
+    change: fieldsChanged(org, { ...org, ...flags }, ['isHost', 'isPartner'])
+  }, tx)
   return { ...org, ...update }
 }
 
@@ -54,13 +55,18 @@ export async function memberRole(orgId: string, userId: string): Promise<string 
   return m?.role ?? null
 }
 
-/** Load an organisation by slug for a signed-in member (or a sys-admin). */
+/**
+ * Load an organisation by slug for one of its own people (or a sys-admin).
+ * A scout isn't one (#1102, D441): refused here, for every host, partner and
+ * organisation route at once; their own routes ask `requireScout()`.
+ */
 export async function requireOrgAccess(event: H3Event, slug: string) {
   const user = await requireAuth(event)
   const db = getAdminDB()
   const [org] = await db.select().from(organization).where(eq(organization.slug, slug)).limit(1)
   if (!org) throw createError({ statusCode: 404, statusMessage: 'Organisation not found' })
-  const role = await memberRole(org.id, user.id)
+  const held = await memberRole(org.id, user.id)
+  const role = isTeamRole(held) ? held : null
   if (!role && !isSystemAdmin(user.role)) throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
   return { user, org, role }
 }

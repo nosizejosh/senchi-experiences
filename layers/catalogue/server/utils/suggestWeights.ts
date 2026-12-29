@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { platformSetting } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { settingStore } from '~~/server/utils/settingStore'
 import { mergeWeights, type SuggestWeights } from '../../shared/utils/staySuggest'
 
 /**
@@ -9,13 +10,13 @@ import { mergeWeights, type SuggestWeights } from '../../shared/utils/staySugges
  * so every guest request doesn't read the database. Saving clears it.
  */
 export const SUGGEST_WEIGHTS_KEY = 'stay_suggest.weights'
-let cached: { at: number, weights: SuggestWeights, updatedAt: string | null } | null = null
+const store = settingStore<{ weights: SuggestWeights, updatedAt: string | null }>(60_000)
 
 export async function getSuggestWeightsWithMeta(): Promise<{ weights: SuggestWeights, updatedAt: string | null }> {
-  if (cached && Date.now() - cached.at < 60_000) return cached
-  const [row] = await getAdminDB().select({ value: platformSetting.value, updatedAt: platformSetting.updatedAt }).from(platformSetting).where(eq(platformSetting.key, SUGGEST_WEIGHTS_KEY)).limit(1)
-  cached = { at: Date.now(), weights: mergeWeights(row?.value), updatedAt: row?.updatedAt ? row.updatedAt.toISOString() : null }
-  return cached
+  return store.get(SUGGEST_WEIGHTS_KEY, async () => {
+    const [row] = await getAdminDB().select({ value: platformSetting.value, updatedAt: platformSetting.updatedAt }).from(platformSetting).where(eq(platformSetting.key, SUGGEST_WEIGHTS_KEY)).limit(1)
+    return { weights: mergeWeights(row?.value), updatedAt: row?.updatedAt ? row.updatedAt.toISOString() : null }
+  })
 }
 
 export async function getSuggestWeights(): Promise<SuggestWeights> {
@@ -23,5 +24,5 @@ export async function getSuggestWeights(): Promise<SuggestWeights> {
 }
 
 export function clearSuggestWeights() {
-  cached = null
+  store.drop()
 }

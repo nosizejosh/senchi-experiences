@@ -26,6 +26,7 @@ Each person has **one login**. After signing in they see the organisations they 
 | --- | --- | --- | --- |
 | **Platform role** | `sys-admin` or `user` | System → Users (sys-admins only) | `sys-admin`: the System area, all admin data, adding organisations, the payments console |
 | **Role in an organisation** | `owner`, `admin`, `member` | That organisation's Settings → Members | What they can change inside that organisation only |
+| **Scout** | `scout`, in 82Brands only | System → Scouts ([43 Scouts](43-scouts.md)) | Their own prospects, on their own page. Nothing else: no menu, no guests, no money, no team |
 
 - **Owner**: everything in the organisation, including transferring ownership. 82Brands, hosts and partners can't be deleted (Settings → Delete organisation answers "This organisation can't be deleted"): ask 82Brands to close it instead (D88).
 - **Admin**: manage members and settings; ask to become a host.
@@ -41,18 +42,19 @@ The menu follows the organisation in the address bar:
 
 | You are in | Menu |
 | --- | --- |
-| 82Brands, as a sys-admin | Home, Settings, **System maintenance**, **System configuration** |
+| 82Brands, as a sys-admin | Home, Settings, **System maintenance**, **System configuration**, **Sales** |
 | A host (e.g. Senchi Retreat) | Home, Bookings, Payouts ([18 Payouts](18-payouts.md)), Catalogue, Inbox, Guests ([21 Guests](21-guests.md)), Settings |
 | A partner-only organisation | Home, Settings (partner screens come in Phase 1) |
 
 ### The System area <!-- for: sys-admin -->
 
-**System is in two groups** (#296), each a sidebar group with its own tab bar:
+**System is in three groups** (#296), each a sidebar group with its own tab bar:
 
 | Group | Pages |
 | --- | --- |
 | System maintenance (keeping the platform healthy) | Audit log, Database stats, Users, Access control |
 | System configuration (how the platform behaves) | Organisations, Payments, Themes, Suggestions, Test Lab |
+| Sales (who 82Brands is winning) | Pipeline ([73 The pipeline](73-pipeline.md)) |
 
 **System exists only under the platform's address** (`/admin/82brands/system/…`). Typing a System address under any other organisation sends a sys-admin to the 82Brands version; anyone else gets "Page not found". This is enforced by the server, not just hidden in the menu (D27).
 

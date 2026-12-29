@@ -63,7 +63,8 @@ const isDay = (d: string) => DAY.test(d) && !Number.isNaN(Date.parse(`${d}T00:00
 /** Days from a to b inclusive */
 export const daysInclusive = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000) + 1
 
-export interface CardInput { validFrom: string, validTo: string, note?: string | null, prices: Array<{ productId: string, unitPricePesewas: number }> }
+/** `priceBasis`: what the page said the price is for (#1003) */
+export interface CardInput { validFrom: string, validTo: string, note?: string | null, prices: Array<{ productId: string, unitPricePesewas: number, priceBasis?: string }> }
 export interface CardSpan { id: string, validFrom: string, validTo: string }
 
 /** What's wrong with a card's dates, note and prices (not their floors: `belowFloor()`); `others` are the company's other cards */

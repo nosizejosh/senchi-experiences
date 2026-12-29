@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkProof } from '../../../scripts/pr-guard.mjs'
-import { clashes, plainEnv, testLines, withLines } from '../../../scripts/ready.mjs'
+import { clashes, plainEnv, testLines, typeLines, withLines } from '../../../scripts/ready.mjs'
 
 describe('the check before a pull request is marked ready (#964)', () => {
   it('runs the unit tests without the app\'s settings or the smoke test\'s', () => {
@@ -22,6 +22,19 @@ describe('the check before a pull request is marked ready (#964)', () => {
     ].join('\n')
     expect(testLines(out).totals).toEqual(['Test Files 1 failed | 226 passed (227)', 'Tests 1 failed | 3209 passed (3210)'])
     expect(testLines(out).failed.join('\n')).toContain('THEME_PAGE')
+  })
+
+  it('keeps the count of type errors, and names the ones in the files this branch changed (#1179)', () => {
+    const over = [
+      '     app/pages/index.vue:159 TS2322 Type \'string\' is not assignable to type \'number\'.',
+      '     layers/rules/server/utils/rulebook.ts:10 TS2724 \'"../conciergeService"\' has no exported member named \'getConciergeSettings\'.',
+      'FAIL 291 type errors, over the ceiling of 290: look above for the files you changed'
+    ].join('\n')
+    expect(typeLines(over, ['layers/rules/server/utils/rulebook.ts', 'docs/README.md'])).toEqual({ total: '291 type errors, over the ceiling of 290', errors: ['layers/rules/server/utils/rulebook.ts:10 TS2724 \'"../conciergeService"\' has no exported member named \'getConciergeSettings\'.'] })
+    // A merge can break a file this branch never touched: then all of them are listed
+    expect(typeLines(over, ['docs/README.md']).errors).toHaveLength(2)
+    expect(typeLines('FAIL layers/a.ts:3 TS2304 Cannot find name \'p\'.', ['layers/a.ts'])).toEqual({ total: 'names or sums that can\'t work', errors: ['layers/a.ts:3 TS2304 Cannot find name \'p\'.'] })
+    expect(typeLines('No names that don\'t exist\n290 type errors, ceiling 290', ['layers/a.ts'])).toEqual({ total: '290 type errors, ceiling 290', errors: [] })
   })
 
   it('shows the guard the description with its own result lines in it, as it will be once pasted', () => {

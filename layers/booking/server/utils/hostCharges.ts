@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm'
-import { auditLog, hostCharge, hostChargeTake, payout } from '~~/server/database/schema'
+import { hostCharge, hostChargeTake, payout } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { hostRulesOverTime } from '~~/server/utils/ruleSettings'
 import { HOST_CHARGE_RULES } from '../../shared/utils/hostPayRules'
@@ -126,7 +126,7 @@ export async function writeOffMonth(org: { id: string, slug: string }, month: st
     for (const p of failed) await tx.execute(sql`update payout set charge_pesewas = (select coalesce(sum(amount_pesewas), 0) from host_charge_take where payout_id = ${p.id}::uuid) where id = ${p.id}::uuid`)
     const open = await tx.select({ id: payout.id }).from(payout).where(and(eq(payout.organizationId, org.id), eq(payout.partnerOrganizationId, org.id), eq(payout.status, 'owed'))).orderBy(payout.weekOf, payout.code)
     for (const p of open) await takeSubscription(tx, p.id)
-    await tx.insert(auditLog).values({ userId: o.by, category: 'payment', action: 'host_charge.written_off', targetType: 'organization', targetId: org.slug, status: 'success', details: JSON.stringify({ month, amountPesewas: left, takenPesewas: Number(t.n), reason: o.reason }) })
+    await trace({ action: 'host_charge.written_off', userId: o.by, subject: { type: 'organization', id: org.id }, facts: { month, amountPesewas: left, takenPesewas: Number(t.n), reason: o.reason } }, tx)
     return { month, writtenOffPesewas: left, takenPesewas: Number(t.n) }
   })
 }

@@ -1,0 +1,37 @@
+---
+title: "Rules: the limits the business runs on"
+order: 71
+audience: [sys-admin]
+---
+
+# 71 Rules
+
+Each limit the business runs on is a rule with a number: R5 is refunds, R17 is nothing on sale untried. Each limit is kept here once, for people and for every job and AI desk that comes to use it, so change it here and nowhere else. Most aren't measured yet: the label on each says so. **System → Rules.**
+
+## Read a rule
+
+- The list goes by subject. Find one by its number or a word, or show only those that stand in one place.
+- **Where it stands:** **Blocked in code** is refused by the app today; anything that gets past is said on the rule. **Partly built** does some of it; open the rule to read which part. **Pending a measure** has a limit and nothing measuring it yet, so it can't be breached. **Not enforced yet** is a block nobody has built: don't count on it.
+- **Not set** is a limit the plan asks for without giving a figure. Choose one when you have it.
+- Open a rule for how often it is checked, what is meant to happen when it is crossed, its owner and every change.
+- A limit kept on another page (a late quote, a partner's time to answer, the AI caps) is shown here with a link to where it is changed.
+
+## Levels
+
+| Level | What happens when a limit is crossed |
+| --- | --- |
+| 0 Watch | The number is kept and shown |
+| 1 Suggest | The owner is told, with what to do |
+| 2 Do, then tell | The app acts, tells the owner and offers an undo |
+| 3 Do with approval | The app prepares it and one person approves |
+| Block | The act itself is stopped. There is no level to choose |
+
+Rules start at 1. **Meant for 2** says where the plan wants a rule to be. Level 2 opens once the owner has accepted enough of what the rule suggested, unchanged: 20 by default, under **Raising a level**.
+
+## Change a rule
+
+1. Open it, change its limits or a level, or pick another owner. Under each is its default and what it may be.
+2. Read what changes, say why, and press **Save**. It needs two-step sign-in (Settings → Security).
+3. It applies from the next check. What was measured or done before stays as it was.
+
+If someone saved it while you had it open, yours is refused: open it again to see theirs. While an owner isn't a sys-admin the rule is the platform's owner's, and its limits stay. Open it to choose someone, or tick **Keep it with** the platform's owner: until you do, it is theirs again if they become a sys-admin again.

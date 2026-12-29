@@ -26,7 +26,9 @@ NODE_ENV=production nohup node .output/server/index.mjs > server.log 2>&1 &
 for i in $(seq 1 30); do curl -sf localhost:3000/api/health && break; sleep 2; done
 ```
 
-Walk by hand in one database and run the check scripts in another: paid bookings left by a walk change the payout, report and retention checks' totals, which then fail for no reason (#811).
+Then make the admin an owner of Senchi, as the smoke step "The admin owns Senchi Retreat, as on staging" does (`node scripts/smoke-step.mjs "The admin owns Senchi"`): without it `activity-check.mjs` fails with nothing wrong (#1095).
+
+Walk by hand in one database and run the check scripts in another: paid bookings left by a walk change the payout, report and retention checks' totals, which then fail for no reason (#811). A check stopped half way (a time limit, Ctrl+C) leaves the admin's two-step sign-in on and its settings changed, so later checks fail with 403s: start again on a fresh database (#1089).
 
 **Red first across builds:** never rebuild under a running server: it loads parts of `.output` as they are first used, so it ends up half old and half new (#777's first red run). Copy each build out (`cp -r .output /tmp/builds/<name>`) and start the server from the copy.
 
@@ -45,7 +47,7 @@ Pick from the smoke test's steps; each script takes the base URL. Wait 11 s betw
 | Two-step sign-in, money routes | `NODE_ENV=test node scripts/two-factor-check.mjs http://localhost:3000` |
 | Test Lab | `NODE_ENV=test node scripts/test-lab-check.mjs http://localhost:3000` |
 | Tenants, RLS, API access | `rls-cross-tenant.mjs`, `api-cross-tenant.mjs` |
-| Guest flows | `node scripts/flow-check.mjs`, `node scripts/offline-check.mjs` (planner) |
+| Guest flows | `node scripts/flow-check.mjs`, `node scripts/offline-check.mjs` (planner; scout mode alone: `--only=scout`) |
 | Guest UI (speed, accessibility) | `node scripts/axe-check.mjs http://localhost:3000` and `npx lhci autorun` (`docs/code/30-quality-gates.md`) |
 | Any step of the smoke test | `node scripts/smoke-step.mjs "words from its name"` (`--list` names them all, `--print` shows what runs). It brings the smoke test's env, and what this shell sets wins |
 | One smoke line | Copy it from `--print "Smoke checks"` with its `check` and `nogrep` helpers |
@@ -91,6 +93,6 @@ VP=phone PAGES=/admin/senchi/catalogue SHOTS=/tmp/verify node scripts/ui-sweep.m
 node scripts/ready.mjs <pull request number>
 ```
 
-It runs the whole unit suite and lint without the smoke test's settings, `db:generate` (expecting no schema changes), the docs guard on the description, and a trial merge with the base and every other open pull request. Paste its lines into Proof. A clash with another pull request doesn't fail it: say in both which merges first.
+It runs the whole unit suite and lint without the smoke test's settings, the type check as CI counts it, `db:generate` (expecting no schema changes), the docs guard on the description, and a trial merge with the base and every other open pull request. Paste its lines into Proof. A clash with another pull request doesn't fail it: say in both which merges first.
 
 Stop the server when done (`pkill -f .output/server/index.mjs`).

@@ -11,7 +11,7 @@
  * places are held and the guest pays the difference by a time (or the change
  * applies at once, with any money owed back). Guest page: no Nuxt UI.
  */
-import { ghCedis, differenceWords, names, nowTakes, oneMoreNight, whenWords, whoPaysWords, type GuestChange, type GuestOffers } from '../../shared/utils/weatherChange'
+import { ghCedis, differenceWords, names, nextDayWords, nowTakes, whenWords, whoPaysWords, type GuestChange, type GuestOffers } from '../../shared/utils/weatherChange'
 
 interface Option { time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }
 interface Weather { checkedAt: string, rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean, better: { time: string } | null, askable?: boolean, options: Option[] }
@@ -30,7 +30,7 @@ const changeShown = (c: Change) => ['asked', 'held', 'applied'].includes(c.statu
 const changeEnded = (l: Line) => { const c = changeOf(l); return c && (c.status === 'declined' || (c.status === 'ended' && c.endedReason !== 'booking_ended')) ? c : null }
 /* A move waiting, a move made, a no not yet acknowledged, or a warning not yet answered */
 const warning = (l: Line) => !!l.weather?.over && !l.weatherKept
-const shown = computed(() => props.lines.filter(l => l.status !== 'cancelled' && l.status !== 'declined' && ((l.move && (!l.move.answer || l.move.answer === 'yes')) || warning(l) || (changeOf(l) && changeShown(changeOf(l)!)))))
+const shown = computed(() => props.lines.filter(l => l.status !== 'cancelled' && l.status !== 'declined' && ((l.move && (!l.move.answer || l.move.answer === 'yes')) || warning(l) || (changeOf(l) && changeShown(changeOf(l)!) && !(changeOf(l)!.with && changeOf(l)!.status === 'applied')))))
 /* A swap applied: its stop has left the lines, so the change shows on its own */
 const swapped = computed(() => (props.changes ?? []).filter(c => c.kind === 'swap' && c.status === 'applied' && !props.lines.some(l => key(l) === key(c) && l.status !== 'cancelled')))
 const open = ref<string | null>(null)
@@ -71,6 +71,7 @@ function askWho(l: Line): string[] {
   const p = picked.value[key(l)]
   if (!o || !p) return []
   if (p === 'next_day') return o.nextDay?.suppliers ?? []
+  if (p === 'together') return o.nextDay?.together?.suppliers ?? []
   const s = o.swaps.find(x => `swap:${x.product}` === p)
   return s ? [s.supplier] : []
 }
@@ -80,7 +81,7 @@ async function ask(l: Line) {
   busy.value = true
   problem.value = null
   try {
-    await $fetch(`/api/bookings/${props.code}/weather-change`, { method: 'POST', body: { token: props.token, product: l.product, day: l.day, ...(p === 'next_day' ? { kind: 'next_day' } : { kind: 'swap', swap: p.slice(5) }) } })
+    await $fetch(`/api/bookings/${props.code}/weather-change`, { method: 'POST', body: { token: props.token, product: l.product, day: l.day, ...(p === 'next_day' || p === 'together' ? { kind: 'next_day', ...(p === 'together' ? { together: offerOf(l)!.nextDay!.together!.stops.map(s => s.product) } : {}) } : { kind: 'swap', swap: p.slice(5) }) } })
     emit('changed')
   }
   catch (e) {
@@ -105,7 +106,12 @@ async function payChange(c: Change, rest = false) {
     emit('changed')
   }
 }
-const what = (c: Change) => c.kind === 'swap' ? `${c.swapLabel}, ${whenWords(c.toDate, c.toTime)}` : `${c.label} on ${whenWords(c.toDate, c.toTime)}${c.count ? `, ${nowTakes(c.count)}` : ''}${oneMoreNight(c)}`
+const what = (c: Change) => c.kind === 'swap' ? `${c.swapLabel}, ${whenWords(c.toDate, c.toTime)}` : nextDayWords(c)
+/* Several stops may move together (#1008): the day alone then, each has its own time */
+/* No same-day move is on: none asked, or they said no to it and the guest asked for a change since */
+const notMoving = (l: Line) => !l.move || l.move.answer === 'no'
+const staysOn = (l: Line) => whenWords(l.date, changeOf(l)?.also?.length ? '' : time(l))
+const stopsOf = (c: Change) => !c.also?.length ? 'the stop' : c.suppliers.filter(x => x.role === 'stop').length > 1 ? 'their stop' : 'the stops'
 const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.name)
 </script>
 
@@ -113,32 +119,44 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
   <div v-if="shown.length || swapped.length" class="space-y-3">
     <section v-for="l in shown" :key="key(l)" class="wx" :aria-label="`Weather for ${l.label}`">
       <!-- A weather change (#590, D261) -->
-      <template v-if="changeOf(l) && changeShown(changeOf(l)!) && !l.move">
+      <!-- It moves with another stop, whose card has the ask, the price and the payment (#1008, D463) -->
+      <template v-if="changeOf(l)?.with && changeShown(changeOf(l)!) && notMoving(l)">
+        <template v-if="changeOf(l)!.status === 'applied'">
+          <p class="wx-label">Changed</p>
+          <p class="mt-1 font-extrabold">{{ l.label }} is now on {{ whenWords(l.date, time(l)) }}.</p>
+        </template>
+        <template v-else>
+          <p class="wx-label">{{ changeOf(l)!.status === 'held' ? `Held for you until ${until(changeOf(l)!.holdUntil)}` : 'Change asked' }}</p>
+          <p class="mt-1 font-extrabold">{{ l.label }} moves with {{ changeOf(l)!.with }}, to {{ whenWords(changeOf(l)!.toDate, changeOf(l)!.toTime) }}.</p>
+          <p class="mt-1 text-sm">They move together or not at all. {{ changeOf(l)!.status === 'held' ? `To keep both, pay on the card for ${changeOf(l)!.with}.` : `The answers are on the card for ${changeOf(l)!.with}. Until they all say yes, your plan stays as it is.` }}</p>
+        </template>
+      </template>
+      <template v-else-if="changeOf(l) && changeShown(changeOf(l)!) && notMoving(l)">
         <template v-if="changeOf(l)!.status === 'asked'">
           <p class="wx-label">Change asked</p>
           <p class="mt-1 font-extrabold">I've asked for {{ what(changeOf(l)!) }}.</p>
           <ul class="mt-2 space-y-1 text-sm">
             <li v-for="s in changeOf(l)!.suppliers" :key="s.name + s.role" class="flex justify-between gap-2">
-              <span>{{ s.name }} · {{ s.role === 'stay' ? 'one more night' : s.role === 'swap' ? 'the swap' : 'the stop' }}</span>
+              <span>{{ s.name }} · {{ s.role === 'stay' ? 'one more night' : s.role === 'swap' ? 'the swap' : stopsOf(changeOf(l)!) }}</span>
               <b>{{ s.answer === 'yes' ? 'Yes' : 'Waiting' }}</b>
             </li>
           </ul>
-          <p class="mt-2 text-sm">{{ differenceWords(changeOf(l)!.differencePesewas) }}. Nothing moves or is charged until {{ waitingOn(changeOf(l)!).length > 1 ? 'they all say' : 'they say' }} yes; your plan stays at {{ time(l) }} until then.</p>
+          <p class="mt-2 text-sm">{{ differenceWords(changeOf(l)!.differencePesewas) }}. Nothing moves or is charged until {{ waitingOn(changeOf(l)!).length > 1 ? 'they all say' : 'they say' }} yes; your plan stays {{ changeOf(l)!.also?.length ? 'as it is' : `at ${time(l)}` }} until then.</p>
         </template>
         <template v-else-if="changeOf(l)!.status === 'held'">
           <p class="wx-label">Held for you until {{ until(changeOf(l)!.holdUntil) }}</p>
           <!-- Each payer pays a part (#642, D288) -->
           <template v-if="changeOf(l)!.group">
-            <p class="mt-1 text-[1.0625rem] font-extrabold leading-snug">{{ capital(what(changeOf(l)!)) }} is yours once your group has paid {{ ghCedis(changeOf(l)!.payPesewas) }}.</p>
+            <p class="mt-1 text-[1.0625rem] font-extrabold leading-snug">{{ capital(what(changeOf(l)!)) }} {{ changeOf(l)!.also?.length ? 'are' : 'is' }} yours once your group has paid {{ ghCedis(changeOf(l)!.payPesewas) }}.</p>
             <p class="mt-2 text-sm"><b>{{ changeOf(l)!.group!.paid }} of {{ changeOf(l)!.group!.of }} parts are in</b>{{ changeOf(l)!.group!.youPaid ? ', yours too' : '' }}. Each of you pays a part by your share; your group's plan says whose are in.</p>
             <button v-if="!changeOf(l)!.group!.youPaid" type="button" class="wx-main mt-3 w-full" :disabled="busy" @click="payChange(changeOf(l)!)">Pay my part, {{ ghCedis(changeOf(l)!.group!.yourPesewas) }}</button>
             <button v-if="changeOf(l)!.group!.restPesewas > (changeOf(l)!.group!.youPaid ? 0 : changeOf(l)!.group!.yourPesewas)" type="button" class="wx-quiet mt-2 w-full" :disabled="busy" @click="payChange(changeOf(l)!, true)">Pay everything left, {{ ghCedis(changeOf(l)!.group!.restPesewas) }}</button>
-            <p class="mt-2 text-[0.8125rem]">A part missing by {{ until(changeOf(l)!.holdUntil) }}? The plan stays on {{ whenWords(l.date, time(l)) }}, the places go back, and every part paid goes back in full.</p>
+            <p class="mt-2 text-[0.8125rem]">A part missing by {{ until(changeOf(l)!.holdUntil) }}? The plan stays on {{ staysOn(l) }}, the places go back, and every part paid goes back in full.</p>
           </template>
           <template v-else>
-          <p class="mt-1 text-[1.0625rem] font-extrabold leading-snug">{{ capital(what(changeOf(l)!)) }} is yours once you pay {{ ghCedis(changeOf(l)!.payPesewas) }}.</p>
+          <p class="mt-1 text-[1.0625rem] font-extrabold leading-snug">{{ capital(what(changeOf(l)!)) }} {{ changeOf(l)!.also?.length ? 'are' : 'is' }} yours once you pay {{ ghCedis(changeOf(l)!.payPesewas) }}.</p>
           <button type="button" class="wx-main mt-3 w-full" :disabled="busy" @click="payChange(changeOf(l)!)">Pay {{ ghCedis(changeOf(l)!.payPesewas) }}</button>
-          <p class="mt-2 text-[0.8125rem]">Not paid by {{ until(changeOf(l)!.holdUntil) }}? The plan stays on {{ whenWords(l.date, time(l)) }}, nothing is charged, and the places go back.</p>
+          <p class="mt-2 text-[0.8125rem]">Not paid by {{ until(changeOf(l)!.holdUntil) }}? The plan stays on {{ staysOn(l) }}, nothing is charged, and the places go back.</p>
           </template>
         </template>
         <template v-else-if="changeOf(l)!.status === 'applied'">
@@ -199,6 +217,15 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
               <b class="block">{{ l.label }} on {{ weekday(offerOf(l)!.nextDay!.toDate) }} at {{ offerOf(l)!.nextDay!.toTime }}</b>
               <span class="block text-[0.8125rem]">{{ capital(words(offerOf(l)!.nextDay!)) }}<template v-if="offerOf(l)!.nextDay!.extraNight"> · {{ offerOf(l)!.nextDay!.stayLabel }}{{ offerOf(l)!.nextDay!.severalStays ? ': one more night each' : ' one more night' }}, {{ weekday(l.date) }}<template v-if="offerOf(l)!.nextDay!.nightCount">, {{ nowTakes(offerOf(l)!.nextDay!.nightCount!) }}</template></template><template v-if="offerOf(l)!.nextDay!.count"> · {{ nowTakes(offerOf(l)!.nextDay!.count!) }}</template></span>
               <span class="block text-[0.8125rem]"><b>{{ differenceWords(offerOf(l)!.nextDay!.differencePesewas) }}</b>{{ whoPaysWords(offerOf(l)!.nextDay!, offerOf(l)!.shares) }}</span>
+            </span>
+          </label>
+          <!-- The other stops of the last day the weather hits, with the same one more night (#1008, D463) -->
+          <label v-if="offerOf(l)!.nextDay?.together" class="wx-choice">
+            <input v-model="picked[key(l)]" type="radio" :name="`wx-${key(l)}`" value="together">
+            <span class="flex-1">
+              <b class="block">{{ names([l.label, ...offerOf(l)!.nextDay!.together!.stops.map(s => s.label)]) }} on {{ weekday(offerOf(l)!.nextDay!.toDate) }}</b>
+              <span class="block text-[0.8125rem]">{{ names([`${l.label} at ${offerOf(l)!.nextDay!.toTime}${offerOf(l)!.nextDay!.count ? `, ${nowTakes(offerOf(l)!.nextDay!.count!)}` : ''}`, ...offerOf(l)!.nextDay!.together!.stops.map(s => `${s.label} at ${s.toTime}${s.count ? `, ${nowTakes(s.count)}` : ''}`)]) }}, with the same one more night{{ offerOf(l)!.nextDay!.nightCount ? `, ${nowTakes(offerOf(l)!.nextDay!.nightCount!)}` : '' }}. They move together or not at all.</span>
+              <span class="block text-[0.8125rem]"><b>{{ differenceWords(offerOf(l)!.nextDay!.together!.differencePesewas) }}</b>{{ whoPaysWords(offerOf(l)!.nextDay!.together!, offerOf(l)!.shares) }}</span>
             </span>
           </label>
           <label v-for="s in offerOf(l)!.swaps" :key="s.product" class="wx-choice">

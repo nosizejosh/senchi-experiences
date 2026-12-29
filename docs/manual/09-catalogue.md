@@ -19,7 +19,7 @@ The **Products** tab lists everything you sell, with:
 
 Tap a product to edit it.
 
-**Price.** Enter the partner's net rate in cedis and the markup (15% unless you change it). The guest price appears straight away: rate plus markup, with Paystack's 1.95% built in (System → Payments sets it; a change reaches a product when its price is next changed or worked out again), rounded up to the cedi. You also see what we keep after the partner and the fee. Guests never see the partner's rate. Turn off **This rate is an estimate** once the rate is in writing.
+**Price.** Enter the partner's net rate in cedis and the markup (it starts at 15% by default; 82Brands sets that in System → Bookings). The guest price appears straight away: rate plus markup, with Paystack's 1.95% built in (System → Payments sets it; a change reaches a product when its price is next changed or worked out again), rounded up to the cedi. You also see what we keep after the partner and the fee. Guests never see the partner's rate. Turn off **This rate is an estimate** once the rate is in writing.
 
 **Changing a price (#710).** A new rate, markup, weekend or peak rate, or what it's priced by asks **Why does the price change?** and needs two-step sign-in (Settings → Security). A draft's first price doesn't. If a company's rate card has the product, changing what it's **Priced** by changes what the company agreed: the page says how, and asks why even on a draft. New quotes and bookings follow it; bookings already made keep their price. **Price history** under the price shows each change, who made it and why. If somebody saved the product since you opened it, you're asked to reload. When Paystack's fee or the partner's agreement has changed since the price was set, a tick box offers to **work the guest price out again**; until you do, guests pay the price they see now.
 
@@ -124,7 +124,7 @@ Phone numbers are saved in +233 form. Never enter account numbers or MoMo number
 
 ## From partners
 
-Guides, cooks and other partners write their own experiences and send them to you ([34 Writing and changing your experiences](34-your-experiences.md)). You're emailed, and **From partners** shows how many wait for you, the longest wait first. Each one shows every answer, the partner's photos, its price, and what guests would pay with a 15% markup, which you can change on the product.
+Guides, cooks and other partners write their own experiences and send them to you ([34 Writing and changing your experiences](34-your-experiences.md)). You're emailed, and **From partners** shows how many wait for you, the longest wait first. Each one shows every answer, the partner's photos, its price, and what guests would pay with our markup (15% by default), which you can change on the product.
 
 - **Take it on** makes it a draft in your catalogue, sold on request, with its days and times. You're asked whether it's on water or a guided tour: if it is, their licence and insurance must be on file (82Brands may have seen them, but ask the partner for copies). Then do the usual checks: try it yourself, put the partner's terms on file and any licence in date, and publish it. The price they sent counts as their rate in writing.
 - **Send back** asks for a change. **Decline** closes it. Both need a note, which they read in the app and by email.
@@ -137,7 +137,7 @@ Your owners and admins answer; members can read.
 
 After a trip, the guest's booking page asks **How was it?** and they give each stop 1 to 5 stars and a few words if they like (#742). Only the booking that went can rate. **Ratings** shows every one, and how many words wait to be read.
 
-- **Stars count straight away.** A product's page shows its average and how many rated it once it has enough ratings: 5 by default (82Brands sets it in System → Bookings).
+- **Stars count straight away.** A product's page shows its average and how many rated it once it has enough ratings: 5 by default (82Brands sets it in System → Bookings). So do the stays list, the planner's ideas and the partner's page (#774). A partner's own rating counts every rating of its products that show one; no list is sorted by it.
 - **Read the words.** **Show the words** lets them show on the product's page, with no name, date or booking. **Keep off the page** needs a reason: they name someone or could tell people who it was, they are abusive or unlawful, or they aren't about this experience. A complaint isn't a reason: answer the guest, and put it right. The stars count either way.
 - A note says when a name from the booking is in the words. If the guest changes their words, you read them again.
 - **You can't remove a rating.** If one isn't a real guest's, tell 82Brands: they can leave it out, and you'll see why.

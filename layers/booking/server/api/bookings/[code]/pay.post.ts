@@ -2,7 +2,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { booking } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { isBookingCode } from '../../../../shared/utils/holds'
 import { checkBookingToken } from '../../../utils/bookingLink'
@@ -76,7 +76,7 @@ export default defineEventHandler(async (event) => {
     // Recorded once the checkout opened, so an ended booking never shows terms agreed
     if (agreeing) {
       const set = await db.update(booking).set({ termsAcceptedAt: new Date(), termsVersion, launchTerms: agreedLaunchTerms }).where(and(eq(booking.id, b.id), isNull(booking.termsAcceptedAt))).returning({ id: booking.id })
-      if (set.length) await logAuditEvent({ category: 'booking', action: 'booking.terms_accepted', targetType: 'booking', targetId: code, details: JSON.stringify({ via: 'booking page', reference: checkout.reference, version: termsVersion }) })
+      if (set.length) await trace({ action: 'booking.terms_accepted', subject: { type: 'booking', id: code }, facts: { via: 'booking_page', reference: checkout.reference, version: termsVersion } })
     }
     return checkout
   }

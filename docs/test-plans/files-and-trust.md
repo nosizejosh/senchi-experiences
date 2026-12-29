@@ -239,7 +239,7 @@ Signed out, after C4.
 **Steps:**
 1. Josh: set a required check's Runs out on to yesterday in the database (or wait for one to pass).
 
-**Expected:** by the next morning (the job runs at 00:20) the product is Unpublished and the audit log has "product.unpublish" with "check ran out"; Home shows it in red as "ran out".
+**Expected:** by the next morning (the job runs at 00:20) the product is Unpublished and System → Activity has "product.unpublish" with "check ran out"; Home shows it in red as "ran out".
 
 ## F. Reminders by email (#518, D189)
 
@@ -295,7 +295,7 @@ A sys-admin with two-step sign-in destroys an organisation's archived file from 
 ### G2. Destroy it for good · 4 min · sysadmin
 **Steps:** Archive the check from G1 (open the partner from the catalogue's Partners tab). Show archived files again, tap **Destroy** on `Destroy test.pdf`, type DESTROY and confirm.
 
-**Expected:** "File destroyed"; the file leaves the list (when it was the only one, the page says "1 already destroyed"); the partner's check now reads "The document was destroyed" with no link; opening the old address of the file gives "File not found"; System → Audit log has `org_destroy` with the file's id but not its name.
+**Expected:** "File destroyed"; the file leaves the list (when it was the only one, the page says "1 already destroyed"); the partner's check now reads "The document was destroyed" with no link; opening the old address of the file gives "File not found"; System → Activity has `org_destroy` with the file's id but not its name.
 
 ### G3. Two-step sign-in is needed · 3 min · sysadmin
 **Steps:** Turn two-step sign-in off for your account, then try to destroy an archived file with nothing pointing at it.
