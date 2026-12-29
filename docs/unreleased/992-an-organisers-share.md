@@ -3,5 +3,5 @@
 - Organisers see what they've earned, trip by trip, with a statement for each month (#992).
 
 **Retest** <!-- for: tester -->
-- [Senchi test plan: Tour organisers](test-plans/organisers.md): F (F1 to F5 new)
+- [Senchi test plan: Tour organisers](test-plans/organisers.md): G (G1 to G5 new)
 - [Senchi test plan: payouts](test-plans/payouts.md): F (F8 new)
