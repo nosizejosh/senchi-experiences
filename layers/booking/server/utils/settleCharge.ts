@@ -185,11 +185,11 @@ type RefundRow = Pick<typeof paymentRefund.$inferSelect, 'paymentId' | 'amountPe
 const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => ownedAmounts(notGivenBack(payments.filter(p => !p.stayOrderId), refunds), refunds).filter(p => p.payerId === payerId)
 
 /**
- * Sends back the part of a payment its booking can't keep, once (#632): the
- * extra is worked out under the booking's lock and reserved there as a
- * pending refund, so Paystack's notice and our own check of the same payment
- * at the same moment send it once, never twice. A refund for a whole payment
- * can't be made twice anyway; a part could. The amount sent, or 0.
+ * Sends back what a booking can't keep of a payment, a part or all of it,
+ * once (#632, #1255): the amount is worked out under the booking's lock and
+ * reserved there as a pending refund, and only while the payment has none. So
+ * Paystack's notice and our own check of the same payment at the same moment
+ * send it once, never twice. The amount sent, or 0.
  */
 async function refundExtraOnce(paymentId: string, reason: RefundReason, extraOf: (tx: Tx, now: { bookingId: string, payments: PaymentRow[], refunds: RefundRow[] }) => Promise<number>): Promise<number> {
   const prepared = await getAdminDB().transaction(async (tx) => {
