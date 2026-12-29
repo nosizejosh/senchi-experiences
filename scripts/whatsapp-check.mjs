@@ -594,11 +594,13 @@ try {
   await taps(STRANGER, `change:yes:${(await changeRow()).id}:${partnerId}`)
   await sleep(2500)
   check((await changeRow()).status === 'asked', 'another business\'s Yes changes nothing')
+  const heard = sent(PARTNER).filter(m => m.type === 'text').length
   await taps(PARTNER, `change:yes:${(await changeRow()).id}:${partnerId}`)
   await waitFor(async () => (await changeRow()).status !== 'asked', 15_000)
   const c8 = await changeRow()
   check(['held', 'applied'].includes(c8.status) && c8.suppliers.every(s => s.answer === 'yes' && s.by === 'partner'), `their Yes is taken (${c8.status})`)
-  await waitFor(() => lastText(PARTNER).includes(`booking ${b8.code}`), 10_000)
+  // The answer to this Yes: the last text before it names the booking too
+  await waitFor(() => sent(PARTNER).filter(m => m.type === 'text').length > heard, 10_000)
   check(c8.status === 'applied' ? lastText(PARTNER).includes('is made') : lastText(PARTNER).includes('isn\'t final yet'), 'and the answer says whether it is final')
 
   // A partner with no login: Yes and No need none, and no text goes in its place, since its link would
