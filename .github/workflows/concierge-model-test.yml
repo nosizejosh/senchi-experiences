@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'provider:model, comma separated'
+        description: 'provider:model, comma separated; only those in scripts/lib/concierge-models.mjs'
         default: 'anthropic:claude-haiku-5-5,openai:gpt-6-luna,gemini:gemini-3.5-flash-lite'
         required: true
 
@@ -74,7 +74,9 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: node --experimental-strip-types scripts/concierge-model-test.mjs --site http://localhost:3000 --models "${{ inputs.models }}" --out model-test
+          # Typed by a person, so never part of the command (#1171): the script checks it against its list
+          MODELS: ${{ inputs.models }}
+        run: node scripts/concierge-model-run.mjs --site http://localhost:3000 --out model-test
       - uses: actions/upload-artifact@v7
         if: always()
         with:
