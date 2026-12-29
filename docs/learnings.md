@@ -591,3 +591,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | A buyer whose card's payment didn't match was told "82Brands has been told", a name guests don't know | `site-brand.test.ts` stops the site's name being written in code; nothing stopped a guest page naming the company that sells | The site's own voice: "I've been told and will put it right" | `seller-name.test.ts` (#1074) reads every guest page and what it draws; the company is named only in the legal lines it lists |
+
+## A refund another run had already reserved read as an error (29 Dec 2026, #1255, #927)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| `split-check.mjs` saw one refund more than expected, once in four runs | `refundIfOwed()` looked for a refund, then reserved a whole one without looking again under the lock. When the minute's sweep reserved it in between, the notice failed with "Nothing left to refund" and went round again after the check had moved on, asking for what the check had meanwhile made Paystack refuse. No money moved twice | A whole refund is reserved as a part is: only if, under the booking's lock, there is still none | `split-check.mjs` drives the order with two database locks of its own, so it no longer depends on timing. "Look, then act" needs the second look under the lock that the act takes |
