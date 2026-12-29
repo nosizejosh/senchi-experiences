@@ -29,6 +29,8 @@ $env:ANTHROPIC_API_KEY = "<key>"; $env:OPENAI_API_KEY = "<key>"; $env:GEMINI_API
 node --experimental-strip-types scripts/concierge-model-test.mjs --site http://localhost:3000
 ```
 
+Only the models listed with their rates in `scripts/lib/concierge-models.mjs` run, on GitHub and on your computer (#1171): to try another, add it there by pull request first.
+
 `--stand-in` runs the stand-ins instead (no keys); `--only 1,17,23` runs some conversations; `--models anthropic:claude-haiku-5-5` runs one model. Never point it at production: `--test-catalogue` refuses any database that isn't on localhost.
 
 ## How it scores
