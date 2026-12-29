@@ -8,12 +8,17 @@ name: Smoke test
 # restart (D22), that sign-up is by invitation only (D24), and the security
 # baseline: no data signed out, no secrets ever, System 404 for non-admins (D27).
 
-# Runs on pull requests that are ready for review (not drafts), and on releases to master; one that
-# changes only docs gets its status and nothing else (#881); not again when a pull request
-# merges into develop (D68). A newer push cancels the run it replaces.
+# A full run bills more than two hours of minutes, so it runs only where it is asked for (#1134, D423):
+# - on a ready pull request with the label `smoke`: the last of a chain, which holds all the others;
+# - on every release/* and hotfix/* pull request;
+# - at night on develop, unless this code passed already on one of those or an earlier night. A red night opens an issue.
+# Every other ready pull request gets its status from CI and the guards (scripts/merge-gate.mjs), and one that
+# changes only docs never runs it (D68, #881). A newer push cancels the run it replaces.
 # Draft and ready runs sit in different groups (#434): a draft push's run
 # always skips, and in the same group it cancelled the ready run started
 # a second earlier, so the smoke test silently never ran.
+# So does any label but `smoke` going on, and any label coming off: each has a group of its own, or it
+# would cancel the full test that is going.
 
 # One build job, then eight groups in parallel (#572, D233, D286, D344, D400), each with its own
 # database and server from that build: about 40 minutes as one job became about
@@ -23,12 +28,12 @@ name: Smoke test
 on:
   pull_request:
     branches: [master, develop]
-    types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [master]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  schedule:
+    - cron: '23 1 * * *'  # 01:23 GMT, on develop, the default branch
 
 concurrency:
-  group: smoke-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
+  group: smoke-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}${{ (github.event.action == 'unlabeled' || (github.event.action == 'labeled' && github.event.label.name != 'smoke')) && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 # The platform's name (D355), for the build (the manifest is made then) and the server. Not the
@@ -41,35 +46,50 @@ env:
 
 jobs:
   # The status a merge waits for, "All checks passed" (#881, docs/code/18-git-flow.md): pending from
-  # here, answered by the last job. A pull request that changes only docs skips everything between (D68).
-  # A draft gets no status, and the rule reads none as "not yet"
+  # here, answered by the last job when the full test runs, and by CI and the guards when it doesn't.
+  # A draft gets no status, and the rule reads none as "not yet". A label that isn't `smoke` changes nothing here
   gate:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (!contains(fromJSON('["labeled", "unlabeled"]'), github.event.action) || github.event.label.name == 'smoke'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
+      checks: read   # what CI and the guards have said
+      actions: read  # whether tonight's code has passed already
       statuses: write
     outputs:
-      docs: ${{ steps.start.outputs.docs }}
+      smoke: ${{ steps.start.outputs.smoke || steps.night.outputs.smoke }}
+      code: ${{ steps.code.outputs.id }}
     steps:
       - uses: actions/checkout@v7
+      - id: code
+        name: Which code this is, docs left out
+        run: echo "id=$(node scripts/smoke-night.mjs code)" >> "$GITHUB_OUTPUT"
       - id: start
-        name: Say the checks have started, and whether only docs changed
+        name: Whether the full test runs, and yellow until the checks have answered
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
+          ACTION: ${{ github.event.action }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/merge-gate.mjs start
+      - id: night
+        name: Whether tonight runs, or this code has passed already
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CODE: ${{ steps.code.outputs.id }}
+        run: node scripts/smoke-night.mjs start
 
   # One production build for every group, packed so its files arrive as they were made
   build:
     needs: gate
-    if: needs.gate.outputs.docs != 'true'
+    if: needs.gate.outputs.smoke == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The build reads this and the name above; the rest is read when the server starts
@@ -1895,7 +1915,7 @@ jobs:
   # The answer. Runs whatever happened above, so a cancelled or failed group is said, not left yellow
   verdict:
     needs: [gate, build, smoke]
-    if: always() && github.event_name == 'pull_request' && needs.gate.result != 'skipped'
+    if: always() && github.event_name == 'pull_request' && needs.gate.outputs.smoke == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -1905,6 +1925,19 @@ jobs:
       statuses: write
     steps:
       - uses: actions/checkout@v7
+      # So the night after a chain merges is skipped (#1134). Before the answer, which can be no for a guard's sake
+      - name: Leave word that this code passed
+        if: needs.smoke.result == 'success'
+        run: echo "$CODE" > smoke-passed.txt
+        env:
+          CODE: ${{ needs.gate.outputs.code }}
+      - uses: actions/upload-artifact@v7
+        if: needs.smoke.result == 'success'
+        with:
+          name: smoke-passed-${{ needs.gate.outputs.code }}
+          path: smoke-passed.txt
+          retention-days: 90
+          overwrite: true
       - name: Smoke test, CI and the guards
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1913,3 +1946,38 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/merge-gate.mjs finish
+
+  # A night that didn't pass opens an issue, or adds to the one that is open. By itself, so nothing
+  # a pull request runs has a token that can write issues
+  night:
+    needs: [gate, build, smoke]
+    if: always() && github.event_name == 'schedule' && needs.gate.outputs.smoke != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Leave word that this code passed
+        if: needs.smoke.result == 'success'
+        run: echo "$CODE" > smoke-passed.txt
+        env:
+          CODE: ${{ needs.gate.outputs.code }}
+      - uses: actions/upload-artifact@v7
+        if: needs.smoke.result == 'success'
+        with:
+          name: smoke-passed-${{ needs.gate.outputs.code }}
+          path: smoke-passed.txt
+          retention-days: 90
+          overwrite: true
+      - name: Open an issue for a red night
+        if: needs.smoke.result != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/smoke-night.mjs finish

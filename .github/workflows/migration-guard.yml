@@ -68,8 +68,8 @@ jobs:
           fi
           echo "Migration guard passed."
 
-      - name: Answer again under "All checks passed" (#881), since this can run after the smoke test has
-        if: always() && github.event_name == 'pull_request' && github.event.pull_request.draft == false
+      - name: Answer under "All checks passed" (#881), as the last check to end or after a green one; says nothing for a draft
+        if: always() && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
