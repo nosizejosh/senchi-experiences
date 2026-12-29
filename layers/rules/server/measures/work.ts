@@ -11,8 +11,7 @@ import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
-import { deskFingerprint, lastRun } from '../../../concierge/server/lib/deskProof'
-import { conciergeEnv } from '../../../concierge/server/utils/conciergeEnv'
+import { runInUse } from '../../../concierge/server/lib/deskProof'
 import { getConciergeSettings } from '../../../concierge/server/utils/conciergeSettings'
 import { AI_DESK_IDS, STAFF_DESK_IDS } from '../../../concierge/shared/utils/aiDesks'
 import { ruleLimitsOn, rulesOn } from '../utils/rulebook'
@@ -375,10 +374,8 @@ export async function aiSpend(a: Ask): Promise<Worked[]> {
  * how many answers had a wrong price. A run made before a change doesn't count.
  */
 export async function aiTests(_: Ask): Promise<Worked[]> {
-  const { provider, model } = conciergeEnv()
   return AI_DESK_IDS.flatMap((d) => {
-    const run = lastRun(d, `${provider}:${model}`)
-    const counts = run && run.fingerprint === deskFingerprint(d) ? run : null
+    const counts = runInUse(d)
     return counts
       ? [share(`desk:${d}`, counts.passed, counts.cases, 'not_tested'), is(`wrong_prices:${d}`, 'count', counts.wrongPrices)]
       : [no(`desk:${d}`, 'bp', 'not_tested'), no(`wrong_prices:${d}`, 'count', 'not_tested')]
