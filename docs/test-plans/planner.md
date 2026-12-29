@@ -1433,7 +1433,7 @@ The points the planner gives when it picks a stay are now a setting. Sign in as 
 ### U7. Save a change · 3 min · sysadmin
 **Steps:** Save a change: set A unit holding more than it suits to 3 and tap **Save**.
 
-**Expected:** A "Saved" toast saying "tight: 2 → 3", "Last saved" with the time, and Save greyed out again. In System → Audit Log, expect an entry `suggestions.weights.update`.
+**Expected:** A "Saved" toast saying "tight: 2 → 3", "Last saved" with the time, and Save greyed out again. In System → Activity, expect an entry `suggestions.weights.update`.
 
 ### U8. Within a minute, on the guest site, /plan/romantic-weekend with Light · 3 min · guest
 **Steps:** Within a minute, on the guest site, `/plan/romantic-weekend` with **Light**: still F5a, the garden studio (2 nights GH₵1,760).

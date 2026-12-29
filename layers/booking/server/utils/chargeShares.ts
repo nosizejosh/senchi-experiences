@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { booking, payment } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
 import { byHandEnded } from '../../shared/utils/credit'
@@ -64,7 +64,7 @@ export async function clearShares(tx: Tx, b: Pick<Booking, 'id' | 'chargeSharesA
 
 /** Its line in the history, after the change is saved; `why` when nobody asked for it */
 export const auditSharesOff = async (by: string, code: string, r: Awaited<ReturnType<typeof clearShares>>, why?: string) => {
-  if (r) await logAuditEvent({ userId: by, category: 'payment', action: 'booking.charge_shares_taken_off', targetType: 'booking', targetId: code, details: JSON.stringify({ ...(why ? { reason: r.left.length ? `${why}. Already sent or paid: ${r.left.join(' and ')}` : why } : {}), ...(r.off.length ? { reference: r.off[0] } : {}) }) })
+  if (r) await trace({ action: 'booking.charge_shares_taken_off', userId: by, subject: { type: 'booking', id: code }, facts: { ...(why ? { reason: r.left.length ? `${why}. Already sent or paid: ${r.left.join(' and ')}` : why } : {}), ...(r.off.length ? { reference: r.off[0] } : {}) } })
 }
 
 /**
@@ -90,7 +90,7 @@ export async function setChargeShares(orgId: string, code: string, on: boolean, 
     await tx.update(booking).set({ chargeSharesAt: new Date() }).where(eq(booking.id, b!.id))
     return { changed: true, off: null }
   })
-  if (done.changed && on) await logAuditEvent({ userId: by, category: 'payment', action: 'booking.charge_shares_listed', targetType: 'booking', targetId: code, details: '{}' })
+  if (done.changed && on) await trace({ action: 'booking.charge_shares_listed', userId: by, subject: { type: 'booking', id: code } })
   await auditSharesOff(by, code, done.off)
   return { listed: on }
 }

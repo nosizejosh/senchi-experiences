@@ -23,6 +23,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, inDays, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -39,6 +40,7 @@ if (!url || !adminEmails || !adminPassword) {
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const anon = person(H)
 const adminEmail = adminEmails.split(',')[0].trim()
@@ -123,7 +125,7 @@ try {
   check(r.status === 409, `an old version → 409 (${r.status})`)
   r = await put(want)
   const audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.booking' ORDER BY created_at DESC LIMIT 1`)).rows[0]?.details ?? ''
-  check(r.status === 200 && r.json.changes.length === 6 && audit.includes('Friday and Saturday → Thursday to Saturday') && audit.includes('holdMinutes: 15 minutes → 20 minutes') && audit.includes('"reason":"Rules check"'), `saved, six changes, audited (${r.status} ${audit.slice(0, 140)})`)
+  check(r.status === 200 && r.json.changes.length === 6 && JSON.parse(audit).change.length === 6 && JSON.parse(audit).change.some(c => c.field === 'holdMinutes' && c.before === 15 && c.after === 20) && audit.includes('"reason":"Rules check"'), `saved, six changes, audited (${r.status} ${audit.slice(0, 140)})`)
   await settle()
 
   console.log('== what guests and agents read says the new numbers')

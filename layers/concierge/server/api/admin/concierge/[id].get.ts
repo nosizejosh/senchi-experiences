@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { conciergeConversation } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireSysAdmin } from '../../../../../payments/server/utils/requireSysAdmin'
 
 /**
@@ -16,6 +16,6 @@ export default defineEventHandler(async (event) => {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   const [c] = await getAdminDB().select().from(conciergeConversation).where(eq(conciergeConversation.id, id)).limit(1)
   if (!c) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  await logAuditEvent({ userId: admin.id, category: 'platform', action: 'concierge.conversation_read', targetType: 'concierge_conversation', targetId: c.id, status: 'success' })
+  await trace({ action: 'concierge.conversation_read', userId: admin.id, subject: { type: 'concierge_conversation', id: c.id } })
   return { id: c.id, theme: c.theme, turns: c.turns, outcome: c.outcome, model: c.model, startedAt: c.startedAt.toISOString(), lastAt: c.lastAt.toISOString(), messages: c.messages }
 })

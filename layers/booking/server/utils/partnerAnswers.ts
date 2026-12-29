@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { booking, bookingLine, payment, paymentRefund } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { paymentNet } from '../../shared/utils/payments'
 import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
@@ -98,16 +98,16 @@ export async function answerLine(code: string, product: string, answer: Answer, 
   })
 
   if (result.kind === 'none') return { result: 'not yet due' }
-  await logAuditEvent({ userId: by?.userId, category: 'booking', action: `booking.line_${answer === 'accept' ? 'accepted' : answer === 'timeout' ? 'timed_out' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ product, line: result.lineId, ...(by?.supplierOrganizationId ? { by: 'partner', reason: by.partnerReason ?? null, ...(by.via ? { through: by.via } : {}) } : {}) }) })
+  await trace({ action: `booking.line_${answer === 'accept' ? 'accepted' : answer === 'timeout' ? 'timed_out' : 'declined'}`, userId: by?.userId, subject: { type: 'booking', id: result.code }, facts: { product, line: result.lineId, ...(by?.supplierOrganizationId ? { by: 'partner', reason: by.partnerReason ?? null, ...(by.via ? { through: by.via } : {}) } : {}) } })
   if (result.kind === 'accepted') {
     let from = result.from
     for (const to of result.steps) {
-      await logAuditEvent({ userId: by?.userId, category: 'booking', action: `booking.${to}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ from, why: 'every partner said yes' }) })
+      await trace({ action: `booking.${to}`, userId: by?.userId, subject: { type: 'booking', id: result.code }, facts: { from, why: 'all_said_yes' } })
       from = to
     }
     return { result: result.steps.length ? `booking ${result.steps.at(-1)}` : 'line accepted' }
   }
-  await logAuditEvent({ userId: by?.userId, category: 'booking', action: 'booking.cancelled', targetType: 'booking', targetId: result.code, details: JSON.stringify({ from: result.from, reason: result.reason }) })
+  await trace({ action: 'booking.cancelled', userId: by?.userId, subject: { type: 'booking', id: result.code }, facts: { from: result.from, reason: result.reason } })
   if (result.settled) await auditCreditCancel(result.code, result.settled, by?.userId ?? null)
   if (result.transferBack > 0) await raiseTransferBack(result.code, result.transferBack)
   // After the commit: Paystack is called outside the lock. The rows say what is owed whatever happens from here (D343)
@@ -126,7 +126,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
         continue
       }
       console.error(`[bookings] Refund after ${result.reason} on ${result.code} did not start: ${(err as Error).message}`)
-      await logAuditEvent({ category: 'payment', action: 'payment.refund_not_started', targetType: 'booking', targetId: result.code, status: 'failure', details: JSON.stringify({ reason: result.reason }) })
+      await trace({ action: 'payment.refund_not_started', subject: { type: 'booking', id: result.code }, outcome: 'failure', facts: { reason: result.reason } })
       await raiseAttention({ kind: 'refund_not_started', key: prepared?.giftCardId ? `gift_return:${prepared.refundId}` : `refund_not_started:${id}`, bookingCode: result.code, detail: `The booking was cancelled (${result.reason}) but ${prepared?.giftCardId ? 'its refund couldn\'t be put back onto the gift card' : 'Paystack refused the refund'}: ${String((err as Error).message).slice(0, 150)}` })
     }
   }

@@ -2,7 +2,7 @@ import { and, count, eq, ne, sql } from 'drizzle-orm'
 import { member, session as sessionTable, tester, user as userTable } from '~~/server/database/schema'
 import { cacheClient } from '~~/server/utils/drivers'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 import { deleteStaffPhoto } from '~~/layers/files/server/utils/staffPhoto'
 
 export class RemoveUserError extends Error {
@@ -27,7 +27,7 @@ export async function removeUserAccount(by: string, input: { userId: string, con
   if (!u) throw new RemoveUserError(404, 'No such person', 'not_found')
 
   const refuse = async (statusCode: number, message: string, reason: string) => {
-    await logAuditEvent({ userId: by, category: 'user_admin', action: 'user.remove', targetType: 'user', targetId: u.id, status: 'failure', details: JSON.stringify({ reason }) })
+    await trace({ action: 'user.remove', userId: by, subject: { type: 'user', id: u.id }, outcome: 'failure', facts: { reason } })
     return new RemoveUserError(statusCode, message, reason)
   }
   if (u.id === by) throw await refuse(409, 'You cannot delete your own account', 'self')
@@ -35,7 +35,6 @@ export async function removeUserAccount(by: string, input: { userId: string, con
 
   // The "others remain" checks and the delete run in one transaction under a
   // lock, so two people deleting each other at once can't both pass (#510).
-  let memberships = 0
   let tokens: string[] = []
   let photo: string | null = null
   const outcome = await db.transaction(async (tx) => {
@@ -52,7 +51,6 @@ export async function removeUserAccount(by: string, input: { userId: string, con
       if (!owners?.n) return { reason: 'only_owner', status: 409, message: 'They are the only owner of an organisation. Turn the account off with Ban instead, which keeps it' }
     }
     const [m] = await tx.select({ n: count() }).from(member).where(eq(member.userId, u.id))
-    memberships = m?.n ?? 0
     tokens = (await tx.select({ token: sessionTable.token }).from(sessionTable).where(eq(sessionTable.userId, u.id))).map(r => r.token)
     try {
       // The photo as it is now: one changed a moment ago goes too (#501)
@@ -63,6 +61,8 @@ export async function removeUserAccount(by: string, input: { userId: string, con
       if (code === '23503') return { reason: 'has_history', status: 409, message: 'They have history the system keeps (for example invitations they sent). Turn the account off with Ban instead' }
       throw err
     }
+    // In the same transaction: nobody is removed without their line. By id and role, never their email
+    await trace({ action: 'user.remove', userId: by, subject: { type: 'user', id: u.id }, facts: { role: u.role, items: m?.n ?? 0 } }, tx)
     return null
   })
   if (outcome) throw await refuse(outcome.status, outcome.message, outcome.reason)
@@ -72,9 +72,5 @@ export async function removeUserAccount(by: string, input: { userId: string, con
   // Sessions live in the cache too (secondaryStorage); drop theirs so a signed-in tab stops at once
   for (const t of tokens) await cacheClient.delete(t).catch(() => {})
   await cacheClient.delete(`active-sessions-${u.id}`).catch(() => {})
-  await logAuditEvent({
-    userId: by, category: 'user_admin', action: 'user.remove', targetType: 'user', targetId: u.id, status: 'success',
-    details: JSON.stringify({ role: u.role, banned: !!u.banned, memberships, createdOn: u.createdAt?.toISOString().slice(0, 10) })
-  })
   return { success: true }
 }

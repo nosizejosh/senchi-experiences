@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { orgsNamed } from '../../../server/utils/teamGate'
 import { isRoleAtLeast, isScoutRole, isTeamRole, roleMay, statement, TEAM_ROLES } from '../../../server/utils/permissions'
 import { RESERVED_SLUGS } from '../../../server/utils/orgSlug'
-import { areaFor, checkProspect, parsePin, phoneTime, sameProspect, statusAfter, type ScoutArea } from '../../../layers/field/shared/utils/scouts'
+import { areaFor, categoryName, checkProspect, FIRST_CATEGORIES, parsePin, phoneTime, sameProspect, statusAfter, type ScoutArea } from '../../../layers/field/shared/utils/scouts'
 
 /** Scouts (#1102, D441, D442): who counts as the team, and the rules the server and the phone share */
 const root = join(__dirname, '../../..')
@@ -33,7 +33,7 @@ describe('the scout role', () => {
   it('every server file that reads the team says who counts as it, or is here with why it needn\'t', () => {
     const SAYS_WHY: Record<string, string> = {
       'layers/activity/server/utils/activityFeed.ts': 'names the people in the Who filter, for a reader already let in',
-      'layers/booking/server/utils/inStayOrders.ts': 'owners and admins only', 'layers/booking/server/utils/partnerPortal.ts': 'owners and admins only', 'layers/booking/server/utils/payoutDetails.ts': 'owners and admins only',
+      'layers/booking/server/utils/inStayOrders.ts': 'owners and admins only', 'layers/booking/server/utils/sendOnce.ts': 'owners and admins only', 'layers/booking/server/utils/payoutDetails.ts': 'owners and admins only',
       'layers/booking/server/utils/weatherChanges.ts': 'owners and admins only', 'layers/booking/server/utils/weatherPlans.ts': 'owners and admins only', 'layers/catalogue/server/utils/checkReminders.ts': 'owners only',
       'layers/messaging/server/utils/whatsappChats.ts': 'owners and admins only', 'layers/organisers/server/utils/organiserData.ts': 'owners only', 'server/utils/orgApplications.ts': 'owners only', 'server/utils/orgEmail.ts': 'owners and admins only',
       'layers/field/server/utils/scoutAccess.ts': 'the scouts\' own door', 'layers/field/server/utils/scoutOffice.ts': 'lists the scouts, for sys-admins', 'layers/field/server/api/admin/scouts/people/index.post.ts': 'is this person in already, for sys-admins',
@@ -94,6 +94,17 @@ describe('what a scout types', () => {
     expect(checkProspect({ ...p, lat: 91 })).toEqual({ problem: 'Set the pin.' })
     expect(checkProspect({ ...p, lat: Number.NaN })).toEqual({ problem: 'Set the pin.' })
     expect(checkProspect({ ...p, contactPhone: '0241' })).toMatchObject({ problem: expect.stringContaining('phone number') })
+  })
+  it('offers the kinds there are (#1109): a new one is taken once the server has said it, a retired one still', () => {
+    const wellness = { key: 'wellness', name: 'Wellness', retired: false }
+    expect(checkProspect({ ...p, category: 'wellness' })).toEqual({ problem: 'Choose what they offer.' })
+    expect(checkProspect({ ...p, category: 'wellness' }, [wellness])).toHaveProperty('fields')
+    expect(checkProspect({ ...p, category: 'wellness' }, [{ ...wellness, retired: true }])).toHaveProperty('fields')
+    expect([categoryName('water', FIRST_CATEGORIES), categoryName('wellness', FIRST_CATEGORIES)]).toEqual(['On the water', 'Something else'])
+  })
+  it('the first eight are the ones the migration makes', () => {
+    const sql = readFileSync(join(root, 'supabase/migrations/0150_atlas.sql'), 'utf8')
+    for (const [i, c] of FIRST_CATEGORIES.entries()) expect(sql).toContain(`('${c.key}', '${c.name}', ${i + 1})`)
   })
   it('reads a pin as Google Maps copies it', () => {
     expect(parsePin('6.20361, 0.08912')).toEqual({ lat: 6.20361, lng: 0.08912 })

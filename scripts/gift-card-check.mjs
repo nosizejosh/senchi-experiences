@@ -43,6 +43,7 @@ import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, paidOrder, person, refundNotice, runJob, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -60,6 +61,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
 await boss.start()
 const admin = person(H)
@@ -242,7 +244,7 @@ try {
   check(issues === 1, `the same notice again issues nothing more (${issues} issue)`)
   view = await guest('GET', `/api/gift/${c1.r.json.token}`)
   check(view.json?.code === c1.card.code && view.json.balancePesewas === 30000 && view.json.recipientName === 'Esi' && !view.text.includes(BUYER), 'the card\'s page shows its code and balance, never the buyer\'s contact')
-  const sent = (await db.query(`SELECT details FROM audit_log WHERE action = 'gift_card.sent' AND target_id = $1`, [`****${c1.card.code_last4}`])).rows[0]
+  const sent = (await db.query(`SELECT details FROM audit_log WHERE action = 'gift_card.sent' AND target_id = $1`, [c1.card.id])).rows[0]
   check(!!sent && /"result":"(held|sent|not_configured)"/.test(sent.details), `the card was sent through the outbox (${sent?.details})`)
 
   console.log('== paying: part of a deposit waits for the rest; a whole deposit moves on')

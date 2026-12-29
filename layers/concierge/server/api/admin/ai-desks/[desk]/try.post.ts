@@ -41,11 +41,11 @@ export default defineEventHandler(async (event) => {
       outside,
       exec: staffDeskExec(desk, { origin, today })
     })
-    if (r.refused) return { refused: AI_REFUSALS[r.refused] }
-    return { reply: r.reply, used: [...new Set(r.steps.map(s => s.tool))].filter(t => tools.some(x => x.name === t)) }
+    if (r.refused) return { refused: AI_REFUSALS[r.refused], kept: !!r.task }
+    return { reply: r.reply, kept: !!r.task, used: [...new Set(r.steps.map(s => s.tool))].filter(t => tools.some(x => x.name === t)) }
   }
   catch (e) {
     console.error(`[ai] try failed: ${String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 160)}`)
-    return { reply: null, used: [] }
+    return { reply: null, kept: !!(e as { task?: string | null })?.task, used: [] }
   }
 })

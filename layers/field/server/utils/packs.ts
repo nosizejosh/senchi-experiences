@@ -4,11 +4,12 @@ import { fieldPack, fieldPhoto, fieldProspect } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
-import { destroyFieldPhoto, drawFieldPhoto, storeFieldPhoto } from '../../../files/server/utils/fieldPhoto'
+import { drawFieldPhoto, storeFieldPhoto } from '../../../files/server/utils/fieldPhoto'
 import { PACK_RULES, type PackRules } from '../../shared/utils/packRules'
 import { checkPack, clashes, emptyPack, PACK_LIMITS, packItems, sameAnswer, type FieldPhotoKind, type PackField } from '../../shared/utils/packs'
-import type { ProspectCategory, ProspectView } from '../../shared/utils/scouts'
-import { ownProspect, oneProspect, packView, scoutRefusal, type ScoutMe, type FieldTx } from './prospects'
+import type { ProspectView } from '../../shared/utils/scouts'
+import { queueCopies } from './photoCopies'
+import { noProspect, ownProspect, oneProspect, packView, scoutRefusal, type ScoutMe, type FieldTx } from './prospects'
 
 /**
  * A prospect's pack and its photos (#1103, D444). Written by its scout alone,
@@ -18,7 +19,7 @@ import { ownProspect, oneProspect, packView, scoutRefusal, type ScoutMe, type Fi
  */
 async function theirs(tx: FieldTx, me: ScoutMe, id: string) {
   const [p] = await tx.select().from(fieldProspect).where(ownProspect(me, id)).for('update').limit(1)
-  if (!p) throw scoutRefusal(404, 'No such prospect')
+  if (!p) throw await noProspect(me, id, tx)
   const [pack] = await tx.select().from(fieldPack).where(eq(fieldPack.prospectId, id)).limit(1)
   return { p, pack }
 }
@@ -30,7 +31,7 @@ export async function changePack(me: ScoutMe, id: string, change: Partial<Record
   if ('problem' in checked) throw scoutRefusal(422, checked.problem, { reason: 'check' })
   return await getAdminDB().transaction(async (tx) => {
     const { p, pack } = await theirs(tx, me, id)
-    const now = pack ? packView(pack) : emptyPack(p.category as ProspectCategory)
+    const now = pack ? packView(pack) : emptyPack(p.category)
     const set = checked.fields
     const changed = (Object.keys(set) as PackField[]).filter(k => !sameAnswer(now[k], set[k]))
     if (!changed.length && pack) return await oneProspect(me, id, tx)
@@ -53,7 +54,7 @@ export async function sendPack(me: ScoutMe, id: string): Promise<ProspectView> {
     const { p, pack } = await theirs(tx, me, id)
     if (pack?.status === 'submitted') return await oneProspect(me, id, tx)
     const photos = await tx.select({ kind: fieldPhoto.kind }).from(fieldPhoto).where(eq(fieldPhoto.prospectId, id))
-    const missing = packItems(pack ? packView(pack) : emptyPack(p.category as ProspectCategory), photos as Array<{ kind: FieldPhotoKind }>, rules).filter(i => i.needed && !i.done)
+    const missing = packItems(pack ? packView(pack) : emptyPack(p.category), photos as Array<{ kind: FieldPhotoKind }>, rules).filter(i => i.needed && !i.done)
     if (missing.length || !pack) throw scoutRefusal(422, `Not ready to send. Still missing: ${missing.map(i => i.label.toLowerCase()).join(', ')}.`, { reason: 'incomplete', missing: missing.map(i => i.key) })
     if (p.status === 'declined') throw scoutRefusal(409, 'They said no. If that changed, log a visit first.', { reason: 'declined' })
     await tx.update(fieldPack).set({ status: 'submitted', submittedAt: new Date() }).where(eq(fieldPack.id, pack.id))
@@ -100,34 +101,29 @@ export async function addFieldPhoto(me: ScoutMe, id: string, photo: PhotoInput, 
   const drawn = await drawFieldPhoto(await read())
   // As the database writes them: the copy's place is made of all three
   const at = { organizationId: me.orgId, prospectId: id.toLowerCase(), id: photo.id.toLowerCase() }
+  // Refused meanwhile, or the server stopped half way: the copy goes in ten minutes unless its row is there by then
+  await queueCopies({ organizationId: at.organizationId, prospectId: at.prospectId, ids: [at.id] }, db, 600)
   await storeFieldPhoto(at, drawn)
-  let there = false
-  try {
-    there = await db.transaction(async (tx) => {
-      if (await roomFor(tx, me, id, photo, rules)) return true
-      await tx.insert(fieldPhoto).values({ ...at, kind: photo.kind, takenBy })
-      await trace({ action: 'prospect.photo_added', subject: { type: 'field_prospect', id }, userId: me.userId, facts: { kind: photo.kind } }, tx)
-      return true
-    })
-  }
-  finally {
-    if (!there) await destroyFieldPhoto(at)
-  }
+  await db.transaction(async (tx) => {
+    if (await roomFor(tx, me, id, photo, rules)) return
+    await tx.insert(fieldPhoto).values({ ...at, kind: photo.kind, takenBy })
+    await trace({ action: 'prospect.photo_added', subject: { type: 'field_prospect', id }, userId: me.userId, facts: { kind: photo.kind } }, tx)
+  })
   return await oneProspect(me, id)
 }
 
-/** Takes a photo off: the record first, then its copy, outside the lock so a slow store holds nothing up */
+/** Takes a photo off: its row, then its copy by a job queued with it. It counts as a change, or taking off the newest photo would bring the day the prospect is deleted forward (#1139) */
 export async function removeFieldPhoto(me: ScoutMe, id: string, photoId: string): Promise<ProspectView> {
-  const gone = await getAdminDB().transaction(async (tx) => {
+  await getAdminDB().transaction(async (tx) => {
     const { pack } = await theirs(tx, me, id)
     const [row] = await tx.select().from(fieldPhoto).where(and(eq(fieldPhoto.id, photoId), eq(fieldPhoto.prospectId, id))).limit(1)
-    if (!row) return null
+    if (!row) return
     if (pack?.status === 'submitted') throw scoutRefusal(409, SENT, { reason: 'sent' })
     await tx.delete(fieldPhoto).where(eq(fieldPhoto.id, photoId))
+    await tx.update(fieldProspect).set({ updatedAt: new Date() }).where(eq(fieldProspect.id, id))
+    await queueCopies({ organizationId: row.organizationId, prospectId: id, ids: [row.id] }, tx)
     await trace({ action: 'prospect.photo_removed', subject: { type: 'field_prospect', id }, userId: me.userId, facts: { kind: row.kind } }, tx)
-    return row
   })
-  if (gone) await destroyFieldPhoto(gone)
   return await oneProspect(me, id)
 }
 
