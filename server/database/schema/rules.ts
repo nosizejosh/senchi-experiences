@@ -9,11 +9,12 @@
  * nobody. RLS on with no policy: only the server reads it, for sys-admins.
  * docs/code/71-rulebook.md
  */
-import { bigint, boolean, check, date, index, jsonb, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, date, index, integer, jsonb, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { organization } from './organization'
+import { paymentRefund } from './booking'
 
 export const ruleMeasure = pgTable('rule_measure', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
@@ -101,6 +102,65 @@ export const ruleRun = pgTable('rule_run', {
   check('rule_run_level_check', sql`${t.level} between 1 and 3`),
   check('rule_run_words_check', sql`${t.playbook} ~ '^[a-z][a-z0-9-]{2,60}$' and ${t.ruleId} ~ '^R[1-9][0-9]{0,2}$' and ${t.subject} ~ '^[a-z0-9:-]{0,80}$' and ${t.action} ~ '^[a-z][a-z_]{2,60}$' and coalesce(char_length(${t.reason}), 0) <= 300`),
   check('rule_run_undone_check', sql`(${t.status} = 'undone') = (${t.undoneAt} is not null)`)
+])
+
+/**
+ * Something that waits for a yes (#1090, D451): what a playbook prepared at
+ * level 3, a desk drafted, or a person asked for. Approving does what `title`
+ * and `will` say and nothing else: `seal` is a hash over them, the input and
+ * what they stand on (`now`), worked out again before anything is done.
+ *
+ * waiting | doing (claimed by a yes) | approved | failed | unsure (it may have
+ * been done: a person looks, nothing does it again) | declined | expired |
+ * withdrawn (nothing was left to approve)
+ *
+ * Declines and edits stay, with why, so a rule's level can be judged on them.
+ * Always 82Brands' own. RLS on with no policy: only the server reads it, for
+ * sys-admins. docs/code/76-playbooks.md
+ */
+export const APPROVAL_STATUSES = ['waiting', 'doing', 'approved', 'failed', 'unsure', 'declined', 'expired', 'withdrawn'] as const
+export const approval = pgTable('approval', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** Always the platform organisation; the server sets it */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  /** One of KINDS (layers/rules/server/approvals/kinds.ts) */
+  kind: text('kind').notNull(),
+  input: jsonb('input').$type<Record<string, unknown>>().notNull(),
+  /** As it was asked, when an approver has changed it */
+  firstInput: jsonb('first_input').$type<Record<string, unknown>>(),
+  title: text('title').notNull(),
+  will: text('will').notNull(),
+  why: jsonb('why').$type<string[]>().notNull(),
+  now: jsonb('now').$type<Record<string, unknown>>(),
+  seal: text('seal').notNull(),
+  /** One more each time it is shown again as something else */
+  version: integer('version').notNull().default(1),
+  /** playbook | desk | person */
+  source: text('source').notNull(),
+  runId: uuid('run_id').references(() => ruleRun.id, { onDelete: 'restrict' }),
+  desk: text('desk'),
+  /** The refund a yes reserved, in the same transaction: what came of it is read from there */
+  refundId: uuid('refund_id').references(() => paymentRefund.id, { onDelete: 'set null' }),
+  requestedBy: uuid('requested_by').references(() => user.id, { onDelete: 'set null' }),
+  editedBy: uuid('edited_by').references(() => user.id, { onDelete: 'set null' }),
+  status: text('status').$type<typeof APPROVAL_STATUSES[number]>().notNull().default('waiting'),
+  /** Why somebody said no, in their words */
+  reason: text('reason'),
+  /** What came of it, in ours */
+  result: text('result'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  decidedBy: uuid('decided_by').references(() => user.id, { onDelete: 'set null' }),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  /** When the team was told of its latest news */
+  toldAt: timestamp('told_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  /** One at a time for a run: tried again after it didn't work, it is a new one */
+  uniqueIndex('approval_run_once').on(t.runId).where(sql`${t.status} in ('waiting', 'doing')`),
+  index('approval_waiting_idx').on(t.organizationId, t.status, t.expiresAt),
+  check('approval_status_check', sql`${t.status} in ('waiting', 'doing', 'approved', 'failed', 'unsure', 'declined', 'expired', 'withdrawn')`),
+  check('approval_source_check', sql`(${t.source} = 'playbook' and ${t.runId} is not null) or (${t.source} = 'desk' and ${t.desk} is not null) or ${t.source} = 'person'`),
+  check('approval_words_check', sql`${t.kind} ~ '^[a-z][a-z_]{2,60}$' and ${t.seal} ~ '^[0-9a-f]{64}$' and coalesce(char_length(${t.reason}), 0) <= 300`)
 ])
 
 /**

@@ -1,5 +1,5 @@
 import { and, desc, eq, ne } from 'drizzle-orm'
-import { corporateAccount, organization, ruleRun } from '~~/server/database/schema'
+import { approval, corporateAccount, organization, ruleRun } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { instantIsPaused, instantProducts, pauseInstant, resumeInstant } from '../../../catalogue/server/utils/instantPause'
 import { creditOf, setCreditTerms } from '../../../booking/server/utils/credit'
@@ -22,7 +22,7 @@ import type { ActionKey, Door, Playbook } from './registry'
  *   left as they made it, and said.
  */
 export type Run = typeof ruleRun.$inferSelect
-export interface Ready { title: string, /** What acting on it does */ will: string, /** Why there is nothing to do */ nothing?: string }
+export interface Ready { title: string, /** What acting on it does */ will: string, /** What it stands on that its words may leave out: sealed with them (#1090) */ stands?: unknown, /** Why there is nothing to do */ nothing?: string }
 export interface Action {
   label: string
   door: Door | null
@@ -72,7 +72,7 @@ export const ACTIONS: Record<ActionKey, Action> = {
       if (await instantIsPaused(id)) return { title: `Keep ${name}'s instant booking paused`, will: 'It is paused already, from an earlier task. This keeps it paused when that one is undone.' }
       const stops = await instantProducts(id)
       if (!stops.length) return { title, will: '', nothing: 'None of its stops is booked at once: each asks the partner first.' }
-      return { title, will: `${list(stops.map(s => s.name))} ${stops.length === 1 ? 'is' : 'are'} sold on request: the partner says yes to each before it is confirmed. Bookings already made stay as they are.` }
+      return { title, stands: stops.map(s => s.id).sort(), will: `${list(stops.map(s => s.name))} ${stops.length === 1 ? 'is' : 'are'} sold on request: the partner says yes to each before it is confirmed. Bookings already made stay as they are.` }
     },
     async act(run) {
       return await pauseInstant(idIn(run.subject, 'partner')) ? 'Paused. New bookings ask the partner first.' : 'It was paused already.'
@@ -141,6 +141,13 @@ export const ACTIONS: Record<ActionKey, Action> = {
   }
 }
 
+/** The approval this run is being done under: claimed by a yes, for this run and no other */
+async function claimedFor(runId: string, approvalId: string | null): Promise<string | null> {
+  if (!approvalId) return null
+  const [a] = await getAdminDB().select({ id: approval.id }).from(approval).where(and(eq(approval.id, approvalId), eq(approval.runId, runId), eq(approval.status, 'doing'))).limit(1)
+  return a?.id ?? null
+}
+
 /**
  * The only way an action is done. One behind a door needs the approval it is
  * done under, so no level, switch or caller can reach it otherwise (D88)
@@ -148,7 +155,7 @@ export const ACTIONS: Record<ActionKey, Action> = {
 export async function perform(run: Run, by: string | null, approvalId: string | null = null): Promise<string> {
   const a = ACTIONS[run.action as ActionKey]
   if (!a) throw createError({ statusCode: 409, statusMessage: 'The app can\'t do this any more.' })
-  mustBeApproved(a.door, approvalId)
+  mustBeApproved(a.door, a.door ? await claimedFor(run.id, approvalId) : null)
   return a.act(run, by)
 }
 

@@ -64,6 +64,7 @@ A group's review before a save says what follows a change: "New bookings and ask
 | Go hunts: minutes between a team's finds (10), people in a team (4), people one marshal looks after (6), ends before sunset by (60 minutes), the longest (3 hours) | `layers/trails/shared/utils/huntRules.ts` `HUNT_RULES` | System → Planner (`rules.hunts`); owner platform; kept on a hunt (`hunt.rules`) | D386 (#934) |
 | The business limits, rules R1 to R38, what level 2 asks first, how many days the measures are worked out again each night (35), and how long a cash balance counts (7 days, 1 to 31): listed in [71](71-rulebook.md) | `layers/rules/shared/utils/rulebook.ts` `RULEBOOK`, `RAISING_GROUP` | System → Rules (`rules.r1` onward); owner platform | D430 to D432 (#1086, #1087, #1091) |
 | What the rules do by themselves: a switch for each playbook, all off | `layers/rules/server/playbooks/registry.ts` `PLAYBOOK_RULES`, `PLAYBOOKS` | System → Rules → Playbooks (`rules.playbooks`); owner platform. Their limits and levels are the rulebook's | D449 (#1089) |
+| How long something waits for a yes (72 hours; 48 for money) | `layers/rules/server/approvals/settings.ts` `APPROVAL_RULES` | System → Approvals (`rules.approvals`); owner platform; what waits already keeps its time | D451 (#1090) |
 | What the control room calls close (10% of a limit, 0 to 50), how far back a trend goes (90 days, 14 to 365), how old a number may be (2 days, 1 to 14; one read each hour 3 hours, 2 to 24), when a stop date is close (60 days, 7 to 365), and the day its week ends on (Saturday) | `layers/rules/shared/utils/controlRoom.ts` `CONTROL_ROOM_RULES` | System → Control room (`rules.control-room`); owner platform | D446 (#1088) |
 | How long a risk's review lasts (35 days) and how early a paper is flagged (30) | R38 in `layers/rules/shared/utils/rulebook.ts` | System → Rules (`rules.r38`); owner platform | D448 (#1125) |
 | People around: on or off (off), the lawyer has said yes (not yet; the live site needs both, D409), message guests when someone asks or says yes (on, D410), others can see a guest from (3 days before), things to be up for (3), a number shows from (3 people), seats at a table (4), tables open (2), asks waiting (3), cleared after the trip by (30 days; chats too) | `layers/around/shared/utils/aroundRules.ts` `AROUND_RULES` | System → Planner (`rules.people-around`); owner platform | D387 (#935), D409, D410 (#982) |
@@ -210,6 +211,7 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 
 | File | Count | What |
 | --- | --- | --- |
+| `layers/rules/server/approvals/approvals.ts` | 1 | an approval still being done after 10 minutes was cut off, and is for a person to look at (technical, D451) |
 | `layers/rules/server/playbooks/run.ts` | 1 | a playbook's action still going after 5 minutes was cut off, and is taken up again (technical, D449) |
 | `layers/booking/server/api/admin/platform/home.get.ts` | 1 | a report covers at most 400 days (technical) |
 | `layers/booking/server/api/host/[slug]/home.get.ts` | 1 | the same |

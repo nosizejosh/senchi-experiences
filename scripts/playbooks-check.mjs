@@ -404,6 +404,7 @@ catch (e) {
   check(false, `stopped: ${e.message}`)
 }
 finally {
+  await q('DELETE FROM approval WHERE created_at >= $1', [startedAt])
   await q('DELETE FROM rule_run WHERE created_at >= $1 OR id IN (SELECT id FROM rule_run WHERE subject = ANY($2))', [startedAt, [`partner:${deal.partner}`, `company:${made.company}`]])
   await q('UPDATE partnership SET instant_paused_at = NULL WHERE id = $1', [deal.id])
   if (before.bundle) await q(`UPDATE theme SET default_bundle = $1 WHERE slug = 'lake-day-out'`, [JSON.stringify(before.bundle)])

@@ -1,21 +1,18 @@
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
-import { createHash } from 'node:crypto'
 import { organization, ruleMeasure, ruleRun, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { resendInstance } from '~~/server/utils/drivers'
 import { getRules } from '~~/server/utils/ruleSettings'
-import { alertTeam } from '~~/server/utils/teamAlert'
 import { trace } from '../../../activity/server/utils/trace'
 import { addDays } from '../../../catalogue/shared/utils/stayDates'
-import { attentionRecipients } from '../../../booking/server/utils/attention'
-import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { businessRule, RULE_LEVELS, type RuleLevel } from '../../shared/utils/rulebook'
 import { accraToday } from '../measures/series'
 import { MEASURES } from '../measures/work'
+import { askForRun, beingApproved, nudge, showAgainFor, withdrawFor } from '../approvals/approvals'
 import { ruleLimits, ruleOwnerEmail } from '../utils/rulebook'
 import { ACTIONS, nameOf, perform, putBack, type Run } from './actions'
 import { judge, newlyCrossed, type Crossed, type Part } from './judge'
 import { DOOR_WORDS, PLAYBOOK_RULES, playbook, PLAYBOOKS, runLevel, type ActionKey, type Playbook } from './registry'
+import { tellTeam } from './tell'
 
 /**
  * Running the playbooks (#1089, D449). Each hour, after the measures: every
@@ -73,6 +70,8 @@ export async function lookAtPlaybooks(): Promise<Looked> {
     if (r.decidedBy || on[r.playbook] === 'on') await finish(r, r.decidedBy)
     else await db.update(ruleRun).set({ status: 'failed', result: 'The server stopped while it was being done, and its playbook is off now. Do it, or decline it.', toldAt: null }).where(and(eq(ruleRun.id, r.id), eq(ruleRun.status, 'acting')))
   }
+  // A stop just after it was written, or just after its yes: nothing asks for it now
+  for (const r of await db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), eq(ruleRun.status, 'waiting'), sql`not exists (select 1 from approval a where a.run_id = ${ruleRun.id} and a.status in ('waiting', 'doing'))`))) await askForRun(r)
   for (const p of PLAYBOOKS) {
     try {
       const open = await db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), eq(ruleRun.playbook, p.id), isNull(ruleRun.endedAt)))
@@ -120,6 +119,8 @@ async function goOn(run: Run, p: Playbook, crossed: Crossed[], level: RuleLevel)
     const more = fresh.map(c => ({ ...c, says: c.says.replaceAll('{name}', name) }))
     const [r] = await db.update(ruleRun).set({ crossed: [...run.crossed, ...more], toldAt: null }).where(and(eq(ruleRun.id, run.id), eq(ruleRun.status, run.status), isNull(ruleRun.endedAt))).returning()
     if (r) await say('task', r, { facts: { status: r.status }, crossed: more })
+    // What waits for a yes says it too, or the first yes would be to reasons that are old
+    if (r?.status === 'waiting') await showAgainFor(r.id)
     return false
   }
   if (level < 1) return false
@@ -141,15 +142,16 @@ async function start(org: string, p: Playbook, level: RuleLevel, subject: string
     return r
   })
   if (run?.status === 'acting') await finish(run, null)
+  if (run?.status === 'waiting') await askForRun(run)
   return !!run
 }
 
 /** Does it, and says what came of it. Never throws: a no from another layer is the task's own news, for a person */
-async function finish(run: Run, by: string | null): Promise<Run> {
+async function finish(run: Run, by: string | null, approvalId: string | null = null): Promise<Run> {
   const db = getAdminDB()
   let done: Run | undefined
   try {
-    const result = await perform(run, by);
+    const result = await perform(run, by, approvalId);
     [done] = await db.update(ruleRun).set({ status: 'done', doneAt: new Date(), result }).where(and(eq(ruleRun.id, run.id), eq(ruleRun.status, 'acting'))).returning()
     if (done) await say('done', done, { userId: by })
   }
@@ -158,17 +160,29 @@ async function finish(run: Run, by: string | null): Promise<Run> {
     const ours = e as { statusCode?: number, statusMessage?: string, message?: string }
     const words = ours.statusCode && ours.statusCode < 500 ? String(ours.statusMessage ?? ours.message).slice(0, 300) : 'Something went wrong on our side. Try it again.'
     if (!ours.statusCode || ours.statusCode >= 500) console.error(`[rules] ${run.playbook} didn't act: ${(e as { cause?: { code?: string } })?.cause?.code ?? (e as Error)?.name}`);
-    [done] = await db.update(ruleRun).set({ status: 'failed', result: words, toldAt: null }).where(and(eq(ruleRun.id, run.id), eq(ruleRun.status, 'acting'))).returning()
+    [done] = await db.update(ruleRun).set({ status: 'failed', result: words, ...(approvalId ? {} : { toldAt: null }) }).where(and(eq(ruleRun.id, run.id), eq(ruleRun.status, 'acting'))).returning()
     if (done) await say('failed', done, { userId: by, words: { error: words } })
   }
   return done ?? run
 }
 
+const BACK = 'The number came back inside its limit before anyone answered.'
 /** The number is back inside its limit: a task nobody answered closes, a banner comes down, and what was done stays for a person to undo */
 async function end(run: Run) {
-  const over = ['open', 'waiting', 'failed'].includes(run.status) || (run.status === 'done' && ACTIONS[run.action as ActionKey]?.endsWithBreach)
+  if (run.status === 'waiting') {
+    if (!await withdrawFor(run.id, BACK)) {
+      // Being approved this moment: the next look ends it, as what it is by then. Never asked for: it ends here
+      if (await beingApproved(run.id)) return
+      await runNotApproved(getAdminDB(), run.id, 'withdrawn', BACK)
+    }
+    run = { ...run, status: 'nothing' }
+    const [r] = await getAdminDB().update(ruleRun).set({ status: 'passed', result: BACK, endedAt: new Date() }).where(and(eq(ruleRun.id, run.id), eq(ruleRun.status, 'nothing'), isNull(ruleRun.endedAt))).returning()
+    if (r) await say('over', r, { facts: { status: r.status } })
+    return
+  }
+  const over = ['open', 'failed'].includes(run.status) || (run.status === 'done' && ACTIONS[run.action as ActionKey]?.endsWithBreach)
   // Only as it was read: one accepted a moment ago is ended by the next look, as what it is by then
-  const [r] = await getAdminDB().update(ruleRun).set({ endedAt: new Date(), ...(over ? { status: 'passed' as const, result: run.status === 'done' ? 'The number is back inside its limit, so it came down.' : 'The number came back inside its limit before anyone answered.' } : {}) })
+  const [r] = await getAdminDB().update(ruleRun).set({ endedAt: new Date(), ...(over ? { status: 'passed' as const, result: run.status === 'done' ? 'The number is back inside its limit, so it came down.' : BACK } : {}) })
     .where(and(eq(ruleRun.id, run.id), eq(ruleRun.status, run.status), isNull(ruleRun.endedAt))).returning()
   if (r) await say('over', r, { facts: { status: r.status } })
 }
@@ -189,7 +203,14 @@ const ALREADY: Partial<Record<Run['status'], string>> = { acting: 'It is being d
 export async function acceptRun(id: string, userId: string) {
   const r = await runOf(id)
   if (r.status !== 'open' && r.status !== 'failed') throw createError({ statusCode: 409, statusMessage: ALREADY[r.status] ?? 'It can\'t be done now.' })
-  if (r.level === 3) throw createError({ statusCode: 409, statusMessage: ALREADY.waiting! })
+  if (r.level === 3) {
+    // It was approved and didn't work: another try is another yes
+    const [again] = await getAdminDB().update(ruleRun).set({ status: 'waiting' }).where(and(eq(ruleRun.id, id), eq(ruleRun.status, 'failed'))).returning()
+    if (again) await askForRun(again)
+    await nudge()
+    const now = await runOf(id)
+    return now.status === 'waiting' ? { status: now.status, result: 'It waits for a yes in Approvals.' } : { status: now.status, result: now.result }
+  }
   const p = playbook(r.playbook)
   if (!p) throw createError({ statusCode: 409, statusMessage: 'The app doesn\'t do this any more. Decline it, and do it by hand.' })
   const now = await ACTIONS[p.action].ready(r.subject, p, await nameOf(r.subject))
@@ -226,6 +247,21 @@ export async function declineRun(id: string, reason: string, userId: string) {
   return { status: r.status }
 }
 
+/** What an approval did for its run (`kinds.ts`): claimed by it, so it is done once, and counted as done as it was written */
+export async function approveRunFor(id: string, by: string, approvalId: string): Promise<{ status: 'approved' | 'failed', result: string }> {
+  // Told already: the inbox says what waits, and what didn't work
+  const [mine] = await getAdminDB().update(ruleRun).set({ status: 'acting', decidedBy: by, decidedAt: new Date(), accepted: true, toldAt: new Date() }).where(and(eq(ruleRun.id, id), eq(ruleRun.status, 'waiting'))).returning()
+  if (!mine) return { status: 'failed', result: ALREADY[(await runOf(id)).status] ?? 'The rule doesn\'t ask for it any more.' }
+  const done = await finish(mine, by, approvalId)
+  return { status: done.status === 'done' ? 'approved' : 'failed', result: done.result ?? '' }
+}
+
+/** Nobody said yes: the run says what came of it, in the approval's own transaction */
+export async function runNotApproved(tx: Parameters<typeof trace>[1] & Pick<ReturnType<typeof getAdminDB>, 'update'>, id: string, how: 'declined' | 'expired' | 'withdrawn', result: string | null, by?: { userId: string, reason: string }) {
+  const [r] = await tx.update(ruleRun).set({ status: how === 'withdrawn' ? 'nothing' : how, result, reason: by?.reason ?? null, decidedBy: by?.userId ?? null, decidedAt: new Date() }).where(and(eq(ruleRun.id, id), eq(ruleRun.status, 'waiting'))).returning()
+  if (r) await say(how === 'declined' ? 'declined' : 'over', r, { userId: by?.userId, facts: { status: r.status }, words: { reason: by?.reason } }, tx)
+}
+
 /** Puts back what stood before, whoever or whatever did it */
 export async function undoRun(id: string, userId: string) {
   const r = await runOf(id)
@@ -248,36 +284,27 @@ export async function flagsUp(): Promise<Array<{ id: string, rule: string, title
 /**
  * One message for everything a look started: the attention addresses, the
  * rule's owner when that is somebody else, and the team's phones (D339).
- * Phones get rule numbers alone. A refused email goes with the next look
+ * Phones get rule numbers alone. A refused email goes with the next look. One
+ * that waits for an approval is told by the inbox (approvals.ts)
  */
 async function tellOwners(org: string) {
   const db = getAdminDB()
-  const news = await db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), isNull(ruleRun.toldAt), inArray(ruleRun.status, ['open', 'waiting', 'failed', 'done']))).orderBy(ruleRun.createdAt).limit(50)
+  const news = await db.select().from(ruleRun).where(and(eq(ruleRun.organizationId, org), isNull(ruleRun.toldAt), inArray(ruleRun.status, ['open', 'failed', 'done']))).orderBy(ruleRun.createdAt).limit(50)
   if (!news.length) return
-  const config = useRuntimeConfig()
-  const base = String(config.public.baseURL || process.env.NUXT_APP_URL || '').replace(/\/$/, '')
-  const from = String(config.public.appNotifyEmail || process.env.NUXT_APP_NOTIFY_EMAIL || '')
-  const path = '82brands/system/rules'
-  const key = createHash('sha256').update(news.map(r => `${r.id} ${r.status}`).join()).digest('hex').slice(0, 16)
-  const waiting = news.filter(r => r.status !== 'done').length
-  const title = waiting ? `${waiting} ${waiting === 1 ? 'rule needs' : 'rules need'} you` : 'A rule acted by itself'
-  await alertTeam({ key: `playbooks:${key}`, title, what: `${[...new Set(news.map(r => r.ruleId))].join(', ')}.`, path, base })
-  const of = (rows: Run[]) => rows.map(r => `${r.ruleId} · ${r.title}\n${r.crossed.map(c => c.says).join('\n')}\n${r.status === 'done' ? `Done: ${r.result} You can undo it.` : r.status === 'failed' ? `It didn't work: ${r.result}` : r.will}`).join('\n\n')
-  const mails: Array<{ to: string[], rows: Run[] }> = [{ to: attentionRecipients(), rows: news }]
-  // Each to themselves: the outbox holds a whole message when one address isn't allowed
+  const acted = news.filter(r => r.status === 'done').length
+  const itself = news.some(r => r.status === 'done' && !r.decidedBy)
+  const waiting = news.length - acted
+  const words = (rows: Run[]) => rows.map(r => `${r.ruleId} · ${r.title}\n${r.crossed.map(c => c.says).join('\n')}\n${r.status === 'done' ? `Done: ${r.result} You can undo it.` : r.status === 'failed' ? `It didn't work: ${r.result}` : r.will}`).join('\n\n')
   const owners = new Map<string, Run[]>()
   for (const r of news) {
     const email = await ruleOwnerEmail(r.ruleId)
-    if (email && !mails[0]!.to.some(t => t.toLowerCase() === email.toLowerCase())) owners.set(email, [...(owners.get(email) ?? []), r])
+    if (email) owners.set(email, [...(owners.get(email) ?? []), r])
   }
-  for (const [email, rows] of owners) mails.push({ to: [email], rows })
-  let refused = false
-  for (const [i, m] of mails.entries()) {
-    if (!m.to.length || !from) continue
-    const res = await resendInstance.emails.send({ from: `${siteBrand().name} <${from}>`, to: m.to, subject: brandSubject(title), text: `${of(m.rows)}\n\nAnswer or undo in System, Rules: ${base}/admin/${path}\n` }, { idempotencyKey: `playbooks-${key}-${i}` })
-    if (res.error && (res.error as { name?: string }).name !== 'missing_api_key') refused = true
-  }
-  if (!refused) await db.update(ruleRun).set({ toldAt: new Date() }).where(inArray(ruleRun.id, news.map(r => r.id)))
+  const told = await tellTeam({
+    name: 'playbooks', ids: news.map(r => `${r.id} ${r.status}`), title: waiting ? `${waiting} ${waiting === 1 ? 'rule needs' : 'rules need'} you` : itself ? 'A rule acted by itself' : 'Another of a rule\'s limits was crossed',
+    what: `${[...new Set(news.map(r => r.ruleId))].join(', ')}.`, path: '82brands/system/rules', text: words(news), also: [...owners].map(([to, rows]) => ({ to, text: words(rows) }))
+  })
+  if (told) await db.update(ruleRun).set({ toldAt: new Date() }).where(inArray(ruleRun.id, news.map(r => r.id)))
 }
 
 export const RUN_WORDS: Record<Run['status'], string> = { open: 'Waits for you', waiting: 'Waits for an approval', acting: 'Being done', done: 'Done', failed: 'Didn\'t work', declined: 'Declined', undone: 'Undone', passed: 'Back inside its limit', nothing: 'Nothing to do', expired: 'Ran out' }
