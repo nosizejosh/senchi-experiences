@@ -175,9 +175,11 @@ const plannerLink = computed(() => `${planPath(view.value.theme)}?g=${code}`)
 /** The album opens on the trip's first day, Ghana time (D240) */
 const albumOpen = computed(() => !view.value.locked && !!view.value.date && new Date(now.value).toISOString().slice(0, 10) >= view.value.date)
 
+/** The day, and the town the trip is in when its stops' places say (#1198) */
+const when = () => `${longDay(view.value.date)}${view.value.town ? ` in ${view.value.town}` : ''}`
 /** On Ask to join the link may be anywhere: its preview names the occasion and the day, not the name they gave the plan, which can be a person's (#1130) */
 const linkTitle = computed(() => view.value.joinBy === 'ask' ? view.value.occasion : title.value)
-const about = () => view.value.locked ? 'A plan shared with you. Join to see it.' : openToMe.value ? `${longDay(view.value.date)}, with ${view.value.open!.organiser?.name ?? 'your organiser'}. See the day and take a place.` : view.value.joinBy === 'ask' ? `${longDay(view.value.date)}. See the day and ask to join.` : `The plan for ${longDay(view.value.date)}. Vote on the choices and comment.`
+const about = () => view.value.locked ? 'A plan shared with you. Join to see it.' : openToMe.value ? `${when()}, with ${view.value.open!.organiser?.name ?? 'your organiser'}. See the day and take a place.` : view.value.joinBy === 'ask' ? `${longDay(view.value.date)}. See the day and ask to join.` : `The plan for ${when()}. Vote on the choices and comment.`
 useSeoMeta({
   title: () => openToMe.value ? `${title.value}, ${shortDay(view.value.date)} · ${appName}` : `${linkTitle.value}, planned together · ${appName}`,
   ogTitle: () => openToMe.value ? (isQuiet(view.value.theme) ? title.value : `Come along: ${title.value}`) : `${linkTitle.value}: plan it together`,

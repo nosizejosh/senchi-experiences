@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { booking, bookingLine, groupAsk, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, weatherChange, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -30,6 +30,7 @@ import { dropHuntPlayers, forgetHunts, huntOnPlan } from '../../../trails/server
 import { openViewOf, strangerTrip, type OpenTripView } from '../../../organisers/server/utils/openTrips'
 import { asksFirst, askViewOf, doorOf, forgetOldAsks, keepOut, type AskRow, type AskView, type DoorView } from './groupAsks'
 import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
+import { planTown } from './planTown'
 
 /**
  * Shared trip plans (#99, D160, D161). Everything the group routes share:
@@ -356,6 +357,8 @@ export interface GroupView {
   booked: boolean
   plan: GroupPlanBody
   stops: GroupViewStop[]
+  /** The town the trip is in, in words, for its link (#1198); null when no stop's place is known, and on a locked plan */
+  town: string | null
   total: { totalPesewas: number | null, pricedTotalPesewas: number, perPersonPesewas: number | null, toConfirm: number } | null
   members: Array<{ id: string, firstName: string, face: string, organiser: boolean }>
   questions: GroupViewQuestion[]
@@ -445,9 +448,12 @@ export async function linkedCompany(groupId: string): Promise<string | null> {
   return (r.rows[0] as { name?: string } | undefined)?.name ?? null
 }
 
+/** A plan's booking that stands: not ended, and not a hold that ran out. `b`: the booking's alias in the caller's query */
+export const heldOrBooked = (b: SQL) => sql`${b}.status not in ('cancelled', 'refunded', 'expired') and not (${b}.status = 'awaiting_payment' and ${b}.hold_expires_at < now())`
+
 /** The group has a booking that still stands, a held one included */
 export async function linkedBooking(tx: Pick<Db, 'execute'>, groupId: string): Promise<boolean> {
-  const r = await tx.execute(sql`select 1 from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') and not (status = 'awaiting_payment' and hold_expires_at < now()) limit 1`)
+  const r = await tx.execute(sql`select 1 from booking b where b.group_plan_id = ${groupId}::uuid and ${heldOrBooked(sql`b`)} limit 1`)
   return r.rows.length > 0
 }
 
@@ -495,10 +501,10 @@ export async function bookedDay(groupId: string): Promise<BookedDay | null> {
     db.select({ productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day, startTime: bookingLine.startTime, arrival: bookingLine.arrival, amountPesewas: bookingLine.amountPesewas, unitPricePesewas: bookingLine.unitPricePesewas, units: bookingLine.units, unitLabel: bookingLine.unitLabel }).from(bookingLine)
       // What a guest ordered in their flat isn't a stop of the trip (#66)
       .where(and(eq(bookingLine.bookingId, b.id), notInArray(bookingLine.status, ['cancelled', 'declined']), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder), asc(bookingLine.day)),
-    db.select({ kind: weatherChange.kind, to: weatherChange.swapProductSlug, difference: weatherChange.differencePesewas, from: bookingLine.productSlug, stays: sql<string[] | null>`(select array_agg(s.product_slug) from booking_line s where s.id = ${weatherChange.stayLineId} or s.id::text in (select n->>'lineId' from jsonb_array_elements(coalesce(${weatherChange.priced}->'nights', '[]'::jsonb)) n))` }).from(weatherChange).innerJoin(bookingLine, eq(bookingLine.id, weatherChange.lineId))
+    db.select({ kind: weatherChange.kind, to: weatherChange.swapProductSlug, difference: weatherChange.differencePesewas, from: bookingLine.productSlug, stays: sql<string[] | null>`(select array_agg(s.product_slug) from booking_line s where s.id = ${weatherChange.stayLineId} or s.id::text in (select n->>'lineId' from jsonb_array_elements(coalesce(${weatherChange.priced}->'nights', '[]'::jsonb)) n))`, also: sql<string[] | null>`(select array_agg(a->>'product') from jsonb_array_elements(coalesce(${weatherChange.priced}->'also', '[]'::jsonb)) a)` }).from(weatherChange).innerJoin(bookingLine, eq(bookingLine.id, weatherChange.lineId))
       .where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'))).orderBy(asc(weatherChange.appliedAt))
   ])
-  return { ...b, lines, swaps: changes.flatMap(c => c.kind === 'swap' && c.to ? [{ from: c.from, to: c.to }] : []), repriced: [...new Set(changes.flatMap(c => [...(c.kind === 'swap' ? (c.to ? [c.to] : []) : c.difference !== 0 ? [c.from] : []), ...(c.stays ?? [])]))] }
+  return { ...b, lines, swaps: changes.flatMap(c => c.kind === 'swap' && c.to ? [{ from: c.from, to: c.to }] : []), repriced: [...new Set(changes.flatMap(c => [...(c.kind === 'swap' ? (c.to ? [c.to] : []) : c.difference !== 0 ? [c.from, ...(c.also ?? [])] : []), ...(c.stays ?? [])]))] }
 }
 
 /** A booked day as the trip page lays it out (`/api/trips/:token`): the lines as they are now, so a stop the weather moved or swapped shows where it went */
@@ -651,6 +657,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null, asked: AskRow
     booked: !!booked,
     plan,
     stops,
+    town: await planTown(stops.map(s => s.product)),
     total,
     members: members.map(m => ({ id: m.id, firstName: m.firstName, face: faceLetters(m.firstName, allNames), organiser: m.role === 'organiser' })),
     // Booked: nothing is left to decide, and its stop may be gone (#753)
@@ -730,6 +737,7 @@ function lockedView(g: GroupRow): GroupView {
     booked: false,
     plan: { theme: '', date: '', guests: 0, stops: [] },
     stops: [],
+    town: null,
     total: null,
     members: [],
     questions: [],

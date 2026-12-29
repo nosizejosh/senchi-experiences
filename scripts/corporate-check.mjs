@@ -120,10 +120,10 @@ try {
   // The seeds' team-day stops are drafts priced by quote: the cruise has a net rate (so a floor), the others none yet
   check(ps.every(Boolean) && ps[2].floorPesewas > 35000 && ps[0].floorPesewas === null && ps[1].floorPesewas === null, `the team day-out's three products are offered, the cruise with its floor (${ps.map(p => p?.floorPesewas).join(', ')})`)
   const cardPrice = [250000, 30000, ps[2].floorPesewas + 1000]
-  const card = { validFrom: inDays(0), validTo: inDays(364), note: 'Agreed with HR', reason: 'Corporate check', prices: ps.map((p, i) => ({ productId: p.id, unitPricePesewas: cardPrice[i] })) }
+  const card = { validFrom: inDays(0), validTo: inDays(364), note: 'Agreed with HR', reason: 'Corporate check', prices: ps.map((p, i) => ({ productId: p.id, priceBasis: p.priceBasis, unitPricePesewas: cardPrice[i] })) }
   r = await admin('POST', `${B}/companies/${acme}/cards`, { ...card, validTo: inDays(400) })
   check(r.status === 422 && /year at most/.test(r.text), `more than a year is refused (got ${r.status})`)
-  r = await admin('POST', `${B}/companies/${acme}/cards`, { ...card, prices: [{ productId: ps[2].id, unitPricePesewas: ps[2].floorPesewas - 100 }] })
+  r = await admin('POST', `${B}/companies/${acme}/cards`, { ...card, prices: [{ productId: ps[2].id, priceBasis: ps[2].priceBasis, unitPricePesewas: ps[2].floorPesewas - 100 }] })
   check(r.status === 422 && r.json?.data?.below?.[0]?.minPesewas === ps[2].floorPesewas, `a price under what it costs us is refused, naming the lowest (${r.json?.data?.below?.[0]?.minPesewas})`)
   const hidden = (await db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, status) VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Corporate check unpublished', 'per_person', 'unpublished') RETURNING id`, [host, `test-corp-off-${suffix}`])).rows[0].id
   hiddenId = hidden
