@@ -18,4 +18,4 @@
 - **Why:** a limit nobody acts on is decoration, and a response that lives in code can't be read, switched off or judged.
 - **Replaces:** nothing. Builds on D430, D431, D88 and D267.
 - **An undo of credit can be refused:** if System → Bookings allows less by now than the company had, it says what that was and a person gives new terms. Giving back more than today's bounds would need a change in the booking layer.
-- **Migration 0148** adds `rule_run` (row-level security on, no policy) and `partnership.instant_paused_at`.
+- **Migration 0150** adds `rule_run` (row-level security on, no policy) and `partnership.instant_paused_at`.
