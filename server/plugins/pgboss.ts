@@ -68,7 +68,7 @@ export default defineNitroPlugin(async (nitroApp) => {
   _boss = boss
   // How often each queue is asked for work (#1241, D465): wrapped before any layer registers one, like the next
   const pace = jobPace()
-  paceJobs(boss, pace)
+  await paceJobs(boss, pace)
   // Every job's events carry its queue and run (#990): wrapped before any layer registers one
   traceJobs(boss)
 
