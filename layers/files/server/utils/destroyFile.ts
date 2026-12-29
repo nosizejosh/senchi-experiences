@@ -1,7 +1,7 @@
 import { and, eq, isNull, ne, sql } from 'drizzle-orm'
 import { file, partnerCheck, partnerProfile, partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { CHECK_KINDS, type CheckKind } from '../../../catalogue/shared/utils/trust'
 import { isDestroyed } from '../../shared/utils/destroyFile'
 
@@ -73,9 +73,11 @@ export async function destroyOrgFile(args: {
   await args.storage.delete(row.path)
   await db.update(file).set({ originalName: '', fileName: '', path: '', url: null, isActive: false, updatedAt: new Date() }).where(eq(file.id, row.id))
   // No name in the audit: a name can itself be personal
-  await logAuditEvent({
-    userId: args.by, category: 'file', action: 'org_destroy', targetType: 'file', targetId: row.id, status: 'success',
-    details: JSON.stringify({ org: args.organizationSlug, type: row.mimeType, size: row.size })
+  await trace({
+    action: 'org_destroy',
+    userId: args.by,
+    subject: { type: 'file', id: row.id },
+    facts: { org: args.organizationSlug, type: row.mimeType, size: row.size }
   })
   return { ok: true, id: row.id }
 }

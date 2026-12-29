@@ -115,8 +115,8 @@ The words below come from the code. The day, code and amounts are booking T's an
 
 **Expected:** No balance reminder for it (nothing is left to pay).
 
-### B8. Reminder rows and audit rows hold no address · 5 min · sysadmin
-**Steps:** In Supabase, open `push_reminder` and `audit_log` (category `messages`).
+### B8. Reminder rows and the log hold no address · 5 min · sysadmin
+**Steps:** In Supabase, open `push_reminder` and `activity_event` (kind `message`).
 
 **Expected:** One row per reminder sent: booking, kind (trip or balance), date, status `sent`, phones. No email, phone number or push address anywhere in either.
 
@@ -255,7 +255,7 @@ Defaults are the values above (two days, 08:00 to 20:00, and so on). Put every s
 1. With two-step sign-in off, set **Push reminders: days before…** to 3, tap **Review and save**, write "Test" and tap **Save**.
 2. Turn two-step sign-in on and save again with "Testing F2".
 
-**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Push reminders: days before the trip and a balance's day: 2 days → **3 days**"; then "Reminders and alerts saved", and History shows your name, "Testing F2" and the change. The audit log has **rules.settings_changed** for rules.reminders.
+**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Push reminders: days before the trip and a balance's day: 2 days → **3 days**"; then "Reminders and alerts saved", and History shows your name, "Testing F2" and the change. System → Activity has **rules.settings_changed** for rules.reminders.
 
 ### F3. Times are picked from a list; bounds hold · 3 min · sysadmin
 **Steps:**

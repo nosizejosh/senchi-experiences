@@ -1,5 +1,5 @@
 import { requireAuth } from '~~/server/utils/auth'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { STAFF_PHOTO_MAX_BYTES, STAFF_PHOTO_WORDS } from '../../../shared/utils/staffPhoto'
 import { readOnePhoto } from '../../utils/photoUpload'
@@ -17,6 +17,6 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'cache-control', 'private, no-store')
   if (!allowRequest(`staff-photo:${user.id}`, 10, 60_000)) throw createError({ statusCode: 429, statusMessage: STAFF_PHOTO_WORDS.often })
   const image = await setStaffPhoto(user.id, await drawStaffPhoto(await readOnePhoto(event, STAFF_PHOTO_MAX_BYTES, STAFF_PHOTO_WORDS)))
-  await logAuditEvent({ userId: user.id, category: 'user', action: 'profile.photo_set', targetType: 'user', targetId: user.id, status: 'success' })
+  await trace({ action: 'profile.photo_set', userId: user.id, subject: { type: 'user', id: user.id } })
   return { image }
 })

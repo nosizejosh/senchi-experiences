@@ -1,4 +1,4 @@
-import { logAuditEvent } from './auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 import { resendInstance } from './drivers'
 import { auditMessage, markCovered, sendTemplate, type LogTarget } from './messageLog'
 import { safeSubject } from './outbox'
@@ -70,6 +70,7 @@ export interface Ledger {
 /** The guest kinds: those SMS and email always carried, then the ones that came with WhatsApp (D300) */
 export type GuestMessageKind = 'payment_receipt' | 'refund_receipt' | 'weather_alert' | 'split_reminder' | 'weather_move_answer' | 'weather_change'
   | 'occasion_open' | 'booking_received' | 'booking_confirmed' | 'booking_cancelled' | 'balance_due' | 'trip_reminder' | 'trip_today' | 'review_request' | 'around_ask' | 'around_yes'
+  | 'plan_asked' | 'plan_let_in' | 'plan_not_this_time' | 'plan_opened'
 
 export interface GuestMessage {
   kind: GuestMessageKind
@@ -123,13 +124,12 @@ const AUDIT_STATUS: Record<Outcome, 'success' | 'failure' | 'pending' | 'held'> 
 }
 
 async function audit (m: GuestMessage, channel: Channel, outcome: Outcome, error?: string | null) {
-  await logAuditEvent({
-    category: 'messages',
+  await trace({
     action: m.kind,
-    targetType: m.booking.id ? 'booking' : 'message',
-    targetId: m.booking.id ?? m.subject,
-    status: AUDIT_STATUS[outcome],
-    details: JSON.stringify({ ...(m.booking.code ? { code: m.booking.code } : {}), channel, outcome, ...(error ? { error: safeSubject(error) } : {}) })
+    subject: { type: m.booking.id ? 'booking' : 'message', id: m.booking.id ?? m.subject },
+    outcome: AUDIT_STATUS[outcome],
+    facts: { ...(m.booking.code ? { code: m.booking.code } : {}), channel, outcome, ...(error ? { error: safeSubject(error) } : {}) },
+    kind: 'message'
   })
 }
 

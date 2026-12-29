@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { member, user as userTable } from '../database/schema'
 import { receiptSettings } from '../../layers/booking/shared/utils/receipt'
-import { logAuditEvent } from './auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 import { getAdminDB } from './db-admin'
 import { resendInstance } from './drivers'
 import { safeSubject, sendStatus } from './outbox'
@@ -27,5 +27,5 @@ export async function emailAboutOrg(to: string[], subject: string, lines: string
     status = sendStatus(res as { data?: unknown, error?: unknown })
     if (status === 'failure') console.error(`[org-email] ${o.action} refused: ${safeSubject(String((res.error as { message?: string } | null)?.message ?? ''))}`)
   }
-  await logAuditEvent({ category: 'organization', action: o.action, targetType: 'organization', targetId: o.orgId, status: status === 'success' || status === 'held' ? 'success' : 'failure', details: JSON.stringify({ email: status }) })
+  await trace({ action: o.action, subject: { type: 'organization', id: o.orgId }, outcome: status === 'success' || status === 'held' ? 'success' : 'failure', facts: { email: status } })
 }

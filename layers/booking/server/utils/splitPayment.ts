@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, corporateAccount, groupMember, groupPlan, groupTraveller, invoice, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { neverOwned, paymentNet, tripTotal, tripMoney } from '../../shared/utils/payments'
 import { sentPesewas } from '../../shared/utils/refundRules'
 import { allowanceOf, allowanceShares, choicesShares, coverShare, customShares, dropShare, equalShares, paysWhenSplit, splitDeadline, splitDue, splitProgress, type PayerChange, type SplitAsk, type SplitMethod, type SplitPays } from '../../shared/utils/split'
@@ -13,7 +13,8 @@ import { raiseAttention } from './attention'
 import { changesOwedBack } from './changesOwedBack'
 import { groupChanges } from './weatherChanges'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
-import { guestTaxes, sharesIncluded, taxesIncluded, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
+import { guestTaxes, sharesIncluded, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
+import { taxesIncluded } from '../../../catalogue/shared/utils/taxIncluded'
 
 /**
  * Split payment (#101, D177, D178, D179): a booking made from a shared plan
@@ -217,7 +218,7 @@ export async function startSplit(groupId: string, req: SplitRequest, by: string)
     }
     return { code: b.code, deadline: plan.deadline, payers: plan.payers.length }
   })
-  await logAuditEvent({ category: 'booking', action: 'booking.split', targetType: 'booking', targetId: out.code, details: JSON.stringify({ method: req.method, payers: out.payers, deadline: out.deadline.toISOString(), by: by.slice(0, 8) }) })
+  await trace({ action: 'booking.split', subject: { type: 'booking', id: out.code }, facts: { method: req.method, payers: out.payers, deadline: out.deadline.toISOString(), by: by.slice(0, 8) } })
   return out
 }
 
@@ -243,7 +244,7 @@ export async function changeShare(groupId: string, number: number, kind: 'cover'
     await applyChanges(tx, r.changes)
     return { code: b.code, moved: r.movedPesewas }
   })
-  await logAuditEvent({ category: 'booking', action: kind === 'cover' ? 'booking.share_covered' : 'booking.share_dropped', targetType: 'booking', targetId: out.code, details: JSON.stringify({ payer: number, movedPesewas: out.moved }) })
+  await trace({ action: kind === 'cover' ? 'booking.share_covered' : 'booking.share_dropped', subject: { type: 'booking', id: out.code }, facts: { payer: number, movedPesewas: out.moved } })
   return out
 }
 
@@ -379,7 +380,7 @@ export async function refundEndedSplits(): Promise<number> {
         await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${p.refundId}`, bookingCode: done.code, reference: p.reference, amountPesewas: p.amount, detail: `The group didn't pay every share by the deadline. Paystack refused the refund of this share: ${String((err as Error).message).slice(0, 150)}` })
       }
     }
-    await logAuditEvent({ category: 'booking', action: 'booking.split_refunded', targetType: 'booking', targetId: done.code, details: JSON.stringify({ refunds: done.prepared.length, reason: 'shares not all paid by the deadline' }) })
+    await trace({ action: 'booking.split_refunded', subject: { type: 'booking', id: done.code }, facts: { refunds: done.prepared.length, reason: 'shares_unpaid' } })
   }
   return sent
 }

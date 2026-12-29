@@ -5,7 +5,7 @@ import { getAdminDB } from '../../../utils/db-admin'
 import { createBetterAuth, requireAuth } from '../../../utils/auth'
 import { slugProblem } from '../../../utils/orgSlug'
 import { isSystemAdmin } from '../../../utils/isSystemAdmin'
-import { logAuditEvent } from '../../../utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 
 /**
  * POST /api/admin/organizations — 82Brands creates a host or partner and,
@@ -58,14 +58,11 @@ export default defineEventHandler(async (event) => {
     invited = true
   }
 
-  await logAuditEvent({
-    userId: user.id,
-    category: 'organization',
+  await trace({
     action: 'created_by_platform',
-    targetType: 'organization',
-    targetId: orgId,
-    status: 'success',
-    details: JSON.stringify({ kind: body.kind, invitedOwner: invited })
+    userId: user.id,
+    subject: { type: 'organization', id: orgId },
+    facts: { kind: body.kind, invitedOwner: invited }
   })
   return { id: orgId, slug: body.slug, kind: body.kind, invited }
 })

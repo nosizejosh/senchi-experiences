@@ -1,4 +1,4 @@
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireHostAccess, routeId } from '../../../../../../../../catalogue/server/utils/hostCatalogue'
 import { hostStay, removeChannel } from '../../../../../../utils/hostChannels'
 import { BookingError } from '../../../../../../utils/submitBooking'
@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
   if (!stay) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
   try {
     const gone = await removeChannel(org.id, stay.id, routeId(event, 'feedId'))
-    await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'channel.removed', targetType: 'product', targetId: stay.id, status: 'success', details: JSON.stringify({ host: org.slug, stay: stay.slug, channel: gone.channel }) })
+    await trace({ action: 'channel.removed', userId: user.id, subject: { type: 'product', id: stay.id }, facts: { host: org.slug, stay: stay.slug, channel: gone.channel } })
     await clearPublicCaches()
     return { ok: true }
   }

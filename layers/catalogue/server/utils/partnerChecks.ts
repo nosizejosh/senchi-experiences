@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm'
 import { booking, bookingLine, file, organization, partnerCheck, product, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { ghanaToday } from '../../../booking/shared/utils/cancel'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -65,9 +65,11 @@ export async function unpublishOutOfDate(opts: { hostId?: string, actorId?: stri
       const changed = await db.update(product).set({ status: 'unpublished', licenceOnFile: false }).where(and(eq(product.id, p.id), eq(product.status, 'published'))).returning({ id: product.id })
       // Another run or an editor got there first: nothing to audit
       if (!changed.length) continue
-      await logAuditEvent({
-        userId: opts.actorId ?? undefined, category: 'catalogue', action: 'product.unpublish', targetType: 'product', targetId: p.id, status: 'success',
-        details: JSON.stringify({ reason: opts.reason, blockers })
+      await trace({
+        action: 'product.unpublish',
+        userId: opts.actorId ?? undefined,
+        subject: { type: 'product', id: p.id },
+        facts: { reason: opts.reason, blockers }
       })
       out.push({ id: p.id, name: p.name, blockers })
     }

@@ -71,6 +71,9 @@ const talking = ref(false)
 const isTrip = computed(() => t.value.bundle.some(b => b.kind === 'stay_night'))
 const isInterest = computed(() => t.value.status === 'interest')
 const takesSignups = computed(() => isInterest.value || !config.bookingOpen)
+const withFriends = route.query.together === '1'
+/** The planner, starting as a chat; from Home's "Going with friends?" (#1131) the wish to plan together goes along */
+const planLink = computed(() => `${planPath(t.value.slug)}?chat=1${withFriends ? '&together=1' : ''}`)
 const faqs = computed(() => t.value.content.faqs ?? [])
 
 const quiet = computed(() => isQuiet(t.value.slug))
@@ -113,7 +116,7 @@ const shareUrl = () => `${location.origin}${occasionPath(t.value.slug)}`
 useHead(() => ({
   titleTemplate: null,
   // The hero photo is the first thing drawn: open its host's connection early (#113)
-  link: heroPhoto.value && /^https:/.test(heroPhoto.value.src) ? [{ rel: 'preconnect', href: new URL(heroPhoto.value.src).origin }] : [],
+  link: [{ rel: 'canonical', href: themeUrl(site, t.value.slug) }, ...(heroPhoto.value && /^https:/.test(heroPhoto.value.src) ? [{ rel: 'preconnect' as const, href: new URL(heroPhoto.value.src).origin }] : [])],
   // The day's stops as its itinerary (#50); a stop with a partner shown is published and has its own page
   // A draft preview carries no structured data (code/22, code/24)
   script: draftPreview ? [] : ldScript(themeLd(site, { slug: t.value.slug, name: t.value.name, tagline: t.value.content.tagline ?? null, summary: t.value.content.summary ?? null, faqs: faqs.value }, t.value.bundle.map(b => ({ slug: b.product, name: b.label, published: !!b.partnerSlug }))))
@@ -137,7 +140,7 @@ function tapWater(e: MouseEvent) {
     </p>
     <div class="flex items-center justify-between gap-3 pt-3">
       <nav class="text-sm text-theme-muted" aria-label="Breadcrumb">
-        <NuxtLink to="/" class="hover:text-theme-ink">Occasions</NuxtLink>
+        <NuxtLink :to="withFriends ? '/?together=1#occasions' : '/'" class="hover:text-theme-ink">Occasions</NuxtLink>
         <span aria-hidden="true"> / </span>
         <span>{{ t.name }}</span>
       </nav>
@@ -194,12 +197,12 @@ function tapWater(e: MouseEvent) {
         <span class="font-heading text-2xl font-extrabold tracking-[-0.02em]">{{ formatCedis(total) }}</span>
         <span class="text-theme-muted"> a person for the whole day, fees included</span>
       </p>
-      <NuxtLink v-if="!isInterest && t.bundle.length && takesSignups" :to="`${planPath(t.slug)}?chat=1`" class="plan-link mt-4">
+      <NuxtLink v-if="!isInterest && t.bundle.length && takesSignups" :to="planLink" class="plan-link mt-4">
         <span class="font-bold">Plan your {{ isTrip ? 'trip' : 'day' }}</span>
         <span class="text-sm text-theme-muted">{{ isTrip ? "Pick your dates and your group, and I'll lay out the trip and the price." : "Pick a date and your group, and I'll lay out the day and the price." }}</span>
       </NuxtLink>
       <!-- Keep or skip (#111): start from my plan, or build your own from the ideas -->
-      <NuxtLink v-if="!isInterest && t.bundle.length && takesSignups" :to="`${planPath(t.slug)}/ideas`" class="mt-2 inline-block text-sm font-semibold underline underline-offset-2">Or build your own from ideas</NuxtLink>
+      <NuxtLink v-if="!isInterest && t.bundle.length && takesSignups" :to="`${planPath(t.slug)}/ideas${withFriends ? '?together=1' : ''}`" class="mt-2 inline-block text-sm font-semibold underline underline-offset-2">Or build your own from ideas</NuxtLink>
     </header>
 
     <section class="mt-8" aria-labelledby="signup-h">
@@ -218,8 +221,8 @@ function tapWater(e: MouseEvent) {
           Plan this {{ isTrip ? 'trip' : 'day' }}
         </h2>
         <!-- A plain link styled as Nuxt UI's xl button: no component code or Nuxt UI styles on the occasion page (#239, #243) -->
-        <NuxtLink :to="`${planPath(t.slug)}?chat=1`" class="flex w-full items-center justify-center gap-2 rounded-md bg-(--ui-primary) px-3 py-2 text-base font-medium text-white hover:bg-(--ui-primary)/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-primary)">{{ isTrip ? 'Plan this trip' : 'Plan this day' }}</NuxtLink>
-        <p class="mt-3 text-center text-sm"><NuxtLink :to="`${planPath(t.slug)}/ideas`" class="font-semibold underline underline-offset-2">Or build your own from ideas</NuxtLink></p>
+        <NuxtLink :to="planLink" class="flex w-full items-center justify-center gap-2 rounded-md bg-(--ui-primary) px-3 py-2 text-base font-medium text-white hover:bg-(--ui-primary)/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-primary)">{{ isTrip ? 'Plan this trip' : 'Plan this day' }}</NuxtLink>
+        <p class="mt-3 text-center text-sm"><NuxtLink :to="`${planPath(t.slug)}/ideas${withFriends ? '?together=1' : ''}`" class="font-semibold underline underline-offset-2">Or build your own from ideas</NuxtLink></p>
       </template>
     </section>
 

@@ -81,7 +81,7 @@ const WORDS: Record<WordsState, string | null> = { none: null, waiting: 'A perso
     </form>
     <p v-if="said" class="mt-2 text-sm font-semibold" role="status">{{ said }}</p>
     <p v-if="problem" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
-    <p class="mt-3 text-[0.8125rem] text-theme-muted">Open until {{ until }}. A stop's page shows its average once {{ data.minRatings }} bookings have rated it.</p>
+    <p class="mt-3 text-[0.8125rem] text-theme-muted">Open until {{ until }}. Everyone sees a stop's average, on its page and in our lists, once {{ data.minRatings }} bookings have rated it.</p>
   </section>
 </template>
 

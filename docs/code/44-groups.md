@@ -18,7 +18,10 @@ One plan, many people (D31). The planner's **Plan it together** puts the plan on
 | `layers/groups/server/api/groups/[code]/split.post.ts` | `POST /api/groups/:code/split` (#101, D177, D178): organisers preview and start a split, cover a share, take someone out, `remind` a payer or `all` and show or hide the `amounts` (#102); a payer takes themselves out. A money door, and a messages door for `remind` |
 | `layers/groups/server/api/groups/[code]/pay.post.ts` | `POST /api/groups/:code/pay`: a member pays their own share (the server's amount, their own reference), or with `change` their part of a weather change (#642, D288). A money door |
 | `layers/groups/server/plugins/groupForget.ts` | Nightly 03:41 Accra: forget members System → Guests and data's days after the trip (60 by default, those in force when the plan was shared, D282) |
-| `layers/groups/app/pages/g/[code].vue` | The group page |
+| `layers/groups/server/utils/groupAsks.ts` | Ask to join (#1130, D428): asking, letting in, not this time, taking out's block, the messages and what is kept |
+| `layers/groups/server/api/groups/[code]/ask.post.ts`, `ask.delete.ts` | `POST`, `DELETE /api/groups/:code/ask`: ask to join, take it back |
+| `layers/groups/server/api/groups/index.get.ts` | `GET /api/groups`: which way a new plan starts, for the start sheet |
+| `layers/groups/app/pages/g/[code].vue` | The group page; someone who has to ask gets `GroupAsk`, organisers `GroupDoor` and its `GroupDoorSheet` |
 | `layers/groups/app/components/GroupMoney.vue` | The group's booking for members: status, who has paid (amounts for organisers and each payer's own, unless shown, #102), Pay my share, and for organisers pay it all or split it, cover, take out, remind, show amounts (#101, #102) |
 | `layers/groups/shared/utils/groupMoney.ts` | The payment tracker (#102, D217): `payState()`, `trackPayers()` (amounts hidden from members unless shown), `paidCount()`. Unit tests: `tests/unit/groups/group-money.test.ts` |
 | `layers/groups/app/components/Group*.vue` | Sheets, each loaded only when opened: join or start (`GroupJoinSheet`), one stop (`GroupStopSheet`: vote, settle, comments, ask), this or that (`GroupDeck`), who's in and suggest (`GroupPeopleSheet`), who's coming with choices and parts (`GroupRosterSheet`) |
@@ -34,11 +37,12 @@ One plan, many people (D31). The planner's **Plan it together** puts the plan on
 
 | | Anyone with the link | Member (token) | Organiser |
 | --- | --- | --- | --- |
-| Read the plan, first names, votes, comments | yes | yes | yes |
+| Read the plan, first names, votes, comments | yes; on Ask to join (D428) the day and price alone | yes | yes |
 | Vote, comment, suggest, leave, take back own comment | — | yes | yes |
 | Put themselves on the list, add someone by first name | — | yes | yes |
 | Change a person's choices or note, take them off the list | — | themselves and people they added | anyone |
 | Read a note on the list | — | their own and people they added | yes |
+| Say who can join, let someone in or not, take a member out (D428) | — | — | yes |
 | Ask, settle, take a question back, add or decline a suggestion, take back any comment, make an organiser, replace the plan, change its wishes for the host | — | — | yes |
 | Read the wishes for the host (#868) | — | yes | yes |
 
@@ -47,6 +51,22 @@ The token is 32 random bytes, kept in `localStorage` under `senchi:group:<code>`
 ## A tour organiser's trip (#892, D416)
 
 Once `opened_at` is set, the first column above no longer holds: `groupView()` gives anyone without a member's token the day alone, with no names, votes, comments or meeting points. Joining takes places (`changeRosterIn()`, inside the join's own transaction), the last organiser hands over before leaving, and a member can let the organiser have their number (`act`: `share`). See [70](70-organisers.md).
+
+## The words under its link (#1198)
+
+WhatsApp and search show the page's description: "The plan for <day> in <town>. Vote on the choices and comment." `groupView().town` comes from `planTown()` (`layers/groups/server/utils/planTown.ts`): the towns of the stops' own places, each within System → Planner's `outKm` (5 km by default) of a town in `ghanaTowns.ts`, or Accra within its `accraKm`, in the day's order and never a ride's. A stop on the map but far from any town is named by none. An occasion's own stop counts while it is still a draft (D41); of two businesses' products with one slug, the oldest published. Two are both named, more end in "and more". With no stop on the map it is the town the hosts' other listings are in, when every one of them is in one town; otherwise no town is said. A trip open to join names it too (a town isn't where to meet, D416); a locked surprise never does (D180). Tests: `tests/unit/groups/plan-town.test.ts`, `scripts/group-check.mjs`.
+
+## Who can join (#1130, #1065, D428)
+
+`group_plan.join_by` is `link` or `ask`; `asksFirst()` (`layers/groups/server/utils/groupAsks.ts`) is the one test, and a tour organiser's trip never asks. Everything about asking is in that file.
+
+- **Outside, on `ask`:** `groupView()` answers anyone without a member's token with `lockedView()` plus D416's `strangerTrip()` and `ask` (`AskView`: who to ask, the price, `open`, `full` or `closed`, and what this phone asked). On a surprise `ask` comes with nothing of the plan. A field added to the stranger's view is read by people outside every such plan.
+- **A request** is a row of `group_ask`: first name, line (`cleanNote()`), the number, its `phoneKey()` and the hash of the key kept on the phone that asked. `POST …/ask` makes it, `DELETE …/ask` takes it back. **Let in** (`letIn()`) moves name, number and key into `group_member` and takes the row with one `DELETE … RETURNING`, so a request answered or taken back at the same moment lets nobody in; that phone's next look is a member's. It refuses a surprise's guest of honour who asked before it was theirs, and giving their number drops their request.
+- **States:** `waiting`; `declined` and `taken_out`, which `keptOut()` refuses in `ask` and `join`, after the code, so only the number's owner is told; a number no code was sent to (outside Ghana, or codes off) gets one answer, `NOT_FROM_HERE`, whether it is in the plan, waiting or was told no; `opened`, waiting when the plan went back to `link`, kept until they are told or join.
+- **Organisers' moves** in `act`: `door` (`by`), `letin`, `notnow`, `allow` (lifts a no), `takeout` (`leaveGroup(…, true)`, which writes the block in the same transaction). `door` in the view lists who waits and who may not join.
+- **Someone taken out** leaves as if by themselves; `dropOnLeave()` first, and a share still `due` or with money in it refuses the move.
+- **Messages:** `tellOrganisersSoon()` queues `groups.asks` after `asksGapMinutes`, one waiting job a plan (pg-boss's `short` policy), and `tellOrganisers()` puts it off until `asksApartMinutes` after the last such message in `message_log`; it marks what is told and queues `groups.tell` for each organiser. Answers go by `groups.tell` at once. `sendGroupNews()` looks again as it sends. The words are `planNews()`, with no name in them.
+- **Kept:** the nightly job clears a no's name (to `NAME_GONE`, empty) after `asksKeptDays` and a number a day after its answer (`forgetOldAsks()`), and all of it with the plan.
 
 ## Versions
 
@@ -61,7 +81,7 @@ Once `opened_at` is set, the first column above no longer holds: `groupView()` g
 
 An organiser books from the planner opened with `?g=`; the Book sheet sends `group` and the token, and the server books the plan it keeps (`docs/code/34-bookings.md`, Split payment). `groupView()` adds `booking` for members (null for readers): `splitView()` (status, method, deadline, total, paid, each payer's first name, share, paid and left, `me`), a `stamp` that changes when the money does, and for organisers `link` (the booking page with its signed token). `GET ?since=&m=<stamp>` answers `{ same }` only when both match, so payments show within 15 seconds; `?check=1` (back from Paystack, `?paid=1` on the page for two minutes) asks the server to verify the member's open share. Leaving the plan before paying drops a payer out of the split (`dropOnLeave()`).
 
-**The tracker (#102, D217).** `bookingFor()` passes `splitView()`'s payers through `trackPayers()`: every member gets each payer's `state` (paid, deposit_paid, part, owes, covered, dropped) and `paidCount`; amounts (`sharePesewas`, `paidPesewas`, `leftPesewas`, `nowPesewas`, the booking's `paidPesewas`) are null for a member who isn't an organiser, except their own, unless `group_plan.show_amounts` is on (`do: 'amounts'`). Organisers get `remindedAt` per payer (`lastReminded()`). `moneyStamp()` is a hash. **Reminders (D218)** are in `docs/code/34-bookings.md` (Split payment).
+**The tracker (#102, D217).** `bookingFor()` passes `splitView()`'s payers through `trackPayers()`: every member gets each payer's `state` (paid, deposit_paid, part, owes, covered, dropped) and `paidCount`; amounts (`sharePesewas`, `paidPesewas`, `leftPesewas`, `nowPesewas`, the booking's `paidPesewas`) are null for a member who isn't an organiser, except their own, unless `group_plan.show_amounts` is on (`do: 'amounts'`). Organisers get `remindedAt` and `unreachable` per payer (`lastReminded()`, which asks `reminderReach()` in `layers/booking/shared/utils/reminderReach.ts`: a reminder that went, was held or is being sent is "Reminded"; no route, no address, or a refusal first tried six hours ago or more is a dead end, and a payer with nothing else is `unreachable`, #1004, D421; tests `tests/unit/booking/reminder-reach.test.ts`). `moneyStamp()` is a hash. **Reminders (D218)** are in `docs/code/34-bookings.md` (Split payment).
 
 **Quotes (#534, D221).** A request shows "The host is pricing the day"; once `quoted`, organisers pay it all or split it until the quote's last day (`GroupMoney`: `quote`, `waiting` covers `quoted`).
 

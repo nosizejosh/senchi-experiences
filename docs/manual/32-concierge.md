@@ -6,7 +6,7 @@ audience: [sys-admin]
 
 # 32 The concierge
 
-The AI concierge answers guests in the planner's talk box, for anything the planner can't do itself (D248). It only talks: every price comes from the quote engine, and guests book and pay in the planner. It is paid from 82Brands profit, never Senchi building money (D239). What guests see: [08 The AI helper in the planner](08-guest-site.md#the-ai-helper-in-the-planner).
+The AI concierge answers guests in the planner's talk box, for anything the planner can't do itself (D248). It only talks: every price comes from the quote engine, and guests book and pay in the planner. It is paid from 82Brands profit, never Senchi building money (D239). It is one of the site's AI desks ([22 The AI desks](22-ai-and-agents.md#the-ai-desks)). What guests see: [08 The AI helper in the planner](08-guest-site.md#the-ai-helper-in-the-planner).
 
 ## Switching it on
 
@@ -28,7 +28,7 @@ Sys-admins only.
 - The provider, the model, and whether the key and switch are set (never the key itself).
 - **Spent this month** in cedis against the cap, with a bar; conversations and guest messages; how many changed a plan or gave a link; how many fell back to the planner because the provider failed or took over 20 seconds (by default).
 - **Budget and rates**: the monthly cap (GH₵500 to start), the percent at which the attention emails get a note (80%), the model's prices in US dollars per million tokens and what Meta charges for a WhatsApp reply (US$0.004 to start), with the cedi rate they're counted at. **Review and save** shows each change and asks why; saving needs two-step sign-in, and the history keeps who, when and why. The rates are the model's: change them when the model changes.
-- **Conversations kept**: each conversation's last message, occasion, number of messages, how it ended (changed the plan, gave a plan link, asked for a person, English only, hit the limit, fell back) and its cost. **Read** opens it: the guest's words as the AI got them (phone numbers, emails and codes already taken out), each tool's answer in short, and the replies. Every read is recorded in the audit log. Conversations are deleted 30 days after their last message, by default ([Guests and data](19-reports-and-guest-data.md#how-long-data-is-kept) sets it).
+- **Conversations kept**: each conversation's last message, occasion, number of messages, how it ended (changed the plan, gave a plan link, asked for a person, English only, hit the limit, fell back) and its cost. **Read** opens it: the guest's words as the AI got them (phone numbers, emails and codes already taken out), each tool's answer in short, and the replies. Every read is a line in System → Activity. Conversations are deleted 30 days after their last message, by default ([Guests and data](19-reports-and-guest-data.md#how-long-data-is-kept) sets it).
 
 ## The cap
 

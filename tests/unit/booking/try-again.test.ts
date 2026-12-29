@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callNow, messageState, messageWent, openSince, type MessageRow } from '../../../layers/booking/shared/utils/tryAgain'
+import { callNow, callSoon, messageState, messageWent, openSince, type MessageRow } from '../../../layers/booking/shared/utils/tryAgain'
 import { attentionMessage } from '../../../layers/booking/shared/utils/attention'
 
 /** #949, D398: a message to a partner or to staff, left by a stop or a refusal */
@@ -67,4 +67,17 @@ describe('callNow: when a person calls rather than wait for a day of tries (#949
     expect(callNow(openSince([row({ status: 'sent', since: 600 })]), '2027-03-13', now)).toBe(false)
     expect(openSince([row({ since: 90 }), row({ channel: 'sms', since: 30 })])).toEqual(ago(90))
   })
+})
+
+describe('callSoon: a message that must be acted on by an hour (#1007, D462)', () => {
+  const at = (t: string) => new Date(`2027-03-12T${t}:00Z`)
+  it('after an hour of refusals when there is time', () => {
+    expect(callSoon(at('10:00'), at('14:00'), at('10:59'))).toBe(false)
+    expect(callSoon(at('10:00'), at('14:00'), at('11:00'))).toBe(true)
+  })
+  it('after half the time there was, when that is less', () => {
+    expect(callSoon(at('10:00'), at('11:00'), at('10:29'))).toBe(false)
+    expect(callSoon(at('10:00'), at('11:00'), at('10:30'))).toBe(true)
+  })
+  it('never while nothing has been refused', () => expect(callSoon(null, at('11:00'), at('10:59'))).toBe(false))
 })
