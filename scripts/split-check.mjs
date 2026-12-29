@@ -555,10 +555,31 @@ try {
       const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
       boss.on('error', () => {})
       await boss.start()
+      const remindedFor = async day => (await db.query(`SELECT y.number FROM payer_reminder r JOIN booking_payer y ON y.id = r.payer_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.round = $2 GROUP BY 1 ORDER BY 1`, [codeM, `balance7:${inDays(day)}`])).rows.map(x => x.number).join()
+      const reminders = async () => (await db.query(`SELECT count(*)::int AS n FROM payer_reminder r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.round LIKE 'balance%'`, [codeM])).rows[0].n
       await runJob(db, boss, 'booking.split_reminders')
+      check(await remindedFor(5) === '1,3', `the week before the balance date, whoever still owes is reminded, not who has paid (${await remindedFor(5)})`)
+      // As a move leaves it: another balance date, for which nobody has been reminded (#1000)
+      await db.query('UPDATE booking SET balance_due_date = $2 WHERE code = $1', [codeM, inDays(4)])
+      await runJob(db, boss, 'booking.split_reminders')
+      const twice = await reminders()
+      check(await remindedFor(4) === '1,3', `the balance date moves: they are reminded again, for the new one (${await remindedFor(4) || 'nobody'})`)
+      await runJob(db, boss, 'booking.split_reminders')
+      check(await reminders() === twice, `and once for each date (${twice}, then ${await reminders()})`)
+      // One kept before the date was, about this date: it still counts
+      await db.query(`DELETE FROM payer_reminder r USING booking b, booking_payer y WHERE b.id = r.booking_id AND y.id = r.payer_id AND b.code = $1 AND r.round = $2 AND y.number = 3`, [codeM, `balance7:${inDays(5)}`])
+      await db.query(`UPDATE payer_reminder r SET round = 'balance7' FROM booking b, booking_payer y WHERE b.id = r.booking_id AND y.id = r.payer_id AND b.code = $1 AND r.round = $2 AND y.number = 3`, [codeM, `balance7:${inDays(4)}`])
+      await runJob(db, boss, 'booking.split_reminders')
+      check(await remindedFor(4) === '1', `a reminder kept with no date, from before, isn't sent again (${await remindedFor(4)})`)
+      // One from before whose text was refused and whose email went: tried again by text alone, under the name it has
+      const third = (await db.query(`SELECT r.id, r.channel, r.organization_id, r.booking_id, r.payer_id FROM payer_reminder r JOIN booking b ON b.id = r.booking_id JOIN booking_payer y ON y.id = r.payer_id WHERE b.code = $1 AND r.round = 'balance7' AND y.number = 3`, [codeM])).rows
+      const other = third[0].channel === 'sms' ? 'email' : 'sms'
+      await db.query(`UPDATE payer_reminder SET status = 'failed', created_at = now() WHERE id = $1`, [third[0].id])
+      await db.query(`INSERT INTO payer_reminder (id, organization_id, booking_id, payer_id, round, channel, status, sent_at) VALUES (gen_random_uuid(), $1, $2, $3, 'balance7', $4, 'sent', now()) ON CONFLICT DO NOTHING`, [third[0].organization_id, third[0].booking_id, third[0].payer_id, other])
+      await runJob(db, boss, 'booking.split_reminders')
+      const after = (await db.query(`SELECT round, channel, status FROM payer_reminder WHERE payer_id = $1 AND round LIKE 'balance%' ORDER BY round, channel`, [third[0].payer_id])).rows
+      check(after.every(x => x.round === 'balance7') && after.length === 2 && after.find(x => x.channel === third[0].channel).status !== 'failed', `one from before that a channel refused: tried again there alone (${JSON.stringify(after)})`)
       await boss.stop({ graceful: false })
-      const told = (await db.query(`SELECT y.number FROM payer_reminder r JOIN booking_payer y ON y.id = r.payer_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.round = 'balance7' GROUP BY 1 ORDER BY 1`, [codeM])).rows.map(x => x.number).join()
-      check(told === '1,3', `the week before the balance date, whoever still owes is reminded, not who has paid (${told})`)
 
       await priceNow(PRICE + 2_500)
       r = await move(codeM, 33)

@@ -1,0 +1,2 @@
+**Rules**
+- System → Costs and cash is where you enter fixed costs by month, the bank and Paystack balances and what each ad channel spent each day, typed or from a CSV. It says what is missing, and who entered what. The rules then work out fixed costs and ads against what we keep (R2), months of cash in reserve (R3), what a booking costs to win (R8) and break-even (R30, R31) (#1091, D432). Plan: rules, C (new) and A5 (changed).

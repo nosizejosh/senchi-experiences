@@ -28,7 +28,10 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
     label: 'System configuration',
     icon: 'i-lucide-sliders-horizontal',
     pages: [
+      { label: 'Approvals', icon: 'i-lucide-inbox', path: 'approvals' },
+      { label: 'Control room', icon: 'i-lucide-gauge', path: 'control-room' },
       { label: 'Rules', icon: 'i-lucide-list-checks', path: 'rules' },
+      { label: 'Costs and cash', icon: 'i-lucide-wallet', path: 'costs' },
       { label: 'Organisations', icon: 'i-lucide-building-2', path: 'organizations' },
       { label: 'Payments', icon: 'i-lucide-credit-card', path: 'payments' },
       { label: 'Hosts\' payouts', icon: 'i-lucide-hand-coins', path: 'host-payouts' },
@@ -41,6 +44,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'Planner', icon: 'i-lucide-calendar-clock', path: 'planner' },
       { label: 'People around', icon: 'i-lucide-message-circle-warning', path: 'people-around' },
       { label: 'Scouts', icon: 'i-lucide-binoculars', path: 'scouts' },
+      { label: 'Atlas', icon: 'i-lucide-map', path: 'atlas' },
       { label: 'Hunts', icon: 'i-lucide-flag', path: 'hunts' },
       { label: 'Themes', icon: 'i-lucide-palette', path: 'themes' },
       { label: 'Suggestions', icon: 'i-lucide-sparkles', path: 'suggestions' },

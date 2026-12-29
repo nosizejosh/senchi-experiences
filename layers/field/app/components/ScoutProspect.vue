@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** One prospect (#1103, D443): who to ask for, the way there, its pack, and every visit made */
 import { emptyPack, packItems } from '../../shared/utils/packs'
-import { PROSPECT_CATEGORIES, PROSPECT_STATUSES, VISIT_OUTCOMES } from '../../shared/utils/scouts'
+import { categoryName, FIRST_CATEGORIES, PROSPECT_STATUSES, VISIT_OUTCOMES } from '../../shared/utils/scouts'
 import type { ShownProspect } from '../../shared/utils/phoneQueue'
 import type { ScoutHome } from '../utils/scoutStore'
 
@@ -24,7 +24,7 @@ const way = computed(() => `https://www.google.com/maps/dir/?api=1&destination=$
 
     <section class="about" aria-label="About them">
       <ScoutPhoto v-if="first" :key="first.id" :slug="slug" :prospect="prospect.id" :photo="first" :alt="prospect.name" />
-      <p class="line"><span class="tile"><ScoutIcon :name="prospect.category" /></span><span class="grow"><b>{{ PROSPECT_CATEGORIES[prospect.category] }}{{ prospect.area ? `, ${prospect.area}` : '' }}</b><span class="sub">{{ PROSPECT_STATUSES[prospect.status] }}</span><span v-if="prospect.waiting" class="sub is-waiting">Something here is waiting to send</span></span></p>
+      <p class="line"><span class="tile"><ScoutIcon :name="prospect.category" /></span><span class="grow"><b>{{ categoryName(prospect.category, home.categories ?? FIRST_CATEGORIES) }}{{ prospect.area ? `, ${prospect.area}` : '' }}</b><span class="sub">{{ PROSPECT_STATUSES[prospect.status] }}</span><span v-if="prospect.waiting" class="sub is-waiting">Something here is waiting to send</span></span></p>
       <p v-if="prospect.contactName || prospect.contactPhone">Ask for {{ [prospect.contactName, prospect.contactPhone].filter(Boolean).join(', ') }}</p>
       <p v-if="prospect.note" class="note">{{ prospect.note }}</p>
       <div class="two">

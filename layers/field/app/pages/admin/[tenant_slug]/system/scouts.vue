@@ -4,13 +4,13 @@
  * them, invitations, and every prospect found. Sys-admins only (the server's
  * System guard and each route check). docs/manual/43-scouts.md
  */
-import { AREA_LIMITS, parsePin, pinWords, PROSPECT_CATEGORIES, PROSPECT_STATUSES, VISIT_OUTCOMES } from '../../../../../shared/utils/scouts'
+import { AREA_LIMITS, categoryName, parsePin, pinWords, PROSPECT_STATUSES, type ScoutCategory, VISIT_OUTCOMES } from '../../../../../shared/utils/scouts'
 import { emptyPack, packItems, packDayWords, noticeWords, PACK_KINDS, PACK_MODES, PACK_OUTINGS, PHOTO_KINDS, rateWords } from '../../../../../shared/utils/packs'
 import type { PackRules } from '../../../../../shared/utils/packRules'
 import type { OfficeArea, OfficeProspect, OfficeScout } from '../../../../../server/utils/scoutOffice'
 
 const toast = useToast()
-const { data, refresh, error } = await useFetch<{ areas: OfficeArea[], scouts: OfficeScout[], invited: Array<{ id: string, email: string, until: string }>, prospects: OfficeProspect[], prospectsInAll: number, packRules: PackRules }>('/api/admin/scouts', { key: 'admin-scouts' })
+const { data, refresh, error } = await useFetch<{ areas: OfficeArea[], scouts: OfficeScout[], invited: Array<{ id: string, email: string, until: string }>, prospects: OfficeProspect[], prospectsInAll: number, packRules: PackRules, categories: ScoutCategory[] }>('/api/admin/scouts', { key: 'admin-scouts' })
 const areas = computed(() => data.value?.areas ?? [])
 const scouts = computed(() => data.value?.scouts ?? [])
 const day = (iso: string) => formatDate(new Date(iso), { day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -67,6 +67,30 @@ async function remove() {
   const s = leaving.value
   if (s && await run('remove', () => $fetch(`/api/admin/scouts/people/${s.id}`, { method: 'DELETE' }), `${s.name} is no longer a scout`)) leaving.value = null
 }
+
+/* ---- one of them, by name or number; shown in place of the list until cleared away ---- */
+const looking = ref('')
+const found = ref<OfficeProspect[] | null>(null)
+async function find() {
+  const q = looking.value.trim()
+  if (!q) { found.value = null; return }
+  busy.value = 'find'
+  try { found.value = await $fetch<OfficeProspect[]>('/api/admin/scouts/find', { method: 'POST', body: { q } }) }
+  catch (e) { toast.add({ title: asApiError(e)?.data?.statusMessage ?? 'That didn\'t work. Try again.', color: 'error' }) }
+  finally { busy.value = '' }
+}
+const listed = computed(() => found.value ?? data.value?.prospects ?? [])
+
+/* ---- cleared for good, when the person asks (#1139) ---- */
+const clearing = ref<OfficeProspect | null>(null)
+const typed = ref('')
+async function clear() {
+  const p = clearing.value
+  if (!p || !await run('clear', () => $fetch(`/api/admin/scouts/prospects/${p.id}/clear`, { method: 'POST', body: { expectName: p.name } }), `${p.name} is cleared`)) return
+  clearing.value = null
+  found.value = found.value?.filter(x => x.id !== p.id) ?? null
+}
+const longDay = (iso: string) => formatDate(new Date(iso), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
 const reading = ref<OfficeProspect | null>(null)
 const columns = [{ accessorKey: 'name', header: 'Prospect' }, { accessorKey: 'area', header: 'Area' }, { accessorKey: 'scout', header: 'Scout' }, { accessorKey: 'status', header: 'Status' }, { accessorKey: 'visits', header: 'Visits' }, { accessorKey: 'pack', header: 'Pack' }, { accessorKey: 'foundAt', header: 'Found' }]
@@ -143,21 +167,32 @@ const photoWords = (x: OfficeProspect['photos'][number]) => x.kind === 'photo' ?
         <template #header><h2 class="font-semibold text-highlighted">Prospects<template v-if="data?.prospectsInAll"> ({{ data.prospectsInAll }})</template></h2></template>
         <p v-if="!data?.prospects.length" class="text-sm text-muted">None found yet.</p>
         <template v-else>
-          <p v-if="data.prospectsInAll > data.prospects.length" class="mb-3 text-sm text-muted">{{ data.prospects.length }} shown: packs sent to us first, then the newest.</p>
-          <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Prospects">
-            <UTable :data="data.prospects" :columns="columns" class="min-w-[44rem]">
+          <form class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end" @submit.prevent="find">
+            <UFormField label="Find one by name or phone number" class="grow sm:max-w-sm"><UInput v-model="looking" type="search" autocomplete="off" class="w-full" /></UFormField>
+            <UButton type="submit" label="Find" class="self-start sm:self-auto" color="neutral" variant="outline" :loading="busy === 'find'" />
+            <UButton v-if="found" label="Show all" class="self-start sm:self-auto" color="neutral" variant="ghost" @click="looking = ''; found = null" />
+          </form>
+          <p v-if="found" class="mb-3 text-sm text-muted" role="status">{{ found.length }} found.</p>
+          <p v-else-if="data.prospectsInAll > data.prospects.length" class="mb-3 text-sm text-muted">{{ data.prospects.length }} shown: packs sent to us first, then the newest.</p>
+          <div v-if="listed.length"  class="overflow-x-auto" tabindex="0" role="region" aria-label="Prospects">
+            <UTable :data="listed" :columns="columns" class="min-w-[46rem]">
               <template #name-cell="{ row }">
                 <p class="font-medium text-highlighted">{{ row.original.name }}</p>
-                <p class="text-sm">{{ PROSPECT_CATEGORIES[row.original.category] }} · <a :href="mapLink(row.original)" target="_blank" rel="noopener" class="underline">map</a></p>
-                <p v-if="row.original.contactName || row.original.contactPhone" class="text-sm">{{ [row.original.contactName, row.original.contactPhone].filter(Boolean).join(', ') }}</p>
+                <p class="text-sm">{{ categoryName(row.original.category, data!.categories) }} · <a :href="mapLink(row.original)" target="_blank" rel="noopener" class="underline">map</a></p>
+                <AtlasContact v-if="row.original.hasContact" :key="row.original.id" :url="`/api/admin/scouts/prospects/${row.original.id}/contact`" :name="row.original.name" />
               </template>
-              <template #visits-cell="{ row }"><UButton v-if="row.original.visits.length || row.original.note" :label="row.original.visits.length ? String(row.original.visits.length) : 'Note'" color="neutral" variant="outline" size="xs" :aria-label="`Visits and note: ${row.original.name}`" @click="reading = row.original" /><span v-else>0</span></template>
+              <template #visits-cell="{ row }"><UButton v-if="row.original.visits.length || row.original.note" :label="row.original.visits.length ? String(row.original.visits.length) : 'Note'" color="neutral" variant="outline" size="xs" :aria-label="`${row.original.visits.length || 'Note'}: visits and note of ${row.original.name}`" @click="reading = row.original" /><span v-else>0</span></template>
               <template #pack-cell="{ row }"><UButton v-if="row.original.pack || row.original.photos.length" :label="packWords(row.original)" :color="row.original.pack?.submittedAt ? 'success' : 'neutral'" variant="outline" size="xs" :aria-label="`${packWords(row.original)}: ${row.original.name}'s pack`" @click="opened = row.original" /><span v-else>Not started</span></template>
               <template #scout-cell="{ row }">{{ row.original.scout ?? 'Someone who left' }}</template>
               <template #status-cell="{ row }">{{ PROSPECT_STATUSES[row.original.status] }}</template>
-              <template #foundAt-cell="{ row }">{{ day(row.original.foundAt) }}</template>
+              <template #foundAt-cell="{ row }">
+                <p class="whitespace-nowrap">{{ day(row.original.foundAt) }}</p>
+                <p class="w-24 whitespace-normal text-sm">kept until {{ longDay(row.original.keptUntil) }}</p>
+                <UButton label="Clear" color="error" variant="ghost" size="xs" class="-ml-2" :aria-label="`Clear ${row.original.name}`" @click="typed = ''; clearing = row.original" />
+              </template>
             </UTable>
           </div>
+          <p class="mt-3 text-sm text-muted">After that day a business is deleted by itself. How long that is: <ULink :to="`/admin/${useRoute().params.tenant_slug}/system/guests`" class="underline">System → Guests and data</ULink>.</p>
         </template>
       </UCard>
 
@@ -199,6 +234,14 @@ const photoWords = (x: OfficeProspect['photos'][number]) => x.kind === 'photo' ?
           <li v-for="(x, i) in opened.photos" :key="x.id"><a :href="`/api/admin/scouts/photos/${x.id}`" target="_blank" rel="noopener"><img :src="`/api/admin/scouts/photos/${x.id}`" :alt="`${PHOTO_KINDS[x.kind]} ${i + 1} of ${opened.name}`" loading="lazy" class="aspect-[4/3] w-full rounded-md bg-muted object-cover"></a><p class="mt-1 text-sm text-muted">{{ photoWords(x) }}</p></li>
         </ul>
       </template>
+    </UModal>
+
+    <UModal :open="!!clearing" :title="`Clear ${clearing?.name ?? ''} for good?`" description="This can't be undone." @update:open="v => { if (!v) clearing = null }">
+      <template #body>
+        <p class="mb-4">Its contact, pin, notes, visits, pack and photos are deleted, papers included. Do this when the business asks. Then ask its scout to delete any picture left on their phone, and not to add it again.</p>
+        <UFormField label="Type CLEAR to go ahead"><UInput v-model="typed" autocomplete="off" class="w-40" /></UFormField>
+      </template>
+      <template #footer><UButton label="Clear" color="error" :disabled="typed.trim().toUpperCase() !== 'CLEAR'" :loading="busy === 'clear'" @click="clear" /><UButton label="Keep" color="neutral" variant="ghost" @click="clearing = null" /></template>
     </UModal>
 
     <UModal :open="!!leaving" :title="`Remove ${leaving?.name ?? ''}?`" description="They stop being a scout at once. Their prospects stay here, with their name on them." @update:open="v => { if (!v) leaving = null }">

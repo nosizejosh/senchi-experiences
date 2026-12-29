@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /** Something the server didn't take (#1103, D443): what it said, and for a clash both answers side by side. It stays until the scout settles it */
 import { clashRows, stuckTitle, type Stuck } from '../../shared/utils/phoneQueue'
+import type { ScoutCategory } from '../../shared/utils/scouts'
 
-const props = defineProps<{ stuck: Stuck, /** Can be put right in the form it came from */ canChange: boolean, canOpen: boolean }>()
+const props = defineProps<{ stuck: Stuck, categories?: ScoutCategory[], /** Can be put right in the form it came from */ canChange: boolean, canOpen: boolean }>()
 defineEmits<{ change: [], open: [], again: [], mine: [], off: [] }>()
-const rows = computed(() => clashRows(props.stuck))
+const rows = computed(() => clashRows(props.stuck, props.categories))
 </script>
 
 <template>

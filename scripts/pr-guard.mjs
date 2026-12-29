@@ -214,8 +214,8 @@ export const DOORS = [
   },
   {
     door: 'Deleting guest or tenant data',
-    paths: [/^server\/api\/org\/delete/, /^server\/(utils\/removeApplicant\.ts|api\/admin\/organizations\/\[id\]\/remove-application)/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/, /^layers\/files\/server\/(utils\/destroyFile\.ts|api\/admin\/files\/)/],
-    lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile)\s*\)/,
+    paths: [/^server\/api\/org\/delete/, /^server\/(utils\/removeApplicant\.ts|api\/admin\/organizations\/\[id\]\/remove-application)/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/, /^layers\/files\/server\/(utils\/(destroyFile|fieldPhoto)\.ts|api\/admin\/files\/)/, /^layers\/field\/server\/(utils\/(prospectClear|photoCopies)\.ts|api\/admin\/scouts\/prospects\/)/],
+    lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile|fieldProspect)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },
   {
@@ -232,6 +232,11 @@ export const DOORS = [
     paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention|memoryForget|memoryPartner)\.ts$/, /^layers\/memories\/server\/api\/partner\//, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/, /^layers\/memories\/server\/api\/admin\/memories\//],
     lines: /\.(insert|delete)\(\s*(storyLink|memoryItem)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
+  },
+  {
+    // What a rule may do with nobody asked (#1089, D449): the list of actions, their levels and who runs them
+    door: 'The app acting by itself',
+    paths: [/^layers\/rules\/server\/(playbooks|approvals|plugins\/(playbooks|approvals)|api\/admin\/(playbooks|approvals))/, /^layers\/catalogue\/server\/utils\/instantPause\.ts$/]
   },
   {
     door: 'Auth, permissions and RLS',

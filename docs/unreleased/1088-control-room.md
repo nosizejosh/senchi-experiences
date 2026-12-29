@@ -1,0 +1,2 @@
+**Rules**
+- System → Control room says whether the business is inside its limits, on a phone: the three gates and what is left for each, the two stop dates, this month's sales against break-even, each AI desk against its cap, and every rule by colour with its last 90 days and what to do when it is crossed. Tap a number for the bookings, stops or entries behind it (#1088, D446). Plan: rules, D (new).

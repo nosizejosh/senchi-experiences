@@ -41,6 +41,8 @@ const links = computed<NavigationMenuItem[][]>(() => [group.value.pages.map(p =>
     </template>
 
     <template #body>
+      <!-- A freeze or a stop rule met, on every System page (#1089) -->
+      <RuleFlags />
       <NuxtPage />
     </template>
   </UDashboardPanel>
