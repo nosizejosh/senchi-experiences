@@ -22,8 +22,8 @@ if (process.env.NODE_ENV === 'production' || !url) {
   console.error(url ? 'Refusing to run with NODE_ENV=production' : 'NUXT_DATABASE_URL must be set')
   process.exit(2)
 }
-/** Statements a minute with nobody there: about 250 after D465, over 1,100 before it */
-const MOST = 500
+/** Statements a minute with nobody there: about 250 after D465, 525 just after a first start. Before it never under 1,082, the asking alone */
+const MOST = 800
 const db = new pg.Client({ connectionString: url })
 await db.connect()
 let fails = 0
