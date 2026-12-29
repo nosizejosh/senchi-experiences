@@ -25,6 +25,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import pg from 'pg'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -86,6 +87,7 @@ function itemForm(file, { small, takenAt, clientId } = {}) {
 
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const one = async (q, p) => (await db.query(q, p)).rows[0]
 const sha = t => createHash('sha256').update(t).digest('hex')
 const ALPHA = 'abcdefghjkmnpqrstuvwxyz23456789'

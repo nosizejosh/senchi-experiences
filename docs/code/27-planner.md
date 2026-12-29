@@ -129,6 +129,8 @@ Before the sky, a conversation under the pass: Direction C's live pass with the 
 
 ## Plan it together (#99, D160)
 
+`?together=1` (Home's "Going with friends?", #1131) opens it once by itself when the day has its stops, two on an own day, and then leaves the address with `chat` and the rest. It goes along through the occasion's page, the ideas and `/plan?mood=`, and does nothing on a group's own plan (`?g=`).
+
 Beside **Share this plan**, **Plan it together** opens `GroupJoinSheet` (groups layer, loaded on tap) to share the plan with a group: the plan as saved (`theme`, `name`, `date`, `guests`, `nights`, `stops`) goes to `POST /api/groups`, and the guest lands on `/g/<code>` (`docs/code/44-groups.md`).
 
 `?g=<code>` opens the group's plan instead of the phone's, for an organiser only (the member's token is on this phone and the group says `me.organiser`). It is never saved on the phone; a bar says "You're changing the group's plan" with **Save for the group** (the `plan` action with the `planRev` it opened with; 409 when another organiser saved first) and **Back without saving**. Book works as usual from here.

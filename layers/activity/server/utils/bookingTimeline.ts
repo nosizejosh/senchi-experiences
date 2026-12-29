@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull, notInArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
-import { activityEvent, auditLog, bookingNote, member, organization, user } from '~~/server/database/schema'
+import { activityEvent, auditLog, bookingNote, eventWords, member, organization, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { activityKind, type ActivityActorKind, type ActivityKind, type ActivityOutcome } from '../../shared/utils/activity'
 import { safeDetails } from '../../../booking/shared/utils/staff'
@@ -8,8 +8,8 @@ import { activityWho, withoutTwice, type TimelineEntry } from '../../shared/util
 
 /**
  * A booking's history from the event log (#990, D402), oldest first: its
- * events, with the reason staff typed read from the audit row beside each;
- * what was written before the log began, as it was; and staff's own notes.
+ * events, with the words staff typed beside each (#1037, D427); what the old
+ * log kept from before this one began, as it was; and staff's own notes.
  * The caller has checked the booking is this host's.
  */
 /** More than any booking has had; the newest are kept */
@@ -26,10 +26,11 @@ export async function bookingTimeline(b: { id: string, code: string, organizatio
       at: activityEvent.at, kind: activityEvent.kind, action: activityEvent.action, outcome: activityEvent.outcome, facts: activityEvent.facts, change: activityEvent.change,
       actorKind: activityEvent.actorKind, name: user.name, role: user.role, inHost, partner: actedFor.name,
       paymentReference: activityEvent.paymentReference, requestId: activityEvent.requestId, jobRunId: activityEvent.jobRunId, job: activityEvent.actorRef, noticeId: activityEvent.webhookEventId,
-      details: auditLog.details
+      about: eventWords.about, reason: eventWords.reason, error: eventWords.error, details: auditLog.details
     }).from(activityEvent)
       .leftJoin(user, eq(user.id, activityEvent.actorUserId))
       .leftJoin(actedFor, eq(actedFor.id, activityEvent.actorOrganizationId))
+      .leftJoin(eventWords, eq(eventWords.eventId, activityEvent.id))
       .leftJoin(auditLog, eq(auditLog.id, activityEvent.auditId))
       .where(and(eq(activityEvent.bookingId, b.id), eq(activityEvent.organizationId, b.organizationId), eq(activityEvent.level, 'tenant')))
       .orderBy(sql`${activityEvent.at} desc`, sql`${activityEvent.id} desc`).limit(MOST_ENTRIES),
@@ -55,14 +56,14 @@ export async function bookingTimeline(b: { id: string, code: string, organizatio
       action: e.action,
       outcome: e.outcome as ActivityOutcome,
       by: activityWho({ kind: e.actorKind as ActivityActorKind, name: e.name, ours: e.inHost, role: e.role, partner: e.partner, platform }),
-      // What the event itself holds, and the words staff typed, from the row beside it
-      details: { ...safeDetails(e.details), ...e.facts },
+      // What the event itself holds, and the words beside it. An event from before #1037 has them in the old log's row
+      details: { ...safeDetails(e.details), ...(e.about ? { about: e.about } : {}), ...(e.reason ? { reason: e.reason } : {}), ...(e.error ? { error: e.error } : {}), ...e.facts },
       change: e.change,
       note: null,
       keys: { payment: e.paymentReference, notice: e.noticeId, job: e.actorKind === 'job' ? e.job : null, run: e.jobRunId, request: e.requestId }
     })),
     ...before.reverse().map((h): TimelineEntry => ({
-      at: h.at.toISOString(), kind: activityKind(h.action, h.category), action: h.action, outcome: h.status as ActivityOutcome, by: h.by ?? null, details: safeDetails(h.details), change: null, note: null, keys: null
+      at: h.at.toISOString(), kind: h.category === 'messages' ? 'message' : activityKind(h.action), action: h.action, outcome: h.status as ActivityOutcome, by: h.by ?? null, details: safeDetails(h.details), change: null, note: null, keys: null
     })),
     ...notes.map((n): TimelineEntry => ({ at: n.at.toISOString(), kind: 'note', action: 'note', outcome: 'success', by: n.by ?? null, details: null, change: null, note: n.body, keys: null }))
   ].sort((x, y) => x.at < y.at ? -1 : x.at > y.at ? 1 : 0))

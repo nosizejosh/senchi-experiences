@@ -1,4 +1,4 @@
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireLabAdmin } from '../../../../utils/requireLabAdmin'
 import { syncTestPlans } from '../../../../utils/testPlanFiles'
 
@@ -12,6 +12,6 @@ import { syncTestPlans } from '../../../../utils/testPlanFiles'
 export default defineEventHandler(async (event) => {
   const admin = await requireLabAdmin(event)
   const result = await syncTestPlans({ force: true })
-  await logAuditEvent({ userId: admin.id, category: 'platform', action: 'testlab.plan.load', targetType: 'test_plan', targetId: result.hash, status: 'success', details: JSON.stringify({ plans: result.plans, added: result.added, updated: result.updated, retired: result.retired, skipped: result.skipped.length }) })
+  await trace({ action: 'testlab.plan.load', userId: admin.id, subject: { type: 'test_plan', id: result.hash }, facts: { plans: result.plans, added: result.added, updated: result.updated, retired: result.retired, skipped: result.skipped.length } })
   return result
 })

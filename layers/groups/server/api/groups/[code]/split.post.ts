@@ -8,7 +8,7 @@ import { changeShare, payerFor, previewSplit, startSplit } from '../../../../../
 import { nudgePayers } from '../../../../../booking/server/utils/splitReminders'
 import { groupPlan } from '~~/server/database/schema'
 import { eq } from 'drizzle-orm'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { checkBudget } from '../../../../shared/utils/groupMoney'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { COMPANY_LIMITS, COMPANY_RULES } from '../../../../../booking/shared/utils/companyRules'
@@ -85,7 +85,7 @@ export default defineEventHandler(async (event) => {
       if (c && 'error' in c) throw createError({ statusCode: 400, statusMessage: c.error })
       await getAdminDB().update(groupPlan).set({ budget: c ? c.budget : null }).where(eq(groupPlan.id, g.id))
       await bump(getAdminDB(), g.id)
-      await logAuditEvent({ category: 'group', action: c ? 'group.budget_set' : 'group.budget_cleared', targetType: 'group_plan', targetId: g.id, details: JSON.stringify(c ? { perPersonPesewas: c.budget.perPersonPesewas, totalPesewas: c.budget.totalPesewas } : {}) })
+      await trace({ action: c ? 'group.budget_set' : 'group.budget_cleared', subject: { type: 'group_plan', id: g.id }, facts: c ? { perPersonPesewas: c.budget.perPersonPesewas, totalPesewas: c.budget.totalPesewas } : {} })
       return { ok: true }
     }
     if (a.do === 'amounts') {

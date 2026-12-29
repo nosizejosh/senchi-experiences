@@ -7,7 +7,7 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { openApiSpec, v1AvailabilityDay, v1Booking, v1Experience, v1ExperienceDetail, v1Partner, v1Quote, v1ThemeDetail, v1ThemeSummary, V1_PATHS } from '../../../layers/catalogue/shared/utils/apiV1'
+import { openApiSpec, v1AvailabilityDay, v1Booking, v1Experience, v1ExperienceDetail, v1Partner, v1Quote, v1ThemeDetail, v1ThemeSummary, v1Trip, V1_PATHS } from '../../../layers/catalogue/shared/utils/apiV1'
 
 const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
 
@@ -113,6 +113,18 @@ describe('v1 mappers', () => {
     expect(p).toEqual({ slug: 'dodi-world', name: 'Dodi World', type: 'cruise', url: 'https://example.test/partners/dodi-world' })
   })
 
+  it('a trip is what its organiser\'s page shows, and nothing about who is going (#1066, D416)', () => {
+    const t = { code: 'abcdefghjkmn', title: 'Class of 2004', theme: 'lake-day-out', occasion: 'Lake day-out', date: '2027-03-13', nights: null, stops: ['Guided gorge walk'], places: 8, left: 5, until: '2027-03-06', state: 'open', price: { perPersonPesewas: 23500, toConfirm: [], hostPrices: false, people: 8 }, organiser: { name: 'Kofi Test', slug: 'kofi-test', phone: '+233240000000' }, taken: 3, listed: true, tokens: {}, roster: [{ firstName: 'Efua' }], place: 'Dodi jetty' }
+    expect(v1Trip(t as never, origin)).toEqual({
+      title: 'Class of 2004', url: 'https://example.test/g/abcdefghjkmn', occasion: { slug: 'lake-day-out', name: 'Lake day-out', url: 'https://example.test/lake-day-out' }, date: '2027-03-13', nights: null, stops: ['Guided gorge walk'],
+      organiser: { slug: 'kofi-test', name: 'Kofi Test', url: 'https://example.test/o/kofi-test' }, status: 'open', places: 8, placesLeft: 5, joinBy: '2027-03-06', perPersonPesewas: 23500, currency: 'GHS', stopsToPrice: 0, hostConfirms: false, priceComplete: true
+    })
+    const part = v1Trip({ ...t, state: 'full', left: 0, price: { ...t.price, toConfirm: ['Lunch'] } } as never, origin)
+    expect([part.status, part.stopsToPrice, part.hostConfirms, part.priceComplete]).toEqual(['full', 1, false, false])
+    const large = v1Trip({ ...t, price: { ...t.price, hostPrices: true } } as never, origin)
+    expect([large.stopsToPrice, large.hostConfirms, large.priceComplete]).toEqual([0, true, false])
+  })
+
   it('an availability day keeps the engine line without its label or unit price', () => {
     const d = v1AvailabilityDay({ product: 'x', label: 'X', day: 0, date: '2027-03-06', availability: 'too_short', startTimes: [], amountPesewas: null, units: null, unitLabel: 'night', unitPricePesewas: 50000, note: 'Needs 2 nights from a Saturday', minNights: 2 } as never)
     expect(d).toEqual({ date: '2027-03-06', availability: 'too_short', startTimes: [], amountPesewas: null, units: null, unitLabel: 'night', note: 'Needs 2 nights from a Saturday', minNights: 2 })
@@ -152,7 +164,8 @@ describe('OpenAPI description', () => {
   it('every path has a route file', () => {
     const root = resolve(__dirname, '../../../layers/catalogue/server/api/v1')
     // The agent path (#119) lives with the bookings
-    const roots = [root, resolve(__dirname, '../../../layers/booking/server/api/v1')]
+    // and the trips with the organisers (#1066)
+    const roots = [root, resolve(__dirname, '../../../layers/booking/server/api/v1'), resolve(__dirname, '../../../layers/organisers/server/api/v1')]
     for (const p of V1_PATHS) {
       const file = p.replace('{slug}', '[slug]').replace('{code}', '[code]')
       for (const method of Object.keys((spec.paths as Record<string, object>)[p]!)) {

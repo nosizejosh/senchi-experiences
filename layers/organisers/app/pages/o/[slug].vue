@@ -9,7 +9,7 @@ import type { OrganiserTrip } from '../../../server/utils/openTrips'
 
 definePageMeta({ layout: 'guest', auth: false })
 
-type Page = { paused: true } | { paused: false, name: string, slug: string, photo: string | null, line: string, takes: string[], trips: Omit<OrganiserTrip, 'listed'>[] }
+type Page = { paused: true } | { paused: false, name: string, slug: string, ref: string | null, photo: string | null, line: string, takes: string[], trips: Omit<OrganiserTrip, 'listed'>[] }
 const route = useRoute()
 const { data, error } = await useFetch<Page>(`/api/organisers/${route.params.slug}`)
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
@@ -20,6 +20,8 @@ useThemeSkin(null)
 const support = whatsappLink(useRuntimeConfig().public.supportWhatsapp as string | undefined)
 const reportLink = computed(() => support && p.value ? `${support}?text=${encodeURIComponent(`I want to report the organiser page /o/${p.value.slug}: `)}` : null)
 const site = useGeoSite()
+// What someone books after seeing their page is theirs too (#992, D429)
+onMounted(() => { if (p.value?.ref) rememberOrganiser(p.value.ref) })
 useSeoMeta({
   title: () => p.value ? `${p.value.name}, group trips · ${brand.name}` : `This page isn't open · ${brand.name}`,
   description: () => p.value ? `${p.value.line} See ${p.value.name}'s trips and take a place.`.slice(0, 200) : undefined,

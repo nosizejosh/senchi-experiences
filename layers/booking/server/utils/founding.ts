@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import { promoCode, settingChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { foundingCode, foundingUntil } from '../../shared/utils/codes'
 import { countsAsUse, foundingStays } from '../../../catalogue/server/utils/planQuote'
 import { getCodeSettings } from './codeSettings'
@@ -44,7 +44,7 @@ export async function makeFounding(count: number, opts: { userId: string, reason
     }
     await tx.insert(settingChange).values({ key: 'founding:invitations', before: null, after: { made: codes }, reason: opts.reason, changedBy: opts.userId })
   })
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'founding.invited', targetType: 'promo_code', targetId: codes[0]!, details: JSON.stringify({ made: codes.length, reason: opts.reason }) })
+  await trace({ action: 'founding.invited', userId: opts.userId, subject: { type: 'promo_code', id: codes[0]! }, facts: { made: codes.length, reason: opts.reason } })
   return codes
 }
 
@@ -57,5 +57,5 @@ export async function setFounding(code: string, active: boolean, opts: { userId:
     await tx.update(promoCode).set({ active }).where(eq(promoCode.code, code))
     await tx.insert(settingChange).values({ key: `founding:${code}`, before: { active: row.active }, after: { active }, reason: opts.reason, changedBy: opts.userId })
   })
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: active ? 'founding.on' : 'founding.off', targetType: 'promo_code', targetId: code, details: JSON.stringify({ reason: opts.reason }) })
+  await trace({ action: active ? 'founding.on' : 'founding.off', userId: opts.userId, subject: { type: 'promo_code' }, facts: { reason: opts.reason }, words: { about: code } })
 }

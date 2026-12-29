@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm'
 import { giftCard, giftCardEntry } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { extendedUntil } from '../../shared/utils/codes'
 import { ghanaToday } from '../../shared/utils/cancel'
 import type { PreparedRefund } from './refundPayment'
@@ -60,6 +60,6 @@ export async function creditCardForRefund(prepared: PreparedRefund, opts: { reas
     const balance = await moveBalance(tx, card, { kind: 'refund_back', amountPesewas: prepared.amount, paymentId: undefined, refundId: prepared.refundId, reason: opts.reason, byUser: opts.userId ?? null, set: { validUntil } })
     return { balancePesewas: balance, last4: card.codeLast4 }
   })
-  await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'gift_card.refund_back', targetType: 'gift_card', targetId: `****${out.last4}`, details: JSON.stringify({ reference: prepared.reference, amountPesewas: prepared.amount, reason: opts.reason }) })
+  await trace({ action: 'gift_card.refund_back', userId: opts.userId, subject: { type: 'gift_card', id: prepared.giftCardId }, facts: { reference: prepared.reference, amountPesewas: prepared.amount, reason: opts.reason } })
   return out
 }

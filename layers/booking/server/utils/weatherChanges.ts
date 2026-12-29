@@ -21,7 +21,7 @@ import { and, asc, desc, eq, inArray, sql, ne, isNull, type SQL } from 'drizzle-
 import { booking, bookingLine, bookingPayer, groupPlan, hold, member, moneyAttention, organization, partnerProfile, payment, paymentRefund, product, user as userTable, weatherChange } from '~~/server/database/schema'
 import type { WeatherChangeBack, WeatherChangeEvent, WeatherChangePart, WeatherChangeSupplier } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
 import { holdNeeds } from '../../shared/utils/holds'
@@ -501,7 +501,7 @@ export async function askChange(bookingId: string, stop: { product: string, day:
     return (await tx.insert(weatherChange).values(row).onConflictDoNothing().returning({ id: weatherChange.id }))[0]
   })
   if (!made) throw new BookingError(409, 'A change is already asked for this stop. I\'ll show the answer here.')
-  await logAuditEvent({ category: 'booking', action: 'booking.weather_change_asked', targetType: 'booking', targetId: b.code, details: JSON.stringify({ kind: row.kind, product: l.productSlug, day: l.day, to: `${row.toDate} ${row.toTime}`, swap: row.swapProductSlug ?? undefined, extraNight: row.extraNight || undefined, ...(alsoIds.length ? { stops: alsoSlugs } : {}), differencePesewas: row.differencePesewas }) })
+  await trace({ action: 'booking.weather_change_asked', subject: { type: 'booking', id: b.code }, facts: { kind: row.kind, product: l.productSlug, day: l.day, to: `${row.toDate} ${row.toTime}`, swap: row.swapProductSlug ?? undefined, extraNight: row.extraNight || undefined, ...(alsoIds.length ? { stops: alsoSlugs } : {}), differencePesewas: row.differencePesewas } })
   return { asked: true, id: made.id, kind: row.kind, differencePesewas: row.differencePesewas }
 }
 
@@ -543,7 +543,7 @@ export async function answerChange(changeId: string, who: { partnerId: string } 
     }
     return { code: b.code, status: await holdChange(tx, b, { ...c, suppliers }, now) }
   })
-  await logAuditEvent({ userId: by.userId, category: 'booking', action: `booking.weather_change_${answer === 'yes' ? 'accepted' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ change: changeId, by: 'partnerId' in who ? 'partner' : 'staff', status: result.status, ...(by.via ? { through: by.via } : {}) }) })
+  await trace({ action: `booking.weather_change_${answer === 'yes' ? 'accepted' : 'declined'}`, userId: by.userId, subject: { type: 'booking', id: result.code }, facts: { change: changeId, by: 'partnerId' in who ? 'partner' : 'staff', status: result.status, ...(by.via ? { through: by.via } : {}) } })
   return result
 }
 
@@ -799,7 +799,7 @@ export async function startChangeCheckout(code: string, changeId: string, callba
     if (!email) throw new BookingError(503, 'Checkout needs NUXT_APP_CONTACT_EMAIL for guests who gave no email')
     const res = await initializeCheckout({ amountPesewas: due, email, reference, bookingCode: b!.code, callbackUrl }, secretKey)
     await tx.update(payment).set({ authorizationUrl: res.authorizationUrl }).where(eq(payment.id, row!.id))
-    await logAuditEvent({ category: 'payment', action: 'payment.checkout_started', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ reference, amountPesewas: due, purpose: 'weather_change' }) })
+    await trace({ action: 'payment.checkout_started', subject: { type: 'booking', id: b!.code }, facts: { reference, amountPesewas: due, purpose: 'weather_change' } })
     return { reference, authorizationUrl: res.authorizationUrl, amountPesewas: due, purpose: 'change' as const, reused: false }
   })
 }
@@ -913,7 +913,7 @@ export async function refundChangePayment(code: string, changeId: string, paymen
     if (!held) throw new BookingError(409, 'This payment isn\'t waiting to be refunded.')
     return prepareRefund(tx, pay.id, { reason: 'late_payment', userId: by.userId })
   })
-  await logAuditEvent({ userId: by.userId, category: 'payment', action: 'payment.weather_change_late_refund', targetType: 'booking', targetId: code, details: JSON.stringify({ change: changeId, reference: pay.reference, amountPesewas: prepared.amount }) })
+  await trace({ action: 'payment.weather_change_late_refund', userId: by.userId, subject: { type: 'booking', id: code }, facts: { change: changeId, reference: pay.reference, amountPesewas: prepared.amount } })
   // Josh's notice that it waits to be refunded is done with
   const settleLateNotice = () => db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: by.userId }).where(and(eq(moneyAttention.dedupeKey, `change_late:${pay.id}`), eq(moneyAttention.status, 'open')))
   try {
@@ -968,7 +968,7 @@ export async function refundEndedParts(): Promise<string[]> {
       return prepareRefund(tx, r.id, { reason: 'late_payment' })
     })
     if (!prepared) continue
-    await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: r.code, status: 'pending', details: JSON.stringify({ reference: prepared.reference, reason: 'late_payment', weatherChangePart: true }) })
+    await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: r.code }, outcome: 'pending', facts: { reference: prepared.reference, reason: 'late_payment', weatherChangePart: true } })
     try {
       await sendRefund(prepared, { reason: 'late_payment' })
       out.push(`${r.code}: part ${prepared.reference} refunded`)
@@ -1018,7 +1018,7 @@ export async function endChanges(now = new Date()): Promise<string[]> {
       return true
     })
     if (!ended) continue
-    await logAuditEvent({ category: 'booking', action: 'booking.weather_change_ended', targetType: 'booking', targetId: r.code, details: JSON.stringify({ change: r.id, reason: r.reason }) })
+    await trace({ action: 'booking.weather_change_ended', subject: { type: 'booking', id: r.code }, facts: { change: r.id, reason: r.reason } })
     out.push(`${r.code}: ended (${r.reason})`)
   }
   return out
@@ -1062,7 +1062,7 @@ export async function sendChangeRefund(code: string, changeId: string, hostId: s
     await tx.update(weatherChange).set({ refundSentAt: new Date(), refundSentBy: by.userId, events: addEvent(event('refund_sent')) }).where(eq(weatherChange.id, c.id))
     return { prepared, amount: c.backPesewas }
   })
-  await logAuditEvent({ userId: by.userId, category: 'payment', action: 'payment.weather_change_refund', targetType: 'booking', targetId: code, details: JSON.stringify({ change: changeId, amountPesewas: done.amount }) })
+  await trace({ action: 'payment.weather_change_refund', userId: by.userId, subject: { type: 'booking', id: code }, facts: { change: changeId, amountPesewas: done.amount } })
   // If a person had to be told that it waits (#949, D398), that is done with
   await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: by.userId }).where(and(eq(moneyAttention.dedupeKey, `untold:refund_due:${changeId}`), eq(moneyAttention.status, 'open')))
   const started: string[] = []
@@ -1219,7 +1219,7 @@ export async function notifyChangeAsks(): Promise<string[]> {
     }
     if (results.length) {
       const refused = results.some(x => x.includes('failed'))
-      await logAuditEvent({ category: 'booking', action: 'partner.change_told', targetType: 'booking', targetId: r.code, status: refused ? 'failure' : 'success', details: JSON.stringify({ change: r.id, told: results }) })
+      await trace({ action: 'partner.change_told', subject: { type: 'booking', id: r.code }, outcome: refused ? 'failure' : 'success', facts: { change: r.id }, words: { about: results.join('; ') } })
       out.push(`${r.code}: ${results.join('; ')}`)
     }
     // Reached one way needn't be raised for another that was refused. One item a supplier, so a second isn't lost behind the first
@@ -1331,7 +1331,7 @@ async function tellOutcome(c: ChangeRow, code: string, label: string, people: nu
   if (!results.length) results.push(...to.map(t => `${t.key} ${mine.told[`supplier:${kind}:${t.key}`]?.email ?? ''}`))
   const refused = results.some(x => x.includes('failed'))
   await db.execute(sql`update weather_change set told = jsonb_set(told, array[${key}::text, 'email'], to_jsonb(${refused ? 'failed' : 'done'}::text)) where id = ${c.id}::uuid`)
-  await logAuditEvent({ category: 'booking', action: 'partner.change_told', targetType: 'booking', targetId: code, status: refused ? 'failure' : 'success', details: JSON.stringify({ change: c.id, outcome: kind, told: results }) })
+  await trace({ action: 'partner.change_told', subject: { type: 'booking', id: code }, outcome: refused ? 'failure' : 'success', facts: { change: c.id, outcome: kind }, words: { about: results.join('; ') } })
   return `${code} suppliers told ${kind}: ${results.join('; ')}`
 }
 

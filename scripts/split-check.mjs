@@ -59,6 +59,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { checker, fakePaystack, handled, inDays, notify, paidOrder, runJob, sleep, waitFor } from './lib/money-test.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -76,6 +77,7 @@ const { check, failures } = checker()
 const fake = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const SLUG = `test-split-check-${randomUUID().slice(0, 6)}`
 const PRICE = 41_100
 const PHONES = ['447700900401', '447700900402', '447700900403', '447700900404', '447700900405', '447700900406', '447700900407', '447700900408', '447700900409']

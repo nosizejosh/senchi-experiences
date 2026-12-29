@@ -2,7 +2,7 @@ import { and, asc, count, eq, lt, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { member, partnerListing, product, productPhoto } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { onTheTeam } from '~~/server/utils/teamGate'
 import { destroyGuestPhoto, drawGuestPhoto, storeGuestPhoto } from '../../../files/server/utils/guestPhoto'
@@ -32,7 +32,7 @@ export async function addListingPhoto(l: { id: string, organizationId: string, p
     await destroyGuestPhoto(id, OWN_PHOTO_WIDTHS).catch(() => {})
     throw e
   }
-  await logAuditEvent({ userId, category: 'catalogue', action: 'listing.photo_added', targetType: 'partner_listing', targetId: l.id, status: 'success', details: JSON.stringify({ photo: id }) })
+  await trace({ action: 'listing.photo_added', userId, subject: { type: 'partner_listing', id: l.id }, facts: { photo: id } })
   return { src: ownPhotoAddress(id) }
 }
 

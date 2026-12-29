@@ -201,7 +201,8 @@ describe('hard blocks in the code (D88)', () => {
     expect(route).toMatch(/requireSysAdmin\(event\)[\s\S]*requireTwoStep\(/)
     const util = readFileSync(join(root, 'server/utils/removeUser.ts'), 'utf8')
     expect(util).toMatch(/confirmEmail/)
-    expect(util).toMatch(/action: 'user\.remove'[\s\S]*status: 'success'/)
+    // Its line is in the same transaction as the delete, not only the refusals'
+    expect(util).toMatch(/tx\.delete\(userTable\)[\s\S]*trace\(\{ action: 'user\.remove', userId: by,.*\}, tx\)/)
     // The checks and the delete share one locked transaction, and a tester's paid records are never cascaded away
     expect(util).toMatch(/db\.transaction[\s\S]*pg_advisory_xact_lock[\s\S]*is_tester[\s\S]*last_sys_admin[\s\S]*only_owner[\s\S]*tx\.delete\(userTable\)/)
     // The page never calls it directly
@@ -214,11 +215,43 @@ describe('hard blocks in the code (D88)', () => {
     expect(route).toMatch(/requireSysAdmin\(event\)[\s\S]*requireTwoStep\([\s\S]*removeApplicant\(/)
     const util = readFileSync(join(root, 'server/utils/removeApplicant.ts'), 'utf8')
     // Every refusal, then the stored copies, then the rows, in one locked transaction
-    expect(util).toMatch(/\.transaction[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, 'organization', orgId\)[\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
+    expect(util).toMatch(/transaction\(look\)[\s\S]*\.transaction\([\s\S]*const now = await look\(tx\)\s+if \('no' in now\) return now/)
+    expect(util).toMatch(/const look = async \(tx: Tx\)[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, 'organization', orgId, [\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
     // Only what an applicant can have goes with it: anything else that points at the business refuses it
     expect(util).toMatch(/organization: \['file', 'invitation', 'member', 'org_application', 'organiser_profile', 'session'\],\s*user: \['account', 'member', 'session', 'two_factor'\]/)
+    // A tour organiser taken on (#1071, D459): paused first, with nobody on a trip still to come, and their plans let go of only after every refusal
+    expect(util).toMatch(/const organiser = a\?\.kind === 'organiser' && a\.status === 'approved'\s+if \(org\.isPlatform \|\| org\.isHost \|\| org\.isPartner \|\| \(a\?\.status === 'approved' && !organiser\)\) return/)
+    expect(util).toMatch(/if \(organiser && !page\?\.pausedAt\) return[\s\S]*if \(trips\.toCome\) return[\s\S]*heldBy\(tx, 'organization', orgId, [\s\S]*forgetAlbumPeople\(first\.trips\.members[\s\S]*const now = await look\(tx\)[\s\S]*await leavePlans\(tx, trips, org\.name\)[\s\S]*store\.delete\(f\.path\)/)
     // The audit row stands or falls with it
-    expect(util).toMatch(/tx\.insert\(auditLog\)\.values\(\{ userId: by, category: 'organization', action: 'application\.removed'/)
+    expect(util).toMatch(/trace\(\{ action: 'application\.removed', userId: by,.*\}, tx\)/)
+  })
+})
+
+describe('the event log is kept as it was written (#1035, D425)', () => {
+  const files = serverFiles()
+  const sql = (dir => readdirSync(dir).filter(f => f.endsWith('.sql')).map(f => ({ file: f, text: readFileSync(join(dir, f), 'utf8') })))(join(root, 'supabase/migrations'))
+
+  it('the database refuses a change or a delete, and only trims what the law no longer asks for', () => {
+    const [made] = sql.filter(f => f.text.includes('TRIGGER "activity_event_kept"'))
+    expect(made!.text).toMatch(/BEFORE INSERT OR UPDATE OR DELETE ON "activity_event" FOR EACH ROW/)
+    expect(made!.text).toMatch(/TG_OP = 'DELETE' AND current_setting\('activity\.retention', true\) = 'on'\s+AND OLD\.written_at < now\(\) - \(CASE OLD\.kind WHEN 'money' THEN interval '6 years'/)
+    expect(made!.text).toMatch(/BEFORE UPDATE OR DELETE ON "activity_digest"/)
+    expect(made!.text).toMatch(/GRANT SELECT, INSERT, DELETE ON "activity_event" TO postgres/)
+    // No later migration takes the guard away
+    const after = sql.slice(sql.indexOf(made!) + 1)
+    expect(after.filter(f => /activity_event_kept|activity_digest_kept|(?:GRANT|REVOKE)[^;]*"?activity_(?:event|digest)"?/i.test(f.text)).map(f => f.file)).toEqual([])
+    expect(after.filter(f => /session_replication_role|disable\s+trigger/i.test(f.text)).map(f => f.file)).toEqual([])
+    // Nor changes what a seal is over: a column may be added empty, never with a value, filled, retyped or dropped
+    const touches = after.flatMap(f => f.text.split(';').filter(x => /ALTER TABLE "?activity_event"?|UPDATE "?activity_event"?/i.test(x)).map(x => ({ file: f.file, x })))
+    expect(touches.filter(t => !/ADD COLUMN "\w+" \w[\w ]*$/.test(t.x.trim()) || /default|not null/i.test(t.x)).map(t => t.file)).toEqual([])
+  })
+
+  it('one place says the word that lets a row go, and nothing switches a trigger off', () => {
+    expect(files.filter(f => /activity\.retention/.test(f.text)).map(f => f.file)).toEqual(['layers/activity/server/utils/activityLog.ts'])
+    expect(files.filter(f => /session_replication_role|disable\s+trigger/i.test(f.text)).map(f => f.file)).toEqual([])
+    const log = files.find(f => f.file === 'layers/activity/server/utils/activityLog.ts')!.text
+    // A day goes only when it is what its digest says, in the same transaction
+    expect(log).toMatch(/if \(!same\(sealed, t\)\) return t[\s\S]*set_config\('activity\.retention', 'on', true\)[\s\S]*tx\.delete\(activityEvent\)/)
   })
 })
 
@@ -380,6 +413,15 @@ describe('the guard knows what sends and what moves money (#715, #723)', () => {
     // If the scan finds none, it is broken, not the code
     expect(senders).toEqual(expect.arrayContaining(['sendTemplate', 'notifyGuest', 'coverBySms']))
     expect(senders.filter(n => !lines.test(`await ${n}(x)`)), 'add these to the messages door in scripts/pr-guard.mjs').toEqual([])
+  })
+  it('a tour organiser\'s share is money, and is earned only while their page is open (#992, D429)', () => {
+    const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
+    expect(paths.some(r => r.test('layers/organisers/server/utils/organiserShare.ts'))).toBe(true)
+    const share = readFileSync(join(root, 'layers/organisers/server/utils/organiserShare.ts'), 'utf8')
+    expect(share).toMatch(/if \(!o \|\| !isLive\(o, on\)\) return null/)
+    expect(share).toMatch(/return row && \(row\.shareValue \?\? rules\.shareBp\) > 0 \? row\.id : null/)
+    // Their own only: who it is comes from the session, never the request
+    for (const f of ['earnings', 'statement']) expect(readFileSync(join(root, `layers/organisers/server/api/organiser/${f}.get.ts`), 'utf8'), f).toMatch(/organiserOf\(/)
   })
   it('in-stay orders, their refunds and cancelling a booking are money', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!

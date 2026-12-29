@@ -1,7 +1,8 @@
 import { asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
+import { settingStore } from '~~/server/utils/settingStore'
 import { checkRules, rulesAsMade, rulesAtFrom, rulesDiff, rulesFrom, rulesKey, titleInSentence, type RuleEra, type RuleGroup, type RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
 
 /**
@@ -12,7 +13,8 @@ import { checkRules, rulesAsMade, rulesAtFrom, rulesDiff, rulesFrom, rulesKey, t
  * (409), one save at a time, the history and the audit log. Forward only:
  * whatever was made under the old rules keeps them.
  */
-const cache = new Map<string, { at: number, value: { settings: RuleValues, updatedAt: string | null, found: boolean, valid: boolean } }>()
+interface StoredRules { settings: RuleValues, updatedAt: string | null, found: boolean, valid: boolean }
+const store = settingStore<StoredRules>(15_000)
 
 export async function getRules<T extends RuleValues>(g: RuleGroup<T>, opts: { fresh?: boolean, host?: string | null } = {}): Promise<{ settings: T, updatedAt: string | null, own?: boolean }> {
   // A host rule (D267, #658): the host's own row, else the platform's
@@ -28,14 +30,10 @@ export async function getRules<T extends RuleValues>(g: RuleGroup<T>, opts: { fr
   return { settings: row.settings as T, updatedAt: row.updatedAt }
 }
 
-async function readRow<T extends RuleValues>(g: RuleGroup<T>, key: string, fresh?: boolean): Promise<{ settings: RuleValues, updatedAt: string | null, found: boolean, valid: boolean }> {
-  const hit = cache.get(key)
-  if (!fresh && hit && Date.now() - hit.at < 15_000) return structuredClone(hit.value)
+const readRow = <T extends RuleValues>(g: RuleGroup<T>, key: string, fresh?: boolean): Promise<StoredRules> => store.get(key, async () => {
   const [row] = await getAdminDB().select().from(platformSetting).where(eq(platformSetting.key, key)).limit(1)
-  const value = { settings: rulesFrom(g, row?.value), updatedAt: row ? row.updatedAt.toISOString() : null, found: !!row, valid: !!row && 'settings' in checkRules(g, row.value, true) }
-  cache.set(key, { at: Date.now(), value })
-  return structuredClone(value)
-}
+  return { settings: rulesFrom(g, row?.value), updatedAt: row ? row.updatedAt.toISOString() : null, found: !!row, valid: !!row && 'settings' in checkRules(g, row.value, true) }
+}, fresh)
 
 /** The rules now, without the version; for a host rule, the host's (its own, else the platform's) */
 export const rulesNow = async <T extends RuleValues>(g: RuleGroup<T>, host?: string | null) => (await getRules(g, { host })).settings
@@ -70,7 +68,7 @@ export async function hostRulesOverTime<T extends RuleValues>(g: RuleGroup<T>, h
 }
 
 export function clearRules() {
-  cache.clear()
+  store.drop()
 }
 
 export async function saveRules<T extends RuleValues>(g: RuleGroup<T>, input: unknown, opts: { userId: string, reason: string, basedOn: string | null, host?: string | null }) {
@@ -97,7 +95,7 @@ export async function saveRules<T extends RuleValues>(g: RuleGroup<T>, input: un
     return { changes, updatedAt: now.toISOString() }
   })
   clearKey(key)
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'rules.settings_changed', targetType: 'platform_setting', targetId: key, details: JSON.stringify({ reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }), change: valuesOf(out.changes, was, next) })
+  await trace({ action: 'rules.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: key }, facts: { reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }, change: valuesOf(out.changes, was, next) })
   return { ok: true, settings: next, ...out }
 }
 
@@ -123,7 +121,7 @@ export async function clearHostRules<T extends RuleValues>(g: RuleGroup<T>, host
     return { changes: rulesDiff(g, before, after), settings: after }
   })
   clearKey(key)
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'rules.host_settings_cleared', targetType: 'platform_setting', targetId: key, details: JSON.stringify({ reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }), change: valuesOf(out.changes, was, out.settings) })
+  await trace({ action: 'rules.host_settings_cleared', userId: opts.userId, subject: { type: 'platform_setting', id: key }, facts: { reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }, change: valuesOf(out.changes, was, out.settings) })
   return { ok: true, ...out }
 }
 
@@ -139,7 +137,7 @@ function checkReason(raw: string) {
 /** A save drops its own copy; a platform save also drops the hosts' copies, which may be following it */
 function clearKey(key: string) {
   const platform = key.split('@')[0]!
-  for (const k of [...cache.keys()]) if (k === key || (key === platform && k.startsWith(`${platform}@`))) cache.delete(k)
+  store.drop(k => k === key || (key === platform && k.startsWith(`${platform}@`)))
 }
 
 /** The group's changes, newest first, with who and why */

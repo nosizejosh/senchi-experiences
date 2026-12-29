@@ -32,6 +32,7 @@ import { createServer } from 'node:http'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -57,6 +58,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const RUN = randomUUID().slice(0, 6)
 const SLUG = `test-move-check-${RUN}`
@@ -554,7 +556,7 @@ try {
   const told = (await admin('GET', `/api/bookings/${stay.code}?token=${encodeURIComponent(stay.token)}`)).json.inStay.orders.flatMap(o => o.items)
   check(told.some(i => i.title === 'Off, as your stay moved' && /on its way back/.test(i.line)) && told.filter(i => /^Moved/.test(i.title)).length === 3, `the guest reads both (${told.map(i => i.title).join(' | ')})`)
   const kept = (await db.query(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'booking.date_changed' ORDER BY id DESC LIMIT 1`, [stay.code])).rows[0].details
-  check(/"moved":\["Move check flowers","Move check eggs"/.test(kept) && /"amountPesewas":30000/.test(kept) && !/move-check@|Move check guest/.test(kept), 'the history has what moved and what went back, no guest details')
+  check(/Move check flowers moved, Move check eggs moved/.test(kept) && / off/.test(kept) && /"refunds":1/.test(kept) && !/move-check@|Move check guest/.test(kept), 'the history has what moved and what went back, no guest details')
   check(same(await partnerTold(stay.code), ['moved', 'off']), `the partner hears of both: a new time for the flowers, the picnic not needed (${(await partnerTold(stay.code)).join()})`)
   const why = (await db.query(`SELECT r.reason FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1`, [stay.code])).rows.map(x => x.reason)
   check(same(why, ['cancelled']), `nobody said no, so the refund doesn't say a partner did (${why.join()})`)
