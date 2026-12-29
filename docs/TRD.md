@@ -14,7 +14,7 @@ It implements the Phase 0 PRD (`docs/PRD.md`). The PRD is `docs/PRD.md`.
 | --- | --- | --- | --- |
 | T1 | Hosting | One Node service on Railway (EU region) running the site and the background worker; Cloudflare for DNS and caching | Background jobs need a process that stays up. Vercel's free plan is [for non-commercial use only](https://vercel.com/docs/limits/fair-use-guidelines), and Railway's Hobby plan is [US$5 a month including US$5 of usage](https://docs.railway.com/pricing/plans) |
 | T2 | Database and files | Supabase Postgres in London with Drizzle; Supabase Storage for photos and partner documents. Free tier during the build, Pro from go-live for daily backups | Already in the starter; one database for bookings and jobs |
-| T3 | Background jobs | pg-boss inside the same service | No extra service; jobs live in the same database as bookings |
+| T3 | Background jobs | pg-boss inside the same service | No extra service; jobs live in the same database as bookings. A job wakes its worker, which otherwise asks every 30 seconds (D465) |
 | T4 | Guest access | No guest accounts. Booking pages open from a signed link in each message; "find my booking" sends a one-time code to the phone or email on file | Fewest steps for the guest; nothing to remember |
 | T5 | Admin login | Better-Auth email and password with a second factor (authenticator app) | Already in the starter; protects client money |
 | T6 | Checkout | Paystack's hosted checkout limited to mobile money and card, opened from the site; no card data touches our server | Least code and least risk; FloatIQ's adapter already wraps it |
@@ -269,7 +269,9 @@ NUXT_PAYOUTS_ENABLED=false
 
 # database pool sizes (D19); keep small on Supabase's session pooler
 NUXT_DB_POOL_MAX=5
-NUXT_PGBOSS_POOL_MAX=2
+NUXT_PGBOSS_POOL_MAX=1        # and one more connection that listens (D465)
+NUXT_JOBS_POLL_SECONDS=30     # how often each queue is asked for work when nothing woke it (D465)
+NUXT_JOBS_GUEST_POLL_SECONDS=10
 
 # optional until email receipts (slice 3)
 NUXT_RESEND_API_KEY=re_...
