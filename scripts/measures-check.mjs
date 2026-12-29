@@ -58,6 +58,7 @@ const p1 = (await one(`SELECT id FROM organization WHERE slug = 'dodi-world'`))?
 const p2 = (await one(`SELECT id FROM organization WHERE slug = 'afrikiko-riverfront'`))?.id
 const platform = (await one(`SELECT id FROM organization WHERE is_platform`))?.id
 const boat = randomUUID()
+const canoe = randomUUID()
 const flat = (await one(`SELECT id FROM product WHERE slug = 'senchi-f5b'`))?.id
 if (!host || !p1 || !p2 || !platform || !flat) throw new Error('Seed the catalogue first')
 
@@ -325,6 +326,24 @@ try {
   check(gone.value === null && gone.why === 'forgotten', `a day first asked about after that says so: ${gone.words}`)
   check(!/MSR|Measures|measures-|\+?23320000/i.test(first), 'and no guest, code or number in any of them')
 
+  // A lower-rated stop than the boat, on sale on one day and off it by the next (#1223)
+  console.log('== a stop taken off sale leaves the ratings')
+  await q(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, description, price_basis, net_rate_pesewas, markup_percent, guest_price_pesewas, booking_mode, status, rate_in_writing, rate_is_estimate, terms_on_file, tested_on)
+    VALUES ($1, $2, $2, $3, 'experience', 'Measures canoe', 'A canoe for the measures check.', 'per_person', 10000, 15, 11800, 'instant', 'published', true, false, true, '2019-03-01')`, [canoe, host, `measures-canoe-${s.toLowerCase()}`])
+  await q(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, created_at) VALUES (gen_random_uuid(), $1, $2, $3, 2, '2019-04-27')`, [host, b1.id, canoe])
+  const stars = async day => await at('stop_rating_last10', day)
+  const listed = async day => (await admin('GET', `/api/admin/control-room/behind?measure=stop_rating_last10&part=&day=${day}`)).json.sections[0].rows.filter(x => x.note.startsWith('Measures canoe')).length
+  await work('2019-05-17', '2019-05-17')
+  const on = await stars('2019-05-17')
+  same(`${on[''].value} ${on[`product:${canoe}`]?.value}`, '200 200', 'on sale, the lowest average is its own')
+  same(await listed('2019-05-17'), 1, 'and its rating is listed behind the figure')
+  await q(`UPDATE product SET status = 'unpublished' WHERE id = $1`, [canoe])
+  await work('2019-05-17', '2019-05-18')
+  const off = await stars('2019-05-18')
+  same(`${off[''].value} ${off[`product:${canoe}`]?.value ?? 'no part'}`, '400 no part', 'off sale, the lowest average moves to the next one')
+  same(await listed('2019-05-18'), 0, 'and it is no longer listed behind the figure')
+  same((await stars('2019-05-17'))[''].value, 200, 'a day answered while it was on sale keeps its answer')
+
   console.log('== a refund that comes in late puts earlier days right')
   const [before21, before22] = [(await at('kept_share_30d', '2019-04-21'))[''], (await at('kept_share_30d', '2019-04-22'))['']]
   await refund(b1, b1Paid, 15_000, '2019-04-22T09:00:00Z')
@@ -407,7 +426,7 @@ finally {
   await q('DELETE FROM corporate_account WHERE id = ANY($1)', [made.companies])
   await q('DELETE FROM gift_card WHERE id = ANY($1)', [made.cards])
   await q('DELETE FROM affiliate WHERE id = ANY($1)', [made.affiliates])
-  await q('DELETE FROM product WHERE id = $1', [boat])
+  await q('DELETE FROM product WHERE id = ANY($1)', [[boat, canoe]])
   await q(`DELETE FROM host_charge WHERE organization_id = $1 AND month = '2019-04-01'`, [host])
   if (made.since) await q('UPDATE partnership SET created_at = $3 WHERE host_organization_id = $1 AND partner_organization_id = $2', [host, p1, made.since])
   if (made.user) await q('DELETE FROM "user" WHERE id = $1', [made.user])
