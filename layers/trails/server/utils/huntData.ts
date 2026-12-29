@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto'
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { groupMember, groupPlan, hunt, huntFind, huntPlayer, huntTeam, organization, product, trail } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { bump, groupPhone, type MemberRow } from '../../../groups/server/utils/groupData'
 import { faceLetters, GROUP_CODE } from '../../../groups/shared/utils/groupPlan'
@@ -302,7 +302,7 @@ export async function openHunt(ask: HuntAsk, userId: string): Promise<{ id: stri
     await bump(tx as never, w.group!.id)
     return h!.id
   })
-  await logAuditEvent({ userId, category: 'hunts', action: 'hunt.opened', targetType: 'hunt', targetId: id, details: JSON.stringify({ title: ask.title.trim(), date: ask.date, from: ask.from, to: ask.to, teams: ask.teams, treasures: used.length, marshals: w.marshals.length, crossing: !!(ask.crossing && 'marshal' in ask.crossing), checks: ask.checks }) })
+  await trace({ action: 'hunt.opened', userId, subject: { type: 'hunt', id }, facts: { title: ask.title.trim(), date: ask.date, from: ask.from, to: ask.to, teams: ask.teams, treasures: used.length, marshals: w.marshals.length, crossing: !!(ask.crossing && 'marshal' in ask.crossing), checks: ask.checks } })
   return { id }
 }
 
@@ -320,7 +320,7 @@ export async function stopHunt(id: string, reason: string, userId: string) {
     return !!h
   })
   if (!done) throw refuse(409, 'It is over or was called off already.')
-  await logAuditEvent({ userId, category: 'hunts', action: 'hunt.stopped', targetType: 'hunt', targetId: id })
+  await trace({ action: 'hunt.stopped', userId, subject: { type: 'hunt', id } })
 }
 
 export interface HuntCard { name: string, hint: string, word: string, lat: number, lng: number }

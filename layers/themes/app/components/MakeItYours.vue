@@ -18,6 +18,8 @@ const props = withDefaults(defineProps<{
   line?: string
   /** The guest's own words from Tell me: they answer "what for" in the chat (#111) */
   said?: string
+  /** Planning with friends (#1131): the planner opens Plan it together once the day has its stops */
+  together?: boolean
 }>(), { mood: null, tall: false, said: '', title: 'Make it yours', line: 'Start from an empty day and I\'ll build the day with you.' })
 
 const MARK: Record<Mood, { ink: string, ground: string }> = {
@@ -31,6 +33,7 @@ const to = computed(() => {
   const q = new URLSearchParams()
   if (props.mood) q.set('mood', props.mood)
   if (props.said?.trim()) q.set('said', props.said.trim().slice(0, 120))
+  if (props.together) q.set('together', '1')
   return `/plan${q.size ? `?${q}` : ''}`
 })
 </script>

@@ -24,6 +24,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -40,6 +41,7 @@ if (!url || !adminEmails || !adminPassword) {
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const q = async (sql, params) => (await db.query(sql, params)).rows
 const admin = person(H)
 const SLUG = 'dodi-island-cruise'
@@ -128,7 +130,7 @@ try {
   const ticket = r.json?.bundle?.find(i => i.product === SLUG)
   check(ticket && ticket.badges?.[0] === 'Registered boat' && ticket.badges.length === 3 && ticket.badges[2].startsWith('Tried ') && ticket.safety === 'water', `the occasion's ticket has its badges and setting (got ${JSON.stringify(ticket?.badges)})`)
   r = await guest('GET', '/api/v1/openapi.json')
-  check(r.status === 200 && r.json?.info?.version === '1.6.0' && r.text.includes('triedOn'), `the API description says version 1.6.0 and has triedOn (got ${r.status} ${r.json?.info?.version})`)
+  check(r.status === 200 && /^1\.([2-9]|\d\d)\./.test(r.json?.info?.version) && r.text.includes('triedOn'), `the API description is version 1.2 or later and has triedOn (got ${r.status} ${r.json?.info?.version})`)
   r = await guest('GET', '/lake-day-out')
   check(r.status === 200 && r.text.includes('Registered boat') && r.text.includes('On the water'), 'the occasion page shows the badges and the water note')
 

@@ -26,6 +26,7 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { checker } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -41,6 +42,7 @@ if (!url || !adminEmails || !adminPassword) {
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const q = async (sql, params) => (await db.query(sql, params)).rows
 const jar = new Map()
 async function call(method, path, { json, form } = {}) {
@@ -134,7 +136,6 @@ finally {
   if (adminId) await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
   if (checkId) await db.query(`DELETE FROM partner_check WHERE id = $1`, [checkId])
   if (fileId) await db.query(`DELETE FROM file WHERE id = $1`, [fileId])
-  await db.query(`DELETE FROM audit_log WHERE action = 'org_destroy' AND target_id = $1`, [fileId])
   await db.end()
 }
 if (failures.length) {

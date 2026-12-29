@@ -10,12 +10,11 @@ import { clearScoutAreas, isPlatformOrg, refusedByTeamGate } from './teamGate'
 import { checkProfileUpdate } from './profileUpdate'
 import { v7 as uuidv7 } from 'uuid'
 import * as schema from '../database/schema'
-import { logAuditEvent } from './auditLogger'
 import { trace } from '../../layers/activity/server/utils/trace'
 import { afterEmailChanged, beforeChangeEmail, beforeVerifyEmail, emailChangeOf, sendChangeLink } from './changeEmail'
 import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
-import { recipientTag, sendStatus } from './outbox'
+import { sendStatus } from './outbox'
 import { runtimeConfig, isNodeServer } from './runtimeConfig'
 import { slugProblem } from './orgSlug'
 import { businessNameProblem, escapeText } from './plainText'
@@ -106,14 +105,12 @@ export const createBetterAuth = () => betterAuth({
         subject: 'Reset your password',
         text: `Click the link to reset your password: ${url}`
       })
-      await logAuditEvent({
-        userId: user.id,
-        category: 'email',
+      await trace({
         action: 'reset_password',
-        targetType: 'user',
-        targetId: user.id,
-        status: sendStatus(response),
-        details: response.error?.message
+        userId: user.id,
+        subject: { type: 'user', id: user.id },
+        outcome: sendStatus(response),
+        words: { error: response.error?.message }
       })
       if (response.error) {
         console.error(`Failed to send reset password email: ${response.error.message}`)
@@ -143,14 +140,12 @@ export const createBetterAuth = () => betterAuth({
         text: `Click the link to verify your email: ${url}`,
         html: `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif"><table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 20px"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08)"><tr><td style="padding:36px 40px 24px;border-bottom:1px solid #e4e4e7"><p style="margin:0;font-size:20px;font-weight:700;color:#09090b">${appName}</p></td></tr><tr><td style="padding:32px 40px"><h2 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#09090b">Verify your email</h2><p style="margin:0 0 24px;font-size:15px;color:#71717a;line-height:1.6">Hi ${escapeText(user.name || user.email)}, click the button below to verify your email address and activate your account.</p><a href="${url}" style="display:inline-block;background:#09090b;color:#ffffff;padding:13px 28px;border-radius:8px;text-decoration:none;font-size:15px;font-weight:600">Verify Email Address</a><p style="margin:24px 0 0;font-size:13px;color:#a1a1aa">Or copy this link into your browser:<br><a href="${url}" style="color:#71717a;word-break:break-all">${url}</a></p></td></tr><tr><td style="padding:20px 40px;background:#fafafa;border-top:1px solid #e4e4e7"><p style="margin:0;font-size:12px;color:#a1a1aa">If you didn't create an account, you can safely ignore this email.</p></td></tr></table></td></tr></table></body></html>`
       })
-      await logAuditEvent({
-        userId: user.id,
-        category: 'email',
+      await trace({
         action: 'verification',
-        targetType: 'user',
-        targetId: user.id,
-        status: sendStatus(response),
-        details: response.error?.message
+        userId: user.id,
+        subject: { type: 'user', id: user.id },
+        outcome: sendStatus(response),
+        words: { error: response.error?.message }
       })
       if (response.error) {
         console.error(`Failed to send verification email: ${response.error.message}`)
@@ -182,7 +177,7 @@ export const createBetterAuth = () => betterAuth({
         // The one place an address is changed by its owner (#711, D381): audit it and tell the old address, once, whatever the link did next
         after: async (user, ctx) => {
           const change = ctx?.path === '/verify-email' ? emailChangeOf(ctx.query?.token) : null
-          if (change && change.userId === user.id && change.to.toLowerCase() === user.email.toLowerCase()) await afterEmailChanged(change, { ipAddress: ctx?.headers?.get('x-senchi-client-ip') ?? undefined, userAgent: ctx?.headers?.get('user-agent') ?? undefined })
+          if (change && change.userId === user.id && change.to.toLowerCase() === user.email.toLowerCase()) await afterEmailChanged(change)
         }
       },
       create: {
@@ -317,45 +312,31 @@ export const createBetterAuth = () => betterAuth({
       }
     }),
     after: createAuthMiddleware(async (ctx) => {
-      const ipAddress = ctx.getHeader('x-senchi-client-ip') || undefined
-      const userAgent = ctx.getHeader('user-agent') || undefined
 
-      let targetType
-      let targetId
+      let subject: { type: string, id?: string } | undefined
       if (ctx.context.session || ctx.context.newSession) {
-        targetType = 'user'
-        targetId = ctx.context.session?.user.id || ctx.context.newSession?.user.id
+        subject = { type: 'user', id: ctx.context.session?.user.id || ctx.context.newSession?.user.id }
       } else if (['/sign-in/email', '/sign-up/email', 'forget-password'].includes(ctx.path)) {
-        targetType = 'email'
-        // A keyed tag, never the address (baseline rule 7): repeats still match, and nobody can be found by it (#729)
-        targetId = ctx.body.email ? recipientTag(String(ctx.body.email)) : ''
+        // Someone not signed in: that is all there is to say, never the address they tried
+        subject = { type: 'email' }
       }
       const returned = ctx.context.returned
       if (returned && returned instanceof APIError) {
         const userId = ctx.context.newSession?.user.id
         if (ctx.path == '/callback/:id' && returned.status == 'FOUND' && userId) {
-          const provider = ctx.params.id
-          await logAuditEvent({
-            userId,
-            category: 'auth',
+          const provider = String(ctx.params?.id)
+          await trace({
             action: ctx.path.replace(':id', provider),
-            targetType,
-            targetId,
-            ipAddress,
-            userAgent,
-            status: 'success'
+            userId,
+            subject
           })
         } else {
-          await logAuditEvent({
-            userId: ctx.context.session?.user.id,
-            category: 'auth',
+          await trace({
             action: ctx.path,
-            targetType,
-            targetId,
-            ipAddress,
-            userAgent,
-            status: 'failure',
-            details: returned.body?.message
+            userId: ctx.context.session?.user.id,
+            subject,
+            outcome: 'failure',
+            words: { error: returned.body?.message }
           })
         }
       } else {
@@ -371,15 +352,10 @@ export const createBetterAuth = () => betterAuth({
           } else {
             userId = ctx.context.session?.user.id
           }
-          await logAuditEvent({
-            userId,
-            category: 'auth',
+          await trace({
             action: ctx.path,
-            targetType,
-            targetId,
-            ipAddress,
-            userAgent,
-            status: 'success'
+            userId,
+            subject
           })
         }
       }

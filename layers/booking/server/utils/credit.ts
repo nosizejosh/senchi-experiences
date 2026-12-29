@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { bankTransfer, booking, bookingLine, corporateAccount, invoice, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { bookingMoney } from '../../shared/utils/payments'
 import { startPartnerClocks } from './partnerClock'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -103,7 +103,7 @@ export async function setCreditTerms(orgId: string, accountId: string, terms: Cr
   const [done] = await getAdminDB().update(corporateAccount).set({ creditDays: terms?.days ?? null, creditLimitPesewas: terms?.limitPesewas ?? null })
     .where(and(eq(corporateAccount.id, accountId), eq(corporateAccount.organizationId, orgId))).returning({ name: corporateAccount.name })
   if (!done) throw new CorporateError(404, 'Company not found')
-  await logAuditEvent({ userId: by, category: 'booking', action: terms ? 'company.credit_set' : 'company.credit_removed', targetType: 'corporate_account', targetId: accountId, details: JSON.stringify(terms ? { company: done.name, days: terms.days, limitPesewas: terms.limitPesewas } : { company: done.name }) })
+  await trace({ action: terms ? 'company.credit_set' : 'company.credit_removed', userId: by, subject: { type: 'corporate_account', id: accountId }, facts: terms ? { company: done.name, days: terms.days, limitPesewas: terms.limitPesewas } : { company: done.name } })
   return { credit: terms }
 }
 
@@ -148,8 +148,8 @@ export async function confirmOnCredit(orgId: string, code: string, expectPesewas
     await tx.update(booking).set({ status, onCreditAt: at, creditDueOn: dueOn, balanceDueDate: dueOn }).where(eq(booking.id, b!.id))
     return { code: b!.code, from: b!.status, status, dueOn, company: a!.name, totalPesewas: b!.totalPesewas!, invoice: open!.number }
   })
-  await logAuditEvent({ userId: by, category: 'booking', action: 'booking.on_credit', targetType: 'booking', targetId: code, details: JSON.stringify({ company: out.company, amountPesewas: out.totalPesewas, dueOn: out.dueOn, invoice: out.invoice }) })
-  await logAuditEvent({ userId: by, category: 'booking', action: `booking.${out.status}`, targetType: 'booking', targetId: code, details: JSON.stringify({ from: out.from, onCredit: true }) })
+  await trace({ action: 'booking.on_credit', userId: by, subject: { type: 'booking', id: code }, facts: { company: out.company, amountPesewas: out.totalPesewas, dueOn: out.dueOn, invoice: out.invoice } })
+  await trace({ action: `booking.${out.status}`, userId: by, subject: { type: 'booking', id: code }, facts: { from: out.from, onCredit: true } })
   return { status: out.status, creditDueOn: out.dueOn }
 }
 
@@ -193,10 +193,10 @@ export async function recordTransfer(orgId: string, code: string, t: { amountPes
     if (shares) await tx.update(booking).set({ chargeSharesAt: new Date() }).where(eq(booking.id, b!.id))
     return { id: row!.id, leftPesewas: Math.max(0, left - t.amountPesewas), paid, from: b!.status, back, shares }
   })
-  await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_recorded', targetType: 'booking', targetId: code, details: JSON.stringify({ amountPesewas: t.amountPesewas, receivedOn: t.receivedOn, reference: t.reference.trim() }) })
-  if (out.shares) await logAuditEvent({ userId: by, category: 'payment', action: 'booking.charge_shares_listed', targetType: 'booking', targetId: code, details: '{}' })
+  await trace({ action: 'booking.transfer_recorded', userId: by, subject: { type: 'booking', id: code }, facts: { amountPesewas: t.amountPesewas, receivedOn: t.receivedOn, reference: t.reference.trim() } })
+  if (out.shares) await trace({ action: 'booking.charge_shares_listed', userId: by, subject: { type: 'booking', id: code } })
   if (out.back) await raiseTransferBack(code, out.back)
-  if (out.paid) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.paid', targetType: 'booking', targetId: code, details: JSON.stringify({ from: out.from, by: 'bank transfer' }) })
+  if (out.paid) await trace({ action: 'booking.paid', userId: by, subject: { type: 'booking', id: code }, facts: { from: out.from, by: 'bank_transfer' } })
   return out
 }
 
@@ -235,11 +235,11 @@ export async function recordPayback(orgId: string, code: string, t: { amountPese
     if (refunded) await tx.update(booking).set({ status: 'refunded' }).where(eq(booking.id, b!.id))
     return { leftPesewas: back - t.amountPesewas, refunded, byHand, shares }
   })
-  await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_paid_back', targetType: 'booking', targetId: code, details: JSON.stringify({ amountPesewas: t.amountPesewas, sentOn: t.sentOn, reference: t.reference.trim(), ...(out.byHand ? { byHand: true } : {}) }) })
+  await trace({ action: 'booking.transfer_paid_back', userId: by, subject: { type: 'booking', id: code }, facts: { amountPesewas: t.amountPesewas, sentOn: t.sentOn, reference: t.reference.trim(), ...(out.byHand ? { byHand: true } : {}) } })
   await auditSharesOff(by, code, out.shares, 'All of the company\'s money was paid back')
   if (!out.leftPesewas) await clearTransferBack(code)
   await settleStayOver(code)
-  if (out.refunded) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.refunded', targetType: 'booking', targetId: code, details: JSON.stringify({ from: 'cancelled', by: 'bank transfer paid back' }) })
+  if (out.refunded) await trace({ action: 'booking.refunded', userId: by, subject: { type: 'booking', id: code }, facts: { from: 'cancelled', by: 'transfer_paid_back' } })
   return { leftPesewas: out.leftPesewas, refunded: out.refunded, byHand: out.byHand }
 }
 
@@ -273,9 +273,9 @@ export async function reverseTransfer(orgId: string, id: string, reason: string,
     if (back) await tx.update(booking).set({ status: 'confirmed' }).where(eq(booking.id, t.bookingId))
     return { code: b!.code, amountPesewas: t.amountPesewas, back, direction: t.direction, shares }
   })
-  await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_reversed', targetType: 'booking', targetId: out.code, details: JSON.stringify({ amountPesewas: out.amountPesewas, reason: why, ...(out.direction === 'out' ? { paidBack: true } : {}) }) })
+  await trace({ action: 'booking.transfer_reversed', userId: by, subject: { type: 'booking', id: out.code }, facts: { amountPesewas: out.amountPesewas, reason: why, ...(out.direction === 'out' ? { paidBack: true } : {}) } })
   await auditSharesOff(by, out.code, out.shares, 'The transfer was reversed')
-  if (out.back) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.confirmed', targetType: 'booking', targetId: out.code, details: JSON.stringify({ from: 'paid', by: 'transfer reversed' }) })
+  if (out.back) await trace({ action: 'booking.confirmed', userId: by, subject: { type: 'booking', id: out.code }, facts: { from: 'paid', by: 'transfer_reversed' } })
   return { status: 'reversed' as const }
 }
 

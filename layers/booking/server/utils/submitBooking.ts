@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { booking, bookingLine, bookingNote, bookingPayer, hold, product, slot } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { foundingStays, planDay, planRequest, promoUses } from '../../../catalogue/server/utils/planQuote'
 import type { PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
@@ -27,6 +27,7 @@ import { promoMessage } from '../../../catalogue/shared/utils/promo'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { TERMS_CHANGED } from '../../../themes/shared/utils/wording'
 import { getCodeSettings } from './codeSettings'
+import { planEarnsFor } from '../../../organisers/server/utils/organiserShare'
 import { affiliateTerms, linkedAffiliate, referralRefusal } from './referrals'
 import { affiliateCodeOf } from '../../shared/utils/codes'
 import { arrivalMissing } from '../../../catalogue/shared/utils/pickup'
@@ -123,7 +124,9 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas, affiliateId: plan.promo.affiliateId ?? null } : null
   // An affiliate's link (#62, D171): the booking is theirs when it came by the link inside the window, with or without money off
   // A booking through a company's link (#585, D256) came from the company, not an affiliate: no commission
-  const affiliateId = plan.company ? null : promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
+  // A trip its tour organiser opened is theirs, whatever link anyone came by (#992, D429): one booking earns once
+  const organiserRow = plan.company ? null : await planEarnsFor(who.group?.planId)
+  const affiliateId = plan.company ? null : organiserRow ?? promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
   if (!quote.bookable) {
     const blocked = quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability))
     // Only departures that filled up (#734): the same words as when the last places go while this one books
@@ -241,7 +244,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           taxTerms: plan.taxSettings as unknown as Record<string, unknown>,
           taxBreakdown: plan.taxes as unknown as Record<string, unknown>,
           source: from?.source ?? null,
-          medium: affiliateId ? 'affiliate' : from?.medium ?? null,
+          medium: affiliateId && !organiserRow ? 'affiliate' : from?.medium ?? null,
           campaign: from?.campaign ?? null,
           groupPlanId: who.group?.planId ?? null
         }).onConflictDoNothing({ target: booking.idempotencyKey }).returning({ id: booking.id })
@@ -334,7 +337,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         return b.id
       })
       const [row] = await db.select({ code: booking.code }).from(booking).where(eq(booking.id, id)).limit(1)
-      await logAuditEvent({ userId: who.userId, category: 'booking', action: 'booking.submitted', targetType: 'booking', targetId: row!.code, details: JSON.stringify({ status, totalPesewas: quote.totalPesewas, via: who.via, ...(promo ? { promoCode: promo.code || undefined, discountPesewas: promo.discountPesewas } : {}), ...(affiliateId ? { affiliate: true } : {}), ...(from ?? {}) }) })
+      await trace({ action: 'booking.submitted', userId: who.userId, subject: { type: 'booking', id: row!.code }, facts: { status, totalPesewas: quote.totalPesewas, via: who.via, ...(promo ? { promoCode: promo.code || undefined, discountPesewas: promo.discountPesewas } : {}), ...(affiliateId ? { affiliate: true } : {}), ...(from ?? {}) } })
       return {
         bookingId: id,
         created: true,

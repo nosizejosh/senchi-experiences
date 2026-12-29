@@ -14,7 +14,7 @@ Every organisation records, once and for good:
 - **How**: *set up with the platform* (82Brands itself), *added by 82Brands*, or *signed up on its own* (only possible when self sign-up is on).
 - **When**: the date it was created.
 
-This never changes. If the organisation later gains a kind, the date is added beside it ("Host since 12 Mar 2027") and the change is written to the audit log with who made it.
+This never changes. If the organisation later gains a kind, the date is added beside it ("Host since 12 Mar 2027") and the change is in System → Activity with who made it.
 
 Where to see it:
 - **Its own members:** Settings → Organizations → **On the platform** card.
@@ -61,7 +61,7 @@ With self sign-up on (`NUXT_TENANT_SIGNUP_ENABLED=true`), any business can make 
 System → Organisations → **Applications** lists the ones waiting for you, the longest wait first. The addresses in `NUXT_ATTENTION_EMAILS` get an email when one is sent. You need two-step sign-in to decide.
 
 1. Read what they sell, open the licence, and ring the contact.
-2. **Approve** makes them a host. Tick all three checks first: you know who runs it, it has the licences it needs, and it has signed our agreement. The audit log keeps which checks you ticked and when.
+2. **Approve** makes them a host. Tick all three checks first: you know who runs it, it has the licences it needs, and it has signed our agreement. System → Activity keeps which checks you ticked and when.
    **A guide, cook or maker** becomes a partner instead: choose the host they'll work with, and see their ID on the call. Don't ask for a copy of it. They write experiences and the host takes each one on ([09 From partners](09-catalogue.md#from-partners)).
 3. **Send back** asks for a change. **Decline** closes the application. Both need a note, which they read in the app and by email.
 
@@ -75,7 +75,7 @@ System → Organisations → **Applications** lists the ones waiting for you, th
 2. **Show … not waiting for you** → **Remove their details**, type its web address and tap **Remove for good**. You need two-step sign-in.
 3. Delete the emails about it from our mailbox by hand.
 
-This deletes its application, its files, the business and each account that belongs to nothing else. It can't be undone. An account that stays is counted, with the reason: it is in another business, or named on another record. The audit log keeps that it was done, without their name. A host, a partner or a business with any record of its own (a product, a booking) is refused.
+This deletes its application, its files, the business and each account that belongs to nothing else. It can't be undone. An account that stays is counted, with the reason: it is in another business, or named on another record. System → Activity keeps that it was done, without their name. A host, a partner or a business with any record of its own (a product, a booking) is refused.
 
 **To close sign-up again,** set the switch to `false`. Businesses already here keep their applications, and you can still decide them.
 

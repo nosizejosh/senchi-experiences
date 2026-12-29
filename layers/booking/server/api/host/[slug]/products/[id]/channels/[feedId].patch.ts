@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireHostAccess, routeId } from '../../../../../../../../catalogue/server/utils/hostCatalogue'
 import { changeChannel, hostStay } from '../../../../../../utils/hostChannels'
 import { BookingError } from '../../../../../../utils/submitBooking'
@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
     const feed = await changeChannel(org.id, stay.id, routeId(event, 'feedId'), b.data)
     const { read, importUrl, ...rest } = b.data
     const what = { ...rest, ...(importUrl ? { link: 'changed' } : {}) }
-    if (Object.keys(what).length) await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'channel.changed', targetType: 'product', targetId: stay.id, status: 'success', details: JSON.stringify({ host: org.slug, stay: stay.slug, channel: feed.channel, ...what }) })
+    if (Object.keys(what).length) await trace({ action: 'channel.changed', userId: user.id, subject: { type: 'product', id: stay.id }, facts: { host: org.slug, stay: stay.slug, channel: feed.channel, ...what } })
     await clearPublicCaches()
     return { ok: true }
   }
