@@ -75,6 +75,7 @@ const model = createServer((req, res) => {
     if (said.includes('change the plan')) return send([{ type: 'tool_use', id: 'tu_2', name: 'change_plan', input: { guests: 9 } }])
     if (said.includes('pass it on')) return send([{ type: 'tool_use', id: 'tu_3', name: 'open_task', input: { title: 'Ring the school back', note: `They asked for a quote. Their number is ${PHONE}.` } }])
     if (said.includes('break')) return send(null, 529)
+    if (said.includes('say nothing')) return send([])
     return send([{ type: 'text', text: 'Happy to help.' }])
   })
 })
@@ -197,6 +198,8 @@ try {
   d = await sales()
   const left = d?.tasks.find(t => t.why === 'drafted')
   check(left?.title === 'Ring the school back' && left.note === 'They asked for a quote. Their number is [number removed].', `the task waits, with the number taken out (got ${JSON.stringify(left)})`)
+  e = await events('ai.task_left')
+  check(e.some(x => x.facts.item === left?.id && x.facts.reason === 'drafted' && x.facts.desk === 'sales') && !JSON.stringify(e).includes('Ring'), `that it was left is in the event log, without its words (got ${JSON.stringify(e[0]?.facts)})`)
   r = await admin('POST', `/api/admin/ai-desks/tasks/${left?.id}/done`, undefined, IP)
   const again = await admin('POST', `/api/admin/ai-desks/tasks/${left?.id}/done`, undefined, IP)
   d = await sales()
@@ -216,6 +219,10 @@ try {
   r = await ask('Please break')
   d = await sales()
   check(r.status === 200 && r.json?.reply === null && d.tasks.some(t => t.why === 'failed') && (await spend()).failed === 1 && (await events('ai.failed'))[0]?.facts.reason === 'failed', `no reply, a task and a line in the log (got ${r.text.slice(0, 100)})`)
+
+  check(r.json?.kept === true, `it says the work was kept (got ${r.text.slice(0, 100)})`)
+  r = await ask('Please say nothing')
+  check(r.json?.reply === null && (await events('ai.failed')).every(x => x.facts.reason === 'failed'), `an empty answer isn't running out of calls (got ${JSON.stringify((await events('ai.failed'))[0]?.facts)})`)
 
   console.log('== at its cap it stops, with one email')
   await withTwoStep(db, adminEmail, async () => { r = await save({ capCedis: 1 }) })

@@ -2,7 +2,7 @@ import { Readable } from 'node:stream'
 import { and, asc, eq } from 'drizzle-orm'
 import { memoryItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { MEMORY_EXT, type MemoryType } from '../../../../shared/utils/memories'
 import { requireAlbum } from '../../../utils/memoryData'
@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
     'cache-control': 'private, no-store',
     'x-content-type-options': 'nosniff'
   })
-  await logAuditEvent({ category: 'memories', action: 'memory_saved_all', targetType: 'memory_member', targetId: a.me.id, status: 'success', details: JSON.stringify({ group: a.group.id, shelf, part: n, items: part.length }) })
+  await trace({ action: 'memory_saved_all', subject: { type: 'memory_member', id: a.me.id }, facts: { group: a.group.id, shelf, part: n, items: part.length } })
   const entries = part.map((i, k) => ({
     name: `${String(k + 1).padStart(3, '0')}-${i.takenAt.toISOString().slice(0, 16).replace(':', '')}.${MEMORY_EXT[i.type as MemoryType] ?? 'bin'}`,
     at: i.takenAt,

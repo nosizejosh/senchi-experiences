@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 import { activityEvent } from '../../../server/database/schema'
-import { activityAction, ACTIVITY_KINDS, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, changeForPartner, factsForPartner, fieldsChanged } from '../../../layers/activity/shared/utils/activity'
+import { activityAction, ACTIVITY_KINDS, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, changeForPartner, factsForPartner, fieldsChanged, withoutContacts, withoutTyped, wordsBeside } from '../../../layers/activity/shared/utils/activity'
 import { activityByDay, activityWho, activityWords, changedFieldWords, timelineAmount, timelineDetails, withoutTwice, type TimelineEntry } from '../../../layers/activity/shared/utils/activityWords'
 import { activityGroups, activityLine, dayAfter, isActivityDay } from '../../../layers/activity/shared/utils/activityPage'
 import { viewOf } from '../../../layers/activity/server/utils/activityFeed'
@@ -124,9 +124,40 @@ describe('what is kept', () => {
   })
 })
 
+describe('words go beside an event, never in it (#1037, D427)', () => {
+  const beside = (facts: Record<string, unknown>, words?: Parameters<typeof wordsBeside>[0]) => wordsBeside(words, facts, activityFacts(facts).left)
+  it('one of our own words is a fact; what someone typed is beside it', () => {
+    expect(beside({ reason: 'late_payment' })).toEqual({ about: null, reason: null, error: null })
+    expect(beside({ reason: 'Goodwill for Yaa', error: 'Refused', stop: 'Bonfire' })).toEqual({ about: 'Bonfire', reason: 'Goodwill for Yaa', error: 'Refused' })
+    expect(beside({ company: 'GCB', why: 'Asked by phone' })).toMatchObject({ about: 'GCB', reason: 'Asked by phone' })
+  })
+  it('a gift card by its last four, never its code', () => {
+    expect(activityFacts({ card: '****7KQ2' }).facts).toEqual({ card: '****7KQ2' })
+    expect(activityFacts({ card: 'GC7K-Q2MD-7KQ2' }).facts).toBeNull()
+  })
+  it.each(['024 000 0012', '+233240000012', '(024) 412-3456', '024/4123456', '0244  123456', 'Ama -0244123456', 'Ama-0244123456', 'WhatsApp0244123456', '0244-12-34-56', '0244.123.456', '00233 24 412 3456'])('%s is a phone number', (typed) => {
+    expect(withoutContacts(`Call ${typed}, please`)).toMatch(/\[number\]/)
+    expect(withoutContacts(`Call ${typed}, please`)).not.toMatch(/\d{2}/)
+  })
+  it.each(['INV-2027-00012', 'PO-20270104-01', 'SNCH-7KQ2MD-1', 'SNCH-7KQ2MD-P2-1', 'GC-1A2B3C4D-1', '2027-03-04 10:30', '4/3/2027 10:30', 'stay:01a2b3c4-d5e6-7890-9a0b-112233445566 email sent', 'GH₵1,234,567.89', '12 of 14 people'])('%s is not', typed => expect(withoutContacts(typed)).toBe(typed))
+  it('an email address goes too', () => expect(withoutContacts('Ask yaa@example.com today')).toBe('Ask [email] today'))
+  it('what a provider said when it failed is beside the event, that it failed in it', () => {
+    const facts = { sms: 'failed: no route to +233240000012', email: 'sent' }
+    expect(activityFacts(facts).facts).toEqual({ sms: 'failed', email: 'sent' })
+    expect(beside(facts).error).toBe('failed: no route to [number]')
+  })
+  it('forgetting a guest leaves an old entry what code wrote, never what was typed', () => {
+    expect(withoutTyped(JSON.stringify({ refundPesewas: 100, reason: 'Goodwill for Yaa', stop: 'Yaa\'s cake' }))).toBe('{"refundPesewas":100}')
+    for (const d of [JSON.stringify({ reason: 'partner_declined', from: 'paid' }), 'not json', null]) expect(withoutTyped(d)).toBeNull()
+  })
+  it('a field named alone says only that it changed; a limit for each contact is a number, and a contact never is', () => {
+    expect(activityChange([{ field: 'whatsappContact' }, { field: 'holdsPerContact', before: 3, after: 1 }, { field: 'contact', before: 1, after: 2 }])).toEqual([{ field: 'whatsappContact', kept: false }, { field: 'holdsPerContact', before: 3, after: 1 }, { field: 'contact', kept: false }])
+  })
+})
+
 describe('which filter, whose, and what a partner may see', () => {
-  it.each([['booking.submitted', 'booking', 'booking'], ['payment.received', undefined, 'money'], ['booking.payment_refunded', 'booking', 'money'], ['partner.ask_told', 'booking', 'partner'], ['booking.line_accepted', 'booking', 'partner'], ['quote_ready', 'messages', 'message'], ['guest.exported', 'guest_data', 'access'], ['whatsapp.chat_read', 'messages', 'access'], ['product.create', 'catalogue', 'product'], ['rules.settings_changed', 'settings', 'settings'], ['redis_get_failed', 'infra', 'system']])('%s', (action, category, kind) => {
-    expect(activityKind(action, category)).toBe(kind)
+  it.each([['booking.submitted', 'booking'], ['payment.received', 'money'], ['booking.payment_refunded', 'money'], ['partner.ask_told', 'partner'], ['booking.line_accepted', 'partner'], ['push_trip_reminder', 'message'], ['reset_password', 'message'], ['guest.exported', 'access'], ['organiser.numbers_read', 'access'], ['whatsapp.chat_read', 'access'], ['product.create', 'product'], ['rules.settings_changed', 'settings'], ['auth.sign-in.email', 'team'], ['redis_get_failed', 'system']])('%s', (action, kind) => {
+    expect(activityKind(action)).toBe(kind)
   })
 
   it('82Brands\' own checks stay with 82Brands', () => {
@@ -205,6 +236,12 @@ describe('the timeline\'s words', () => {
     expect(activityByDay([e('2027-01-04T08:44:00Z'), e('2027-01-04T09:14:00Z'), e('2027-01-06T10:05:00Z')]).map(d => [d.day, d.entries.map(x => x.at.slice(11, 16))])).toEqual([['2027-01-06', ['10:05']], ['2027-01-04', ['09:14', '08:44']]])
   })
 
+  it('a partner\'s own line of a booking is the partner\'s to read: the host has read it already (#1034)', () => {
+    const e = (action: string) => ({ at: '2027-01-04T08:44:00Z', action, bookingCode: 'SNCH-7KQ2MD' })
+    expect(withoutTwice([e('partner.booking_off'), e('booking.cancelled'), e('partner.booking_moved')]).map(x => x.action)).toEqual(['booking.cancelled', 'partner.booking_moved'])
+    expect(['partner.booking_off', 'partner.booking_moved', 'partner.in_stay_told', 'listing.withdrawn'].map(a => [activityPartnerSees(a), activityKind(a), activityWords(a, {}, 'partner') !== activityWords(a)])).toEqual(Array(4).fill([true, 'partner', true]))
+  })
+
   it('one telling is one line, and a message nobody else mentions stays', () => {
     const e = (at: string, action: string) => ({ at: `2027-01-04T${at}:00Z`, action })
     expect(withoutTwice([e('08:44', 'partner_ask'), e('08:44', 'partner.ask_told'), e('09:00', 'payment_receipt'), e('12:00', 'booking_details'), e('15:00', 'booking.message_sent')]).map(x => x.action)).toEqual(['partner.ask_told', 'payment_receipt', 'booking_details', 'booking.message_sent'])
@@ -245,6 +282,28 @@ describe('a name with the shape of a code (KOFI-MENSAH, TRIP-MENSAH-2027)', () =
   })
 })
 
+describe('a checkout, written before its payment is committed (#1161)', () => {
+  /** The booking is there, the payment isn't yet */
+  const db = () => {
+    const written: Array<Record<string, unknown>> = []
+    return { written, execute: async (q: { queryChunks: unknown[] }) => ({ rows: JSON.stringify(q.queryChunks.map(c => (c as { value?: unknown }).value ?? '')).includes('from booking b') ? [{ bookingId: 'b', organizationId: 'o', bookingCode: 'SNCH-7KQ2MD', partnerId: null, paymentReference: null }] : [] }), insert: () => ({ values: (v: Record<string, unknown>) => { written.push(v); return { returning: async () => [{ id: 'x' }] } } }) }
+  }
+  const opened = async (reference: string) => {
+    const d = db()
+    await trace({ action: 'payment.checkout_started', subject: { type: 'booking', id: 'SNCH-7KQ2MD' }, facts: { reference, amountPesewas: 52600 } }, d as never)
+    return d.written[0]
+  }
+
+  it('keeps the reference made of its own booking\'s code', async () => {
+    expect(await opened('SNCH-7KQ2MD-1')).toMatchObject({ paymentReference: 'SNCH-7KQ2MD-1', facts: { reference: 'SNCH-7KQ2MD-1', amountPesewas: 52600 } })
+    expect(await opened('SNCH-7KQ2MD-P2-3')).toMatchObject({ paymentReference: 'SNCH-7KQ2MD-P2-3' })
+  })
+
+  it('and still not one of another booking\'s, or a name of that shape', async () => {
+    for (const other of ['SNCH-ABCDEF-1', 'TRIP-MENSAH-2027']) expect(await opened(other), other).toMatchObject({ paymentReference: null, facts: { amountPesewas: 52600 } })
+  })
+})
+
 describe('one way in', () => {
   const files: string[] = []
   const walk = (d: string) => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|mjs)$/.test(n)) files.push(p) } }
@@ -256,9 +315,9 @@ describe('one way in', () => {
     expect(writers).toEqual(['activity/server/utils/trace.ts'])
   })
 
-  it('and nothing changes or deletes one', () => {
-    const bad = files.filter(f => /(?:update|delete)\(\s*(?:schema\.)?activityEvent\s*\)|(?:update|delete\s+from)\s+"?activity_event/i.test(readFileSync(f, 'utf8')))
-    expect(bad).toEqual([])
+  it('and nothing changes or deletes one but the job that clears what is past its time (#1035)', () => {
+    const bad = files.filter(f => /(?:update|delete)\(\s*(?:schema\.)?activityEvent\s*\)|(?:update|delete\s+from)\s+"?activity_event/i.test(readFileSync(f, 'utf8'))).map(f => f.replace(/\\/g, '/').split('layers/').pop())
+    expect(bad).toEqual(['activity/server/utils/activityLog.ts'])
   })
 })
 

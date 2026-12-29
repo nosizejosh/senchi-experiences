@@ -1,7 +1,7 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { booking, moneyAttention, payment, paymentRefund, platformSetting } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { findRefund, refundOnce, RefundUnclear, verifyTransaction, type CreateRefundResult, type RefundOutcome } from '../../../payments/server/utils/paystack'
 import { NEVER_OWNED, paymentNet, priceOffFrom, tripTotal } from '../../shared/utils/payments'
 import { rulesFrom, rulesKey } from '../../../shared/shared/utils/ruleSettings'
@@ -131,7 +131,7 @@ export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPes
 async function leaveUnclear(prepared: PreparedRefund, opts: { reason: RefundReason, userId?: string }, cause: unknown): Promise<RefundUnclear> {
   console.error(`[payments] No clear answer to the refund on ${prepared.reference}: ${String((cause as Error)?.message ?? cause).slice(0, 160)}`)
   const code = await getAdminDB().select({ code: booking.code }).from(paymentRefund).innerJoin(booking, eq(booking.id, paymentRefund.bookingId)).where(eq(paymentRefund.id, prepared.refundId)).limit(1).then(r => r[0]?.code ?? null, () => null)
-  if (code) await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'payment.refund_unclear', targetType: 'booking', targetId: code, status: 'pending', details: JSON.stringify({ amountPesewas: prepared.amount, reason: opts.reason, reference: prepared.reference }) })
+  if (code) await trace({ action: 'payment.refund_unclear', userId: opts.userId, subject: { type: 'booking', id: code }, outcome: 'pending', facts: { amountPesewas: prepared.amount, reason: opts.reason, reference: prepared.reference } })
   await raiseAttention({ kind: 'refund_not_started', key: `refund_unsent:${prepared.refundId}`, bookingCode: code, reference: prepared.reference, amountPesewas: prepared.amount, detail: `Paystack gave no clear answer to a refund of ${(prepared.amount / 100).toFixed(2)} cedis, so it may have gone. It counts as on its way and isn't sent again. Look for it in Paystack before anything else.` })
   return cause instanceof RefundUnclear ? cause : new RefundUnclear({ cause })
 }
@@ -186,7 +186,7 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
   catch (err) {
     throw await leaveUnclear(prepared, opts, err)
   }
-  await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'payment.refund_requested', targetType: 'payment', targetId: prepared.reference, details: JSON.stringify({ amountPesewas: prepared.amount, reason: opts.reason, paystackRefundId: res.id, ...(res.how === 'sent' ? {} : { how: res.how }) }) })
+  await trace({ action: 'payment.refund_requested', userId: opts.userId, subject: { type: 'payment', id: prepared.reference }, facts: { amountPesewas: prepared.amount, reason: opts.reason, paystackRefundId: res.id, ...(res.how === 'sent' ? {} : { how: res.how }) } })
   await settleFound(prepared.refundId, res)
   return { refundId: prepared.refundId, paystackRefundId: res.id, amountPesewas: prepared.amount, status: res.status, reference: prepared.reference }
 }
@@ -283,7 +283,7 @@ async function closeRaised(prepared: PreparedRefund, code: string): Promise<bool
   if (!there) return false
   const [kept] = await db.update(paymentRefund).set({ paystackRefundId: there.id }).where(and(eq(paymentRefund.id, prepared.refundId), eq(paymentRefund.status, 'pending'), isNull(paymentRefund.paystackRefundId))).returning({ id: paymentRefund.id })
   if (!kept) return false
-  await logAuditEvent({ category: 'payment', action: 'payment.refund_found', targetType: 'booking', targetId: code, details: JSON.stringify({ amountPesewas: prepared.amount, reference: prepared.reference, paystackRefundId: there.id }) })
+  await trace({ action: 'payment.refund_found', subject: { type: 'booking', id: code }, facts: { amountPesewas: prepared.amount, reference: prepared.reference, paystackRefundId: there.id } })
   await settleFound(prepared.refundId, { ...there, how: 'found' })
   await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date() }).where(and(eq(moneyAttention.dedupeKey, `refund_unsent:${prepared.refundId}`), eq(moneyAttention.status, 'open')))
   return true
@@ -310,7 +310,7 @@ export async function closeConsoleRefunds(now = Date.now()): Promise<number> {
     const there = tx?.transactionId ? await findRefund({ transactionId: tx.transactionId, amountPesewas: Number(r.amount_pesewas), reference: r.id }, secretKey).catch(() => null) : null
     if (!there) continue
     await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date() }).where(and(eq(moneyAttention.id, r.id), eq(moneyAttention.status, 'open')))
-    await logAuditEvent({ category: 'payment', action: 'payment.refund_found', targetType: 'payment', targetId: r.reference, details: JSON.stringify({ amountPesewas: Number(r.amount_pesewas), paystackRefundId: there.id }) })
+    await trace({ action: 'payment.refund_found', subject: { type: 'payment', id: r.reference }, facts: { amountPesewas: Number(r.amount_pesewas), paystackRefundId: there.id } })
     closed++
   }
   return closed

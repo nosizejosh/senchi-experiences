@@ -29,6 +29,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { checker, inDays, person, waitFor, withTwoStep } from './lib/money-test.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -46,6 +47,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const q = async (sql, params) => (await db.query(sql, params)).rows
 const adminEmail = adminEmails.split(',')[0].trim()
 const P = '/api/admin/pipeline'
@@ -279,7 +281,7 @@ try {
   // Its rate card, by the host's own route
   const co = (await admin('GET', `/api/host/senchi/companies/${made[0].id}`)).json
   const cruise = co.products.find(p => p.slug === 'dodi-island-cruise')
-  const card = { validFrom: inDays(0), validTo: inDays(300), reason: 'Agreed with HR', prices: [{ productId: cruise.id, unitPricePesewas: cruise.floorPesewas + 1000 }] }
+  const card = { validFrom: inDays(0), validTo: inDays(300), reason: 'Agreed with HR', prices: [{ productId: cruise.id, priceBasis: cruise.priceBasis, unitPricePesewas: cruise.floorPesewas + 1000 }] }
   r = await admin('POST', `/api/host/senchi/companies/${made[0].id}/cards`, card)
   check(r.status === 403, `its rate card asks for two-step sign-in, as always (got ${r.status})`)
   r = await withTwoStep(db, adminEmail, () => admin('POST', `/api/host/senchi/companies/${made[0].id}/cards`, card))
@@ -415,7 +417,6 @@ finally {
   await q(`DELETE FROM pipeline_lead WHERE id = ANY($1) OR name LIKE $2`, [leads, `%${s}`])
   if (codes.length) {
     const ids = (await q(`SELECT id FROM booking WHERE code = ANY($1)`, [codes])).map(x => x.id)
-    await q(`DELETE FROM activity_event WHERE booking_id = ANY($1)`, [ids])
     await q(`DELETE FROM booking WHERE id = ANY($1)`, [ids])
   }
   for (const id of accounts) {

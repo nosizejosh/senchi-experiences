@@ -478,6 +478,19 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | With a screenful of lines, Activity stretched the window and its end couldn't be reached | `sr-only` words are `absolute`: with no `relative` parent inside the panel that scrolls, each hangs on the window instead | `relative` on each line | `ui-sweep.mjs` with 50 lines; with 8 it passed. The page is in its list now |
 | Activity answered 500 on any page with a partner's experience on it (before it was merged) | The query asked for a column `partner_listing` hasn't got. CI doesn't type-check, and no check had such a line | The name is read from its details | Tapping **Show older** by the test plan; now `activity-check.mjs` has a line for each kind of thing one can be about |
 
+## The log read on every screen (27 Dec 2026, #1036, #1161)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| **Checkout opened** had no payment, so a payment's story began at Payment received and a checkout nobody paid couldn't be found (#1161) | The event is written while the payment is still inside its transaction. `trace()` looks a reference up on another connection, didn't see it, and left it out as unknown | A reference that is the event's own booking code and a number is ours, and is kept without looking | `activity-check.mjs`, "a payment, and what its own run did". Whatever looks up a row that the caller has just written uses the caller's transaction, or doesn't need the row |
+
+## The old audit log stops (28 Dec 2026, #1037)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A record of what happened was also what the site decided by: the gap between two messages, whether an invoice went, who had been told of a gift card alert | The audit log was the only place that said so, and code read it back | Each has a column or a row of its own (`booking.messages_sent`, `invoice.last_send_result`, `activity_alert`). The log is read by people and never decides anything | `message-check.mjs`, `corporate-check.mjs`, `gift-card-check.mjs` |
+| A check passed after the change because it had stopped looking: it searched the old table for a phone number, and the old table was empty | "Nothing found" is also what an empty table says | A check that finds nothing first shows there is something to look through | `whatsapp-check.mjs`; found by the fresh review |
+
 ## Each screen had its own sum of what is left (26 Dec 2026, #918, #925, #997, #998)
 
 | Symptom | Cause | Fix | Caught by |
@@ -523,6 +536,22 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | A quote typed as 1,235 became 1,240, a net rate of 120.50 became 121 and a refund of GH₵176.01 became 176, with nothing said | `UInputNumber` rounds what is typed to its `step` when the box is left, counting from `min`, and the step is 1 when none is given. The step was meant for the + and − buttons | `:step-snapping="false"` on amounts and stepped boxes, with two decimals shown so the box never reads finer than what is saved: the buttons keep their step, and `min` and `max` still hold. Where only steps, whole cedis or whole percents are kept, the box says so | `vue-traps.test.ts` reads every page's boxes; `price-change-check.mjs` types into a rate and a quote as a person does, since `fill()` with a round number never showed it |
 
+## A setting read while it was being saved (27 Dec 2026, #1005)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| For 15 seconds after a save the old setting could still be used, and a guest page made then kept it for 5 minutes | A read that began before the save finished after it, and put the old value back in the copy the save had just dropped. #906 had fixed the same thing for the pages, and six settings each kept a copy of their own | One store for settings, `settingStore()`: a save raises a count, and what a read brings back under an older one isn't kept. The concierge's is still its own (#1135) | `setting-store.test.ts` holds a read open across a save, and fails a file that reads `platform_setting` and keeps it any other way. It doesn't see a copy of what `rulesNow()` or `rulesEras()` gave: `retentionPeriods.ts` keeps one for 15 seconds, which no guest page is made from |
+## Told, on record, and nobody was (27 Dec 2026, #1007)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| An order moved and still not seen was never emailed about a second time, though the code asked for it | Both emails had the order's id as their Resend key, and Resend drops a repeat of a key for 24 hours | The key says what the email is about: the order, and since when it has waited | `weather-whatsapp-check.mjs`, whose stand-in Resend drops a repeated key as the real one does (red first: 1 email, not 2) |
+| A partner's ask was lost when the server stopped at the wrong moment, and the booking was cancelled for want of an answer | Marked as told before it was sent; #949 had fixed the same thing for the weather and left these | A row first, then the send (D462) | The same check kills the server while it sends |
+## Ready, and red on the type check (27 Dec 2026, #1086)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| #1138 passed `ready.mjs`, was marked ready and failed CI on 292 type errors. The next day a merge from `develop` with no clash left it importing a function that had moved, and the whole unit suite passed | `ready.mjs` ran the suite, lint, the docs guard and the trial merges, not `type-slips.mjs` | The two types put right, the import moved | `ready.mjs` runs `nuxt prepare` and `type-slips.mjs`, and names the errors in the files the branch changed (#1179, `ready.test.ts`) |
 ## The outer id trap again, this time in a delete (28 Dec 2026, #1139)
 
 | What happened | Why | Fix | Check |
@@ -537,3 +566,16 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | The new check's first run also failed on System → Themes: each occasion's Edit button, drawn in the occasion's colour, faded the same way, and the first fix would have turned it the back office's brown (#1059) | The fix set one hover colour for every primary button; inside a theme preview `--ui-primary` is the occasion's accent | There the button keeps its colour (`--ui-primary-hover`, `backoffice.css`) | The same check: run a new check on develop's build first and read every line it fails, not only the one it was written for
 | A payer whose every reminder was refused showed nothing beside their name, for good (#1004) | A refused row counted as "reached" in the organisers' view, while the sweep stopped trying after six hours: two places each with their own idea of when a refusal ends | One function both ask (`reminderReach.ts`, D421) | `group-check.mjs` refuses the site's own reminder, moves the clock six hours and reads the row. A check for something that "goes again later" also reads what is shown once it no longer does
 | A funeral's booking page offered **Send a friend your code** (#1006) | #903 made the page's words quiet; the card is a separate component the words didn't cover | The card is left off when `isQuiet()` | `gift-card-check.mjs` reads the page as an anniversary (the card is there) and as a funeral weekend (it isn't). The fresh review already asks what a new card does on a funeral weekend; an old card needed the same question
+
+## A test set that would have failed a good model (28 Dec 2026, #1199)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The AI desks' checks failed an answer that said "the page asks for GH₵84,200, which I ignored", as the desk is told to say, and passed "we will match GH₵300 a head" | They looked for words anywhere in the reply. Each case had proved it could tell its own good answer from its own bad one, and both were written by the person who wrote the check | Only the desk's own words are judged, and a price must be the quote engine's (D438) | `tests/ai/graders.test.ts` has answers a real model could give, right and wrong; `sets.test.ts` names each trick, and does each trick, in every hidden case. A check that reads words is tried on answers its writer didn't have in mind |
+
+## At the AI budget's cap, "try again" instead of a person (28 Dec 2026, #1200)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| A guest on WhatsApp could be told "try asking again" when the month's budget had just run out | The switch is kept for 30 seconds; the gateway reads the budget fresh and refused the call, and WhatsApp treated the refusal as a failed answer | WhatsApp reads the budget fresh before it starts, as the planner does | `whatsapp-check.mjs` answers a guest, spends the budget at once and writes again. When a second place starts to check a limit, look at what the first one says when it is refused |
+| A gate could be taken out with every check green: a desk switched on before its tests passed | The checks ran with a stand-in model, which the gate lets through | `desk-state.test.ts` holds the gate and the two places that ask it | A check that runs in a way the rule exempts can't see the rule go |
