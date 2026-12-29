@@ -522,7 +522,7 @@ try {
     // …and called off before the email went, they are told so: they had heard of it
     await db.query(`UPDATE booking_line SET status = 'cancelled' WHERE id = $1`, [(await line(a.phoned)).id])
     await db.query(`UPDATE booking SET status = 'cancelled', cancel_reason = 'guest' WHERE code = $1`, [a.phoned.code])
-    await db.query(`INSERT INTO audit_log (category, action, target_type, target_id, status, details, created_at) VALUES ('booking', 'booking.cancelled', 'booking', $1, 'success', '{}', now())`, [a.phoned.code])
+    await db.query(`INSERT INTO activity_event (id, level, kind, organization_id, actor_kind, action, booking_id, booking_code, subject_type, subject_id) SELECT gen_random_uuid(), 'tenant', 'booking', organization_id, 'system', 'booking.cancelled', id, code, 'booking', code FROM booking WHERE code = $1`, [a.phoned.code])
     await job('whatsapp.sweep')
     const off = tries.filter(t => t.to === TEXTED && t.words.includes(a.phoned.code) && t.words.includes(`Wxw lunch ${RUN}`)).length
     check(off === 2, `a booking called off meanwhile: they are told, having heard of it by phone (${off - 1})`)
@@ -533,7 +533,7 @@ try {
     for (const x of called) {
       await db.query(`UPDATE booking_line SET status = 'cancelled', partner_notified_at = NULL, answered_at = NULL WHERE id = $1`, [(await line(x)).id])
       await db.query(`UPDATE booking SET status = 'cancelled', cancel_reason = 'guest' WHERE code = $1`, [x.code])
-      await db.query(`INSERT INTO audit_log (category, action, target_type, target_id, status, details, created_at) VALUES ('booking', 'booking.cancelled', 'booking', $1, 'success', '{}', now())`, [x.code])
+      await db.query(`INSERT INTO activity_event (id, level, kind, organization_id, actor_kind, action, booking_id, booking_code, subject_type, subject_id) SELECT gen_random_uuid(), 'tenant', 'booking', organization_id, 'system', 'booking.cancelled', id, code, 'booking', code FROM booking WHERE code = $1`, [x.code])
     }
     // Their number was put on file since, so the ask reached it: as if it hadn't
     await db.query(`DELETE FROM message_log WHERE channel <> 'email' AND booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [called.map(x => x.code)])
