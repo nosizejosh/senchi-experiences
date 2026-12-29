@@ -105,7 +105,13 @@ interface ExperienceIn {
   /** Where it happens (#131, #540): decimal degrees, both or neither */
   lat?: number | null
   lng?: number | null
+  /** From guests who went, once enough have (#774, D464) */
+  rating?: V1Rating | null
 }
+
+/** Only the average and the number, whatever else came with it: guests' words stay on the product's page */
+interface V1Rating { average: number, count: number }
+const v1Rating = (r: V1Rating | null | undefined) => r ? { average: r.average, count: r.count } : null
 
 /** A stay's weekend and peak prices a night (#209); null with one price every night */
 function v1NightRates(r: StayRates | null | undefined) {
@@ -147,6 +153,7 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     // Where it happens, so assistants can sort by distance themselves (#540, D262); null where it isn't set
     place: e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : null,
     photos: (e.photos ?? []).map(p => ({ src: photoAbsolute(p.src, origin), alt: p.alt, ...(p.credit ? { credit: p.credit } : {}) })),
+    rating: v1Rating(e.rating),
     // The one address search engines get (D49); stays answer at /stays/<slug> too
     url: toUrl(origin, `/experiences/${e.slug}`)
   }
@@ -182,8 +189,8 @@ export function v1ExperienceDetail(e: ExperienceIn & { schedule?: ScheduleIn, tr
   }
 }
 
-export function v1Partner(p: { slug: string, name: string, partnerType: string | null, noPage?: boolean }, origin: string) {
-  return { slug: p.slug, name: p.name, type: p.partnerType, url: toUrl(origin, p.noPage ? '/' : `/partners/${p.slug}`) }
+export function v1Partner(p: { slug: string, name: string, partnerType: string | null, noPage?: boolean, rating?: V1Rating | null }, origin: string) {
+  return { slug: p.slug, name: p.name, type: p.partnerType, rating: v1Rating(p.rating), url: toUrl(origin, p.noPage ? '/' : `/partners/${p.slug}`) }
 }
 
 interface TripIn {
@@ -367,6 +374,7 @@ const str = { type: 'string' }
 const strN = { type: ['string', 'null'] }
 const int = { type: 'integer' }
 const intN = { type: ['integer', 'null'] }
+const ratingSchema = (from: string) => ({ type: ['object', 'null'], description: `${from} Null until enough have rated it. Added in 1.7.0`, properties: { average: { type: 'number', minimum: 1, maximum: 5, description: 'Out of 5, to one decimal' }, count: { type: 'integer', description: 'How many rated it' } }, required: ['average', 'count'] })
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 const json = (schema: unknown, description: string) => ({ description, content: { 'application/json': { schema } } })
 const notFound = { $ref: '#/components/responses/NotFound' }
@@ -475,7 +483,7 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
       schemas: {
         Money: { type: ['integer', 'null'], description: 'Guest price in pesewas (GH₵ × 100); null when not set yet' },
         Photo: { type: 'object', properties: { src: str, alt: str, credit: str }, required: ['src', 'alt'] },
-        Partner: { type: 'object', properties: { slug: str, name: str, type: strN, url: str }, required: ['slug', 'name', 'url'] },
+        Partner: { type: 'object', properties: { slug: str, name: str, type: strN, rating: ratingSchema('From its products that show a rating of their own.'), url: str }, required: ['slug', 'name', 'url'] },
         Trip: {
           type: 'object',
           description: 'A group trip with places to take. Added in 1.7.0',
@@ -544,6 +552,7 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
               required: ['lat', 'lng']
             },
             photos: { type: 'array', items: ref('Photo') },
+            rating: ratingSchema('From guests who booked it and went.'),
             url: str
           },
           required: ['slug', 'name', 'kind', 'partner', 'guestPricePesewas', 'currency', 'priceBasis', 'minGuests', 'bookingMode', 'url']

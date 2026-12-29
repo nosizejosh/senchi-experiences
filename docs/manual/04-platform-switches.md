@@ -90,11 +90,11 @@ A day's price on the site and in the API says its own host's group size; the API
 
 **Airbnb, Booking.com and other channels** (#65, D316), on the same page: how often each stay's channel calendars are read, how many of the nearest nights are kept off the channels, and when a host is told one has stopped ([17 Channel calendars](17-bookings.md#channel-calendars)). Each host follows these until its owner sets its own.
 
-**Ratings from guests** (#742, D334), on the same page. A change applies to every product's page at once. The day How was it? opens on the booking page, and whether it does, is **Ask guests how it was** in System → Reminders. It never opens after a funeral weekend.
+**Ratings from guests** (#742, D334), on the same page. A change applies at once to every product's page, the lists, partners' pages and the public API. The day How was it? opens on the booking page, and whether it does, is **Ask guests how it was** in System → Reminders. It never opens after a funeral weekend.
 
 | Setting | Default | Range |
 | --- | --- | --- |
-| Ratings a product needs before its page shows them | 5 | 3 to 50 |
+| Ratings a product needs before guests see them (its page, the lists, its partner's page and the public API) | 5 | 3 to 50 |
 | A guest can rate a trip for | 30 days | 7 to 60 days |
 | …and for at least this long after **How was it?** goes | 7 days | 3 to 14 days |
 | Guests' words on a product's page, at most | 6 | 0 to 12 |
