@@ -96,7 +96,8 @@ const slug = computed(() => occasionAt(String(route.params.theme)))
 /** Build your own (#111): an empty day with the mood set, planned under this occasion; kept apart from its own plan on the phone */
 const own = readOwn(route.query.own)
 const storeKey = computed(() => own ? `${slug.value}:own` : slug.value)
-const ideasLink = computed(() => `${planPath(slug.value)}/ideas${own ? `?own=${own}` : ''}`)
+const together = route.query.together === '1'
+const ideasLink = computed(() => `${planPath(slug.value)}/ideas${own ? `?own=${own}${route.query.together ? '&together=1' : ''}` : ''}`)
 const config = useRuntimeConfig().public
 const appName = useSiteBrand().name
 
@@ -370,6 +371,11 @@ async function saveForGroup() {
 }
 const groupPlanBody = () => ({ theme: slug.value, name: ownName.value ?? undefined, date: date.value, guests: guests.value, nights: hasStay.value ? nights.value : undefined, stops: stops.value })
 const groupStarted = (r: { code: string }) => navigateTo(`/g/${r.code}`)
+/* From Home's "Going with friends?" (#1131): Plan it together opens by itself, once, when the day has its stops; a day of their own built from nothing has two by then */
+if (together && !route.query.g) watch(() => ready.value && !chatting.value && bookable.value && stops.value.length >= (own ? 2 : 1), () => {
+  groupStart.value = true
+  void navigateTo({ path: route.path, query: own ? { own } : {} }, { replace: true })
+}, { once: true })
 
 onMounted(async () => {
   // An organiser's own link (#892, D418): the page was drawn with the occasion's largest group
@@ -1162,7 +1168,7 @@ async function endChat(spoken: boolean) {
   step.value = null
   exact.value = null
   if (spoken) reply.value = stops.value.length ? 'Here\'s your day. Shape it however you like: tap a stop, drag it, or tell me.' : 'Your day is empty. Fill it any way you like.'
-  if (import.meta.client && route.query.chat) await navigateTo({ path: route.path, query: own ? { own } : {} }, { replace: true })
+  if (import.meta.client && route.query.chat) await navigateTo({ path: route.path, query: { ...(own ? { own } : {}), ...(together && !stops.value.length ? { together: 1 } : {}) } }, { replace: true })
 }
 /** What the words add ("a boat cruise, then lunch"). One that names a vehicle, "a minibus to Accra" or "make it a bus", has the ride in it, chosen, on the ride already planned too (#1083); a ride with none named comes at its lowest price */
 const VEHICLES_SAID = [['minibus', /mini ?bus/i], ['bus', /\b(bus|buses|coach)\b/i], ['big_car', /big(ger)? cars?\b/i], ['car', /\bcars?\b/i]] as const

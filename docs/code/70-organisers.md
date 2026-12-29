@@ -33,6 +33,10 @@ Someone approved to run group trips has a public page and shared plans open to j
 
 `/o/<slug>` (indexed, `ProfilePage` JSON-LD), `/organise`, `/organiser-agreement` (draft, not indexed). `/g/<code>` shows `OpenTrip` to someone new, then `OpenTripJoin`; members keep the group page with `OpenTripIn` on it, and the organiser's `OpenTripSheet`. The planner's largest group is `useLargestGroup()` (D418).
 
+## Search engines and assistants (#1066)
+
+`publicOrganisers()` is the one list: approved, not paused, while the switch is on, read at each request so a pause takes someone off at once (what a crawler or a browser kept is its own, for up to 10 minutes). The sitemap has their page, `llms.txt` and `llms-full.txt` their name and line under **Group trips to join**, and nothing at all while there are none. `GET /api/v1/trips` gives the trips their pages list (`listedTrips()`, `v1Trip()`, [31](31-public-api.md)): at most 50, soonest first, never who is going or where to meet. A trip not shown on its organiser's page, closed, booked or of a hidden occasion isn't in it. What an organiser typed isn't passed on: stops are our own names for them, and a title with a link or a number gives way to the occasion's name (`organiserLine()`). A plan as it stands is worked out once a minute, five at a time.
+
 ## Before it goes live
 
 The lawyer reads the organiser agreement and the privacy notice's paragraph. New words in the agreement need a new `ORGANISER_AGREEMENT`.
@@ -40,5 +44,4 @@ The lawyer reads the organiser agreement and the privacy notice's paragraph. New
 ## Known limits
 
 - A number outside Ghana joins unchecked (D161). Someone who types another person's foreign number is told if it is in the trip.
-- An organiser can take a person off the list, but not out of the plan (#1065).
-- Not in the sitemap, `llms.txt` or `/api/v1` yet (#1066). The share and earnings: #992.
+- The share and earnings: #992.

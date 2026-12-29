@@ -20,7 +20,7 @@ import type { NightRateGroup, StayRates } from './stayRates'
 import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
 import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords, earliestRule } from '../../../booking/shared/utils/bookingRules'
 
-export const API_V1_VERSION = '1.6.0'
+export const API_V1_VERSION = '1.7.0'
 
 const toUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`
 
@@ -186,6 +186,43 @@ export function v1Partner(p: { slug: string, name: string, partnerType: string |
   return { slug: p.slug, name: p.name, type: p.partnerType, url: toUrl(origin, p.noPage ? '/' : `/partners/${p.slug}`) }
 }
 
+interface TripIn {
+  code: string
+  title: string
+  theme: string
+  occasion: string | null
+  date: string
+  nights: number | null
+  stops: string[]
+  places: number
+  left: number
+  until: string
+  state: string
+  price: { perPersonPesewas: number | null, toConfirm: string[], hostPrices: boolean }
+  organiser: { name: string, slug: string }
+}
+/** A group trip anyone can join (#1066, D416), as its organiser's page lists it: nothing about who is going, or where to meet */
+export function v1Trip(t: TripIn, origin: string) {
+  return {
+    title: t.title,
+    url: toUrl(origin, `/g/${t.code}`),
+    occasion: { slug: t.theme, name: t.occasion ?? t.title, url: toUrl(origin, occasionPath(t.theme)) },
+    date: t.date,
+    nights: t.nights,
+    stops: t.stops,
+    organiser: { slug: t.organiser.slug, name: t.organiser.name, url: toUrl(origin, `/o/${t.organiser.slug}`) },
+    status: t.state === 'full' ? 'full' : 'open',
+    places: t.places,
+    placesLeft: t.left,
+    joinBy: t.until,
+    perPersonPesewas: t.price.perPersonPesewas,
+    currency: 'GHS',
+    stopsToPrice: t.price.toConfirm.length,
+    hostConfirms: t.price.hostPrices,
+    priceComplete: t.price.perPersonPesewas != null && !t.price.toConfirm.length && !t.price.hostPrices
+  }
+}
+
 /** One day's availability for a product and a group, from the quote engine */
 export function v1AvailabilityDay(line: { date: string, availability: string, startTimes: string[], amountPesewas: number | null, units: number | null, unitLabel: string, note: string | null, minNights: number | null, nightRates?: NightRateGroup[], fullTimes?: string[], soldOut?: true }) {
   return {
@@ -337,7 +374,7 @@ const tooMany = { $ref: '#/components/responses/TooManyRequests' }
 const slugParam = (what: string) => ({ name: 'slug', in: 'path', required: true, description: `The ${what}'s slug`, schema: { type: 'string', pattern: '^[a-z0-9-]{2,60}$' } })
 
 /** The paths v1 serves; tests check each has a route file */
-export const V1_PATHS = ['/themes', '/themes/{slug}', '/experiences', '/experiences/{slug}', '/partners', '/partners/{slug}', '/availability', '/quotes', '/bookings', '/bookings/{code}'] as const
+export const V1_PATHS = ['/themes', '/themes/{slug}', '/experiences', '/experiences/{slug}', '/partners', '/partners/{slug}', '/trips', '/availability', '/quotes', '/bookings', '/bookings/{code}'] as const
 
 /** `w`: the numbers System → Bookings sets (#657), so agents read what the server does; today's defaults when not given */
 export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) {
@@ -375,6 +412,9 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
       },
       '/partners/{slug}': {
         get: { operationId: 'getPartner', summary: 'One partner and its published products', parameters: [slugParam('partner')], responses: { 200: json({ allOf: [ref('Partner'), { type: 'object', properties: { experiences: { type: 'array', items: ref('Experience') } }, required: ['experiences'] }] }, 'The partner'), 404: notFound, 429: tooMany } }
+      },
+      '/trips': {
+        get: { operationId: 'listTrips', summary: 'Group trips anyone can join', description: 'Trips run by tour organisers we have spoken to and whose ID we have seen, soonest first, at most 50. A person joins from the trip\'s `url` with their first name and a code to their phone. Joining costs nothing: each person pays their own share on the site once the organiser books. There is no way to join through this API. Empty when none is open. Added in 1.7.0.', responses: { 200: json({ type: 'object', properties: { trips: { type: 'array', items: ref('Trip') } }, required: ['trips'] }, 'The trips'), 429: tooMany } }
       },
       '/availability': {
         get: {
@@ -436,6 +476,26 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
         Money: { type: ['integer', 'null'], description: 'Guest price in pesewas (GH₵ × 100); null when not set yet' },
         Photo: { type: 'object', properties: { src: str, alt: str, credit: str }, required: ['src', 'alt'] },
         Partner: { type: 'object', properties: { slug: str, name: str, type: strN, url: str }, required: ['slug', 'name', 'url'] },
+        Trip: {
+          type: 'object',
+          description: 'A group trip with places to take. Added in 1.7.0',
+          properties: {
+            title: str, url: str,
+            occasion: { type: 'object', properties: { slug: str, name: str, url: str }, required: ['slug', 'name', 'url'] },
+            date: { type: 'string', format: 'date' }, nights: intN,
+            stops: { type: 'array', items: str, description: 'The main stops, in order' },
+            organiser: { type: 'object', properties: { slug: str, name: str, url: str }, required: ['slug', 'name', 'url'] },
+            status: { type: 'string', enum: ['open', 'full'], description: 'full: if someone drops out before joinBy, their place opens again' },
+            places: int, placesLeft: int,
+            joinBy: { type: 'string', format: 'date', description: 'The last day to join' },
+            perPersonPesewas: { type: ['integer', 'null'], description: 'About what each person pays with every place taken, in pesewas (GH₵ × 100); it can be more with fewer people. When stopsToPrice is above 0 it covers only the stops priced so far; when hostConfirms is true the host confirms it first. Say so to the person' },
+            currency: { type: 'string', const: 'GHS' },
+            stopsToPrice: { type: 'integer', description: 'Stops with no price yet' },
+            hostConfirms: { type: 'boolean', description: 'The group is large enough that its host confirms the price first' },
+            priceComplete: { type: 'boolean', description: 'True when every stop is priced and nobody has to confirm it' }
+          },
+          required: ['title', 'url', 'occasion', 'date', 'nights', 'stops', 'organiser', 'status', 'places', 'placesLeft', 'joinBy', 'perPersonPesewas', 'currency', 'stopsToPrice', 'hostConfirms', 'priceComplete']
+        },
         ThemeSummary: { type: 'object', properties: { slug: str, name: str, status: { type: 'string', enum: ['bookable', 'coming_soon'] }, tagline: strN, summary: strN, url: str }, required: ['slug', 'name', 'status', 'url'] },
         Theme: {
           allOf: [ref('ThemeSummary'), {

@@ -137,3 +137,19 @@ Tests for people who bring their own group (#892, D415 to D418). Expected result
 1. On a phone that never opened `/organise`, open the 24-person plan as one of its organisers and tap **Change or book**.
 
 **Expected:** the planner shows 24, not 10 (#1064).
+
+## F. Search engines and assistants (#1066)
+
+### F1. An organiser is found · 3 min · guest
+**Steps:**
+1. Open `/llms.txt`, then `/sitemap.xml`, and look for Kofi's page in each.
+2. Open `/api/v1/trips`.
+
+**Expected:** 1: `/llms.txt` has **Group trips to join** with Kofi Test, a link to his page and his line; the sitemap has `/o/kofi-test`. 2: his trip with its day, 4 places, how many are left, the last day to join and `"perPersonPesewas":23500`. No first name of anyone going, no phone number, and nowhere to meet.
+
+### F2. A pause takes him off · 3 min · sysadmin
+**Steps:**
+1. Pause Kofi (A4). Reload the three pages of F1 in a new private window.
+2. Open him again and reload.
+
+**Expected:** 1: none of them has him or his trip; with no other organiser open, `/llms.txt` has no **Group trips to join** and the trips are `[]`. 2: he is back. A search engine or a browser that opened a page before may keep it for 10 minutes.
