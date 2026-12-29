@@ -10,7 +10,7 @@
  */
 import { emptyPack, sameAnswer, type FieldPhotoKind, type FieldPhotoView, type PackFields, type PackItemKey } from '../../../shared/utils/packs'
 import { changedAnswers, DO, overClash, withoutClash, type ShownProspect, type Stuck } from '../../../shared/utils/phoneQueue'
-import { PROSPECT_CATEGORIES, PROSPECT_STATUSES, type ProspectFields, type ProspectInput, type ProspectStatus, type VisitOutcome } from '../../../shared/utils/scouts'
+import { categoryName, FIRST_CATEGORIES, PROSPECT_STATUSES, type ProspectFields, type ProspectInput, type ProspectStatus, type VisitOutcome } from '../../../shared/utils/scouts'
 
 definePageMeta({ layout: 'host', auth: false })
 const slug = String(useRoute().params.slug ?? '').toLowerCase()
@@ -20,7 +20,7 @@ const said = ref('')
 const today = ref('')
 
 /* ---- which screen: kept in the phone's own history, so Back goes back one screen and never out of the app ---- */
-type Screen = { at: 'list' | 'add' | 'prospect' | 'visit' | 'change' | 'pack', id?: string, item?: PackItemKey, stuck?: number }
+type Screen = { at: 'list' | 'help' | 'add' | 'prospect' | 'visit' | 'change' | 'pack', id?: string, item?: PackItemKey, stuck?: number }
 const LIST: Screen = { at: 'list' }
 const screen = shallowRef<Screen>(LIST)
 async function go(to: Screen) {
@@ -45,13 +45,13 @@ const shown = computed(() => prospects.value.find(p => p.id === screen.value.id)
 const seen = shallowRef<ShownProspect | null>(null)
 watch(screen, () => { seen.value = shown.value }, { flush: 'sync' })
 // Opened again on a screen, or its prospect is gone: the list, until there is one to show
-const at = computed(() => screen.value.at !== 'list' && screen.value.at !== 'add' && !shown.value && screen.value.stuck == null ? 'list' : screen.value.at)
+const at = computed(() => !['list', 'help', 'add'].includes(screen.value.at) && !shown.value && screen.value.stuck == null ? 'list' : screen.value.at)
 
 /* ---- the list ---- */
 const ORDER: ProspectStatus[] = ['agreed', 'talking', 'found', 'declined']
 const sections = computed(() => ORDER.map(s => ({ key: s, title: PROSPECT_STATUSES[s], list: prospects.value.filter(r => r.status === s) })).filter(s => s.list.length))
 const openAreas = computed(() => home.value?.areas.filter(a => a.open) ?? [])
-const under = (r: ShownProspect) => [PROSPECT_CATEGORIES[r.category], r.waiting ? 'waiting to send' : r.pack?.status === 'submitted' ? 'pack sent' : r.visits[0] ? `visited ${agoWords(r.visits[0].visitedAt, today.value)}` : `found ${agoWords(r.foundAt, today.value)}`].join(' · ')
+const under = (r: ShownProspect) => [categoryName(r.category, home.value?.categories ?? FIRST_CATEGORIES), r.waiting ? 'waiting to send' : r.pack?.status === 'submitted' ? 'pack sent' : r.visits[0] ? `visited ${agoWords(r.visits[0].visitedAt, today.value)}` : `found ${agoWords(r.foundAt, today.value)}`].join(' · ')
 const clock = (iso: string) => iso.slice(11, 16)
 
 /* ---- what they do ---- */
@@ -175,7 +175,8 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
   <div class="scout">
     <p class="sr-only" role="status">{{ said }}</p>
     <p v-if="trouble" class="trouble" role="alert"><span>{{ trouble }}</span><button type="button" class="icon" aria-label="Close" @click="trouble = ''"><ScoutIcon name="close" /></button></p>
-    <ScoutAdd v-if="at === 'add' && home" :home="home" :prospects="prospects" @save="add" @close="back" />
+    <ScoutHelp v-if="at === 'help' && home?.help" :html="home.help" @close="back" />
+    <ScoutAdd v-else-if="at === 'add' && home" :home="home" :prospects="prospects" @save="add" @close="back" />
     <ScoutAdd v-else-if="at === 'change' && home && formFrom" :home="home" :prospects="prospects" :from="formFrom" :there="fixing?.entry.kind !== 'add'" @save="change" @close="back" />
     <ScoutVisit v-else-if="at === 'visit' && shown" :prospect="shown" @save="visit" @close="back" />
     <ScoutPackItem v-else-if="at === 'pack' && screen.item && shown && home" :key="screen.item" :item="screen.item" :prospect="shown" :home="home" :slug="slug" :taking="shrinking > 0" @save="answer" @photo="(file, kind, by) => keepPhoto(shown!, file, kind, by)" @off="takePhotoOff" @close="back" />
@@ -188,7 +189,10 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
           <h1 tabindex="-1">Your prospects</h1>
           <p v-if="home" class="sub">{{ openAreas.length ? openAreas.map(a => a.name).join(', ') : 'No open area yet' }}</p>
         </div>
-        <span v-if="state === 'ok' && home" class="state">Up to date · {{ clock(home.at) }}</span>
+        <div class="right">
+          <span v-if="state === 'ok' && home" class="state">Up to date · {{ clock(home.at) }}</span>
+          <button v-if="home?.help" type="button" class="icon" aria-label="Help" @click="go({ at: 'help' })"><ScoutIcon name="help" /></button>
+        </div>
       </header>
       <p v-if="state === 'offline'" class="net" role="status"><ScoutIcon name="nosignal" /><span><b>No signal.</b> {{ home ? 'Carry on: everything is kept on this phone and sent when it\'s back.' : 'This opens once your phone has had signal.' }}</span></p>
       <p v-if="queue.length && state !== 'loading'" class="net is-wait" role="status"><span>{{ queue.length }} waiting to send<template v-if="held"><br>{{ held }}</template></span></p>
@@ -200,7 +204,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
         <p v-else-if="!home && state === 'loading'" class="sub">Opening your prospects…</p>
 
         <template v-if="home && state !== 'signed-out'">
-          <ScoutStuck v-for="s in stuck" :key="s.seq" :stuck="s" :can-change="canChange(s) && !['id', 'sent'].includes(s.reason)" :can-open="!!s.theirs && prospects.some(p => p.id === s.theirs)" @change="go({ at: 'change', id: s.entry.prospect, stuck: s.seq })" @open="go({ at: 'prospect', id: s.theirs! })" @again="sendAgain(s.entry)" @mine="sendAgain(overClash(s))" @off="drop(s)" />
+          <ScoutStuck v-for="s in stuck" :key="s.seq" :stuck="s" :categories="home?.categories" :can-change="canChange(s) && !['id', 'sent'].includes(s.reason)" :can-open="!!s.theirs && prospects.some(p => p.id === s.theirs)" @change="go({ at: 'change', id: s.entry.prospect, stuck: s.seq })" @open="go({ at: 'prospect', id: s.theirs! })" @again="sendAgain(s.entry)" @mine="sendAgain(overClash(s))" @off="drop(s)" />
 
           <section v-if="!openAreas.length" class="card"><h2>You aren't on an open area yet</h2><p class="sub">Whoever invited you puts you on one. Then you can start adding.</p></section>
           <section v-else-if="!prospects.length && !stuck.length" class="card"><h2>Who have you spotted?</h2><p class="sub">A weaver, a cook, a boat, a farm: stand at the gate and tap Add a prospect. It takes under a minute, and you don't need signal.</p></section>
@@ -238,6 +242,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
 .trouble { position: fixed; inset: 3.75rem 0 auto; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; max-width: 34rem; margin-inline: auto; padding: 0.5rem 0.5rem 0.5rem 1rem; background: var(--ds-danger); font-weight: 600; line-height: 1.35; color: var(--ds-surface-raised); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 4rem; padding: 0.625rem 1rem; border-bottom: 1px solid var(--ds-line); background: var(--ds-surface-raised); }
 .top h1 { font-size: 1.25rem; font-weight: 800; }
+.top .right { display: flex; align-items: center; gap: 0.25rem; margin-right: -0.5rem; }
 .state { flex: none; padding: 0.1875rem 0.625rem; border-radius: 999px; background: var(--ds-calm); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; color: var(--ds-success); }
 .net { display: flex; align-items: center; gap: 0.625rem; padding: 0.75rem 1rem; background: var(--ds-ink); font-size: 0.9375rem; line-height: 1.35; color: var(--ds-surface-raised); }
 .net svg { flex: none; font-size: 1.25rem; }

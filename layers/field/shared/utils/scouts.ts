@@ -7,12 +7,15 @@ import { distanceMetres } from '../../../booking/shared/utils/liveDay'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import type { FieldPhotoView, PackView } from './packs'
 
-/** What a prospect offers. #1109 (the atlas) makes these data */
-export const PROSPECT_CATEGORIES = {
-  water: 'On the water', craft: 'Craft', food: 'Food', farm: 'Farm', culture: 'Culture', nature: 'Nature', nightlife: 'Nightlife', play: 'Play'
-} as const
-export type ProspectCategory = keyof typeof PROSPECT_CATEGORIES
-export const isProspectCategory = (v: unknown): v is ProspectCategory => typeof v === 'string' && Object.hasOwn(PROSPECT_CATEGORIES, v)
+/**
+ * What a prospect offers. The kinds are data (`atlas_category`, #1109, D454):
+ * the server gives them to the phone, and these eight, the ones they began
+ * as, are what a phone goes by until it has heard them.
+ */
+export type ProspectCategory = string
+export interface ScoutCategory { key: ProspectCategory, name: string, /** Offered no more; what is in it keeps its name */ retired: boolean }
+export const FIRST_CATEGORIES: ScoutCategory[] = ([['water', 'On the water'], ['craft', 'Craft'], ['food', 'Food'], ['farm', 'Farm'], ['culture', 'Culture'], ['nature', 'Nature'], ['nightlife', 'Nightlife'], ['play', 'Play']] as const).map(([key, name]) => ({ key, name, retired: false }))
+export const categoryName = (key: string, all: ScoutCategory[]) => all.find(c => c.key === key)?.name ?? 'Something else'
 
 export const PROSPECT_STATUSES = { found: 'Found', talking: 'Talking', agreed: 'Agreed', declined: 'Said no' } as const
 export type ProspectStatus = keyof typeof PROSPECT_STATUSES
@@ -70,12 +73,12 @@ export interface ProspectFields { name: string, category: ProspectCategory, lat:
 
 const words = (v: string | null | undefined) => (v ?? '').replace(/\s+/g, ' ').trim()
 
-/** What to keep, or what to put right, said to the scout */
-export function checkProspect(p: ProspectInput): { fields: ProspectFields } | { problem: string } {
+/** What to keep, or what to put right, said to the scout. A retired kind is still taken: the phone may not have heard */
+export function checkProspect(p: ProspectInput, categories: ScoutCategory[] = FIRST_CATEGORIES): { fields: ProspectFields } | { problem: string } {
   const name = words(p.name)
   if (name.length < 2) return { problem: 'Give it a name.' }
   if (name.length > PROSPECT_LIMITS.name) return { problem: `Keep the name under ${PROSPECT_LIMITS.name} characters.` }
-  if (!isProspectCategory(p.category)) return { problem: 'Choose what they offer.' }
+  if (!categories.some(c => c.key === p.category)) return { problem: 'Choose what they offer.' }
   if (!isPin(p)) return { problem: 'Set the pin.' }
   const typed = words(p.contactPhone)
   const contactPhone = typed ? normalisePhone(typed) : null

@@ -953,6 +953,55 @@
       "when": 1798493519942,
       "tag": "0135_an_organisers_share",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1798568908082,
+      "tag": "0147_rule_measures",
+      "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1798568923394,
+      "tag": "0148_rule_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1798568941598,
+      "tag": "0149_risk_register",
+      "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1798568942598,
+      "tag": "0150_playbooks",
+      "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1798569024480,
+      "tag": "0151_approvals",
+      "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1798569054272,
+      "tag": "0152_atlas",
+      "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1798569141500,
+      "tag": "0153_reminders_by_balance_date",
+      "breakpoints": true
     }
   ]
 }

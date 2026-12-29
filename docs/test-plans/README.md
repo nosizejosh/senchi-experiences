@@ -55,6 +55,7 @@ As the owner, the day after P1's trip.
 | --- | --- | --- |
 | `activity.md` | Senchi test plan: activity | 8 |
 | `ai-agents.md` | Senchi test plan: AI agents | 14 |
+| `atlas.md` | Senchi test plan: atlas | 16 |
 | `back-office.md` | Senchi test plan: back office | 151 |
 | `booking-payment.md` | Senchi test plan: booking and payment | 182 |
 | `channels.md` | Senchi test plan: channels | 23 |

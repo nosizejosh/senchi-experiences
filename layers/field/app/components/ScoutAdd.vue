@@ -6,18 +6,20 @@
  * their own are worked out on the phone, and the server checks both again.
  * Also puts one right (`from`), whose photos are in its pack.
  */
-import { areaFor, checkProspect, PROSPECT_CATEGORIES, PROSPECT_LIMITS, sameProspect, type Pin, type ProspectCategory, type ProspectFields, type ProspectInput, type ProspectView } from '../../shared/utils/scouts'
+import { areaFor, checkProspect, FIRST_CATEGORIES, PROSPECT_LIMITS, sameProspect, type Pin, type ProspectCategory, type ProspectFields, type ProspectInput, type ProspectView } from '../../shared/utils/scouts'
 import type { ScoutHome } from '../utils/scoutStore'
 
 const props = defineProps<{ home: ScoutHome, prospects: ProspectView[], from?: ProspectInput & { id: string } | null, /** Added already: its area is the server's to judge */ there?: boolean }>()
 const emit = defineEmits<{ save: [fields: ProspectFields, photo: Blob | null], close: [] }>()
 
-const category = ref<ProspectCategory | ''>((props.from?.category as ProspectCategory) ?? '')
+const category = ref<ProspectCategory | ''>(props.from?.category ?? '')
 const name = ref(props.from?.name ?? '')
 const contactName = ref(props.from?.contactName ?? '')
 const contactPhone = ref(props.from?.contactPhone ?? '')
 const note = ref(props.from?.note ?? '')
-const kinds = Object.entries(PROSPECT_CATEGORIES) as Array<[ProspectCategory, string]>
+// Those there are to choose from, and the one it has already
+const categories = computed(() => props.home.categories ?? FIRST_CATEGORIES)
+const kinds = computed(() => categories.value.filter(c => !c.retired || c.key === props.from?.category))
 const pin = ref<Pin | null>(props.from ? { lat: props.from.lat, lng: props.from.lng } : null)
 const area = computed(() => pin.value ? areaFor(pin.value, props.home.areas, props.home.edgeMetres) : null)
 
@@ -50,7 +52,7 @@ const already = computed(() => {
   return props.prospects.find(p => p.id !== props.from?.id && sameProspect(me, { lat: p.lat, lng: p.lng, phone: p.contactPhone }, props.home.duplicateMetres)) ?? null
 })
 function save() {
-  const c = checkProspect({ name: name.value, category: category.value, lat: pin.value?.lat ?? Number.NaN, lng: pin.value?.lng ?? Number.NaN, contactName: contactName.value, contactPhone: contactPhone.value, note: note.value })
+  const c = checkProspect({ name: name.value, category: category.value, lat: pin.value?.lat ?? Number.NaN, lng: pin.value?.lng ?? Number.NaN, contactName: contactName.value, contactPhone: contactPhone.value, note: note.value }, categories.value)
   problem.value = 'problem' in c ? c.problem : already.value ? `You already have this one: ${already.value.name}.` : !area.value && !props.there ? 'That pin is outside your open areas.' : ''
   if (problem.value || !('fields' in c)) return
   emit('save', c.fields, photo.value)
@@ -67,9 +69,9 @@ function save() {
     <fieldset>
       <legend>What do they offer?</legend>
       <div class="kinds">
-        <label v-for="[key, label] in kinds" :key="key" :class="{ on: category === key }">
-          <input v-model="category" type="radio" name="category" :value="key" class="sr-only">
-          <ScoutIcon :name="key" /><span>{{ label }}</span>
+        <label v-for="k in kinds" :key="k.key" :class="{ on: category === k.key }">
+          <input v-model="category" type="radio" name="category" :value="k.key" class="sr-only">
+          <ScoutIcon :name="k.key" /><span>{{ k.name }}</span>
         </label>
       </div>
     </fieldset>

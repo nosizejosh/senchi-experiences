@@ -9,6 +9,7 @@ import { publicVersion } from './publicCache'
 import { starTotals } from '../../../booking/server/utils/ratings'
 import { partnerRating, ratingBrief, type RatingBrief } from '../../../booking/shared/utils/ratings'
 import { stayRateColumns } from './stayRateColumns'
+import { bookingModeNow } from './instantPause'
 import { stayRules } from '../../shared/utils/stayFit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PICKUP_RULES } from '../../shared/utils/plannerRules'
@@ -53,7 +54,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       stayFit: product.stayFit,
       ...stayRateColumns,
       noticeHours: product.noticeHours,
-      bookingMode: product.bookingMode,
+      bookingMode: bookingModeNow,
       airportPickup: product.airportPickup,
       bagsPerCar: product.bagsPerCar,
       childSeats: product.childSeats,

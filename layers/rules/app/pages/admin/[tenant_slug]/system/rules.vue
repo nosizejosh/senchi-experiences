@@ -2,7 +2,8 @@
 /**
  * System → Rules (#1086, D430): every business limit as a numbered rule, with
  * its limits, levels, owner and whether the app enforces it yet. Opening one
- * shows its bounds and history and changes it (`RuleSheet`). Sys-admins only
+ * shows its bounds and history and changes it (`RuleSheet`). On top, what the
+ * playbooks ask or did (`RulePlaybooks`, #1089). Sys-admins only
  * (server middleware and the API both check).
  */
 import type { ListedRule } from '../../../../../server/utils/rulebook'
@@ -11,7 +12,7 @@ import type { RuleArea, RulebookState } from '../../../../../shared/utils/rulebo
 interface Book { areas: Record<RuleArea, string>, states: Record<RulebookState, { label: string, says: string }>, levels: Record<string, { label: string, does: string }>, rules: ListedRule[] }
 const { data, refresh, pending, error } = await useFetch<Book>('/api/admin/rulebook', { key: 'admin-rulebook' })
 
-const COLOUR = { blocked: 'success', built: 'success', part: 'info', pending: 'neutral', unbuilt: 'warning' } as const
+const COLOUR = { blocked: 'success', built: 'success', part: 'info', measured: 'primary', partly: 'info', pending: 'neutral', unbuilt: 'warning' } as const
 const looking = ref('')
 const state = ref<RulebookState | 'all'>('all')
 const count = (s: RulebookState) => data.value?.rules.filter(r => r.state === s).length ?? 0
@@ -27,7 +28,9 @@ const found = computed(() => {
 const areas = computed(() => (Object.entries(data.value?.areas ?? {}) as Array<[RuleArea, string]>)
   .map(([key, label]) => ({ key, label, rules: found.value.filter(r => r.area === key) })).filter(a => a.rules.length))
 
-const open = ref<string | null>(null)
+/** `?rule=R5` opens on it: the control room's way to a rule's limits (#1088) */
+const asked = useRoute().query.rule
+const open = ref<string | null>(typeof asked === 'string' && data.value?.rules.some(r => r.id === asked) ? asked : null)
 </script>
 
 <template>
@@ -44,10 +47,11 @@ const open = ref<string | null>(null)
 
     <UAlert v-if="error" color="error" variant="subtle" title="The rules didn't load" :description="error.statusMessage || 'Try again in a moment.'" />
     <template v-else-if="data">
+      <RulePlaybooks />
       <div class="flex flex-wrap items-center gap-2">
         <UInput v-model="looking" icon="i-lucide-search" placeholder="R5, refunds, partner…" aria-label="Find a rule" class="w-full sm:w-64" />
         <USelect v-model="state" :items="states" aria-label="Where it stands" class="w-full sm:w-60" />
-        <UButton label="Raising a level" icon="i-lucide-arrow-up-narrow-wide" color="neutral" variant="ghost" @click="open = 'rulebook'" />
+        <UButton label="How the rules work" icon="i-lucide-settings-2" color="neutral" variant="ghost" @click="open = 'rulebook'" />
       </div>
 
       <details class="text-sm">

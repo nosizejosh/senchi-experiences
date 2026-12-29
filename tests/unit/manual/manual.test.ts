@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AUDIENCES, canRead, headingsFor, htmlFor, manualFor, parseFrontmatter, renderManualPage, type Audience } from '../../../layers/manual/server/lib/manualDoc'
+import { AUDIENCES, canRead, headingsFor, htmlFor, manualFor, parseFrontmatter, partsFor, renderManualPage, type Audience } from '../../../layers/manual/server/lib/manualDoc'
 import { routePattern } from '../../../layers/shared/shared/utils/routePattern'
 
 const root = join(__dirname, '../../..')
@@ -141,5 +141,22 @@ describe('weight and dependencies (#332, D91)', () => {
       .filter(f => /layout:\s*'guest'/.test(read(f)))
     expect(guestPages.length).toBeGreaterThan(10)
     for (const f of [...guestPages, 'app/error.vue']) expect(read(f), f).not.toMatch(/HelpButton|ManualView|\/api\/manual/)
+  })
+})
+
+describe('a scout\'s part of the manual (#1196)', () => {
+  it('is the section In the field, whole, and nothing else', () => {
+    const help = partsFor(pages, 'scout')
+    expect([...help.matchAll(/<h2 id="([^"]+)"/g)].map(m => m[1])).toEqual(['in-the-field'])
+    expect(help).toContain('Fill the pack.')
+    expect(help).toContain('<table>')
+    expect(help).not.toContain('<a ')
+  })
+  it('is read in the manual by sys-admins alone', () => {
+    const page = pages.find(p => p.slug === 'scouts')!
+    expect(htmlFor(page, new Set(), new Set(['sys-admin']))).toContain('id="in-the-field"')
+    for (const who of AUDIENCES.filter(a => a !== 'sys-admin' && a !== 'scout')) expect(canRead(page, new Set([who])), who).toBe(false)
+    // A page has no scout of its own: their phone is sent sections, never pages
+    expect(pages.filter(p => p.audience.includes('scout'))).toEqual([])
   })
 })
