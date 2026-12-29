@@ -198,6 +198,20 @@ try {
   made.since = (await one('SELECT created_at FROM partnership WHERE host_organization_id = $1 AND partner_organization_id = $2', [host, p1])).created_at
   await q(`UPDATE partnership SET created_at = '2019-01-01' WHERE host_organization_id = $1 AND partner_organization_id = $2`, [host, p1])
 
+  // What 82Brands typed (#1091): three months of costs, balances where 50,000 went from Paystack to the bank between two days, and ads on three channels: one stopped on the 12th, one first entered after its booking
+  const enter = (kind, day, line, amount, campaign = '') => q(`INSERT INTO rule_entry (id, organization_id, kind, day, line, campaign, amount_pesewas, how) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, 'typed')`, [platform, kind, day, line, campaign, amount])
+  for (const [m, people, tools] of [['02', 40_000, 10_000], ['03', 40_000, 10_000], ['04', 70_000, 30_000]]) for (const [line, amount] of Object.entries({ people, tools, scouts: 0, marketing: 0, legal: 0, one_offs: 0 })) await enter('cost', `2019-${m}-01`, line, amount)
+  await enter('cash', '2019-04-20', 'bank', 999_999)
+  await enter('cash', '2019-04-26', 'bank', 300_000)
+  await enter('cash', '2019-04-26', 'paystack', 50_000)
+  await enter('cash', '2019-04-28', 'bank', 350_000)
+  await enter('spend', '2019-04-10', 'instagram', 2_000)
+  await enter('spend', '2019-04-11', 'instagram', 1_000, 'easter')
+  await enter('spend', '2019-04-11', 'instagram', 0)
+  await enter('spend', '2019-04-12', 'instagram', 0)
+  await enter('spend', '2019-04-29', 'tiktok', 500)
+  await enter('spend', '2019-04-20', 'whatsapp', 100)
+  await enter('spend', '2019-04-21', 'whatsapp', 0)
   // Two calls the AI gateway refused (#1093): a tool that isn't the desk's counts for R34, a desk that is off doesn't. An event is never deleted (D402), so the ones from an earlier run are counted first
   const refusedBefore = Number((await one(`SELECT count(*) AS n FROM activity_event WHERE action = 'ai.refused' AND at < '2019-05-01' AND facts->>'reason' = 'not_its_tool'`)).n)
   for (const reason of ['not_its_tool', 'switched_off']) await q(`INSERT INTO activity_event (id, at, level, kind, actor_kind, action, subject_type, subject_id, facts) VALUES (gen_random_uuid(), '2019-04-28T10:00:00Z', 'platform', 'system', 'system', 'ai.refused', 'ai_desk', 'sales', $1)`, [{ desk: 'sales', reason }])
@@ -258,6 +272,30 @@ try {
   same(`${gate.g1_bookings} ${gate.g1_company_days} ${gate.g1_ratings} ${gate.g1_kept} ${gate.g2_partners} ${gate.g3_sales}`, '5 1 2 7111 1 410000', 'the gates: bookings, a company day on credit, ratings, kept, partners tried, sales')
   same((await read('gates', '2019-05-10')).g1_company_days, 2, 'a second company day counts once it is over')
 
+  console.log('== what the typed figures give')
+  const won = await at('cost_to_win', '2019-04-30')
+  same(['channel', 'share', 'day_out', 'day_out_share'].map(k => won[`${k}:instagram`].value).join(' '), '3000 3000 3000 3000', 'Instagram: a booking\'s cost, its share of what the booking left, and the same for a day out')
+  same(`${won['campaign:instagram:easter'].value} ${won['campaign:instagram:easter'].top}`, 'null 1000', 'its easter campaign spent and won none of its own')
+  same(`${won['channel:whatsapp'].value} ${won['channel:whatsapp'].bottom}`, 'null 0', 'WhatsApp\'s booking came before anyone said what it cost, so it isn\'t counted')
+  check(won['channel:tiktok'].why === 'needs_spend' && won[''].why === 'needs_spend', `TikTok's 30 April was never entered, so it waits: ${won['channel:tiktok'].words}`)
+  const before30 = await at('cost_to_win', '2019-04-29')
+  check(before30['channel:tiktok'].why === 'no_bookings' && before30['channel:tiktok'].top === 500 && before30[''].top === 3_600, `the day before it had spent and won nothing: ${before30['channel:tiktok'].words} (${before30['channel:tiktok'].top})`)
+  const costs = async () => { const [share, cash] = [await at('fixed_cost_share_quarter', '2019-04-30'), await at('cash_reserve', '2019-04-30')]; return [share[''], cash['']].map(x => x.value ?? x.why).join(' ') }
+  same(await costs(), 'needs_spend needs_spend', 'and so do the share that costs take and the reserve, as ads are a cost')
+  const april = async () => { const [g, s] = [await at('gates', '2019-04-30'), await at('stop_rules', '2019-04-30')]; return [g.g2_months, g.break_even_sales, s.months_above_break_even].map(x => x.value ?? x.why).join(' ') }
+  same(await april(), 'needs_spend needs_spend needs_spend', 'so April can\'t be said to be above break-even or not')
+  same((await read('gates', '2019-04-29')).g2_months, 0, 'the months before it weren\'t')
+  await enter('spend', '2019-04-30', 'tiktok', 0)
+  await work('2019-04-30', '2019-04-30')
+  same(await april(), '1 95443 1', 'entered: months above in a row, the guest spend a month needs for costs and ads, and how many were above')
+  same((await read('cost_to_win', '2019-04-30'))[''], 3_600, 'all the ads over all they won')
+  same(await costs(), '6984 455', 'three months\' costs and ads, of what was kept in them; and months of them in hand, a tenth of April\'s guest spend set aside')
+  same((await read('stop_rules', '2019-04-30')).reserve, 455, 'the stop rules read the same reserve')
+  await q(`DELETE FROM rule_entry WHERE day = '2019-03-01' AND line = 'legal'`)
+  await work('2019-04-30', '2019-04-30')
+  same(await april(), 'needs_costs needs_costs 1', 'with a line of March missing, how many in a row isn\'t known; that one was above is')
+  await enter('cost', '2019-03-01', 'legal', 0)
+  await work('2019-04-30', '2019-05-15')
   const [tried, triedBefore] = [await read('agent_actions', '2019-04-30'), await read('agent_actions', '2019-04-27')]
   check(tried[''] === refusedBefore + 1 && tried['desk:sales'] === refusedBefore + 1 && tried['desk:finance'] === 0 && triedBefore[''] === 0, `calls an AI desk's own list refused, not one refused because it was off (${tried['']} of ${refusedBefore + 1}, and ${triedBefore['']} before)`)
 
@@ -267,8 +305,8 @@ try {
   check(none.json.days[0].parts[0].value === null && none.json.days[0].parts[0].why === 'no_sales' && none.json.days[0].parts[0].words === 'Nothing was sold in these dates', `a day before anything was sold: ${none.json.days[0].parts[0].words}`)
   const quarter = (await at('stop_rules', '2019-04-30')).quarter_kept
   check(quarter.value === null && quarter.why === 'no_sales', `the quarter before: ${quarter.words}`)
-  const costs = (await at('cash_reserve', '2019-04-30'))['']
-  check(costs.value === null && costs.words.startsWith('Waits for'), `the cash reserve: ${costs.words}`)
+  const [noCosts, noCash] = [(await at('cash_reserve', '2019-04-10'))[''], (await at('cash_reserve', '2019-05-10'))['']]
+  check(noCosts.why === 'needs_costs' && noCash.why === 'needs_cash', `the cash reserve: ${noCosts.words} (January), ${noCash.words} (the last is over a week old)`)
   const latest = (await admin('GET', API)).json.measures
   check(latest.length === 39 && latest.every(m => /^R\d+$/.test(m.rule) && m.parts.length > 0 && m.parts.every(p => (p.value === null) === !!p.why)), `all 39 measures have an answer, each a value or why not (${latest.length})`)
   check(latest.find(m => m.measure === 'partner_concentration_90d') && (await at('partner_concentration_90d', '2019-04-30'))[`partner:${p1}`].name === 'Dodi World', 'a partner is shown by name')
@@ -373,6 +411,7 @@ finally {
   await q(`DELETE FROM host_charge WHERE organization_id = $1 AND month = '2019-04-01'`, [host])
   if (made.since) await q('UPDATE partnership SET created_at = $3 WHERE host_organization_id = $1 AND partner_organization_id = $2', [host, p1, made.since])
   if (made.user) await q('DELETE FROM "user" WHERE id = $1', [made.user])
+  await q(`DELETE FROM rule_entry WHERE day < '2020-01-01'`)
   await q('DELETE FROM rule_measure')
   await q('INSERT INTO rule_measure SELECT * FROM measures_before')
   if (made.host2) await q('DELETE FROM organization WHERE id = $1', [made.host2])

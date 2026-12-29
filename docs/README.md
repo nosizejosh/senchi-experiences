@@ -114,9 +114,10 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [69 Traceability: the one event log, what an event may hold, the ids it is pulled by](code/69-traceability.md)
 - [70 Tour organisers: the account, a trip open to join, what a stranger is given, numbers by a tick](code/70-organisers.md)
 - [76 Playbooks and approvals: what the app does when a rule is crossed, its levels, its actions and the undo; a partner's instant booking, paused; the inbox, its kinds and the seal](code/76-playbooks.md)
-- [71 The rulebook: business limits as numbered rules, reading one, adding one, levels and owners, and the measures worked out for them](code/71-rulebook.md)
+- [71 The rulebook: business limits as numbered rules, reading one, adding one, levels and owners, the measures worked out for them, and the costs, cash and ad spend people enter](code/71-rulebook.md)
 - [73 The pipeline: leads, whose they are, a quote's time, winning one as a Company, the CSV](code/73-pipeline.md)
 - [74 Scouts: a role refused by default, areas, prospects, packs and the phone](code/74-scouts.md)
+- [75 The control room: each rule's number against its limit, the gates and stop rules, what is behind a figure, the week, the risk register and dated papers](code/75-control-room.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
 

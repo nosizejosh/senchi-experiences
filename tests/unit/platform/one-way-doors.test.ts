@@ -217,9 +217,13 @@ describe('hard blocks in the code (D88)', () => {
     expect(route).toMatch(/requireSysAdmin\(event\)[\s\S]*requireTwoStep\([\s\S]*removeApplicant\(/)
     const util = readFileSync(join(root, 'server/utils/removeApplicant.ts'), 'utf8')
     // Every refusal, then the stored copies, then the rows, in one locked transaction
-    expect(util).toMatch(/\.transaction[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, 'organization', orgId\)[\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
+    expect(util).toMatch(/transaction\(look\)[\s\S]*\.transaction\([\s\S]*const now = await look\(tx\)\s+if \('no' in now\) return now/)
+    expect(util).toMatch(/const look = async \(tx: Tx\)[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, 'organization', orgId, [\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
     // Only what an applicant can have goes with it: anything else that points at the business refuses it
     expect(util).toMatch(/organization: \['file', 'invitation', 'member', 'org_application', 'organiser_profile', 'session'\],\s*user: \['account', 'member', 'session', 'two_factor'\]/)
+    // A tour organiser taken on (#1071, D459): paused first, with nobody on a trip still to come, and their plans let go of only after every refusal
+    expect(util).toMatch(/const organiser = a\?\.kind === 'organiser' && a\.status === 'approved'\s+if \(org\.isPlatform \|\| org\.isHost \|\| org\.isPartner \|\| \(a\?\.status === 'approved' && !organiser\)\) return/)
+    expect(util).toMatch(/if \(organiser && !page\?\.pausedAt\) return[\s\S]*if \(trips\.toCome\) return[\s\S]*heldBy\(tx, 'organization', orgId, [\s\S]*forgetAlbumPeople\(first\.trips\.members[\s\S]*const now = await look\(tx\)[\s\S]*await leavePlans\(tx, trips, org\.name\)[\s\S]*store\.delete\(f\.path\)/)
     // The audit row stands or falls with it
     expect(util).toMatch(/trace\(\{ action: 'application\.removed', userId: by,.*\}, tx\)/)
   })
@@ -411,6 +415,15 @@ describe('the guard knows what sends and what moves money (#715, #723)', () => {
     // If the scan finds none, it is broken, not the code
     expect(senders).toEqual(expect.arrayContaining(['sendTemplate', 'notifyGuest', 'coverBySms']))
     expect(senders.filter(n => !lines.test(`await ${n}(x)`)), 'add these to the messages door in scripts/pr-guard.mjs').toEqual([])
+  })
+  it('a tour organiser\'s share is money, and is earned only while their page is open (#992, D429)', () => {
+    const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
+    expect(paths.some(r => r.test('layers/organisers/server/utils/organiserShare.ts'))).toBe(true)
+    const share = readFileSync(join(root, 'layers/organisers/server/utils/organiserShare.ts'), 'utf8')
+    expect(share).toMatch(/if \(!o \|\| !isLive\(o, on\)\) return null/)
+    expect(share).toMatch(/return row && \(row\.shareValue \?\? rules\.shareBp\) > 0 \? row\.id : null/)
+    // Their own only: who it is comes from the session, never the request
+    for (const f of ['earnings', 'statement']) expect(readFileSync(join(root, `layers/organisers/server/api/organiser/${f}.get.ts`), 'utf8'), f).toMatch(/organiserOf\(/)
   })
   it('in-stay orders, their refunds and cancelling a booking are money', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!

@@ -10,6 +10,8 @@ const LABELS: Record<string, string> = {
   'split-payment': 'Groups and split payment',
   'rules': 'Rules',
   'approvals': 'Approvals',
+  'costs': 'Costs and cash',
+  'control-room': 'Control room',
   'weather': 'Weather',
   'reminders': 'Reminders',
   'planner': 'Planner',

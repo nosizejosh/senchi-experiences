@@ -6,7 +6,7 @@
   - **Some keep their first answer** (R11, R12, R15, R21, and R30's partners and companies): what they read changes later without a correction. A group's people are forgotten 60 days after its trip, so doing R12's past again would wear it down to nothing.
   - **A setting a measure reads is the one of that day,** so a change applies forward (D267).
   - **The money is Reports' (D370):** the same dating and the same sum, `totalsRows()`, so over whole months the two give the same pesewas. "What guests spent" is takings less refunds.
-  - **No value has a reason, never 0,** and the database refuses a row with both or neither. Rules with a part nothing works out say **Partly measured** (R19, R30, R31). Eleven still say **Pending a measure** because the part of the app they count isn't built (#1091, #1107, #1109, #1110, #1112, #1113, #1125, #1126).
+  - **No value has a reason, never 0,** and the database refuses a row with both or neither. Rules with a part nothing works out say **Partly measured** (R19, R30). Eight still say **Pending a measure** because the part of the app they count isn't built (#1107, #1109, #1110, #1112, #1113, #1125, #1126).
   - **For the whole platform,** and for each host too where Reports has the figure (what is kept, refunds). Only sys-admins read it, through the server.
 - **What the plan left open, chosen here:**
   - R4: sales leave out the taxes in them; "on margin" also leaves out what partners and hosts are owed. For the accountant to confirm.
@@ -22,4 +22,4 @@
 - **To know when reading R1:** partners' money counts once a stop is on a payout, the Monday after, as in Reports. The newest days so look better than they are; the part `once_listed` takes off what is still to be listed, and is the one to test the rule on (#1089). And until a host is paid from the payout list (D328, off by default), all of its own stays' money counts as kept, as it does in Reports. R1 then looks better than it is.
 - **Why:** a rule needs a number that is the same whoever looks, and a 0 that means "nobody knows" would either raise a false alarm or hide a real one.
 - **Replaces:** nothing. In D430, "Raising a level" is now **How the rules work**, with both settings.
-- **Migration 0140** adds the table, row-level security on, no policy. It runs after every migration that merged before it, whatever their numbers (D345). Drizzle compares the schema with the snapshot file that has the highest number, not the newest one, so that file has this table too; without that the next `db:generate` would add it again (#1133).
+- **Migration 0147** adds the table, row-level security on, no policy. It runs after every migration that merged before it, whatever their numbers (D345). Drizzle compares the schema with the snapshot file that has the highest number, not the newest one, so that file has this table too; without that the next `db:generate` would add it again (#1133).

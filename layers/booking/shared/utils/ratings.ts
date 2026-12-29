@@ -17,7 +17,7 @@ import { addDaysIso } from '../../../catalogue/shared/utils/quote'
 
 export interface RatingRules {
   [k: string]: number | string
-  /** Bookings that must have rated a product before its page shows anything */
+  /** Bookings that must have rated a product before its page, a list or its partner's page shows anything */
   minRatings: number
   /** Days after the trip a guest can rate it, and change their mind */
   openDays: number
@@ -32,9 +32,9 @@ export const RATING_RULES: RuleGroup<RatingRules> = {
   title: 'Ratings from guests',
   inSentence: 'ratings from guests',
   intro: 'After a trip the booking page asks How was it?, on the day set for that in System → Reminders, and not at all when that is off or after a funeral weekend. Stars count once given; words show once the host has read them.',
-  applies: 'It applies to every product\'s page at once.',
+  applies: 'It applies to every product\'s page, the lists, partners\' pages and the public API at once.',
   fields: [
-    { key: 'minRatings', kind: 'number', label: 'Ratings a product needs before its page shows them', help: 'Fewer could point to one guest, and say little. Never under 3.', unit: 'count', min: 3, max: 50 },
+    { key: 'minRatings', kind: 'number', label: 'Ratings a product needs before guests see them', help: 'Fewer could point to one guest, and say little. Never under 3.', unit: 'count', min: 3, max: 50 },
     { key: 'openDays', kind: 'number', label: 'A guest can rate a trip for', help: 'After it ends. They can change their rating until then.', unit: 'days', min: 7, max: 60 },
     { key: 'askedDays', kind: 'number', label: '…and for at least this long after How was it? goes', help: 'So its button finds the stars. Matters only when it goes late (System → Reminders) and rating closes early. Read from both settings as they are now.', unit: 'days', min: 3, max: 14 },
     { key: 'wordsShown', kind: 'number', label: 'Guests\' words on a product\'s page, at most', help: 'Newest first; 0 shows only the stars.', unit: 'count', min: 0, max: 12 }
@@ -81,12 +81,32 @@ export interface RatingSummary {
   words: string[]
 }
 
+/** A product's rating where there is no room for words: a list, a partner's page, the public API (#774, D464) */
+export type RatingBrief = Pick<RatingSummary, 'average' | 'count'>
+/** The stars a product was given, added up, and by how many bookings */
+export interface StarTotal { stars: number, count: number }
+
+/** The average and the number, or null until enough have rated it */
+export const ratingBrief = (t: StarTotal | null | undefined, r: Pick<RatingRules, 'minRatings'>): RatingBrief | null =>
+  t && t.count >= Math.max(1, r.minRatings) ? { average: Math.round(t.stars / t.count * 10) / 10, count: t.count } : null
+
+/**
+ * A partner's rating (#774, D464), from what its products on sale show
+ * already and nothing else: each one's average as it is shown, counted by how
+ * many gave it. So it never says more about one guest than those pages do: a
+ * product too few have rated isn't in it, and nor is what rounding took off.
+ */
+export function partnerRating(shown: Array<RatingBrief | null | undefined>): RatingBrief | null {
+  const list = shown.filter((b): b is RatingBrief => !!b)
+  const count = list.reduce((n, b) => n + b.count, 0)
+  return count ? { average: Math.round(list.reduce((n, b) => n + b.average * b.count, 0) / count * 10) / 10, count } : null
+}
+
 /** What a product's page may show: null until enough have rated it. `rows` newest first, those left out already gone */
 export function ratingSummary(rows: Array<{ stars: number, words: string | null, wordsState: string }>, r: Pick<RatingRules, 'minRatings' | 'wordsShown'>): RatingSummary | null {
-  if (rows.length < Math.max(1, r.minRatings)) return null
-  return {
-    average: Math.round(rows.reduce((n, x) => n + x.stars, 0) / rows.length * 10) / 10,
-    count: rows.length,
+  const brief = ratingBrief({ stars: rows.reduce((n, x) => n + x.stars, 0), count: rows.length }, r)
+  return brief && {
+    ...brief,
     words: rows.filter(x => x.wordsState === 'shown' && x.words).map(x => x.words!).slice(0, r.wordsShown)
   }
 }

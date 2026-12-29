@@ -11,12 +11,15 @@ import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
-import { deskFingerprint, lastRun } from '../../../concierge/server/lib/deskProof'
-import { conciergeEnv } from '../../../concierge/server/utils/conciergeEnv'
+import { runInUse } from '../../../concierge/server/lib/deskProof'
 import { getConciergeSettings } from '../../../concierge/server/utils/conciergeSettings'
 import { AI_DESK_IDS, STAFF_DESK_IDS } from '../../../concierge/shared/utils/aiDesks'
+import { RAISING_GROUP } from '../../shared/utils/rulebook'
+import { adsIn, cashOn, channelsIn, costOfWinning, costsByMonth, firstSpend, monthsIn, spendGaps, type Entry } from '../../shared/measures/entries'
+import { liveEntries } from '../entries/entries'
+import { riskReviewParts } from '../utils/riskMeasure'
 import { ruleLimitsOn, rulesOn } from '../utils/rulebook'
-import { is, LOOKS_BACK, lastDays, lastMonths, lastQuarter, monthOf, monthSoFar, no, refundsByPartner, share, sharesOf, wholeMonths, type Dates, type Worked } from '../../shared/measures/sums'
+import { is, LOOKS_BACK, lastDays, lastMonths, lastQuarter, monthOf, monthSoFar, no, refundsByPartner, share, sharesOf, tripKind, wholeMonths, type Dates, type Worked } from '../../shared/measures/sums'
 import { bookingsMoney, inDates, keptOn, moneyFor, notListedYet, type Money, type PaidBooking } from './money'
 
 /**
@@ -35,12 +38,16 @@ export interface Ask {
   money: (d: Dates) => Promise<Money>
   /** Every booking with money in by the end of `day` */
   paid: () => Promise<PaidBooking[]>
+  /** Costs, balances and ad spend entered for days up to `day` (#1091) */
+  entries: () => Promise<Entry[]>
 }
 /** Asks the database once for what several measures share on one day */
 export function askFor(day: string, org: string | null, everyPaid: () => Promise<PaidBooking[]>): Ask {
   const kept = new Map<string, Promise<unknown>>()
   const once = <T>(key: string, f: () => Promise<T>) => (kept.get(key) ?? kept.set(key, f()).get(key)!) as Promise<T>
-  return { day, org, money: d => once(`${d.from} ${d.to}`, () => moneyFor(org, d)), paid: () => once('paid', async () => (await everyPaid()).filter(b => b.day <= day)) }
+  return {
+    day, org, money: d => once(`${d.from} ${d.to}`, () => moneyFor(org, d)), paid: () => once('paid', async () => (await everyPaid()).filter(b => b.day <= day)), entries: () => once('entries', () => liveEntries(day))
+  }
 }
 
 const rowsOf = async <T>(q: ReturnType<typeof sql>) => (await getAdminDB().execute(q)).rows as T[]
@@ -63,14 +70,48 @@ export async function keptShare30d(a: Ask): Promise<Worked[]> {
   const m = await a.money(dates)
   return [keptOf('', m.keptPesewas, m), keptOf('once_listed', m.keptPesewas - await notListedYet(a.org, dates), m)]
 }
-/** R2: the last three whole months' fixed costs over what was kept in them */
-export async function fixedCostShareQuarter(_: Ask): Promise<Worked[]> {
-  return [no('', 'bp', 'needs_costs')]
+/** What some whole months cost, fixed costs and ads together (D432), or what that waits for when a line of one or a day of ads was never entered */
+async function costsOf(a: Ask, dates: Dates): Promise<{ pesewas: number } | { why: 'needs_costs' | 'needs_spend' }> {
+  const entries = await a.entries()
+  const { known, missing } = costsByMonth(entries, monthsIn(dates))
+  const ads = adsIn(entries, dates)
+  if (missing.length) return { why: 'needs_costs' }
+  return ads == null ? { why: 'needs_spend' } : { pesewas: [...known.values()].reduce((n, x) => n + x, ads) }
 }
-/** R3: months of fixed costs in hand, after the share of last month's guest spend set aside */
-export async function cashReserve(_: Ask): Promise<Worked[]> {
-  return [no('', 'hundredths', 'needs_cash')]
+/** R2: the last three whole months' costs, ads included, over what was kept in them */
+export async function fixedCostShareQuarter(a: Ask): Promise<Worked[]> {
+  const dates = wholeMonths(a.day, 3)
+  const costs = await costsOf(a, dates)
+  return ['why' in costs ? no('', 'bp', costs.why) : share('', costs.pesewas, (await a.money(dates)).keptPesewas, 'no_margin')]
 }
+/** R3: months of costs in hand, ads included (an average of the last three whole months'), after R3's share of last month's guest spend is set aside */
+export async function cashReserve(a: Ask): Promise<Worked[]> {
+  const three = wholeMonths(a.day, 3)
+  const [costs, { cashDays }, { spendPercent }, last] = [await costsOf(a, three), await rulesOn(RAISING_GROUP, a.day), await ruleLimitsOn('R3', a.day), await a.money(wholeMonths(a.day, 1))]
+  const { pesewas: cash } = cashOn(await a.entries(), a.day, Number(cashDays))
+  if ('why' in costs) return [no('', 'hundredths', costs.why)]
+  if (cash == null) return [no('', 'hundredths', 'needs_cash')]
+  if (costs.pesewas === 0) return [no('', 'hundredths', 'no_costs')]
+  const free = Math.round(cash - Math.max(0, last.spentPesewas) * Number(spendPercent) / 100)
+  const month = Math.round(costs.pesewas / 3)
+  return [{ part: '', unit: 'hundredths', value: Math.round(free * 100 / month), top: free, bottom: month }]
+}
+/** Each whole month since costs were first entered, oldest first: whether more was kept in it than its fixed costs and its ads came to, or null and what it waits for */
+async function monthsAbove(a: Ask): Promise<Array<{ month: string, above: boolean | null, why?: 'needs_costs' | 'needs_spend' }>> {
+  const last = wholeMonths(a.day, 1)
+  const entries = await a.entries()
+  const first = entries.filter(e => e.kind === 'cost').map(e => e.day).sort()[0]
+  if (!first || first > last.from) return []
+  const months = monthsIn({ from: first, to: last.to })
+  const out: Awaited<ReturnType<typeof monthsAbove>> = []
+  for (const month of months) {
+    const dates = wholeMonths(monthEnd(month), 1)
+    const costs = await costsOf(a, dates)
+    out.push('why' in costs ? { month, above: null, why: costs.why } : { month, above: (await a.money(dates)).keptPesewas > costs.pesewas })
+  }
+  return out
+}
+const monthEnd = (month: string) => { const next = addDays(`${month}-28`, 4); return addDays(`${monthOf(next)}-01`, -1) }
 /** R4: twelve months of sales without the taxes in them: on the whole guest price, and on what is left once partners and hosts are paid */
 export async function vatTurnover12m(a: Ask): Promise<Worked[]> {
   const m = await a.money(lastMonths(a.day, 12))
@@ -146,9 +187,34 @@ export async function quoteCoverage(a: Ask): Promise<Worked[]> {
 
 // ---------------------------------------------------------------- winning and keeping guests
 
-/** R8: what each channel spent for each booking it won, by kind of trip */
-export async function costToWin(_: Ask): Promise<Worked[]> {
-  return [no('', 'pesewas', 'needs_spend')]
+/**
+ * R8: over the last 30 days, what each channel's bookings cost to win on
+ * average, as a share of what is kept on them, and for each kind of trip
+ * and campaign (`costOfWinning()`). A channel with a day nobody entered waits
+ * for it. Bookings count from the day its spend was first entered: nobody
+ * said what the ones before it cost.
+ */
+export async function costToWin(a: Ask): Promise<Worked[]> {
+  const dates = lastDays(a.day, LOOKS_BACK.won)
+  const entries = await a.entries()
+  const spends = entries.filter(e => e.kind === 'spend')
+  const channels = channelsIn(entries)
+  if (!channels.length) return [no('', 'pesewas', 'needs_spend')]
+  const mine = (await a.paid()).filter(b => b.channel && inDates(b.day, dates))
+  const kept = await keptOn(mine.map(b => b.id))
+  const out: Worked[] = []
+  for (const channel of channels) {
+    if (spendGaps(entries, channel, dates).length) { out.push(no(`channel:${channel}`, 'pesewas', 'needs_spend')); continue }
+    const spent = spends.filter(e => e.line === channel && inDates(e.day, dates))
+    if (!spent.some(e => e.amountPesewas > 0)) continue
+    out.push(...costOfWinning(channel, spent, mine.filter(b => b.channel === channel && b.day >= firstSpend(entries, channel)!).map(b => ({ campaign: b.campaign, marginPesewas: kept.get(b.id) ?? 0, kind: tripKind({ company: !!b.companyId, hunt: b.hunt, group: !!b.groupId, nights: b.nights }) }))))
+  }
+  const each = out.filter(w => w.part.startsWith('channel:'))
+  // The whole: all the spend over all it won, once every channel can be said
+  const whole = !each.length ? is('', 'pesewas', 0)
+    : each.some(w => w.why === 'needs_spend') ? no('', 'pesewas', 'needs_spend')
+      : (([top, bottom]) => bottom! > 0 ? { ...is('', 'pesewas', Math.round(top! / bottom!)), top, bottom } : { ...no('', 'pesewas', 'no_bookings'), top, bottom })([each.reduce((n, w) => n + (w.top ?? 0), 0), each.reduce((n, w) => n + (w.bottom ?? 0), 0)])
+  return [whole, ...out]
 }
 /** R9: ratings each product on sale has from guests who went, and the fewest */
 export async function adsNeedRatings(a: Ask): Promise<Worked[]> {
@@ -334,8 +400,21 @@ async function soFar(a: Ask) {
     select count(*) as n from booking b where b.corporate_account_id is not null and b.on_date <= ${a.day}::date and b.status in ('confirmed', 'balance_due', 'paid', 'completed')`)])
   return { bookings: paid.length, companyDays }
 }
+/** The guest spend a month needs for what is kept of it to cover fixed costs and ads, at the last three whole months' own rates */
+function breakEven(costs: Awaited<ReturnType<typeof costsOf>>, m: Money): Worked {
+  if ('why' in costs) return no('break_even_sales', 'pesewas', costs.why)
+  if (m.spentPesewas <= 0) return no('break_even_sales', 'pesewas', 'no_sales')
+  if (m.keptPesewas <= 0) return no('break_even_sales', 'pesewas', 'no_margin')
+  return is('break_even_sales', 'pesewas', Math.round(costs.pesewas / 3 * m.spentPesewas / m.keptPesewas))
+}
 /** R30: how far each gate's own numbers have come */
 export async function gates(a: Ask): Promise<Worked[]> {
+  const three = wholeMonths(a.day, 3)
+  const [costs, quarter, above, { g2Months }] = [await costsOf(a, three), await a.money(three), await monthsAbove(a), await ruleLimitsOn('R30', a.day)]
+  // In a row, up to the last whole month. One stopped by a month nobody can say about is only known to be enough
+  let run = 0
+  let stop: typeof above[number] | undefined
+  for (const m of above.toReversed()) { if (!m.above) { stop = m; break } run++ }
   const [far, [kept], sales, ratings, partners, companies] = await Promise.all([
     soFar(a), keptShare30d(a), a.money(wholeMonths(a.day, 1)),
     count(sql`select count(*) as n from trip_rating where left_out_at is null and (created_at at time zone 'UTC')::date <= ${a.day}::date`),
@@ -344,16 +423,19 @@ export async function gates(a: Ask): Promise<Worked[]> {
   ])
   return [
     is('g1_bookings', 'count', far.bookings), is('g1_company_days', 'count', far.companyDays), is('g1_ratings', 'count', ratings), { ...kept!, part: 'g1_kept' },
-    no('g2_months', 'count', 'needs_costs'), is('g2_partners', 'count', partners), is('g2_companies', 'count', companies),
-    is('g3_sales', 'pesewas', sales.spentPesewas), no('g3_days_without_owner', 'days', 'not_kept'), no('break_even_sales', 'pesewas', 'needs_costs')
+    !above.length || (stop?.why && run < Number(g2Months)) ? no('g2_months', 'count', stop?.why ?? 'needs_costs') : is('g2_months', 'count', run), is('g2_partners', 'count', partners), is('g2_companies', 'count', companies),
+    is('g3_sales', 'pesewas', sales.spentPesewas), no('g3_days_without_owner', 'days', 'not_kept'), breakEven(costs, quarter)
   ]
 }
 /** R31: what its dates and lines are held against */
 export async function stopRules(a: Ask): Promise<Worked[]> {
-  const [far, quarter] = await Promise.all([soFar(a), a.money(lastQuarter(a.day))])
+  const [far, quarter, months, [reserve]] = [await soFar(a), await a.money(lastQuarter(a.day)), await monthsAbove(a), await cashReserve(a)]
+  // The rule asks whether any month was: none, with one nobody can say about, isn't a no
+  const above = months.filter(m => m.above).length
+  const waits = months.length ? months.find(m => m.why)?.why : 'needs_costs'
   return [
-    is('bookings', 'count', far.bookings), is('company_days', 'count', far.companyDays), no('months_above_break_even', 'count', 'needs_costs'),
-    keptOf('quarter_kept', quarter.keptPesewas, quarter), no('reserve', 'hundredths', 'needs_cash')
+    is('bookings', 'count', far.bookings), is('company_days', 'count', far.companyDays), !above && waits ? no('months_above_break_even', 'count', waits) : is('months_above_break_even', 'count', above),
+    keptOf('quarter_kept', quarter.keptPesewas, quarter), { ...reserve!, part: 'reserve' }
   ]
 }
 
@@ -375,10 +457,8 @@ export async function aiSpend(a: Ask): Promise<Worked[]> {
  * how many answers had a wrong price. A run made before a change doesn't count.
  */
 export async function aiTests(_: Ask): Promise<Worked[]> {
-  const { provider, model } = conciergeEnv()
   return AI_DESK_IDS.flatMap((d) => {
-    const run = lastRun(d, `${provider}:${model}`)
-    const counts = run && run.fingerprint === deskFingerprint(d) ? run : null
+    const counts = runInUse(d)
     return counts
       ? [share(`desk:${d}`, counts.passed, counts.cases, 'not_tested'), is(`wrong_prices:${d}`, 'count', counts.wrongPrices)]
       : [no(`desk:${d}`, 'bp', 'not_tested'), no(`wrong_prices:${d}`, 'count', 'not_tested')]
@@ -397,15 +477,15 @@ export async function personalData(_: Ask): Promise<Worked[]> {
   return [no('', 'count', 'a_block')]
 }
 
-// ---------------------------------------------------------------- risks and fixes (not built yet)
+// ---------------------------------------------------------------- risks and fixes
 
 /** R37 */
 export async function capaClocks(_: Ask): Promise<Worked[]> {
   return [no('', 'count', 'not_built')]
 }
-/** R38 */
-export async function riskReview(_: Ask): Promise<Worked[]> {
-  return [no('', 'days', 'not_built')]
+/** R38, now: days since each open risk was reviewed, and until each open paper lapses, from the register (#1125, D448) */
+export async function riskReview(a: Ask): Promise<Worked[]> {
+  return riskReviewParts(a.day)
 }
 
 /**
@@ -457,5 +537,5 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   personal_data: { work: personalData },
   channel_dependency: { work: channelDependency },
   capa_clocks: { work: capaClocks },
-  risk_review: { work: riskReview }
+  risk_review: { work: riskReview, now: true }
 }

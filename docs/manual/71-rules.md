@@ -36,8 +36,8 @@ What happens at each level, and how to switch it on, is in [76 Playbooks](76-pla
 - A refund or a bank transfer entered late is counted on its own day: each morning does the last 35 days again, and the ends of the last 12 months. **How the rules work** changes how many days.
 - What partners are owed counts once a stop is on a payout, the Monday after, as in Reports. So what we keep looks better for the newest days, and the rule also has it with those stops taken off.
 - Changing a limit doesn't change what was worked out for earlier days.
-- A number that can't be worked out says why (nothing was sold, a figure nobody has entered yet), never 0.
-- The control room will show them; until then they are kept, not shown.
+- A number that can't be worked out says why (nothing was sold, a figure nobody has entered yet), never 0. Costs, cash and ad spend are entered in **System → Costs and cash** ([70](70-costs-and-cash.md)).
+- **System → Control room** shows each against its limit ([72](72-control-room.md)).
 
 ## Change a rule
 
