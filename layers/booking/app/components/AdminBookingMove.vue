@@ -133,7 +133,7 @@ async function save() {
             <ul class="text-xs text-muted">
               <li v-for="(s, i) in preview.shares" :key="`share:${i}`">{{ s.name }}{{ s.organiser ? ' (the organiser)' : '' }}: {{ s.changePesewas > 0 ? 'pays' : 'pays less, by' }} {{ staffCedis(Math.abs(s.changePesewas)) }}{{ s.changePesewas > 0 ? ' more' : '' }}</li>
             </ul>
-            <p v-if="preview.shares.some(s => s.changePesewas > 0)" class="mt-1">Each sees it on the group's page and pays it there{{ preview.balanceDueDate ? `, by ${preview.balanceDueDate}` : '' }}. Tell them yourself{{ preview.balanceDueDate ? ': the app only reminds whoever still owes in the week before that day' : ': the app sends no reminder of its own, but the organiser can tap Remind' }}.</p>
+            <p v-if="preview.shares.some(s => s.changePesewas > 0)" class="mt-1">Each sees it on the group's page and pays it there{{ preview.balanceDueDate ? `, by ${preview.balanceDueDate}` : '' }}. Tell them yourself{{ preview.balanceDueDate ? ': the app only reminds whoever still owes shortly before that day (System → Reminders)' : ': the app sends no reminder of its own, but the organiser can tap Remind' }}.</p>
           </div>
           <p v-if="preview.flights?.length" class="text-sm">
             <b>Check the flights for the new day.</b> The booking keeps {{ preview.flights.length === 1 ? 'this one' : 'these' }} as {{ preview.flights.length === 1 ? 'it is' : 'they are' }}: {{ preview.flights.join('; ') }}. If one changes, cancel and book again, or tell the driver.

@@ -7,7 +7,7 @@
  * the two together.
  */
 import { emptyPack, PACK_KINDS, PACK_MODES, PACK_OUTINGS, packDayWords, noticeWords, rateWords, type FieldPhotoView, type PackFields } from './packs'
-import { pinWords, PROSPECT_CATEGORIES, statusAfter, VISIT_OUTCOMES, type Pin, type ProspectInput, type ProspectView, type ProspectVisit, type VisitOutcome } from './scouts'
+import { categoryName, FIRST_CATEGORIES, pinWords, statusAfter, VISIT_OUTCOMES, type Pin, type ProspectInput, type ProspectView, type ProspectVisit, type ScoutCategory, type VisitOutcome } from './scouts'
 
 export type AddInput = ProspectInput & { id: string, foundAt: string }
 interface Sent { method: 'POST' | 'PATCH' | 'DELETE', /** After /api/scout/<organisation>/ */ path: string }
@@ -85,7 +85,7 @@ export function withWaiting(list: ProspectView[], queue: Queued[]): ShownProspec
     if (e.kind === 'add') {
       const b = e.send.body
       if (!out.has(b.id)) added.unshift(b.id)
-      out.set(b.id, out.get(b.id) ?? { ...b, category: b.category as ProspectView['category'], contactName: b.contactName ?? null, contactPhone: b.contactPhone ?? null, note: b.note ?? null, areaId: '', area: '', status: 'found', version: 0, updatedAt: e.at, visits: [], pack: null, photos: [] })
+      out.set(b.id, out.get(b.id) ?? { ...b, contactName: b.contactName ?? null, contactPhone: b.contactPhone ?? null, note: b.note ?? null, areaId: '', area: '', status: 'found', version: 0, updatedAt: e.at, visits: [], pack: null, photos: [] })
     }
     const p = out.get(e.prospect)
     if (!p) continue
@@ -109,9 +109,9 @@ export function withWaiting(list: ProspectView[], queue: Queued[]): ShownProspec
 /* ---- an answer in words, to show what clashed ---- */
 const LABELS: Record<string, string> = { name: 'Name', category: 'What they offer', lat: 'Pin', lng: 'Pin', contactName: 'Who to ask for', contactPhone: 'Phone', note: 'Note', kind: 'What a guest buys', bookingMode: 'How it\'s booked', outing: 'Water or tour', rates: 'What they charge', included: 'What\'s included', days: 'Days', places: 'Places', noticeHours: 'Notice', meeting: 'Where guests meet', meetingNote: 'What to look for' }
 const lookup = (list: Record<string, string | { label: string }>, v: unknown) => { const x = list[String(v)]; return typeof x === 'string' ? x : x?.label }
-export function answerWords(field: string, v: unknown): string {
+export function answerWords(field: string, v: unknown, categories: ScoutCategory[] = FIRST_CATEGORIES): string {
   if (v == null || v === '' || (Array.isArray(v) && !v.length)) return 'Nothing'
-  if (field === 'category') return lookup(PROSPECT_CATEGORIES, v) ?? 'Something'
+  if (field === 'category') return categoryName(String(v), categories)
   if (field === 'kind') return lookup(PACK_KINDS, v) ?? 'Something'
   if (field === 'bookingMode') return lookup(PACK_MODES, v) ?? 'Something'
   if (field === 'outing') return lookup(PACK_OUTINGS, v) ?? 'Something'
@@ -124,11 +124,11 @@ export function answerWords(field: string, v: unknown): string {
 }
 
 /** A clash as rows to choose between: what they wrote, and what is there now */
-export function clashRows(s: Stuck): Array<{ label: string, mine: string, now: string }> {
+export function clashRows(s: Stuck, categories?: ScoutCategory[]): Array<{ label: string, mine: string, now: string }> {
   if (!s.now || (s.entry.kind !== 'change' && s.entry.kind !== 'pack')) return []
   const change = s.entry.send.body.change as Record<string, unknown>
   const pin = 'lat' in s.now || 'lng' in s.now
-  const rows = Object.keys(s.now).filter(k => k !== 'lat' && k !== 'lng').map(k => ({ label: LABELS[k] ?? k, mine: answerWords(k, change[k]), now: answerWords(k, s.now![k]) }))
+  const rows = Object.keys(s.now).filter(k => k !== 'lat' && k !== 'lng').map(k => ({ label: LABELS[k] ?? k, mine: answerWords(k, change[k], categories), now: answerWords(k, s.now![k], categories) }))
   if (pin) rows.push({ label: 'Pin', mine: 'Where you put it', now: 'Somewhere else' })
   return rows
 }
