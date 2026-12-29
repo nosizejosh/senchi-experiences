@@ -99,8 +99,8 @@ As the sys-admin, in System → **Guests and data**.
 
 **Expected:** A file "Guest data \<today>.json" downloads. It holds G1 and G2 with their stops, payers, payments (with the amounts you paid) and receipts, and the sign-up with its consent. Its first lines say Paystack keeps its own record and partners kept details for at most 30 days.
 
-### B7. The export in the audit log · 1 min · sysadmin
-**Steps:** System → Audit log, find "guest.exported".
+### B7. The export in the log · 1 min · sysadmin
+**Steps:** System → Activity, find "guest.exported".
 
 **Expected:** It names G1's and G2's codes. No phone number or email anywhere in it.
 
@@ -163,10 +163,10 @@ As the sys-admin, the day after G1's trip. It can't be undone: use only PH and E
 
 **Expected:** The totals are the same as in A1: forgetting changes no figure.
 
-### C8. The forget in the audit log · 1 min · sysadmin
-**Steps:** System → Audit log, find "guest.forgotten".
+### C8. The forget in the log · 1 min · sysadmin
+**Steps:** System → Activity, find "guest.forgotten".
 
-**Expected:** Two entries naming G1's and G2's codes and the fields cleared (booking.contact\_phone and so on), with no phone number, email or name.
+**Expected:** One line for G1's code and one for G2's, and for each forget one marked **Only 82Brands** with how many bookings. No phone number, email or name.
 
 ### C9. How long guests are kept · 1 min · sysadmin
 **Steps:** With #433 on staging, open System → Guests and data and read the second paragraph under the heading. Then open /privacy.
@@ -196,10 +196,10 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 
 **Expected:** the dialog says their details are also cleared "from 1 shared plan, where they become "Guest" and their comments are emptied". The toast says "Forgotten: 0 bookings, 0 sign-ups and 1 shared plans no longer carry this." Finding GP again shows "Nothing matches that phone number or email." The phone can no longer act in the plan as Abena (no votes or comments); anyone else in it sees "Guest" where Abena was, and the comment is gone.
 
-### D4. The forget in the audit log · 1 min · sysadmin
-**Steps:** System → Audit log, find the newest "guest.forgotten".
+### D4. The forget in the log · 1 min · sysadmin
+**Steps:** System → Activity, find the newest "guest.forgotten".
 
-**Expected:** its target is "shared plans only", its details have `"plans":1` and the fields cleared (group\_member.first\_name and so on), and no phone number, name or link code.
+**Expected:** it is marked **Only 82Brands** and says 1 plan and no bookings, with no phone number, name or link code.
 
 ### D5. Forgetting destroys the photos and clips they added to an album · 8 min · sysadmin
 **Steps:**
@@ -210,10 +210,10 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 
 **Expected:** step 2's plan line ends "· 2 photos and clips in the album"; forgetting after the third photo is refused: "What matches changed since you looked. Search again before forgetting." In step 3 the line says 3, the dialog adds "The 3 photos and clips they added to their trips' albums are destroyed for good, for everyone in the group", and the toast ends "and the 3 photos and clips they added to albums are destroyed." (one photo reads "and the photo or clip they added to albums is destroyed") The second member's album no longer has Abena's photos (theirs stays, with no heart); Abena's phone shows "This album has ended".
 
-### D6. Each destroyed photo in the audit log · 2 min · sysadmin
-**Steps:** System → Audit log, find the newest "memory_removed_guest_forgotten" entries and the newest "guest.forgotten".
+### D6. Each destroyed photo in the log · 2 min · sysadmin
+**Steps:** System → Activity, find the newest "memory_removed_guest_forgotten" entries and the newest "guest.forgotten".
 
-**Expected:** one "memory_removed_guest_forgotten" per photo, each with the photo's id as its target, you as the user and "guest forgotten" in its details; no phone number or name. The "guest.forgotten" details have `"albumItems":3`.
+**Expected:** one "memory_removed_guest_forgotten" per photo, each by you, because a guest was forgotten; no phone number or name. The "guest.forgotten" line says 3 photos.
 
 ### D7. A surprise's guest of honour is found by their number · 4 min · sysadmin
 **Steps:**
@@ -255,7 +255,7 @@ As the sys-admin, with two-step sign-in on. Worked out with `scripts/retention-r
 ### E4. Put the defaults back · 2 min · sysadmin
 **Steps:** Set guests to 24 months and conversations to 30 days, and save with "Back to defaults". Wait a minute and reload `/privacy`.
 
-**Expected:** the notice says 24 months and 30 days, and its version is the one noted in E2. The card's history shows both changes with your name and reasons; System → Audit log has two **rules.settings_changed** for `rules.retention`.
+**Expected:** the notice says 24 months and 30 days, and its version is the one noted in E2. The card's history shows both changes with your name and reasons; System → Activity has two **rules.settings_changed** for `rules.retention`.
 
 ## F. Plan it with your group, counted (#320, D293)
 

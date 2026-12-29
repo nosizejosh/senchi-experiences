@@ -28,6 +28,7 @@ import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -45,6 +46,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const owner = person(H)
 const helper = person(H)
@@ -180,7 +182,7 @@ try {
   check(r.status === 400, `no reason → 400 (${r.status})`)
   r = await owner('PUT', HOST, { settings: want, reason: 'Answer check: our own', basedOn: null }, `10.87.3.${++ip}`)
   const audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = $1 AND created_at >= $2 ORDER BY created_at DESC LIMIT 1`, [`rules.partner-answers@${hostId}`, START])).rows[0]?.details ?? ''
-  check(r.status === 200 && audit.includes('answerHours: 3 hours → 1 hour') && audit.includes('Answer check: our own'), `the owner saves 1 hour from 05:00 to 23:00, else by 07:00; audited as the host's (${r.status} ${audit.slice(0, 120)})`)
+  check(r.status === 200 && JSON.parse(audit || '{}').change?.some(c => c.field === 'answerHours' && c.before === 3 && c.after === 1) && audit.includes('Answer check: our own'), `the owner saves 1 hour from 05:00 to 23:00, else by 07:00; audited as the host's (${r.status} ${audit.slice(0, 120)})`)
   r = await owner('PUT', HOST, { settings: { ...want, answerHours: 2 }, reason: 'Answer check', basedOn: null }, `10.87.3.${++ip}`)
   check(r.status === 409, `an old version → 409 (${r.status})`)
   await settle()
@@ -220,7 +222,7 @@ try {
   check(bad.join() === '422,422,400,409', `0 and 13 hours 422, no reason 400, another value read 409 (${bad})`)
   r = await set(owner, { hours: 2 })
   const hoursAudit = (await db.query(`SELECT details FROM audit_log WHERE action = 'partner.answer_hours_changed' AND target_id = $1 AND created_at >= $2`, [deal.id, START])).rows
-  check(r.status === 200 && hoursAudit.length === 1 && hoursAudit[0].details.includes('the host\'s window → 2 hours'), `the owner saves 2 hours, audited (${r.status} ${hoursAudit[0]?.details ?? 'no row'})`)
+  check(r.status === 200 && hoursAudit.length === 1 && JSON.parse(hoursAudit[0].details).change?.[0]?.after === 2 && JSON.parse(hoursAudit[0].details).change[0].before === null, `the owner saves 2 hours, audited (${r.status} ${hoursAudit[0]?.details ?? 'no row'})`)
   const both = await payAndDue(await book([ASK, PARTNER_ASK]))
   // The host's 05:00 to 23:00, else 07:00, with 2 hours in place of 1
   const ownDue = t => t < day(t) + 5 * HOUR ? day(t) + 7 * HOUR : t + 2 * HOUR <= day(t) + 23 * HOUR ? t + 2 * HOUR : day(t) + 31 * HOUR

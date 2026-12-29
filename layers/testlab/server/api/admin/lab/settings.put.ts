@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { platformSetting } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
+import { fieldsChanged } from '~~/layers/activity/shared/utils/activity'
 import { requireLabAdmin } from '../../../utils/requireLabAdmin'
 import { LAB_PAY_KEY, labPaySettings } from '../../../utils/labData'
 
@@ -27,6 +28,6 @@ export default defineEventHandler(async (event) => {
   await getAdminDB().insert(platformSetting).values({ key: LAB_PAY_KEY, value: parsed.data, updatedBy: admin.id })
     .onConflictDoUpdate({ target: platformSetting.key, set: { value: parsed.data, updatedBy: admin.id, updatedAt: new Date() } })
   const changed = (Object.keys(parsed.data) as Array<keyof typeof parsed.data>).filter(k => parsed.data[k] !== before[k]).map(k => `${k}: ${before[k]} → ${parsed.data[k]}`)
-  await logAuditEvent({ userId: admin.id, category: 'platform', action: 'testlab.pay.update', targetType: 'platform_setting', targetId: LAB_PAY_KEY, status: 'success', details: JSON.stringify({ changed }) })
+  await trace({ action: 'testlab.pay.update', userId: admin.id, subject: { type: 'platform_setting', id: LAB_PAY_KEY }, change: fieldsChanged({ ...before }, { ...parsed.data }, Object.keys(parsed.data)) })
   return { ok: true, pay: parsed.data, changed }
 })

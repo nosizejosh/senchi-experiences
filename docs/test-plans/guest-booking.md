@@ -450,7 +450,7 @@ After a trip, its booking page asks for stars and a few words for each stop. A p
 
 ### L1. Trips to rate · 25 min · sysadmin
 **Steps:**
-1. System → Bookings → **Ratings from guests**: set **Ratings a product needs before its page shows them** to 3 (reason "Section L").
+1. System → Bookings → **Ratings from guests**: set **Ratings a product needs before guests see them** to 3 (reason "Section L").
 2. Book the walk for Saturday four times, 1 person each (A, B, C and D), and once for the Saturday after (E). Pay with the test card and accept each for the partner in Bookings. Keep the five booking links.
 3. Cancel D.
 
@@ -520,6 +520,11 @@ After a trip, its booking page asks for stars and a few words for each stop. A p
 **Steps:** In **Funeral weekend**'s planner take off every stop, the stay too, and add the walk. Book it for the same Saturday as L1, 1 person, pay with the test card and accept it for the partner. On the Saturday, once the walk has started, open its page. On the Sunday open it again, then A's from L1. On the Tuesday open both once more.
 
 **Expected:** The funeral's page never says "Have a wonderful time", "Hope you loved it", "Thank you for coming" or **Plan another trip**. From three hours after the walk starts (by default) it says "Your trip has ended" and "What was booked and paid stays on this page, if you need it." A says "Hope you loved it" and asks **How was it?**; the funeral's page doesn't ask. On the Tuesday A has **Plan another trip**.
+
+### L15. No code to send a friend after a funeral · 6 min · sysadmin
+**Steps:** On the Tuesday, in System → Gift cards and codes → **Settings**, switch **Referral codes** on (reason "Section L"). Wait until 20 past the next hour, when codes are made. Open A's page from L1 and the funeral's from L14, and look under **Group** on each. Switch referral codes off again.
+
+**Expected:** A's page has **Send a friend your code** with a code. The funeral's page has no such card and no code anywhere on it.
 
 ## M. The platform's name (#870)
 

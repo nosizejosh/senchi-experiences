@@ -160,7 +160,7 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211, 
 1. Before removing, copy a photo's address. Remove the photo (C1). Open the address as the same member.
 2. Josh looks in the store for the photo's full-size and small copies.
 
-**Expected:** "not found" (404). Both stored copies are gone, not just hidden, and the audit log holds the ids and no photo or name.
+**Expected:** "not found" (404). Both stored copies are gone, not just hidden, and System → Activity holds the ids and no photo or name.
 
 ### C5. Not in our story · 4 min · guest
 **Steps:**

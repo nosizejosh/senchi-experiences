@@ -5,13 +5,15 @@
  * again (`messageState()`). The caller marks its own record as told only once
  * nothing is left to try. Rows hold no address and no words.
  */
-import { and, eq, inArray, sql } from 'drizzle-orm'
-import { messageLog, moneyAttention } from '~~/server/database/schema'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { member, messageLog, moneyAttention, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { resendInstance } from '~~/server/utils/drivers'
 import { safeSubject } from '~~/server/utils/outbox'
 import type { LogTarget } from '~~/server/utils/messageLog'
-import { callNow, messageState, messageWent, openSince, type MessageRow } from '../../shared/utils/tryAgain'
-import { TRY_AGAIN_MINUTES } from '../../shared/utils/weatherChange'
+import type { receiptSettings } from '../../shared/utils/receipt'
+import { callNow, callSoon, messageState, messageWent, openSince, type MessageRow } from '../../shared/utils/tryAgain'
+import { emailOutcome, TRY_AGAIN_MINUTES } from '../../shared/utils/weatherChange'
 import { raiseAttention } from './attention'
 
 export interface Sent {
@@ -60,6 +62,19 @@ export async function emailOnce(t: LogTarget & { bookingId: string }, send: () =
   return { state: failed ? 'waiting' : 'done', tried: got, went: got === 'sent' || got === 'held', since: failed ? openSince(had) ?? new Date() : null }
 }
 
+/** An organisation's owners and admins, in one order, so a repeat is the same message to Resend, which drops it by its key */
+export const ownerEmails = async (orgId: string) => (await getAdminDB().select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
+  .where(and(eq(member.organizationId, orgId), inArray(member.role, ['owner', 'admin']))).orderBy(asc(userTable.email))).map(e => e.email).filter(Boolean)
+
+/** What `emailOnce()` sends: one email through the outbox, and what came of it in its words */
+export const oneEmail = (s: ReturnType<typeof receiptSettings>, to: string[], msg: { subject: string, text: string }, key: string) => async (): Promise<string> => {
+  if (!to.length) return 'no_address'
+  if (s.missing.length) return 'not_configured'
+  const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to, subject: msg.subject, text: msg.text }, { idempotencyKey: key })
+  const outcome = emailOutcome(res)
+  return outcome === 'failed' ? `failed: ${safeSubject(String(res.error!.message)).slice(0, 80)}` : outcome
+}
+
 /** One message to a phone, by `sendToPhone()` or `sendTemplate()`, which write its rows; only when it is time */
 export async function phoneOnce(t: LogTarget, send: () => Promise<{ channel: string, outcome: string }>): Promise<Sent> {
   const had = await rowsOf(t, ['whatsapp', 'sms'])
@@ -73,6 +88,9 @@ export async function phoneOnce(t: LogTarget, send: () => Promise<{ channel: str
 
 /** Whether a person should say it instead: a day of refusals, or an hour of them with the stop's day too close to wait for that (`callNow()`) */
 export const needsCall = (x: Sent, stopDay: string) => !x.went && (x.state === 'gave_up' || (x.state === 'waiting' && callNow(x.since, stopDay, new Date())))
+
+/** The same for one that must be answered or acted on by an hour, not a day: an ask by its deadline, an order by its start (`callSoon()`, #1007, D462) */
+export const needsCallBy = (x: Sent, by: Date) => !x.went && (x.state === 'gave_up' || (x.state === 'waiting' && callSoon(x.since, by, new Date())))
 
 /**
  * Nobody has it: a person says it instead, raised once (System → Payments,

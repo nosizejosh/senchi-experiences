@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { booking, bookingPayer, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { initializeCheckout } from '../../../payments/server/utils/paystack'
 import { nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { changesGaveBack } from './changesOwedBack'
@@ -122,7 +122,7 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
       return plain
     })
     await tx.update(payment).set({ authorizationUrl: res.authorizationUrl }).where(eq(payment.id, row!.id))
-    await logAuditEvent({ category: 'payment', action: 'payment.checkout_started', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ reference, amountPesewas: charge.amountPesewas, purpose: charge.purpose, ...(shares.length ? { partnersPesewas: shares.reduce((n, s) => n + s.amountPesewas, 0) } : {}) }) })
+    await trace({ action: 'payment.checkout_started', subject: { type: 'booking', id: b!.code }, facts: { reference, amountPesewas: charge.amountPesewas, purpose: charge.purpose, ...(shares.length ? { partnersPesewas: shares.reduce((n, s) => n + s.amountPesewas, 0) } : {}) } })
     return { reference, authorizationUrl: res.authorizationUrl, amountPesewas: charge.amountPesewas, purpose: charge.purpose, reused: false }
   })
 }

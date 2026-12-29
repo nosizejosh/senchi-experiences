@@ -9,9 +9,9 @@ export const BACKOFFICE_PAGES = [
   '/admin/senchi/settings', '/admin/senchi/settings/organization', '/admin/senchi/settings/members', '/admin/senchi/settings/security', '/admin/senchi/settings/booking-rules', '/admin/senchi/settings/brand', '/admin/senchi/settings/activity',
   '/admin/82brands/settings/roles', '/admin/82brands/settings/audit-log', '/admin/82brands/settings/organizations',
   '/admin/82brands/system', '/admin/82brands/system/payments', '/admin/82brands/system/organizations', '/admin/82brands/system/users',
-  '/admin/82brands/system/access-control', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/suggestions', '/admin/82brands/system/concierge', '/admin/82brands/system/ai-desks', '/admin/82brands/system/people-around',
+  '/admin/82brands/system/access-control', '/admin/82brands/system/activity', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/suggestions', '/admin/82brands/system/concierge', '/admin/82brands/system/ai-desks', '/admin/82brands/system/people-around', '/admin/82brands/system/rules', '/admin/82brands/system/scouts',
   '/admin/82brands/system/themes', '/admin/82brands/system/themes/lake-day-out', '/admin/82brands/system/taxes', '/admin/82brands/system/gift-cards',
-  '/admin/82brands/system/split-payment', '/admin/82brands/system/host-payouts', '/admin/82brands/system/weather', '/admin/82brands/system/reminders', '/admin/82brands/system/planner', '/admin/82brands/system/hunts', '/admin/82brands/system/bookings', '/admin/82brands/system/guests', '/admin/82brands/system/test-lab'
+  '/admin/82brands/system/split-payment', '/admin/82brands/system/host-payouts', '/admin/82brands/system/weather', '/admin/82brands/system/reminders', '/admin/82brands/system/planner', '/admin/82brands/system/hunts', '/admin/82brands/system/bookings', '/admin/82brands/system/guests', '/admin/82brands/system/test-lab', '/admin/82brands/system/pipeline'
 ]
 
 /** Pages for one record each, found in the database when the gate runs */
@@ -30,6 +30,7 @@ export const PARTNER_PAGES = [
 
 /** Pages the gate can't reach, with why */
 export const SKIPPED = {
+  '/admin/[tenant_slug]/system/pipeline/[id]': 'needs a lead; scripts/pipeline-check.mjs runs axe on one at both widths (#1095)',
   '/admin/[tenant_slug]/system/hunts/[id]': 'needs a hunt; scripts/hunt-flow-check.mjs runs axe on one (#934)',
   '/admin/[tenant_slug]/partner/experiences/[id]': 'needs a listing of the partner\'s own; scripts/creator-check.mjs runs axe on one it makes',
   '/admin/[tenant_slug]/partner/experiences/days/[id]': 'needs a product with days of its own: scripts/partner-photos-days-check.mjs draws it at both widths with axe (#745)',

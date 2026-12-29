@@ -37,4 +37,4 @@ delete from "session";
 delete from "jwks";
 ```
 
-Then sign in again and change your password (Settings → Security). If an attacker could have reached a sys-admin session, also check System → Users for unknown users or roles, and System → Audit Log for changes you didn't make.
+Then sign in again and change your password (Settings → Security). If an attacker could have reached a sys-admin session, also check System → Users for unknown users or roles, and System → Activity for changes you didn't make.

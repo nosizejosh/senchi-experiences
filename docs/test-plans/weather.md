@@ -205,6 +205,15 @@ The button says **Pick one to ask** until one is picked.
 
 **Expected:** after 1 and 2: the walk's card says "One more night is already asked for with <cruise>. Once that's settled, I can ask to move this one too, if there's still time.", and offers at most swaps. After 3: two nights, and the walk is offered the next day with no word of another night. After 4: both stops are on the new day, the trip still has two nights, and the total went up by one night, not two (and by whatever the walk costs more that day).
 
+### E9. Both stops on the last day at once · 15 min · sysadmin
+**Steps:** On W5's booking page, before asking for anything (book W5 again if E8 has used it):
+1. On the cruise's card look at the choices under **Keep <weekday> dry**.
+2. Pick the one with both names and tap **Ask**. Look at the walk's card.
+3. Record every yes (F3, F4), pay the difference, then reload.
+4. Book W5 again, ask for both, and record the partner's **No**.
+
+**Expected:** after 1: a choice "<cruise> and <walk> on <next weekday>", with each one's time, "with the same one more night. They move together or not at all.", and the price of one night (plus whatever the stops cost more that day). After 2: the walk's card says "<walk> moves with <cruise>, to <next day and time>. They move together or not at all." and offers nothing else. The partner is asked once, for both stops. After 3: both stops are on the new day at their own times, the trip has two nights, and the total went up by one night. After 4: both stops stay, nothing is charged, and each can be asked for again.
+
 ## F. The answers (#590, D261)
 Partners with a login answer on their Home; for a partner with no login, or Senchi's own room or stop, Senchi's owners and admins record the answer on the booking's page.
 
@@ -346,7 +355,7 @@ Worked out with `scripts/weather-change-check.mjs` (section H) on the production
 1. With two-step sign-in off, set **Time to pay** to 6 and tap **Review and save**, write "Test" as the reason and tap **Save**.
 2. Turn two-step sign-in on and save again, with an empty reason, then with "Testing H2".
 
-**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Time to pay a dearer change after the last yes: 24 hours → **6 hours**"; **Save** stays greyed out until the reason has 3 letters; after it, "Weather changes saved" and History shows the time, your name, "Testing H2" and "Time to pay a dearer change after the last yes: 24 hours → 6 hours". The audit log has **rules.settings_changed** for rules.weather.
+**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Time to pay a dearer change after the last yes: 24 hours → **6 hours**"; **Save** stays greyed out until the reason has 3 letters; after it, "Weather changes saved" and History shows the time, your name, "Testing H2" and "Time to pay a dearer change after the last yes: 24 hours → 6 hours". System → Activity has **rules.settings_changed** for rules.weather.
 
 ### H3. Bounds, and a choice that shows a field · 3 min · sysadmin
 **Steps:**

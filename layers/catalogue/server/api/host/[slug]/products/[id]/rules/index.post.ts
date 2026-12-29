@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
 import { product, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 
 /** POST /api/host/:slug/products/:id/rules — when the product runs, e.g. Sat and Sun at 10:00 for 60 (#28); one rule per weekday for any dates (#178); a stay's rule may set the fewest nights for arrivals on its days (#215) */
 const body = z.object({
@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
     }).returning({ id: scheduleRule.id })
     return { p, row: made }
   })
-  await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'schedule.rule.add', targetType: 'product', targetId: p.id, status: 'success' })
+  await trace({ action: 'schedule.rule.add', userId: user.id, subject: { type: 'product', id: p.id } })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
   // The product's slots follow its schedule within a minute (#34)

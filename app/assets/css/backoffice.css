@@ -51,3 +51,13 @@ html.dark[data-mode] .theme-scope {
 html.dark[data-mode] .theme-scope {
   color-scheme: light;
 }
+
+/* A solid primary button under the pointer and while pressed (#1059, D422): the design system's hover colour, not
+   Nuxt UI's 75% fade (app.config.ts). In a theme preview the button is the occasion's own colour, whose label may be
+   light or dark, so darker isn't always safer: there it keeps its colour */
+:root {
+  --ui-primary-hover: var(--ds-primary-hover);
+}
+.theme-scope {
+  --ui-primary-hover: var(--ui-primary);
+}
