@@ -33,7 +33,9 @@ const slug = computed(() => occasionAt(String(route.params.theme)))
 /** Build your own (#111): ideas for an own day, kept apart from the occasion's own deck and plan */
 const ownMood = readOwn(route.query.own)
 const key = computed(() => ownMood ? `${slug.value}:own` : slug.value)
-const myPlan = computed(() => ownMood ? ownLink(slug.value, ownMood) : planPath(slug.value))
+/** Home's "Going with friends?" (#1131) goes along to the plan */
+const together = route.query.together === '1' ? 'together=1' : ''
+const myPlan = computed(() => ownMood ? `${ownLink(slug.value, ownMood)}${together && `&${together}`}` : `${planPath(slug.value)}${together && `?${together}`}`)
 const appName = useSiteBrand().name
 
 /* With System → Planner's deck size (#661, D275), in one wait */
@@ -231,7 +233,7 @@ watch([() => state.value.kept.join(), guests, date, ready], () => {
 const toConfirm = computed(() => quote.value ? quote.value.lines.filter(l => l.amountPesewas == null).length : 0)
 const toPlan = computed(() => {
   const link = planLink(slug.value, cards.value, state.value, { date: date.value, guests: guests.value, nights: keptStay.value ? nights.value : undefined })
-  return ownMood ? `${link}&own=${ownMood}` : link
+  return `${link}${ownMood ? `&own=${ownMood}` : ''}${together && `&${together}`}`
 })
 
 useSeoMeta({ title: () => `Build your own ${occasionNoun(ownMood ? ownTitle(ownMood) : t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Keep or skip ideas for ${anOccasion(t.value.name)}, then see your day.` })
@@ -399,7 +401,7 @@ useHead({ titleTemplate: null })
           </template>
           <template v-else>
             <p class="font-bold">Keep an idea to start your day</p>
-            <NuxtLink v-if="!ownMood" :to="planPath(t.slug)" class="text-[0.8125rem] text-theme-muted underline">Or start from my plan</NuxtLink>
+            <NuxtLink v-if="!ownMood" :to="myPlan" class="text-[0.8125rem] text-theme-muted underline">Or start from my plan</NuxtLink>
           </template>
         </div>
         <NuxtLink v-if="keptCards.length" :to="toPlan" class="btn is-main shrink-0">See my day</NuxtLink>

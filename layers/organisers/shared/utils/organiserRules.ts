@@ -18,6 +18,8 @@ export interface OrganiserRules {
   closeDaysBefore: number
   /** An organiser sees the numbers travellers shared until this long after the trip (D417) */
   numbersDays: number
+  /** What they earn on a booking from their trips or their page: a share of what 82Brands kept, in basis points (#992, D429) */
+  shareBp: number
 }
 
 export const ORGANISER_RULES: RuleGroup<OrganiserRules> = {
@@ -31,7 +33,8 @@ export const ORGANISER_RULES: RuleGroup<OrganiserRules> = {
     { key: 'tripsOpen', kind: 'number', label: 'Trips an organiser can have open at once', unit: 'count', min: 1, max: 50 },
     { key: 'placesEach', kind: 'number', label: 'Places one person can take on a trip', help: 'Themselves and the people they bring.', unit: 'count', min: 1, max: 20 },
     { key: 'closeDaysBefore', kind: 'number', label: 'Joining closes before the trip by', help: 'What a new trip starts with; the organiser can pick another day.', unit: 'days', min: 0, max: 60 },
-    { key: 'numbersDays', kind: 'number', label: 'An organiser sees shared phone numbers after the trip for', help: 'Only the numbers travellers chose to share with them.', unit: 'days', min: 0, max: 14 }
+    { key: 'numbersDays', kind: 'number', label: 'An organiser sees shared phone numbers after the trip for', help: 'Only the numbers travellers chose to share with them.', unit: 'days', min: 0, max: 14 },
+    { key: 'shareBp', kind: 'number', label: 'An organiser\'s share of our margin', help: 'On each booking from their trips or their page, once the trip is over: a share of what 82Brands kept, less after a refund. 0 pays nothing. A booking keeps the share it was made with. One organiser can have their own in Gift cards and codes, Affiliates.', unit: 'basisPoints', min: 0, max: 5000 }
   ],
-  defaults: { open: 'off', groupMax: 40, tripsOpen: 10, placesEach: 10, closeDaysBefore: 7, numbersDays: 1 }
+  defaults: { open: 'off', groupMax: 40, tripsOpen: 10, placesEach: 10, closeDaysBefore: 7, numbersDays: 1, shareBp: 1000 }
 }

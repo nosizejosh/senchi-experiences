@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { tester } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireTester } from '../../utils/tester'
 import { devicesSchema, momoShape } from '../../utils/testerFields'
 
@@ -20,6 +20,6 @@ export default defineEventHandler(async (event) => {
   const changes = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined))
   if (!Object.keys(changes).length) throw createError({ statusCode: 400, statusMessage: 'Nothing to change' })
   await getAdminDB().update(tester).set(changes).where(eq(tester.id, me.id))
-  await logAuditEvent({ userId: user.id, category: 'platform', action: 'testlab.tester.self-update', targetType: 'tester', targetId: me.id, status: 'success', details: JSON.stringify({ fields: Object.keys(changes) }) })
+  await trace({ action: 'testlab.tester.self-update', userId: user.id, subject: { type: 'tester', id: me.id }, change: Object.keys(changes).map(field => ({ field })) })
   return { ok: true }
 })

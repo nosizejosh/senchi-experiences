@@ -81,6 +81,15 @@ const nearYou = computed(() => {
   const list = experiences.value.filter(e => e.kind !== 'stay_night' && e.kind !== 'transfer')
   return from.value ? byTravel(list, from.value, plannerRules.value.road) : list.map(e => ({ ...e, minutes: null as number | null }))
 })
+/**
+ * Going with friends? (#1131): the box at the end of the page comes back up here with
+ * `?together=1`. The occasions then say what comes next, and their links carry it to
+ * the planner, which opens Plan it together once the day has its stops.
+ */
+const together = computed(() => route.query.together === '1')
+const occasionsHeading = ref<HTMLElement | null>(null)
+/** The keyboard and the screen reader go where the page goes */
+const toOccasions = () => occasionsHeading.value?.focus({ preventScroll: true })
 const stayCards = computed(() => experiences.value.filter(e => e.kind === 'stay_night'))
 
 const inMood = (m: Mood) => themes.value.filter(t => moodOf(t.slug) === m)
@@ -158,7 +167,7 @@ useSeoMeta({
 })
 // Who we are, for search and AI assistants (#117)
 const site = useGeoSite()
-useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
+useHead(() => ({ titleTemplate: null, link: [{ rel: 'canonical', href: `${site.origin}${door.value === 'stays' ? '/?start=stays' : '/'}` }], script: ldScript(organizationLd(site)) }))
 </script>
 
 <template>
@@ -214,9 +223,12 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
     </section>
 
     <section id="occasions" ref="tabsSection" class="mx-auto mt-9 max-w-5xl scroll-mt-16" aria-labelledby="occasions-heading">
-      <h2 id="occasions-heading" class="px-4 text-sm font-semibold text-ds-ink-muted">
-        Or pick an occasion
+      <h2 id="occasions-heading" ref="occasionsHeading" tabindex="-1" class="px-4" :class="together ? 'font-heading text-[1.375rem] font-extrabold tracking-[-0.02em]' : 'text-sm font-semibold text-ds-ink-muted'">
+        {{ together ? 'Pick an occasion' : 'Or pick an occasion' }}
       </h2>
+      <p v-if="together" class="mt-1 px-4 text-base">
+        Pick one that's open and I'll lay out a day. Then you send it to your friends, and they vote.
+      </p>
       <TransitionGroup
         ref="tablist"
         tag="div"
@@ -256,12 +268,12 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
           >
             <ul class="rail">
               <li v-for="t in g.items" :key="t.slug" class="rail-item relative">
-                <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" />
+                <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" :together="together" />
                 <SaveHeart kind="occasion" :slug="t.slug" :name="t.name" class="absolute right-1 top-1" />
               </li>
               <!-- Make it yours (#111): an empty day in this row's mood -->
               <li class="rail-item">
-                <MakeItYours :mood="g.mood" />
+                <MakeItYours :mood="g.mood" :together="together" />
               </li>
             </ul>
           </div>
@@ -321,21 +333,24 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
     <MakeItANight v-if="stayCards.length" :stay="stayCards[0]!" :more="stayCards.length - 1" class="mx-auto mt-12 max-w-5xl px-4" />
 
     <section class="mx-auto mt-12 max-w-5xl px-4" aria-labelledby="friends-heading">
-      <div class="flex items-center gap-4 rounded-ds-xl bg-ds-ink p-5 text-white sm:max-w-xl">
-        <div class="flex shrink-0" aria-hidden="true">
+      <!-- A shared plan starts from a plan (D160), so the box goes to the occasions and carries the wish along (#1131) -->
+      <NuxtLink to="/?together=1#occasions" class="friends flex items-center gap-4 rounded-ds-xl bg-ds-ink p-5 text-white sm:max-w-xl" @click="toOccasions">
+        <span class="flex shrink-0" aria-hidden="true">
           <span class="size-9 rounded-full border-2 border-ds-ink bg-ds-sun" />
           <span class="-ml-2.5 size-9 rounded-full border-2 border-ds-ink bg-ds-hibiscus" />
           <span class="-ml-2.5 size-9 rounded-full border-2 border-ds-ink bg-ds-lagoon" />
-        </div>
-        <div>
+        </span>
+        <div class="min-w-0 flex-1">
           <h2 id="friends-heading" class="font-bold">
             Going with friends?
           </h2>
-          <p class="mt-0.5 text-sm text-white">
-            Soon you'll plan together, vote on the stops, and each pay your own share.
-          </p>
+          <span class="mt-0.5 block text-sm text-white">
+            Plan it together, vote on the stops, and each pay your own share.
+          </span>
         </div>
-      </div>
+        <span class="sr-only">Pick an occasion to start.</span>
+        <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+      </NuxtLink>
     </section>
 
     </template>
@@ -366,6 +381,8 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
 </template>
 
 <style scoped>
+.friends { text-decoration: none; }
+.friends:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 3px; }
 .answer {
   display: flex;
   flex-direction: column;

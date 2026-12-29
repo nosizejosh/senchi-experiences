@@ -9,12 +9,13 @@ const body = z.object({ confirmSlug: z.string().trim().min(1).max(64) })
 /**
  * POST /api/admin/organizations/:id/remove-application — removes a business
  * that applied and wasn't taken on, when it asks us to (#729, D330): its
- * application, files, the business and its accounts. A one-way door (D88): a
+ * application, files, the business and its accounts; and a paused tour
+ * organiser with nobody on a trip of theirs still to come (#1071, D459). A one-way door (D88): a
  * sys-admin with two-step sign-in types its web address. Audited by id only.
  */
 export default defineEventHandler(async (event) => {
   const me = await requireSysAdmin(event)
-  await requireTwoStep(me.id, 'remove an applicant')
+  await requireTwoStep(me.id, 'remove someone\'s details')
   const id = getRouterParam(event, 'id') ?? ''
   if (!z.uuid().safeParse(id).success) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   const b = body.safeParse(await readBody(event).catch(() => null))

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { testRound } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireLabAdmin } from '../../../../../utils/requireLabAdmin'
 
 /** PATCH /api/admin/lab/rounds/:id — sys-admins only (#282): rename, move the due date, close or reopen */
@@ -16,6 +16,6 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success || !Object.keys(parsed.data).length) throw createError({ statusCode: 400, statusMessage: 'Nothing to change' })
   const [row] = await getAdminDB().update(testRound).set(parsed.data).where(eq(testRound.id, id)).returning({ id: testRound.id })
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  await logAuditEvent({ userId: admin.id, category: 'platform', action: 'testlab.round.update', targetType: 'test_round', targetId: id, status: 'success', details: JSON.stringify({ fields: Object.keys(parsed.data), status: parsed.data.status }) })
+  await trace({ action: 'testlab.round.update', userId: admin.id, subject: { type: 'test_round', id }, facts: { status: parsed.data.status }, change: Object.keys(parsed.data).map(field => ({ field })) })
   return { ok: true }
 })

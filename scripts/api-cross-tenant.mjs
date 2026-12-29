@@ -565,7 +565,7 @@ try {
     }
   }
   await q(`UPDATE organization SET is_host = true, is_partner = false WHERE id = $1`, [made.orgId])
-  await q('DELETE FROM activity_event WHERE id = $1', [eventId])
+  await q(`SET session_replication_role = replica; DELETE FROM activity_event WHERE id = '${eventId}'; SET session_replication_role = DEFAULT`) // the log refuses any other way (#1035)
   // Applications (#68, D291): another business's is refused before anything is said about it, and only 82Brands decides
   const noFields = { kind: 'host', businessType: null, registrationNumber: null, about: 'Taken over', area: null, contactName: null, contactPhone: null, licence: null, licenceFileId: null }
   r = await b.call('GET', '/api/org/application?slug=senchi'); check(r.status === 403, `GET Senchi's application → 403 (got ${r.status})`)

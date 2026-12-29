@@ -346,6 +346,6 @@ const { refresh } = useAdminTable()
 - [Architecture Overview](./00-architecture-overview.md)
 - [Authentication](./01-authentication.md) - Admin role
 - [Database](./02-database.md) - Schema and queries
-- [Audit Logging](./04-audit-logging.md) - Viewing logs
+- [Traceability](./69-traceability.md) - Viewing logs
 - [Middleware](./06-middleware.md) - Request processing
 - [Layers](./layers.md) - Layer architecture

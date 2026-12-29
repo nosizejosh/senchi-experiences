@@ -113,7 +113,7 @@ describe('what a stranger is never given (D416)', () => {
     expect(readFileSync('layers/organisers/server/utils/openTrips.ts', 'utf8')).not.toMatch(/openedAt: null/)
   })
   it('organisers start switched off', () => {
-    expect(ORGANISER_RULES.defaults).toEqual({ open: 'off', groupMax: 40, tripsOpen: 10, placesEach: 10, closeDaysBefore: 7, numbersDays: 1 })
+    expect(ORGANISER_RULES.defaults).toEqual({ open: 'off', groupMax: 40, tripsOpen: 10, placesEach: 10, closeDaysBefore: 7, numbersDays: 1, shareBp: 1000 })
   })
 })
 

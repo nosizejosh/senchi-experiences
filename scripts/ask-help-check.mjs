@@ -24,6 +24,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -45,6 +46,7 @@ const PORT = Number(process.env.CONCIERGE_STANDIN_PORT || 4013)
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const suffix = randomUUID().slice(0, 6)
 const month = `${new Date().toISOString().slice(0, 7)}-01`
 const PHONE = '024 555 0177'
