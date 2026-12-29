@@ -765,6 +765,7 @@ jobs:
           check -b /tmp/cjp $H/api/admin/suggestions; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/ai-traffic; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/pipeline; [ "$code" = 403 ]; check $H/api/admin/pipeline; [ "$code" = 401 ]   # leads are 82Brands' own (D439)
+          check -b /tmp/cjp $H/api/admin/atlas; [ "$code" = 403 ]; check $H/api/admin/atlas; [ "$code" = 401 ]   # contacts and rates of what isn't on sale (D455)
           check -b /tmp/cjp $H/api/host/senchi/guests; [ "$code" = 403 ]
           check -b /tmp/cjp "$H/api/host/senchi/assistants?from=2026-01-01&to=2026-01-31"; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/themes; [ "$code" = 403 ]
@@ -1101,6 +1102,15 @@ jobs:
           echo "== a scout is refused every host, partner and organisation route; areas, prospects, visits"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/scout-check.mjs http://localhost:3000
+
+      - name: The atlas, its stages, merging and grid, and no contact or rate in any public route (#1109, D453 to D455)
+        if: matrix.group == 'admin'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the atlas: every public route and page read for a contact, a rate or a test note"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/atlas-check.mjs http://localhost:3000
 
       - name: Two-step sign-in, and money routes need it (#48, D61, #269)
         if: matrix.group == 'admin'

@@ -273,7 +273,8 @@ try {
   await ama('POST', `/api/scout/82brands/prospects/${next.id}/visits`, { id: randomUUID(), outcome: 'away', visitedAt: hour(1) })
   r = await ama('POST', `/api/scout/82brands/prospects/${next.id}/visits`, { id: randomUUID(), outcome: 'agreed', visitedAt: hour(40) }); check(r.json?.status === 'agreed', `a yes sent late isn't lost to a newer "nobody there" (${r.json?.status})`)
   r = await kojo('GET', '/api/scout/82brands/home'); check(!r.text.includes(NAME) && !r.text.includes(CONTACT) && r.json.prospects.every(p => /^(At once|Many \d)$/.test(p.name)), 'Kojo\'s list holds nothing of Ama\'s')
-  r = await admin('GET', '/api/admin/scouts'); check(r.json?.prospects?.some(p => p.id === first && p.visits.length === 2 && p.visits[0].note === NOTE && p.note === NOTE && p.contactPhone === PHONE && p.scout === 'Scout ama'), 'System → Scouts shows it, with its visits and whose it is')
+  r = await admin('GET', '/api/admin/scouts'); check(r.json?.prospects?.some(p => p.id === first && p.visits.length === 2 && p.visits[0].note === NOTE && p.note === NOTE && p.hasContact && p.scout === 'Scout ama'), 'System → Scouts shows it, with its visits and whose it is')
+  check(!r.text.includes(PHONE) && !r.text.includes(CONTACT), 'and that there is a contact, not who: that is a tap of its own, written down (#1109, scripts/atlas-check.mjs)')
 
   console.log('== the pack')
   const PACK = `/api/scout/82brands/prospects/${first}/pack`

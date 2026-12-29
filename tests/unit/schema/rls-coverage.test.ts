@@ -100,6 +100,12 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
+  it.each(['atlas_entry', 'atlas_apart', 'atlas_category'])('the atlas\'s table %s has RLS on and no policy: contacts, rates and test notes are read through the server, which writes down who looked (D455)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
   it.each(['rule_measure', 'rule_run', 'approval'])('the rules\' table %s has RLS on and no policy: the server reads it, for sys-admins (D431, D449, D451)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)

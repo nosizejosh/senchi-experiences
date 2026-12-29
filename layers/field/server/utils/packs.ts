@@ -7,7 +7,7 @@ import { trace } from '../../../activity/server/utils/trace'
 import { drawFieldPhoto, storeFieldPhoto } from '../../../files/server/utils/fieldPhoto'
 import { PACK_RULES, type PackRules } from '../../shared/utils/packRules'
 import { checkPack, clashes, emptyPack, PACK_LIMITS, packItems, sameAnswer, type FieldPhotoKind, type PackField } from '../../shared/utils/packs'
-import type { ProspectCategory, ProspectView } from '../../shared/utils/scouts'
+import type { ProspectView } from '../../shared/utils/scouts'
 import { queueCopies } from './photoCopies'
 import { noProspect, ownProspect, oneProspect, packView, scoutRefusal, type ScoutMe, type FieldTx } from './prospects'
 
@@ -31,7 +31,7 @@ export async function changePack(me: ScoutMe, id: string, change: Partial<Record
   if ('problem' in checked) throw scoutRefusal(422, checked.problem, { reason: 'check' })
   return await getAdminDB().transaction(async (tx) => {
     const { p, pack } = await theirs(tx, me, id)
-    const now = pack ? packView(pack) : emptyPack(p.category as ProspectCategory)
+    const now = pack ? packView(pack) : emptyPack(p.category)
     const set = checked.fields
     const changed = (Object.keys(set) as PackField[]).filter(k => !sameAnswer(now[k], set[k]))
     if (!changed.length && pack) return await oneProspect(me, id, tx)
@@ -54,7 +54,7 @@ export async function sendPack(me: ScoutMe, id: string): Promise<ProspectView> {
     const { p, pack } = await theirs(tx, me, id)
     if (pack?.status === 'submitted') return await oneProspect(me, id, tx)
     const photos = await tx.select({ kind: fieldPhoto.kind }).from(fieldPhoto).where(eq(fieldPhoto.prospectId, id))
-    const missing = packItems(pack ? packView(pack) : emptyPack(p.category as ProspectCategory), photos as Array<{ kind: FieldPhotoKind }>, rules).filter(i => i.needed && !i.done)
+    const missing = packItems(pack ? packView(pack) : emptyPack(p.category), photos as Array<{ kind: FieldPhotoKind }>, rules).filter(i => i.needed && !i.done)
     if (missing.length || !pack) throw scoutRefusal(422, `Not ready to send. Still missing: ${missing.map(i => i.label.toLowerCase()).join(', ')}.`, { reason: 'incomplete', missing: missing.map(i => i.key) })
     if (p.status === 'declined') throw scoutRefusal(409, 'They said no. If that changed, log a visit first.', { reason: 'declined' })
     await tx.update(fieldPack).set({ status: 'submitted', submittedAt: new Date() }).where(eq(fieldPack.id, pack.id))

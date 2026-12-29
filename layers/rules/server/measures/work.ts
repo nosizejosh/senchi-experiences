@@ -10,6 +10,7 @@ import { unsentSql } from '../../../booking/server/utils/changesOwedBack'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
+import { atlasMeasure } from '../../../field/server/utils/atlas'
 import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
 import { runInUse } from '../../../concierge/server/lib/deskProof'
 import { getConciergeSettings } from '../../../concierge/server/utils/conciergeSettings'
@@ -343,11 +344,11 @@ export async function costPerTestedExperience(_: Ask): Promise<Worked[]> {
   return [no('', 'pesewas', 'not_built'), no('first_time', 'bp', 'not_built')]
 }
 
-// ---------------------------------------------------------------- the atlas (not built yet)
+// ---------------------------------------------------------------- the atlas (#1109)
 
-/** R23 */
+/** R23: worked out by the atlas itself, in one place */
 export async function atlasCoverage(_: Ask): Promise<Worked[]> {
-  return [no('', 'count', 'not_built')]
+  return await atlasMeasure()
 }
 /** R24 */
 export async function tipVerdictDays(_: Ask): Promise<Worked[]> {

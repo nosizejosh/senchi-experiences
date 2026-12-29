@@ -84,74 +84,6 @@ Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432
 
 **Expected:** Both saves are in its history. 121 isn't taken: the most is 120 days.
 
-## D. Playbooks
-
-### D1. All off · 2 min · sysadmin
-**Steps:**
-1. Open System → Rules and read **What needs you**. Press **Playbooks**.
-
-**Expected:** "Nothing runs yet: every playbook is off." The panel lists six, for R5, R18, R6, R2, R3 and R31, each level 1, and each switch says **Off**.
-
-### D2. Switch one on · 3 min · sysadmin
-**Steps:**
-1. In **Playbooks**, set **R31 · A stop rule is met: the banner** to **On**, say why and save.
-2. Set it back to **Off** the same way.
-
-**Expected:** The button says **1 of 6 on**, then **all off**. The history has both changes with why.
-
-### D3. A task, done and undone · 6 min · sysadmin
-**Steps:**
-1. Open R31, set **Any quarter keeping under** to 60, say why and save. Switch R31's playbook on.
-2. Wait for the next hour (it looks at 52 minutes past), then open System → Rules.
-3. Press **Do it**. Open System → Taxes.
-4. Back in Rules, under **Done, and still in force**, press **Undo**.
-5. Set R31 back to 18 and switch the playbook off.
-
-**Expected:** One task, "R31 Put up: A stop rule is met", with what the last quarter kept and "The least is 60.0%." (only if something was sold in the last quarter; otherwise no task, since there is no number). After **Do it** the banner is at the top of System → Taxes too. After **Undo** it is gone, and the next hour doesn't write the task again.
-
-### D4. Saying no · 3 min · sysadmin
-**Steps:**
-1. With a task waiting as in D3, press **Decline** and then **Decline** again without a reason.
-2. Write why and press **Decline**.
-
-**Expected:** Without a reason the button can't be pressed. With one the task leaves the list and is under **Earlier**, with why.
-
-## E. Approvals
-
-### E1. Asking for a refund · 4 min · sysadmin
-**Steps:**
-1. In System → Approvals press **Ask for a refund**. Use a paid test booking's payment reference, GH₵50, and why.
-2. Try it again with an amount above what was paid.
-
-**Expected:** The first is under **Waiting (1)**: what goes back, what is left on the payment after it, why, your name and when it runs out (48 hours). You see "You asked for this money, so somebody else has to approve it." and **Take it back**, and no **Approve**. The second is refused with what is left on the payment.
-
-### E2. Making it less, then yes · 5 min · sysadmin
-**Steps:**
-1. As another sys-admin with two-step sign-in, open E1's request, press **Change**, type 60, then 30, and press **Change it**.
-2. Press **Approve**. Open System → Payments.
-
-**Expected:** The box doesn't go above 50. After the change it says "amount from GH₵50 to GH₵30, by" and your name, and still waits. After **Approve** it is under **Answered**, and the payment has one refund of GH₵30.
-
-### E3. Changed since you opened it · 5 min · sysadmin
-**Steps:**
-1. Ask for GH₵50 on another payment. As the second sys-admin, open Approvals and leave it open.
-2. In another tab, refund GH₵20 of the same payment in System → Payments.
-3. Back in the first tab, press **Approve**.
-
-**Expected:** "This has changed since you opened it, so nothing was done. Read it again, then decide." What is left on the payment is GH₵20 less, and no GH₵50 went back.
-
-### E4. Saying no · 2 min · sysadmin
-**Steps:**
-1. On a waiting request press **Decline**, write why and press **Decline**.
-
-**Expected:** It is under **Answered** as **Declined**, with why and your name. Nothing was refunded.
-
-### E5. Without two-step sign-in · 2 min · sysadmin
-**Steps:**
-1. As a sys-admin without two-step sign-in, press **Approve** on somebody else's request.
-
-**Expected:** "Two-step sign-in required", and it still waits.
-
 ## C. Costs and cash
 
 Use months and days nobody has entered yet, and take off what you entered when you are done. No two-step sign-in is needed.
@@ -330,3 +262,71 @@ What the numbers are depends on the bookings there are. These check that the pag
 2. In the second, change **How bad**, give a reason and save.
 
 **Expected:** The second says "Someone changed this since you opened it. Close it and open it again to see theirs." Closed and opened again, it can be saved.
+
+## F. Playbooks
+
+### F1. All off · 2 min · sysadmin
+**Steps:**
+1. Open System → Rules and read **What needs you**. Press **Playbooks**.
+
+**Expected:** "Nothing runs yet: every playbook is off." The panel lists six, for R5, R18, R6, R2, R3 and R31, each level 1, and each switch says **Off**.
+
+### F2. Switch one on · 3 min · sysadmin
+**Steps:**
+1. In **Playbooks**, set **R31 · A stop rule is met: the banner** to **On**, say why and save.
+2. Set it back to **Off** the same way.
+
+**Expected:** The button says **1 of 6 on**, then **all off**. The history has both changes with why.
+
+### F3. A task, done and undone · 6 min · sysadmin
+**Steps:**
+1. Open R31, set **Any quarter keeping under** to 60, say why and save. Switch R31's playbook on.
+2. Wait for the next hour (it looks at 52 minutes past), then open System → Rules.
+3. Press **Do it**. Open System → Taxes.
+4. Back in Rules, under **Done, and still in force**, press **Undo**.
+5. Set R31 back to 18 and switch the playbook off.
+
+**Expected:** One task, "R31 Put up: A stop rule is met", with what the last quarter kept and "The least is 60.0%." (only if something was sold in the last quarter; otherwise no task, since there is no number). After **Do it** the banner is at the top of System → Taxes too. After **Undo** it is gone, and the next hour doesn't write the task again.
+
+### F4. Saying no · 3 min · sysadmin
+**Steps:**
+1. With a task waiting as in F3, press **Decline** and then **Decline** again without a reason.
+2. Write why and press **Decline**.
+
+**Expected:** Without a reason the button can't be pressed. With one the task leaves the list and is under **Earlier**, with why.
+
+## G. Approvals
+
+### G1. Asking for a refund · 4 min · sysadmin
+**Steps:**
+1. In System → Approvals press **Ask for a refund**. Use a paid test booking's payment reference, GH₵50, and why.
+2. Try it again with an amount above what was paid.
+
+**Expected:** The first is under **Waiting (1)**: what goes back, what is left on the payment after it, why, your name and when it runs out (48 hours). You see "You asked for this money, so somebody else has to approve it." and **Take it back**, and no **Approve**. The second is refused with what is left on the payment.
+
+### G2. Making it less, then yes · 5 min · sysadmin
+**Steps:**
+1. As another sys-admin with two-step sign-in, open G1's request, press **Change**, type 60, then 30, and press **Change it**.
+2. Press **Approve**. Open System → Payments.
+
+**Expected:** The box doesn't go above 50. After the change it says "amount from GH₵50 to GH₵30, by" and your name, and still waits. After **Approve** it is under **Answered**, and the payment has one refund of GH₵30.
+
+### G3. Changed since you opened it · 5 min · sysadmin
+**Steps:**
+1. Ask for GH₵50 on another payment. As the second sys-admin, open Approvals and leave it open.
+2. In another tab, refund GH₵20 of the same payment in System → Payments.
+3. Back in the first tab, press **Approve**.
+
+**Expected:** "This has changed since you opened it, so nothing was done. Read it again, then decide." What is left on the payment is GH₵20 less, and no GH₵50 went back.
+
+### G4. Saying no · 2 min · sysadmin
+**Steps:**
+1. On a waiting request press **Decline**, write why and press **Decline**.
+
+**Expected:** It is under **Answered** as **Declined**, with why and your name. Nothing was refunded.
+
+### G5. Without two-step sign-in · 2 min · sysadmin
+**Steps:**
+1. As a sys-admin without two-step sign-in, press **Approve** on somebody else's request.
+
+**Expected:** "Two-step sign-in required", and it still waits.
