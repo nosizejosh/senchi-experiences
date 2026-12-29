@@ -1,0 +1,3 @@
+-- A split payer's balance reminder is kept with the date it is about, so a booking moved since is reminded for its new one (#1000, D461). The check is dropped only to come back wider: every row passes it
+ALTER TABLE "payer_reminder" DROP CONSTRAINT "payer_reminder_round_check";--> statement-breakpoint
+ALTER TABLE "payer_reminder" ADD CONSTRAINT "payer_reminder_round_check" CHECK ("payer_reminder"."round" ~ '^(start|last|balance[17](:[0-9]{4}-[0-9]{2}-[0-9]{2})?|nudge:[0-9]{1,4})$');

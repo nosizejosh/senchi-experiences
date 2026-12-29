@@ -57,6 +57,12 @@ export function deskFingerprint(desk: AiDeskId): string {
 
 /** The desk's run on file with this model, whether or not it still counts */
 export const lastRun = (desk: AiDeskId, model: string, runs = testRuns) => runs.find(r => r.desk === desk && r.model === model) ?? null
+/** The run on file for a desk as it is now, with the model in use, whatever it scored: a reader needs no look at the model's settings (D435) */
+export function runInUse(desk: AiDeskId): AiTestRun | null {
+  const { provider, model } = conciergeEnv()
+  const run = lastRun(desk, `${provider}:${model}`)
+  return run && run.fingerprint === deskFingerprint(desk) ? run : null
+}
 /** Its run that counts: this model, today's instructions and tools, over the mark */
 export function passingRun(desk: AiDeskId, model: string, runs = testRuns): AiTestRun | null {
   const r = lastRun(desk, model, runs)

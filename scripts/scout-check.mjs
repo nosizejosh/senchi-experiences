@@ -202,6 +202,9 @@ try {
   r = await admin('PUT', `/api/admin/scouts/areas/${ada}/scouts`, { scouts: [users.ama] })
   r = await kojo('GET', '/api/scout/82brands/home'); check(r.json?.areas?.length === 1 && r.json.areas[0].id === senchi, `Kojo sees his one area, not Ada (${r.json?.areas?.map(a => a.name)})`)
 
+  r = await kojo('GET', '/api/scout/82brands/home'); check(r.json?.help?.includes('In the field') && !/Open an area|two-step|href=/i.test(r.json.help), 'and his own part of the manual, with nothing written for anyone else and no link into it')
+  r = await kojo('GET', '/api/manual/scouts'); check(r.status === 404, `the manual itself stays closed to him (got ${r.status})`)
+
   console.log('== prospects')
   const add = (who, more = {}) => who('POST', '/api/scout/82brands/prospects', { id: randomUUID(), name: NAME, category: 'craft', ...HERE, contactName: CONTACT, contactPhone: '055 501 0203', note: NOTE, ...more })
   const first = randomUUID()
@@ -270,7 +273,8 @@ try {
   await ama('POST', `/api/scout/82brands/prospects/${next.id}/visits`, { id: randomUUID(), outcome: 'away', visitedAt: hour(1) })
   r = await ama('POST', `/api/scout/82brands/prospects/${next.id}/visits`, { id: randomUUID(), outcome: 'agreed', visitedAt: hour(40) }); check(r.json?.status === 'agreed', `a yes sent late isn't lost to a newer "nobody there" (${r.json?.status})`)
   r = await kojo('GET', '/api/scout/82brands/home'); check(!r.text.includes(NAME) && !r.text.includes(CONTACT) && r.json.prospects.every(p => /^(At once|Many \d)$/.test(p.name)), 'Kojo\'s list holds nothing of Ama\'s')
-  r = await admin('GET', '/api/admin/scouts'); check(r.json?.prospects?.some(p => p.id === first && p.visits.length === 2 && p.visits[0].note === NOTE && p.note === NOTE && p.contactPhone === PHONE && p.scout === 'Scout ama'), 'System → Scouts shows it, with its visits and whose it is')
+  r = await admin('GET', '/api/admin/scouts'); check(r.json?.prospects?.some(p => p.id === first && p.visits.length === 2 && p.visits[0].note === NOTE && p.note === NOTE && p.hasContact && p.scout === 'Scout ama'), 'System → Scouts shows it, with its visits and whose it is')
+  check(!r.text.includes(PHONE) && !r.text.includes(CONTACT), 'and that there is a contact, not who: that is a tap of its own, written down (#1109, scripts/atlas-check.mjs)')
 
   console.log('== the pack')
   const PACK = `/api/scout/82brands/prospects/${first}/pack`

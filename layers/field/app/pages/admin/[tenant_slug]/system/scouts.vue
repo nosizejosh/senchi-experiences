@@ -4,13 +4,13 @@
  * them, invitations, and every prospect found. Sys-admins only (the server's
  * System guard and each route check). docs/manual/43-scouts.md
  */
-import { AREA_LIMITS, parsePin, pinWords, PROSPECT_CATEGORIES, PROSPECT_STATUSES, VISIT_OUTCOMES } from '../../../../../shared/utils/scouts'
+import { AREA_LIMITS, categoryName, parsePin, pinWords, PROSPECT_STATUSES, type ScoutCategory, VISIT_OUTCOMES } from '../../../../../shared/utils/scouts'
 import { emptyPack, packItems, packDayWords, noticeWords, PACK_KINDS, PACK_MODES, PACK_OUTINGS, PHOTO_KINDS, rateWords } from '../../../../../shared/utils/packs'
 import type { PackRules } from '../../../../../shared/utils/packRules'
 import type { OfficeArea, OfficeProspect, OfficeScout } from '../../../../../server/utils/scoutOffice'
 
 const toast = useToast()
-const { data, refresh, error } = await useFetch<{ areas: OfficeArea[], scouts: OfficeScout[], invited: Array<{ id: string, email: string, until: string }>, prospects: OfficeProspect[], prospectsInAll: number, packRules: PackRules }>('/api/admin/scouts', { key: 'admin-scouts' })
+const { data, refresh, error } = await useFetch<{ areas: OfficeArea[], scouts: OfficeScout[], invited: Array<{ id: string, email: string, until: string }>, prospects: OfficeProspect[], prospectsInAll: number, packRules: PackRules, categories: ScoutCategory[] }>('/api/admin/scouts', { key: 'admin-scouts' })
 const areas = computed(() => data.value?.areas ?? [])
 const scouts = computed(() => data.value?.scouts ?? [])
 const day = (iso: string) => formatDate(new Date(iso), { day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -178,8 +178,8 @@ const photoWords = (x: OfficeProspect['photos'][number]) => x.kind === 'photo' ?
             <UTable :data="listed" :columns="columns" class="min-w-[46rem]">
               <template #name-cell="{ row }">
                 <p class="font-medium text-highlighted">{{ row.original.name }}</p>
-                <p class="text-sm">{{ PROSPECT_CATEGORIES[row.original.category] }} · <a :href="mapLink(row.original)" target="_blank" rel="noopener" class="underline">map</a></p>
-                <p v-if="row.original.contactName || row.original.contactPhone" class="text-sm">{{ [row.original.contactName, row.original.contactPhone].filter(Boolean).join(', ') }}</p>
+                <p class="text-sm">{{ categoryName(row.original.category, data!.categories) }} · <a :href="mapLink(row.original)" target="_blank" rel="noopener" class="underline">map</a></p>
+                <AtlasContact v-if="row.original.hasContact" :key="row.original.id" :url="`/api/admin/scouts/prospects/${row.original.id}/contact`" :name="row.original.name" />
               </template>
               <template #visits-cell="{ row }"><UButton v-if="row.original.visits.length || row.original.note" :label="row.original.visits.length ? String(row.original.visits.length) : 'Note'" color="neutral" variant="outline" size="xs" :aria-label="`${row.original.visits.length || 'Note'}: visits and note of ${row.original.name}`" @click="reading = row.original" /><span v-else>0</span></template>
               <template #pack-cell="{ row }"><UButton v-if="row.original.pack || row.original.photos.length" :label="packWords(row.original)" :color="row.original.pack?.submittedAt ? 'success' : 'neutral'" variant="outline" size="xs" :aria-label="`${packWords(row.original)}: ${row.original.name}'s pack`" @click="opened = row.original" /><span v-else>Not started</span></template>

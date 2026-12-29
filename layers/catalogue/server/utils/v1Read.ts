@@ -7,6 +7,7 @@ import { v1AvailabilityDay, v1Experience, v1ExperienceDetail, v1ThemeDetail, v1T
 import { PUBLIC_SLUG } from './catalogue'
 import { stayRatesOf } from '../../shared/utils/stayRates'
 import { stayRateColumns } from './stayRateColumns'
+import { bookingModeNow } from './instantPause'
 import { loadGeoRecords } from './geoRecords'
 import { readDepartures, readStaySpace } from '../../../booking/server/utils/staySpace'
 import { takenByNight } from '../../../booking/shared/utils/staySpace'
@@ -95,7 +96,7 @@ export async function v1Availability(raw: unknown) {
     maxGuests: product.maxGuests,
     minNights: product.minNights,
     ...stayRateColumns,
-    bookingMode: product.bookingMode
+    bookingMode: bookingModeNow
   }).from(product).where(and(eq(product.slug, q.product), and(eq(product.status, 'published'), ne(product.inStay, 'only')))).orderBy(asc(product.createdAt)).limit(1)
   if (!p) throw notFound()
 
