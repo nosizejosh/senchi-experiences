@@ -85,7 +85,7 @@ try {
   check(at('R10').limits[0].value === 'Not set', `R10 has no budget yet: ${at('R10').limits[0].value}`)
   check(book.rules.every(x => x.levels.every(l => l.now === (x.id === 'R30' ? 0 : 1))), 'every level starts at 1, the gates at 0')
   check(book.rules.every(x => x.owner === me.name), `all owned by the first admin address (${[...new Set(book.rules.map(x => x.owner))]})`)
-  check(at('R17').state === 'blocked' && at('R9').state === 'unbuilt' && at('R32').state === 'built' && at('R35').state === 'part' && at('R5').state === 'pending', 'R17 blocked in code, R9 not enforced, R32 built, R35 part built, R5 pending')
+  check(at('R17').state === 'blocked' && at('R9').state === 'unbuilt' && at('R32').state === 'built' && at('R35').state === 'part' && at('R5').state === 'measured' && at('R22').state === 'pending', 'R17 blocked in code, R9 not enforced, R32 built, R35 part built, R5 measured, R22 pending')
   const cap = (await admin('GET', '/api/admin/concierge')).json?.settings?.capCedis ?? 500
   check(at('R14').kept[0]?.value.startsWith('24 hours') && at('R18').kept[0]?.value.startsWith('4 hours') && at('R32').kept[1]?.value === 'GH₵100' && at('R32').kept[2]?.value === 'GH₵200' && at('R33').kept[0]?.value.startsWith('95 in 100') && at('R29').kept[0]?.value === '1 day after the trip', `limits kept elsewhere are their own pages' (${['R14', 'R18', 'R32', 'R29'].map(i => at(i).kept.at(-1)?.value)})`)
   check(at('R32').kept[0]?.value === `GH₵${Number(cap).toLocaleString('en-GB')}`, `the concierge's cap is its own page's (${at('R32').kept[0]?.value})`)

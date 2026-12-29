@@ -11,7 +11,7 @@ import type { RuleArea, RulebookState } from '../../../../../shared/utils/rulebo
 interface Book { areas: Record<RuleArea, string>, states: Record<RulebookState, { label: string, says: string }>, levels: Record<string, { label: string, does: string }>, rules: ListedRule[] }
 const { data, refresh, pending, error } = await useFetch<Book>('/api/admin/rulebook', { key: 'admin-rulebook' })
 
-const COLOUR = { blocked: 'success', built: 'success', part: 'info', pending: 'neutral', unbuilt: 'warning' } as const
+const COLOUR = { blocked: 'success', built: 'success', part: 'info', measured: 'primary', partly: 'info', pending: 'neutral', unbuilt: 'warning' } as const
 const looking = ref('')
 const state = ref<RulebookState | 'all'>('all')
 const count = (s: RulebookState) => data.value?.rules.filter(r => r.state === s).length ?? 0
@@ -47,7 +47,7 @@ const open = ref<string | null>(null)
       <div class="flex flex-wrap items-center gap-2">
         <UInput v-model="looking" icon="i-lucide-search" placeholder="R5, refunds, partner…" aria-label="Find a rule" class="w-full sm:w-64" />
         <USelect v-model="state" :items="states" aria-label="Where it stands" class="w-full sm:w-60" />
-        <UButton label="Raising a level" icon="i-lucide-arrow-up-narrow-wide" color="neutral" variant="ghost" @click="open = 'rulebook'" />
+        <UButton label="How the rules work" icon="i-lucide-settings-2" color="neutral" variant="ghost" @click="open = 'rulebook'" />
       </div>
 
       <details class="text-sm">
