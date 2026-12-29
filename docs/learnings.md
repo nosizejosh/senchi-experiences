@@ -574,3 +574,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | A guest on WhatsApp could be told "try asking again" when the month's budget had just run out | The switch is kept for 30 seconds; the gateway reads the budget fresh and refused the call, and WhatsApp treated the refusal as a failed answer | WhatsApp reads the budget fresh before it starts, as the planner does | `whatsapp-check.mjs` answers a guest, spends the budget at once and writes again. When a second place starts to check a limit, look at what the first one says when it is refused |
 | A gate could be taken out with every check green: a desk switched on before its tests passed | The checks ran with a stand-in model, which the gate lets through | `desk-state.test.ts` holds the gate and the two places that ask it | A check that runs in a way the rule exempts can't see the rule go |
+
+## A gift card named the company, not the site (29 Dec 2026, #1162)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| A buyer whose card's payment didn't match was told "82Brands has been told", a name guests don't know | `site-brand.test.ts` stops the site's name being written in code; nothing stopped a guest page naming the company that sells | The site's own voice: "I've been told and will put it right" | `seller-name.test.ts` (#1074) reads every guest page and what it draws; the company is named only in the legal lines it lists |
