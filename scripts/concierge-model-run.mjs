@@ -3,7 +3,7 @@
  * How the Concierge model test workflow starts the test (#1171). The models
  * someone typed arrive in MODELS, are checked against the list and go to the
  * test as one argument, with no shell in between. Every other argument is
- * passed on:
+ * passed on; --models is refused, so MODELS is the only way to name them:
  *
  *   MODELS=openai:gpt-6-luna node scripts/concierge-model-run.mjs --site http://localhost:3000 --out model-test
  */

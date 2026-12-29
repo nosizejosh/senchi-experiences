@@ -30,6 +30,14 @@ describe('what someone types never becomes part of a command', () => {
     expect(steps.filter(s => pasted.test(s.run ?? '')).map(s => `${s.file}: ${s.name ?? s.run}`), 'pass it in by env:').toEqual([])
   })
 
+  it('the workflow gives the launcher what was typed, by env:, and nothing is pasted into its command', () => {
+    const step = steps.find(s => s.file === 'concierge-model-test.yml' && s.name === 'Run the 30 conversations on each model')!
+    expect(step.env?.MODELS).toBe('${{ inputs.models }}')
+    expect(step.run).toContain('node scripts/concierge-model-run.mjs ')
+    // Any ${{ }} at all: env.MODELS in the line would paste the typed text back in
+    expect(step.run).not.toContain('${{')
+  })
+
   // Needs bash, which the runners have and a Windows laptop may not
   it.skipIf(process.platform === 'win32')('a command typed into "models" doesn\'t run', () => {
     const step = steps.find(s => s.file === 'concierge-model-test.yml' && s.name === 'Run the 30 conversations on each model')!
@@ -68,12 +76,15 @@ describe('only models on the list are run', () => {
     }
   })
 
-  it('the launcher hands the test its arguments as a list, never a line for a shell', async () => {
+  it('the launcher hands the test its arguments as a list, and takes the models from MODELS alone', async () => {
     const { modelTestArgs } = await import(/* @vite-ignore */ LIST)
     expect(modelTestArgs('anthropic:claude-haiku-5-5,openai:gpt-6-luna', ['--site', 'http://localhost:3000']))
       .toEqual(['--experimental-strip-types', 'scripts/concierge-model-test.mjs', '--site', 'http://localhost:3000', '--models', 'anthropic:claude-haiku-5-5,openai:gpt-6-luna'])
-    const launcher = readFileSync(join(root, 'scripts/concierge-model-run.mjs'), 'utf8')
-    expect(launcher).toContain('execFileSync(process.execPath, args')
-    expect(launcher).not.toMatch(/\bexecSync\b|\bexec\(|shell:/)
+    // One on the line would be overridden without a word, and the run would pay for models nobody chose
+    expect(() => modelTestArgs('', ['--models', 'anthropic:claude-sonnet-5-5'])).toThrow('MODELS')
+    // It does reach the test, which then asks for what is missing, and its exit code comes back
+    const r = run('scripts/concierge-model-run.mjs', [], 'openai:gpt-6-luna')
+    expect(r.stderr).toContain('Give --site')
+    expect(r.status).toBe(2)
   })
 })

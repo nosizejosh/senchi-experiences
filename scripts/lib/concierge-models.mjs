@@ -25,5 +25,7 @@ export function parseModels (typed) {
 
 /** Node's arguments for one run of the test: a list for execFile, never a line a shell reads */
 export function modelTestArgs (typed, rest = []) {
+  // Appended after `rest`, so one there would be overridden without a word
+  if (rest.includes('--models')) throw new Error('Name the models in MODELS, not with --models')
   return ['--experimental-strip-types', 'scripts/concierge-model-test.mjs', ...rest, '--models', parseModels(typed).join(',')]
 }
