@@ -43,6 +43,21 @@ export function rememberCameFrom(search = import.meta.client ? window.location.s
   catch { /* storage blocked: nothing kept */ }
 }
 
+/**
+ * A tour organiser's page was opened (#992, D429): bookings from this phone are
+ * theirs from now, as by an affiliate's link. A partner's or another
+ * organiser's link that still counts keeps its place; a plain tag gives way.
+ */
+export function rememberOrganiser(ref: string): void {
+  try {
+    const now = new Date()
+    const saved = readSaved()
+    if (cameFromCurrent(saved, now, linkDaysKept()) && saved.medium === 'partner') return
+    localStorage.setItem(CAME_FROM_KEY, JSON.stringify({ source: ref, medium: 'partner', campaign: null, at: now.toISOString() } satisfies CameFrom))
+  }
+  catch { /* storage blocked: nothing kept */ }
+}
+
 /** The tags a booking sends now, with how many days ago the link was clicked, or null */
 export function cameFromNow(days = linkDaysKept()): (Attribution & { days: number }) | null {
   if (!import.meta.client) return null

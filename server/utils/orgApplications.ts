@@ -10,6 +10,7 @@ import { trace } from '../../layers/activity/server/utils/trace'
 import { getAdminDB } from './db-admin'
 import { emailAboutOrg, ownersAndAdmins } from './orgEmail'
 import { setOrgKinds } from './orgKinds'
+import { ensureShareRow } from '../../layers/organisers/server/utils/organiserShare'
 import { slugProblem } from './orgSlug'
 import { businessNameProblem } from './plainText'
 
@@ -192,7 +193,11 @@ export async function decideApplication(orgId: string, d: Decision, readAt: stri
       await tx.insert(partnership).values({ id: uuidv7(), hostOrganizationId: through.id, partnerOrganizationId: orgId, cancellationScale: D9_SCALE, ratesAreEstimates: false }).onConflictDoNothing({ target: [partnership.hostOrganizationId, partnership.partnerOrganizationId] })
     }
     // An organiser stays neither: being approved is what opens their page, and no host route answers them
-    if (kind === 'organiser') return r
+    if (kind === 'organiser') {
+      // What they earn is kept from their first booking (#992, D429)
+      if (org) await ensureShareRow(tx as never, org)
+      return r
+    }
     await setOrgKinds(orgId, through ? { isPartner: true } : { isHost: true }, by, 'application approved', tx)
     return r
   })

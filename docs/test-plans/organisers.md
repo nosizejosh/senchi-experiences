@@ -153,3 +153,37 @@ Tests for people who bring their own group (#892, D415 to D418). Expected result
 2. Open him again and reload.
 
 **Expected:** 1: none of them has him or his trip; with no other organiser open, `/llms.txt` has no **Group trips to join** and the trips are `[]`. 2: he is back. A search engine or a browser that opened a page before may keep it for 10 minutes.
+
+## G. What an organiser earns
+
+### G1. Before a trip is over · 4 min · guest
+**Steps:**
+1. As an approved organiser whose trip has been booked and paid for, open `/organise` and tap **What I've earned**.
+2. Open that booking's page.
+
+**Expected:** 1: **Still to come** says "1 trip"; the trip has its day, title and booking code, "booked" and **Counts after the trip**, with no amount. 2: under the trip's name, "Organised by" and the organiser, linking to their page.
+
+### G2. After it · 3 min · guest
+**Steps:**
+1. The day after a trip ends, open **What I've earned**. (Ask Josh to move a test booking's day to last month for this one.)
+
+**Expected:** an amount beside the trip, with **Due** and a Monday; the same amount under **On its way to you**, or under **Saved up for you** while it is below GH₵50. **Statements** has that month as a PDF with booking codes. No guest's name, price or percentage anywhere.
+
+### G3. Paused · 4 min · sysadmin
+**Steps:**
+1. **Pause** the organiser. Book one more of their open trips (as the person who opened it) while paused. As the organiser open `/organise/earnings`.
+
+**Expected:** "Your page is paused", with the day, and that trips booked before it still pay. The booking made during the pause isn't listed, and still isn't after **Open again**.
+
+### G4. The share is a setting · 4 min · sysadmin
+**Steps:**
+1. In **System → Groups and split payment**, **Tour organisers**, **An organiser's share of our margin** is typed in hundredths of a percent: change 1,000 (10%) to 1,200 with a reason. Type 6,000 in it. Set it back to 1,000.
+2. In **System → Gift cards and codes**, **Affiliates**, open an organiser's row.
+
+**Expected:** 1: saved, and bookings already made keep 10%. 6,000 becomes 5,000, the most it can be (50%). 2: they are marked **tour organiser**; their name and link can't be changed, their own share and payout recipient can.
+
+### G5. Not them, not here · 1 min · guest
+**Steps:**
+1. Open `/organise/earnings` signed out, then signed in as someone who isn't an organiser.
+
+**Expected:** "Sign in to see it.", then "This is for tour organisers, once their page is live."

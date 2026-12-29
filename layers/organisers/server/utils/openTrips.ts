@@ -48,6 +48,13 @@ async function organiserOfPlan(g: Pick<GroupRow, 'organiserId'>): Promise<{ orga
   return { organiser, live: !!organiser && isLive(organiser, await organisersOn()) }
 }
 
+/** Who organised the trip a booking is of, for its page (#992): their name, and their page's address while it is open */
+export async function organiserOfTrip(groupPlanId: string): Promise<{ name: string, slug: string | null } | null> {
+  const [g] = await getAdminDB().select({ organiserId: groupPlan.organiserId }).from(groupPlan).where(eq(groupPlan.id, groupPlanId)).limit(1)
+  const { organiser, live } = g ? await organiserOfPlan(g) : { organiser: null, live: false }
+  return organiser ? { name: organiser.name, slug: live ? organiser.slug : null } : null
+}
+
 /* ----- What it costs a person ----- */
 
 export interface OpenPrice { perPersonPesewas: number | null, /** Stops still being priced: the figure is what the rest comes to */ toConfirm: string[], /** The group it is worked out for: every place on an open trip */ people: number, /** Over the host's own quote size: the host confirms the price first (D295) */ hostPrices: boolean }

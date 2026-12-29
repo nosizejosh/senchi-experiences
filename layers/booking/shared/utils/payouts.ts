@@ -140,7 +140,8 @@ export interface Statement {
   /** The payee's name: a partner, or an affiliate (#533, D228) */
   partner: string
   /** Whose statement it is; a partner's unless said. `host`: what 82Brands pays the host for its own stops (#730, D328) */
-  payee?: 'partner' | 'affiliate' | 'host'
+  /** `organiser`: a tour organiser's share (#992), paid as an affiliate's */
+  payee?: 'partner' | 'affiliate' | 'organiser' | 'host'
   from: string
   to: string
   rows: { onDate: string, bookingCode: string, label: string, kind: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, payout: string, status: string, paidOn: string | null, method: string | null, reference: string | null, /** A host's own stop (#730): its price, and the taxes in it */ grossPesewas?: number | null, taxesPesewas?: number | null, /** 82Brands' commission on it (#731) */ chargePercent?: number | null, chargePesewas?: number | null }[]
@@ -190,13 +191,13 @@ export function statementLines(st: Statement): string[] {
   const rule = '-'.repeat(head.length)
   const total = (label: string, p: number) => `${label.padEnd(head.length - 13)}${grouped(p).padStart(13)}`
   return [
-    `${st.payee === 'affiliate' ? 'Affiliate' : st.payee === 'host' ? 'Host' : 'Partner'}: ${st.partner}`,
+    `${st.payee === 'affiliate' ? 'Affiliate' : st.payee === 'organiser' ? 'Tour organiser' : st.payee === 'host' ? 'Host' : 'Partner'}: ${st.partner}`,
     `From: ${st.payee === 'host' ? '82Brands' : st.host}`,
     `Period: ${st.from} to ${st.to}`,
     '',
     head,
     rule,
-    ...(rows.length ? rows : [st.payee === 'affiliate' ? 'No earnings this month.' : 'No stops on a payout this month.']),
+    ...(rows.length ? rows : [st.payee === 'affiliate' || st.payee === 'organiser' ? 'No earnings this month.' : 'No stops on a payout this month.']),
     rule,
     total('Owed for the month', st.totals.owedPesewas),
     total('Paid', st.totals.paidPesewas),
@@ -221,8 +222,8 @@ export function statementLines(st: Statement): string[] {
         ]), ...((st.payouts ?? []).some(p => p.splitPesewas && p.status !== 'paid') ? ['Still owed above counts a whole payout until the rest of it is paid.'] : [])]
       : []),
     '',
-    ...(st.payee === 'affiliate'
-      ? ['Each earning is your share of one booking that came by your link, dated by its trip day, once the',
+    ...(st.payee === 'affiliate' || st.payee === 'organiser'
+      ? [`Each earning is your share of one booking ${st.payee === 'organiser' ? 'from your trips or page' : 'that came by your link'}, dated by its trip day, once the`,
           'trip was completed. Earnings join a payout after their month ends, once they reach the smallest',
           'monthly payout; less carries to the next month.']
       : st.payee === 'host'

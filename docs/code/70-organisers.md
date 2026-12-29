@@ -9,12 +9,13 @@ Someone approved to run group trips has a public page and shared plans open to j
 - `isLive()` is the one test: the switch on, approved, not paused. Each request asks it.
 - Approval is `decideApplication()`; for this kind it doesn't call `setOrgKinds()`. The pause is `POST /api/admin/organisers/:id/pause` (sys-admin, two-step sign-in, a reason they are emailed). Opening, closing, pausing and each look at the numbers call `trace()` ([69](69-traceability.md)), without the words of a reason or a number.
 - Photos are drawn again as 480-pixel WebP and stored at `organisers/<org>/<id>.webp`. `GET /api/organiser-photo/…` serves one to anyone while the page is live, else to them and sys-admins. Removing an applicant deletes it (#729).
-- **Removing an approved one (#1071, D459):** the same route and function as an applicant (`POST /api/admin/organizations/:id/remove-application`, `removeApplicant()`), only while paused (`not_paused`) and with nobody else on a trip still to come (`trips_to_come`). `look()` holds every refusal and runs twice: alone, then, once `forgetAlbumPeople()` has taken their album photos, inside the one transaction that does the rest. There `leavePlans()` closes their plans, takes `organiser_id` and `opened_by` off them, and the opener leaves: name, number, key, comments, wishes, hunts, and a title with their name in it.
+- **Removing an approved one (#1071, D459):** the same route and function as an applicant (`POST /api/admin/organizations/:id/remove-application`, `removeApplicant()`), only while paused (`not_paused`), with nobody else on a trip still to come (`trips_to_come`) and nothing left to earn or be paid (`share_to_come`, D429). `leaveShare()` keeps the name and tax number of someone who was ever paid, on a row with no organiser, account or link; else the row goes. `look()` holds every refusal and runs twice: alone, then, once `forgetAlbumPeople()` has taken their album photos, inside the one transaction that does the rest. There `leavePlans()` closes their plans, takes `organiser_id` and `opened_by` off them, and the opener leaves: name, number, key, comments, wishes, hunts, and a title with their name in it.
 
 | Route | Who |
 |---|---|
 | `GET`, `PUT /api/organiser/me`, `POST …/photo`, `POST …/send` | the signed-in person, their own only |
 | `GET`, `PUT /api/organiser/trips/:code`, `GET …/numbers` | the live organiser, with the plan's own key of the member who opened it (`group_plan.opened_by`; before that, of one who organises it); otherwise 404 |
+| `GET /api/organiser/earnings`, `GET /api/organiser/statement?month=` | an approved organiser, paused or not, their own only |
 | `GET /api/organisers/:slug` | anyone; `{ paused: true }` alone while paused |
 | `GET /api/admin/organisers`, `POST …/:id/pause` | sys-admins |
 
@@ -29,9 +30,16 @@ Someone approved to run group trips has a public page and shared plans open to j
 - Codes: 40 an hour per address and 120 per trip, joins 60 an hour per address, because a church or a school shares one connection; 3 an hour per number as before.
 - Prices on tickets are kept for a minute for a plan as it stands (`openPrice()`).
 
+## Their share (#992, D429)
+
+- `affiliate.organiser_id` (0135) ties one affiliate row to one organiser. `ensureShareRow()` makes it at approval, or the first time a booking or their page asks. Everything after a booking carries that row is the affiliates' code: `recordAffiliateEarnings()`, the part refund, the Monday list, withholding and statements ([38](38-payouts.md)).
+- `earningRowOf()` is the one test of whether a booking made now earns: page open, row active, a share above 0. `submitBooking()` asks it for the plan's organiser (`planEarnsFor()`) before any code or link; `linkedAffiliate()` asks it for a page's link. The terms are copied onto the booking, so a pause or a new share changes nothing already booked.
+- The page leaves `ref` (`o-<slug>`) on the phone through `useCameFrom`, not in the address. It never takes money off (`planQuote.ts`).
+- `earningsView()` (shared, pure) turns bookings into the page's lines, the next payment and its Monday. `organiserEarnings()` reads them. Add a field only if it is theirs: never a guest, a price, a margin or a rate.
+
 ## Pages
 
-`/o/<slug>` (indexed, `ProfilePage` JSON-LD), `/organise`, `/organiser-agreement` (draft, not indexed). `/g/<code>` shows `OpenTrip` to someone new, then `OpenTripJoin`; members keep the group page with `OpenTripIn` on it, and the organiser's `OpenTripSheet`. The planner's largest group is `useLargestGroup()` (D418).
+`/o/<slug>` (indexed, `ProfilePage` JSON-LD), `/organise`, `/organise/earnings`, `/organiser-agreement` (draft, not indexed). `/g/<code>` shows `OpenTrip` to someone new, then `OpenTripJoin`; members keep the group page with `OpenTripIn` on it, and the organiser's `OpenTripSheet`. The planner's largest group is `useLargestGroup()` (D418).
 
 ## Search engines and assistants (#1066)
 
@@ -44,4 +52,4 @@ The lawyer reads the organiser agreement and the privacy notice's paragraph. New
 ## Known limits
 
 - A number outside Ghana joins unchecked (D161). Someone who types another person's foreign number is told if it is in the trip.
-- The share and earnings: #992.
+- A sys-admin sets where an organiser is paid; they can't themselves yet (#1231).
