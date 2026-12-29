@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { affiliate, affiliateEarning, booking, giftCard, organization, payout, promoCode, settingChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { affiliateShare, afterRefund, countedOf, marginOfKept, taxesLessCardPart, cardTerms, giftCardCode, offerProblem, referralCode, showReferralCode, type CodeSettings, type OfferInput, type PartRefund, type ShareKind } from '../../shared/utils/codes'
 import { getCodeSettings } from './codeSettings'
 import { bookingTaxTerms } from './bookingTaxes'
@@ -16,6 +16,8 @@ import { payeeYear } from './payeeYear'
 import { rewithholdAffiliate, rewithholdPartner } from './payoutList'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
+import { ORGANISER_RULES } from '../../../organisers/shared/utils/organiserRules'
+import { earningRowOf } from '../../../organisers/server/utils/organiserShare'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
@@ -40,9 +42,11 @@ const TRIP_KEPT = sql`(${netOf(sql`p.stay_order_id is null`)}
 /** What the trip itself costs */
 const TRIP_TOTAL = sql`(coalesce(b.total_pesewas, 0) - b.in_stay_pesewas - ${CREDIT_ORDERS})`
 /** A refund still on its way: what stays isn't known until Paystack says it was paid back or failed, so what is worked out only once waits for it (D342) */
-const REFUND_ON_ITS_WAY = sql`exists (select 1 from payment_refund r where r.booking_id = b.id and r.status = 'pending')`
+export const REFUND_ON_ITS_WAY = sql`exists (select 1 from payment_refund r where r.booking_id = b.id and r.status = 'pending')`
 /** A refund that failed or didn't start, which a person hasn't dealt with yet: the guest is still owed it, and a retry may send it (D342) */
-const REFUND_STILL_OWED = sql`exists (select 1 from money_attention a where a.booking_code = b.code and a.status = 'open' and a.kind in ('refund_failed', 'refund_not_started'))`
+export const REFUND_STILL_OWED = sql`exists (select 1 from money_attention a where a.booking_code = b.code and a.status = 'open' and a.kind in ('refund_failed', 'refund_not_started'))`
+/** A trip that is done, and all of it went back: it earns nothing, ever */
+export const KEPT_NOTHING = sql`(${TRIP_DONE} and not ${REFUND_ON_ITS_WAY} and not ${REFUND_STILL_OWED} and ${TRIP_KEPT} <= 0)`
 
 // ---------------------------------------------------------------------------
 // At submit (submitBooking): who may use a code, and the terms a booking copies
@@ -69,23 +73,27 @@ export async function referralRefusal(tx: Pick<Tx, 'execute'>, ownerBookingId: s
   return before.length ? 'A friend\'s code is for a first booking with us.' : null
 }
 
-/** The affiliate a link belongs to, when links are on, the affiliate is active and the click is inside the window */
+/** The affiliate a link belongs to, when links are on, the affiliate is active and the click is inside the window; a tour organiser's page is one, by its own switch (#992, D429) */
 export async function linkedAffiliate(ref: { slug: string, days: number }, settings: CodeSettings): Promise<string | null> {
-  if (!settings.affiliate.enabled || ref.days >= settings.affiliate.linkDays) return null
-  const [row] = await getAdminDB().select({ id: affiliate.id }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true))).limit(1)
-  return row?.id ?? null
+  if (ref.days >= settings.affiliate.linkDays) return null
+  const [row] = await getAdminDB().select({ id: affiliate.id, organiserId: affiliate.organiserId }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true))).limit(1)
+  if (row?.organiserId) return await earningRowOf(row.organiserId)
+  return settings.affiliate.enabled ? row?.id ?? null : null
 }
 
 /** The affiliate terms a booking copies at submit (D171): their own share, or the setting's */
 export async function affiliateTerms(tx: Pick<Tx, 'select'>, affiliateId: string, settings: CodeSettings) {
-  const [a] = await tx.select({ shareKind: affiliate.shareKind, shareValue: affiliate.shareValue }).from(affiliate).where(eq(affiliate.id, affiliateId)).limit(1)
+  const [a] = await tx.select({ shareKind: affiliate.shareKind, shareValue: affiliate.shareValue, organiserId: affiliate.organiserId }).from(affiliate).where(eq(affiliate.id, affiliateId)).limit(1)
   const own = a?.shareKind && a.shareValue != null
+  // A tour organiser's general share is its own setting (#992, D429)
+  const general = a?.organiserId ? { shareKind: 'margin_percent', shareValue: (await rulesNow(ORGANISER_RULES)).shareBp } : settings.affiliate
   return {
     kind: 'affiliate',
     affiliateId,
-    shareKind: (own ? a!.shareKind : settings.affiliate.shareKind) as ShareKind,
-    shareValue: own ? a!.shareValue! : settings.affiliate.shareValue,
-    partRefund: settings.affiliate.partRefund
+    shareKind: (own ? a!.shareKind : general.shareKind) as ShareKind,
+    shareValue: own ? a!.shareValue! : general.shareValue,
+    // An organiser's agreement says theirs falls with what was kept, whatever affiliates' does
+    partRefund: a?.organiserId ? 'in_proportion' as const : settings.affiliate.partRefund
   }
 }
 
@@ -133,7 +141,7 @@ async function issueReferralCodes(s: CodeSettings) {
         .onConflictDoNothing({ target: promoCode.code }).returning({ id: promoCode.id })
       if (row) {
         made++
-        await logAuditEvent({ category: 'booking', action: 'referral.code_issued', targetType: 'booking', targetId: r.id, details: JSON.stringify({ code }) })
+        await trace({ action: 'referral.code_issued', subject: { type: 'booking', id: r.id } })
         break
       }
     }
@@ -196,11 +204,11 @@ async function rewardReferrers(s: CodeSettings) {
     })
     if (typeof result === 'object') {
       given++
-      await logAuditEvent({ category: 'payment', action: 'referral.rewarded', targetType: 'booking', targetId: d.code, details: JSON.stringify({ code: t.code, amountPesewas: result.amountPesewas, ...(result.amountPesewas < t.referrerRewardPesewas ? { keptPesewas: Number(d.kept), ofPesewas: Number(d.total) } : {}) }) })
+      await trace({ action: 'referral.rewarded', subject: { type: 'booking', id: d.code }, facts: { amountPesewas: result.amountPesewas, ...(result.amountPesewas < t.referrerRewardPesewas ? { keptPesewas: Number(d.kept), ofPesewas: Number(d.total) } : {}) } })
       await sendCard(result.cardId)
     }
     else if (result !== 'already settled') {
-      await logAuditEvent({ category: 'booking', action: 'referral.not_rewarded', targetType: 'booking', targetId: d.code, details: JSON.stringify({ code: t.code, why: result }) })
+      await trace({ action: 'referral.not_rewarded', subject: { type: 'booking', id: d.code }, facts: { why: result } })
     }
   }
   return given
@@ -274,7 +282,7 @@ async function recordAffiliateEarnings() {
       .onConflictDoNothing({ target: affiliateEarning.bookingId }).returning({ id: affiliateEarning.id })
     if (row) {
       made++
-      await logAuditEvent({ category: 'payment', action: 'affiliate.earned', targetType: 'booking', targetId: d.code, details: JSON.stringify({ marginPesewas: margin, amountPesewas: amount }) })
+      await trace({ action: 'affiliate.earned', subject: { type: 'booking', id: d.code }, facts: { marginPesewas: margin, amountPesewas: amount } })
     }
   }
   return made
@@ -304,6 +312,9 @@ export async function listReferralCodes(limit = 200) {
   return rows.map(r => ({ code: showReferralCode(r.code), active: r.active, since: new Date(r.created_at).toISOString(), firstName: r.first_name, bookings: r.bookings, rewards: r.rewards, rewardedPesewas: r.rewarded }))
 }
 
+/** What `leaveShare()` renames a removed organiser's row to (#992, D459) */
+export const goneRow = (slug: string) => slug.startsWith('gone-')
+
 export async function listAffiliates() {
   const db = getAdminDB()
   const rows = await db.select().from(affiliate).orderBy(affiliate.name)
@@ -327,6 +338,10 @@ export async function listAffiliates() {
     const w = withholdingOn(s?.this_month ?? 0, a.partnerOrganizationId ? { partnerId: a.partnerOrganizationId } : { individual: true }, years.get(a.id) ?? 0, wht)
     return {
       id: a.id, slug: a.slug, name: a.name, active: a.active, partnerOrganizationId: a.partnerOrganizationId,
+      /** A tour organiser (#992, D429): their name and link are their page's, and their general share is the organisers' */
+      organiser: !!a.organiserId,
+      /** A tour organiser removed because they asked (D459): what they were paid is kept, and nothing about the row changes */
+      gone: goneRow(a.slug),
       shareKind: a.shareKind, shareValue: a.shareValue, hasPayoutRecipient: !!a.payoutRecipientRef,
       /** Paid, or being paid: who they are is fixed (#747) */
       fixed: fixed.has(a.id),
@@ -370,6 +385,10 @@ export async function saveAffiliate(id: string | null, input: AffiliateInput, op
     if (id) await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
     const [before] = id ? await tx.select().from(affiliate).where(eq(affiliate.id, id)).for('update') : [null]
     if (id && !before) throw new BookingError(404, 'Affiliate not found')
+    if (before && goneRow(before.slug)) throw new BookingError(409, 'They were removed because they asked. Only the record of what they were paid is kept.')
+    // A tour organiser's name and link are their page's, which 82Brands checked, and they are a person (#992, D429)
+    if (before?.organiserId && (input.slug !== before.slug || input.name !== before.name || input.partnerOrganizationId)) throw new BookingError(409, 'This is a tour organiser: their name and link are their page\'s. You can change their share, their payout recipient and whether they earn.')
+    if (!before?.organiserId && /^(o|gone)-/.test(input.slug) && input.slug !== before?.slug) throw new BookingError(422, 'Links that start with o- or gone- are for tour organisers. Choose another.')
     const [taken] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.slug, input.slug)).limit(1)
     if (taken && taken.id !== id) throw new BookingError(409, 'Another affiliate has that link name.')
     const partnerOrganizationId = input.partnerOrganizationId === undefined ? (before?.partnerOrganizationId ?? null) : input.partnerOrganizationId
@@ -393,7 +412,7 @@ export async function saveAffiliate(id: string | null, input: AffiliateInput, op
     await tx.insert(settingChange).values({ key: `affiliate:${row!.id}`, before: before ? noTin(before) : null, after: noTin(row!), reason: opts.reason, changedBy: opts.userId })
     return row!
   })
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: id ? 'affiliate.changed' : 'affiliate.added', targetType: 'affiliate', targetId: out.slug, details: JSON.stringify({ reason: opts.reason }) })
+  await trace({ action: id ? 'affiliate.changed' : 'affiliate.added', userId: opts.userId, subject: { type: 'affiliate', id: out.id }, facts: { reason: opts.reason } })
   return { id: out.id }
 }
 
@@ -449,7 +468,7 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
     else await rewithholdAffiliate(tx, id)
     return { total, count: owed.length, whtRateBp: w.rateBp, withheld, sent: total - withheld }
   })
-  await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'affiliate.paid', targetType: 'affiliate', targetId: id, details: JSON.stringify({ amountPesewas: out.total, withheldPesewas: out.withheld, earnings: out.count, reference: opts.reference }) })
+  await trace({ action: 'affiliate.paid', userId: opts.userId, subject: { type: 'affiliate', id }, facts: { amountPesewas: out.total, withheldPesewas: out.withheld, earnings: out.count, reference: opts.reference } })
   return out
 }
 
@@ -488,6 +507,6 @@ export async function saveOfferCode(code: string, input: OfferInput, opts: { use
     else await tx.insert(promoCode).values({ code, kind: 'offer', ...values })
     await tx.insert(settingChange).values({ key: `promo:${code}`, before: before ? { ...before } : null, after: { code, ...values }, reason: opts.reason, changedBy: opts.userId })
   })
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: opts.create ? 'promo.added' : 'promo.changed', targetType: 'promo_code', targetId: code, details: JSON.stringify({ reason: opts.reason }) })
+  await trace({ action: opts.create ? 'promo.added' : 'promo.changed', userId: opts.userId, subject: { type: 'promo_code' }, facts: { reason: opts.reason }, words: { about: code } })
   return { code }
 }

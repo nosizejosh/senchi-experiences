@@ -107,7 +107,7 @@ async function showNumbers() {
             </span>
           </div>
           <label class="line"><span><b>Last day to join</b><span class="sub">It also closes when you book</span></span><input v-model="until" type="date" class="day" :min="s.today" :max="s.firstDay" required></label>
-          <label class="line"><span><b>Show it on my page</b><span class="sub">{{ listed ? 'Anyone who opens your page sees it' : 'Off, only people you send the link to find it' }}</span></span><input v-model="listed" type="checkbox" role="switch"></label>
+          <label class="line"><span><b>Show it on my page</b><span class="sub">{{ listed ? 'Anyone who opens your page sees it, and search engines and AI assistants can find it' : 'Off, only people you send the link to find it' }}</span></span><input v-model="listed" type="checkbox" role="switch"></label>
           <p class="mt-3 rounded-ds-l bg-ds-surface-tint p-3 text-sm"><b>Before they join, people see</b> the day, the price a person with every place taken, the places left and your name. Never who else is going, or where to meet.</p>
         </template>
       </form>

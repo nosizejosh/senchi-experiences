@@ -71,7 +71,7 @@ export const AI_DESKS: Record<AiDeskId, AiDesk> = {
   'guests': {
     name: 'Guests',
     does: 'The concierge: answers guests in the planner and on WhatsApp, plans and prices with them, and passes them to a person.',
-    never: 'takes payment, holds places, or sees names or numbers.',
+    never: 'takes payment, holds places, or sees phone numbers, emails or booking codes.',
     person: 'Whoever is on duty',
     tools: { ...READS, not_understood: 0, plan_link: 1, change_plan: 2, ask_a_person: 2 },
     runs: 'itself',

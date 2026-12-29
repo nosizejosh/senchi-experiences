@@ -450,7 +450,7 @@ After a trip, its booking page asks for stars and a few words for each stop. A p
 
 ### L1. Trips to rate · 25 min · sysadmin
 **Steps:**
-1. System → Bookings → **Ratings from guests**: set **Ratings a product needs before its page shows them** to 3 (reason "Section L").
+1. System → Bookings → **Ratings from guests**: set **Ratings a product needs before guests see them** to 3 (reason "Section L").
 2. Book the walk for Saturday four times, 1 person each (A, B, C and D), and once for the Saturday after (E). Pay with the test card and accept each for the partner in Bookings. Keep the five booking links.
 3. Cancel D.
 

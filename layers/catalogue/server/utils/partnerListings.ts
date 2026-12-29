@@ -2,13 +2,14 @@ import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { organization, partnerListing, partnership, product, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowedPhotos } from './listingPhotos'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { emailAboutOrg, ownersAndAdmins } from '~~/server/utils/orgEmail'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { ghanaToday } from '../../../booking/shared/utils/cancel'
 import { feeRate, PAYSTACK_RULES } from '../../../booking/shared/utils/termsFeesRules'
+import { PERCENT_RULES } from '../../shared/utils/percentRules'
 import { requireTwoStep } from '../../../booking/server/utils/twoStep'
 import { pricesToExplain } from '../../shared/utils/priceChange'
 import { keepPriceChange } from './priceHistory'
@@ -181,7 +182,7 @@ export async function submitListing(partner: { id: string, name: string }, id: s
     const [done] = await tx.update(partnerListing).set({ status: 'submitted', submittedAt: new Date() }).where(eq(partnerListing.id, id)).returning()
     return done!
   })
-  await logAuditEvent({ userId, category: 'catalogue', action: 'listing.submitted', targetType: 'partner_listing', targetId: id, status: 'success', details: JSON.stringify({ kind: sent.kind, host: sent.organizationId }) })
+  await trace({ action: 'listing.submitted', userId, subject: { type: 'partner_listing', id }, facts: { kind: sent.kind, host: sent.organizationId } })
   const [host] = await db.select({ slug: organization.slug }).from(organization).where(eq(organization.id, sent.organizationId)).limit(1)
   const to = await ownersAndAdmins(sent.organizationId)
   await emailAboutOrg(to.length ? to : attentionRecipients(), `${partner.name}: ${sent.kind === 'new' ? 'a new experience' : 'a change'} for you to read`,
@@ -190,10 +191,11 @@ export async function submitListing(partner: { id: string, name: string }, id: s
 }
 
 /** Back to a draft before the host decides */
-export async function withdrawListing(partnerId: string, id: string) {
+export async function withdrawListing(partnerId: string, id: string, userId: string) {
   await own(partnerId, id)
   const [l] = await getAdminDB().update(partnerListing).set({ status: 'draft', submittedAt: null }).where(and(eq(partnerListing.id, id), eq(partnerListing.partnerOrganizationId, partnerId), eq(partnerListing.status, 'submitted'))).returning()
   if (!l) throw fail(409, 'Your host has already answered. Open it again.')
+  await trace({ action: 'listing.withdrawn', userId, subject: { type: 'partner_listing', id: l.id }, facts: { kind: l.kind } })
   return await view(l)
 }
 
@@ -208,6 +210,8 @@ export async function deleteListing(partnerId: string, id: string) {
 export async function hostListings(hostId: string) {
   const db = getAdminDB()
   const fee = feeRate(await rulesNow(PAYSTACK_RULES))
+  // What guests would pay for a new one, at the markup it will start with (#1084)
+  const { markupStart } = await rulesNow(PERCENT_RULES)
   const rows = await db.select({ l: partnerListing, partner: organization.name, rateBasis: partnership.rateBasis, p: product })
     .from(partnerListing).innerJoin(organization, eq(organization.id, partnerListing.partnerOrganizationId))
     .innerJoin(partnership, eq(partnership.id, partnerListing.partnershipId)).leftJoin(product, eq(product.id, partnerListing.productId))
@@ -229,15 +233,13 @@ export async function hostListings(hostId: string) {
       photos: d.photos ?? [],
       photosNow: p?.photos ?? [],
       // A change that leaves the price alone leaves what guests pay alone too (D327)
-      guestPricePesewas: p && l.kind === 'change' && !changes.some(c => c.key === 'pricePesewas') ? p.guestPricePesewas : guest(d.pricePesewas, p?.markupPercent ?? DEFAULT_MARKUP),
+      guestPricePesewas: p && l.kind === 'change' && !changes.some(c => c.key === 'pricePesewas') ? p.guestPricePesewas : guest(d.pricePesewas, p?.markupPercent ?? markupStart),
       guestPriceNow: p?.guestPricePesewas ?? null,
       priceBasis: d.priceBasis
     }
   })
 }
 
-/** Our markup on a new partner product until the host sets another: the column's own default */
-const DEFAULT_MARKUP = 15
 
 /** `needsLicence`, for a new one: the host says whether it is on water or a guided tour (D7). `reason` and `guestPriceSeen` (what the host read that guests would pay), for a change that moves the price (#710) */
 export type ListingDecision = { readAt: string } & ({ action: 'accept', needsLicence?: boolean, note?: string, reason?: string, guestPriceSeen?: number | null } | { action: 'changes' | 'decline', note: string })
@@ -250,6 +252,7 @@ export type ListingDecision = { readAt: string } & ({ action: 'accept', needsLic
 export async function decideListing(host: { id: string, slug: string | null, name: string }, id: string, d: ListingDecision, by: string) {
   const db = getAdminDB()
   const fee = feeRate(await rulesNow(PAYSTACK_RULES))
+  const { markupStart } = await rulesNow(PERCENT_RULES)
   const status: ListingStatus = d.action === 'accept' ? 'accepted' : d.action === 'changes' ? 'changes' : 'declined'
   // The partner's checks on file, as every save of a product looks at them (D166, D281)
   const [who] = await db.select({ id: partnerListing.partnerOrganizationId }).from(partnerListing).where(and(eq(partnerListing.id, id), eq(partnerListing.organizationId, host.id))).limit(1)
@@ -273,7 +276,7 @@ export async function decideListing(host: { id: string, slug: string | null, nam
       if (l.kind === 'new') {
         if (d.needsLicence === undefined) throw fail(400, 'Say whether it\'s on water or a guided tour')
         isNew = true
-        const made = await createFrom(tx, host.id, l, x, deal.rateBasis, d.needsLicence, fee)
+        const made = await createFrom(tx, host.id, l, x, deal.rateBasis, d.needsLicence, fee, markupStart)
         productId = made.id
         wrote = { fields: ['new'], guestPricePesewas: made.guestPricePesewas }
       }
@@ -282,7 +285,7 @@ export async function decideListing(host: { id: string, slug: string | null, nam
     await tx.update(partnerListing).set({ status, productId, decisionNote: d.note?.trim() || null, decidedAt: new Date(), decidedBy: by }).where(eq(partnerListing.id, id))
     return { l, productId, isNew, wrote }
   })
-  await logAuditEvent({ userId: by, category: 'catalogue', action: `listing.${status}`, targetType: out.productId ? 'product' : 'partner_listing', targetId: out.productId ?? id, status: 'success', details: JSON.stringify({ host: host.slug, listing: id, kind: out.l.kind, ...out.wrote }) })
+  await trace({ action: `listing.${status}`, userId: by, subject: { type: out.productId ? 'product' : 'partner_listing', id: out.productId ?? id }, facts: { host: host.slug, listing: id, kind: out.l.kind, ...out.wrote } })
   if (d.action === 'accept') {
     // A check archived while this was saving must not leave it on sale (D167)
     if (!out.isNew) await unpublishOutOfDate({ hostId: host.id, actorId: by, reason: 'check changed while a partner\'s change was taken on' })
@@ -300,7 +303,7 @@ export async function decideListing(host: { id: string, slug: string | null, nam
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
 /** A draft product from a new listing: sold on request, so the partner answers each booking, with its days as the schedule */
-async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetails, rateBasis: string, needsLicence: boolean, fee: number) {
+async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetails, rateBasis: string, needsLicence: boolean, fee: number, markupStart: number) {
   // Guests open /experiences/<address> whoever the host is, so no other product may have it; two answers at once can't take the same one
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('listing-slug'))`)
   const taken = (await tx.select({ slug: product.slug }).from(product)).map(p => p.slug)
@@ -308,7 +311,7 @@ async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetai
   const [p] = await tx.insert(product).values({
     organizationId: hostId, supplierOrganizationId: l.partnerOrganizationId, partnershipId: l.partnershipId,
     slug: listingSlug(x.name, taken), name: x.name, kind: x.kind, priceBasis: x.priceBasis, bookingMode: 'on_request', description: x.description,
-    ...price, markupPercent: DEFAULT_MARKUP, guestPricePesewas: guestPricePesewas({ rateBasis, ...price, markupPercent: DEFAULT_MARKUP }, fee),
+    ...price, markupPercent: markupStart, guestPricePesewas: guestPricePesewas({ rateBasis, ...price, markupPercent: markupStart }, fee),
     rateIsEstimate: false, rateInWriting: true, included: x.included, excluded: x.excluded, meetingPoint: x.meetingPoint,
     durationMinutes: x.durationMinutes, minGuests: x.minGuests, maxGuests: x.maxGuests, noticeHours: x.noticeHours, outdoors: x.outdoors, ...(x.photos?.length ? { photos: x.photos } : {}),
     // On water or a guided tour: insurance and a licence on file before it can go on sale (D7), as the product page starts them

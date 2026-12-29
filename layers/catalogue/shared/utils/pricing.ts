@@ -1,7 +1,7 @@
 /**
  * Guest price per unit (#28, TRD Pricing). All amounts are integer pesewas.
  *
- * - net_rate basis: partner's net rate plus our markup (default 15%), grossed
+ * - net_rate basis: partner's net rate plus our markup (15% by default: System → Bookings, `PERCENT_RULES`), grossed
  *   up so Paystack's fee (1.95% in Ghana by default; System → Payments, #659) comes out of the guest price, not
  *   our margin, then rounded up to the next whole cedi.
  * - commission basis: the partner's own public price, rounded up to the cedi;

@@ -57,7 +57,7 @@ async function win(accountId?: string) {
 // The rate card
 const products = ref<Product[]>([])
 const months = ref(COMPANY_DEFAULTS.cardMaxMonths)
-const card = reactive<{ validFrom: string, validTo: string, note: string, reason: string, rows: Array<{ productId: string, cedis: number | null }> }>({ validFrom: '', validTo: '', note: '', reason: '', rows: [] })
+const card = reactive<{ validFrom: string, validTo: string, note: string, reason: string, rows: Array<{ productId: string, /** What the price is for, as shown when it was picked (#1003) */ basis: string, cedis: number | null }> }>({ validFrom: '', validTo: '', note: '', reason: '', rows: [] })
 const pick = ref<string>()
 async function loadCard() {
   try {
@@ -76,7 +76,7 @@ const choices = computed(() => products.value.filter(p => !card.rows.some(r => r
 watch(pick, (v) => {
   if (!v) return
   const start = productOf(v)?.dearestPricePesewas ?? productOf(v)?.guestPricePesewas
-  card.rows.push({ productId: v, cedis: start != null ? start / 100 : null })
+  card.rows.push({ productId: v, basis: productOf(v)?.priceBasis ?? '', cedis: start != null ? start / 100 : null })
   // After the picker has the choice (#919)
   void nextTick(() => { pick.value = undefined })
 })
@@ -86,7 +86,7 @@ async function saveCard() {
   busy.value = true
   problem.value = ''
   try {
-    await $fetch(`/api/host/${made.value!.hostSlug}/companies/${made.value!.id}/cards`, { method: 'POST', body: { validFrom: card.validFrom, validTo: card.validTo, note: card.note || null, reason: card.reason.trim(), prices: card.rows.map(r => ({ productId: r.productId, unitPricePesewas: Math.round((r.cedis ?? 0) * 100) })) } })
+    await $fetch(`/api/host/${made.value!.hostSlug}/companies/${made.value!.id}/cards`, { method: 'POST', body: { validFrom: card.validFrom, validTo: card.validTo, note: card.note || null, reason: card.reason.trim(), prices: card.rows.map(r => ({ productId: r.productId, ...(r.basis ? { priceBasis: r.basis } : {}), unitPricePesewas: Math.round((r.cedis ?? 0) * 100) })) } })
     toast.add({ title: 'Rate card saved', description: 'It starts the quote on this company\'s bookings in its dates.', color: 'success' })
     open.value = false
     emit('saved')
@@ -140,7 +140,7 @@ async function saveCard() {
         <ul v-if="card.rows.length" class="space-y-2" aria-label="Prices on the card">
           <li v-for="(r, i) in card.rows" :key="r.productId" class="rounded-md border border-default p-3">
             <div class="flex items-start justify-between gap-2">
-              <span class="min-w-0 text-sm"><span class="font-medium">{{ productOf(r.productId)?.name }}</span> <span class="text-muted">· {{ BASIS[productOf(r.productId)?.priceBasis ?? ''] }}</span></span>
+              <span class="min-w-0 text-sm"><span class="font-medium">{{ productOf(r.productId)?.name }}</span> <span class="text-muted">· {{ BASIS[r.basis] }}</span></span>
               <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="`Take ${productOf(r.productId)?.name} off the card`" @click="card.rows.splice(i, 1)" />
             </div>
             <UFormField label="Their price, GH₵" :name="`price-${i}`" :error="low(r) ? `At least ${staffCedis(productOf(r.productId)?.floorPesewas)}, or it loses money` : undefined" :help="productOf(r.productId)?.floorPesewas != null ? `At least ${staffCedis(productOf(r.productId)?.floorPesewas)}` : undefined" required>

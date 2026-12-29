@@ -130,17 +130,18 @@ async function copyLink() {
   }
 }
 
-// A rate card: dates, a note, and a price in cedis per product's unit
+// A rate card: dates, a note, and a price in cedis per product's unit. `basis` is that unit as this window shows it, sent with the price (#1003)
+interface CardRow { productId: string, cedis: number | null, basis: string }
 const cardOpen = ref(false)
 const cardId = ref<string | null>(null)
-const card = reactive<{ validFrom: string, validTo: string, note: string, rows: Array<{ productId: string, cedis: number | null }> }>({ validFrom: '', validTo: '', note: '', rows: [] })
+const card = reactive<{ validFrom: string, validTo: string, note: string, rows: CardRow[] }>({ validFrom: '', validTo: '', note: '', rows: [] })
 /** The version of the card the window opened with: a save from an old one is told, not written over */
 const seenAt = ref<string | null>(null)
 function openCard(c: Card | null) {
   cardId.value = c?.id ?? null
   seenAt.value = c?.updatedAt ?? null
   const from = c?.validFrom ?? new Date().toISOString().slice(0, 10)
-  Object.assign(card, { validFrom: from, validTo: c?.validTo ?? lastCardDay(from, months.value), note: c?.note ?? '', rows: c ? c.prices.map(p => ({ productId: p.productId, cedis: p.unitPricePesewas / 100 })) : [] })
+  Object.assign(card, { validFrom: from, validTo: c?.validTo ?? lastCardDay(from, months.value), note: c?.note ?? '', rows: c ? c.prices.map(p => ({ productId: p.productId, cedis: p.unitPricePesewas / 100, basis: p.priceBasis })) : [] })
   reason.value = ''
   cardOpen.value = true
 }
@@ -152,7 +153,7 @@ watch(pick, (v) => {
   const p = data.value?.products.find(x => x.id === v)
   // A card's price is for any night (D313): a stay starts at its dearest, for staff to bring down
   const start = p?.dearestPricePesewas ?? p?.guestPricePesewas
-  card.rows.push({ productId: v, cedis: start != null ? start / 100 : null })
+  card.rows.push({ productId: v, cedis: start != null ? start / 100 : null, basis: p?.priceBasis ?? '' })
   // Once the picker has the choice: cleared in the same tick, it never heard and showed the product's id (#919)
   void nextTick(() => { pick.value = null })
 })
@@ -189,7 +190,7 @@ async function saveCard() {
   }
   savingCard.value = true
   try {
-    const body = { validFrom: card.validFrom, validTo: card.validTo, note: card.note || null, prices: card.rows.map(r => ({ productId: r.productId, unitPricePesewas: Math.round((r.cedis ?? 0) * 100) })), ...(pricesMove.value ? { reason: reason.value.trim() } : {}), ...(seenAt.value ? { seenAt: seenAt.value } : {}) }
+    const body = { validFrom: card.validFrom, validTo: card.validTo, note: card.note || null, prices: card.rows.map(r => ({ productId: r.productId, unitPricePesewas: Math.round((r.cedis ?? 0) * 100), priceBasis: r.basis || undefined })), ...(pricesMove.value ? { reason: reason.value.trim() } : {}), ...(seenAt.value ? { seenAt: seenAt.value } : {}) }
     await $fetch(`/api/host/${slug.value}/companies/${id.value}/cards${cardId.value ? `/${cardId.value}` : ''}`, { method: cardId.value ? 'PUT' : 'POST', body })
     toast.add({ title: 'Rate card saved', description: 'It starts the quote on this company\'s bookings in its dates.', color: 'success' })
     // Read again before the window closes: opened on the old version, the next save would be refused as someone else's
@@ -421,7 +422,7 @@ async function saveCard() {
             </UFormField>
             <ul class="space-y-2">
               <li v-for="(r, n) in card.rows" :key="r.productId" class="flex flex-wrap items-end gap-2">
-                <UFormField :label="productOf(r.productId)?.name ?? 'Product'" :name="`price-${n}`" class="grow" :error="low(r) ? `At least ${staffCedis(floorOf(r.productId))}` : undefined" :help="`GH₵ ${BASIS[(productOf(r.productId) as { priceBasis?: string })?.priceBasis ?? ''] ?? ''}${floorOf(r.productId) != null ? ` · lowest ${staffCedis(floorOf(r.productId))}` : ' · no lowest until it has a rate'}`">
+                <UFormField :label="productOf(r.productId)?.name ?? 'Product'" :name="`price-${n}`" class="grow" :error="low(r) ? `At least ${staffCedis(floorOf(r.productId))}` : undefined" :help="`GH₵ ${BASIS[r.basis] ?? ''}${floorOf(r.productId) != null ? ` · lowest ${staffCedis(floorOf(r.productId))}` : ' · no lowest until it has a rate'}`">
                   <UInput v-model.number="r.cedis" type="number" min="0.01" step="0.01" inputmode="decimal" class="w-full" />
                 </UFormField>
                 <UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="`Take ${productOf(r.productId)?.name ?? 'it'} off`" @click="card.rows.splice(n, 1)" />

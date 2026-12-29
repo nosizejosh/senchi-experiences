@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { requireSysAdmin } from '../../../../../payments/server/utils/requireSysAdmin'
-import { findGuest, GuestDataError } from '../../../utils/guestData'
+import { findGuest, GuestDataError, sayOnBookings } from '../../../utils/guestData'
 
 const body = z.object({ q: z.string().trim().min(5).max(254) })
 
@@ -11,12 +11,15 @@ const body = z.object({ q: z.string().trim().min(5).max(254) })
  * in an address, a browser history or an access log; never logged here.
  */
 export default defineEventHandler(async (event) => {
-  await requireSysAdmin(event)
+  const admin = await requireSysAdmin(event)
   const b = body.safeParse(await readBody(event).catch(() => null))
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'Give a phone number or an email address' })
   setHeader(event, 'cache-control', 'private, no-store')
   try {
-    return await findGuest(b.data.q)
+    const found = await findGuest(b.data.q)
+    // Each booking's host reads that its guest was looked up (#1035)
+    await sayOnBookings('guest.looked_up', found.bookings, { userId: admin.id })
+    return found
   }
   catch (err) {
     if (err instanceof GuestDataError) throw createError({ statusCode: err.statusCode, statusMessage: err.message, data: err.data })

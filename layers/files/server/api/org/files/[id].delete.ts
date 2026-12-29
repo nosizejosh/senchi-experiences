@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { file } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { isApplying } from '~~/server/utils/orgApplications'
 
 /**
@@ -14,10 +14,11 @@ export default defineEventHandler(async (event) => {
   const { org, user } = await requireOrgFiles(event)
   const row = await orgFileById(org.id, getRouterParam(event, 'id') ?? '')
   await getAdminDB().update(file).set({ isActive: false, updatedAt: new Date() }).where(eq(file.id, row.id))
-  await logAuditEvent({
-    userId: user.id, category: 'file', action: 'org_archive', targetType: 'file', targetId: row.id, status: 'success',
-    // An applicant by its id, never its address (#729)
-    details: JSON.stringify({ org: await isApplying(org.id) ? org.id : org.slug })
+  await trace({
+    action: 'org_archive',
+    userId: user.id,
+    subject: { type: 'file', id: row.id },
+    facts: { org: await isApplying(org.id) ? org.id : org.slug }
   })
   return { ok: true }
 })

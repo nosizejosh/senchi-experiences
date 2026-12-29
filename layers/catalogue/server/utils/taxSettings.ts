@@ -1,20 +1,20 @@
 import { desc, eq, sql } from 'drizzle-orm'
 import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
+import { settingStore } from '~~/server/utils/settingStore'
 import { taxDiff, taxProblems, taxWithDefaults, type TaxSettings } from '../../shared/utils/tax'
 
 export const TAXES_KEY = 'taxes'
 
 /** The tax and withholding settings (D215, D216), over their first values; kept 15 seconds in each process, dropped on a save here */
 export async function getTaxSettings(opts: { fresh?: boolean } = {}): Promise<{ settings: TaxSettings, updatedAt: string | null }> {
-  if (!opts.fresh && cached && Date.now() - cached.at < 15_000) return structuredClone(cached.value)
-  const [row] = await getAdminDB().select().from(platformSetting).where(eq(platformSetting.key, TAXES_KEY)).limit(1)
-  const value = { settings: taxWithDefaults(row?.value), updatedAt: row ? row.updatedAt.toISOString() : null }
-  cached = { at: Date.now(), value }
-  return structuredClone(value)
+  return store.get(TAXES_KEY, async () => {
+    const [row] = await getAdminDB().select().from(platformSetting).where(eq(platformSetting.key, TAXES_KEY)).limit(1)
+    return { settings: taxWithDefaults(row?.value), updatedAt: row ? row.updatedAt.toISOString() : null }
+  }, opts.fresh)
 }
-let cached: { at: number, value: { settings: TaxSettings, updatedAt: string | null } } | null = null
+const store = settingStore<{ settings: TaxSettings, updatedAt: string | null }>(15_000)
 
 /**
  * Saves the tax settings (D215, D216), as the code settings are saved
@@ -42,8 +42,8 @@ export async function saveTaxSettings(next: TaxSettings, opts: { userId: string,
     await tx.insert(settingChange).values({ key: TAXES_KEY, before: row ? before : null, after: next, reason, changedBy: opts.userId })
     return { changes, updatedAt: now.toISOString() }
   })
-  cached = null
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'taxes.settings_changed', targetType: 'platform_setting', targetId: TAXES_KEY, details: JSON.stringify({ reason, changes: out.changes }) })
+  store.drop()
+  await trace({ action: 'taxes.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: TAXES_KEY }, facts: { reason }, change: out.changes })
   return out
 }
 

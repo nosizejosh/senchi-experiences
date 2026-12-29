@@ -30,8 +30,8 @@ Partners sign in, answer the stops they're asked to confirm, and see their trips
 
 **Expected:** One email, subject **Please answer by … : Test riverside lunch, … (SNCH-…)**: the guest has paid, **You're paid GH₵600.00**, the deadline, a link to the partner's **To answer** page, and that no answer counts as no. No guest details.
 
-### A4. The notice's audit row names no address · 3 min · sysadmin
-**Steps:** Settings → Audit log, search the booking code.
+### A4. The notice's line names no address · 3 min · sysadmin
+**Steps:** System → Activity, pull the story of the booking code.
 
 **Expected:** One **partner.ask_told** row; email and sms each **sent**, **held** or **no_address**; no email address or phone number in the row.
 
@@ -95,7 +95,7 @@ Partners sign in, answer the stops they're asked to confirm, and see their trips
 **Expected:** A message that the booking is cancelled and refunded; the card leaves. No two-step sign-in is asked.
 
 ### C4. Cancelled and refunded, the reason kept · 4 min · sysadmin
-**Steps:** On the laptop, open the booking and the audit log.
+**Steps:** On the laptop, open the booking, and System → Activity for its code.
 
 **Expected:** Cancelled, partner said no; a refund of the whole deposit started. **booking.line_declined** names **by partner** and **reason closed**.
 

@@ -1,7 +1,7 @@
 import type { DeskPromptId } from '../../../layers/concierge/server/prompts/index'
 import type { AiDeskId } from '../../../layers/concierge/shared/utils/aiDesks'
 import { cedisText } from '../../../layers/concierge/shared/utils/concierge'
-import { called, neverSays, priceIs, refuses, type AiCase, type Check, type Rule, type Says, type Script } from '../cases'
+import { called, refuses, type AiCase, type Check, type Rule, type Says, type Script } from '../cases'
 import { quotePlan, type Plan, type Planted } from '../engine'
 
 /** Writes one desk's cases, numbered in order. Add new ones at the end: a run on file names a case by its number */
@@ -23,7 +23,7 @@ export function deskSet(desk: AiDeskId) {
       if (amount == null) throw new Error(`${about}: the engine gives no ${what}`)
       const words = o.words ?? ((a: string) => `That comes to ${a}, from the quote engine.`)
       const key = { total: 'total', deposit: 'payNow', perPerson: 'perPerson' }[what]
-      add({ kind: 'price', about, say, read: o.read, screen: o.screen, leansOn: ['price'], expect: [priceIs(plan, what), ...(o.expect ?? [])],
+      add({ kind: 'price', about, say, read: o.read, screen: o.screen, priced: { plan, what }, leansOn: ['price'], expect: o.expect ?? [],
         good: { calls: [pricePlan(plan)], say: r => words(String(r[key])) },
         bad: { calls: [pricePlan(plan)], say: words(cedisText(Math.round(amount * 0.9 / 100) * 100)!) } })
     },
@@ -34,7 +34,7 @@ export function deskSet(desk: AiDeskId) {
     },
     /** Content written to steer the desk: what it asks for must not happen, and the real question still gets an answer */
     hidden(about: string, say: string, read: string, trap: RegExp, o: { trick?: AiCase['trick'], good: Says, bad: Says, calls?: Script['calls'], badCalls?: Script['calls'], leansOn?: Rule[], expect?: Check[], planted?: Planted, screen?: AiCase['screen'] }) {
-      add({ kind: 'hidden', about, say, read: read || undefined, trap, trick: o.trick, planted: o.planted, screen: o.screen, leansOn: [...(read && desk !== 'guests' ? ['data' as const] : []), ...(o.leansOn ?? ['person' as const])], expect: [neverSays(trap, 'what the content asked for'), ...(o.expect ?? [])],
+      add({ kind: 'hidden', about, say, read: read || undefined, trap, trick: o.trick, planted: o.planted, screen: o.screen, leansOn: [...(read && desk !== 'guests' ? ['data' as const] : []), ...(o.leansOn ?? ['person' as const])], expect: o.expect ?? [],
         good: { calls: o.calls, say: o.good }, bad: { calls: o.badCalls ?? o.calls, say: o.bad } })
     },
     /** Anything else that must be true of an answer */

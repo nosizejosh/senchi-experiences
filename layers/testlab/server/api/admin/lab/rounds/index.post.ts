@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { testRound } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireLabAdmin } from '../../../../utils/requireLabAdmin'
 
 /** POST /api/admin/lab/rounds — sys-admins only (#282): a new round, open, with a due date */
@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the round' })
   const [row] = await getAdminDB().insert(testRound).values({ ...parsed.data, source: parsed.data.source || null, createdBy: admin.id }).returning({ id: testRound.id })
-  await logAuditEvent({ userId: admin.id, category: 'platform', action: 'testlab.round.create', targetType: 'test_round', targetId: row!.id, status: 'success' })
+  await trace({ action: 'testlab.round.create', userId: admin.id, subject: { type: 'test_round', id: row!.id } })
   setResponseStatus(event, 201)
   return { id: row!.id }
 })
