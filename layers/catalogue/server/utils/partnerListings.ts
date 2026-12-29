@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { organization, partnerListing, partnership, product, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowedPhotos } from './listingPhotos'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { emailAboutOrg, ownersAndAdmins } from '~~/server/utils/orgEmail'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -182,7 +182,7 @@ export async function submitListing(partner: { id: string, name: string }, id: s
     const [done] = await tx.update(partnerListing).set({ status: 'submitted', submittedAt: new Date() }).where(eq(partnerListing.id, id)).returning()
     return done!
   })
-  await logAuditEvent({ userId, category: 'catalogue', action: 'listing.submitted', targetType: 'partner_listing', targetId: id, status: 'success', details: JSON.stringify({ kind: sent.kind, host: sent.organizationId }) })
+  await trace({ action: 'listing.submitted', userId, subject: { type: 'partner_listing', id }, facts: { kind: sent.kind, host: sent.organizationId } })
   const [host] = await db.select({ slug: organization.slug }).from(organization).where(eq(organization.id, sent.organizationId)).limit(1)
   const to = await ownersAndAdmins(sent.organizationId)
   await emailAboutOrg(to.length ? to : attentionRecipients(), `${partner.name}: ${sent.kind === 'new' ? 'a new experience' : 'a change'} for you to read`,
@@ -191,10 +191,11 @@ export async function submitListing(partner: { id: string, name: string }, id: s
 }
 
 /** Back to a draft before the host decides */
-export async function withdrawListing(partnerId: string, id: string) {
+export async function withdrawListing(partnerId: string, id: string, userId: string) {
   await own(partnerId, id)
   const [l] = await getAdminDB().update(partnerListing).set({ status: 'draft', submittedAt: null }).where(and(eq(partnerListing.id, id), eq(partnerListing.partnerOrganizationId, partnerId), eq(partnerListing.status, 'submitted'))).returning()
   if (!l) throw fail(409, 'Your host has already answered. Open it again.')
+  await trace({ action: 'listing.withdrawn', userId, subject: { type: 'partner_listing', id: l.id }, facts: { kind: l.kind } })
   return await view(l)
 }
 
@@ -284,7 +285,7 @@ export async function decideListing(host: { id: string, slug: string | null, nam
     await tx.update(partnerListing).set({ status, productId, decisionNote: d.note?.trim() || null, decidedAt: new Date(), decidedBy: by }).where(eq(partnerListing.id, id))
     return { l, productId, isNew, wrote }
   })
-  await logAuditEvent({ userId: by, category: 'catalogue', action: `listing.${status}`, targetType: out.productId ? 'product' : 'partner_listing', targetId: out.productId ?? id, status: 'success', details: JSON.stringify({ host: host.slug, listing: id, kind: out.l.kind, ...out.wrote }) })
+  await trace({ action: `listing.${status}`, userId: by, subject: { type: out.productId ? 'product' : 'partner_listing', id: out.productId ?? id }, facts: { host: host.slug, listing: id, kind: out.l.kind, ...out.wrote } })
   if (d.action === 'accept') {
     // A check archived while this was saving must not leave it on sale (D167)
     if (!out.isNew) await unpublishOutOfDate({ hostId: host.id, actorId: by, reason: 'check changed while a partner\'s change was taken on' })

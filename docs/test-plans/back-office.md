@@ -798,7 +798,7 @@ Worked out with `scripts/partner-answer-rules-check.mjs` on the production build
 ### N5. Use the platform's · 2 min · sysadmin
 **Steps:** In Senchi's **Settings → Booking rules** tap **Use the platform's**, write a reason and confirm.
 
-**Expected:** the card says **The platform's** again with 3 hours; the history shows the change back with your reason. The audit log has **rules.host_settings_cleared**.
+**Expected:** the card says **The platform's** again with 3 hours; the history shows the change back with your reason. System → Activity has **rules.host_settings_cleared**.
 
 ### N6. Put the platform's back · 2 min · sysadmin
 **Steps:** In **System → Bookings → Partner answers** set **Time to answer** back to 4 and save with "Back to defaults".

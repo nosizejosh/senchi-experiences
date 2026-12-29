@@ -1,4 +1,4 @@
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { getAuthSession } from '~~/server/utils/auth'
 import { isApplying } from '~~/server/utils/orgApplications'
 import { checkOrgRole } from '~~/server/utils/orgHelpers'
@@ -26,6 +26,6 @@ export default defineEventHandler(async (event) => {
   if (files[0]!.data.length > ORG_LOGO_MAX_BYTES) throw createError({ statusCode: 413, statusMessage: ORG_LOGO_WORDS.size })
   const logo = await setOrgLogo(orgId, await drawOrgLogo(files[0]!.data))
   const session = await getAuthSession(event)
-  await logAuditEvent({ userId: session?.user?.id, category: 'organization', action: 'org.logo_set', targetType: 'organization', targetId: orgId, status: 'success' })
+  await trace({ action: 'org.logo_set', userId: session?.user?.id, subject: { type: 'organization', id: orgId } })
   return { logo }
 })

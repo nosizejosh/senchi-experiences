@@ -2,7 +2,7 @@ import { eq, inArray, sql } from 'drizzle-orm'
 import { partnerProfile, whatsappEvent, whatsappStop } from '~~/server/database/schema'
 import type { WhatsAppEventData } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { settleCode } from '~~/server/utils/codeCover'
 import { applyStatus } from '~~/server/utils/messageLog'
 import { contactHash, sendWhatsApp } from '~~/server/utils/whatsapp'
@@ -63,7 +63,7 @@ async function setStop(from: string, word: 'stop' | 'start') {
   const hash = contactHash(from)
   if (word === 'stop') await db.insert(whatsappStop).values({ contactHash: hash }).onConflictDoNothing()
   else await db.delete(whatsappStop).where(eq(whatsappStop.contactHash, hash))
-  await logAuditEvent({ category: 'messages', action: `whatsapp.${word}`, targetType: 'contact', targetId: hash.slice(0, 12) })
+  await trace({ action: `whatsapp.${word}`, subject: { type: 'contact', id: hash.slice(0, 12) } })
 }
 
 /** Runs one notice. Never throws: a failure is counted and the sweep brings it back, five times at most */

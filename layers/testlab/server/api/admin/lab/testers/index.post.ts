@@ -5,7 +5,7 @@ import { tester, user as userTable } from '~~/server/database/schema'
 import { useServerAuth } from '~~/server/utils/auth'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireLabAdmin } from '../../../../utils/requireLabAdmin'
 
 /**
@@ -44,7 +44,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const [row] = await db.insert(tester).values({ userId: account.id, createdBy: admin.id }).returning({ id: tester.id })
-  await logAuditEvent({ userId: admin.id, category: 'platform', action: 'testlab.tester.add', targetType: 'tester', targetId: row!.id, status: 'success', details: JSON.stringify({ existingAccount: existing }) })
+  await trace({ action: 'testlab.tester.add', userId: admin.id, subject: { type: 'tester', id: row!.id }, facts: { existingAccount: existing } })
   setResponseStatus(event, 201)
   return { id: row!.id, existingAccount: existing }
 })

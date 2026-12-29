@@ -134,11 +134,11 @@ const PARTNER_FROM = sql`booking_line l join booking b on b.id = l.booking_id jo
 async function events({ now }: Clock): Promise<Array<string | null>> {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
-    select code, action, details from (
-    select distinct on (target_id, action) target_id as code, action, details, created_at from audit_log
-    where category = 'booking' and target_type = 'booking' and created_at > ${now.toISOString()}::timestamptz - make_interval(hours => ${EVENT_HOURS})
+    select code, action, "from" from (
+    select distinct on (booking_id, action) booking_code as code, action, facts->>'from' as "from", at from activity_event
+    where at > ${now.toISOString()}::timestamptz - make_interval(hours => ${EVENT_HOURS}) and booking_id is not null
       and action in ('booking.submitted', 'booking.awaiting_partner', 'booking.confirmed', 'booking.cancelled')
-    order by target_id, action, created_at desc) e order by created_at desc limit ${LOOK_AT}`)).rows as Array<{ code: string, action: string, details: string | null }>
+    order by booking_id, action, at desc) e order by at desc limit ${LOOK_AT}`)).rows as Array<{ code: string, action: string, from: string | null }>
   if (!rows.length) return []
   const out: Array<string | null> = []
   const bookings = await db.select().from(booking).where(inArray(booking.code, [...new Set(rows.map(r => r.code))]))
@@ -149,7 +149,7 @@ async function events({ now }: Clock): Promise<Array<string | null>> {
     if (b.status === 'awaiting_partner' && had('booking.awaiting_partner')) out.push(await tellGuest(b, 'booking_received', `${b.id}:paid`, () => ({ waitingFor: 'partner' }), now))
     // A reversed bank transfer puts a paid booking back to confirmed (D254): it was booked already
     const confirmed = had('booking.confirmed')
-    if (['confirmed', 'balance_due', 'paid'].includes(b.status) && confirmed && !/"from":"paid"/.test(confirmed.details ?? '')) {
+    if (['confirmed', 'balance_due', 'paid'].includes(b.status) && confirmed && confirmed.from !== 'paid') {
       out.push(await tellGuest(b, 'booking_confirmed', b.id, async () => ({ meet: await meetOf(b) }), now))
     }
     if (['awaiting_partner', 'confirmed', 'balance_due', 'paid'].includes(b.status) && (had('booking.awaiting_partner') || confirmed)) {

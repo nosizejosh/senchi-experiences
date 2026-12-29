@@ -14,7 +14,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, hold, hostPush, member, organization, partnerProfile, partnership, payment, product, scheduleException, scheduleRule, stayOrder, stayOrderItem, stayTap, stayUnit, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { resendInstance } from '~~/server/utils/drivers'
 import { safeSubject } from '~~/server/utils/outbox'
@@ -361,9 +361,9 @@ export async function placeOrder(unit: Unit, stay: Stay, input: OrderInput, now 
     return { id: o!.id, created: true, onCredit, reopened, code: b!.code, amount: total }
   })
   if (placed.onCredit && placed.created) {
-    await logAuditEvent({ category: 'booking', action: 'booking.in_stay_on_credit', targetType: 'booking', targetId: placed.code, details: JSON.stringify({ order: placed.id, amountPesewas: placed.amount }) })
+    await trace({ action: 'booking.in_stay_on_credit', subject: { type: 'booking', id: placed.code }, facts: { order: placed.id, amountPesewas: placed.amount } })
     await settleStayOver(placed.code)
-    if (placed.reopened) await logAuditEvent({ category: 'booking', action: 'booking.confirmed', targetType: 'booking', targetId: placed.code, details: JSON.stringify({ from: 'paid', by: 'in-stay order on credit' }) })
+    if (placed.reopened) await trace({ action: 'booking.confirmed', subject: { type: 'booking', id: placed.code }, facts: { from: 'paid', by: 'in_stay_on_credit' } })
     await tellHostOrders(now).catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
   }
   return { id: placed.id, created: placed.created, onCredit: placed.onCredit }
@@ -454,7 +454,7 @@ export async function startOrderCheckout(unit: Unit, stay: Stay, orderId: string
     if (!email) throw new BookingError(503, 'Checkout needs NUXT_APP_CONTACT_EMAIL for guests who gave no email')
     const res = await initializeCheckout({ amountPesewas: o.totalPesewas, email, reference, bookingCode: b!.code, callbackUrl }, secretKey)
     await tx.update(payment).set({ authorizationUrl: res.authorizationUrl }).where(eq(payment.id, row!.id))
-    await logAuditEvent({ category: 'payment', action: 'payment.checkout_started', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ reference, amountPesewas: o.totalPesewas, purpose: 'in_stay_order' }) })
+    await trace({ action: 'payment.checkout_started', subject: { type: 'booking', id: b!.code }, facts: { reference, amountPesewas: o.totalPesewas, purpose: 'in_stay_order' } })
     return { reference, authorizationUrl: res.authorizationUrl, amountPesewas: o.totalPesewas, reused: false }
   })
 }
@@ -496,7 +496,7 @@ export async function payOrderWithGiftCard(unit: Unit, stay: Stay, orderId: stri
     if (r.note !== 'in-stay order paid') throw new BookingError(409, 'That filled up just now, so nothing was ordered or paid. Look again.', { menuChanged: true })
     return { id: row!.id, code: b!.code, reference, amount: o.totalPesewas, left, last4: card!.codeLast4 }
   })
-  await logAuditEvent({ category: 'payment', action: 'gift_card.spent', targetType: 'booking', targetId: paid.code, details: JSON.stringify({ reference: paid.reference, amountPesewas: paid.amount, card: `****${paid.last4}`, inStay: true }) })
+  await trace({ action: 'gift_card.spent', subject: { type: 'booking', id: paid.code }, facts: { reference: paid.reference, amountPesewas: paid.amount, card: `****${paid.last4}`, inStay: true } })
   await tellHostOrders().catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
   await queueReceipt('payment', paid.id)
   return { paidPesewas: paid.amount, leftOnCardPesewas: paid.left }
@@ -623,7 +623,7 @@ export async function tellHostChange(itemId: string, change: 'moved' | 'cancelle
   if (!r) return
   const what = `${forPeople(r.i)}, ${when(r.i.onDate, r.i.startTime, now)}`
   const { phones, count } = await pushToHost(r.i.organizationId, { title: change === 'moved' ? `Moved for ${r.unit}` : `Cancelled for ${r.unit}`, body: change === 'moved' ? `Now ${what}.` : `${change === 'cancelled' ? `The guest cancelled ${what}` : `The stay moved, so ${what} is off`}. Please don't make it.`, url: `/host/${r.slug}`, tag: `item-${r.i.id}` }, now)
-  await logAuditEvent({ category: 'messages', action: 'push_in_stay_change', targetType: 'booking', targetId: r.code, status: count.failed ? 'failure' : 'success', details: JSON.stringify({ change, phones, ...count }) })
+  await trace({ action: 'push_in_stay_change', subject: { type: 'booking', id: r.code }, outcome: count.failed ? 'failure' : 'success', facts: { change, phones, ...count } })
 }
 
 /**
@@ -643,7 +643,7 @@ export async function tellHostOrders(now = new Date()): Promise<string[]> {
     const items = (await orderWhat(o.id)).filter(i => i.status !== 'cant')
     if (!items.length) continue
     const { phones, count } = await pushToHost(o.organization_id, { title: `New order for ${o.unit}`, body: `${items.map(i => `${forPeople(i)}, ${when(i.onDate, i.startTime, now)}`).join('; ').slice(0, 200)}. ${o.on_credit ? 'On the company\'s bill' : 'Paid'}.`, url: `/host/${o.slug}`, tag: `order-${o.id}` }, now)
-    await logAuditEvent({ category: 'messages', action: 'push_in_stay_order', targetType: 'booking', targetId: o.code, status: count.failed ? 'failure' : 'success', details: JSON.stringify({ phones, ...count }) })
+    await trace({ action: 'push_in_stay_order', subject: { type: 'booking', id: o.code }, outcome: count.failed ? 'failure' : 'success', facts: { phones, ...count } })
     told.push(`${o.code}: ${phones} phones`)
   }
   return told
@@ -670,7 +670,7 @@ export async function tellLateOrders(now = new Date()): Promise<string[]> {
         .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
       result = res.error ? `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}` : res.data?.id === 'outbox' ? 'held' : 'sent'
     }
-    await logAuditEvent({ category: 'messages', action: 'in_stay_order_late', targetType: 'booking', targetId: o.code, status: result.startsWith('failed') ? 'failure' : 'success', details: JSON.stringify({ email: result }) })
+    await trace({ action: 'in_stay_order_late', subject: { type: 'booking', id: o.code }, outcome: result.startsWith('failed') ? 'failure' : 'success', facts: { email: result } })
     told.push(`${o.code} not seen: ${result}`)
   }
   return told
@@ -692,7 +692,7 @@ async function tellPartner(r: PartnerLine, m: { key: string, action: string, sub
   }
   const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
   result.sms = profile?.phone ? (await sendSms(profile.phone, gsmText(m.sms), `In-stay order for ${r.code}`)).status : 'no_address'
-  await logAuditEvent({ category: 'messages', action: m.action, targetType: 'booking', targetId: r.code, status: Object.values(result).some(v => ['sent', 'held', 'unclear'].includes(v)) ? 'success' : 'failure', details: JSON.stringify({ line: r.id, ...result }) })
+  await trace({ action: m.action, subject: { type: 'booking', id: r.code }, outcome: Object.values(result).some(v => ['sent', 'held', 'unclear'].includes(v)) ? 'success' : 'failure', facts: { line: r.id, ...result } })
 }
 const whatOf = (r: PartnerLine, now: Date) => `${r.label} (${r.unit_label ?? r.units}), ${when(r.on_date, r.start_time.slice(0, 5), now)}`
 

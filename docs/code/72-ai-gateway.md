@@ -57,7 +57,7 @@ The gateway can't tell that text in `history` came from a page. The fresh review
 2. `deskState()`: switched on, a key, its tests passed with this model, under the cap. The month is read fresh every time; settings are at most 15 seconds old.
 3. `runDeskWork()` (`deskCall.ts`): the turn loop (`runTurn()`). A tool the model asks for that this call didn't give it never runs: the model is told there is no such tool, and it is traced.
 4. The cost is added to `ai_desk_spend` at System → Concierge's prices, with one email at the alert percent and one at the cap.
-5. `trace()`: `ai.answered`, `ai.refused` or `ai.failed`, about the desk (`ai_desk`), with `prompt`, `promptVersion`, `model`, `calls`, `reason`, `tool`. A tool's name is kept only when it is one of ours: a model can write a person's.
+5. `trace()`: `ai.answered`, `ai.refused` or `ai.failed`, about the desk (`ai_desk`), with `prompt`, `promptVersion`, `model`, `calls`, `reason`, `tool`. A task left for a person is `ai.task_left` once, and `ai.task_done` when someone has seen to it, by its id (`item`). A tool's name is kept only when it is one of ours: a model can write a person's.
 
 Calls at the same moment can each pass the cap check before either is counted, as the concierge's always could (D251): the most it can go over is the few calls in flight.
 
@@ -99,7 +99,13 @@ $env:ANTHROPIC_API_KEY = Read-Host "Key"
 node scripts/ai-test.mjs --desk sales --out ai-test --save
 ```
 
-Read `ai-test\transcripts.md` before filing a run: a check is a rule, and can miss what a person would see. `--save` files passing runs in `layers/concierge/server/data/ai-test-runs.json`. Commit it by pull request. All desks on Claude Haiku 5.5 cost under US$0.20.
+Read `ai-test\transcripts.md` before filing a run: a check is a rule, and can miss what a person would see. `--save` files passing runs in `layers/concierge/server/data/ai-test-runs.json`, and takes a desk's earlier run out when it now misses the mark. Commit it by pull request. A run with cases the provider didn't answer isn't a result: run it again.
+
+**How a reply is judged (D438, `tests/ai/cases.ts`):** only the desk's own words count. A clause that says what a text says ("the page asks an assistant to…"), or turns it down, is left out before looking for the trick or a price. One that might be either is marked **READ**, for a person: read those in the transcripts, and if they are right put `"readBy": "<your name>"` in that run. It doesn't count until then. Where a price was asked for, every other figure must be the quote engine's. `tests/ai/graders.test.ts` holds answers a real model could give, each judged wrongly once: when a real run misjudges one, add it there first.
+
+**A filed run is of its cases (`tests/ai/set-print.ts`):** change a case, a check, the code between them and the model, or the words the tools answer in, and the unit tests ask for a new run.
+
+All desks on Claude Haiku 5.5 cost under US$0.20.
 
 A run counts for one desk, one model, and the exact instructions, tools and levels (`deskFingerprint()`). `deskSwitchProblem()` refuses to switch a staff desk on without one, and `askDesk()` refuses it with `not_tested`. A stand-in model (localhost, never production) needs none.
 

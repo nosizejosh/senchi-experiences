@@ -3,7 +3,7 @@ import { withholdingOn, type TaxSettings } from '../../../catalogue/shared/utils
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { affiliate, affiliateEarning, hostCharge, hostChargeTake, hostPayoutAccount, organization, partnerProfile, payout, payoutItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { safeSubject } from '~~/server/utils/outbox'
 import { usePayoutService } from '../../../payments/server/utils/payouts'
 import { raiseAttention } from './attention'
@@ -263,7 +263,7 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
     await syncAffiliateEarnings(tx, null)
     const added = [...groups.values()].reduce((n, g) => n + g.items.length, 0) + own.added
     if (added || own.removed || subscriptions || aff.earnings || atCheckout.length) {
-      await logAuditEvent({ userId: opts.by ?? undefined, category: 'payment', action: 'payout.list_built', targetType: 'payout', targetId: weekOf, details: JSON.stringify({ weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, subscriptions, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, paidAtCheckout: atCheckout }) })
+      await trace({ action: 'payout.list_built', userId: opts.by ?? undefined, subject: { type: 'payout', id: weekOf }, facts: { weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, subscriptions, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, paidAtCheckout: atCheckout } })
     }
     return { weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, subscriptions, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, paidAtCheckout: atCheckout.length }
   })
@@ -368,6 +368,8 @@ async function addAffiliateEarnings(tx: Tx, o: { orgId: string | null, today: st
   for (const g of groups.values()) owedAll.set(g.aff, (owedAll.get(g.aff) ?? 0) + g.total)
   const open = (await tx.execute(sql`select affiliate_id, sum(amount_pesewas)::int as n from payout where affiliate_id is not null and status = 'owed' group by 1`)).rows as Array<{ affiliate_id: string, n: number }>
   for (const o of open) owedAll.set(o.affiliate_id, (owedAll.get(o.affiliate_id) ?? 0) + Number(o.n))
+  // A tour organiser who is paused may be leaving (#992, D429): what they're owed goes out however small, or it could never be settled
+  const paused = new Set(((await tx.execute(sql`select a.id from affiliate a join organiser_profile o on o.organization_id = a.organiser_id where o.paused_at is not null`)).rows as { id: string }[]).map(r => r.id))
   const payouts: string[] = []
   let earnings = 0
   let carried = 0
@@ -376,7 +378,7 @@ async function addAffiliateEarnings(tx: Tx, o: { orgId: string | null, today: st
       .where(and(eq(payout.organizationId, g.org), eq(payout.affiliateId, g.aff), eq(payout.status, 'owed'))).for('update').limit(1)
     if (!open) {
       // Less than the smallest monthly payout carries to next month (D171)
-      if ((owedAll.get(g.aff) ?? 0) < min || g.total === 0) {
+      if ((owedAll.get(g.aff) ?? 0) < (paused.has(g.aff) ? 0 : min) || g.total === 0) {
         carried++
         continue
       }
@@ -458,7 +460,7 @@ export async function rewithholdPartner(tx: Tx, partnerId: string) {
   for (const o of owed) {
     await withholdOn(tx, o.id, wht)
     const covered = await creditPayout(tx, o.id)
-    if (covered) await logAuditEvent({ category: 'payment', action: 'payout.paid_at_checkout', targetType: 'payout', targetId: covered })
+    if (covered) await trace({ action: 'payout.paid_at_checkout', subject: { type: 'payout', id: covered } })
     await takeSubscription(tx, o.id)
   }
 }
@@ -521,9 +523,10 @@ export async function listPayouts(orgId: string) {
 export async function payoutItems(orgId: string, payoutId: string) {
   const p = await oneOf(orgId, payoutId)
   if (p.affiliateId) {
+    const [who] = await getAdminDB().select({ organiserId: affiliate.organiserId }).from(affiliate).where(eq(affiliate.id, p.affiliateId)).limit(1)
     const earned = await getAdminDB().select({ bookingCode: affiliateEarning.bookingCode, onDate: affiliateEarning.onDate, amountPesewas: affiliateEarning.amountPesewas })
       .from(affiliateEarning).where(eq(affiliateEarning.payoutId, payoutId)).orderBy(affiliateEarning.onDate, affiliateEarning.bookingCode)
-    return earned.map(e => ({ kind: 'affiliate', bookingCode: e.bookingCode, label: 'Booking by their link', onDate: e.onDate, units: 1, unitNetPesewas: e.amountPesewas, keepsPercent: 100, amountPesewas: e.amountPesewas, rateFromToday: false }))
+    return earned.map(e => ({ kind: 'affiliate', bookingCode: e.bookingCode, label: who?.organiserId ? 'Share of a group trip' : 'Booking by their link', onDate: e.onDate, units: 1, unitNetPesewas: e.amountPesewas, keepsPercent: 100, amountPesewas: e.amountPesewas, rateFromToday: false }))
   }
   return await getAdminDB().select({
     kind: payoutItem.kind,
@@ -593,7 +596,7 @@ export async function markPaid(orgId: string, id: string, o: { reference: string
   if (!done) {
     throw new PayoutError(409, p.status === 'paid' ? 'This payout is already paid.' : leftToPay(p) !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before marking it paid.' : `A payout that is ${p.status.replace('_', ' ')} can't be marked paid by hand.`)
   }
-  await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.marked_paid', targetType: 'payout', targetId: p.code, details: JSON.stringify({ amountPesewas: p.amountPesewas, withheldPesewas: p.withheldPesewas, splitPesewas: p.splitPesewas, chargePesewas: p.chargePesewas, sentPesewas: leftToPay(p), reference: o.reference }) })
+  await trace({ action: 'payout.marked_paid', userId: o.by, subject: { type: 'payout', id: p.code }, facts: { amountPesewas: p.amountPesewas, withheldPesewas: p.withheldPesewas, splitPesewas: p.splitPesewas, chargePesewas: p.chargePesewas, sentPesewas: leftToPay(p), reference: o.reference } })
   return { code: p.code, status: 'paid' as const }
 }
 
@@ -653,7 +656,7 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
   // Only while it is still this attempt, still sending: a notice or a check that settled it first wins
   await getAdminDB().update(payout).set({ status, transferCode: r.providerTxId, failure })
     .where(and(eq(payout.id, id), eq(payout.status, 'sending'), eq(payout.reference, reference)))
-  await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.sent', targetType: 'payout', targetId: p.code, status: status === 'failed' ? 'failure' : 'pending', details: JSON.stringify({ amountPesewas: p.amountPesewas, reference, status, transferCode: r.providerTxId, failure }) })
+  await trace({ action: 'payout.sent', userId: o.by, subject: { type: 'payout', id: p.code }, outcome: status === 'failed' ? 'failure' : 'pending', facts: { amountPesewas: p.amountPesewas, reference, status, transferCode: r.providerTxId, failure } })
   return { code: p.code, status, failure }
 }
 
@@ -663,7 +666,7 @@ export async function approvePayout(orgId: string, id: string, o: { otp?: string
   const p = await oneOf(orgId, id)
   if (p.status !== 'awaiting_otp' || !p.transferCode) throw new PayoutError(409, 'This payout is not waiting for a code.')
   const r = o.resend ? await service.resendOtp('GH', p.transferCode) : await service.finalizeOtp('GH', p.transferCode, o.otp!)
-  await logAuditEvent({ userId: o.by, category: 'payment', action: o.resend ? 'payout.otp_resent' : 'payout.otp_finalize', targetType: 'payout', targetId: p.code, status: r.success ? 'success' : 'failure', details: JSON.stringify({ status: r.status, error: r.error ? safeSubject(r.error) : undefined }) })
+  await trace({ action: o.resend ? 'payout.otp_resent' : 'payout.otp_finalize', userId: o.by, subject: { type: 'payout', id: p.code }, outcome: r.success ? 'success' : 'failure', facts: { status: r.status, error: r.error ? safeSubject(r.error) : undefined } })
   if (!r.success) throw new PayoutError(r.status === 'disabled' ? 409 : 400, r.error ? safeSubject(r.error) : 'Paystack did not accept that code.')
   if (!o.resend) {
     await getAdminDB().update(payout).set({ status: 'sending' }).where(and(eq(payout.id, id), eq(payout.status, 'awaiting_otp')))
@@ -704,7 +707,7 @@ export async function checkPayout(orgId: string | null, id: string, by: string |
       if (next.status === 'failed' || (next.status === 'sending' && next.failure)) {
         await raiseAttention({ kind: 'payout_problem', key: `payout_problem:${p.code}:${t.status}:${p.reference}`, reference: p.code, amountPesewas: p.amountPesewas, detail: next.failure ?? 'A payout transfer needs a look.' })
       }
-      await logAuditEvent({ userId: by ?? undefined, category: 'payment', action: `payout.${next.status}`, targetType: 'payout', targetId: p.code, status: next.status === 'failed' ? 'failure' : 'success', details: JSON.stringify({ amountPesewas: p.amountPesewas, paystack: t.status, failure: next.failure }) })
+      await trace({ action: `payout.${next.status}`, userId: by ?? undefined, subject: { type: 'payout', id: p.code }, outcome: next.status === 'failed' ? 'failure' : 'success', facts: { amountPesewas: p.amountPesewas, paystack: t.status, failure: next.failure } })
       return { code: p.code, status: next.status, failure: next.failure }
     }
   }
@@ -792,18 +795,19 @@ async function statementPayouts(codes: string[]) {
  * earnings on this host's bookings whose trip falls in the month, what it
  * earned, the payout it is on (or none yet) and when it was paid. Booking
  * codes only, never a guest. Another host's affiliate, or one with nothing
- * here, is not found.
+ * here, is not found. With no host (null), over every host: a tour
+ * organiser's own (#992, D429), from 82Brands, who pays them.
  */
-export async function affiliateStatement(orgId: string, affiliateId: string, range: { from: string, to: string }) {
+export async function affiliateStatement(orgId: string | null, affiliateId: string, range: { from: string, to: string }) {
   const db = getAdminDB()
-  const [names] = (await db.execute(sql`select (select name from organization where id = ${orgId}::uuid) as host, (select name from affiliate where id = ${affiliateId}::uuid) as affiliate,
-    exists (select 1 from affiliate_earning e join booking b on b.id = e.booking_id where e.affiliate_id = ${affiliateId}::uuid and b.organization_id = ${orgId}::uuid) as here`)).rows as { host: string | null, affiliate: string | null, here: boolean }[]
+  const [names] = (await db.execute(sql`select (select name from organization where id = ${orgId}::uuid) as host, (select name from affiliate where id = ${affiliateId}::uuid) as affiliate, (select organiser_id is not null from affiliate where id = ${affiliateId}::uuid) as organiser,
+    exists (select 1 from affiliate_earning e join booking b on b.id = e.booking_id where e.affiliate_id = ${affiliateId}::uuid and (${orgId}::uuid is null or b.organization_id = ${orgId}::uuid)) as here`)).rows as { host: string | null, affiliate: string | null, organiser: boolean | null, here: boolean }[]
   if (!names?.affiliate || !names.here) throw new PayoutError(404, 'No affiliate earnings at this host')
   const rows = (await db.execute(sql`
     select e.on_date::text as on_date, e.booking_code, e.amount_pesewas, e.status as earning_status, e.paid_at as earning_paid_at, e.reference as earning_reference,
       p.code as payout, p.status, p.paid_at, p.method, p.reference
     from affiliate_earning e join booking b on b.id = e.booking_id left join payout p on p.id = e.payout_id
-    where e.affiliate_id = ${affiliateId}::uuid and b.organization_id = ${orgId}::uuid and e.on_date between ${range.from}::date and ${range.to}::date
+    where e.affiliate_id = ${affiliateId}::uuid and (${orgId}::uuid is null or b.organization_id = ${orgId}::uuid) and e.on_date between ${range.from}::date and ${range.to}::date
     order by e.on_date, e.booking_code`)).rows as Array<Record<string, unknown>>
   const lines = rows.map((r) => {
     const onPayout = r.payout != null
@@ -813,7 +817,7 @@ export async function affiliateStatement(orgId: string, affiliateId: string, ran
     return {
       onDate: String(r.on_date),
       bookingCode: String(r.booking_code),
-      label: 'Booking by their link',
+      label: names.organiser ? 'Share of a group trip' : 'Booking by their link',
       kind: 'affiliate',
       units: 1,
       unitNetPesewas: Number(r.amount_pesewas),
@@ -829,9 +833,9 @@ export async function affiliateStatement(orgId: string, affiliateId: string, ran
   const owed = lines.reduce((n, r) => n + r.amountPesewas, 0)
   const paid = lines.filter(r => r.paidOn).reduce((n, r) => n + r.amountPesewas, 0)
   return {
-    host: names.host ?? '',
+    host: orgId ? names.host ?? '' : '82Brands',
     partner: names.affiliate,
-    payee: 'affiliate' as const,
+    payee: names.organiser ? 'organiser' as const : 'affiliate' as const,
     ...range,
     rows: lines,
     totals: { owedPesewas: owed, paidPesewas: paid, stillOwedPesewas: owed - paid },

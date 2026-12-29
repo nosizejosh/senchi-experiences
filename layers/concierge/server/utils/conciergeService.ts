@@ -5,7 +5,8 @@ import { CONCIERGE_LIMIT_RULES, type ConciergeLimitRules } from '../../shared/ut
 import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { conciergeConversation, conciergeSpend, platformSetting, settingChange, theme as themeTable, user as userTable, type ConciergeStoredMessage } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
+import { fieldsChanged } from '../../../activity/shared/utils/activity'
 import { resendInstance } from '~~/server/utils/drivers'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
@@ -40,6 +41,7 @@ export async function saveConciergeSettings(next: ConciergeSettings, opts: { use
   const reason = opts.reason.trim()
   if (reason.length < 3 || reason.length > 300) throw createError({ statusCode: 400, statusMessage: 'Say why, in a few words (up to 300 characters).' })
   const db = getAdminDB()
+  let changed: ReturnType<typeof fieldsChanged> = []
   const out = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('platform_setting:concierge'))`)
     const [row] = await tx.select().from(platformSetting).where(eq(platformSetting.key, CONCIERGE_KEY)).limit(1)
@@ -51,11 +53,12 @@ export async function saveConciergeSettings(next: ConciergeSettings, opts: { use
     if (row) await tx.update(platformSetting).set({ value: next, updatedBy: opts.userId, updatedAt: now }).where(eq(platformSetting.key, CONCIERGE_KEY))
     else await tx.insert(platformSetting).values({ key: CONCIERGE_KEY, value: next, updatedBy: opts.userId, updatedAt: now })
     await tx.insert(settingChange).values({ key: CONCIERGE_KEY, before: row ? before : null, after: next, reason, changedBy: opts.userId })
+    changed = fieldsChanged({ ...before }, { ...next }, Object.keys(next))
     return { changes, updatedAt: now.toISOString() }
   })
   clearConciergeSettings()
   statusCache = null
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'concierge.settings_changed', targetType: 'platform_setting', targetId: CONCIERGE_KEY, details: JSON.stringify({ reason, changes: out.changes }) })
+  await trace({ action: 'concierge.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: CONCIERGE_KEY }, facts: { reason }, change: changed })
   return out
 }
 
@@ -199,7 +202,7 @@ interface AnswerInput {
 }
 
 /** Asks the model, keeps the words and counts the cost: the same for the planner's chat and WhatsApp's (D302), so one cap covers both */
-export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string | null, effects: ConciergeEffects, turnsLeft: number }> {
+export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string | null, effects: ConciergeEffects, turnsLeft: number, /** Refused at the cap, reached since this message began */ atCap: boolean }> {
   const { c, isNew, month, settings, lim } = o
   const db = getAdminDB()
   // Earlier words only (tool answers are asked for again); a message that got no answer joins the next, so turns alternate as every provider expects
@@ -216,6 +219,7 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
   let steps: Array<{ tool: string, result: string }> = []
   let usage = { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }
   let calls = 0
+  let atCap = false
   try {
     // Through the one door every model call takes (#1093, D435). Counting stays here: a conversation has its own cost, and WhatsApp's messages count too
     const r = await askDesk({
@@ -228,6 +232,7 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
       limits: { modelCalls: lim.modelCallsPerTurn, maxOutputTokens: lim.maxOutputTokens, timeoutSeconds: lim.timeoutSeconds }
     })
     // Refused (switched off or at the cap since this message began): the planner answers, as when the provider fails
+    atCap = r.refused === 'over_cap'
     if (!r.refused) {
       reply = r.reply ? r.reply.slice(0, lim.replyChars) : null
       steps = r.steps
@@ -277,7 +282,7 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
       }
     }).returning()
   if (spend) await alertIfNeeded(spend, settings)
-  return { reply, effects, turnsLeft: Math.max(lim.turnsPerConversation - c.turns, 0) }
+  return { reply, effects, turnsLeft: Math.max(lim.turnsPerConversation - c.turns, 0), atCap }
 }
 
 /** What the concierge did with one WhatsApp message (D302) */
@@ -310,6 +315,8 @@ export async function conciergeWhatsAppTurn(input: { introduced: boolean, contac
   if (!on.on) return { ended: on.why === 'cap' ? 'limit' : 'off' }
   const env = conciergeEnv()
   const { settings } = await getConciergeSettings()
+  // Read fresh, as the planner's chat does: at the cap a person answers, not "try again" (#1200)
+  if (capState(microUsdToPesewas((await monthSpend(conciergeMonth(new Date()))).costMicroUsd, settings), settings) === 'over') return { ended: 'limit' }
   const lim = await rulesNow(CONCIERGE_LIMIT_RULES)
   const db = getAdminDB()
   let c: typeof conciergeConversation.$inferSelect | undefined
@@ -338,7 +345,7 @@ export async function conciergeWhatsAppTurn(input: { introduced: boolean, contac
     isNew = true
   }
   const words = scrubContact(input.text.slice(0, lim.messageChars)).text
-  const { reply, effects } = await answerAndRecord({
+  const { reply, effects, atCap } = await answerAndRecord({
     c, isNew, month: conciergeMonth(new Date()), settings, lim,
     asked: words,
     stored: words,
@@ -347,6 +354,7 @@ export async function conciergeWhatsAppTurn(input: { introduced: boolean, contac
     ctx: { theme: { slug: '', name: '' }, origin, plan: { date: conciergeToday(), guests: 2, stops: [] }, effects: {}, availabilityDays: lim.availabilityDays, channel: 'whatsapp' },
     whatsappMessages: input.introduced ? 1 : 2
   })
+  if (atCap) return { ended: 'limit' }
   return { conversationId: c.id, reply, link: effects.link?.url ?? null, person: !!effects.person, missed: !reply || !!effects.notUnderstood }
 }
 

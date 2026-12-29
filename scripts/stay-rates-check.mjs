@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { savePrice } from './lib/money-test.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -73,6 +74,7 @@ const contact = { name: 'Rates check guest', phone: '024 000 0044' }
 
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const one = async (q, v) => (await db.query(q, v)).rows[0]
 const ids = []
 let twoStepWas = null
@@ -109,7 +111,7 @@ try {
   r = await savePrice(admin, path(lodgeId), rates)
   check(r.status === 200, `the partner's stay too (got ${r.status} ${r.message})`)
   const audit = await one(`SELECT details FROM audit_log WHERE action = 'product.update' AND target_id = $1 ORDER BY created_at DESC LIMIT 1`, [ownId])
-  check(JSON.parse(audit.details).rates?.some(c => c.field === 'weekendRatePesewas' && c.before === null && c.after === 75000), 'the audit log has the rate before and after')
+  check(JSON.parse(audit.details).change?.some(c => c.field === 'weekendRatePesewas' && c.before === null && c.after === 75000), 'the audit log has the rate before and after')
   for (const [body, words, label] of [
     [{ weekendRatePesewas: 50000 }, /below the weekday/, 'a weekend rate below the weekday rate'],
     [{ netRatePesewas: 90000 }, /below the weekday/, 'a weekday rate raised above the weekend rate'],

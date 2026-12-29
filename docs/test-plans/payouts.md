@@ -91,10 +91,10 @@ As the owner from 0.1. No real money moves in these tests: type any reference.
 
 **Expected:** "Not done: Two-step sign-in required", and the payout stays owed. Turn it back on after.
 
-### B6. The audit entry · 1 min · sysadmin
-**Steps:** System → Audit Log (as sys-admin), search the payout code.
+### B6. What the log keeps · 1 min · sysadmin
+**Steps:** System → Activity (as sys-admin), search the payout code.
 
-**Expected:** A "payout.marked\_paid" entry with the amount and the reference.
+**Expected:** A "payout.marked\_paid" entry with the amount. The reference is on the payout.
 
 ## C. Pay now by Paystack transfer, with the code
 
@@ -230,6 +230,11 @@ Affiliates paid on the list each month for the month before (#533, D228). You ne
 
 **Expected:** A separate payout for the affiliate, marked **Affiliate**, beside Dodi World's partner payout. Any withholding uses Dodi World's kind and counts its year with its partner payouts; Withheld for GRA shows Dodi World once, as a partner.
 
+### F8. A tour organiser on the list · 5 min · sysadmin
+**Steps:** With a tour organiser who had a trip booked and over last month (Organisers G2), build the list. Tap **See the bookings** on their payout, then look at **Monthly statement** → them and last month → **PDF**.
+
+**Expected:** One payout in their name, marked **Affiliate**. Each booking says "Share of a group trip". The PDF starts "Tour organiser:" with their name and lists booking codes, never a guest.
+
 ## G. Partners paid at checkout
 
 On staging with payouts on (0.2), as a sys-admin with two-step sign-in, and withholding tax off (System → Taxes). Paystack must be on its **test** key. Dodi World's island cruise is GH₵350.00 a person net in the seed: change the amounts if yours differs.
@@ -247,7 +252,7 @@ On staging with payouts on (0.2), as a sys-admin with two-step sign-in, and with
 ### G3. Set Dodi World's account and see its subaccount in Paystack · 6 min · sysadmin
 **Steps:** Payouts → **Partner mobile money for pay now** → **Register an account** for Dodi World, with one of Paystack's test mobile-money numbers. Then look in the Paystack test dashboard under Subaccounts.
 
-**Expected:** The card shows the network and the number's last three digits, never the whole number. Paystack has a subaccount named Dodi World. If the card says "Paid from the list only", Paystack refused the subaccount: report G3 with what the audit log's `payout.recipient_registered` row says after `split`.
+**Expected:** The card shows the network and the number's last three digits, never the whole number. Paystack has a subaccount named Dodi World. If the card says "Paid from the list only", Paystack refused the subaccount: report G3 with what System → Activity says went wrong on `payout.recipient_registered`.
 
 ### G4. A booking 3 days ahead pays the partner at checkout · 8 min · sysadmin
 **Steps:** Book a Lake day-out for 3 days from now, 2 guests, keeping only stops that book at once (no "we ask the partner" stop). Pay it in full with Paystack's test mobile money. Open Payouts.

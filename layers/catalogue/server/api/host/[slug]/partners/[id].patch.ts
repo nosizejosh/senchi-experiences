@@ -3,7 +3,7 @@ import { PARTNER_TYPES } from '../../../../../shared/utils/partnerTypes'
 import { and, eq } from 'drizzle-orm'
 import { organization, partnerProfile, partnership, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { whatsappOn } from '~~/server/utils/whatsapp'
 import { PERCENT_RULES, percentProblem, scaleProblem } from '../../../../../shared/utils/percentRules'
@@ -87,10 +87,11 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  await logAuditEvent({
-    userId: user.id, category: 'catalogue', action: 'partner.update', targetType: 'partnership', targetId: deal.id, status: 'success',
-    // Field names only: no contact numbers or payout codes in the audit log
-    details: JSON.stringify({ host: org.slug, name: !!input.name, agreement: Object.keys(input.agreement ?? {}), profile: Object.keys(input.profile ?? {}) })
+  await trace({
+    action: 'partner.update',
+    userId: user.id,
+    subject: { type: 'partnership', id: deal.id },
+    change: [...(input.name ? ['name'] : []), ...Object.keys(input.agreement ?? {}), ...Object.keys(input.profile ?? {})].map(field => ({ field }))
   })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()

@@ -18,7 +18,7 @@ import { gsmText } from '~~/server/utils/sms'
 import { sendTemplate, sendToPhone } from '~~/server/utils/messageLog'
 import { weatherWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 import { safeSubject } from '~~/server/utils/outbox'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { notifyGuest, type Ledger } from '~~/server/utils/notify'
 import { whatsappOn } from '~~/server/utils/whatsapp'
 import { receiptSettings } from '../../shared/utils/receipt'
@@ -338,7 +338,7 @@ export async function guestWeatherChoice(b: { id: string, organizationId: string
   if (!l || l.status === 'cancelled' || l.status === 'declined') throw new BookingError(404, 'That stop isn\'t on this booking.')
   if ('keep' in choice) {
     await db.update(bookingLine).set({ weatherKeptAt: now }).where(eq(bookingLine.id, l.id))
-    await logAuditEvent({ category: 'booking', action: 'booking.weather_kept', targetType: 'booking', targetId: b.code, details: JSON.stringify({ product: stop.product, day: stop.day }) })
+    await trace({ action: 'booking.weather_kept', subject: { type: 'booking', id: b.code }, facts: { product: stop.product, day: stop.day } })
     return { kept: true }
   }
   const [p] = await db.select({ outdoors: product.outdoors, minutes: product.durationMinutes, noticeHours: product.noticeHours }).from(product).where(eq(product.id, l.productId!)).limit(1)
@@ -357,7 +357,7 @@ export async function guestWeatherChoice(b: { id: string, organizationId: string
   const [asked] = await db.update(bookingLine).set({ moveTo: choice.to, moveAskedAt: now, moveNotifiedAt: null, moveAnswer: null, moveAnsweredAt: null })
     .where(and(eq(bookingLine.id, l.id), sql`${bookingLine.moveAskedAt} is null`)).returning({ id: bookingLine.id })
   if (!asked) throw new BookingError(409, 'A move has already been asked for this stop.')
-  await logAuditEvent({ category: 'booking', action: 'booking.move_asked', targetType: 'booking', targetId: b.code, details: JSON.stringify({ product: stop.product, day: stop.day, from: (l.startTime ?? '').slice(0, 5), to: choice.to }) })
+  await trace({ action: 'booking.move_asked', subject: { type: 'booking', id: b.code }, facts: { product: stop.product, day: stop.day, from: (l.startTime ?? '').slice(0, 5), to: choice.to } })
   return { asked: true, to: choice.to }
 }
 
@@ -404,7 +404,7 @@ export async function notifyPartnerMoves(): Promise<string[]> {
     }
     else if (!phone && r.has_login && tried) result.sms = 'no_address'
     if (Object.keys(result).length) {
-      await logAuditEvent({ category: 'booking', action: 'partner.move_told', targetType: 'booking', targetId: r.code, status: Object.values(result).some(v => v === 'sent' || v === 'held') ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, ...(r.has_login ? {} : { staff: true }), ...result }) })
+      await trace({ action: 'partner.move_told', subject: { type: 'booking', id: r.code }, outcome: Object.values(result).some(v => v === 'sent' || v === 'held') ? 'success' : 'failure', facts: { product: r.product_slug, partner: r.partner_slug, ...(r.has_login ? {} : { staff: true }), ...result } })
       told.push(`${r.code} ${r.product_slug}: ${Object.entries(result).map(([k, v]) => `${r.has_login || k !== 'email' ? '' : 'staff '}${k} ${v}`).join(', ')}`)
     }
     const sent = [email, ...(phone ? [phone] : [])]
@@ -507,7 +507,7 @@ export async function answerMove(lineId: string, who: { partnerId: string } | { 
     if (answer === 'yes') await groupLooksAgain(tx, found.bookingId)
     return { code: b.code, product: l.productSlug, from: (l.startTime ?? '').slice(0, 5), to: l.moveTo }
   })
-  await logAuditEvent({ userId: by.userId, category: 'booking', action: `booking.move_${answer === 'yes' ? 'accepted' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ product: result.product, from: result.from, to: result.to, by: 'partnerId' in who ? 'partner' : 'staff', ...(by.via ? { through: by.via } : {}) }) })
+  await trace({ action: `booking.move_${answer === 'yes' ? 'accepted' : 'declined'}`, userId: by.userId, subject: { type: 'booking', id: result.code }, facts: { product: result.product, from: result.from, to: result.to, by: 'partnerId' in who ? 'partner' : 'staff', ...(by.via ? { through: by.via } : {}) } })
   return result
 }
 
