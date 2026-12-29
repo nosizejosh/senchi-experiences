@@ -375,14 +375,16 @@ try {
   const b6 = await book(GUEST, [ASK], inDays(36))
   await pay(b6)
   await waitFor(() => sent(PARTNER, 'partner_ask').length === 3)
+  // The email has a row of its own since #1007
+  const askOnWhatsApp = async () => (await logs(b6.code, 'partner_ask')).find(x => x.template)
   const texted = () => texts(PARTNER).filter(t => t.message.includes('waiting') || t.message.includes('answer by') || t.message.includes('Answer by'))
-  await waitFor(async () => (await logs(b6.code, 'partner_ask'))[0]?.status === 'sent', 10_000)
+  await waitFor(async () => (await askOnWhatsApp())?.status === 'sent', 10_000)
   const beforeText = texts(PARTNER).length
-  await db.query(`UPDATE message_log SET sent_at = now() - interval '31 minutes' WHERE kind = 'partner_ask' AND subject = $1`, [(await lineOf(b6.code)).id])
+  await db.query(`UPDATE message_log SET sent_at = now() - interval '31 minutes' WHERE kind = 'partner_ask' AND channel = 'whatsapp' AND subject = $1`, [(await lineOf(b6.code)).id])
   await waitFor(() => texts(PARTNER).length > beforeText)
-  await logged1(b6.code, 'partner_ask', m => m.cover === 'sent')
-  l = await logs(b6.code, 'partner_ask')
-  check(texts(PARTNER).length === beforeText + 1 && l[0].cover === 'sent' && l[0].cover_text === null, `one text to the partner (${texts(PARTNER).length - beforeText}, ${l[0].cover})`)
+  await waitFor(async () => (await askOnWhatsApp())?.cover === 'sent', 30_000)
+  const covered = await askOnWhatsApp()
+  check(texts(PARTNER).length === beforeText + 1 && covered.cover === 'sent' && covered.cover_text === null, `one text to the partner (${texts(PARTNER).length - beforeText}, ${covered.cover})`)
   check(texted().length <= 1 && !(await logs(b6.code, 'payment_receipt'))[0].cover, 'and none yet for a receipt, which can wait')
 
   console.log('== weather news by WhatsApp is handled once, not looked at again every minute (#817)')
@@ -836,7 +838,7 @@ try {
   const kinds = new Set(named.map(m => m.template.name))
   check(!!BRAND && kinds.size >= 12 && named.every(m => allValues(m).filter(v => v === BRAND).length === 1), `every template sent says the platform's name once (${named.length} messages, ${kinds.size} kinds)`)
   r = await admin('GET', '/api/admin/whatsapp')
-  check(r.status === 200 && r.json.on && r.json.templates.length === 23 && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, 23 templates not sent yet, no secret (got ${r.status}, ${r.json?.templates?.length})`)
+  check(r.status === 200 && r.json.on && r.json.templates.length === 24 && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, 24 templates not sent yet, no secret (got ${r.status}, ${r.json?.templates?.length})`)
   r = await admin('POST', '/api/admin/whatsapp/templates', { confirm: true })
   check(r.status === 403 && !Object.keys(listed).length, `sending them to Meta needs two-step sign-in (got ${r.status})`)
 

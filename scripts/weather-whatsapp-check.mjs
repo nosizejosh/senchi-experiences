@@ -21,6 +21,10 @@
  *   refused for a day, or for an hour with the stop tomorrow, is raised for a
  *   person, once. Not to a supplier who has answered, nor about a refund
  *   whose booking has been cancelled;
+ * - a partner's ask on a new booking and the notices of an in-stay order
+ *   (#1007, D462): the same, and a person is told to call in time to answer or
+ *   before the order is due; one refused and then moved goes with the new time;
+ *   the host's phones aren't taken as told when none could be;
  * - no number in the log.
  *
  * Usage: SERVER_LOG=server.log NODE_ENV=test node scripts/weather-whatsapp-check.mjs
@@ -33,7 +37,7 @@ import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, fakePaystack, handled, inDays, notify, person, waitFor } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, paidOrder, person, waitFor } from './lib/money-test.mjs'
 import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -62,6 +66,7 @@ const TOKEN = 'ci-weather-whatsapp-token'
 const WX = `test-wxw-cruise-${RUN}`
 const IN = `test-wxw-class-${RUN}`
 const WX_NAME = `Wxw cruise ${RUN}`
+const ASK = `test-wxw-lunch-${RUN}`
 const DAY = inDays(3)
 
 /* Meta: every try is kept; `busy` numbers are told to wait (https://developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes, 130429) */
@@ -164,7 +169,10 @@ const products = []
 const eventKeys = []
 /** Senchi's other owners and admins, members while its emails are counted, and the membership made for the sys-admin */
 let steppedDown = []
-let madeMember = null
+const madeMembers = []
+const madeUsers = []
+/** Dodi World's own number, put back at the end */
+let dodi = null
 let ip = 0
 const from = () => `10.98.0.${++ip}`
 const one = async (text, args) => (await db.query(text, args)).rows[0]
@@ -175,8 +183,8 @@ async function job(queue) {
   if (state !== 'completed') throw new Error(`${queue} ended as ${state}`)
 }
 const minute = () => job('bookings.partner-timeouts')
-async function trip(phone, email) {
-  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: DAY, guests: 2, stops: [WX], times: { [WX]: '14:00' }, idempotencyKey: randomUUID(), contact: { name: `Wxw Guest ${RUN}`, phone, ...(email ? { email } : {}) }, acceptTerms: true }, from())
+async function trip(phone, email, slug = WX) {
+  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: DAY, guests: 2, stops: [slug], times: { [slug]: '14:00' }, idempotencyKey: randomUUID(), contact: { name: `Wxw Guest ${RUN}`, phone, ...(email ? { email } : {}) }, acceptTerms: true }, from())
   if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
   const b = r.json
   codes.push(b.code)
@@ -202,11 +210,12 @@ try {
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
   const host = (await one(`SELECT id FROM organization WHERE slug = 'senchi'`)).id
   const deal = await one(`SELECT p.id, p.partner_organization_id AS partner FROM partnership p JOIN organization o ON o.id = p.partner_organization_id WHERE p.host_organization_id = $1 AND o.slug = 'dodi-world'`, [host])
-  for (const [slug, name, kind, sup, part, outdoors] of [[WX, WX_NAME, 'experience', deal.partner, deal.id, true], [IN, `Wxw class ${RUN}`, 'meal', host, null, false]]) {
+  for (const [slug, name, kind, sup, part, outdoors] of [[WX, WX_NAME, 'experience', deal.partner, deal.id, true], [IN, `Wxw class ${RUN}`, 'meal', host, null, false], [ASK, `Wxw lunch ${RUN}`, 'meal', deal.partner, deal.id, false]]) {
     const { id } = await one(`INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, lat, lng, outdoors, weather_rain_mm)
       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, 'per_person', $7, 26300, 'instant', 'published', true, true, current_date, 60, 6.2546, 0.0839, $8, 2) RETURNING id`, [host, sup, part, slug, kind, name, part ? 20000 : null, outdoors])
     products.push(id)
-    await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00,14:00}', 40, current_date)`, [host, id])
+    if (slug === ASK) await db.query(`UPDATE product SET booking_mode = 'on_request' WHERE id = $1`, [id])
+    await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00,14:00}', 100, current_date)`, [host, id])
   }
   const b = {}
   for (const [k, phone, email] of [['warned', WARNED], ['moved', MOVED], ['changed', CHANGED], ['stopped', STOPPED], ['kept', KEPT], ['busy', BUSY], ['texted', TEXTED], ['refused', REFUSED], ['later', LATER]]) b[k] = await trip(phone, email)
@@ -333,7 +342,7 @@ try {
     const adminId = (await one(`SELECT id FROM "user" WHERE email = $1`, [adminEmails.split(',')[0].trim()])).id
     steppedDown = (await db.query(`UPDATE member SET role = 'member' WHERE organization_id = $1 AND role IN ('owner', 'admin') AND user_id <> $2 RETURNING id, (SELECT m.role FROM member m WHERE m.id = member.id) AS was`, [host, adminId])).rows
     const mine = await one(`SELECT id, role FROM member WHERE organization_id = $1 AND user_id = $2`, [host, adminId])
-    madeMember = mine ? null : (await one(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, 'owner', now()) RETURNING id`, [host, adminId])).id
+    if (!mine) madeMembers.push((await one(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, 'owner', now()) RETURNING id`, [host, adminId])).id)
     // The class now costs less than the cruise, whose terms give all of it back: a swap owes money back
     await db.query(`UPDATE product SET guest_price_pesewas = 10000 WHERE slug = $1`, [IN])
     const m = {}
@@ -452,8 +461,187 @@ try {
     mails.refuse = false
   }
 
+  console.log('== a partner\'s ask on a new booking, and an order from the flat (#1007, D462)')
+  {
+    const adminId = (await one(`SELECT id FROM "user" WHERE email = $1`, [adminEmails.split(',')[0].trim()])).id
+    // Dodi World's emails go to the sys-admin alone, whom the outbox lets through, and it has no number
+    dodi = await one(`SELECT o.id, p.whatsapp_contact AS phone FROM organization o JOIN partner_profile p ON p.organization_id = o.id WHERE o.slug = 'dodi-world'`)
+    steppedDown.push(...(await db.query(`UPDATE member SET role = 'member' WHERE organization_id = $1 AND role IN ('owner', 'admin') AND user_id <> $2 RETURNING id, (SELECT m.role FROM member m WHERE m.id = member.id) AS was`, [dodi.id, adminId])).rows)
+    if (!await one(`SELECT id FROM member WHERE organization_id = $1 AND user_id = $2`, [dodi.id, adminId])) madeMembers.push((await one(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, 'owner', now()) RETURNING id`, [dodi.id, adminId])).id)
+    const number = phone => db.query('UPDATE partner_profile SET whatsapp_contact = $2 WHERE organization_id = $1', [dodi.id, phone])
+    await number(null)
+    const KINDS = ['partner_ask', 'in_stay_partner', 'in_stay_late']
+    const tried = (x, about = '') => mails.tries.filter(t => t.subject.includes(x.code) && t.subject.includes(about) && !t.subject.includes('A message that matters')).length
+    const sentTo = (x, about = '') => [...mails.went.values()].filter(t => t.subject.includes(x.code) && t.subject.includes(about) && !t.subject.includes('A message that matters'))
+    const aged = (x, first, last) => db.query(`UPDATE message_log SET created_at = now() - $2::interval, updated_at = now() - $3::interval WHERE kind = ANY($4) AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [x.code, first, last, KINDS])
+    const raised = async x => (await db.query(`SELECT dedupe_key AS key, detail FROM money_attention WHERE booking_code = $1`, [x.code])).rows
+    const row = async (x, kind) => (await db.query(`SELECT m.status FROM message_log m JOIN booking b ON b.id = m.booking_id WHERE b.code = $1 AND m.kind = $2 AND m.channel = 'email'`, [x.code, kind])).rows.map(t => t.status).join()
+    const ask = (phone = '+447700900620') => trip(phone, null, ASK)
+    // Nothing may ask while the bookings are being made
+    mails.refuse = true
+    const a = { refused: await ask(), hour: await ask('+447700900621'), soon: await ask('+447700900622') }
+    if ((await line(a.refused)).status !== 'requested') throw new Error('the lunch is not on request')
+    for (let i = 0; i < 3; i++) await minute()
+    const early = [tried(a.refused), (await line(a.refused)).partner_notified_at]
+    // The third is due in 20 minutes: half the time from the first refusal is up before an hour is
+    await aged(a.hour, '61 minutes', '5 minutes')
+    await aged(a.soon, '21 minutes', '5 minutes')
+    await db.query(`UPDATE booking_line SET partner_due_at = now() + interval '20 minutes' WHERE id = $1`, [(await line(a.soon)).id])
+    await minute()
+    await minute()
+    const [told0, told1, told2] = [await raised(a.refused), await raised(a.hour), await raised(a.soon)]
+    check(told0.length === 0 && told1.length === 1 && told1[0].key.startsWith('untold:partner_ask:') && /couldn't be asked for Wxw lunch .*Call them, then record their yes or no/.test(told1[0].detail) && !(await line(a.hour)).partner_notified_at, `an ask refused for an hour: a person is told to call, once, and the tries go on (${told0.length}, ${told1.map(x => x.detail)})`)
+    check(told2.length === 1, `with 20 minutes left to answer, sooner than an hour (${told2.length})`)
+    mails.refuse = false
+    await aged(a.refused, '30 minutes', '11 minutes')
+    await minute()
+    await minute()
+    check(early[0] === 1 && early[1] === null && sentTo(a.refused, 'Please answer').length === 1 && tried(a.refused) === 2 && !!(await line(a.refused)).partner_notified_at, `an ask the email service refused: tried once in three runs, not marked as told, then it goes once (${early[0]}, ${early[1]}, ${sentTo(a.refused, 'Please answer').length}, ${tried(a.refused)} tries)`)
+
+    a.killed = await ask('+447700900623')
+    mails.killOn = a.killed.code
+    await boss.send('bookings.partner-timeouts', {})
+    await restart()
+    const leftBy = { row: await row(a.killed, 'partner_ask'), marked: !!(await line(a.killed)).partner_notified_at }
+    await minute()
+    const soonAfter = tried(a.killed)
+    await aged(a.killed, '12 minutes', '11 minutes')
+    await minute()
+    await minute()
+    check(leftBy.row === 'sending' && !leftBy.marked && soonAfter === 1 && sentTo(a.killed).length === 1 && tried(a.killed) === 2 && !!(await line(a.killed)).partner_notified_at, `the server killed while sending an ask: not within 10 minutes, then once (${JSON.stringify(leftBy)}; ${soonAfter}, ${tried(a.killed)} tries, ${sentTo(a.killed).length} went)`)
+
+    // Their phone has it: nobody needs to call, though the email is refused
+    mails.refuse = true
+    await number(TEXTED)
+    a.phoned = await ask('+447700900624')
+    await minute()
+    await aged(a.phoned, '61 minutes', '5 minutes')
+    await minute()
+    const onPhone = tries.filter(t => t.to === TEXTED && !t.wait && t.words.includes(a.phoned.code)).length
+    check(onPhone === 1 && !(await raised(a.phoned)).length && !(await line(a.phoned)).partner_notified_at, `their phone has it: nobody is told to call, and the email is still tried (${onPhone}, ${(await raised(a.phoned)).length})`)
+    // …and called off before the email went, they are told so: they had heard of it
+    await db.query(`UPDATE booking_line SET status = 'cancelled' WHERE id = $1`, [(await line(a.phoned)).id])
+    await db.query(`UPDATE booking SET status = 'cancelled', cancel_reason = 'guest' WHERE code = $1`, [a.phoned.code])
+    await db.query(`INSERT INTO audit_log (category, action, target_type, target_id, status, details, created_at) VALUES ('booking', 'booking.cancelled', 'booking', $1, 'success', '{}', now())`, [a.phoned.code])
+    await job('whatsapp.sweep')
+    const off = tries.filter(t => t.to === TEXTED && t.words.includes(a.phoned.code) && t.words.includes(`Wxw lunch ${RUN}`)).length
+    check(off === 2, `a booking called off meanwhile: they are told, having heard of it by phone (${off - 1})`)
+    // Every message refused: one was called instead, as card 8 asked. The other said yes while its email was still on its way
+    const called = [a.hour, a.soon]
+    await db.query(`DELETE FROM money_attention WHERE booking_code = $1`, [a.soon.code])
+    await db.query(`UPDATE message_log SET status = 'sending' WHERE kind = 'partner_ask' AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [a.soon.code])
+    for (const x of called) {
+      await db.query(`UPDATE booking_line SET status = 'cancelled', partner_notified_at = NULL, answered_at = NULL WHERE id = $1`, [(await line(x)).id])
+      await db.query(`UPDATE booking SET status = 'cancelled', cancel_reason = 'guest' WHERE code = $1`, [x.code])
+      await db.query(`INSERT INTO audit_log (category, action, target_type, target_id, status, details, created_at) VALUES ('booking', 'booking.cancelled', 'booking', $1, 'success', '{}', now())`, [x.code])
+    }
+    // Their number was put on file since, so the ask reached it: as if it hadn't
+    await db.query(`DELETE FROM message_log WHERE channel <> 'email' AND booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [called.map(x => x.code)])
+    const heardBy = x => tries.filter(t => t.to === TEXTED && t.words.includes(x.code)).length
+    const before = called.map(heardBy)
+    await job('whatsapp.sweep')
+    const heardOff = called.map((x, i) => heardBy(x) - before[i])
+    check(heardOff.join() === '1,1', `called off after a person was asked to call them, or while the ask was still on its way: they are told (${heardOff})`)
+    await number(null)
+
+    const unit = (await one('SELECT u.id, u.label FROM stay_unit u WHERE u.organization_id = $1 LIMIT 1', [host]))
+    if (!unit) throw new Error('no flat with a card to order from')
+    /** A paid order for one thing on a trip, as joinBooking() leaves it */
+    const order = async (phone, slug, supplier, time = '18:00') => {
+      const x = await trip(phone)
+      await paidOrder(db, x.code, 26300, paystack.state.nextId++)
+      const o = await one('SELECT o.id, o.booking_id FROM stay_order o JOIN booking b ON b.id = o.booking_id WHERE b.code = $1', [x.code])
+      const p = await one('SELECT id, name FROM product WHERE slug = $1', [slug])
+      const l = await one(`INSERT INTO booking_line (id, organization_id, booking_id, product_id, supplier_organization_id, product_slug, label, price_basis, booking_mode, sort_order, day, on_date, start_time, units, unit_label, unit_price_pesewas, amount_pesewas, status, unit_net_pesewas, stay_order_id)
+        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, 'per_person', 'instant', 9, 0, $7, $8, 1, '1 person', 26300, 26300, 'accepted', 20000, $9) RETURNING id`, [host, o.booking_id, p.id, supplier, slug, p.name, DAY, time, o.id])
+      const i = await one(`INSERT INTO stay_order_item (id, organization_id, order_id, booking_id, product_id, supplier_organization_id, product_slug, label, price_basis, on_date, start_time, people, units, unit_label, unit_price_pesewas, amount_pesewas, unit_net_pesewas, booking_line_id, status)
+        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, 'per_person', $8, $9, 1, 1, '1 person', 26300, 26300, 20000, $10, 'new') RETURNING id`, [host, o.id, o.booking_id, p.id, supplier, slug, p.name, DAY, time, l.id])
+      return { ...x, order: o.id, item: i.id, line: l.id }
+    }
+    const orderRow = x => one('SELECT * FROM stay_order WHERE id = $1', [x.order])
+    const lineRow = x => one('SELECT * FROM booking_line WHERE id = $1', [x.line])
+    mails.refuse = true
+    const o = { refused: await order('+447700900630', ASK, dodi.id), moved: await order('+447700900631', ASK, dodi.id), called: await order('+447700900632', ASK, dodi.id) }
+    await minute()
+    await minute()
+    const once = [tried(o.refused, 'Booked:'), (await lineRow(o.refused)).partner_notified_at]
+    // Moved before the partner had heard of it
+    await db.query(`UPDATE booking_line SET start_time = '19:30' WHERE id = $1`, [o.moved.line])
+    await aged(o.called, '61 minutes', '5 minutes')
+    await minute()
+    const call = await raised(o.called)
+    mails.refuse = false
+    await aged(o.refused, '30 minutes', '11 minutes')
+    await aged(o.moved, '30 minutes', '11 minutes')
+    await minute()
+    await minute()
+    check(once[0] === 1 && once[1] === null && sentTo(o.refused, 'Booked:').length === 1 && !!(await lineRow(o.refused)).partner_notified_at, `a partner's notice of an order, refused: once in two runs, then it goes once (${once[0]}, ${once[1]}, ${sentTo(o.refused, 'Booked:').length})`)
+    check(sentTo(o.moved).length === 1 && / 19:30\./.test(sentTo(o.moved)[0].text), `moved before they had heard: one notice, with the new time (${sentTo(o.moved).map(t => t.text.split('\n')[0])})`)
+    check(call.length === 1 && call[0].key.startsWith('untold:in_stay_partner:') && /couldn't be told/.test(call[0].detail), `refused for an hour: a person is told to call them (${call.map(x => x.detail)})`)
+    o.killed = await order('+447700900633', ASK, dodi.id)
+    mails.killOn = o.killed.code
+    await boss.send('bookings.partner-timeouts', {})
+    await restart()
+    const midway = [await row(o.killed, 'in_stay_partner'), (await lineRow(o.killed)).partner_notified_at]
+    await aged(o.killed, '12 minutes', '11 minutes')
+    await minute()
+    await minute()
+    check(midway[0] === 'sending' && midway[1] === null && sentTo(o.killed, 'Booked:').length === 1, `the server killed while telling them: they hear once, later (${midway}, ${sentTo(o.killed, 'Booked:').length})`)
+
+    // Paid at the last minute: told of up to two hours after its time, then a person calls, once
+    const at = async (x, ago) => db.query(`UPDATE booking_line SET on_date = ((now() at time zone 'utc') - $2::interval)::date, start_time = to_char((now() at time zone 'utc') - $2::interval, 'HH24:MI') WHERE id = $1`, [x.line, ago])
+    mails.refuse = true
+    o.justNow = await order('+447700900636', ASK, dodi.id)
+    o.over = await order('+447700900637', ASK, dodi.id)
+    await db.query('DELETE FROM message_log WHERE line_id = ANY($1)', [[o.justNow.line, o.over.line]])
+    await at(o.justNow, '20 minutes')
+    await at(o.over, '3 hours')
+    mails.refuse = false
+    await minute()
+    await minute()
+    const overCall = await raised(o.over)
+    check(sentTo(o.justNow, 'Booked:').length === 1 && !sentTo(o.over).length && overCall.length === 1 && /was never told: its time had passed/.test(overCall[0].detail) && !!(await lineRow(o.over)).partner_notified_at, `an order whose time has just passed is still told; one three hours gone is a person's to call about (${sentTo(o.justNow, 'Booked:').length}, ${overCall.map(x => x.detail)})`)
+
+    // The host's own: a phone no push service takes, and an order nobody looks at
+    await db.query(`INSERT INTO host_push (id, organization_id, user_id, endpoint, p256dh, auth) VALUES (gen_random_uuid(), $1, $2, $3, 'not-a-key', 'not-a-key')`, [host, adminId, `https://fcm.googleapis.com/fcm/send/wxw-${RUN}`])
+    // …and one whose person has left the host: gone for good, it isn't a phone that got it
+    const left = (await one(`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at) VALUES (gen_random_uuid(), 'Left', $1, true, now(), now()) RETURNING id`, [`wxw-${RUN}@example.com`])).id
+    madeUsers.push(left)
+    await db.query(`INSERT INTO host_push (id, organization_id, user_id, endpoint, p256dh, auth) VALUES (gen_random_uuid(), $1, $2, $3, 'not-a-key', 'not-a-key')`, [host, left, `https://fcm.googleapis.com/fcm/send/left/wxw-${RUN}`])
+    mails.refuse = true
+    const h = { seen: await order('+447700900634', IN, host), call: await order('+447700900635', IN, host), off: await order('+447700900638', IN, host) }
+    // Two things in one order
+    await db.query(`INSERT INTO stay_order_item (id, organization_id, order_id, booking_id, product_id, supplier_organization_id, product_slug, label, price_basis, on_date, start_time, people, units, unit_label, unit_price_pesewas, amount_pesewas, unit_net_pesewas, status)
+      SELECT gen_random_uuid(), organization_id, order_id, booking_id, product_id, supplier_organization_id, product_slug, label, price_basis, on_date, '20:00', people, units, unit_label, unit_price_pesewas, amount_pesewas, unit_net_pesewas, 'new' FROM stay_order_item WHERE id = $1`, [h.seen.item])
+    // A stay called off: nobody is chased about its order
+    await db.query(`UPDATE booking SET status = 'cancelled', cancel_reason = 'guest' WHERE code = $1`, [h.off.code])
+    await minute()
+    const pushed = (await orderRow(h.seen)).notified_at
+    await db.query(`UPDATE stay_order SET paid_at = now() - interval '3 hours' WHERE id = ANY($1)`, [[h.seen.order, h.call.order, h.off.order]])
+    await minute()
+    await minute()
+    const late = [tried(h.seen, 'Not seen yet'), (await orderRow(h.seen)).late_told_at]
+    check(pushed === null && !!(await orderRow(h.seen)).notified_at, `an order no phone could be told of isn't taken as told, until the owners are emailed instead (${pushed})`)
+    await aged(h.call, '61 minutes', '5 minutes')
+    await minute()
+    const callHost = await raised(h.call)
+    mails.refuse = false
+    await aged(h.seen, '30 minutes', '11 minutes')
+    await minute()
+    await minute()
+    check(late[0] === 1 && late[1] === null && sentTo(h.seen, 'Not seen yet').length === 1 && !!(await orderRow(h.seen)).late_told_at, `the email that nobody has seen an order, refused: once in two runs, then it goes once (${late}, ${sentTo(h.seen, 'Not seen yet').length})`)
+    check(callHost.length === 1 && callHost[0].key.startsWith('untold:in_stay_late:') && /Nobody at .* has seen an order/.test(callHost[0].detail), `refused for an hour: a person is told to call the host (${callHost.map(x => x.detail)})`)
+    check(!tried(h.off, 'Not seen yet') && !(await raised(h.off)).length && !(await orderRow(h.off)).notified_at, `the order of a stay that was called off: no phone, no email, nobody to call (${tried(h.off, 'Not seen yet')})`)
+    // A move makes that one new again, though the other is still unseen, and the owners hear of it too
+    await db.query(`UPDATE stay_order_item SET moved_at = now() - interval '2 hours' WHERE id = $1`, [h.seen.item])
+    await db.query(`UPDATE stay_order SET late_told_at = NULL WHERE id = $1`, [h.seen.order])
+    await minute()
+    await minute()
+    check(sentTo(h.seen, 'Not seen yet').length === 2, `moved, so new again, and still not seen: they are emailed about that, once (${sentTo(h.seen, 'Not seen yet').length})`)
+  }
+
   const kept = readFileSync(LOG, 'utf8').slice(logFrom)
-  check(!/44 ?7700 ?900[56]1|24 ?000 ?007[123]/.test(kept) && !kept.includes(`wxw-${RUN}@`) && !kept.includes(TOKEN) && !kept.includes('[unhandled]'), 'no number, address or token in the log, and no unhandled error')
+  check(!/44 ?7700 ?900[56][0-9]|24 ?000 ?007[123]/.test(kept) && !kept.includes(`wxw-${RUN}@`) && !kept.includes(TOKEN) && !kept.includes('[unhandled]'), 'no number, address or token in the log, and no unhandled error')
 }
 catch (err) {
   console.error(err)
@@ -466,11 +654,17 @@ finally {
   }
   closeSync(log)
   for (const x of steppedDown) await db.query('UPDATE member SET role = $2 WHERE id = $1', [x.id, x.was])
-  if (madeMember) await db.query('DELETE FROM member WHERE id = $1', [madeMember])
+  if (madeMembers.length) await db.query('DELETE FROM member WHERE id = ANY($1)', [madeMembers])
+  if (dodi) await db.query('UPDATE partner_profile SET whatsapp_contact = $2 WHERE organization_id = $1', [dodi.id, dodi.phone])
+  await db.query(`DELETE FROM host_push WHERE endpoint LIKE $1`, [`%/wxw-${RUN}`])
+  if (madeUsers.length) await db.query('DELETE FROM "user" WHERE id = ANY($1)', [madeUsers])
   await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [codes])
   await db.query(`DELETE FROM whatsapp_stop WHERE contact_hash IN (SELECT to_hash FROM message_log m JOIN booking b ON b.id = m.booking_id WHERE b.code = ANY($1))`, [codes])
   const ids = (await db.query('SELECT id FROM booking WHERE code = ANY($1)', [codes])).rows.map(x => x.id)
   for (const t of ['payment_refund', 'hold', 'weather_change', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id = ANY($1)`, [ids])
+  await db.query('DELETE FROM stay_order_item WHERE booking_id = ANY($1)', [ids])
+  await db.query('UPDATE booking_line SET stay_order_id = NULL WHERE booking_id = ANY($1)', [ids])
+  await db.query('DELETE FROM stay_order WHERE booking_id = ANY($1)', [ids])
   await db.query('DELETE FROM booking WHERE id = ANY($1)', [ids])
   if (eventKeys.length) await db.query('DELETE FROM payment_event WHERE event_key = ANY($1)', [eventKeys])
   for (const t of ['slot', 'schedule_rule']) await db.query(`DELETE FROM ${t} WHERE product_id = ANY($1)`, [products])

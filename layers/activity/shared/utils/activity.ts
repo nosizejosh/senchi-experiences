@@ -63,6 +63,8 @@ const WORDS = new Set([
   'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed', 'day_started', 'unpaid', 'found', 'none',
   // What becomes of someone reported in People around (#982)
   'back', 'off',
+  // Who can join a shared plan (#1130)
+  'link', 'ask',
   // What code did, or why, that was a sentence in the old log (#1037)
   'organiser', 'stay_moved', 'booking_page', 'transfer_paid_back', 'transfer_reversed', 'in_stay_off', 'in_stay_on_credit', 'refund', 'quote_ran_out', 'shares_unpaid', 'all_said_yes', 'nothing_to_charge', 'guest_forgotten',
   // How long an event is kept (#1035)
@@ -73,6 +75,12 @@ const WORDS = new Set([
   'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
   // The atlas: how far an experience has come, who told us, and what made two entries one (#1109)
   'heard', 'located', 'verified', 'tried', 'bookable', 'tip', 'lead', 'office', 'catalogue', 'phone', 'name', 'person',
+  // What became of a rule's task (#1089): RUN_STATUSES in server/database/schema/rules.ts
+  'open', 'waiting', 'acting', 'done', 'passed', 'nothing', 'undone',
+  // …and of what waited for a yes (#1090): APPROVAL_STATUSES beside it
+  'doing', 'approved', 'unsure', 'withdrawn',
+  // Why a measure over its limit has no number (WHY_NOT in layers/rules/shared/measures/sums.ts)
+  'refunds_over_sales',
   // What needed a person (server/database/schema/alerts.ts)
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])
@@ -91,6 +99,8 @@ const FACTS: Record<string, FactKind[]> = {
   item: ['id'], line: ['id'], change: ['id', 'word'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], photo: ['id'], member: ['id'], card: ['last4'], tester: ['id'], affiliate: ['id'], version: ['count', 'day'],
   // An AI desk's call (#1093, D435): the desk, its instructions and their version, the model, a tool of ours, how many times the model was asked
   desk: ['slug'], prompt: ['slug'], promptVersion: ['count'], model: ['slug'], tool: ['slug'], calls: ['count'],
+  // A rule's playbook and why it ran (#1089, D449): the rule and its measure by name, the number and the limit it was over, in the measure's own unit
+  rule: ['slug'], playbook: ['slug'], measure: ['slug'], level: ['count'], value: ['amount'], limit: ['amount'],
   // A scout's prospect: its area, and what it offers (#1102)
   area: ['id'], category: ['slug'], metres: ['count'],
   // An atlas entry: who told us, and the one it was merged into (#1109)
@@ -193,7 +203,7 @@ export function activityAction(action: string): string {
 const KIND_OF: Record<string, ActivityKind> = {
   booking: 'booking', company: 'booking', referral: 'booking', rating: 'booking',
   product: 'product', schedule: 'product', trail: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product',
-  rules: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
+  rules: 'settings', risk: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
   auth: 'team', brand: 'team', organiser: 'team', org: 'team', profile: 'team', user: 'team', application: 'team', created_by_platform: 'team', host_requested: 'team', kind_changed: 'team', change_email: 'team',
   reset_password: 'message', verification: 'message', change_email_link: 'message', change_email_notice: 'message', in_stay_order_late: 'message'
 }

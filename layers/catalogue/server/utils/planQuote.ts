@@ -1,10 +1,12 @@
-import { and, asc, eq, gte, inArray, lte, ne, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNull, lte, ne, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { affiliate, partnership, policyPreset, product, promoCode, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getCodeSettings } from '../../../booking/server/utils/codeSettings'
 import { foundingOff, foundingUntil } from '../../../booking/shared/utils/codes'
 import { getTaxSettings } from './taxSettings'
 import { stayRateColumns } from './stayRateColumns'
+import { bookingModeNow, instantPaused } from './instantPause'
+import { modeNow } from '../../shared/utils/instantPause'
 import { taxBreakdown } from '../../shared/utils/tax'
 import type { CancellationTier, RefundTier } from '~~/server/database/schema'
 import { readDepartures, readStaySpace, type SpaceIgnore } from '../../../booking/server/utils/staySpace'
@@ -224,7 +226,9 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
         childSeats: product.childSeats,
         vehicle: product.vehicle,
         ride: product.ride,
-        bookingMode: product.bookingMode,
+        bookingMode: bookingModeNow,
+        // An occasion names its own way of booking a stop: a paused partner's is on request there too (#1089, D450)
+        instantPaused,
         dailyInstantAllotment: product.dailyInstantAllotment,
         partnerCancellation: product.partnerCancellation,
         netRatePesewas: product.netRatePesewas,
@@ -288,7 +292,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       ...(p.vehicle ? { unit: vehicleOf(p.vehicle) } : {}),
       minNights: p.minNights,
       rates: ratesOf(p),
-      bookingMode: item?.booking ?? p.bookingMode,
+      bookingMode: modeNow(item?.booking, p.instantPaused) ?? p.bookingMode,
       rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
       exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity })),
       day: Math.min(dayOf.get(slug) ?? 0, lastDay),
@@ -417,7 +421,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       priceBasis: p.priceBasis as PriceBasis,
       guestPricePesewas: priceOf(p),
       maxGuests: p.maxGuests,
-      bookingMode: fromBundle.get(slug)?.booking ?? p.bookingMode,
+      bookingMode: modeNow(fromBundle.get(slug)?.booking, p.instantPaused) ?? p.bookingMode,
       hasSchedule: rules.some(r => r.productId === p.id),
       dailyInstantAllotment: p.dailyInstantAllotment,
       ownTerms: ownTerms(p.partnerCancellation),
@@ -529,7 +533,7 @@ const REFERRAL_USES = 1_000_000
 export async function checkAffiliateLink(ref: { slug: string, days: number }): Promise<PromoOutcome | null> {
   const a = (await getCodeSettings()).settings.affiliate
   if (!a.enabled || a.guestOffPesewas <= 0 || ref.days >= a.linkDays) return null
-  const [row] = await getAdminDB().select({ id: affiliate.id, name: affiliate.name }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true))).limit(1)
+  const [row] = await getAdminDB().select({ id: affiliate.id, name: affiliate.name }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true), isNull(affiliate.organiserId))).limit(1)
   if (!row) return null
   return { ok: true, code: '', label: `${row.name}'s link`, amountPesewas: a.guestOffPesewas, left: null, minSpendPesewas: null, affiliateId: row.id }
 }

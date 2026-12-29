@@ -1,6 +1,6 @@
 {
-  "id": "84d8546b-9913-494c-8aaf-c889617dde64",
-  "prevId": "e29cd856-f8ca-4da1-bba8-974230727079",
+  "id": "6ad5fb40-99fb-4e3a-b07e-eec6bbad021b",
+  "prevId": "9d211800-17a7-43aa-a04e-7aeb38e226c9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4128,6 +4128,12 @@
         "answer_hours": {
           "name": "answer_hours",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "instant_paused_at": {
+          "name": "instant_paused_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -21534,190 +21540,8 @@
       },
       "isRLSEnabled": false
     },
-    "public.atlas_apart": {
-      "name": "atlas_apart",
-      "schema": "",
-      "columns": {
-        "a": {
-          "name": "a",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "b": {
-          "name": "b",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "said_by": {
-          "name": "said_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "atlas_apart_a_atlas_entry_id_fk": {
-          "name": "atlas_apart_a_atlas_entry_id_fk",
-          "tableFrom": "atlas_apart",
-          "tableTo": "atlas_entry",
-          "columnsFrom": [
-            "a"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "atlas_apart_b_atlas_entry_id_fk": {
-          "name": "atlas_apart_b_atlas_entry_id_fk",
-          "tableFrom": "atlas_apart",
-          "tableTo": "atlas_entry",
-          "columnsFrom": [
-            "b"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "atlas_apart_organization_id_organization_id_fk": {
-          "name": "atlas_apart_organization_id_organization_id_fk",
-          "tableFrom": "atlas_apart",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "atlas_apart_said_by_user_id_fk": {
-          "name": "atlas_apart_said_by_user_id_fk",
-          "tableFrom": "atlas_apart",
-          "tableTo": "user",
-          "columnsFrom": [
-            "said_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "atlas_apart_pk": {
-          "name": "atlas_apart_pk",
-          "columns": [
-            "a",
-            "b"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "atlas_apart_order_check": {
-          "name": "atlas_apart_order_check",
-          "value": "\"atlas_apart\".\"a\" < \"atlas_apart\".\"b\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.atlas_category": {
-      "name": "atlas_category",
-      "schema": "",
-      "columns": {
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "retired_at": {
-          "name": "retired_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "atlas_category_name_idx": {
-          "name": "atlas_category_name_idx",
-          "columns": [
-            {
-              "expression": "lower(\"name\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "atlas_category_key_check": {
-          "name": "atlas_category_key_check",
-          "value": "\"atlas_category\".\"key\" ~ '^[a-z][a-z0-9-]{1,39}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.atlas_entry": {
-      "name": "atlas_entry",
+    "public.rule_measure": {
+      "name": "rule_measure",
       "schema": "",
       "columns": {
         "id": {
@@ -21732,263 +21556,57 @@
           "primaryKey": false,
           "notNull": true
         },
-        "source": {
-          "name": "source",
+        "measure": {
+          "name": "measure",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "source_note": {
-          "name": "source_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "prospect_id": {
-          "name": "prospect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "category": {
-          "name": "category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "area_id": {
-          "name": "area_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lat": {
-          "name": "lat",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lng": {
-          "name": "lng",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "contact_name": {
-          "name": "contact_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "contact_phone": {
-          "name": "contact_phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "about": {
-          "name": "about",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rates": {
-          "name": "rates",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "rate_in_writing": {
-          "name": "rate_in_writing",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "days": {
-          "name": "days",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "places": {
-          "name": "places",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "papers": {
-          "name": "papers",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "meeting_lat": {
-          "name": "meeting_lat",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meeting_lng": {
-          "name": "meeting_lng",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meeting_note": {
-          "name": "meeting_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "months": {
-          "name": "months",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "season_note": {
-          "name": "season_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "access_note": {
-          "name": "access_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "consent_who": {
-          "name": "consent_who",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "consent": {
-          "name": "consent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'not_asked'"
-        },
-        "consent_on": {
-          "name": "consent_on",
+        "day": {
+          "name": "day",
           "type": "date",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "not_for_sale": {
-          "name": "not_for_sale",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "not_sold": {
-          "name": "not_sold",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "not_photographed": {
-          "name": "not_photographed",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "photo_rights": {
-          "name": "photo_rights",
+        "part": {
+          "name": "part",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'not_asked'"
+          "default": "''"
         },
-        "photo_rights_note": {
-          "name": "photo_rights_note",
+        "value": {
+          "name": "value",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unit": {
+          "name": "unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "top": {
+          "name": "top",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bottom": {
+          "name": "bottom",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "why": {
+          "name": "why",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "verified_on": {
-          "name": "verified_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "verified_by": {
-          "name": "verified_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tried_on": {
-          "name": "tried_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tried_by": {
-          "name": "tried_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tried_result": {
-          "name": "tried_result",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tried_note": {
-          "name": "tried_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "merged_into": {
-          "name": "merged_into",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "merged_how": {
-          "name": "merged_how",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
+        "worked_at": {
+          "name": "worked_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
@@ -21996,56 +21614,17 @@
         }
       },
       "indexes": {
-        "atlas_entry_prospect_idx": {
-          "name": "atlas_entry_prospect_idx",
+        "rule_measure_day_idx": {
+          "name": "rule_measure_day_idx",
           "columns": [
             {
-              "expression": "prospect_id",
+              "expression": "measure",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "atlas_entry_product_idx": {
-          "name": "atlas_entry_product_idx",
-          "columns": [
+            },
             {
-              "expression": "product_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "atlas_entry_org_idx": {
-          "name": "atlas_entry_org_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "atlas_entry_merged_idx": {
-          "name": "atlas_entry_merged_idx",
-          "columns": [
-            {
-              "expression": "merged_into",
+              "expression": "day",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -22058,9 +21637,9 @@
         }
       },
       "foreignKeys": {
-        "atlas_entry_organization_id_organization_id_fk": {
-          "name": "atlas_entry_organization_id_organization_id_fk",
-          "tableFrom": "atlas_entry",
+        "rule_measure_organization_id_organization_id_fk": {
+          "name": "rule_measure_organization_id_organization_id_fk",
+          "tableFrom": "rule_measure",
           "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
@@ -22070,26 +21649,282 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "rule_measure_once": {
+          "name": "rule_measure_once",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "measure",
+            "day",
+            "part"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "rule_measure_value_check": {
+          "name": "rule_measure_value_check",
+          "value": "(\"rule_measure\".\"value\" is null) = (\"rule_measure\".\"why\" is not null)"
         },
-        "atlas_entry_category_atlas_category_key_fk": {
-          "name": "atlas_entry_category_atlas_category_key_fk",
-          "tableFrom": "atlas_entry",
-          "tableTo": "atlas_category",
+        "rule_measure_words_check": {
+          "name": "rule_measure_words_check",
+          "value": "\"rule_measure\".\"measure\" ~ '^[a-z][a-z0-9_]{2,60}$' and \"rule_measure\".\"part\" ~ '^[a-z0-9_.:-]{0,140}$' and (\"rule_measure\".\"why\" is null or \"rule_measure\".\"why\" ~ '^[a-z_]{3,40}$')"
+        },
+        "rule_measure_unit_check": {
+          "name": "rule_measure_unit_check",
+          "value": "\"rule_measure\".\"unit\" in ('bp', 'pesewas', 'count', 'days', 'hours', 'hundredths')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.rule_run": {
+      "name": "rule_run",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "playbook": {
+          "name": "playbook",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rule_id": {
+          "name": "rule_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject": {
+          "name": "subject",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "level": {
+          "name": "level",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "crossed": {
+          "name": "crossed",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "will": {
+          "name": "will",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "before": {
+          "name": "before",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accepted": {
+          "name": "accepted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result": {
+          "name": "result",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_by": {
+          "name": "decided_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "done_at": {
+          "name": "done_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "undone_by": {
+          "name": "undone_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "undone_at": {
+          "name": "undone_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "told_at": {
+          "name": "told_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "rule_run_once_a_breach": {
+          "name": "rule_run_once_a_breach",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "playbook",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "subject",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"rule_run\".\"ended_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "rule_run_status_idx": {
+          "name": "rule_run_status_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "rule_run_rule_idx": {
+          "name": "rule_run_rule_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "rule_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "rule_run_organization_id_organization_id_fk": {
+          "name": "rule_run_organization_id_organization_id_fk",
+          "tableFrom": "rule_run",
+          "tableTo": "organization",
           "columnsFrom": [
-            "category"
+            "organization_id"
           ],
           "columnsTo": [
-            "key"
+            "id"
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "atlas_entry_verified_by_user_id_fk": {
-          "name": "atlas_entry_verified_by_user_id_fk",
-          "tableFrom": "atlas_entry",
+        "rule_run_decided_by_user_id_fk": {
+          "name": "rule_run_decided_by_user_id_fk",
+          "tableFrom": "rule_run",
           "tableTo": "user",
           "columnsFrom": [
-            "verified_by"
+            "decided_by"
           ],
           "columnsTo": [
             "id"
@@ -22097,81 +21932,12 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "atlas_entry_tried_by_user_id_fk": {
-          "name": "atlas_entry_tried_by_user_id_fk",
-          "tableFrom": "atlas_entry",
+        "rule_run_undone_by_user_id_fk": {
+          "name": "rule_run_undone_by_user_id_fk",
+          "tableFrom": "rule_run",
           "tableTo": "user",
           "columnsFrom": [
-            "tried_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "atlas_entry_product_id_product_id_fk": {
-          "name": "atlas_entry_product_id_product_id_fk",
-          "tableFrom": "atlas_entry",
-          "tableTo": "product",
-          "columnsFrom": [
-            "product_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "atlas_entry_created_by_user_id_fk": {
-          "name": "atlas_entry_created_by_user_id_fk",
-          "tableFrom": "atlas_entry",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "atlas_entry_prospect_same_org_fk": {
-          "name": "atlas_entry_prospect_same_org_fk",
-          "tableFrom": "atlas_entry",
-          "tableTo": "field_prospect",
-          "columnsFrom": [
-            "prospect_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "atlas_entry_area_same_org_fk": {
-          "name": "atlas_entry_area_same_org_fk",
-          "tableFrom": "atlas_entry",
-          "tableTo": "field_area",
-          "columnsFrom": [
-            "area_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "atlas_entry_merged_into_fk": {
-          "name": "atlas_entry_merged_into_fk",
-          "tableFrom": "atlas_entry",
-          "tableTo": "atlas_entry",
-          "columnsFrom": [
-            "merged_into"
+            "undone_by"
           ],
           "columnsTo": [
             "id"
@@ -22181,53 +21947,24 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "atlas_entry_id_org_unique": {
-          "name": "atlas_entry_id_org_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "organization_id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "atlas_entry_source_check": {
-          "name": "atlas_entry_source_check",
-          "value": "\"atlas_entry\".\"source\" in ('scout', 'tip', 'lead', 'office', 'catalogue') and (\"atlas_entry\".\"prospect_id\" is null or \"atlas_entry\".\"source\" = 'scout')"
+        "rule_run_status_check": {
+          "name": "rule_run_status_check",
+          "value": "\"rule_run\".\"status\" in ('open', 'waiting', 'acting', 'done', 'failed', 'declined', 'undone', 'passed', 'nothing', 'expired')"
         },
-        "atlas_entry_named_check": {
-          "name": "atlas_entry_named_check",
-          "value": "\"atlas_entry\".\"prospect_id\" is not null or (\"atlas_entry\".\"name\" is not null and \"atlas_entry\".\"category\" is not null)"
+        "rule_run_level_check": {
+          "name": "rule_run_level_check",
+          "value": "\"rule_run\".\"level\" between 1 and 3"
         },
-        "atlas_entry_pin_check": {
-          "name": "atlas_entry_pin_check",
-          "value": "(\"atlas_entry\".\"lat\" is null) = (\"atlas_entry\".\"lng\" is null) and (\"atlas_entry\".\"lat\" is null or (\"atlas_entry\".\"lat\" between -90 and 90 and \"atlas_entry\".\"lng\" between -180 and 180))"
+        "rule_run_words_check": {
+          "name": "rule_run_words_check",
+          "value": "\"rule_run\".\"playbook\" ~ '^[a-z][a-z0-9-]{2,60}$' and \"rule_run\".\"rule_id\" ~ '^R[1-9][0-9]{0,2}$' and \"rule_run\".\"subject\" ~ '^[a-z0-9:-]{0,80}$' and \"rule_run\".\"action\" ~ '^[a-z][a-z_]{2,60}$' and coalesce(char_length(\"rule_run\".\"reason\"), 0) <= 300"
         },
-        "atlas_entry_meeting_check": {
-          "name": "atlas_entry_meeting_check",
-          "value": "(\"atlas_entry\".\"meeting_lat\" is null) = (\"atlas_entry\".\"meeting_lng\" is null) and (\"atlas_entry\".\"meeting_lat\" is null or (\"atlas_entry\".\"meeting_lat\" between -90 and 90 and \"atlas_entry\".\"meeting_lng\" between -180 and 180))"
-        },
-        "atlas_entry_places_check": {
-          "name": "atlas_entry_places_check",
-          "value": "\"atlas_entry\".\"places\" is null or \"atlas_entry\".\"places\" > 0"
-        },
-        "atlas_entry_words_check": {
-          "name": "atlas_entry_words_check",
-          "value": "\"atlas_entry\".\"consent\" in ('not_asked', 'yes', 'no') and \"atlas_entry\".\"photo_rights\" in ('not_asked', 'ours', 'allowed', 'refused') and (\"atlas_entry\".\"merged_how\" is null or \"atlas_entry\".\"merged_how\" in ('phone', 'name', 'person'))"
-        },
-        "atlas_entry_tried_check": {
-          "name": "atlas_entry_tried_check",
-          "value": "(\"atlas_entry\".\"tried_on\" is null) = (\"atlas_entry\".\"tried_result\" is null) and (\"atlas_entry\".\"tried_result\" is null or \"atlas_entry\".\"tried_result\" in ('good', 'again', 'no'))"
-        },
-        "atlas_entry_sale_check": {
-          "name": "atlas_entry_sale_check",
-          "value": "not (\"atlas_entry\".\"not_for_sale\" and \"atlas_entry\".\"product_id\" is not null)"
-        },
-        "atlas_entry_merged_check": {
-          "name": "atlas_entry_merged_check",
-          "value": "\"atlas_entry\".\"merged_into\" is null or \"atlas_entry\".\"merged_into\" <> \"atlas_entry\".\"id\""
+        "rule_run_undone_check": {
+          "name": "rule_run_undone_check",
+          "value": "(\"rule_run\".\"status\" = 'undone') = (\"rule_run\".\"undone_at\" is not null)"
         }
       },
       "isRLSEnabled": false

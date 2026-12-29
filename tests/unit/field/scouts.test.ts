@@ -33,7 +33,7 @@ describe('the scout role', () => {
   it('every server file that reads the team says who counts as it, or is here with why it needn\'t', () => {
     const SAYS_WHY: Record<string, string> = {
       'layers/activity/server/utils/activityFeed.ts': 'names the people in the Who filter, for a reader already let in',
-      'layers/booking/server/utils/inStayOrders.ts': 'owners and admins only', 'layers/booking/server/utils/partnerPortal.ts': 'owners and admins only', 'layers/booking/server/utils/payoutDetails.ts': 'owners and admins only',
+      'layers/booking/server/utils/inStayOrders.ts': 'owners and admins only', 'layers/booking/server/utils/sendOnce.ts': 'owners and admins only', 'layers/booking/server/utils/payoutDetails.ts': 'owners and admins only',
       'layers/booking/server/utils/weatherChanges.ts': 'owners and admins only', 'layers/booking/server/utils/weatherPlans.ts': 'owners and admins only', 'layers/catalogue/server/utils/checkReminders.ts': 'owners only',
       'layers/messaging/server/utils/whatsappChats.ts': 'owners and admins only', 'layers/organisers/server/utils/organiserData.ts': 'owners only', 'server/utils/orgApplications.ts': 'owners only', 'server/utils/orgEmail.ts': 'owners and admins only',
       'layers/field/server/utils/scoutAccess.ts': 'the scouts\' own door', 'layers/field/server/utils/scoutOffice.ts': 'lists the scouts, for sys-admins', 'layers/field/server/api/admin/scouts/people/index.post.ts': 'is this person in already, for sys-admins',

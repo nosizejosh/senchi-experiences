@@ -42,7 +42,7 @@ Change kinds only through `setOrgKinds()` (`server/utils/orgKinds.ts`): it stamp
 | `PUT /api/org/application` | owner/admin | Saves it, finished or not; 409 unless `draft` or `changes` |
 | `POST /api/org/application/submit` | owner/admin | Sends it (422 with what's missing); emails the attention addresses |
 | `GET /api/admin/organizations/applications` | sys-admin | Every application that isn't approved, the longest wait first |
-| `POST /api/admin/organizations/:id/remove-application` | sys-admin with two-step sign-in | `{confirmSlug}`: removes an applicant that asked us to (`server/utils/removeApplicant.ts`, #729, D330); 400 for another address, 409 when approved, waiting or with records, 502 when a stored file can't be deleted |
+| `POST /api/admin/organizations/:id/remove-application` | sys-admin with two-step sign-in | `{confirmSlug}`: removes an applicant that asked us to (`server/utils/removeApplicant.ts`, #729, D330), or a paused tour organiser with nobody on a trip of theirs still to come (#1071, D459); 400 for another address, 409 when approved, waiting or with records, 502 when a stored file can't be deleted |
 | `POST /api/admin/organizations/:id/application` | sys-admin with two-step sign-in | `{action: approve, checks}` (makes it a host through `setOrgKinds()`), `{action: changes\|decline, note}`, each with `readAt`; 409 unless `submitted` (or `declined`, for `changes`) |
 | `GET /api/org/check-slug` | public while the switch is on, else signed in | Whether an address can be used (`slugProblem()`); 60 a minute |
 | `GET /api/admin/organizations` | sys-admin | All organisations, kinds, history, member counts, pending requests |

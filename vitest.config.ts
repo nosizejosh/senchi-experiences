@@ -30,6 +30,7 @@ export default defineConfig({
       '#layers': resolve(__dirname, './layers'),
       '#app': resolve(__dirname, './app'),
       '#tests': resolve(__dirname, './tests'),
+      '~~': resolve(__dirname, '.'),
       '~': resolve(__dirname, '.'),
       '@': resolve(__dirname, '.')
     }

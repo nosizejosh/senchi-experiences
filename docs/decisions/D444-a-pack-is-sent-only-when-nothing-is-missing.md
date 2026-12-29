@@ -9,5 +9,5 @@
   - **Photos:** the phone makes each one smaller first (2,048 pixels on its longer side), so it goes on a weak signal, and the server draws it again and keeps that copy in the private store, under the organisation (D164, D296). Where it was taken is left out. Only its scout and sys-admins can open it. The picture as the camera took it stays on the phone it was taken with.
   - Sys-admins read packs and photos in System → Scouts. Checking one with a call and a visit, and making a product of it, is #1106.
 - **Settings (D267), in System → Scouts:** whether each part is needed (all are), when the papers are (water and tours), the fewest photos (3), the most (6), and the most of each paper (2).
-- **Personal data:** a photographer's name and what a licence says are read by the scout and sys-admins, and are never in an event or a log. How long they are kept is #1139.
+- **Personal data:** a photographer's name and what a licence says are read by the scout and sys-admins, and are never in an event or a log. They go with the prospect: by default 12 months after the last visit or change, 6 after a no (#1139, D442).
 - **Why:** half a pack means a second trip, or a listing with a guess in it.

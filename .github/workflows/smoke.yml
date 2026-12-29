@@ -54,7 +54,7 @@ jobs:
     outputs:
       docs: ${{ steps.start.outputs.docs }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: start
         name: Say the checks have started, and whether only docs changed
         if: github.event_name == 'pull_request'
@@ -76,9 +76,9 @@ jobs:
     env:
       NUXT_NITRO_PRESET: node-server
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -93,7 +93,7 @@ jobs:
         # With the commit it was made from, checked after unpacking: the reason the stale-build guard can be off
         run: echo "$GITHUB_SHA" > .output/ci-build-sha && tar -czf smoke-build.tgz .output
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smoke-build
           path: smoke-build.tgz
@@ -188,9 +188,9 @@ jobs:
       FRESH_BUILD_SKIP: '1'
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -238,7 +238,7 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/senchi
           PGPASSWORD: postgres
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: smoke-build
 
@@ -515,7 +515,7 @@ jobs:
           echo "== the quote carries the terms the guest agrees to, and any stop's own (#311, #273, D75)"
           jq -e '(.policy.refundTiers | length) == 3 and (.policy.cancellation | startswith("Cancel 14")) and (.ownTerms | type) == "array"' /tmp/body
           echo "== public API v1: published records only, no net rates, open to any site, 120 a minute (#118, D55)"
-          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 10 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
+          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 11 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
           check -D /tmp/hdr $H/api/v1/themes; [ "$code" = 200 ]; jq -e '[.themes[].slug] | index("lake-day-out") != null' /tmp/body; grep -qi '^access-control-allow-origin: \*' /tmp/hdr
           check $H/api/v1/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.planUrl != null and (.stops | map(select(.product == "dodi-island-cruise"))[0].published == false)' /tmp/body; nogrep -q 'Dodi World' /tmp/body
           check $H/api/v1/themes/no-such-theme; [ "$code" = 404 ]
@@ -1258,6 +1258,42 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/rulebook-check.mjs http://localhost:3000
 
+      - name: The rules' measures, by hand and against Reports (#1087, D431)
+        if: matrix.group == 'company'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/measures-check.mjs http://localhost:3000
+
+      - name: Playbooks, what a crossed rule does at each level, and its undo (#1089, D449)
+        if: matrix.group == 'company'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/playbooks-check.mjs http://localhost:3000
+
+      - name: Approvals, a yes to exactly what was shown, and money never by who asked (#1090, D451)
+        if: matrix.group == 'company'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/approvals-check.mjs http://localhost:3000
+
+      - name: Costs, cash and ad spend, typed and from a CSV (#1091, D432)
+        if: matrix.group == 'company'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/rule-entries-check.mjs http://localhost:3000
+
+      - name: The control room, its colours and what is behind each figure (#1088, D446)
+        if: matrix.group == 'company'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/control-room-check.mjs http://localhost:3000
+
+      - name: The risk register and the dates to keep (#1125, D447, D448)
+        if: matrix.group == 'company'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/risk-check.mjs http://localhost:3000
+
       - name: Launch terms, Paystack's fee and the largest transfer as settings (#659, D272)
         if: matrix.group == 'money'
         run: |
@@ -1828,7 +1864,7 @@ jobs:
 
       - name: Lighthouse reports
         if: always() && matrix.group == 'lighthouse'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lighthouse-reports
           path: .lighthouseci/reports
@@ -1914,7 +1950,7 @@ jobs:
       checks: read
       statuses: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Smoke test, CI and the guards
         env:
           GH_TOKEN: ${{ github.token }}

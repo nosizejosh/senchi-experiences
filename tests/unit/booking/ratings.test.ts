@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanWords, lastDayOf, namesGuest, RATING_RULES, ratingSummary, ratingWindow, wordsStateAfter } from '../../../layers/booking/shared/utils/ratings'
+import { cleanWords, lastDayOf, namesGuest, RATING_RULES, partnerRating, ratingBrief, ratingSummary, ratingWindow, wordsStateAfter } from '../../../layers/booking/shared/utils/ratings'
 import { experienceLd } from '../../../layers/catalogue/shared/utils/geo'
 
 /** Ratings from guests who went (#742, D334) */
@@ -85,5 +85,26 @@ describe('structured data', () => {
   it('never carries a guest\'s words, or a rating on a trip with no price', () => {
     expect(JSON.stringify(node({ rating: { average: 4.6, count: 12, words: ['Secret'] } }))).not.toContain('Secret')
     expect(node({ guestPricePesewas: null, rating: { average: 4.6, count: 12 } })).not.toHaveProperty('aggregateRating')
+  })
+})
+
+describe('in lists and for a partner (#774, D464)', () => {
+  const r = { minRatings: 5 }
+  it('shows the average and the number once enough have rated it, as its page does', () => {
+    expect(ratingBrief({ stars: 23, count: 5 }, r)).toEqual({ average: 4.6, count: 5 })
+    expect(ratingBrief({ stars: 20, count: 4 }, r)).toBeNull()
+    expect(ratingBrief(undefined, r)).toBeNull()
+  })
+  it('counts a product by how many rated it, not an average of averages', () => {
+    expect(partnerRating([{ average: 5, count: 40 }, { average: 3, count: 5 }])).toEqual({ average: 4.8, count: 45 })
+    expect(partnerRating([null, { average: 4.6, count: 5 }, undefined])).toEqual({ average: 4.6, count: 5 })
+    expect(partnerRating([null, undefined])).toBeNull()
+  })
+  it('says nothing its products don\'t: the same figures shown give the same rating, whatever the stars were', () => {
+    // A thirteenth guest gave 3 or 4: the product shows 4.5 (13) either way, and so must its partner
+    const b = ratingBrief({ stars: 23, count: 5 }, r)
+    const shown = [58, 59].map(stars => ratingBrief({ stars, count: 13 }, r))
+    expect(shown[0]).toEqual(shown[1])
+    expect(partnerRating([shown[0], b])).toEqual(partnerRating([shown[1], b]))
   })
 })
