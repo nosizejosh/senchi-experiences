@@ -466,30 +466,44 @@ try {
 
   console.log('== a late share whose refund another run reserves first (#1255)')
   // What the minute's sweep does to a split that just ended, held to the one moment that matters: after the notice has
-  // seen no refund of the payment, and before it reserves one. The booking's lock is what both wait for
+  // seen no refund of the payment, and before it reserves one. The booking's lock is what both wait for.
+  // Cancelled while this runs: the server's own sweep takes only expired splits, so it can't join the queue
+  await db.query("UPDATE booking SET status = 'cancelled' WHERE code = $1", [codeB])
   const extraRef = `${codeB}-99`
   await db.query(`INSERT INTO payment SELECT * FROM json_populate_record(null::payment, (SELECT to_jsonb(p)::jsonb || jsonb_build_object('id', gen_random_uuid(), 'reference', $1::text, 'attempt', 99, 'status', 'initialized', 'paystack_transaction_id', null, 'paid_at', null) FROM payment p WHERE p.reference = $2)::json)`, [extraRef, yaaRef])
   const [holdsPayment, other] = [new db.constructor({ connectionString: url }), new db.constructor({ connectionString: url })]
   await Promise.all([holdsPayment.connect(), other.connect()])
+  // How many wait for a lock after each step: anything but 1, 2, 1 means the order under test never happened
+  const queued = []
+  const queue = async (n) => queued.push(await waitFor(waiting, x => x === n))
   const waiting = () => db.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").then(r => r.rows[0].n)
   const bookingLock = 'SELECT b.id FROM booking b WHERE b.code = $1 FOR UPDATE'
-  await holdsPayment.query('BEGIN')
-  await holdsPayment.query('SELECT 1 FROM payment WHERE reference = $1 FOR UPDATE', [extraRef])
-  const notice = paid(extraRef, yaaShare)
-  await waitFor(waiting, n => n === 1) // the notice holds the booking and wants the payment
-  await other.query('BEGIN')
-  const mine = other.query(bookingLock, [codeB])
-  await waitFor(waiting, n => n === 2) // next in line for the booking
-  await holdsPayment.query('COMMIT')
-  await mine
-  await waitFor(waiting, n => n === 1) // the notice has read no refund and wants the booking back to reserve one
-  await other.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) SELECT gen_random_uuid(), organization_id, booking_id, id, amount_pesewas, 'cancelled', 'pending' FROM payment WHERE reference = $1`, [extraRef])
-  const askedLate = fake.state.refunds.length
-  await other.query('COMMIT')
-  const lateNotice = await notice
-  await Promise.all([holdsPayment.end(), other.end()])
+  let lateNotice, askedLate
+  try {
+    await holdsPayment.query('BEGIN')
+    await holdsPayment.query('SELECT 1 FROM payment WHERE reference = $1 FOR UPDATE', [extraRef])
+    const notice = paid(extraRef, yaaShare)
+    await queue(1) // the notice holds the booking and wants the payment
+    await other.query('BEGIN')
+    const mine = other.query(bookingLock, [codeB])
+    mine.catch(() => {}) // awaited below; a throw before that ends the client under it
+    await queue(2) // next in line for the booking
+    await holdsPayment.query('COMMIT')
+    await mine
+    await queue(1) // the notice has read no refund and wants the booking back to reserve one
+    await other.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) SELECT gen_random_uuid(), organization_id, booking_id, id, amount_pesewas, 'cancelled', 'pending' FROM payment WHERE reference = $1`, [extraRef])
+    askedLate = fake.state.refunds.length
+    await other.query('COMMIT')
+    lateNotice = await notice
+  }
+  finally {
+    // Ending a client lets go of its locks, so the cleanup below never waits on one
+    await holdsPayment.end()
+    await other.end()
+  }
   const lateRefunds = (await db.query('SELECT r.reason, r.status FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.reference = $1', [extraRef])).rows
-  check(lateNotice.row?.state === 'processed' && fake.state.refunds.length === askedLate && lateRefunds.length === 1, `the notice is taken at once and asks for nothing: one refund, the other run's (${lateNotice.row?.state}: ${lateNotice.row?.note}; ${fake.state.refunds.length - askedLate} sent, ${lateRefunds.length} kept)`)
+  check(queued.join() === '1,2,1' && lateNotice.row?.state === 'processed' && fake.state.refunds.length === askedLate && lateRefunds.length === 1, `the notice is taken at once and asks for nothing: one refund, the other run's (${lateNotice.row?.state}: ${lateNotice.row?.note}; ${fake.state.refunds.length - askedLate} sent, ${lateRefunds.length} kept; waiting ${queued})`)
+  await db.query("UPDATE booking SET status = 'expired' WHERE code = $1", [codeB])
 
   console.log('== cancelling a split booking: each payer gets their own part (D179)')
   const C = await group(['Abla', 'Kweku', 'Akos'], 0)
