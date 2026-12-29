@@ -536,6 +536,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | A quote typed as 1,235 became 1,240, a net rate of 120.50 became 121 and a refund of GH₵176.01 became 176, with nothing said | `UInputNumber` rounds what is typed to its `step` when the box is left, counting from `min`, and the step is 1 when none is given. The step was meant for the + and − buttons | `:step-snapping="false"` on amounts and stepped boxes, with two decimals shown so the box never reads finer than what is saved: the buttons keep their step, and `min` and `max` still hold. Where only steps, whole cedis or whole percents are kept, the box says so | `vue-traps.test.ts` reads every page's boxes; `price-change-check.mjs` types into a rate and a quote as a person does, since `fill()` with a round number never showed it |
 
+## A setting read while it was being saved (27 Dec 2026, #1005)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| For 15 seconds after a save the old setting could still be used, and a guest page made then kept it for 5 minutes | A read that began before the save finished after it, and put the old value back in the copy the save had just dropped. #906 had fixed the same thing for the pages, and six settings each kept a copy of their own | One store for settings, `settingStore()`: a save raises a count, and what a read brings back under an older one isn't kept. The concierge's is still its own (#1135) | `setting-store.test.ts` holds a read open across a save, and fails a file that reads `platform_setting` and keeps it any other way. It doesn't see a copy of what `rulesNow()` or `rulesEras()` gave: `retentionPeriods.ts` keeps one for 15 seconds, which no guest page is made from |
+
 ## Three things the gates never looked at (27 Dec 2026, #1059, #1004, #1006)
 
 | What happened | Why | Fix | Check |
