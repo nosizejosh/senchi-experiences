@@ -124,7 +124,7 @@ The repository is private on GitHub Free: **2,000 Actions minutes a month**, res
 
 **Interim (D73).** The repository is public until 1 January 2027, so checks run free. Fork pull requests need approval before their workflows run (Settings → Actions → General). No secrets are in the repository; keys stay in Railway and GitHub secrets.
 
-**For good (D68, D423).** A newer push cancels the run it replaces. The full smoke test, about 133 minutes, runs once per chain, on releases, and on nights with new code. Chats open pull requests as drafts and mark them ready when done.
+**For good (D68, D423).** A newer push cancels the run it replaces. The full smoke test, about 155 minutes, runs once per chain, on releases, and on nights with new code. Chats open pull requests as drafts and mark them ready when done.
 
 **What is left is CI and the guards:** 4 to 6 minutes and about 2 on every push. In the week of 22 December that alone came to some 5,500, against 2,000 a month, so fewer pushes matter as much as fewer smoke runs.
 
