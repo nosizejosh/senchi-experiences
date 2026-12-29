@@ -45,7 +45,7 @@ const admin = person(H)
 const anon = person(H)
 const KEY = 'rules.retention'
 const RULES = '/api/admin/rules/retention'
-const DEFAULTS = { guestMonths: 24, albumMonths: 13, planDays: 60, linkDays: 60, linkMinDays: 14, conciergeDays: 30, evidenceUnusedDays: 2, evidenceReviewedDays: 60 }
+const DEFAULTS = { guestMonths: 24, albumMonths: 13, planDays: 60, linkDays: 60, linkMinDays: 14, conciergeDays: 30, evidenceUnusedDays: 2, evidenceReviewedDays: 60, prospectMonths: 12, prospectNoMonths: 6 }
 /** The settings are kept 15 seconds in each process (D268) */
 const settle = () => sleep(15_500)
 const adminEmail = adminEmails.split(',')[0].trim()

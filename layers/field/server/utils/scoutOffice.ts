@@ -1,22 +1,55 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm'
 import { fieldArea, fieldAreaScout, fieldPack, fieldPhoto, fieldProspect, fieldVisit, invitation, member, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isScoutRole, isTeamRole } from '~~/server/utils/permissions'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
+import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { fieldsChanged } from '../../../activity/shared/utils/activity'
 import { AREA_LIMITS, isPin, type ProspectCategory, type ProspectStatus, type ProspectVisit } from '../../shared/utils/scouts'
 import { PACK_RULES } from '../../shared/utils/packRules'
 import type { FieldPhotoView, PackView } from '../../shared/utils/packs'
+import { atlasCategories } from './atlas'
 import { prospectRest } from './prospects'
+import { keptDays, prospectLast } from './prospectClear'
 import { platformOrg } from './scoutAccess'
 
 /** System → Scouts (#1102, D441, D442): the areas, who scouts them, who is invited, and every prospect. Sys-admins only: the routes check */
 export interface OfficeArea { id: string, name: string, lat: number, lng: number, radiusMetres: number, open: boolean, scouts: string[], prospects: number }
 export interface OfficeScout { id: string, name: string, email: string, prospects: number, lastVisit: string | null }
-export interface OfficeProspect { id: string, name: string, category: ProspectCategory, area: string, scout: string | null, status: ProspectStatus, contactName: string | null, contactPhone: string | null, note: string | null, visits: ProspectVisit[], pack: PackView | null, photos: FieldPhotoView[], lat: number, lng: number, foundAt: string }
+export interface OfficeProspect { id: string, name: string, category: ProspectCategory, area: string, scout: string | null, status: ProspectStatus, /** Whether there is one: it is shown by a tap that is written down (D455) */ hasContact: boolean, note: string | null, visits: ProspectVisit[], pack: PackView | null, photos: FieldPhotoView[], lat: number, lng: number, foundAt: string, keptUntil: string }
 
 const PROSPECTS_SHOWN = 200
+
+/** Prospects with everything about them, packs sent to us first and then the newest */
+/** The person's own copy (Guests and data) carries the contact itself; the office never does (D455) */
+type HeldProspect = OfficeProspect & { contactName: string | null, contactPhone: string | null }
+
+const withoutContact = ({ contactName: _n, contactPhone: _p, ...p }: HeldProspect): OfficeProspect => p
+
+async function officeProspects(orgId: string, only?: SQL): Promise<HeldProspect[]> {
+  const db = getAdminDB()
+  const rows = await db.select({ p: fieldProspect, area: fieldArea.name, scout: user.name, last: prospectLast }).from(fieldProspect).innerJoin(fieldArea, eq(fieldArea.id, fieldProspect.areaId)).leftJoin(user, eq(user.id, fieldProspect.scoutId)).leftJoin(fieldPack, eq(fieldPack.prospectId, fieldProspect.id))
+    .where(and(eq(fieldProspect.organizationId, orgId), only)).orderBy(sql`coalesce(${fieldPack.status} = 'submitted', false) desc`, desc(fieldProspect.createdAt), desc(fieldProspect.id)).limit(PROSPECTS_SHOWN)
+  const [of, keptUntil] = [await prospectRest(rows.map(x => x.p.id), db), await keptDays()]
+  return rows.map(({ p, area, scout, last }) => ({
+    id: p.id, name: p.name, category: p.category as ProspectCategory, area, scout, status: p.status as ProspectStatus, hasContact: !!(p.contactName || p.contactPhone), contactName: p.contactName, contactPhone: p.contactPhone, note: p.note,
+    ...of(p.id), lat: p.lat, lng: p.lng, foundAt: p.foundAt.toISOString(), keptUntil: keptUntil({ status: p.status, createdAt: p.createdAt, last })
+  }))
+}
+
+/** By a phone number, however it is typed, or part of a name. Older ones than the page shows too */
+export async function findProspects(q: string): Promise<OfficeProspect[]> {
+  const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`
+  const phone = normalisePhone(q)
+  return (await officeProspects((await platformOrg()).id, or(ilike(fieldProspect.name, like), ilike(fieldProspect.contactName, like), phone ? eq(fieldProspect.contactPhone, phone) : undefined))).map(withoutContact)
+}
+
+
+/** What we hold about the businesses with this number, for the person's own copy (Guests and data): the scout's words as they are, never who the scout was */
+export async function prospectsHeld(phone: string) {
+  return (await officeProspects((await platformOrg()).id, eq(fieldProspect.contactPhone, phone))).map(({ id: _id, scout: _s, photos, visits, ...p }) => ({ ...p, visits: visits.map(({ id: _v, ...v }) => v), photos: photos.map(({ id: _x, ...x }) => x) }))
+}
 
 export async function scoutOffice() {
   const org = await platformOrg()
@@ -28,10 +61,8 @@ export async function scoutOffice() {
     db.select({ id: invitation.id, email: invitation.email, role: invitation.role, expiresAt: invitation.expiresAt }).from(invitation).where(and(eq(invitation.organizationId, org.id), eq(invitation.status, 'pending'), gt(invitation.expiresAt, new Date()))),
     db.select({ areaId: fieldProspect.areaId, scoutId: fieldProspect.scoutId, n: sql<number>`count(*)::int` }).from(fieldProspect).where(eq(fieldProspect.organizationId, org.id)).groupBy(fieldProspect.areaId, fieldProspect.scoutId),
     db.select({ scoutId: fieldVisit.scoutId, last: sql<string>`max(${fieldVisit.visitedAt})` }).from(fieldVisit).where(eq(fieldVisit.organizationId, org.id)).groupBy(fieldVisit.scoutId),
-    db.select({ p: fieldProspect, area: fieldArea.name, scout: user.name }).from(fieldProspect).innerJoin(fieldArea, eq(fieldArea.id, fieldProspect.areaId)).leftJoin(user, eq(user.id, fieldProspect.scoutId)).leftJoin(fieldPack, eq(fieldPack.prospectId, fieldProspect.id))
-      .where(eq(fieldProspect.organizationId, org.id)).orderBy(sql`coalesce(${fieldPack.status} = 'submitted', false) desc`, desc(fieldProspect.createdAt), desc(fieldProspect.id)).limit(PROSPECTS_SHOWN)
+    officeProspects(org.id).then(all => all.map(withoutContact))
   ])
-  const of = await prospectRest(prospects.map(x => x.p.id), db)
   const total = (keep: (c: typeof counts[number]) => boolean) => counts.filter(keep).reduce((n, c) => n + c.n, 0)
   const scouts: OfficeScout[] = members.filter(m => isScoutRole(m.role)).map((m) => {
     const last = lastVisits.find(v => v.scoutId === m.id)?.last
@@ -42,13 +73,20 @@ export async function scoutOffice() {
     areas: areas.map((a): OfficeArea => ({ id: a.id, name: a.name, lat: a.lat, lng: a.lng, radiusMetres: a.radiusMetres, open: !a.closedAt, scouts: links.filter(l => l.areaId === a.id && known.has(l.userId)).map(l => l.userId), prospects: total(c => c.areaId === a.id) })),
     scouts,
     invited: invited.filter(i => isScoutRole(i.role)).map(i => ({ id: i.id, email: i.email, until: i.expiresAt.toISOString() })),
-    prospects: prospects.map(({ p, area, scout }): OfficeProspect => ({
-      id: p.id, name: p.name, category: p.category as ProspectCategory, area, scout, status: p.status as ProspectStatus, contactName: p.contactName, contactPhone: p.contactPhone, note: p.note,
-      ...of(p.id), lat: p.lat, lng: p.lng, foundAt: p.foundAt.toISOString()
-    })),
+    prospects,
     prospectsInAll: total(() => true),
-    packRules: await rulesNow(PACK_RULES)
+    packRules: await rulesNow(PACK_RULES),
+    categories: await atlasCategories(db)
   }
+}
+
+/** Who to ask for at a prospect, once it is written down who looked (#1109, D455): no line, no contact */
+export async function prospectContact(by: string, id: string) {
+  const org = await platformOrg()
+  const [p] = await getAdminDB().select({ contactName: fieldProspect.contactName, contactPhone: fieldProspect.contactPhone }).from(fieldProspect).where(and(eq(fieldProspect.id, id), eq(fieldProspect.organizationId, org.id))).limit(1)
+  if (!p) throw createError({ statusCode: 404, statusMessage: 'No such prospect' })
+  if (!await trace({ action: 'prospect.contact_opened', subject: { type: 'field_prospect', id }, userId: by })) throw createError({ statusCode: 503, statusMessage: 'That couldn\'t be written down, so it isn\'t shown. Try again.' })
+  return p
 }
 
 /** Any prospect's photo of the platform organisation's */

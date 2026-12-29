@@ -552,6 +552,11 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | #1138 passed `ready.mjs`, was marked ready and failed CI on 292 type errors. The next day a merge from `develop` with no clash left it importing a function that had moved, and the whole unit suite passed | `ready.mjs` ran the suite, lint, the docs guard and the trial merges, not `type-slips.mjs` | The two types put right, the import moved | `ready.mjs` runs `nuxt prepare` and `type-slips.mjs`, and names the errors in the files the branch changed (#1179, `ready.test.ts`) |
+## The outer id trap again, this time in a delete (28 Dec 2026, #1139)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The nightly job deleted a business a scout had visited that day (found before opening the pull request) | The same as #45: `${fieldProspect.id}` inside a subquery in Drizzle's `sql`. In a query that reads one table Drizzle prints a bare `"id"`, which was the visit's own, so no visit was ever found. The same words in System → Scouts, a query with joins, were right, so the page said one thing and the job did another | The tables are spelled out: `field_prospect.id` | `scout-check.mjs` runs the job on an old business with a visit since, and on one with a photo since. A job that deletes is tried on what it must keep, not only on what it must delete |
 
 ## Three things the gates never looked at (27 Dec 2026, #1059, #1004, #1006)
 
@@ -574,6 +579,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | A guest on WhatsApp could be told "try asking again" when the month's budget had just run out | The switch is kept for 30 seconds; the gateway reads the budget fresh and refused the call, and WhatsApp treated the refusal as a failed answer | WhatsApp reads the budget fresh before it starts, as the planner does | `whatsapp-check.mjs` answers a guest, spends the budget at once and writes again. When a second place starts to check a limit, look at what the first one says when it is refused |
 | A gate could be taken out with every check green: a desk switched on before its tests passed | The checks ran with a stand-in model, which the gate lets through | `desk-state.test.ts` holds the gate and the two places that ask it | A check that runs in a way the rule exempts can't see the rule go |
+
+## Words for a screen reader pushed the app's header off the screen (28 Dec 2026, #1109)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| On a phone, tapping a cell of the atlas's grid slid the back office's own header away, with no way to scroll it back | Each cell's `sr-only` words are placed absolutely, and nothing between them and the app's fixed frame was `relative`, so they stretched the frame past the screen, below the panel that scrolls. `scrollIntoView()` then scrolled the frame. The page's own check and axe passed: neither looks at what else moved. It showed in a screenshot, and in `ui-sweep.mjs` | The cell is `relative` | `atlas-check.mjs` reads that nothing which can't be scrolled back has moved. `ui-sweep.mjs` at phone size finds the same on any page: run it before calling a dashboard page done |
 
 ## What a review can miss and a scan can't (27 Dec 2026, #1047, #1061, #1074)
 

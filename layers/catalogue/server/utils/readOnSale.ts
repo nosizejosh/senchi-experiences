@@ -7,6 +7,7 @@ import { addDaysIso, type PriceBasis, type QuoteStop } from '../../shared/utils/
 import { stayRatesOf } from '../../shared/utils/stayRates'
 import type { StayPlaces } from '../../shared/utils/stayOffers'
 import { stayRateColumns } from './stayRateColumns'
+import { bookingModeNow } from './instantPause'
 
 /**
  * The published products of these kinds as the quote engine reads them, with
@@ -27,7 +28,7 @@ export async function readOnSale(db: ReturnType<typeof getAdminDB>, o: { kinds: 
     maxGuests: product.maxGuests,
     minNights: product.minNights,
     ...stayRateColumns,
-    bookingMode: product.bookingMode,
+    bookingMode: bookingModeNow,
     photos: product.photos,
     stayFit: product.stayFit,
     supplierId: product.supplierOrganizationId,

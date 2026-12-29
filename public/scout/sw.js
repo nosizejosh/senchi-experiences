@@ -163,6 +163,27 @@ async function send() {
     const view = taken && res.ok ? await res.json().catch(() => null) : null
     const answer = taken ? {} : res ? await res.json().catch(() => ({})) : { statusMessage: 'Its picture is no longer on this phone. Take it again.', data: { reason: 'gone' } }
     const about = answer.data || {}
+    // The business was cleared for good: nothing about it stays on the phone (scoutStore.forget)
+    if (about.reason === 'cleared') {
+      const tx = db.transaction(['queue', 'stuck', 'photos', 'home'], 'readwrite')
+      const each = (store, its) => {
+        const r = tx.objectStore(store).openCursor()
+        r.onsuccess = () => {
+          const c = r.result
+          if (!c) return
+          if (its(c.value)) c.delete()
+          c.continue()
+        }
+      }
+      each('queue', q => q.slug === e.slug && q.prospect === e.prospect)
+      each('stuck', s => s.slug === e.slug && s.entry.prospect === e.prospect)
+      each('photos', p => p.prospect === e.prospect)
+      const homes = tx.objectStore('home')
+      const r = homes.get(e.slug)
+      r.onsuccess = () => { if (r.result && r.result.home.user === e.user) homes.put({ ...r.result, home: { ...r.result.home, prospects: r.result.home.prospects.filter(p => p.id !== e.prospect) } }) }
+      await written(tx)
+      return 'done'
+    }
     if (res && !taken && isLater(res.status)) {
       // Signed out, or someone else is signed in: it waits for the page, which says so
       if (res.status === 401 || res.status === 403) return 'stop'

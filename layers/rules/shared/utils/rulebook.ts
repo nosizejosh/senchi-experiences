@@ -76,6 +76,10 @@ export interface BusinessRule {
   owner: typeof PLATFORM_OWNER
   /** What the code does today, and where; `whole` when that is all of the rule */
   built?: { what: string, code: string, decision: string, whole?: boolean }[]
+  /** The issue its measure waits for: until then nothing works it out */
+  waits?: string
+  /** Which part of a measured rule nothing works out yet, said on the rule */
+  gap?: string
   /** What gets past a rule that is otherwise built, said on the rule */
   except?: string
   /** A limit kept in another setting, or in code (`page` null), shown here and changed there: one number, one place */
@@ -103,7 +107,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R2', area: 'money', name: 'Fixed costs against what we keep',
-    measure: 'fixed_cost_share_quarter', measures: 'The quarter\'s fixed costs, as a share of what 82Brands kept in it.',
+    measure: 'fixed_cost_share_quarter', measures: 'The quarter\'s fixed costs, ads included, as a share of what 82Brands kept in it.',
     limits: [
       { key: 'max2028Percent', kind: 'number', label: 'At most, in 2028', help: 'There is no limit before 2028; the share is still worked out.', unit: 'percent', min: 20, max: 200 },
       { key: 'max2029Percent', kind: 'number', label: 'At most, from 2029', unit: 'percent', min: 20, max: 200 }
@@ -114,11 +118,11 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R3', area: 'money', name: 'Cash in reserve',
-    measure: 'cash_reserve', measures: 'Cash in the bank and at Paystack, in months of fixed costs, once a share of last month\'s guest spend is set aside.',
+    measure: 'cash_reserve', measures: 'Cash in the bank and at Paystack, in months of fixed costs and ads, once a share of last month\'s guest spend is set aside.',
     limits: [
-      { key: 'months', kind: 'number', label: 'Keep at least', help: 'Months of fixed costs.', unit: 'months', min: 1, max: 12 },
+      { key: 'months', kind: 'number', label: 'Keep at least', help: 'Months of fixed costs and ads.', unit: 'months', min: 1, max: 12 },
       { key: 'spendPercent', kind: 'number', label: '…and of last month\'s guest spend', unit: 'percent', min: 0, max: 100 },
-      { key: 'pauseMonths', kind: 'number', label: 'Ads pause under', help: 'Months of fixed costs.', unit: 'months', min: 1, max: 12 }
+      { key: 'pauseMonths', kind: 'number', label: 'Ads pause under', help: 'Months of fixed costs and ads.', unit: 'months', min: 1, max: 12 }
     ],
     defaults: { months: 2, spendPercent: 10, pauseMonths: 1 },
     cross: s => Number(s.pauseMonths) > Number(s.months) ? 'Ads can\'t pause above the reserve to keep.' : null,
@@ -147,7 +151,8 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { maxBp: 150, partnerPercent: 5 },
     checked: 'daily', response: 'Pause the partner\'s instant booking and read what its refunds were for.',
-    level: [on('level', 'Over either limit', 2)], owner: PLATFORM_OWNER
+    level: [on('level', 'Over either limit', 2)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Once its playbook is switched on, when one partner is over its limit: its instant booking is paused, at the rule\'s level', code: 'layers/rules/server/playbooks/registry.ts', decision: 'D449' }]
   },
   {
     id: 'R6', area: 'selling', name: 'Companies that owe us',
@@ -156,7 +161,7 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { days: 14 },
     checked: 'daily', response: 'Stop new bookings on credit for that company and send the invoice again.',
     level: [on('level', 'An invoice past its time, or a company over its limit', 2)], owner: PLATFORM_OWNER,
-    built: [{ what: 'A booking that would pass a company\'s credit limit, or while it is late paying, can\'t go on credit', code: 'layers/booking/shared/utils/credit.ts', decision: 'D254' }]
+    built: [{ what: 'Once its playbook is switched on, when a company is past the limit: its credit terms come off, at the rule\'s level', code: 'layers/rules/server/playbooks/registry.ts', decision: 'D449' }, { what: 'A booking that would pass a company\'s credit limit, or while it is late paying, can\'t go on credit', code: 'layers/booking/shared/utils/credit.ts', decision: 'D254' }]
   },
   {
     id: 'R7', area: 'selling', name: 'Leaning on one company',
@@ -275,10 +280,11 @@ export const RULEBOOK: BusinessRule[] = [
     checked: 'daily', response: 'Pause the partner\'s instant booking and call them.',
     level: [on('level', 'Late, or under the share', 2)], owner: PLATFORM_OWNER,
     kept: [{ key: 'partnerAnswers', label: 'Time to answer', page: 'bookings', where: 'System → Bookings' }],
-    built: [{ what: 'An ask with no answer in its time is a no, and the guest is refunded', code: 'layers/booking/server/utils/partnerAnswers.ts', decision: 'D80, D271' }]
+    built: [{ what: 'Once its playbook is switched on, when one partner is under the share: its instant booking is paused, at the rule\'s level', code: 'layers/rules/server/playbooks/registry.ts', decision: 'D449' }, { what: 'An ask with no answer in its time is a no, and the guest is refunded', code: 'layers/booking/server/utils/partnerAnswers.ts', decision: 'D80, D271' }]
   },
   {
     id: 'R19', area: 'partners', name: 'What guests rate a stop',
+    gap: 'When a person read a bad rating isn\'t kept yet, so the hours to read one aren\'t measured.',
     measure: 'stop_rating_last10', measures: 'The average of each product\'s latest ratings.',
     limits: [
       { key: 'last', kind: 'number', label: 'Ratings the average is of', help: 'The latest ones.', unit: 'count', min: 5, max: 50 },
@@ -309,6 +315,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R22', area: 'partners', name: 'What it costs to try one',
+    waits: '#1107',
     measure: 'cost_per_tested_experience', measures: 'What was spent for each experience tried in person, and the share of scouts\' packs right first time.',
     limits: [
       { key: 'maxCedis', kind: 'number', label: 'Each, at most', unit: 'cedis', min: 50, max: 10_000 },
@@ -320,6 +327,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R23', area: 'atlas', name: 'Something to do in every open area',
+    waits: '#1109',
     measure: 'atlas_coverage', measures: 'Experiences found, and experiences a guest can book, for each open area and kind.',
     limits: [
       { key: 'located', kind: 'number', label: 'Found, at least', unit: 'count', min: 1, max: 50 },
@@ -332,6 +340,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R24', area: 'atlas', name: 'Tips get an answer',
+    waits: '#1110',
     measure: 'tip_verdict_days', measures: 'Days from a tip coming in to its yes or no.',
     limits: [{ key: 'days', kind: 'number', label: 'At most', unit: 'days', min: 1, max: 60 }],
     defaults: { days: 7 },
@@ -340,6 +349,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R25', area: 'atlas', name: 'Tips worth paying for',
+    waits: '#1110',
     measure: 'tip_bad_share', measures: 'The share of each spotter\'s tips that were wrong or made up, and what they earned this month.',
     limits: [
       { key: 'maxPercent', kind: 'number', label: 'Wrong or made up, at most', unit: 'percent', min: 1, max: 100 },
@@ -363,6 +373,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R27', area: 'days', name: 'Drivers\' details on the morning',
+    waits: '#1112',
     measure: 'driver_details_by', measures: 'Today\'s pick-ups with no driver\'s name, phone or car.',
     limits: [
       { key: 'by', kind: 'number', label: 'With the guest by', unit: 'time', min: 5 * 60, max: 12 * 60, step: 15 },
@@ -375,6 +386,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R28', area: 'days', name: 'Someone answers when it goes wrong',
+    waits: '#1113',
     measure: 'incident_first_response', measures: 'Minutes from an incident being reported to a person answering.',
     limits: [{ key: 'minutes', kind: 'number', label: 'Within', unit: 'minutes', min: 1, max: 120 }],
     defaults: { minutes: 15 },
@@ -393,6 +405,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R30', area: 'gates', name: 'Gates to the next stage',
+    gap: 'Days run without the owner aren\'t kept, so nothing says when that part of G3 is met.',
     measure: 'gates', measures: 'How far each gate is from open. G3 also needs VAT settled.',
     limits: [
       { key: 'g1Bookings', kind: 'number', label: 'G1: paid bookings', unit: 'count', min: 1, max: 10_000 },
@@ -423,7 +436,8 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { firstDay: '2027-09-30', firstBookings: 40, firstCompanyDays: 4, secondDay: '2028-06-30', keptPercent: 18, reserveMonths: 1 },
     cross: s => String(s.secondDay) <= String(s.firstDay) ? 'The second stop date comes after the first.' : null,
     checked: 'weekly', response: 'Say so at the top of the control room and stop new spending until the owner has decided.',
-    level: [on('level', 'A stop rule met', 1)], owner: PLATFORM_OWNER
+    level: [on('level', 'A stop rule met', 1)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Once its playbook is switched on, when a stop rule is met: a banner says so on every System page, at the rule\'s level', code: 'layers/rules/server/playbooks/registry.ts', decision: 'D449' }]
   },
   {
     id: 'R32', area: 'ai', name: 'What AI may spend',
@@ -448,7 +462,7 @@ export const RULEBOOK: BusinessRule[] = [
     checked: 'event', checkedWords: 'when a prompt, a tool or a model changes', response: 'The change can\'t be merged, and a staff desk can\'t be switched on or work.',
     level: 'block', owner: PLATFORM_OWNER,
     kept: [{ key: 'aiTestMark', label: 'Passes, at least', page: null, where: 'It is part of the code, so a pull request changes it' }],
-    built: [{ what: 'A desk works only with a passing run on file for its instructions, its tools and the model in use', code: 'layers/concierge/server/lib/deskProof.ts', decision: 'D436, D437', whole: true }],
+    built: [{ what: 'A staff desk works only with a passing run on file for its instructions, its tools and the model in use, and a change to the concierge or Ask Help can\'t be merged without one', code: 'layers/concierge/server/lib/deskProof.ts', decision: 'D436, D437', whole: true }],
     except: 'The concierge and Ask Help were taken as they were built and have no run on file yet: only a change to them needs one. Test them before they are switched on.'
   },
   {
@@ -483,6 +497,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R37', area: 'risk', name: 'Fixes finished on time',
+    waits: '#1126',
     measure: 'capa_clocks', measures: 'Each fix against its clocks: contained, cause found, closed, checked again.',
     limits: [
       { key: 'containHours', kind: 'number', label: 'Contained within', unit: 'hours', min: 1, max: 168 },
@@ -512,15 +527,20 @@ export const RULEBOOK: BusinessRule[] = [
 const byId = new Map(RULEBOOK.map(r => [r.id, r]))
 export const businessRule = (id: string | undefined): BusinessRule | null => byId.get(id ?? '') ?? null
 
-/** What raising any rule to level 2 asks first (#1086): a rule acts by itself only once people have trusted what it suggested */
+/** The most days one run of the measures works out again */
+export const AGAIN_MAX = 120
+/** How the rulebook itself works: what raising a rule to level 2 asks first (#1086), how far back the measures are put right each night (#1087), and how long a balance counts (#1091) */
 export const RAISING_GROUP: RuleGroup = {
   key: 'rulebook',
-  title: 'Raising a rule to level 2',
-  inSentence: 'when a rule may be raised to level 2',
-  intro: 'A rule acts by itself only after the owner has accepted what it suggested, unchanged, this many times.',
-  applies: 'It applies to the next rule raised. One already at level 2 stays there.',
-  fields: [{ key: 'acceptedFirst', kind: 'number', label: 'Responses accepted unchanged first', unit: 'count', min: 5, max: 200 }],
-  defaults: { acceptedFirst: 20 }
+  title: 'How the rules work',
+  intro: 'What a rule needs before it acts by itself, how far back a late change is counted, and how long a cash balance is good for.',
+  applies: 'It applies to the next rule raised, one already at level 2 staying there, and from the next night\'s run.',
+  fields: [
+    { key: 'acceptedFirst', kind: 'number', label: 'Responses accepted unchanged before level 2', help: 'A rule acts by itself only after its owner has accepted what it suggested, as it was, this many times.', unit: 'count', min: 5, max: 200 },
+    { key: 'againDays', kind: 'number', label: 'Work the measures out again for the last', help: 'Each night, so a refund or a transfer entered late puts the days it touches right.', unit: 'days', min: 7, max: AGAIN_MAX },
+    { key: 'cashDays', kind: 'number', label: 'A cash balance counts for', help: 'After that the reserve (R3) waits for a new one.', unit: 'days', min: 1, max: 31 }
+  ],
+  defaults: { acceptedFirst: 20, againDays: 35, cashDays: 7 }
 }
 
 const levelField = (b: RuleBreach): NumberField => ({ key: b.key, kind: 'number', label: `Level: ${b.when.replace(/^[A-Z](?=[a-z ])/, c => c.toLowerCase())}`, unit: 'count', min: 0, max: 3 })
@@ -571,20 +591,23 @@ export function ownerGroupFor(r: BusinessRule, people: Array<{ id: string, name:
 /**
  * Where a rule stands: `blocked` in code; `part` of it built; `pending` a
  * measure; or a block nobody has built yet, said as such, so the page never
- * claims a protection that isn't there.
+ * claims a protection that isn't there. `measured`: worked out on a schedule,
+ * and acted on only by a playbook somebody switched on (#1089).
  */
-export type RulebookState = 'blocked' | 'built' | 'part' | 'pending' | 'unbuilt'
+export type RulebookState = 'blocked' | 'built' | 'part' | 'measured' | 'partly' | 'pending' | 'unbuilt'
 export const RULEBOOK_STATES: Record<RulebookState, { label: string, says: string }> = {
   blocked: { label: 'Blocked in code', says: 'The app refuses it today, and no setting turns that off. Anything that gets past is said on the rule.' },
   built: { label: 'Built', says: 'The app does this today.' },
-  part: { label: 'Partly built', says: 'The app does some of this today; the rest waits for its measure.' },
+  part: { label: 'Partly built', says: 'The app does some of this today. Nothing acts on the rest yet.' },
+  measured: { label: 'Measured', says: 'The app works its number out. Nothing acts on it by itself, unless a playbook for it is switched on.' },
+  partly: { label: 'Partly measured', says: 'The app works some of its numbers out. Nothing acts on them by itself, unless a playbook for it is switched on.' },
   pending: { label: 'Pending a measure', says: 'The limit is set. Nothing measures it yet, so it can\'t be breached.' },
   unbuilt: { label: 'Not enforced yet', says: 'Nothing stops this today. The limit is set for when it is built.' }
 }
 export function rulebookState(r: BusinessRule): RulebookState {
   if (r.built?.some(b => b.whole)) return r.level === 'block' ? 'blocked' : 'built'
   if (r.built?.length) return 'part'
-  return r.level === 'block' ? 'unbuilt' : 'pending'
+  return r.level === 'block' ? 'unbuilt' : r.waits ? 'pending' : r.gap ? 'partly' : 'measured'
 }
 
 /** A limit as a person reads it; one the plan left open says so instead of 0 */

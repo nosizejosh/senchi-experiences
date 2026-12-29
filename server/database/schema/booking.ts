@@ -711,8 +711,8 @@ export const pushReminder = pgTable('push_reminder', {
  * A reminder to one payer on a split booking (#102, D218): the payer's own
  * ledger for the guest message dispatcher, one row per round and channel.
  * Rounds: `start` (just after the split), `last` (three hours before the
- * deadline), `balance7` and `balance1` (before the balance date of a split
- * paid by deposit), and `nudge:<n>` when an organiser taps Remind (the n-th).
+ * deadline), `balance7:<date>` and `balance1:<date>` (before the balance date
+ * of a split paid by deposit, #1000, D461; without the date before that), and `nudge:<n>` when an organiser taps Remind (the n-th).
  * Never holds an address, a number or the text.
  */
 export const payerReminder = pgTable('payer_reminder', {
@@ -740,7 +740,7 @@ export const payerReminder = pgTable('payer_reminder', {
     columns: [t.bookingId, t.organizationId],
     foreignColumns: [booking.id, booking.organizationId]
   }).onDelete('cascade'),
-  check('payer_reminder_round_check', sql`${t.round} ~ '^(start|last|balance7|balance1|nudge:[0-9]{1,4})$'`),
+  check('payer_reminder_round_check', sql`${t.round} ~ '^(start|last|balance[17](:[0-9]{4}-[0-9]{2}-[0-9]{2})?|nudge:[0-9]{1,4})$'`),
   check('payer_reminder_channel_check', sql`${t.channel} in ('email', 'sms', 'whatsapp')`),
   check('payer_reminder_status_check', sql`${t.status} in ('sending', 'sent', 'held', 'no_address', 'not_configured', 'failed')`)
 ])

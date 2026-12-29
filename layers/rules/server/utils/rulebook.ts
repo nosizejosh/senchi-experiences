@@ -1,8 +1,8 @@
-import { eq, inArray } from 'drizzle-orm'
-import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
+import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { platformSetting, ruleRun, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { getRules, rulesHistory, rulesNow, saveRules } from '~~/server/utils/ruleSettings'
-import { rulesKey, ruleValueWords, type RuleGroup, type RuleValues } from '../../../shared/shared/utils/ruleSettings'
+import { getRules, rulesEras, rulesHistory, rulesNow, saveRules } from '~~/server/utils/ruleSettings'
+import { eraAt, rulesKey, ruleValueWords, type RuleGroup, type RuleValues } from '../../../shared/shared/utils/ruleSettings'
 import { HOST_BOOKING_RULES } from '../../../booking/shared/utils/hostBookingRules'
 import { PARTNER_ANSWER_RULES } from '../../../booking/shared/utils/partnerAnswerRules'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
@@ -36,19 +36,37 @@ export async function ruleLimits(id: string): Promise<Record<string, number | st
   return limitsToUse(r, (await storedRows([key])).get(key)?.value)
 }
 
-/**
- * How many of a rule's responses its owner accepted unchanged, which is what
- * lets it go to level 2 (#1086). Nothing suggests a response until the
- * playbooks do (#1089), so it is none for every rule; they answer here.
- */
-export async function acceptedUnchanged(_id: string): Promise<number> {
-  return 0
+/** A settings group as it was at the end of a day, so working a past day out again gives what it gave then (D267: forward only) */
+export const rulesOn = async <T extends RuleValues>(g: RuleGroup<T>, day: string): Promise<T> => eraAt(await rulesEras(g), new Date(`${day}T23:59:59.999Z`))
+/** …and a rule's own limits */
+export async function ruleLimitsOn(id: string, day: string): Promise<Record<string, number | string | null>> {
+  const r = businessRule(id)
+  if (!r) throw new Error(`No rule ${id} in the rulebook (layers/rules/shared/utils/rulebook.ts)`)
+  return limitsToUse(r, await rulesOn(ruleGroupFor(r), day))
 }
 
-interface Person { id: string, name: string }
-interface Admins { others: Person[], platformOwner: string }
+/**
+ * How many of a rule's responses its owner accepted unchanged, which is what
+ * lets it go to level 2 (#1086): tasks a playbook wrote that were done as they
+ * were (#1089), undone since or not.
+ */
+export async function acceptedUnchanged(id: string): Promise<number> {
+  return getAdminDB().$count(ruleRun, and(eq(ruleRun.ruleId, id), eq(ruleRun.accepted, true), isNotNull(ruleRun.doneAt)))
+}
+
+/** Who to write to about a rule when its owner isn't the platform's (whose addresses are told anyway); null otherwise */
+export async function ruleOwnerEmail(id: string): Promise<string | null> {
+  const r = known(id)
+  const key = keysOf(r).owner
+  const owner = ownerOf((await storedRows([key])).get(key)?.value, await sysAdmins()).id
+  if (owner === PLATFORM_OWNER) return null
+  return (await getAdminDB().select({ email: userTable.email }).from(userTable).where(eq(userTable.id, owner)).limit(1))[0]?.email ?? null
+}
+
+export interface Person { id: string, name: string }
+export interface Admins { others: Person[], platformOwner: string }
 /** Who may own a rule: the platform's owner, whose is the first address in NUXT_SUPER_ADMIN_EMAILS, or any other sys-admin */
-async function sysAdmins(): Promise<Admins> {
+export async function sysAdmins(): Promise<Admins> {
   const first = (process.env.NUXT_SUPER_ADMIN_EMAILS ?? '').split(',')[0]?.trim().toLowerCase() ?? ''
   const rows = await getAdminDB().select({ id: userTable.id, name: userTable.name, email: userTable.email, banned: userTable.banned }).from(userTable).where(eq(userTable.role, 'sys-admin')).orderBy(userTable.name)
   const live = rows.filter(r => !r.banned)
@@ -103,7 +121,7 @@ const asListed = async (r: BusinessRule, stored: unknown, owner: string) => {
     owner,
     state: rulebookState(r),
     built: (r.built ?? []).map(b => ({ what: b.what, decision: b.decision })),
-    except: r.except ?? null
+    except: r.except ?? r.gap ?? null
   }
 }
 export type ListedRule = Awaited<ReturnType<typeof asListed>>
