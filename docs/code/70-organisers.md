@@ -41,5 +41,4 @@ The lawyer reads the organiser agreement and the privacy notice's paragraph, and
 - An approved organiser can be paused but not removed: `removeApplicant()` refuses anyone taken on. It must be possible before the switch goes on (#1071).
 
 - A number outside Ghana joins unchecked (D161). Someone who types another person's foreign number is told if it is in the trip.
-- An organiser can take a person off the list, but not out of the plan (#1065).
 - Not in the sitemap, `llms.txt` or `/api/v1` yet (#1066). The share and earnings: #992.

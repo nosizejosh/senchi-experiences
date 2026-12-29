@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { bump, linkedBooking, planStops, rosterOf, staysAmong, type GroupRow, type MemberRow } from '../../../groups/server/utils/groupData'
+import { openedUp, tellOpened } from '../../../groups/server/utils/groupAsks'
 import { GROUP_RULES } from '../../../groups/shared/utils/groupRules'
 import { applyRoster } from '../../../groups/shared/utils/groupRoster'
 import { cleanFirstName } from '../../../groups/shared/utils/groupPlan'
@@ -229,7 +230,7 @@ export async function tripSettings(g: GroupRow) {
 export async function setTrip(g: GroupRow, org: OrganiserRow, me: MemberRow, userId: string, want: { open: boolean, places: number, until: string, listed: boolean }) {
   const s = await tripSettings(g)
   const rules = await rulesNow(ORGANISER_RULES)
-  await getAdminDB().transaction(async (tx) => {
+  const opened = await getAdminDB().transaction(async (tx) => {
     // One at a time for an organiser, so two trips opened at once can't both be the last allowed
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`organiser-trips:${org.id}`}))`)
     const [now] = await tx.select().from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
@@ -245,7 +246,7 @@ export async function setTrip(g: GroupRow, org: OrganiserRow, me: MemberRow, use
       const booked = await linkedBooking(tx, g.id)
       await tx.update(groupPlan).set({ openNow: false, openListed: want.listed, ...(now.openNow && !booked && people.length ? await sized(people.length) : {}) }).where(eq(groupPlan.id, g.id))
       await bump(tx as unknown as Db, g.id)
-      return
+      return []
     }
     if (now.surprise) throw refuse(409, 'A surprise can\'t be open to join. Turn the surprise off first.')
     if (await linkedBooking(tx, g.id)) throw refuse(409, 'It\'s booked, or being booked, so the group is set.')
@@ -253,9 +254,12 @@ export async function setTrip(g: GroupRow, org: OrganiserRow, me: MemberRow, use
     if (problem) throw refuse(400, problem)
     const others = await tx.$count(groupPlan, and(eq(groupPlan.organiserId, org.id), eq(groupPlan.openNow, true), gte(groupPlan.onDate, today()), sql`${groupPlan.id} <> ${g.id}`))
     if (others >= rules.tripsOpen) throw refuse(409, `You have ${others} trips open, the most you can. Close one first.`)
-    await tx.update(groupPlan).set({ organiserId: org.id, openedBy: me.id, openedAt: now.openedAt ?? new Date(), openNow: true, openPlaces: want.places, openUntil: want.until, openListed: want.listed, ...await sized(want.places) }).where(eq(groupPlan.id, g.id))
+    await tx.update(groupPlan).set({ organiserId: org.id, openedBy: me.id, openedAt: now.openedAt ?? new Date(), openNow: true, openPlaces: want.places, openUntil: want.until, openListed: want.listed, joinBy: 'link', ...await sized(want.places) }).where(eq(groupPlan.id, g.id))
     await bump(tx as unknown as Db, g.id)
+    // A trip people take places on asks nobody to wait (#1130): whoever did is told they can take one
+    return await openedUp(tx as never, g.id)
   })
+  for (const id of opened) await tellOpened(g.id, id)
   await trace({ action: want.open ? (g.openNow ? 'organiser.trip_changed' : 'organiser.trip_opened') : 'organiser.trip_closed', userId, subject: { type: 'organization', id: org.id }, facts: { group: g.id, ...(want.open ? { guests: want.places, deadline: want.until } : {}) } })
 }
 

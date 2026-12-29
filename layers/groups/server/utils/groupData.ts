@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { booking, bookingLine, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, weatherChange, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
+import { booking, bookingLine, groupAsk, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, weatherChange, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { gsmText, sendSms, ghanaMobile } from '~~/server/utils/sms'
 import { normaliseAddress } from '~~/server/utils/outbox'
@@ -28,6 +28,7 @@ import { applyRoster, partsByChoices, plannedOf, plannerView, GUESTS_MAX, sizeAf
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
 import { dropHuntPlayers, forgetHunts, huntOnPlan } from '../../../trails/server/utils/huntPeople'
 import { openViewOf, strangerTrip, type OpenTripView } from '../../../organisers/server/utils/openTrips'
+import { asksFirst, askViewOf, doorOf, forgetOldAsks, keepOut, type AskRow, type AskView, type DoorView } from './groupAsks'
 import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
 
 /**
@@ -419,6 +420,12 @@ export interface GroupView {
   hunt: Awaited<ReturnType<typeof huntOnPlan>>
   /** A tour organiser's trip, open to join by link or once so (#892, D416). To someone who hasn't joined, the rest of this answer holds the day and nothing about anyone going */
   open: OpenTripView | null
+  /** Ask to join (#1130, D428), to someone outside: the day (nothing at all on a surprise), who to ask, and what this phone asked. Null for a member, and on a plan anyone with the link joins */
+  ask: AskView | null
+  /** Who can join (#1130): anyone with the link, or only people an organiser lets in. A tour organiser's trip has places instead (`open`) */
+  joinBy: 'link' | 'ask'
+  /** For organisers: who is asking to join, and who may not. Null for everyone else */
+  door: DoorView | null
   /** A surprise plan asked for without a member's token: nothing of the plan is in this answer */
   locked: boolean
 }
@@ -545,12 +552,15 @@ export async function planStops(plan: GroupPlanBody, groupId?: string, day?: Boo
   return tripStops(layoutDay(layout, { nights: plan.nights, ...opts }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
 }
 
-/** Everything the group page needs, for whoever is asking (`me` null for a reader) */
-export async function groupView(g: GroupRow, me: MemberRow | null): Promise<GroupView> {
+/** Everything the group page needs, for whoever is asking (`me` null for a reader; `asked`, what a reader's phone asked of it) */
+export async function groupView(g: GroupRow, me: MemberRow | null, asked: AskRow | null = null): Promise<GroupView> {
+  const ask = !me && asksFirst(g) ? await askViewOf(g, asked) : null
   // A surprise plan shows nothing of itself to someone who hasn't joined: the guest of honour may have the link (D180)
-  if (g.surprise && !me) return lockedView(g)
+  if (g.surprise && !me) return { ...lockedView(g), ask }
   // A trip ever opened to join is read by strangers: they get its day, never who is going, what they say or where to meet (D416)
   if (g.openedAt && !me) return { ...lockedView(g), ...await strangerTrip(g), open: await openViewOf(g, null), locked: false }
+  // Nor does someone who has to ask: the link may be in a status or a wide group (D428)
+  if (ask) return { ...lockedView(g), ...await strangerTrip(g), ask, locked: false }
   const db = getAdminDB()
   const plan = g.plan
   const [[t], members, questions, comments, suggestions, roster, stays] = await Promise.all([
@@ -692,6 +702,9 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     surpriseOpensBefore: (await rulesNow(GROUP_RULES)).surpriseOpenBeforeMinutes,
     hunt: me ? await huntOnPlan(g.id) : null,
     open: await openViewOf(g, me),
+    ask: null,
+    joinBy: g.joinBy === 'ask' ? 'ask' : 'link',
+    door: me?.role === 'organiser' ? await doorOf(g) : null,
     locked: false
   }
 }
@@ -737,6 +750,9 @@ function lockedView(g: GroupRow): GroupView {
     flights: null,
     hunt: null,
     open: null,
+    ask: null,
+    joinBy: g.joinBy === 'ask' ? 'ask' : 'link',
+    door: null,
     locked: true
   }
 }
@@ -780,8 +796,11 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
       // The guest of honour's name, the organisers' words and their link go too (D180)
       await tx.update(groupPlan).set({ forgottenAt: new Date(), surprise: null, surpriseCode: null, surprisePhoneKey: null, wishes: null }).where(eq(groupPlan.id, g.id))
       await endSurpriseInAlbum(tx as never, g.id)
+      // And who asked to join, was told no or was taken out (#1130)
+      await tx.delete(groupAsk).where(eq(groupAsk.groupId, g.id))
     })
   }
+  await forgetOldAsks(today)
   const codes = await db.delete(groupJoinCode).where(lt(groupJoinCode.createdAt, new Date(today.getTime() - 86_400_000))).returning({ id: groupJoinCode.id })
   return { groups: old.length, members, codes: codes.length }
 }
@@ -799,12 +818,18 @@ export const wishesWithout = (members: string[]) => sql`(select jsonb_agg(w) fro
  * joined first (D160). On a trip that was open to join (#892, D416) the
  * others came by a public link, so nobody is handed it, and it stops taking
  * people when the one who opened it leaves.
+ * `out`: an organiser takes them out (#1065), so their number is kept out too.
  */
-export async function leaveGroup(groupId: string, memberId: string) {
+export async function leaveGroup(groupId: string, memberId: string, out = false) {
   const db = getAdminDB()
   await db.transaction(async (tx) => {
     const [g] = await tx.select({ plan: groupPlan.plan, openedAt: groupPlan.openedAt, openedBy: groupPlan.openedBy, openNow: groupPlan.openNow }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
-    const [me] = await tx.select({ role: groupMember.role }).from(groupMember).where(eq(groupMember.id, memberId))
+    const [me] = await tx.select({ role: groupMember.role, firstName: groupMember.firstName, phone: groupMember.phone, leftAt: groupMember.leftAt }).from(groupMember).where(eq(groupMember.id, memberId))
+    if (out) {
+      if (!me || me.leftAt) throw createError({ statusCode: 409, statusMessage: 'They have left already.' })
+      if (me.role === 'organiser') throw createError({ statusCode: 409, statusMessage: 'They organise this plan too, so only they can leave it.' })
+      await keepOut(tx, groupId, me)
+    }
     // Off the list too (D176): forgotten like the member, and the group one smaller; if that would leave a
     // stop with nobody on it, their place stays in the group unnamed instead, so leaving never fails
     const before = await rosterOf(tx, groupId)
