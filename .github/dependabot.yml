@@ -1,11 +1,10 @@
 # Dependency updates (#51, D109). GitHub minutes are limited (D68), so:
 # one grouped pull request a week for npm (two open at most), one a month for
 # Actions (one open at most), into develop, and no automatic rebases: each
-# would rerun CI. Comment "@dependabot rebase" when one is due. Security updates (turned on in the
+# would rerun the smoke test. Comment "@dependabot rebase" when one is due. Security updates (turned on in the
 # repository's settings) come as their own pull requests whenever an advisory
 # appears. The docs guard skips Proof and Test plan sections for dependabot/
-# branches: CI is their proof, and the full smoke test at night or with the label
-# `smoke` (D423).
+# branches: CI and the smoke test are their proof.
 version: 2
 updates:
   - package-ecosystem: npm
