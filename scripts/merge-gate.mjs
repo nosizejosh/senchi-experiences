@@ -115,7 +115,7 @@ async function main() {
     if (v.state === 'pending') await say(v)
     // CI or a guard may have answered a moment before that yellow went over it, and GitHub calls a job unfinished for some
     // seconds after its last step. So look again until any such job has ended; one that ends later answers for itself
-    for (let tries = 0; tries < 18 && v.state === 'pending' && (tries < 4 || v.waiting.every(n => n.endsWith('-guard'))); tries++) {
+    for (let tries = 0; tries < 4 && v.state === 'pending'; tries++) {
       await pause()
       v = await ask()
     }
