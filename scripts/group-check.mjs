@@ -41,7 +41,12 @@
  * - a surprise (#134, D180): organisers only; the plan locked to anyone
  *   without a token; the guest of honour's link before and on the day,
  *   sealed stops with no names, a clue, opening one and all early; their
- *   number refused; turning it off.
+ *   number refused; turning it off;
+ * - ask to join (#1130, D428): someone without a member's key gets the day and
+ *   the price, never a name, vote, comment or meeting point, from the API, the
+ *   page or its link's preview; asking, letting in, not this time and taking
+ *   out (#1065), a no that holds, one message for requests close together, and
+ *   what is kept of them.
  *
  * Writes a second group's page address, and two surprises' group pages and
  * links (on the day, and a month ahead), to .group-page for the axe and Lighthouse steps; removes them at the end
@@ -52,16 +57,18 @@
  * (NUXT_SUPER_ADMIN_EMAILS, NUXT_SUPER_ADMIN_INITIAL_PASSWORD); the server needs
  * NUXT_SMS_PROVIDER=arkesel, NUXT_SMS_API_KEY, NUXT_SMS_SENDER_ID,
  * NUXT_SMS_API_BASE=http://localhost:4011, +233240000099 on
- * NUXT_MESSAGES_ALLOWLIST, and NUXT_GROUP_JOIN_CODE unset or true.
+ * NUXT_MESSAGES_ALLOWLIST, and NUXT_GROUP_JOIN_CODE unset or true. Chrome for
+ * asking to join on a phone (CHROME_PATH); SHOTS=<folder> keeps its pictures.
  * Refuses to run when NODE_ENV=production.
  */
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
+import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { person, runJob } from './lib/money-test.mjs'
+import { person, runJob, waitFor } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -128,6 +135,8 @@ let surpriseGroup = null
 let surprisePage = null
 let surpriseLater = null
 let splitGroup = null
+const askGroups = []
+let askPage = null
 const PRICED_A = `test-group-check-a-${Math.random().toString(36).slice(2, 8)}`
 const PRICED_B = `test-group-check-b-${Math.random().toString(36).slice(2, 8)}`
 try {
@@ -510,6 +519,304 @@ try {
     await db.query('DELETE FROM group_plan WHERE code = $1', [fullCode])
   }
 
+  console.log('== ask to join, letting in and taking out (#1130, #1065, D428)')
+  {
+    const from = '10.96.1.1'
+    const GHANA = '0240000099'
+    const MARK = 'secretjetty'
+    const priced = (await db.query('SELECT slug FROM product WHERE slug = $1', [PRICED_A])).rows[0]?.slug
+    await db.query('UPDATE product SET meeting_point = $2 WHERE slug = $1', [PRICED_A, `${MARK} by the bridge`])
+    const askPlan = { theme: 'lake-day-out', name: 'Zz Kojo turns 30', date: day, guests: 4, stops: [{ product: priced, label: 'A boat' }] }
+    const askFor = (c, body, token) => call('POST', `/api/groups/${c}/ask`, body, token, from)
+    const join = (c, body) => call('POST', `/api/groups/${c}/join`, body, undefined, from)
+    // A number is texted three codes an hour, and this needs more: made as the server makes them, with its test secret
+    const hmac = x => createHmac('sha256', process.env.NUXT_BETTER_AUTH_SECRET).update(x).digest('hex')
+    const codeFor = async () => {
+      await db.query('DELETE FROM group_join_code')
+      await db.query("INSERT INTO group_join_code (id, phone_hash, code_hash, expires_at) VALUES (gen_random_uuid(), $1, $2, now() + interval '10 minutes')", [hmac('group-phone:+233240000099'), hmac('group-code:+233240000099:424242')])
+      return '424242'
+    }
+    const heard = (words) => sms.filter(m => m.message.includes(words)).length
+    /** The job that waits some minutes, brought forward */
+    const now = id => db.query("UPDATE pgboss.job SET start_after = now() WHERE name = 'groups.asks' AND data->>'group' = $1 AND state = 'created'", [id])
+
+    r = await call('GET', '/api/groups')
+    check(r.status === 200 && r.json?.joinBy === 'link', `a new plan starts as anyone with the link (${r.text})`)
+    r = await call('POST', '/api/groups', { plan: askPlan, firstName: 'Zzorganiser', phone: '+44 7700 900500' }, undefined, from)
+    const linkCode = r.json?.code
+    askGroups.push(linkCode)
+    const linkOrg = r.json?.token
+    let v = (await call('GET', `/api/groups/${linkCode}`)).json
+    check(v.joinBy === 'link' && v.ask === null && v.door === null && v.members.length === 1 && v.name === askPlan.name, 'left alone it reads as it always did')
+    check((await askFor(linkCode, { firstName: 'Zzefua', phone: '+44 7700 900501' })).status === 409, 'nobody needs to ask where anyone with the link joins')
+
+    r = await call('POST', '/api/groups', { plan: askPlan, joinBy: 'ask', firstName: 'Zzorganiser', phone: '+44 7700 900500' }, undefined, from)
+    const code = r.json?.code
+    askGroups.push(code)
+    const org = r.json?.token
+    const id = (await db.query('SELECT id FROM group_plan WHERE code = $1', [code])).rows[0].id
+    await act(code, org, { do: 'coming' })
+    await act(code, org, { do: 'comment', target: `stop:${priced}`, body: 'secretcomment' })
+    r = await call('GET', `/api/groups/${code}`)
+    v = r.json
+    const nobody = x => !x.members.length && !x.roster.length && !x.comments.length && !x.questions.length && !x.suggestions.length && !x.wishes.length && x.me === null && x.booking === null && x.guests === 0 && x.door === null
+    check(r.status === 200 && nobody(v) && v.ask?.state === 'open' && v.ask.organiser === 'Zzorganiser' && v.stops.length === 1 && v.date === day && v.ask.price?.perPersonPesewas > 0, `someone outside is given the day, the price and who to ask (${JSON.stringify(v?.ask)})`)
+    check(!/secretcomment/.test(r.text) && !r.text.includes(MARK), 'and no name on the list, comment or meeting point')
+    r = await call('GET', `/g/${code}`)
+    check(r.status === 200 && r.text.includes('Want to come?') && !/secretcomment/.test(r.text) && !r.text.includes(MARK), 'nor does the page')
+    const head = r.text.slice(0, r.text.indexOf('</head>'))
+    check(/<meta property="og:title"/.test(head) && !/Zzorganiser|turns 30/.test(head), 'its link names the occasion and the day, and nobody (#1130)')
+    r = await join(code, { firstName: 'Zzyaw', phone: '+44 7700 900502' })
+    check(r.status === 409 && !r.json?.token, `joining by the link alone is refused (${r.status})`)
+    check((await join(code, { firstName: 'Zzyaw', phone: '+44 7700 900502', back: true })).status === 409, 'and so is "I\'m in already" from someone who isn\'t')
+
+    for (const [note, why] of [['see www.evil.example', 'a link'], ['ring 024 455 5019', 'a number']]) check((await askFor(code, { firstName: 'Zzyaw', phone: '+44 7700 900502', note })).status === 400, `${why} in the line is refused`)
+    await codeFor()
+    check((await askFor(code, { firstName: 'Zzefua', phone: GHANA, code: '000000' })).status === 403, 'asking needs the code to the phone')
+    r = await askFor(code, { firstName: 'Zzefua', phone: GHANA, code: '424242', note: 'Ama\'s cousin, from the choir' })
+    const efua = r.json?.token
+    check(r.status === 200 && !!efua && r.json.in === false, `Efua asks (${r.status} ${r.text.slice(0, 80)})`)
+    r = await askFor(code, { firstName: 'Zzyaw', phone: '+44 7700 900502' })
+    const yaw = r.json?.token
+    v = (await call('GET', `/api/groups/${code}`, undefined, efua)).json
+    check(nobody(v) && v.ask?.mine?.state === 'waiting' && v.ask.mine.firstName === 'Zzefua' && v.ask.mine.told === true, `she waits, and still sees nobody (${JSON.stringify(v?.ask?.mine)})`)
+    check((await call('GET', `/api/groups/${code}`, undefined, yaw)).json.ask.mine.told === false, 'someone abroad is told I can\'t message them')
+    check((await act(code, efua, { do: 'comment', target: `stop:${priced}`, body: 'hello' })).status === 401, 'waiting isn\'t being in: nothing she does counts (401)')
+    r = await askFor(code, { firstName: 'Zzthief', phone: '+44 7700 900502' })
+    check(r.status === 409, `a number nobody checked can't take over a request (${r.status})`)
+    const unsaid = r.json?.statusMessage
+    r = await askFor(code, { firstName: 'Zzthief', phone: '+44 7700 900500' })
+    const ins = [r, await join(code, { firstName: 'Zzthief', phone: '+44 7700 900500', back: true }), await join(code, { firstName: 'Zzthief', phone: '+44 7700 900599', back: true })]
+    check(!!unsaid && ins.every(x => x.status === 409 && x.json?.statusMessage === unsaid), `nor learn whether a number is in the plan, waiting or neither (${ins.map(x => x.status)})`)
+    r = await call('GET', `/api/groups/${code}`, undefined, org)
+    v = r.json
+    check(v.door?.waiting.map(w => `${w.firstName}:${w.note ?? ''}`).join('|') === 'Zzefua:Ama\'s cousin, from the choir|Zzyaw:' && noPhone(r.text) && !/7700 ?9005/.test(r.text), `organisers see who asks and their line, never a number (${JSON.stringify(v.door?.waiting?.map(w => w.firstName))})`)
+
+    // The organisers hear once for both
+    const jobs = (await db.query("SELECT count(*)::int n FROM pgboss.job WHERE name = 'groups.asks' AND data->>'group' = $1 AND state = 'created'", [id])).rows[0].n
+    check(jobs === 1, `two requests close together wait as one message (${jobs})`)
+    await db.query("UPDATE group_member SET phone = '+233240000099' WHERE group_id = $1 AND role = 'organiser'", [id])
+    await now(id)
+    await waitFor(async () => heard('2 people ask to join'), n => n > 0, { ceilingMs: 60_000 })
+    const word = sms.find(m => m.message.includes('2 people ask to join'))?.message ?? ''
+    check(heard('2 people ask to join') === 1 && !/Zz|choir/.test(word) && word.includes(`/g/${code}`), `the organiser is sent one text for the two, naming nobody (${word})`)
+    // Asked again after that message: the next one waits its hour
+    await db.query('UPDATE group_ask SET told_at = NULL WHERE group_id = $1', [id])
+    await db.query("INSERT INTO pgboss.job (name, data, policy, singleton_key) SELECT 'groups.asks', jsonb_build_object('group', $1::text), 'short', $1::text ON CONFLICT DO NOTHING", [id])
+    await waitFor(async () => (await db.query("SELECT count(*)::int n FROM pgboss.job WHERE name = 'groups.asks' AND data->>'group' = $1 AND state = 'created' AND start_after > now() + interval '50 minutes'", [id])).rows[0].n, n => n === 1, { ceilingMs: 60_000 })
+    const later = (await db.query("SELECT count(*)::int n FROM pgboss.job WHERE name = 'groups.asks' AND data->>'group' = $1 AND state = 'created' AND start_after > now() + interval '50 minutes'", [id])).rows[0].n
+    check(later === 1 && heard('ask to join') + heard('asks to join') === 1, `the next word to the organiser waits an hour (${later})`)
+    await db.query("UPDATE group_member SET phone = '+447700900500' WHERE group_id = $1 AND role = 'organiser'", [id])
+
+    const ids = Object.fromEntries((await call('GET', `/api/groups/${code}`, undefined, org)).json.door.waiting.map(w => [w.firstName, w.id]))
+    r = await act(code, org, { do: 'letin', ask: ids.Zzefua })
+    v = (await call('GET', `/api/groups/${code}`, undefined, efua)).json
+    check(r.status === 200 && v.me?.firstName === 'Zzefua' && !v.me.organiser && v.members.length === 2 && v.ask === null && v.door === null && v.stops[0].place.includes(MARK), `let in: the phone that asked is a member's now, and reads it all (${r.status})`)
+    check((await act(code, org, { do: 'letin', ask: ids.Zzefua })).status === 409, 'answered twice: the second is refused')
+    await waitFor(async () => heard('you\'re in'), n => n > 0, { ceilingMs: 60_000 })
+    check(heard('you\'re in') === 1, 'and she is sent a text')
+    check((await act(code, efua, { do: 'letin', ask: ids.Zzyaw })).status === 403 && (await act(code, efua, { do: 'door', by: 'link' })).status === 403 && (await act(code, efua, { do: 'takeout', member: v.me.id })).status === 403, 'a member can\'t let in, take out or change who joins (403)')
+    r = await act(code, org, { do: 'notnow', ask: ids.Zzyaw })
+    v = (await call('GET', `/api/groups/${code}`, undefined, yaw)).json
+    check(r.status === 200 && nobody(v) && v.ask.mine?.state === 'declined', 'not this time: his page says so, and shows nobody')
+    r = await askFor(code, { firstName: 'Zzyaw again', phone: '+44 7700 900502' })
+    check(r.status === 409 && r.json?.statusMessage === unsaid, `that number can't ask again (${r.status} ${r.json?.statusMessage})`)
+    await act(code, org, { do: 'door', by: 'link' })
+    r = await join(code, { firstName: 'Zzyaw', phone: '+44 7700 900502' })
+    check(r.status === 403, `nor join once anyone with the link can (${r.status})`)
+    check((await call('GET', `/api/groups/${code}`)).json.members.length === 2, 'opened up: names are read by the link again')
+    await act(code, org, { do: 'door', by: 'ask' })
+    check(nobody((await call('GET', `/api/groups/${code}`)).json), 'and closed: they aren\'t')
+    const back = (await call('GET', `/api/groups/${code}`, undefined, org)).json.door.out
+    check(back.length === 1 && back[0].state === 'declined', 'the organiser sees who was told no')
+    await act(code, org, { do: 'allow', ask: back[0].id })
+    r = await askFor(code, { firstName: 'Zzyaw', phone: '+44 7700 900502' })
+    check(r.status === 200, `and can change their mind: he may ask again (${r.status})`)
+    r = await call('DELETE', `/api/groups/${code}/ask`, undefined, r.json?.token)
+    check(r.status === 200 && (await db.query('SELECT count(*)::int n FROM group_ask WHERE group_id = $1', [id])).rows[0].n === 0, 'he takes it back, and nothing of it is kept')
+    check((await call('DELETE', `/api/groups/${code}/ask`)).status === 401, 'nobody takes back a request without its key (401)')
+
+    // Efua on another phone, then taken out
+    await codeFor()
+    r = await join(code, { firstName: 'Zzefua', phone: GHANA, back: true, code: '424242' })
+    const efua2 = r.json?.token
+    check(r.status === 200 && (await call('GET', `/api/groups/${code}`, undefined, efua2)).json.me?.firstName === 'Zzefua', `a member opens it on another phone (${r.status})`)
+    await act(code, efua2, { do: 'coming' })
+    await act(code, efua2, { do: 'comment', target: `stop:${priced}`, body: 'efua was here' })
+    v = (await call('GET', `/api/groups/${code}`, undefined, org)).json
+    const efuaId = v.members.find(m => m.firstName === 'Zzefua').id
+    check((await act(code, org, { do: 'takeout', member: v.me.id })).status === 409, 'an organiser can\'t be taken out')
+    r = await act(code, org, { do: 'takeout', member: efuaId })
+    v = (await call('GET', `/api/groups/${code}`, undefined, org)).json
+    check(r.status === 200 && v.members.length === 1 && !v.roster.some(x => x.firstName === 'Zzefua') && !v.comments.some(c => c.body === 'efua was here') && v.door.out[0]?.state === 'taken_out', `taken out: gone from the plan, the list and the comments (${r.status})`)
+    check((await act(code, efua2, { do: 'coming' })).status === 401 && nobody((await call('GET', `/api/groups/${code}`, undefined, efua2)).json), 'her key stops working, and she reads what a stranger does')
+    await codeFor()
+    r = await askFor(code, { firstName: 'Zzefua', phone: GHANA, code: '424242' })
+    check(r.status === 403, `the same number can't ask again (${r.status})`)
+    const held = (await db.query('SELECT phone, token_hash, phone_key FROM group_ask WHERE group_id = $1', [id])).rows
+    check(held.length === 1 && held[0].phone === null && held[0].token_hash === null && /^[0-9a-f]{64}$/.test(held[0].phone_key), 'the block keeps a hash of the number, never the number')
+    // A plan anyone joins, #1065's own case
+    r = await join(linkCode, { firstName: 'Zzabena', phone: '+44 7700 900503' })
+    const abena = r.json?.memberId
+    await act(linkCode, linkOrg, { do: 'takeout', member: abena })
+    r = await join(linkCode, { firstName: 'Zzabena', phone: '+44 7700 900503' })
+    check(r.status === 403, `taken out of a plan by link, the number can't join again (${r.status})`)
+
+    // Waiting when it is opened up
+    r = await askFor(code, { firstName: 'Zzesi', phone: '+44 7700 900504' })
+    const esi = r.json?.token
+    await act(code, org, { do: 'door', by: 'link' })
+    const esiRow = (await db.query("SELECT state, note, token_hash FROM group_ask WHERE group_id = $1 AND first_name = 'Zzesi'", [id])).rows[0]
+    check(esiRow?.state === 'opened' && esiRow.token_hash === null, 'someone waiting as it is opened up waits no more')
+    check((await call('GET', `/api/groups/${code}`, undefined, esi)).json.me === null && (await join(code, { firstName: 'Zzesi', phone: '+44 7700 900504' })).status === 200, 'and can join by themselves')
+    check((await db.query("SELECT count(*)::int n FROM group_ask WHERE group_id = $1 AND first_name = 'Zzesi'", [id])).rows[0].n === 0, 'after which nothing of the request is kept')
+    await act(code, org, { do: 'door', by: 'ask' })
+
+    // A name is only a name: "Guest" is seen and answered like anyone
+    r = await askFor(code, { firstName: 'Guest', phone: '+44 7700 900506' })
+    v = (await call('GET', `/api/groups/${code}`, undefined, org)).json
+    const guest = v.door?.waiting.find(w => w.firstName === 'Guest')
+    check(r.status === 200 && guest?.told === false, 'someone who writes Guest as their name is on the list, with word that I can\'t message them')
+    if (guest) await act(code, org, { do: 'notnow', ask: guest.id })
+    // Asked first, and then it became their surprise: the request goes, and an answer given at that moment lets nobody in
+    r = await askFor(code, { firstName: 'Zzhonour', phone: '+44 7700 900505' })
+    const honour = (await db.query("SELECT * FROM group_ask WHERE group_id = $1 AND first_name = 'Zzhonour'", [id])).rows[0]
+    await act(code, org, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', phone: '+44 7700 900505' })
+    const dropped = (await db.query('SELECT count(*)::int n FROM group_ask WHERE id = $1', [honour.id])).rows[0].n === 0
+    await db.query('INSERT INTO group_ask (id, group_id, state, first_name, phone, phone_key, token_hash) VALUES ($1, $2, \'waiting\', $3, $4, $5, $6) ON CONFLICT DO NOTHING', [honour.id, id, 'Zzhonour', honour.phone, honour.phone_key, honour.token_hash])
+    const letHim = await act(code, org, { do: 'letin', ask: honour.id })
+    check(dropped && letHim.status === 409 && (await db.query("SELECT count(*)::int n FROM group_member WHERE group_id = $1 AND first_name = 'Zzhonour'", [id])).rows[0].n === 0, `a surprise's guest of honour who had asked is dropped, and can't be let in (${letHim.status} ${letHim.json?.statusMessage ?? ''})`)
+    await db.query('DELETE FROM group_ask WHERE id = $1', [honour.id])
+
+    // A surprise: nothing of the day, and the guest of honour's number is told what a wrong code is told
+    await act(code, org, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', phone: '+44 7700 900505' })
+    r = await call('GET', `/api/groups/${code}`)
+    check(r.json.locked === true && r.json.ask?.organiser === null && r.json.ask.price === null && !r.json.stops.length && r.json.date === '' && !/Kojo|Zz/.test(r.text), 'a surprise people ask to join still shows nothing of itself (D180)')
+    r = await askFor(code, { firstName: 'Kojo', phone: '+44 7700 900505' })
+    check(r.status === 403 && r.json?.statusMessage.startsWith('That code didn\'t work'), `its guest of honour can't ask, told only what a wrong code is told (${r.status})`)
+
+    // Forgetting: a no loses its name after some days, and all of it goes with the plan
+    await db.query("UPDATE group_ask SET decided_at = now() - interval '15 days' WHERE group_id = $1", [id])
+    const boss = new PgBoss({ connectionString: url })
+    boss.on('error', () => {})
+    await boss.start()
+    await runJob(db, boss, 'groups.forget')
+    const left = (await db.query('SELECT first_name, note, phone, token_hash, phone_key FROM group_ask WHERE group_id = $1', [id])).rows
+    check(left.length === 2 && left[0].first_name === '' && !left[0].note && !left[0].phone && !!left[0].phone_key, `some days on, the block has no name on it (${left.map(x => x.first_name).join()})`)
+    await db.query('UPDATE group_plan SET ends_on = current_date - 61 WHERE id = $1', [id])
+    await runJob(db, boss, 'groups.forget')
+    await boss.stop({ graceful: false })
+    check((await db.query('SELECT count(*)::int n FROM group_ask WHERE group_id = $1', [id])).rows[0].n === 0, 'and it goes with the plan')
+    check((await db.query("SELECT count(*)::int n FROM activity_event WHERE action LIKE 'group.%' AND facts->>'group' = $1 AND (level <> 'platform' OR facts::text ~ 'Zz')", [id])).rows[0].n === 0, 'its events name nobody')
+    check((await db.query("SELECT count(*)::int n FROM activity_event WHERE action IN ('group.let_in','group.not_this_time','group.taken_out','group.join_changed','group.allowed_again') AND facts->>'group' = $1", [id])).rows[0].n >= 8, 'and each answer left one')
+  }
+
+  console.log('== ask to join, on a phone (#1130)')
+  {
+    const shots = process.env.SHOTS
+    const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome' })
+    try {
+      const errors = []
+      const phone = async (ip, size = { width: 390, height: 844 }) => {
+        const ctx = await browser.newContext({ viewport: size, serviceWorkers: 'block', extraHTTPHeaders: { 'x-real-ip': ip } })
+        const page = await ctx.newPage()
+        page.on('pageerror', e => errors.push(e.message))
+        return page
+      }
+      /** A sheet has slid in; what moves for ever (the planner's sky) isn't waited for */
+      const still = page => page.waitForFunction(() => !document.getAnimations().some(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity))
+      const shot = async (page, n) => { if (shots) { await still(page); await page.screenshot({ path: `${shots}/${n}.png` }) } }
+      const axe = async (page, where) => {
+        await still(page)
+        await page.evaluate(readFileSync('node_modules/axe-core/axe.min.js', 'utf8'))
+        const found = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }).then(x => x.violations.map(v => `${v.id}: ${v.nodes[0].html.slice(0, 120)}`)))
+        check(!found.length, `${where}: no accessibility problems (${found.join(' | ')})`)
+      }
+      const seen = (page, name, role = 'heading') => page.getByRole(role, { name }).first().waitFor({ timeout: 20_000 }).then(() => true, () => false)
+
+      // Sharing a plan: both ways are read before one is chosen
+      const org = await phone('10.96.3.1')
+      await org.goto(`${H}/plan/lake-day-out?with=${PRICED_A}&date=${day}`, { waitUntil: 'networkidle' })
+      await org.getByRole('button', { name: 'Plan it together' }).click()
+      await org.getByRole('radio', { name: 'Ask to join' }).waitFor()
+      check(await org.getByRole('radio', { name: 'Anyone with the link' }).isChecked() && await org.getByText('Nobody waits for you.').isVisible() && await org.getByText('They ask, and you let each one in or say no.').isVisible(), 'sharing a plan explains both ways in, and starts on anyone with the link')
+      await shot(org, 'ask-1-start')
+      await axe(org, 'the sheet that shares a plan')
+      await org.getByRole('radio', { name: 'Ask to join' }).check()
+      await org.getByLabel('First name').fill('Zzkojo')
+      await org.getByLabel('Phone number').fill('+44 7700 900520')
+      await org.getByRole('button', { name: 'Next' }).click()
+      await org.waitForURL('**/g/*', { timeout: 20_000 })
+      const code = new URL(org.url()).pathname.split('/').pop()
+      askGroups.push(code)
+      await org.getByText('Ask to join is on.').waitFor({ timeout: 20_000 }).catch(() => {})
+      check(await org.getByText('Ask to join is on.').isVisible() && (await db.query('SELECT join_by FROM group_plan WHERE code = $1', [code])).rows[0]?.join_by === 'ask', 'the plan says which way is on')
+
+      const friend = await phone('10.96.3.2')
+      await friend.goto(`${H}/g/${code}`, { waitUntil: 'networkidle' })
+      await seen(friend, 'Want to come?')
+      check(!/Who's in/.test(await friend.locator('body').innerText()), 'a friend with the link sees the day and no way to who\'s in')
+      await shot(friend, 'ask-2-outside')
+      await friend.getByRole('button', { name: 'Ask to join' }).click()
+      await friend.getByLabel('First name').fill('Zzefua')
+      await friend.getByLabel('Phone number').fill('+44 7700 900521')
+      await friend.getByRole('textbox', { name: /who you are/ }).fill('Ama\'s cousin, from the choir')
+      await shot(friend, 'ask-3-sheet')
+      await axe(friend, 'the sheet that asks')
+      await friend.getByRole('button', { name: 'Next' }).click()
+      check(await seen(friend, 'You\'ve asked, Zzefua'), 'she asks, and her page says she has')
+      await shot(friend, 'ask-4-waiting')
+      check(await seen(org, '1 person wants to join') && await org.getByText('Ama\'s cousin, from the choir').isVisible(), 'the organiser\'s open page shows it by itself')
+      await shot(org, 'ask-5-requests')
+      await axe(org, 'the organiser\'s page with a request')
+      await org.getByRole('button', { name: 'Let in Zzefua' }).click()
+      check(await friend.getByText('You\'re in, Zzefua').waitFor({ timeout: 25_000 }).then(() => true, () => false) && await friend.getByRole('button', { name: /Who's in · 2/ }).isVisible(), 'let in: her open page becomes the plan by itself')
+      await shot(friend, 'ask-6-in')
+
+      // Someone told not this time
+      const other = await phone('10.96.3.3')
+      await other.goto(`${H}/g/${code}`, { waitUntil: 'networkidle' })
+      await other.getByRole('button', { name: 'Ask to join' }).click()
+      await other.getByLabel('First name').fill('Zzyaw')
+      await other.getByLabel('Phone number').fill('+44 7700 900522')
+      await other.getByRole('button', { name: 'Next' }).click()
+      await seen(other, 'You\'ve asked, Zzyaw')
+      await org.getByRole('button', { name: 'Not this time, Zzyaw' }).click({ timeout: 20_000 })
+      check(await seen(other, 'Not this time'), 'not this time: his page says so by itself')
+      await shot(other, 'ask-7-no')
+
+      // Taking someone out, and opening the plan up
+      await org.reload({ waitUntil: 'networkidle' })
+      await org.getByRole('button', { name: /Who's in · 2/ }).click()
+      await org.getByRole('button', { name: 'Take out Zzefua' }).click()
+      await shot(org, 'ask-8-take-out')
+      await axe(org, 'taking someone out')
+      await org.getByRole('button', { name: 'Take Zzefua out' }).click()
+      check(await org.getByRole('button', { name: /Allow again.*Zzefua/ }).waitFor({ timeout: 10_000 }).then(() => true, () => false), 'taken out, and the organiser can allow her again')
+      await shot(org, 'ask-9-out')
+      check(await seen(friend, 'Want to come?'), 'her open page goes back to what a stranger sees')
+      await org.getByRole('button', { name: 'Done' }).click()
+      await org.getByRole('button', { name: 'Change who can join' }).click()
+      await org.getByRole('radio', { name: 'Anyone with the link' }).check()
+      check(await org.getByText('Everyone with the link will read first names and comments again').isVisible(), 'opening it up says what that opens')
+      await shot(org, 'ask-10-change')
+      await axe(org, 'changing who can join')
+      await org.getByRole('button', { name: 'Yes, let anyone with the link join' }).click()
+      check(await org.getByText('Anyone with the link can join.').waitFor({ timeout: 10_000 }).then(() => true, () => false), 'and it takes a yes')
+      check(await friend.getByRole('button', { name: 'Join', exact: true }).waitFor({ timeout: 25_000 }).then(() => true, () => false), 'a page left open on it follows')
+      if (shots) {
+        await act(code, await org.evaluate(c => localStorage.getItem(`senchi:group:${c}`), code), { do: 'door', by: 'ask' })
+        const laptop = await phone('10.96.3.4', { width: 1280, height: 800 })
+        await laptop.goto(`${H}/g/${code}`, { waitUntil: 'networkidle' })
+        await shot(laptop, 'ask-11-laptop')
+      }
+      check(!errors.length, `no errors in the browser (${errors.slice(0, 2).join(' | ')})`)
+    }
+    finally {
+      await browser.close()
+    }
+  }
+
   console.log('== a surprise (#134, D180)')
   r = await call('POST', '/api/groups', { plan, firstName: 'Efua', phone: '+44 7700 900230' })
   surpriseGroup = r.json?.code
@@ -610,7 +917,11 @@ try {
   await act(surpriseLater, r.json?.token, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', wear: 'Dress for the water' })
   const laterLink = (await call('GET', `/api/groups/${surpriseLater}`, undefined, r.json?.token)).json?.surprise?.link
   check((await call('GET', `/s/${laterLink}`)).text.includes('Come back on the day'), 'a surprise before the day for the page checks')
-  writeFileSync('.group-page', `/g/${pageCode} /s/${sLink} /g/${surpriseLater} /s/${laterLink}\n`)
+  // A plan on Ask to join, as someone outside sees it (#1130)
+  r = await call('POST', '/api/groups', { plan, joinBy: 'ask', firstName: 'Ama', phone: '+44 7700 900222' }, undefined, '10.96.1.2')
+  askPage = r.json?.code
+  check((await call('GET', `/g/${askPage}`)).text.includes('Ask to join'), 'a plan people ask to join for the page checks')
+  writeFileSync('.group-page', `/g/${pageCode} /s/${sLink} /g/${surpriseLater} /s/${laterLink} /g/${askPage}\n`)
 
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
@@ -622,8 +933,9 @@ finally {
   // The check's own groups only; the page's group stays for axe and Lighthouse with KEEP_GROUP=1
   if (groupCode) await db.query('DELETE FROM group_plan WHERE code = $1', [groupCode])
   if (surpriseGroup) await db.query('DELETE FROM group_plan WHERE code = $1', [surpriseGroup])
+  await db.query('DELETE FROM group_plan WHERE code = ANY($1)', [askGroups.filter(Boolean)])
   if (pageCode && process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = $1', [pageCode])
-  if (process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = ANY($1)', [[surprisePage, surpriseLater].filter(Boolean)])
+  if (process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = ANY($1)', [[surprisePage, surpriseLater, askPage].filter(Boolean)])
   if (splitGroup) {
     await db.query('DELETE FROM payer_reminder WHERE booking_id IN (SELECT b.id FROM booking b JOIN group_plan g ON g.id = b.group_plan_id WHERE g.code = $1)', [splitGroup])
     await db.query('DELETE FROM booking WHERE group_plan_id = (SELECT id FROM group_plan WHERE code = $1)', [splitGroup])
