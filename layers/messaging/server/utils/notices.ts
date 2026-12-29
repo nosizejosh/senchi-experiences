@@ -8,6 +8,7 @@ import { gsmText } from '~~/server/utils/sms'
 import { whatsappOn, whatsappSettings } from '~~/server/utils/whatsapp'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { linkKeep } from '../../../booking/server/utils/retentionPeriods'
+import { mayHaveHeard } from '../../../booking/server/utils/heard'
 import { liveStops } from '../../../booking/server/utils/liveTrip'
 import { leftFor } from '../../../booking/server/utils/owed'
 import { toPartnerPesewas } from '../../../booking/shared/utils/partnerPortal'
@@ -161,7 +162,7 @@ async function events({ now }: Clock): Promise<Array<string | null>> {
       if (['partner_declined', 'partner_timeout'].includes(b.cancelReason ?? '')) out.push(await tellGuest(b, 'booking_cancelled', b.id, () => ({}), now))
       // Only partners who had heard of it, and not the one whose no ended it
       const lines = (await db.execute(sql`select ${PARTNER_FIELDS} from ${PARTNER_FROM} where b.id = ${b.id}::uuid and l.status = 'cancelled' and l.swapped_at is null
-        and (l.partner_notified_at is not null or exists (select 1 from message_log m where m.line_id = l.id and m.kind = 'partner_booking' and m.status in ('sent', 'delivered', 'read', 'unclear', 'held')))`)).rows as unknown as PartnerRow[]
+        and (l.partner_notified_at is not null or l.answered_at is not null or ${mayHaveHeard(sql`l.id`, ['partner_booking', 'partner_ask', 'in_stay_partner'])})`)).rows as unknown as PartnerRow[]
       for (const l of lines) out.push(await tellPartner(l, 'partner_cancelled', l.id, now))
     }
   }

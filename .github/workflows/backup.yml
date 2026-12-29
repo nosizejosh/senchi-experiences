@@ -52,7 +52,7 @@ jobs:
           [[ "$RECIPIENT" == age1* ]] || { echo "::error::Set the repository variable BACKUP_AGE_RECIPIENT to the backup's public key (docs/code/42-production.md, 'The nightly backup')."; exit 1; }
           echo "go=true" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.ready.outputs.go == 'true'
         with:
           sparse-checkout: scripts/db-backup.sh
@@ -82,7 +82,7 @@ jobs:
           mkdir -p backup
           scripts/db-backup.sh "backup/senchi-production-$(date -u +%Y-%m-%d).dump.age"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.ready.outputs.go == 'true'
         with:
           name: senchi-production-backup

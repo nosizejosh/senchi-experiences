@@ -1502,6 +1502,73 @@ catch (e) {
   console.log('FAIL', fails.at(-1))
 }
 
+/**
+ * Home's "Going with friends?" (#1131): the box is one link that says the thing is here, the
+ * occasions say what comes next, and the planner opens Plan it together by itself, once, when
+ * the day has its stops. With JavaScript off it is still a link to the occasions.
+ */
+async function goingWithFriends() {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+  await c.route(/images\.unsplash\.com/, r => r.abort())
+  const p = await c.newPage()
+  const shot = n => process.env.SHOTS ? p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }) : null
+  try {
+    await p.goto(base, { waitUntil: 'networkidle' })
+    const box = p.getByRole('link', { name: /^Going with friends\? Plan it together.*Pick an occasion to start/ })
+    await box.scrollIntoViewIfNeeded()
+    const size = await box.boundingBox()
+    expect(await box.count() === 1 && size.height >= 44 && /Plan it together, vote on the stops, and each pay your own share\./.test(await box.innerText()) && !/Soon you'll/.test(await p.locator('body').innerText()), `Home: Going with friends? is one link, and says it is here (${Math.round(size.height)} px)`)
+    await shot('friends-1-home')
+    await box.press('Enter')
+    await p.getByText('Then you send it to your friends, and they vote.').waitFor({ timeout: 8000 })
+    await p.waitForFunction(() => document.activeElement?.id === 'occasions-heading', null, { timeout: 8000 }).catch(() => {})
+    const top = await p.locator('#occasions').evaluate(el => Math.round(el.getBoundingClientRect().top))
+    expect(await p.evaluate(() => document.activeElement?.id) === 'occasions-heading' && top >= 0 && top < 500, `Home: it goes to the occasions, keyboard and all (${top} px from the top)`)
+    await shot('friends-2-occasions')
+    await p.locator('#occasions [role=tabpanel]:visible a.postcard').first().click()
+    await p.waitForURL(/[?&]together=1/, { timeout: 8000 })
+    await p.getByRole('link', { name: /^Plan (this|your) (day|trip)/ }).first().click()
+    await p.waitForURL(/\/plan\/.*together=1/, { timeout: 15_000 })
+    await p.getByRole('button', { name: 'Show me my day' }).click({ timeout: 15_000 })
+    const sheet = p.locator('dialog.g-sheet[open]')
+    const opened = await sheet.waitFor({ timeout: 15_000 }).then(() => true, () => false)
+    expect(opened && await sheet.getByRole('heading', { name: 'Plan it together' }).isVisible(), 'Planner: once the day is there, Plan it together opens by itself')
+    await shot('friends-3-planner')
+    await sheet.getByRole('button', { name: 'Not now' }).click()
+    expect(!new URL(p.url()).search, `Planner: the wish and the chat leave the address (${new URL(p.url()).search})`)
+    // The day is there once it asks for its price: the sheet would be open by then
+    const priced = () => p.waitForResponse(r => /\/api\/plan\/quote/.test(r.url()), { timeout: 15_000 })
+    await Promise.all([priced(), p.reload({ waitUntil: 'networkidle' })])
+    expect(await sheet.count() === 0, 'Planner: it opens once, not again on a reload')
+    // By way of the ideas, and a day built from nothing: the wish goes along
+    await p.goto(`${base}/lake-day-out?together=1`, { waitUntil: 'networkidle' })
+    await p.getByRole('link', { name: 'Or build your own from ideas' }).first().click()
+    await p.waitForURL(/\/ideas\?together=1/, { timeout: 15_000 })
+    await p.getByRole('link', { name: 'Back to my plan' }).click()
+    expect(await sheet.waitFor({ timeout: 15_000 }).then(() => true, () => false), 'Planner: reached by way of the ideas, the sheet opens too')
+    await sheet.getByRole('button', { name: 'Not now' }).click()
+    await p.goto(`${base}/plan?mood=celebrating&together=1`, { waitUntil: 'networkidle' })
+    await p.getByRole('button', { name: 'Show me my day' }).click({ timeout: 15_000 })
+    await p.waitForURL(u => !u.search.includes('chat='), { timeout: 8000 })
+    expect(await sheet.count() === 0 && /together=1/.test(p.url()), 'Planner: an empty day of their own waits for its stops')
+    await Promise.all([priced(), p.goto(`${base}/plan/lake-day-out?together=1&g=abcdefghjkmn`, { waitUntil: 'networkidle' })])
+    expect(await sheet.count() === 0, 'Planner: and not on a plan that is shared already')
+  }
+  finally {
+    await c.close()
+  }
+  const html = await (await fetch(`${base}/`)).text()
+  const after = await (await fetch(`${base}/?together=1`)).text()
+  expect(html.includes('href="/?together=1#occasions"') && after.includes('Then you send it to your friends, and they vote.') && /href="\/[a-z-]+\?together=1"/.test(after), 'Home: with JavaScript off the box still leads to the occasions, which carry it along')
+}
+try {
+  await goingWithFriends()
+}
+catch (e) {
+  fails.push(String(e?.message ?? e).split('\n')[0])
+  console.log('FAIL', fails.at(-1))
+}
+
 try {
   await offerCode()
 }
