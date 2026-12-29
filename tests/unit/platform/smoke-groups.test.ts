@@ -109,4 +109,14 @@ describe('smoke groups (#572)', () => {
     expect(starts.length).toBe(2)
     expect(starts.filter(s => !s.endsWith('echo $! > server.pid'))).toEqual([])
   })
+
+  it('quotes a step name with " #" in it: unquoted, YAML ends the name there (#1149)', () => {
+    const cut = readFileSync(join(__dirname, '../../../.github/workflows/smoke.yml'), 'utf8').split('\n').filter(l => /^\s*- name:\s*[^'"\s].*\s#/.test(l)).map(l => l.trim())
+    expect(cut).toEqual([])
+  })
+
+  it('the trail walk names the step that leaves its album (#1149)', () => {
+    const named = /run the smoke step "([^"]+)"/.exec(readFileSync(join(__dirname, '../../../scripts/trail-flow-check.mjs'), 'utf8').replaceAll('\\\'', '\''))?.[1]
+    expect(job.steps.filter(s => s.name?.startsWith(named ?? 'none named'))).toHaveLength(1)
+  })
 })

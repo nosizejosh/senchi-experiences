@@ -220,7 +220,7 @@ jobs:
             n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from product where slug like 'test-%' and kind = 'stay_night' and status = 'published'"); echo "published test stays: $n"; [ "$n" = "$(node -p 'require("./seeds/test-stays.json").lodges.length')" ]  # #203, one per lodge in the file (#215 added the fourth)
           fi
 
-      - name: Cross-tenant checks on tenant tables (#22, #74)
+      - name: "Cross-tenant checks on tenant tables (#22, #74)"
         if: matrix.group == 'admin'
         run: NODE_ENV=test node scripts/rls-cross-tenant.mjs
 
@@ -1090,7 +1090,7 @@ jobs:
           check -H 'content-type: application/csp-report' -d '{"csp-report":{"document-uri":"http://x/booking/SNCH-9?t=SECRET","effective-directive":"script-src-elem","blocked-uri":"https://evil.example/a.js?q=1"}}' $H/api/csp-report; [ "$code" = 204 ]
           sleep 1; grep -q '\[csp\] script-src-elem blocked=https://evil.example page=/booking/SNCH-9' server.log; nogrep -q 'SECRET' server.log
 
-      - name: Cross-tenant checks through the API (#74, #265)
+      - name: "Cross-tenant checks through the API (#74, #265)"
         if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1103,7 +1103,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/scout-check.mjs http://localhost:3000
 
-      - name: Two-step sign-in, and money routes need it (#48, D61, #269)
+      - name: "Two-step sign-in, and money routes need it (#48, D61, #269)"
         if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1121,7 +1121,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/ask-help-check.mjs http://localhost:3000
 
-      - name: Bookings, holds and idempotency (#35, #42)
+      - name: "Bookings, holds and idempotency (#35, #42)"
         if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1172,7 +1172,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           CHROME_PATH=/usr/bin/google-chrome NODE_ENV=test node scripts/ride-vehicles-check.mjs http://localhost:3000
 
-      - name: Paystack notices stored, processed by a job, bookings paid; late payments (#37, #42)
+      - name: "Paystack notices stored, processed by a job, bookings paid; late payments (#37, #42)"
         if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1327,7 +1327,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/cancel-check.mjs http://localhost:3000
 
-      - name: A refund whose answer from Paystack is lost stays pending, once, and refund notices with no id (#752, #777)
+      - name: "A refund whose answer from Paystack is lost stays pending, once, and refund notices with no id (#752, #777)"
         if: matrix.group == 'company'  # the money group is close to its time limit (#796)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1367,7 +1367,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/founding-check.mjs http://localhost:3000
 
-      - name: Receipts by email and SMS after each payment and refund (#41, #44)
+      - name: "Receipts by email and SMS after each payment and refund (#41, #44)"
         if: matrix.group == 'payments'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1386,7 +1386,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/payout-check.mjs http://localhost:3000
 
-      - name: Paying hosts for their own stays and experiences, and what they are charged (#730, #731)
+      - name: "Paying hosts for their own stays and experiences, and what they are charged (#730, #731)"
         if: matrix.group == 'company'  # the money group is at its limit (#796)
         run: |
           echo "== paying hosts for their own stays and experiences"
@@ -1513,7 +1513,7 @@ jobs:
           # Keeps its group for the axe and Lighthouse steps (.group-page)
           KEEP_GROUP=1 SERVER_LOG=server.log NODE_ENV=test node scripts/group-check.mjs http://localhost:3000
 
-      - name: Memories, a group trip's private album (#133, D208 to D211, D240 to D242, #587)
+      - name: "Memories, a group trip's private album (#133, D208 to D211, D240 to D242, #587)"
         if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
         run: |
           echo "== who sees an album, adding, removing, the 13 months and the anniversary note"
@@ -1568,7 +1568,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/creator-check.mjs http://localhost:3000
 
-      - name: Partners' own photos, days and closed dates (#744, #745, D324, D325)
+      - name: "Partners' own photos, days and closed dates (#744, #745, D324, D325)"
         if: matrix.group == 'people'
         env:
           CHROME_PATH: /usr/bin/google-chrome
@@ -1654,7 +1654,7 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node scripts/ui-sweep-selftest.mjs
 
-      - name: A plan survives no signal and a reload, and is priced again when back; so does a scout's day in the field (#31, #255, #1103)
+      - name: "A plan survives no signal and a reload, and is priced again when back; so does a scout's day in the field (#31, #255, #1103)"
         if: matrix.group == 'guest'
         run: node scripts/offline-check.mjs http://localhost:3000
 
@@ -1666,7 +1666,7 @@ jobs:
         if: matrix.group == 'guest'
         run: node scripts/flow-check.mjs http://localhost:3000
 
-      - name: The treasure trail, its clip and Look around (#128, #129, #137, D306 to D308)
+      - name: "The treasure trail, its clip and Look around (#128, #129, #137, D306 to D308)"
         if: matrix.group == 'guest'
         env:
           CHROME_PATH: /usr/bin/google-chrome
@@ -1846,7 +1846,7 @@ jobs:
           m=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from member m join organization o on o.id = m.organization_id where o.slug = '82brands'")
           echo "organisations: $n, members: $m"; [ "$n" = 1 ] && [ "$m" = 1 ]
 
-      - name: WhatsApp, end to end with a stand-in Meta (#43, #507, #61, D299 to D302)
+      - name: "WhatsApp, end to end with a stand-in Meta (#43, #507, #61, D299 to D302)"
         if: matrix.group == 'people'
         # Last in its group with the one after it: each starts its own server with WhatsApp on. Every check before this one ran with it off,
         # as it ships, and a server left running would send these messages by SMS
@@ -1868,7 +1868,7 @@ jobs:
             echo "Unhandled errors in server log"; exit 1
           fi
 
-      - name: No guest contact details in the server log (D87, #328)
+      - name: "No guest contact details in the server log (D87, #328)"
         if: ${{ !cancelled() }}
         run: |
           # The guests the booking, payment, interest and booking-page checks above used, and the partner

@@ -318,11 +318,13 @@ for (const path of ['/', `/trail/${SLUG}`, '/plan/lake-day-out']) {
 const albumCode = /\/g\/([a-z0-9]{12})\/memories/.exec(process.env.ALBUM_PAGE ?? '')?.[1]
 if (process.env.ALBUM_PAGE !== undefined || process.env.ALBUM_KEY !== undefined) {
   const key = (process.env.ALBUM_KEY ?? '').trim()
-  expect(!!albumCode && !!key, 'an album and its key to add to')
+  const leaves = 'run the smoke step "Memories, a group trip\'s private album" first, on this database (it leaves .memories-page and .memories-key)'
+  expect(!!albumCode && !!key, `an album and its key to add to: ${leaves}`)
   const { ctx, page } = await phone()
   await ctx.addInitScript(([c, k]) => localStorage.setItem(`senchi:album:${c}`, JSON.stringify({ key: k, keptUntil: '2099-01-01' })), [albumCode, key])
   const count = async () => (await (await fetch(`${base}/api/memories/${albumCode}`, { headers: { 'x-memory-key': key } })).json()).items?.filter(i => i.kind === 'clip').length ?? -1
   const had = await count()
+  expect(had >= 0, `that album answers: its files may be from another database, so ${leaves}`)
   await open(page)
   await page.getByRole('button', { name: /Practise where you are/ }).click()
   await page.locator('video.feed').waitFor()
