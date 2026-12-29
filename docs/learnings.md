@@ -592,3 +592,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | A buyer whose card's payment didn't match was told "82Brands has been told", a name guests don't know | `site-brand.test.ts` stops the site's name being written in code; nothing stopped a guest page naming the company that sells | The site's own voice: "I've been told and will put it right" | `seller-name.test.ts` (#1074) reads every guest page and what it draws; the company is named only in the legal lines it lists |
+
+## A chain's smoke steps added up past one group's limit (29 Dec 2026, #1257)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| After the 29 December chain merged, `smoke (company)` was cancelled at 25 minutes on every full run | Several pull requests each added a step to the same group and each passed alone; the group was already at about 20 minutes, its own limit for a split | A `control` group takes the control room's seven checks, with taxes, lost refunds and host payouts | Before adding a step to a group, read that group's last job time; in a chain, add up what the whole chain puts there |
