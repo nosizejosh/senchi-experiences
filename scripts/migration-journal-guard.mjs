@@ -16,9 +16,10 @@
  * journal's last, so when numbers and journal disagree the next `db:generate` starts
  * from the wrong tables and makes some of them again. Each new entry comes after
  * all of the base's, has a number higher than every one before it, and a snapshot
- * whose `prevId` is the id of the snapshot just before it in the journal.
+ * whose `prevId` is the id of the snapshot just before it in the journal. Its `idx`
+ * is its number, since drizzle-kit names the next file from the last `idx`.
  *
- * Usage: node scripts/migration-journal-guard.mjs <base-sha> <head-sha>
+ * Usage: node scripts/migration-journal-guard.mjs <base-sha> <head-sha> [<head branch>]
  */
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -39,6 +40,13 @@ export function lateEntries(baseJournal, headJournal) {
 }
 
 const numberOf = tag => tag.split('_')[0]
+
+/**
+ * What the order is held to. A release takes to master what develop has checked
+ * already, a few old entries out of order with it, and those can't be put right
+ * once staging has run them.
+ */
+export const chainOnto = (headRef, base) => (/^release\//.test(headRef ?? '') ? 'origin/develop' : base)
 
 /** The snapshot drizzle-kit writes beside a migration: 0146_scout_packs → 0146_snapshot.json */
 export const snapshotFile = tag => `supabase/migrations/meta/${numberOf(tag)}_snapshot.json`
@@ -65,6 +73,7 @@ export function chainProblems(baseJournal, headJournal, snapshotOf) {
     if (later) out.push({ tag: e.tag, why: `comes before ${later.tag}, which is already on the base branch: new entries go last` })
     const highest = before.reduce((a, b) => (a && Number(numberOf(a.tag)) >= Number(numberOf(b.tag)) ? a : b), null)
     if (highest && Number(numberOf(e.tag)) <= Number(numberOf(highest.tag))) out.push({ tag: e.tag, why: `comes after ${highest.tag} in the journal, so its number must be higher` })
+    if (e.idx !== Number(numberOf(e.tag))) out.push({ tag: e.tag, why: `has idx ${e.idx}, which must be its number, ${Number(numberOf(e.tag))}: drizzle-kit names the next migration from it` })
     const snapshot = snapshotOf(e.tag)
     if (!snapshot) {
       out.push({ tag: e.tag, why: `has no ${snapshotFile(e.tag)}, so its parent can't be checked` })
@@ -88,9 +97,9 @@ const show = (sha, file = JOURNAL) => {
 const iso = ms => new Date(ms).toISOString()
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [baseSha, headSha] = process.argv.slice(2)
+  const [baseSha, headSha, headRef] = process.argv.slice(2)
   if (!baseSha || !headSha) {
-    console.error('Usage: node scripts/migration-journal-guard.mjs <base-sha> <head-sha>')
+    console.error('Usage: node scripts/migration-journal-guard.mjs <base-sha> <head-sha> [<head branch>]')
     process.exit(2)
   }
   const head = show(headSha)
@@ -101,10 +110,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const base = show(baseSha)
   const late = lateEntries(base, head)
   // A migration the base has is read there: a branch that waited can hold an older copy of its snapshot
-  const onBase = new Set((base?.entries ?? []).map(e => e.tag))
+  const onto = chainOnto(headRef, baseSha)
+  const before = onto === baseSha ? base : show(onto)
+  if (!before && onto !== baseSha) {
+    console.error(`::error::${JOURNAL} can't be read at ${onto}`)
+    process.exit(2)
+  }
+  const onBase = new Set((before?.entries ?? []).map(e => e.tag))
   const seen = new Map()
-  const wrong = chainProblems(base, head, (tag) => {
-    if (!seen.has(tag)) seen.set(tag, show(onBase.has(tag) ? baseSha : headSha, snapshotFile(tag)))
+  const wrong = chainProblems(before, head, (tag) => {
+    if (!seen.has(tag)) seen.set(tag, show(onBase.has(tag) ? onto : headSha, snapshotFile(tag)))
     return seen.get(tag)
   })
   if (!late.length && !wrong.length) {

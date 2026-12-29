@@ -35,14 +35,15 @@ jobs:
         with:
           node-version: '22'
 
-      - name: A new journal entry must be later than every entry on the base branch (#770, D345)
+      - name: A new journal entry must be later than every entry on the base branch (#770, D345), and follow the one before it (#1133, D424)
         # drizzle runs only migrations whose `when` is later than the last one a database ran, so one
         # merged after a later-made one is skipped on staging and production with no error. CI migrates
         # an empty database, where every one runs. Compared with the base branch as it is now
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/migration-journal-guard.mjs "origin/$BASE_REF" "$HEAD_SHA"
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: node scripts/migration-journal-guard.mjs "origin/$BASE_REF" "$HEAD_SHA" "$HEAD_REF"
 
       - name: Refuse destructive statements in new or changed migrations
         env:

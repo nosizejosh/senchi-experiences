@@ -5,7 +5,8 @@
  *
  *   node scripts/migration-renumber.mjs 0149_approvals 0151
  *
- * It renames the .sql file and its snapshot, changes the tag in the journal, and
+ * It renames the .sql file and its snapshot, changes the tag and `idx` in the
+ * journal (drizzle-kit names the next migration from the last `idx`), and
  * lists every other line that says the old number, for you to read: a doc's or a
  * test's should change, a different thing with the same digits shouldn't.
  *
@@ -43,7 +44,9 @@ export function renumber(root, tag, number) {
   const twin = tags.find(t => t !== tag && t.startsWith(`${old}_`))
   if (twin) throw new Error(`${twin} has the number ${old} too, and one snapshot can't be both's: run \`npm run db:generate\` again for ${tag}`)
   for (const [from, to] of moves) renameSync(join(dir, from), join(dir, to))
-  writeFileSync(journal, text.replace(`"tag": "${tag}"`, `"tag": "${next}"`))
+  const data = JSON.parse(text)
+  Object.assign(data.entries.find(e => e.tag === tag), { idx: Number(number), tag: next })
+  writeFileSync(journal, JSON.stringify(data, null, 2) + (text.endsWith('\n') ? '\n' : ''))
   return next
 }
 

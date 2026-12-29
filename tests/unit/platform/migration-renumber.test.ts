@@ -20,16 +20,16 @@ beforeEach(() => {
     writeFileSync(join(root, dir, `${t}.sql`), `-- ${t}`)
     writeFileSync(join(root, dir, `meta/${t.slice(0, 4)}_snapshot.json`), JSON.stringify({ id: t }))
   }
-  writeFileSync(join(root, dir, 'meta/_journal.json'), JSON.stringify({ entries: tags.map((tag, idx) => ({ idx, when: idx + 1, tag })) }, null, 2))
+  writeFileSync(join(root, dir, 'meta/_journal.json'), JSON.stringify({ entries: tags.map((tag, i) => ({ idx: Number(tag.slice(0, 4)), when: i + 1, tag })) }, null, 2))
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 describe('renumbering a migration (#1133)', () => {
-  it('moves the sql and the snapshot and changes the journal\'s tag alone', () => {
+  it('moves the sql and the snapshot and changes the journal\'s tag and idx, which the next number comes from', () => {
     const before = journal()
     expect(renumber(root, '0149_approvals', '0151')).toBe('0151_approvals')
     expect(files()).toEqual(['0146_scout_packs.sql', '0146_snapshot.json', '0147_measures.sql', '0147_snapshot.json', '0151_approvals.sql', '0151_snapshot.json', '_journal.json'])
-    expect(journal()).toBe(before.replace('0149_approvals', '0151_approvals'))
+    expect(journal()).toBe(before.replace('0149_approvals', '0151_approvals').replace('"idx": 149', '"idx": 151'))
     expect(JSON.parse(readFileSync(join(root, dir, 'meta/0151_snapshot.json'), 'utf8'))).toEqual({ id: '0149_approvals' })
   })
   it('refuses, changing nothing, a number in use, a tag that isn\'t there or a number that isn\'t one', () => {

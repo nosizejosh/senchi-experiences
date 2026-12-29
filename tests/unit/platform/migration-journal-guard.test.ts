@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { chainProblems, JOURNAL, lateEntries, snapshotFile } from '../../../scripts/migration-journal-guard.mjs'
+import { chainOnto, chainProblems, JOURNAL, lateEntries, snapshotFile } from '../../../scripts/migration-journal-guard.mjs'
 
 /**
  * #770, D345: drizzle runs only the migrations whose journal `when` is later than
@@ -62,7 +62,7 @@ describe('a new migration\'s number and parent (#1133)', () => {
   /** A journal whose snapshots each come from the one before, unless `own` says otherwise */
   const chain = (tags: string[], own: Record<string, Snap | null> = {}) => {
     const snaps: Record<string, Snap | null> = Object.fromEntries(tags.map((t, i) => [t, { id: t, prevId: tags[i - 1] ?? 'none' }]))
-    return { journal: { entries: tags.map((tag, i) => ({ ...entry(i, 1000 * (i + 1)), tag })) }, of: (t: string) => ({ ...snaps, ...own })[t] ?? null }
+    return { journal: { entries: tags.map((tag, i) => ({ ...entry(Number(tag.slice(0, 4)), 1000 * (i + 1)), tag })) }, of: (t: string) => ({ ...snaps, ...own })[t] ?? null }
   }
   const develop = chain(['0145_a', '0146_b']).journal
   const problems = (tags: string[], own?: Record<string, Snap | null>, from = develop) => {
@@ -94,6 +94,18 @@ describe('a new migration\'s number and parent (#1133)', () => {
     const old = chain(['0002_a', '0001_b']).journal
     expect(problems(['0002_a', '0001_b'], {}, old)).toEqual([])
     expect(problems(['0145_a', '0146_b', '0147_c'], { '0146_b': null, '0147_c': { id: 'c', prevId: '0145_a' } })).toEqual([])
+  })
+  it('fails one whose idx isn\'t its number: drizzle-kit names the next file from the last idx, over one that is there', () => {
+    const { journal, of } = chain(['0145_a', '0146_b', '0154_c'])
+    journal.entries[2]!.idx = 149
+    expect(chainProblems(develop, journal, of).map((p: { why: string }) => p.why)).toEqual(['has idx 149, which must be its number, 154: drizzle-kit names the next migration from it'])
+  })
+  it('a release brings what develop has already checked, so its order is held to develop, not to master', () => {
+    expect(chainOnto('release/0.9.0', 'origin/master')).toBe('origin/develop')
+    expect(chainOnto('hotfix/0.9.1', 'origin/master')).toBe('origin/master')
+    expect(chainOnto('feature/1-x', 'origin/develop')).toBe('origin/develop')
+    expect(chainOnto(undefined, 'origin/develop')).toBe('origin/develop')
+    expect(readFileSync(join(root, '.github/workflows/migration-guard.yml'), 'utf8')).toContain('"origin/$BASE_REF" "$HEAD_SHA" "$HEAD_REF"')
   })
   it('names the snapshot as drizzle-kit does', () => {
     expect(snapshotFile('0146_scout_packs')).toBe('supabase/migrations/meta/0146_snapshot.json')
