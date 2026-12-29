@@ -1,6 +1,6 @@
 # 77 The atlas: every experience we know of
 
-Decisions D453 to D455 (#1109). The files are `atlas*` in `layers/field/`; the tables are in `server/database/schema/atlas.ts` (migration 0150). The manual page is [77 The atlas](../manual/77-atlas.md), the test plan `docs/test-plans/atlas.md`.
+Decisions D453 to D455 (#1109). The files are `atlas*` in `layers/field/`; the tables are in `server/database/schema/atlas.ts` (migration 0152). The manual page is [77 The atlas](../manual/77-atlas.md), the test plan `docs/test-plans/atlas.md`.
 
 ## Tables
 

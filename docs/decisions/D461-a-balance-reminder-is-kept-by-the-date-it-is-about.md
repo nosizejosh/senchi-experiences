@@ -8,4 +8,4 @@
   - **When they go is a setting (D267),** System → Reminders: 7 days before (3 to 14) and 1 day before (1 or 2), as they were.
 - **Why:** staff move a booking, its balance date moves, and a payer who had the reminder for the old day was never told the new one.
 - **Replaces:** in D274, "Not here: the balance reminders a week and a day before (D192) stay as built"; in D218, "each round goes once per payer and channel" for these two; in D393, "A payer who already had the week-before reminder for the old balance date doesn't get it again for the new one (#1000)".
-- **Migration 0136** widens the check on `payer_reminder.round`. It is dropped and put back wider in one transaction, and every row passes it. The migration guard counts any dropped constraint (D173), so Josh labels the pull request, as for 0118 and 0125.
+- **Migration 0153** widens the check on `payer_reminder.round`. It is dropped and put back wider in one transaction, and every row passes it. The migration guard counts any dropped constraint (D173), so Josh labels the pull request, as for 0118 and 0125.
