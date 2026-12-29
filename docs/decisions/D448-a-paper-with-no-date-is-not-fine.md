@@ -8,6 +8,6 @@
 - **A task** opens each morning, and at once when a date typed is already due. One waits for each risk or paper at a time. A review, a renewal or a close ends it, with who did it. One that ends because a limit moved is nobody's. Renewed to a day that is already close, it opens a new one. R38's tile leads to them.
 - **Left for the issues that build it:** nobody is messaged. The owner sees the task in the control room until the playbooks tell people (#1089) and the approvals inbox has its notices (#1090).
 - **R36** was already in the registry (#1086) and measured (#1087). It is the warning of the front-door risk.
-- **Migration 0147** adds `risk`, `risk_obligation`, `risk_change` and `risk_task`: each with `organization_id`, row-level security on and no policy, since they are 82Brands' own. It runs after 0141.
+- **Migration 0149** adds `risk`, `risk_obligation`, `risk_change` and `risk_task`: each with `organization_id`, row-level security on and no policy, since they are 82Brands' own. It runs after 0141.
 - **Why:** a licence that lapses stops sales the same day, and an empty date that looks fine is how that happens.
 - **Replaces:** nothing.
