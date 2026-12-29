@@ -67,10 +67,7 @@ export async function scoutOffice() {
     areas: areas.map((a): OfficeArea => ({ id: a.id, name: a.name, lat: a.lat, lng: a.lng, radiusMetres: a.radiusMetres, open: !a.closedAt, scouts: links.filter(l => l.areaId === a.id && known.has(l.userId)).map(l => l.userId), prospects: total(c => c.areaId === a.id) })),
     scouts,
     invited: invited.filter(i => isScoutRole(i.role)).map(i => ({ id: i.id, email: i.email, until: i.expiresAt.toISOString() })),
-    prospects: prospects.map(({ p, area, scout }): OfficeProspect => ({
-      id: p.id, name: p.name, category: p.category, area, scout, status: p.status as ProspectStatus, hasContact: !!(p.contactName || p.contactPhone), note: p.note,
-      ...of(p.id), lat: p.lat, lng: p.lng, foundAt: p.foundAt.toISOString()
-    })),
+    prospects,
     prospectsInAll: total(() => true),
     packRules: await rulesNow(PACK_RULES),
     categories: await atlasCategories(db)
