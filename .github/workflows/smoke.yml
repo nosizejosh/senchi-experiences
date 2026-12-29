@@ -20,7 +20,7 @@ name: Smoke test
 # So does any label but `smoke` going on, and any label coming off: each has a group of its own, or it
 # would cancel the full test that is going.
 
-# One build job, then nine groups in parallel (#572, D233, D286, D344, D400, D424), each with its own
+# One build job, then ten groups in parallel (#572, D233, D286, D344, D400, D424), each with its own
 # database and server from that build: about 40 minutes as one job became about
 # 15 to wait for (build included), and a failure in one group no longer hides the others.
 # Steps that leave something for a later step (.group-page, .live-page, the
@@ -135,11 +135,12 @@ jobs:
         # money: bookings, holds, rates, channels, quotes, partner answers and the settings that govern them; and Go hunts (#934) and People around (#935)
         # payments: weather changes paid and refunded, the daily check, receipts, payouts, gift cards, split payment (out of money when it ran past 25 minutes, #796, D344)
         # company: taxes, companies, their invoices, credit and links (out of money when it passed 25 minutes, #633), and partner logins (#854)
+        # rules: the rulebook, its measures, playbooks, approvals, the control room and the risks, and refunds with no clear answer (out of company when it passed 25 minutes, #1257)
         # guest: public API and agents, axe on the guest pages, offline, the guest flows and the treasure trail
         # browser: the back office's accessibility gate, and the real-browser checks of the back office, sign-in and the concierge (#977, D400)
         # lighthouse: the phone-profile gate on the pages anyone can open (27 pages, about 11 minutes)
         # lighthouse-trips: the same gate on the pages of a trip (19, about 8 minutes), after the checks that leave them, and the app on the phone (#980, #1188)
-        group: [admin, people, money, payments, company, guest, browser, lighthouse, lighthouse-trips]
+        group: [admin, people, money, payments, company, rules, guest, browser, lighthouse, lighthouse-trips]
     runs-on: ubuntu-latest
     timeout-minutes: 25  # a group past about 20 minutes is split, not given longer (#796, #977)
     services:
@@ -280,7 +281,7 @@ jobs:
         # Back-office pages and host routes in these groups need membership, sys-admins included. In one job
         # the security step did this first and every later check relied on it (#572). Not in admin: its smoke
         # lines prove the sys-admin bypass (D24) before the security step adds the membership, as before
-        if: contains(fromJSON('["people", "money", "payments", "company", "guest", "browser", "lighthouse", "lighthouse-trips"]'), matrix.group)
+        if: contains(fromJSON('["people", "money", "payments", "company", "rules", "guest", "browser", "lighthouse", "lighthouse-trips"]'), matrix.group)
         run: |
           q() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "$1"; }
           # The bootstrap creates the admin as the server starts and health can answer first: wait for it
@@ -1275,43 +1276,43 @@ jobs:
           NODE_ENV=test node scripts/host-booking-rules-check.mjs http://localhost:3000
 
       - name: The rulebook, business limits as numbered rules (#1086, D430)
-        if: matrix.group == 'company'
+        if: matrix.group == 'rules'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/rulebook-check.mjs http://localhost:3000
 
       - name: The rules' measures, by hand and against Reports (#1087, D431)
-        if: matrix.group == 'company'
+        if: matrix.group == 'rules'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/measures-check.mjs http://localhost:3000
 
       - name: Playbooks, what a crossed rule does at each level, and its undo (#1089, D449)
-        if: matrix.group == 'company'
+        if: matrix.group == 'rules'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/playbooks-check.mjs http://localhost:3000
 
       - name: Approvals, a yes to exactly what was shown, and money never by who asked (#1090, D451)
-        if: matrix.group == 'company'
+        if: matrix.group == 'rules'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/approvals-check.mjs http://localhost:3000
 
       - name: Costs, cash and ad spend, typed and from a CSV (#1091, D432)
-        if: matrix.group == 'company'
+        if: matrix.group == 'rules'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/rule-entries-check.mjs http://localhost:3000
 
       - name: The control room, its colours and what is behind each figure (#1088, D446)
-        if: matrix.group == 'company'
+        if: matrix.group == 'rules'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/control-room-check.mjs http://localhost:3000
 
       - name: The risk register and the dates to keep (#1125, D447, D448)
-        if: matrix.group == 'company'
+        if: matrix.group == 'rules'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/risk-check.mjs http://localhost:3000
@@ -1395,7 +1396,7 @@ jobs:
           NODE_ENV=test node scripts/cancel-check.mjs http://localhost:3000
 
       - name: A refund whose answer from Paystack is lost stays pending, once, and refund notices with no id (#752, #777)
-        if: matrix.group == 'company'  # the money group is close to its time limit (#796)
+        if: matrix.group == 'rules'  # beside the rules since the company group passed its limit too (#796, #1257)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/refund-lost-check.mjs http://localhost:3000
