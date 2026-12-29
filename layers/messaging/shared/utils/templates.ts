@@ -145,6 +145,13 @@ export const WHATSAPP_TEMPLATES = {
     examples: ['someone would like a seat at your table', 'Say yes, or not this time.'],
     link: { text: 'Open People around', path: '/around/', example: 'SNCH-7KQ2MD?token=abc.def' }
   },
+  plan_news: {
+    to: 'guest',
+    when: 'On a shared plan people ask to join: its organisers when someone asks, and whoever asked when they are answered',
+    body: 'News from {{name}} about a trip you\'re planning or asked to join: {{1}}. {{2}} It\'s all on the plan\'s page.',
+    examples: ['3 people ask to join your trip on Sat 13 March', 'Let them in, or say not this time.'],
+    link: { text: 'Open the plan', path: '/g/', example: 'abcdefghjkmn' }
+  },
   plan_code: {
     to: 'guest',
     category: 'AUTHENTICATION',
