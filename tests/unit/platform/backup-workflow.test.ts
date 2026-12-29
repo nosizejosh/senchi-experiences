@@ -52,10 +52,10 @@ describe('nightly production backup (D245)', () => {
     expect(decide('', 'schedule')).toBe('dump=true')
     expect(decide('true', 'workflow_dispatch')).toBe('dump=true')
   })
-  it('a hash that can\'t be read is one no earlier night had, and the week is in the key', () => {
+  it('a hash that can\'t be read is one no earlier night had, and the week and the key it is encrypted to are in the name', () => {
     const tonight = steps.find(s => s.id === 'tonight')!
     expect(tonight.run).toMatch(/\|\| \{ hash="unread-\$GITHUB_RUN_ID"/)
-    expect(tonight.run).toContain('$(date -u +%G-W%V)-$hash')
+    expect(tonight.run).toContain('$(date -u +%G-W%V)-$(printf %s "$RECIPIENT" | sha256sum | cut -c1-12)-$hash')
     const restore = steps.find(s => s.uses?.startsWith('actions/cache/restore'))!
     // The whole key or nothing: a near match would be another night's
     expect(restore.with).not.toHaveProperty('restore-keys')

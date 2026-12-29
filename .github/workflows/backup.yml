@@ -1,7 +1,7 @@
 name: Nightly production backup
 
 # Production's database starts on Supabase's free plan, which keeps no
-# backups (D244). Every night this dumps it and encrypts the dump with
+# backups (D244). Every night something changed, this dumps it and encrypts the dump with
 # Josh's public key before it touches the disk (scripts/db-backup.sh, D245),
 # and keeps the encrypted file as this run's artifact for 14 days. Only Josh
 # holds the private key, in his password manager. The repository is public,
@@ -71,9 +71,11 @@ jobs:
         id: tonight
         env:
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
         run: |
+          # The key it is encrypted to is part of it: a new one means the old backups may be unreadable
           hash=$(scripts/db-fingerprint.sh) || { hash="unread-$GITHUB_RUN_ID"; echo "::warning::Couldn't tell whether anything changed, so this backs up."; }
-          echo "key=production-backup-$(date -u +%G-W%V)-$hash" >> "$GITHUB_OUTPUT"
+          echo "key=production-backup-$(date -u +%G-W%V)-$(printf %s "$RECIPIENT" | sha256sum | cut -c1-12)-$hash" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.ready.outputs.go == 'true'
@@ -161,7 +163,7 @@ jobs:
           jq -n --arg from "$FROM" --argjson to "$to" --arg run "$RUN" '{
             from: $from, to: $to,
             subject: "Senchi: last night'"'"'s production backup didn'"'"'t run",
-            text: "The nightly encrypted backup of production failed or was stopped, so there is no new copy. Open the run to see why: \($run)\n\nUntil it passes, production has no backup newer than the last green run (kept 14 days). docs/code/42-production.md has the set-up and the restore."
+            text: "The nightly encrypted backup of production failed or was stopped, so there is no new copy. Open the run to see why: \($run)\n\nUntil it passes, production has no backup newer than the last run with an artifact (kept 14 days). docs/code/42-production.md has the set-up and the restore."
           }' > mail.json
           status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST https://api.resend.com/emails \
             -H "Authorization: Bearer $RESEND_API_KEY" -H 'Content-Type: application/json' --data @mail.json)
