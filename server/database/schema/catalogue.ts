@@ -278,6 +278,14 @@ export const product = pgTable('product', {
   /** Where the stop happens, for forecasts and travel times (#135, D181; #131): decimal degrees, both or neither */
   lat: doublePrecision('lat'),
   lng: doublePrecision('lng'),
+  /**
+   * Its place in words (#1270, D467): the town it is in or near, its region, its country (GH) and what the host calls
+   * the spot. The pin above and these are the host's own, never a map company's answer kept
+   */
+  placeTown: text('place_town'),
+  placeRegion: text('place_region'),
+  placeCountry: text('place_country'),
+  placeLabel: text('place_label'),
   /** Happens outdoors, so the weather can spoil it (#135, D181) */
   outdoors: boolean('outdoors').notNull().default(false),
   /** The partner delivers photos to the group's album (#587, D208): a photographer. On a trip planned as a group they add a set from their portal */
@@ -395,6 +403,7 @@ export const product = pgTable('product', {
   check('product_part_of_check', sql`${t.partOfProductId} is null or (${t.partOfProductId} <> ${t.id} and ${t.kind} = 'stay_night' and ${t.priceBasis} = 'night')`),
   check('product_kind_check', sql`${t.kind} in ('experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on')`),
   check('product_place_check', sql`(${t.lat} is null) = (${t.lng} is null) and (${t.lat} is null or (${t.lat} between -90 and 90 and ${t.lng} between -180 and 180))`),
+  check('product_place_words_check', sql`char_length(${t.placeTown}) between 1 and 80 and char_length(${t.placeRegion}) between 1 and 80 and char_length(${t.placeLabel}) between 1 and 120 and ${t.placeCountry} ~ '^[A-Z]{2}$'`),
   check('product_weather_check', sql`(${t.weatherRainMm} is null or ${t.weatherRainMm} > 0) and (${t.weatherWindKmh} is null or ${t.weatherWindKmh} > 0)`),
   check('product_price_basis_check', sql`${t.priceBasis} in ('per_person', 'group', 'car', 'night')`),
   check('product_booking_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),

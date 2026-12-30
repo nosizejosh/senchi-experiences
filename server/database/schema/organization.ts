@@ -2,6 +2,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -62,8 +63,21 @@ export const organization = pgTable('organization', {
   /** When it became a host (null if never) */
   hostSince: timestamp('host_since'),
   /** When it became a partner (null if never) */
-  partnerSince: timestamp('partner_since')
-})
+  partnerSince: timestamp('partner_since'),
+  /**
+   * Where a host or partner is (#1270, D467): its own pin, both or neither, and its place in words, as on a product.
+   * Set by the business or by 82Brands, never by a map company
+   */
+  placeLat: doublePrecision('place_lat'),
+  placeLng: doublePrecision('place_lng'),
+  placeTown: text('place_town'),
+  placeRegion: text('place_region'),
+  placeCountry: text('place_country'),
+  placeLabel: text('place_label')
+}, t => [
+  check('organization_place_check', sql`(${t.placeLat} is null) = (${t.placeLng} is null) and (${t.placeLat} is null or (${t.placeLat} between -90 and 90 and ${t.placeLng} between -180 and 180))`),
+  check('organization_place_words_check', sql`char_length(${t.placeTown}) between 1 and 80 and char_length(${t.placeRegion}) between 1 and 80 and char_length(${t.placeLabel}) between 1 and 120 and ${t.placeCountry} ~ '^[A-Z]{2}$'`)
+])
 
 /**
  * Member table
