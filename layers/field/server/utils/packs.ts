@@ -9,6 +9,7 @@ import { PACK_RULES, type PackRules } from '../../shared/utils/packRules'
 import { checkPack, clashes, emptyPack, PACK_LIMITS, packItems, sameAnswer, type FieldPhotoKind, type PackField } from '../../shared/utils/packs'
 import type { ProspectView } from '../../shared/utils/scouts'
 import { queueCopies } from './photoCopies'
+import { checksFor } from './verifyRead'
 import { noProspect, ownProspect, oneProspect, packView, scoutRefusal, type ScoutMe, type FieldTx } from './prospects'
 
 /**
@@ -63,11 +64,12 @@ export async function sendPack(me: ScoutMe, id: string): Promise<ProspectView> {
   })
 }
 
-/** Takes a sent pack back to change it */
+/** Takes a sent pack back to change it, and out of our queue (the database does that, #1106). One that passed stays: it is what was tried */
 export async function takePackBack(me: ScoutMe, id: string): Promise<ProspectView> {
   return await getAdminDB().transaction(async (tx) => {
     const { pack } = await theirs(tx, me, id)
     if (pack?.status === 'submitted') {
+      if ((await checksFor([id], tx)).get(id)?.stage === 'passed') throw scoutRefusal(409, 'We tried it and it passed, so it can\'t be changed here. If something is different now, tell us.', { reason: 'passed' })
       await tx.update(fieldPack).set({ status: 'draft', submittedAt: null }).where(eq(fieldPack.id, pack.id))
       await trace({ action: 'prospect.pack_taken_back', subject: { type: 'field_prospect', id }, userId: me.userId }, tx)
     }

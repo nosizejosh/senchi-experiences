@@ -15,7 +15,7 @@ const row = (over: Partial<AtlasRow> = {}): AtlasRow => ({
   name: 'Zongo Kente', category: 'craft', sourceNote: null, areaId: null, lat: null, lng: null, contactName: null, contactPhone: null, about: null, rates: [], rateInWriting: false, days: [], places: null, papers: [], meetingLat: null, meetingLng: null, meetingNote: null, months: [], seasonNote: null, accessNote: null,
   consentWho: null, consent: 'not_asked', consentOn: null, notForSale: false, notSold: null, notPhotographed: null, photoRights: 'not_asked', photoRightsNote: null, verifiedOn: null, triedOn: null, triedResult: null, triedNote: null, ...over
 })
-const prospect = (over: Partial<AtlasProspect> = {}): AtlasProspect => ({ id: 'p1', name: 'Zongo Kente', category: 'craft', areaId: 'senchi', ...SENCHI, contactName: 'Maame', contactPhone: '+233555010203', status: 'talking', visited: true, visitedOn: '2027-01-02', pack: null, photos: 0, licences: 0, insurances: 0, scout: 'Ama', ...over })
+const prospect = (over: Partial<AtlasProspect> = {}): AtlasProspect => ({ id: 'p1', name: 'Zongo Kente', category: 'craft', areaId: 'senchi', ...SENCHI, contactName: 'Maame', contactPhone: '+233555010203', status: 'talking', checkedOn: null, tried: null, visitedOn: '2027-01-02', pack: null, photos: 0, licences: 0, insurances: 0, scout: 'Ama', ...over })
 const scouted = (p: Partial<AtlasProspect> = {}, over: Partial<AtlasRow> = {}) => row({ source: 'scout', name: null, category: null, prospect: prospect(p), ...over })
 const product = (over = {}) => ({ id: 'g1', slug: 'kente', name: 'Weave a strip', live: true, testedOn: '2027-01-04', lat: null, lng: null, ...over })
 const area = (id: string, at: { lat: number, lng: number }, radiusMetres = 3000, open = true): ScoutArea => ({ id, name: id, ...at, radiusMetres, open })
@@ -70,17 +70,25 @@ describe('how far it has come', () => {
     expect(at(row({ contactPhone: '+233555010203', triedOn: '2027-01-02', triedResult: 'good', verifiedOn: '2027-01-01' }))).toBe('heard')
     expect(at(row({ ...SENCHI, contactName: 'Kofi' }))).toBe('located')
   })
-  it('verified by a visit and its pack together, or by the office', () => {
+  it('verified by our call about its pack, or by the office; a pack that only came in isn\'t (#1106)', () => {
     expect(at(scouted())).toBe('located')
-    expect(at(scouted({ pack: sent }))).toBe('verified')
-    expect(at(scouted({ pack: sent, visited: false }))).toBe('located')
-    expect(at(scouted({ pack: { ...sent, status: 'draft' } }))).toBe('located')
+    expect(at(scouted({ pack: sent }))).toBe('located')
+    expect(at(scouted({ pack: sent, checkedOn: '2027-01-03' }))).toBe('verified')
+    expect(at(scouted({ pack: sent, checkedOn: '2027-01-03', status: 'declined' }))).toBe('located')
     expect(at(scouted({}, { verifiedOn: '2027-01-02' }))).toBe('verified')
   })
   it('tried only when the last verdict was good', () => {
     expect(at(scouted({}, { triedOn: '2027-01-03', triedResult: 'good' }))).toBe('tried')
     expect(at(scouted({}, { triedOn: '2027-01-03', triedResult: 'again' }))).toBe('located')
     expect(at(scouted({}, { triedOn: '2027-01-03', triedResult: 'good' }), row({ triedOn: '2027-02-01', triedResult: 'no' }))).toBe('located')
+  })
+  it('tried by the test of a scout\'s pack; of that and what the office typed, the newest', () => {
+    const tested = (on: string, result: 'good' | 'again') => scouted({ tried: { on, result, note: 'Ours' } })
+    expect(at(tested('2027-01-03', 'good'))).toBe('tried')
+    expect(at(tested('2027-01-03', 'again'))).toBe('located')
+    expect(facts(tested('2027-01-03', 'again')).triedNote).toBe('Ours')
+    expect(facts(tested('2027-01-03', 'good'), row({ triedOn: '2027-02-01', triedResult: 'no' })).triedResult).toBe('no')
+    expect(facts(scouted({ tried: { on: '2027-01-03', result: 'again', note: null } }, { triedOn: '2027-01-03', triedResult: 'good' })).triedResult).toBe('good')
   })
   it('bookable only while guests can book it; a product tried before it was published counts as tried', () => {
     expect(at(row({ product: product() }))).toBe('bookable')

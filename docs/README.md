@@ -57,6 +57,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 43. [Scouts](manual/43-scouts.md) (sys-admins)
 73. [The pipeline: companies, institutions, organisers and sponsors to win](manual/73-pipeline.md) (sys-admins)
 77. [The atlas: every experience we know of](manual/77-atlas.md) (sys-admins)
+78. [Packs to check: from a scout's pack to a tried product](manual/78-packs-to-check.md) (sys-admins)
 76. [Playbooks and approvals: what the rules do, and what waits for a yes](manual/76-playbooks.md) (sys-admins)
 34. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
@@ -119,6 +120,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [73 The pipeline: leads, whose they are, a quote's time, winning one as a Company, the CSV](code/73-pipeline.md)
 - [74 Scouts: a role refused by default, areas, prospects, packs and the phone](code/74-scouts.md)
 - [77 The atlas: entries, stages, merging, the grid, who may see a contact](code/77-atlas.md)
+- [78 From a sent pack to a tried product: the call, the test, who may, the draft](code/78-verify-and-test.md)
 - [75 The control room: each rule's number against its limit, the gates and stop rules, what is behind a figure, the week, the risk register and dated papers](code/75-control-room.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)

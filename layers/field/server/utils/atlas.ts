@@ -1,5 +1,5 @@
-import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
-import { atlasApart, atlasCategory, atlasEntry, fieldArea, fieldPack, fieldPhoto, fieldProspect, fieldVisit, product, user } from '~~/server/database/schema'
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { atlasApart, atlasCategory, atlasEntry, fieldArea, fieldPack, fieldPhoto, fieldProspect, fieldVerify, fieldVisit, product, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
@@ -41,7 +41,6 @@ async function areasIn(orgId: string, db: Db): Promise<ScoutArea[]> {
 async function readRows(orgId: string, db: Db): Promise<AtlasRow[]> {
   const rows = await db.select({
     e: atlasEntry, p: fieldProspect, k: fieldPack, scout: user.name,
-    visited: sql<boolean>`exists (select 1 from ${fieldVisit} v where v.prospect_id = ${fieldProspect.id} and v.outcome in ('met', 'agreed'))`,
     visitedOn: sql<string | null>`(select max(v.visited_at)::date::text from ${fieldVisit} v where v.prospect_id = ${fieldProspect.id})`,
     product: { id: product.id, slug: product.slug, name: product.name, status: product.status, inStay: product.inStay, testedOn: product.testedOn, lat: product.lat, lng: product.lng }
   }).from(atlasEntry)
@@ -49,10 +48,19 @@ async function readRows(orgId: string, db: Db): Promise<AtlasRow[]> {
     .where(eq(atlasEntry.organizationId, orgId)).orderBy(asc(atlasEntry.createdAt), asc(atlasEntry.id))
   const shots = await db.select({ id: fieldPhoto.prospectId, kind: fieldPhoto.kind, n: sql<number>`count(*)::int` }).from(fieldPhoto).where(eq(fieldPhoto.organizationId, orgId)).groupBy(fieldPhoto.prospectId, fieldPhoto.kind)
   const of = new Map(shots.map(s => [`${s.id} ${s.kind}`, s.n]))
-  return rows.map(({ e, p, k, scout, visited, visitedOn, product: g }) => ({
+  // What our call and our test said (#1106): the newest first
+  const checks = Map.groupBy(await db.select({ prospectId: fieldVerify.prospectId, stage: fieldVerify.stage, calledAt: fieldVerify.calledAt, testedOn: fieldVerify.testedOn, failedAt: fieldVerify.failedAt, note: fieldVerify.testNote }).from(fieldVerify).where(eq(fieldVerify.organizationId, orgId)).orderBy(desc(fieldVerify.sentAt), desc(fieldVerify.createdAt)), c => c.prospectId)
+  const checkedOf = (id: string) => {
+    const [last, test] = [checks.get(id)?.[0], checks.get(id)?.find(c => c.testedOn)]
+    return {
+      checkedOn: last && (last.stage === 'test' || last.stage === 'passed') ? last.calledAt!.toISOString().slice(0, 10) : null,
+      tried: test ? { on: test.testedOn!, result: (test.failedAt === 'test' ? 'again' : 'good') as AtlasTried, note: test.note } : null
+    }
+  }
+  return rows.map(({ e, p, k, scout, visitedOn, product: g }) => ({
     ...e, source: e.source as AtlasSource, consent: e.consent as AtlasConsent, photoRights: e.photoRights as AtlasPhotoRights, triedResult: e.triedResult as AtlasTried | null, mergedHow: e.mergedHow as AtlasRow['mergedHow'], createdAt: e.createdAt.toISOString(),
     prospect: p && {
-      id: p.id, name: p.name, category: p.category, areaId: p.areaId, lat: p.lat, lng: p.lng, contactName: p.contactName, contactPhone: p.contactPhone, status: p.status as ProspectStatus, visited, visitedOn, pack: k && packView(k), scout,
+      id: p.id, name: p.name, category: p.category, areaId: p.areaId, lat: p.lat, lng: p.lng, contactName: p.contactName, contactPhone: p.contactPhone, status: p.status as ProspectStatus, ...checkedOf(p.id), visitedOn, pack: k && packView(k), scout,
       photos: of.get(`${p.id} photo`) ?? 0, licences: of.get(`${p.id} licence`) ?? 0, insurances: of.get(`${p.id} insurance`) ?? 0
     },
     // On sale as the public site has it (docs/code/22)
@@ -125,6 +133,21 @@ type Settings = Awaited<ReturnType<typeof atlasSettings>>
 export async function settleProspect(tx: FieldTx, orgId: string, prospectId: string, by: string, settings: Settings, corrected = false) {
   const [e] = await tx.select({ id: atlasEntry.id }).from(atlasEntry).where(eq(atlasEntry.prospectId, prospectId)).limit(1)
   if (e) await settle(tx, orgId, e.id, by, { ...settings, corrected })
+}
+
+/**
+ * The product a scout's pack became (#1106): its entry is that product from
+ * now on. Inside the caller's transaction, after the prospect's row. False
+ * when the entry has one, nobody may sell it, or the product is another's.
+ */
+export async function tieProduct(tx: FieldTx, orgId: string, prospectId: string, productId: string, by: string): Promise<boolean> {
+  await lockAtlas(tx, orgId)
+  const group = groupAtlas(await readRows(orgId, tx)).find(g => g.some(r => r.prospect?.id === prospectId))
+  if (!group || group.some(r => r.product || r.notForSale)) return false
+  if ((await tx.select({ id: atlasEntry.id }).from(atlasEntry).where(eq(atlasEntry.productId, productId)).limit(1)).length) return false
+  await tx.update(atlasEntry).set({ productId }).where(eq(atlasEntry.id, group[0].id))
+  await trace({ action: 'atlas.changed', level: 'platform', userId: by, subject: { type: 'atlas_entry', id: group[0].id }, change: [{ field: 'productId', before: '-', after: '-' }] }, tx)
+  return true
 }
 
 /* ---- System → Atlas ---- */

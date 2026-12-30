@@ -337,9 +337,12 @@ try {
     await client.query(`INSERT INTO field_visit (id, organization_id, prospect_id, scout_id, outcome, visited_at) VALUES ($1, $2, $3, $4, 'met', now())`, [id(), A, prospect, u])
     await client.query(`INSERT INTO field_pack (id, organization_id, prospect_id) VALUES ($1, $2, $3)`, [id(), A, prospect])
     await client.query(`INSERT INTO field_photo (id, organization_id, prospect_id, kind) VALUES ($1, $2, $3, 'licence')`, [id(), A, prospect])
+    // Sent, so the database puts it in the queue (#1106, D456); only the server reads that
+    await client.query(`UPDATE field_pack SET status = 'submitted', submitted_at = now() WHERE prospect_id = $1`, [prospect])
   }
   // The atlas (#1109, D455): an entry for each of those by itself, and one with a contact; only the server reads any
   const atlas = await client.query(`INSERT INTO atlas_entry (id, organization_id, source, name, category, contact_phone) VALUES ($1, $2, 'office', 'RLS check', 'craft', '+233200000000'), ($3, $4, 'office', 'RLS check', 'craft', NULL) RETURNING id`, [id(), A, id(), B])
+  check((await client.query(`SELECT count(*)::int AS n FROM field_verify WHERE organization_id = $1 AND stage = 'call'`, [A])).rows[0].n === 2, 'a pack that is sent waits for its call')
   check((await client.query(`SELECT count(*)::int AS n FROM atlas_entry WHERE organization_id = $1`, [A])).rows[0].n >= 3, 'the atlas has an entry for every prospect')
   await client.query(`INSERT INTO atlas_apart (a, b, organization_id) SELECT least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $3`, [atlas.rows[0].id, atlas.rows[1].id, A])
 
@@ -364,6 +367,7 @@ try {
     ['organiser_profile', 0, 0, 0, 0],
     ['pipeline_lead', 0, 0, 0, 0],
     ['pipeline_quote', 0, 0, 0, 0],
+    ['field_verify', 0, 0, 0, 0],
     ['atlas_entry', 0, 0, 0, 0],
     ['atlas_apart', 0, 0, 0, 0],
     ['atlas_category', 0, 0, 0, 0],

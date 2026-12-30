@@ -1134,6 +1134,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/atlas-check.mjs http://localhost:3000
 
+      - name: From a sent pack to a product tried in person, never by the scout who brought it (#1106, D456)
+        if: matrix.group == 'admin'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== packs: the call, the test, the fee once, back to the scout with why, a draft product"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/verify-check.mjs http://localhost:3000
+
       - name: Two-step sign-in, and money routes need it (#48, D61, #269)
         if: matrix.group == 'admin'
         run: |
