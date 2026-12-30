@@ -213,7 +213,7 @@ async function work() {
   await makeProduct(mine, SLUG.ask, 'Check cruise')
   await makeProduct(next, SLUG.other, 'Check canoe', { mode: 'instant', times: ['13:00'] })
   await makeProduct(next, SLUG.untried, 'Check raft', { status: 'draft', tested: false })
-  await makeProduct(mine, SLUG.car, 'Check pick-up', { kind: 'transfer', basis: 'car', seats: 4, mode: 'instant', times: ['23:45'] })
+  await makeProduct(mine, SLUG.car, 'Check pick-up', { kind: 'transfer', basis: 'car', seats: 4, mode: 'instant', times: ['23:59'] })
   const firstId = await makeUser(first, platform, 'member', 'Esi Duty')
   await makeUser(plain, null, null, 'Nobody Here')
   await makeUser(owner, mine.id, 'owner', 'Boat Owner')
@@ -367,7 +367,7 @@ async function work() {
   r = await owner('PUT', `${D}/${b5.line}`, car)
   await idle()
   const told = driverTexts().at(-1) ?? ''
-  check(r.status === 200 && driverTexts().length === 1 && ['Kofi Check', DRIVER, 'White Hiace, GR 1234-24', '23:45', b5.code].every(x => told.includes(x)), `the guest is sent the name, number and car: ${told}`)
+  check(r.status === 200 && driverTexts().length === 1 && ['Kofi Check', DRIVER, 'White Hiace, GR 1234-24', '23:59', b5.code].every(x => told.includes(x)), `the guest is sent the name, number and car: ${told}`)
   await owner('PUT', `${D}/${b5.line}`, car); await idle()
   check(driverTexts().length === 1, 'the same again sends nothing')
   await due('chase'); await look()
