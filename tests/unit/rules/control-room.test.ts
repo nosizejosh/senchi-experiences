@@ -12,6 +12,29 @@ const p = (part: string, value: number | null, unit = 'bp', more: Partial<Contro
 const ask = (id: string, parts: ControlPart[], more: Partial<ControlAsk> = {}): ControlAsk => ({ limits: limits(id), parts, day: '2027-05-10', minute: 700, nearPercent: 10, stopSoonDays: 60, ...more })
 const state = (id: string, parts: ControlPart[], more: Partial<ControlAsk> = {}) => ruleControl(controlLines(id, ask(id, parts, more)))
 
+describe('something to do in every open area (R23, #1298)', () => {
+  // Two kinds in one area: the water has enough, craft has none to book
+  const atlas = [p('', 5000, 'bp', { top: 1, bottom: 2 }), p('located:a:water', 3, 'count', { name: 'Senchi · On the water' }), p('bookable:a:water', 1, 'count', { name: 'Senchi · On the water' }), p('located:a:craft', 3, 'count', { name: 'Senchi · Craft' }), p('bookable:a:craft', 0, 'count', { name: 'Senchi · Craft' })]
+  it('is red on a gap, and names each by its area and kind', () => {
+    expect(controlLines('R23', ask('R23', atlas)).map(l => [l.part, l.state, l.label, l.value, l.limit])).toEqual([
+      ['', 'red', 'Open areas and kinds with enough to do', '1 of 2', 'All of them'],
+      ['bookable:a:craft', 'red', 'Senchi · Craft', '0 bookable', 'At least 1']
+    ])
+  })
+  it('says the count that is short first: found before bookable', () => {
+    const lines = controlLines('R23', ask('R23', [p('', 0, 'bp', { top: 0, bottom: 1 }), p('located:a:craft', 2, 'count'), p('bookable:a:craft', 0, 'count')]))
+    expect(lines.slice(1).map(l => [l.part, l.value, l.limit])).toEqual([['located:a:craft', '2 found', 'At least 3']])
+  })
+  it('is green with every gap closed, held to the limits of the day', () => {
+    const full = atlas.map(x => x.part === 'bookable:a:craft' ? { ...x, value: 1 } : x)
+    expect(state('R23', full)).toBe('green')
+    expect(state('R23', full, { limits: limits('R23', { located: 4 }) })).toBe('red')
+  })
+  it('has no colour with no area open', () => {
+    expect(state('R23', [p('', null, 'bp', { why: 'no_areas' })])).toBe('none')
+  })
+})
+
 describe('every rule has a colour', () => {
   it('each one that is measured is judged, and none that waits is', () => {
     expect(RULEBOOK.filter(r => !r.waits).map(r => r.id).filter(id => !CONTROL_JUDGES[id])).toEqual([])

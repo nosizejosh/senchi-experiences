@@ -184,10 +184,13 @@ export interface CoverRow { areaId: string, area: string, cells: CoverCell[] }
 export interface AtlasCoverage { rows: CoverRow[], /** In no open area */ elsewhere: { heard: number, located: number, bookable: number }, cells: number, covered: number }
 export interface CoverEntry { stage: AtlasStage, category: string, areaId: string | null, off: boolean }
 
+/** Whether an experience is one of a cell's count: found is from located on and may be sold, bookable is what guests can book */
+export const countsAs = (e: Pick<CoverEntry, 'stage' | 'off'>, what: 'heard' | 'located' | 'bookable') => what === 'bookable' ? e.stage === 'bookable' : !e.off && (what === 'heard' ? e.stage === 'heard' : reached(e.stage, 'located'))
+
 /** How many experiences each open area has of each kind. Located counts everything from located on, so bookable is part of it */
 export function atlasCoverage(entries: CoverEntry[], areas: Array<Pick<ScoutArea, 'id' | 'name' | 'open'>>, categories: AtlasCategory[], limits: { located: number | null, bookable: number | null }): AtlasCoverage {
   const open = areas.filter(a => a.open)
-  const count = (list: CoverEntry[]) => ({ heard: list.filter(e => !e.off && e.stage === 'heard').length, located: list.filter(e => !e.off && reached(e.stage, 'located')).length, bookable: list.filter(e => e.stage === 'bookable').length })
+  const count = (list: CoverEntry[]) => ({ heard: list.filter(e => countsAs(e, 'heard')).length, located: list.filter(e => countsAs(e, 'located')).length, bookable: list.filter(e => countsAs(e, 'bookable')).length })
   const inArea = Map.groupBy(entries, e => open.some(a => a.id === e.areaId) ? e.areaId! : '')
   const rows = open.map((a): CoverRow => ({
     areaId: a.id, area: a.name,

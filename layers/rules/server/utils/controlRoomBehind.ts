@@ -11,6 +11,8 @@ import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { FAULT_WORDS, TROUBLE_WORDS, type IncidentFault, type IncidentKind } from '../../../tripdays/shared/utils/runbooks'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { liveEntries } from '../entries/entries'
+import { atlasBehind } from '../../../field/server/utils/atlas'
+import { ATLAS_STAGE_WORDS } from '../../../field/shared/utils/atlas'
 import { inDates, keptOn, paidBookings, type PaidBooking } from '../measures/money'
 import { accraToday } from '../measures/series'
 import { CASH_ACCOUNTS, COST_LINES, firstSpend, type Entry } from '../../shared/measures/entries'
@@ -314,6 +316,14 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const row = (r: typeof rows[number]) => ({ label: r.name, note: r.paper ? r.on ? `lapses ${r.on}` : 'it needs a date' : `last reviewed ${r.on}`, pesewas: null, to: `${SYSTEM}/control-room#${r.paper ? 'papers' : 'risks'}` })
     const of = (paper: boolean) => rows.filter(r => r.paper === paper).map(row)
     return { sections: [...(a.kind === 'paper' ? [] : [section('Open risks, the oldest review first', of(false))]), ...(a.kind === 'risk' ? [] : [section('Papers and filings', of(true))])] }
+  },
+  // R23 (#1246): the open areas and kinds its share is of, or the experiences one count is of. The atlas keeps no history, so it is as it is now
+  atlas_coverage: async (a) => {
+    const found = await atlasBehind(a.part)
+    const more = [{ label: 'Atlas', to: `${SYSTEM}/atlas` }]
+    if (found.experiences) return { more, sections: [section(`${a.kind === 'bookable' ? 'Guests can book' : 'Found'}${found.cell ? `: ${found.cell}` : ''}, as the atlas is now`, found.experiences.map(e => ({ label: e.name, note: ATLAS_STAGE_WORDS[e.stage], pesewas: null, to: `${SYSTEM}/atlas/${e.id}` })))] }
+    const cells = (gap: boolean) => found.cells.filter(c => !!c.gap === gap).map(c => ({ label: c.label, note: `${c.located} found, ${c.bookable} bookable`, pesewas: null, to: `${SYSTEM}/atlas` }))
+    return { more, sections: [section('Short of enough, as the atlas is now', cells(true)), section('With enough', cells(false))] }
   },
   capa_clocks: async (a) => { const b = await correctiveBehind(a.part); return { sections: [section(b.title, b.rows)] } },
   channel_dependency: async (a) => {

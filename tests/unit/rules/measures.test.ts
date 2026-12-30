@@ -17,7 +17,8 @@ describe('every rule\'s measure has one function (#1087)', () => {
   })
   it('a rule says Pending only while its function has nothing to give', () => {
     const body = (fn: string) => { const i = work.indexOf(`export async function ${fn}(`); return work.slice(i, work.indexOf('\n}\n', i)) }
-    const nothing = (measure: string) => /^export async function \w+\(_: Ask\)/.test(body(has.find(h => h.measure === measure)!.fn))
+    // Nothing to give: every line it returns is a `no()`. Taking no `Ask` isn't it, or R23 waited for years after the atlas answered (#1298)
+    const nothing = (measure: string) => /\{\n {2}return \[(?:no\([^)]*\)(?:, )?)+\]$/.test(body(has.find(h => h.measure === measure)!.fn))
     const waits = RULEBOOK.filter(r => r.waits)
     expect(waits.length).toBeGreaterThan(0)
     expect(waits.filter(r => !nothing(r.measure)).map(r => r.id)).toEqual([])
