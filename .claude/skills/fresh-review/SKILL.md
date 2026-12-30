@@ -44,6 +44,10 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A cut-off by age ("older than 7 days is settled"): name what can still be open after it, such as a trip on credit or a refund waiting. (#1237)
 
 - **Standards, more lines** (add new ones here):
+  - A page that refreshes itself: take the signal away for longer than one refresh. Is what somebody needs still there? (#1113: a failed refresh emptied the page, the emergency numbers with it. The check aborted one request and looked at once.)
+  - A list or a sum for "today": try a stay on its third day, and something told at 23:50 and answered at 00:40. (#1113: a guest ill on day two had no button, and the measure lost whatever crossed midnight.)
+  - A page that offers something done elsewhere asks the function that does it whether it would refuse. (#1113: another day was offered on bookings that can't be moved.)
+  - Work in several parts, one refused: press again. Does it go on with the parts it began with? (#1113: the rest was shared out again between both payers.)
   - Two things open on one record, and one is applied: what happens to the other? List what is still open: can it still be paid, does it still hold a place? (#901: a second weather change held for the same night could still be paid for.)
   - A retry that gives up after some hours, on something that ends sooner: who is told in between? (#949: an ask about tomorrow ends at midnight, before a day of tries is up.)
   - A helper that never throws, such as `raiseAttention()`, says nothing about whether it worked: work isn't marked done after calling it without looking. (#949)
