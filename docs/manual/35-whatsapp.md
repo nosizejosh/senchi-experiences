@@ -41,6 +41,7 @@ When a guest asks to move or change a stop because of the weather, the partner g
 | Partner | An ask again when a stop tomorrow has no answer; who is driving a pick-up. Only once 82Brands switches these on |
 | Guest | Their driver's name, number and car: at 18:00 the day before, or as soon as it is entered after that |
 | Partner | A guest asks to move or change their stop for the weather, with Yes and No |
+| Guest | News when something goes wrong on their trip, in the words of whoever is on duty |
 | Whoever is on duty | A call about a trip, with **I've got it** |
 | Your team | Alerts, to the numbers 82Brands sets |
 

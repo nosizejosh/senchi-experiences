@@ -144,3 +144,86 @@ Tests for the trip-day board, the duty roster and its calls, and drivers (#1112,
 1. Under **Done, and still in force**, undo the task from D2.
 
 **Expected:** **Nothing more is sent about it. What was sent stays sent.** No message comes at the next hour.
+
+## E. When something goes wrong
+
+Use T1 from section 0, answered **Yes**, and paid. Expected results were worked out by `scripts/incident-check.mjs` and `tests/unit/tripdays/runbooks.test.ts`.
+
+### E1. Somebody is hurt · 3 min · sysadmin
+**Steps:**
+1. On a phone, open **Trip days**, turn on flight mode, tap **Something's wrong** beside T1's stop, then **Medical or safety**. Don't ring the numbers.
+2. Turn flight mode off and tap **Try again**, then **Open the steps**.
+
+**Expected:** 1: **Ring for help first** with **Any emergency: 112** on top and **VRA Hospital, Akosombo** under it, each **Not rung yet**, and **Not written down yet. Ring first, then try again.** 2: The incident's page has the same numbers above its steps.
+
+### E2. A stop far from any hospital · 2 min · sysadmin
+**Steps:**
+1. Do the same at a stop in Accra, such as an airport pick-up with its place on the map.
+
+**Expected:** **None we know of is near this stop. Ask 112 for the nearest.** The VRA Hospital is listed with about how far it is.
+
+### E3. The partner didn't come · 6 min · sysadmin
+**Steps:**
+1. Beside T1's stop choose **Partner didn't come**, a time 20 minutes ago, and **Call whoever is on duty**.
+2. Look at the board, then tap **I've got it** on the call.
+
+**Expected:** The first person on the roster gets a message with the stop and the code, and no guest. The incident is on top of the board: **Nobody has answered for 20 minutes** or a little more. After **I've got it** its page opens and says you have it, after that many minutes.
+
+### E4. What the guest can have · 5 min · sysadmin
+**Steps:**
+1. On that page tap **What they can have**.
+2. Open T1's booking, choose **Cancel**, then give everything back, and read the amount. Don't confirm.
+
+**Expected:** **Another day, at no extra cost**; **Everything back** with the very amount the booking's page shows; **Only this stop back** with what was paid for the stop.
+
+### E5. A refund beyond the terms · 5 min · sysadmin
+**Steps:**
+1. Under **Only this stop back** tap **Ask for it**, give a reason, and **Ask**.
+2. Open **System → Approvals**.
+
+**Expected:** No money moves. The request is there with your reason, and you can't approve it yourself. The incident says **waits for a yes**.
+
+### E6. A message · 3 min · sysadmin
+**Steps:**
+1. Tap **The message**, change a word, and **Send to the guest**.
+
+**Expected:** The guest's phone gets it once, with the booking's code and a link. The log says how it went.
+
+### E7. A guest who is late · 3 min · sysadmin
+**Steps:**
+1. On another paid trip choose **Guest is late**, **I've got it**, then **What they can have**.
+
+**Expected:** What their own terms give back today, the same as the booking's **Cancel** for a guest who asked. There is no **Everything back**.
+
+### E8. Close it · 4 min · sysadmin
+**Steps:**
+1. Close E3's incident: **The partner**, with a few words.
+2. Open **System → Corrective actions**, then **What went wrong before** on the board.
+
+**Expected:** A record **Partner didn't come:** and the stop. The incident is in the list with **The partner**. Its page can be opened again.
+
+## F. Runbooks
+
+### F1. Change the emergency numbers · 4 min · sysadmin
+**Steps:**
+1. **Runbooks**, **Emergency numbers**, **Change it**. Put today under **Last rung on** for one you have rung. Say why and **Save**.
+
+**Expected:** It says **Rung today**. **History** has version 1 with your name and reason, and **As it began** under it.
+
+### F2. Change a step · 4 min · sysadmin
+**Steps:**
+1. With an incident of that kind open, change one of its runbook's steps and save. Look at the incident, then start a new one at another stop.
+
+**Expected:** The open one keeps its old steps. The new one has the new step.
+
+### F3. Bring one back · 2 min · sysadmin
+**Steps:**
+1. Under **History** tap **Start from the first**, then **Save**.
+
+**Expected:** The steps are as they began, as a new version. Nothing is gone from the history.
+
+### F4. On duty, not a sys-admin · 2 min · sysadmin
+**Steps:**
+1. Sign in as somebody on the roster who isn't a sys-admin, and open **Runbooks**.
+
+**Expected:** Every runbook can be read. There is no **Change it**.

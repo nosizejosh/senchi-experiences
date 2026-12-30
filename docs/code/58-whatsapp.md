@@ -68,6 +68,7 @@ Written once in `layers/messaging/shared/utils/templates.ts`, all in English and
 | `partner_chase` | partner | We still need your answer for {{name}}: {{1}}, {{2}}, {{3}}. Please answer by {{4}}, Ghana time, so the guest knows their day is safe. This is booking {{5}}; tap Yes or No. | A stop tomorrow still has no answer at R26's time, then every hour, three times at most; or somebody on duty taps Ask again |
 | `driver_ask` | partner | A {{name}} pick-up needs its driver: {{1}}, {{2}}, {{3}}. Please send the driver's name, phone number and car by {{4}}, Ghana time. This is booking {{5}}; add them with the button below. | A pick-up has no driver at R27's time; or somebody on duty asks |
 | `driver_details` | guest | Your driver for your {{name}} trip on {{1}} is {{2}}, phone {{3}}, in {{4}}. Pick-up is {{5}}. Your booking is {{6}}, and its page has the plan. | Their driver is entered or changed: at once from the day before, else that evening |
+| `trip_news` | guest | News about your {{name}} trip, booking {{1}}: {{2}} A person is looking after it, and the details are on your booking page. | Something went wrong on a trip day, and whoever is on duty writes to the guest |
 | `duty_page` | team | You're on duty for {{name}}: {{1}}. {{2}} Tap I've got it, or the next person is called in {{3}} minutes. | A stop or a driver is still missing, for whoever is on duty |
 
 ## Messages that came with WhatsApp (D300)

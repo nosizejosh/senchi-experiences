@@ -20,6 +20,7 @@ When a rule's number crosses its limit, its playbook runs: it writes you a task,
 | R6 | Takes a company's credit terms off, so new bookings are paid like anyone's |
 | R26 | Asks a partner again about a stop tomorrow with no answer, then calls whoever is on duty ([82 Trip days](82-trip-days.md)) |
 | R27 | Sends a guest their driver, or asks who is driving, then calls whoever is on duty |
+| R28 | Calls whoever is on duty again when nobody has answered an incident in time ([82 Trip days](82-trip-days.md#when-something-goes-wrong)) |
 | R2, R3 | Puts up a banner: hiring and new fixed costs, or spending that can wait, on hold |
 | R31 | Puts up a banner: a stop rule is met |
 

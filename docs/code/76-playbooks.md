@@ -30,6 +30,7 @@ A row in `PLAYBOOKS`. `playbookProblems()` (run by `playbooks.test.ts`) names wh
 
 - `part: 'partner:*'` is a run for each partner, `'stop:*'` for each stop of a booking. `about` names the subject when the part doesn't (`used:<id>` is a company).
 - `at` names a limit that is a time of day: the line counts only from then. Each look asks for another at that very minute (`lookAtTheirTimes()`), and works the measure out as it looks (D474).
+- `live: true` works the measure out as it looks, for one that changes by the minute (R28). `askForALook()` asks for a look at that minute.
 - `times` takes the limit to the measure's unit (5% is 500 basis points).
 - `fromLimit`, `from` and `until` say on which days it counts.
 
@@ -46,7 +47,7 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 
 ## Trip days' four
 
-`chase_partner`, `chase_driver`, `call_duty_partner` and `call_duty_driver` (R26, R27, D474) are `layers/tripdays/`'s own functions: [82](82-trip-days.md). An undo stops what is still to be sent; it can't take back a message.
+`chase_partner`, `chase_driver`, `call_duty_partner` and `call_duty_driver` (R26, R27, D474) are `layers/tripdays/`'s own functions: [82](82-trip-days.md). `call_duty_incident` (R28, D476) is the same call about an incident nobody has taken. An undo stops what is still to be sent; it can't take back a message.
 
 ## A partner's instant booking, paused
 
