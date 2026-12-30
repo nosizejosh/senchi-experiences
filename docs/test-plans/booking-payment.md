@@ -81,8 +81,8 @@ In card 6 set the fields, then **Book**. Amounts are in GH₵. "Held until" is 1
 
 **Expected:** Pay now 704.00, Balance 0.00: inside the 7-day window the whole total is paid at booking (D57)
 
-### A13. Audit log row without personal details · 3 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: After A1, open **System maintenance → Audit log**
+### A13. The log's line without personal details · 3 min · sysadmin
+**Steps:** Occasion · date · guests · nights · stops: After A1, open **System → Activity**
 
 **Expected:** A row booking.submitted with the booking code as its target and details showing the status and 70400; no name, phone or email anywhere in it
 
@@ -128,7 +128,7 @@ Use a fresh Wednesday, W4, and F2 (one room a night). Don't pay anything in this
 ### B8. Nobody signed out can book before opening · 2 min · sysadmin
 **Steps:** During B1's 15 minutes, open a private window, go to `/api/bookings` signed out, or ask anyone not signed in to book
 
-**Expected:** Not possible: only a signed-in sys-admin can book until booking opens. (The smoke test checks the 403 on every pull request)
+**Expected:** Not possible: only a signed-in sys-admin can book until booking opens. (The smoke test checks the 403)
 
 ## C. Paying: deposit, balance, full payment, second taps
 
@@ -170,7 +170,7 @@ The server works out every amount; the card only shows it. After Paystack, you l
 **Expected:** None: a request waits for a quote
 
 ### C8. Audit trail of a paid booking · 3 min · sysadmin
-**Steps:** After C1 and C2, open Audit log
+**Steps:** After C1 and C2, open **System → Activity** and pull the story of each code
 
 **Expected:** For the C1 code: booking.submitted, payment.checkout\_started (reference `-1`, 21120), booking.confirmed, payment.checkout\_started (`-2`, 49280), booking.paid. No name, phone or email in any row
 
@@ -271,7 +271,7 @@ Tip: if Paystack's page times out before 16 minutes, start again; nothing is cha
 **Expected:** Card 5: refund.processed, "refund processed; booking refunded". X: status refunded, Paid 211.20 (refunded 211.20); its payment row shows · refunded 211.20
 
 ### E4. Audit trail of a late-payment refund · 3 min · sysadmin
-**Steps:** Audit log for X
+**Steps:** System → Activity, pull the story of X
 
 **Expected:** booking.submitted, payment.checkout\_started, booking.expired, payment.refund\_requested, booking.payment\_refunded, payment.refund\_processed, booking.refunded, each with the code and no personal details
 
@@ -320,7 +320,7 @@ Staging's on-request stays: Family room for three (`test-lakeside-family-room`, 
 **Expected:** Before the yes: awaiting\_partner, Paid 1,056.00. After: paid
 
 ### F9. Audit trail of a declined booking · 3 min · sysadmin
-**Steps:** Audit log for F4
+**Steps:** System → Activity, pull the story of F4's code
 
 **Expected:** booking.submitted, payment.checkout\_started, booking.awaiting\_partner, booking.line\_declined, booking.cancelled (reason partner\_declined), payment.refund\_requested; no personal details
 
@@ -384,7 +384,7 @@ Card 6 shows **Quote it** under a booking that is requested or quoted. Prices ar
 **Expected:** Red "This quote ran out on … Ask for a new one." Check status: expired
 
 ### G11. Audit trail of a quote · 3 min · sysadmin
-**Steps:** Audit log for G1
+**Steps:** System → Activity, pull the story of G1's code
 
 **Expected:** booking.submitted, booking.quoted, booking.requoted, payment.checkout\_started, booking.confirmed, payment.checkout\_started, booking.paid
 
@@ -405,7 +405,7 @@ Card 7 in System → Payments. Staging checks against Paystack's test account, s
 ### H3. A payment whose notice never came is applied · 15 min · sysadmin
 **Steps:** In Paystack's test dashboard, change the webhook URL to `https://example.com/none`. Book F2 for a fresh Wednesday, tap Pay, pay, and close the tab as soon as Paystack says paid (don't come back). Put the webhook URL back. Check today
 
-**Expected:** Result problems: your payment listed as missed\_notice, "applied by the check: booking confirmed". Applied 1. The Audit log shows booking.confirmed for that booking's code
+**Expected:** Result problems: your payment listed as missed\_notice, "applied by the check: booking confirmed". Applied 1. System → Activity shows it confirmed, for that booking's code
 
 ### H4. A future day is refused · 1 min · sysadmin
 **Steps:** Pick a day after today, tap **Check this day now**
@@ -530,8 +530,8 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 
 **Expected:** "Nothing has been paid. Refund GH₵0.00." Cancel: status cancelled, Held until —. Book F2 for W17 again: it books
 
-### J13. Audit log row with no contact details · 2 min · sysadmin
-**Steps:** System maintenance → Audit log after J7
+### J13. The log's line with no contact details · 2 min · sysadmin
+**Steps:** System → Activity after J7
 
 **Expected:** booking.cancelled for the code with from paid, reason guest, daysBefore, keptPesewas 35200, refundPesewas 105600; two payment.refund\_requested rows. No name, phone or email
 
@@ -626,8 +626,8 @@ const book = (key, extra = {}) => post('/api/v1/bookings', { ...trip, contact: {
 
 **Expected:** 200 with an authorizationUrl for 70400. After paying, K3's statusUrl shows status paid, paidPesewas 70400, termsAccepted true
 
-### K9. Audit log rows with no contact details · 2 min · sysadmin
-**Steps:** Audit log
+### K9. The log's lines with no contact details · 2 min · sysadmin
+**Steps:** System → Activity, pull the story of K3's code
 
 **Expected:** booking.submitted for K3's code with via agent; booking.terms\_accepted once. No name, phone or email
 
@@ -703,10 +703,10 @@ const book = extra => post('/api/bookings', { ...day, idempotencyKey: crypto.ran
 
 **Expected:** 200 with amountPesewas 55400 and an authorizationUrl: the checkout asks for the discounted total
 
-### L9. Audit log names the code and tags with no contact details · 2 min · sysadmin
-**Steps:** System maintenance → Audit log
+### L9. The log says the discount with no contact details · 2 min · sysadmin
+**Steps:** System → Activity
 
-**Expected:** booking.submitted for L5's code with promoCode LAUNCH, discountPesewas 15000, source instagram, medium paid-social, campaign launch-dec. No name, phone or email
+**Expected:** booking.submitted for L5's code with the discount, GH₵150.00. The code and where they came from are on the booking's page. No name, phone or email
 
 ### L10. An expired hold gives its use back · 16 min · sysadmin
 **Steps:** Wait 15 minutes without paying L5 and L7 (their holds expire), then run L1 again
@@ -1007,7 +1007,7 @@ The group size and Today's two numbers are a card of their own since #674: back 
 1. With two-step sign-in off, set **Places held while the guest pays** to 20, tap **Review and save**, write "Test" and tap **Save**.
 2. Turn two-step sign-in on and save again with "Testing T2".
 
-**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Places held while the guest pays: 15 minutes → **20 minutes**"; after **Save**, "Bookings and holds saved"; **History (1)** shows your name, "Testing T2" and "Places held while the guest pays: 15 minutes → 20 minutes". The audit log has **rules.settings_changed** for rules.booking.
+**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Places held while the guest pays: 15 minutes → **20 minutes**"; after **Save**, "Bookings and holds saved"; **History (1)** shows your name, "Testing T2" and "Places held while the guest pays: 15 minutes → 20 minutes". System → Activity has **rules.settings_changed** for rules.booking.
 
 ### T3. Bounds, and nothing further ahead than people can book · 3 min · sysadmin
 **Steps:**
@@ -1139,3 +1139,11 @@ One group of three, paid in full by equal shares, as part B of the groups test p
 **Steps:** Lower the price by GH₵5 a person and move it again, with two parts still to pay. Then lower it by GH₵50 a person and try once more. Put the price and the rule back
 
 **Expected:** First: GH₵15.00 comes off the two parts still to pay; whoever has paid keeps their share. Then refused: "The new day costs less than the guest has paid. Keep the price, or cancel with the refund the terms allow."
+
+### V4. Reminded for the new date · 60 min · sysadmin
+**Steps:**
+1. Use a group that pays by deposit, with two shares paid as deposits and the rest still to pay, on a trip whose balance is due within a week. Wait for the reminder "the rest of your share for the trip on …".
+2. Move the booking to a day a few days later whose balance is still due within a week.
+3. Wait ten minutes, then ten more.
+
+**Expected:** After 2, each payer with something left gets it again, once, naming the new trip day and the new date the rest is due. Nobody who has paid everything gets one. Nothing more after that

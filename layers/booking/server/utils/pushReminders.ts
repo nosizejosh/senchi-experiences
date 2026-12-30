@@ -1,6 +1,6 @@
 import { and, eq, gte, isNull, lte, or, sql } from 'drizzle-orm'
 import { booking, pushReminder, pushSubscription, theme } from '~~/server/database/schema'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { pushAllowed, pushHeldLine, pushSettings, sendPush } from '~~/server/utils/push'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -88,13 +88,11 @@ async function sendReminder (b: Row, rb: ReminderBooking, kind: PushReminderKind
   if (!claimed) return 'taken'
   const finish = async (status: 'sent' | 'held' | 'none' | 'failed', phones: number, count: number, error: string | null) => {
     await db.update(pushReminder).set({ status, sent: count, error }).where(eq(pushReminder.id, claimed.id))
-    await logAuditEvent({
-      category: 'messages',
+    await trace({
       action: `push_${kind}`,
-      targetType: 'booking',
-      targetId: b.id,
-      status: status === 'sent' ? 'success' : status === 'held' ? 'held' : 'failure',
-      details: JSON.stringify({ code: b.code, dueOn, phones, sent: count, outcome: status, ...(error ? { error } : {}) })
+      subject: { type: 'booking', id: b.id },
+      outcome: status === 'sent' ? 'success' : status === 'held' ? 'held' : 'failure',
+      facts: { code: b.code, dueOn, phones, sent: count, outcome: status, ...(error ? { error } : {}) }
     })
     return status
   }

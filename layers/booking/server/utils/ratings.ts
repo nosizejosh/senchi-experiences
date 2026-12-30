@@ -1,12 +1,13 @@
 import { and, desc, eq, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm'
 import { booking, bookingLine, organization, product, tripRating } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
+import { clearPublicCaches } from '../../../catalogue/server/utils/publicCache'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
-import { cleanWords, lastDayOf, namesGuest, NOT_TAKEN, RATING_RULES, ratingSummary, ratingWindow, wordsStateAfter, type PrivateReason, type RatingSummary, type WordsState } from '../../shared/utils/ratings'
+import { cleanWords, lastDayOf, namesGuest, NOT_TAKEN, RATING_RULES, ratingSummary, ratingWindow, wordsStateAfter, type PrivateReason, type RatingRules, type RatingSummary, type StarTotal, type WordsState } from '../../shared/utils/ratings'
 import { BookingError } from './submitBooking'
 
 /**
@@ -72,7 +73,9 @@ export async function rateTrip(bookingId: string, list: Array<{ product: string,
       await tx.insert(tripRating).values({ organizationId: b!.org, bookingId, productId, ...set }).onConflictDoUpdate({ target: [tripRating.bookingId, tripRating.productId], set: { ...set, updatedAt: new Date() } })
     }
   })
-  await logAuditEvent({ category: 'booking', action: 'rating.given', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ stops: list.map(x => x.product) }) })
+  // The lists and the public API keep theirs ten minutes: beside this product's page, which is up to date, the two would say what this guest gave (#774)
+  await clearPublicCaches()
+  await trace({ action: 'rating.given', subject: { type: 'booking', id: b!.code }, facts: { stops: list.map(x => x.product) } })
   return ratingsOf(bookingId)
 }
 
@@ -84,6 +87,18 @@ export async function productRating(productId: string): Promise<RatingSummary | 
       .where(and(eq(tripRating.productId, productId), isNull(tripRating.leftOutAt))).orderBy(desc(tripRating.createdAt), desc(tripRating.id))
   ])
   return ratingSummary(rows, rules)
+}
+
+/** The stars of several products at once, for lists, partners' pages and the public API (#774, D464), with the rules that say what may show. Those left out aren't in it */
+export async function starTotals(productIds: string[]): Promise<{ rules: RatingRules, totals: Map<string, StarTotal> }> {
+  const [rules, rows] = await Promise.all([
+    rulesNow(RATING_RULES),
+    productIds.length
+      ? getAdminDB().select({ id: tripRating.productId, stars: sql<number>`sum(${tripRating.stars})::int`, count: sql<number>`count(*)::int` }).from(tripRating)
+          .where(and(inArray(tripRating.productId, productIds), isNull(tripRating.leftOutAt))).groupBy(tripRating.productId)
+      : []
+  ])
+  return { rules, totals: new Map(rows.map(r => [r.id, { stars: Number(r.stars), count: Number(r.count) }])) }
 }
 
 /** Catalogue → Ratings: words waiting to be read first, then the newest; with how each product stands */
@@ -122,6 +137,8 @@ export async function leaveOut(organizationId: string, id: string, reason: strin
   const done = await getAdminDB().update(tripRating).set({ leftOutAt: reason ? new Date() : null, leftOutReason: reason })
     .where(and(eq(tripRating.id, id), eq(tripRating.organizationId, organizationId))).returning({ bookingId: tripRating.bookingId })
   if (!done.length) throw await gone(organizationId, id, '')
+  // The lists and the public API keep theirs for ten minutes (#774)
+  await clearPublicCaches()
   await audited(done[0]!.bookingId, reason ? 'rating.left_out' : 'rating.counted_again', reason ? { reason } : {}, userId)
 }
 
@@ -131,7 +148,7 @@ async function gone(organizationId: string, id: string, changed: string) {
 }
 async function audited(bookingId: string, action: string, details: Record<string, unknown>, userId: string) {
   const [b] = await getAdminDB().select({ code: booking.code }).from(booking).where(eq(booking.id, bookingId)).limit(1)
-  await logAuditEvent({ userId, category: 'booking', action, targetType: 'booking', targetId: b?.code ?? '', details: JSON.stringify(details) })
+  await trace({ action, userId, subject: { type: 'booking', id: b?.code ?? '' }, facts: details })
 }
 
 /** A forgotten guest's words go (D125); the stars stay, and say nothing about who gave them */

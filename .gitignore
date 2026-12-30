@@ -42,3 +42,4 @@ docs/nuxtui_dashboard_code
 .memories-key
 /uploads/
 .rating-pages
+/server.pid

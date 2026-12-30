@@ -1,0 +1,254 @@
+<script setup lang="ts">
+/**
+ * Scout mode, /scout/<organisation> (#1103, D443, D444): a scout's prospects,
+ * their visits and packs, on their own phone, with or without signal, the way
+ * the host app does (D311). The page itself holds nothing about anyone, so
+ * its own worker (public/scout/sw.js) can keep it; what the server gave is in
+ * IndexedDB. What is done is kept on the phone first, shown at once and sent
+ * now or when the signal returns. What the server can't take is shown until
+ * the scout settles it, never dropped. No Nuxt UI, no auth client.
+ */
+import { emptyPack, sameAnswer, type FieldPhotoKind, type FieldPhotoView, type PackFields, type PackItemKey } from '../../../shared/utils/packs'
+import { changedAnswers, DO, overClash, withoutClash, type ShownProspect, type Stuck } from '../../../shared/utils/phoneQueue'
+import { categoryName, FIRST_CATEGORIES, PROSPECT_STATUSES, type ProspectFields, type ProspectInput, type ProspectStatus, type VisitOutcome } from '../../../shared/utils/scouts'
+
+definePageMeta({ layout: 'host', auth: false })
+const slug = String(useRoute().params.slug ?? '').toLowerCase()
+if (!/^[a-z0-9-]{1,60}$/.test(slug)) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
+const { home, queue, stuck, others, unsent, prospects, state, held, act, photoOff, sendAgain, takeOff } = useScoutPhone(slug)
+const said = ref('')
+const today = ref('')
+
+/* ---- which screen: kept in the phone's own history, so Back goes back one screen and never out of the app ---- */
+type Screen = { at: 'list' | 'help' | 'add' | 'prospect' | 'visit' | 'change' | 'pack', id?: string, item?: PackItemKey, stuck?: number }
+const LIST: Screen = { at: 'list' }
+const screen = shallowRef<Screen>(LIST)
+async function go(to: Screen) {
+  said.value = ''
+  history.pushState({ ...history.state, scout: to }, '')
+  screen.value = to
+  await arrived()
+  window.scrollTo(0, 0)
+}
+const back = () => history.back()
+const popped = async (e: PopStateEvent) => {
+  screen.value = (e.state as { scout?: Screen } | null)?.scout ?? LIST
+  await arrived()
+}
+/** The new screen's title takes the focus, so a screen reader says where they are now */
+async function arrived() {
+  await nextTick()
+  document.querySelector<HTMLElement>('.scout h1')?.focus({ preventScroll: true })
+}
+const shown = computed(() => prospects.value.find(p => p.id === screen.value.id) ?? null)
+/** The prospect as it was when this screen opened: what a form was filled from, so what changed meanwhile is a clash and not written over */
+const seen = shallowRef<ShownProspect | null>(null)
+watch(screen, () => { seen.value = shown.value }, { flush: 'sync' })
+// Opened again on a screen, or its prospect is gone: the list, until there is one to show
+const at = computed(() => !['list', 'help', 'add'].includes(screen.value.at) && !shown.value && screen.value.stuck == null ? 'list' : screen.value.at)
+
+/* ---- the list ---- */
+const ORDER: ProspectStatus[] = ['agreed', 'talking', 'found', 'declined']
+const sections = computed(() => ORDER.map(s => ({ key: s, title: PROSPECT_STATUSES[s], list: prospects.value.filter(r => r.status === s) })).filter(s => s.list.length))
+const openAreas = computed(() => home.value?.areas.filter(a => a.open) ?? [])
+const under = (r: ShownProspect) => [categoryName(r.category, home.value?.categories ?? FIRST_CATEGORIES), r.waiting ? 'waiting to send' : r.pack?.status === 'submitted' ? 'pack sent' : r.visits[0] ? `visited ${agoWords(r.visits[0].visitedAt, today.value)}` : `found ${agoWords(r.foundAt, today.value)}`].join(' · ')
+const clock = (iso: string) => iso.slice(11, 16)
+
+/* ---- what they do ---- */
+const fixing = computed(() => stuck.value.find(s => s.seq === screen.value.stuck) ?? null)
+/** The form's answers: a prospect as it is, or as they tried to have it */
+const formFrom = computed((): (ProspectInput & { id: string }) | null => {
+  const e = fixing.value?.entry
+  if (e?.kind === 'add') return e.send.body
+  const p = shown.value
+  return p && { ...p, ...(e?.kind === 'change' ? e.send.body.change : {}) }
+})
+/** Kept on the phone first, and only then is the form left: one the phone can't keep stays as it was, and says so */
+const trouble = ref('')
+let keeping = false
+async function keep(work: () => Promise<unknown>, done: string, leave = true) {
+  if (keeping) return false
+  keeping = true
+  trouble.value = ''
+  try {
+    await work()
+    if (leave) back()
+    said.value = done
+    return true
+  }
+  catch {
+    trouble.value = 'Your phone couldn\'t keep that. It may be full: make some room, then save again.'
+    return false
+  }
+  finally {
+    keeping = false
+  }
+}
+/** Photos being made smaller: the page does it, so leaving the form doesn't lose one */
+const shrinking = ref(0)
+async function keepPhoto(p: { id: string, name: string }, file: Blob, kind: FieldPhotoKind, takenBy: string | null) {
+  shrinking.value++
+  trouble.value = ''
+  const small = await smallerPhoto(file).catch(() => null)
+  const id = crypto.randomUUID()
+  if (!small) trouble.value = `That photo of ${p.name} didn't open, so it wasn't kept. Take it again.`
+  else {
+    try {
+      await act(p, [DO.photo(p.id, { id, kind, takenBy })], [{ id, blob: small }])
+      said.value = 'The photo is kept.'
+    }
+    catch { trouble.value = `Your phone couldn't keep the photo of ${p.name}. It may be full: make some room, then take it again.` }
+  }
+  shrinking.value--
+}
+async function add(f: ProspectFields, photo: Blob | null) {
+  const p = { id: crypto.randomUUID(), name: f.name }
+  // The prospect first: whatever becomes of its photo, it is kept
+  if (await keep(() => act(p, [DO.add({ ...f, id: p.id, foundAt: new Date().toISOString() })]), `${f.name} is saved.`) && photo) await keepPhoto(p, photo, 'photo', null)
+}
+function change(f: ProspectFields) {
+  const s = fixing.value
+  const p = seen.value
+  return keep(async () => {
+    if (s?.entry.kind === 'add') return await sendAgain({ ...s.entry, name: f.name, send: { ...s.entry.send, body: { ...s.entry.send.body, ...f } } })
+    if (!p) return
+    const c = changedAnswers<ProspectFields>(p, f, sameAnswer)
+    if (s?.entry.kind === 'change') return await (c ? sendAgain({ ...s.entry, name: f.name, send: { ...s.entry.send, body: c } }) : takeOff(s))
+    if (c) await act({ id: p.id, name: f.name }, [DO.change(p.id, c.change, c.was)])
+  }, 'Saved.')
+}
+function visit(outcome: VisitOutcome, note: string | null) {
+  const p = shown.value!
+  return keep(() => act(p, [DO.visit(p.id, { id: crypto.randomUUID(), outcome, note, visitedAt: new Date().toISOString() })]), 'Your visit is saved.')
+}
+function answer(a: Partial<PackFields>) {
+  const p = seen.value!
+  const c = changedAnswers<PackFields>(p.pack ?? emptyPack(p.category), a, sameAnswer)
+  return keep(async () => { if (c) await act(p, [DO.pack(p.id, c.change, c.was)]) }, 'Saved.')
+}
+async function takePhotoOff(v: FieldPhotoView) {
+  if (window.confirm('Take this photo off?')) await keep(() => photoOff(shown.value!, v), 'The photo is off.', false)
+}
+const sendPack = () => keep(() => act(shown.value!, [DO.send(shown.value!.id)]), 'The pack is on its way to us.', false)
+const takeBack = () => keep(() => act(shown.value!, [DO.back(shown.value!.id)]), 'You can change it again.', false)
+
+/* ---- what the server didn't take ---- */
+const canChange = (s: Stuck) => s.entry.kind === 'add' || (s.entry.kind === 'change' && prospects.value.some(p => p.id === s.entry.prospect))
+async function drop(s: Stuck) {
+  // Keep what's there: only the answers that clashed. The others they wrote with them still go
+  const rest = withoutClash(s)
+  if (rest) return await sendAgain(rest)
+  const words = s.reason === 'changed' ? '' : s.entry.kind === 'add' ? `Take ${s.entry.name} off this phone? It was never sent, nor was anything you did to it.` : 'Take this off your phone? It was never sent.'
+  if (!words || window.confirm(words)) await takeOff(s)
+}
+
+/* ---- this phone ---- */
+const pwa = useNuxtApp().$pwa as { showInstallPrompt?: boolean, install?: () => Promise<unknown> } | undefined
+const install = ref<'hidden' | 'prompt' | 'iphone'>('hidden')
+watch(() => pwa?.showInstallPrompt, (v) => { if (v && install.value === 'hidden') install.value = 'prompt' })
+async function signOut() {
+  const n = unsent.value
+  if (!window.confirm(n ? `${n} ${n === 1 ? 'thing hasn\'t' : 'things haven\'t'} been sent and will be lost. Sign out anyway?` : 'Sign out? Your prospects are cleared from this phone.')) return
+  await clearScoutPhone()
+  window.location.assign('/logout')
+}
+
+const tick = () => { today.value = new Date().toISOString().slice(0, 10) }
+onMounted(() => {
+  tick()
+  // A reload opens the list; the screens behind it are still in the phone's history
+  history.replaceState({ ...history.state, scout: LIST }, '')
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
+  if (!standalone) install.value = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iphone' : pwa?.showInstallPrompt ? 'prompt' : 'hidden'
+  document.addEventListener('visibilitychange', tick)
+  window.addEventListener('popstate', popped)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', tick)
+  window.removeEventListener('popstate', popped)
+})
+useSeoMeta({ title: 'Scout', robots: 'noindex, nofollow' })
+useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/manifest.webmanifest`, tagPriority: 'critical' }], meta: [{ name: 'theme-color', content: '#ad3d14' }] })
+</script>
+
+<template>
+  <div class="scout">
+    <p class="sr-only" role="status">{{ said }}</p>
+    <p v-if="trouble" class="trouble" role="alert"><span>{{ trouble }}</span><button type="button" class="icon" aria-label="Close" @click="trouble = ''"><ScoutIcon name="close" /></button></p>
+    <ScoutHelp v-if="at === 'help' && home?.help" :html="home.help" @close="back" />
+    <ScoutAdd v-else-if="at === 'add' && home" :home="home" :prospects="prospects" @save="add" @close="back" />
+    <ScoutAdd v-else-if="at === 'change' && home && formFrom" :home="home" :prospects="prospects" :from="formFrom" :there="fixing?.entry.kind !== 'add'" @save="change" @close="back" />
+    <ScoutVisit v-else-if="at === 'visit' && shown" :prospect="shown" @save="visit" @close="back" />
+    <ScoutPackItem v-else-if="at === 'pack' && screen.item && shown && home" :key="screen.item" :item="screen.item" :prospect="shown" :home="home" :slug="slug" :taking="shrinking > 0" @save="answer" @photo="(file, kind, by) => keepPhoto(shown!, file, kind, by)" @off="takePhotoOff" @close="back" />
+    <ScoutPack v-else-if="at === 'pack' && shown && home" :prospect="shown" :home="home" :today="today" @open="item => go({ at: 'pack', id: shown!.id, item })" @send="sendPack" @back="takeBack" @close="back" />
+    <ScoutProspect v-else-if="at === 'prospect' && shown && home" :prospect="shown" :home="home" :slug="slug" :today="today" @visit="go({ at: 'visit', id: shown.id })" @change="go({ at: 'change', id: shown.id })" @pack="go({ at: 'pack', id: shown.id })" @close="back" />
+
+    <template v-else>
+      <header class="top">
+        <div>
+          <h1 tabindex="-1">Your prospects</h1>
+          <p v-if="home" class="sub">{{ openAreas.length ? openAreas.map(a => a.name).join(', ') : 'No open area yet' }}</p>
+        </div>
+        <div class="right">
+          <span v-if="state === 'ok' && home" class="state">Up to date · {{ clock(home.at) }}</span>
+          <button v-if="home?.help" type="button" class="icon" aria-label="Help" @click="go({ at: 'help' })"><ScoutIcon name="help" /></button>
+        </div>
+      </header>
+      <p v-if="state === 'offline'" class="net" role="status"><ScoutIcon name="nosignal" /><span><b>No signal.</b> {{ home ? 'Carry on: everything is kept on this phone and sent when it\'s back.' : 'This opens once your phone has had signal.' }}</span></p>
+      <p v-if="queue.length && state !== 'loading'" class="net is-wait" role="status"><span>{{ queue.length }} waiting to send<template v-if="held"><br>{{ held }}</template></span></p>
+      <p v-if="others && (state === 'ok' || state === 'not-yours')" class="net is-wait">{{ others }} waiting from someone else who used this phone. {{ others === 1 ? 'It goes' : 'They go' }} when they sign in here again.</p>
+
+      <main class="body">
+        <section v-if="state === 'signed-out'" class="card"><h2>Sign in to scout</h2><p class="sub">{{ unsent ? 'What you did is still on this phone, and is sent once you sign in.' : 'For the people who find our partners.' }}</p><a :href="`/signin?redirect=${encodeURIComponent(`/scout/${slug}`)}`" class="big mt">Sign in</a></section>
+        <section v-else-if="state === 'not-yours'" class="card"><h2>This is for scouts</h2><p class="sub">Ask whoever invited you to add you as a scout.</p></section>
+        <p v-else-if="!home && state === 'loading'" class="sub">Opening your prospects…</p>
+
+        <template v-if="home && state !== 'signed-out'">
+          <ScoutStuck v-for="s in stuck" :key="s.seq" :stuck="s" :categories="home?.categories" :can-change="canChange(s) && !['id', 'sent'].includes(s.reason)" :can-open="!!s.theirs && prospects.some(p => p.id === s.theirs)" @change="go({ at: 'change', id: s.entry.prospect, stuck: s.seq })" @open="go({ at: 'prospect', id: s.theirs! })" @again="sendAgain(s.entry)" @mine="sendAgain(overClash(s))" @off="drop(s)" />
+
+          <section v-if="!openAreas.length" class="card"><h2>You aren't on an open area yet</h2><p class="sub">Whoever invited you puts you on one. Then you can start adding.</p></section>
+          <section v-else-if="!prospects.length && !stuck.length" class="card"><h2>Who have you spotted?</h2><p class="sub">A weaver, a cook, a boat, a farm: stand at the gate and tap Add a prospect. It takes under a minute, and you don't need signal.</p></section>
+
+          <section v-for="s in sections" :key="s.key" :aria-labelledby="`h-${s.key}`">
+            <h2 :id="`h-${s.key}`" class="cap">{{ s.title }} <span>{{ s.list.length }}</span></h2>
+            <ul class="list">
+              <li v-for="r in s.list" :key="r.id">
+                <button type="button" class="row" @click="go({ at: 'prospect', id: r.id })">
+                  <span class="tile"><ScoutIcon :name="r.category" /></span>
+                  <span class="grow"><b>{{ r.name }}</b><span class="sub" :class="{ 'is-waiting': r.waiting }">{{ under(r) }}</span></span>
+                  <ScoutIcon name="next" class="go" />
+                </button>
+              </li>
+            </ul>
+          </section>
+        </template>
+
+        <template v-if="state !== 'loading' && state !== 'signed-out'">
+          <p v-if="install === 'iphone'" class="sub">To keep this on your home screen: Share, then Add to Home Screen.</p>
+          <button v-else-if="install === 'prompt'" type="button" class="wide" @click="pwa?.install?.()">Add to home screen</button>
+          <div><p class="sub">This phone keeps your prospects, so they open with no signal. Signing out clears them.</p><button type="button" class="link" @click="signOut">Sign out</button></div>
+        </template>
+      </main>
+
+      <div v-if="home && openAreas.length && state !== 'signed-out'" class="dock"><button type="button" class="big" @click="go({ at: 'add' })"><ScoutIcon name="plus" />Add a prospect</button></div>
+    </template>
+  </div>
+</template>
+
+<style src="../../assets/scout.css"></style>
+
+<style scoped>
+/* Under the title, so Back is always there */
+.trouble { position: fixed; inset: 3.75rem 0 auto; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; max-width: 34rem; margin-inline: auto; padding: 0.5rem 0.5rem 0.5rem 1rem; background: var(--ds-danger); font-weight: 600; line-height: 1.35; color: var(--ds-surface-raised); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 4rem; padding: 0.625rem 1rem; border-bottom: 1px solid var(--ds-line); background: var(--ds-surface-raised); }
+.top h1 { font-size: 1.25rem; font-weight: 800; }
+.top .right { display: flex; align-items: center; gap: 0.25rem; margin-right: -0.5rem; }
+.state { flex: none; padding: 0.1875rem 0.625rem; border-radius: 999px; background: var(--ds-calm); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; color: var(--ds-success); }
+.net { display: flex; align-items: center; gap: 0.625rem; padding: 0.75rem 1rem; background: var(--ds-ink); font-size: 0.9375rem; line-height: 1.35; color: var(--ds-surface-raised); }
+.net svg { flex: none; font-size: 1.25rem; }
+.net.is-wait { background: var(--ds-surface-tint); font-weight: 700; color: var(--ds-warning); }
+.net + .net.is-wait { border-top: 1px solid var(--ds-line); }
+.body { display: flex; flex-direction: column; gap: 1.25rem; padding: 1rem 1rem 7rem; }
+.cap { margin-bottom: 0.5rem; font-size: 0.9375rem; }
+.cap span { margin-left: 0.25rem; font-weight: 600; color: var(--ds-ink-muted); }
+</style>

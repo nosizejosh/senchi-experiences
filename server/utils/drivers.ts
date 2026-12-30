@@ -2,7 +2,7 @@ import type { Hyperdrive } from '@cloudflare/workers-types'
 import Redis from 'ioredis'
 import pg from 'pg'
 import { Resend } from 'resend'
-import { logAuditEvent } from './auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 import { heldRecipients, messagePolicy, outboxLine, subjectRef } from './outbox'
 import { runtimeConfig, isNodeServer } from './runtimeConfig'
 
@@ -46,7 +46,9 @@ const createPgPool = () => {
   const pool = new pg.Pool({
     connectionString: getDatabaseUrl(),
     max: Number(process.env.NUXT_DB_POOL_MAX) || 5,
-    idleTimeoutMillis: 30000,
+    // Longer than a minute: the every-minute jobs reopened these each time, and a new TLS connection
+    // costs about 4 KB, 25 MB a day (#1241, D465)
+    idleTimeoutMillis: 90000,
     connectionTimeoutMillis: 10000
   })
   pool.on('error', (err) => {
@@ -108,13 +110,11 @@ export const cacheClient = {
       } catch (error) {
         redisClientErrorCount += 1
         console.warn('[cacheClient] Redis GET failed, falling back', { key, error, redisClientErrorCount })
-        await logAuditEvent({
-          category: 'infra',
+        await trace({
           action: 'redis_get_failed',
-          targetType: 'cache_key',
-          targetId: key,
-          status: 'failure',
-          details: error instanceof Error ? error.message : String(error)
+          subject: { type: 'cache_key', id: key },
+          outcome: 'failure',
+          words: { error: error instanceof Error ? error.message : String(error) }
         })
       }
     }
@@ -139,13 +139,11 @@ export const cacheClient = {
       } catch (error) {
         redisClientErrorCount += 1
         console.warn('[cacheClient] Redis SET failed, falling back', { key, ttl, error, redisClientErrorCount })
-        await logAuditEvent({
-          category: 'infra',
+        await trace({
           action: 'redis_set_failed',
-          targetType: 'cache_key',
-          targetId: key,
-          status: 'failure',
-          details: error instanceof Error ? error.message : String(error)
+          subject: { type: 'cache_key', id: key },
+          outcome: 'failure',
+          words: { error: error instanceof Error ? error.message : String(error) }
         })
       }
     }
@@ -169,13 +167,11 @@ export const cacheClient = {
       } catch (error) {
         redisClientErrorCount += 1
         console.warn('[cacheClient] Redis DEL failed, falling back', { key, error, redisClientErrorCount })
-        await logAuditEvent({
-          category: 'infra',
+        await trace({
           action: 'redis_del_failed',
-          targetType: 'cache_key',
-          targetId: key,
-          status: 'failure',
-          details: error instanceof Error ? error.message : String(error)
+          subject: { type: 'cache_key', id: key },
+          outcome: 'failure',
+          words: { error: error instanceof Error ? error.message : String(error) }
         })
       }
     }

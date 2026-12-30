@@ -6,7 +6,7 @@ audience: [sys-admin]
 
 # Platform switches
 
-**Settings in the back office.** Some settings change from System instead of Railway, take effect within a minute and are recorded in the audit log:
+**Settings in the back office.** Some settings change from System instead of Railway, take effect within a minute and are recorded in System → Activity:
 
 - **System → Concierge** (#61, D251): the AI concierge's monthly cap, the percent at which you get an email, and the rates its spend is counted at. Needs two-step sign-in and a reason ([32 The concierge](32-concierge.md)).
 - **System → Suggestions** (#216): the points the planner gives when it picks a stay for a trip (made for the occasion, the feel and spend asked for, empty beds, units put together, tight, the host's own stay, on request, and the price bands for stays with none set). Change a number and the **Try a trip** list on the right re-ranks at once, with each stay's points broken down, before you save. **Save** applies them to guests; **Undo changes** goes back to what's saved; **Back to the defaults** puts the code's defaults in the boxes (save to apply). Sys-admins only.
@@ -41,7 +41,7 @@ The full list with explanations is in `.env.example` in the repository.
 
 ## Groups and split payment
 
-**System → Groups and split payment** sets the numbers a group's split payment runs on (#548, D191). Saving needs two-step sign-in, is checked and is recorded in the audit log; new splits use the numbers within a minute, and a split already set keeps its deadline.
+**System → Groups and split payment** sets the numbers a group's split payment runs on (#548, D191). Saving needs two-step sign-in, is checked and is recorded in System → Activity; new splits use the numbers within a minute, and a split already set keeps its deadline.
 
 | Setting | Default | Range |
 | --- | --- | --- |
@@ -84,15 +84,17 @@ A day's price on the site and in the API says its own host's group size; the API
 
 **Partner answers** (#658, D271), on the same page: the platform's window for a partner to answer an ask, D8's by default (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning; from 05:00 to 12:00, until 16:00 to 23:00, 1 to 12 hours, by 07:00 to 14:00). Each host follows it until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)), and a host may give one partner its own hours on the partner's page (#677, D280). The booking terms quote the platform's as the usual window, so a change here is a new version of the terms; a host's own isn't.
 
+**Percents agreed with partners** (#1084), on the same page: how far a commission (0% to 100%), a product's markup (0% to 300%) and what a partner keeps when a guest cancels (100% at most) can go, and the markup a new product starts with (15%). Whole percents only: 12.5% is refused, and the page says to use 12% or 13%. A change moves no price and no agreement. What was agreed before stays as it is, even outside the new bounds, until someone changes it.
+
 **Partners' days and times** (#745, D325), on the same page: whether partners change the days and start times of what they supply themselves, with the host told (the default), or only the host does. Each host follows it until its owner sets its own. Partners can close a date either way.
 
 **Airbnb, Booking.com and other channels** (#65, D316), on the same page: how often each stay's channel calendars are read, how many of the nearest nights are kept off the channels, and when a host is told one has stopped ([17 Channel calendars](17-bookings.md#channel-calendars)). Each host follows these until its owner sets its own.
 
-**Ratings from guests** (#742, D334), on the same page. A change applies to every product's page at once. The day How was it? opens on the booking page, and whether it does, is **Ask guests how it was** in System → Reminders. It never opens after a funeral weekend.
+**Ratings from guests** (#742, D334), on the same page. A change applies at once to every product's page, the lists, partners' pages and the public API. The day How was it? opens on the booking page, and whether it does, is **Ask guests how it was** in System → Reminders. It never opens after a funeral weekend.
 
 | Setting | Default | Range |
 | --- | --- | --- |
-| Ratings a product needs before its page shows them | 5 | 3 to 50 |
+| Ratings a product needs before guests see them (its page, the lists, its partner's page and the public API) | 5 | 3 to 50 |
 | A guest can rate a trip for | 30 days | 7 to 60 days |
 | …and for at least this long after **How was it?** goes | 7 days | 3 to 14 days |
 | Guests' words on a product's page, at most | 6 | 0 to 12 |
@@ -137,6 +139,12 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | Shared plans | People who may join one plan | 200 | 10 to 200; people already in stay |
 | | People a plan's list can name | 200 | 10 to 200 (a day is priced for up to 200) |
 | | A surprise's stop opens before it starts | 30 minutes | 0 to 240 minutes |
+| | Who can join a new plan, to begin with (#1130) | Anyone with the link | or Ask to join; its organiser can pick the other |
+| | People who may wait to be let in to one plan | 30 | 5 to 200 |
+| | The organisers are messaged about requests at most once in | 60 minutes | 5 to 1,440 |
+| | Plans one phone number may be waiting on at once | 5 | 1 to 20 |
+| | Requests this close together go as one message | 5 minutes | 1 to 120 minutes |
+| | A no keeps the person's first name for | 14 days | 1 to 60 days; the no itself lasts as long as the plan |
 | Memories | Photos and clips one person may add; an album holds; a photographer's set holds | 60; 300; 200 | 10 to 500; 50 to 2,000; 20 to 1,000 |
 | | A clip's length; a photo as sent; a clip as sent | 30 seconds; 10 MB; 40 MB | 10 to 120 seconds; 2 to 25 MB; 10 to 50 MB (the file store's upload limit) |
 | | The guest of honour's invite works for | 7 days | 1 to 30 days |
@@ -171,6 +179,8 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | Push reminders go from, and until before (Ghana time) | 08:00 and 20:00 | from 06:00 to 10:00; until 18:00 to 22:00, on the hour |
 | A split payer's last reminder, before the deadline | 3 hours | 1 to 12 hours |
 | …at least this long after their first | 60 minutes | 15 to 180 minutes |
+| A split payer is reminded of the rest of their share, before the balance date | 7 days | 3 to 14 days |
+| …and once more | 1 day | 1 or 2 days |
 | An organiser can remind one payer once in | 6 hours | 1 to 24 hours |
 | A partner's check counts as running out | 30 days | 7 to 90 days |
 | A check that ran out is still emailed up to | 3 days late | 1 to 7 days |

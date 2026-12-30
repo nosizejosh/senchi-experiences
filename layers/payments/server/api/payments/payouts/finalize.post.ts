@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { usePayoutService } from '../../../utils/payouts'
 import { requireMoneyAdmin } from '../../../utils/requireSysAdmin'
 
@@ -21,14 +21,12 @@ export default defineEventHandler(async (event) => {
   const payouts = usePayoutService()
   const result = await payouts.finalizeOtp(body.country.toUpperCase(), body.transferCode, body.otp)
 
-  await logAuditEvent({
-    userId: user.id,
-    category: 'payment',
+  await trace({
     action: 'payout_otp_finalize',
-    targetType: 'payout',
-    targetId: body.transferCode,
-    status: result.success ? 'success' : 'failure',
-    details: JSON.stringify({ status: result.status, error: result.error })
+    userId: user.id,
+    subject: { type: 'payout', id: body.transferCode },
+    outcome: result.success ? 'success' : 'failure',
+    facts: { status: result.status, error: result.error }
   })
 
   if (!result.success) {

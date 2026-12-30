@@ -12,6 +12,9 @@
  * - they open a shared plan with places and a last day; nobody else can;
  * - someone with the link is given the day, never a name, a comment, a vote, a
  *   number or where to meet;
+ * - search engines and assistants (#1066): the sitemap, llms.txt and
+ *   /api/v1/trips have them only while their page is open, the trips they
+ *   list, and nothing about who is going;
  * - places: eight people after the last two get two yeses; full, closed,
  *   booked and paused each refuse with why; one person's most; leaving opens
  *   every place they took; nobody who joins becomes the organiser;
@@ -19,6 +22,14 @@
  *   the trip, counted and never written in the audit log;
  * - a pause closes the page, the photo and joining at once, and people in keep
  *   their plan;
+ * - their share (#992, D429): on a booking of their trip whatever link it came
+ *   by, and by their page's link inside its window; the setting's part of the
+ *   margin, kept as it was booked, once, less for a refund, nothing while
+ *   paused; paid on the Monday list; their page reads their own alone and no
+ *   guest, rate or margin;
+ * - one who asks is removed (#1071, D459): paused first, nobody still going on
+ *   a trip of theirs, their address typed; page, photo, number and account go,
+ *   and past plans keep their travellers and lose the organiser;
  * - on a phone: the organiser page, a ticket, taking two places and the way
  *   back out, and the planner's larger groups; pages with no axe problems
  *   (SHOTS=<folder> keeps pictures).
@@ -32,14 +43,17 @@
  * pages to .organiser-page for Lighthouse. Refuses NODE_ENV=production.
  */
 import { createHmac, randomUUID } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { join } from 'node:path'
 import pg from 'pg'
+import { PgBoss } from 'pg-boss'
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
-import { checker, inDays, person as call0, waitFor, withTwoStep } from './lib/money-test.mjs'
+import { checker, inDays, person as call0, runJob, waitFor, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { signupServer } from './lib/signup-server.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -63,6 +77,7 @@ const person = () => {
 }
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const q = (text, values) => db.query(text, values).then(r => r.rows)
 const one = (text, values) => q(text, values).then(r => r[0])
 const suffix = randomUUID().slice(0, 6).replace(/\d/g, 'x')
@@ -74,7 +89,7 @@ const PHONE = '0240000099'
 const PHONES = [PHONE, '233240000099', '447700900', '0240000892', '233240000892']
 let ip = 0
 const from = () => `10.${120 + (ip >> 8)}.0.${(ip++ & 255) || 1}`
-const made = { products: [], groups: [], orgs: [] }
+const made = { products: [], groups: [], orgs: [], bookings: [] }
 let was = null
 let adminId
 
@@ -96,6 +111,17 @@ const guestPhone = () => `+447700${900000 + (foreign++ % 100000)}`
 
 const anon = person()
 const call = (m, path, body, token) => anon(m, path, body, from(), token ? { 'x-group-member': token } : {})
+/** What search engines and assistants are given (#1066): is the organiser in the sitemap and both llms files, and their trips in the API */
+const text = async (p) => {
+  const res = await fetch(`${H}${p}`, { headers: { 'x-forwarded-for': from() } })
+  if (!res.ok) throw new Error(`${p} returned ${res.status}`)
+  return res.text()
+}
+async function found(slug) {
+  const [map, llms, full, api] = await Promise.all(['/sitemap.xml', '/llms.txt', '/llms-full.txt', '/api/v1/trips'].map(text))
+  const trips = (JSON.parse(api).trips ?? []).filter(t => t.organiser.slug === slug)
+  return { map: map.includes(`/o/${slug}</loc>`), llms: llms.includes(`/o/${slug})`) && full.includes(`/o/${slug})`), trips, seen: `${+map.includes(`/o/${slug}</loc>`)}${+llms.includes(`/o/${slug})`)}${+full.includes(`/o/${slug})`)} ${trips.length}`, raw: api }
+}
 const joinTrip = (code, body) => call('POST', `/api/groups/${code}/join`, { firstName: 'Efua', phone: guestPhone(), ...body })
 const act = (code, token, body) => call('POST', `/api/groups/${code}/act`, body, token)
 const signUp = (who, k) => who('POST', '/api/auth/sign-up/email', { name: `Organiser ${k} person`, email: email(k), password, companyName: `Check ${k} ${suffix}`, companySlug: `test-org-${k}-${suffix}` }, from())
@@ -198,6 +224,7 @@ try {
   check(r.status === 200 && r.json.status === 'submitted' && (await one(`SELECT agreed_version FROM organiser_profile WHERE organization_id = $1`, [org.id])).agreed_version === AGREED, `sent, with the agreement kept (${r.status})`)
   check((await owner('POST', '/api/organiser/send', { agreed: AGREED })).status === 409 && (await owner('PUT', '/api/organiser/me', answers)).status === 409 && (await upload(jar, face)).status === 409, 'while it is read nothing changes (409)')
   check((await call('GET', `/api/organisers/${slug}`)).status === 404, 'not approved: no public page (404)')
+  check((await found(slug)).seen === '000 0', 'nor in the sitemap, llms.txt or the API (#1066)')
 
   console.log('== 82Brands approves')
   const row = (await admin('GET', '/api/admin/organizations/applications')).json?.applications.find(a => a.id === org.id)
@@ -229,7 +256,7 @@ try {
   const run = (m, path, body, token) => owner(m, path, body, undefined, token ? { 'x-group-member': token } : {})
   r = await call('GET', `/api/groups/${plan.code}`)
   check(r.json?.open === null && r.json.members.length === 1, 'an ordinary shared plan is as it was')
-  check(/content="The plan for [A-Z][a-z]+,? \d+ [A-Z][a-z]+\. Vote on/.test(await (await fetch(`${H}/g/${plan.code}`)).text()), 'and its link names no place (#1063)')
+  check(/content="The plan for [A-Z][a-z]+,? \d+ [A-Z][a-z]+ in Atimpoku\. Vote on/.test(await (await fetch(`${H}/g/${plan.code}`)).text()), 'and its link names the town the walk is in (#1198)')
   check((await run('GET', trip)).status === 404, 'without the plan\'s own key, they can\'t open someone\'s plan (404)')
   r = await run('GET', trip, undefined, plan.token)
   const until = (() => { const d = new Date(`${DAY}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10) })()
@@ -251,11 +278,27 @@ try {
   check(!seen.members.length && !seen.roster.length && !seen.comments.length && !seen.questions.length && !seen.suggestions.length && seen.guests === 0 && seen.me === null && seen.booking === null, 'nobody\'s name, vote or comment')
   check(!/secretcomment|"Kofi"/.test(r.text) && !r.text.includes(MARK), 'and not where to meet')
   const pageHtml = await (await fetch(`${H}/g/${plan.code}`)).text()
+  check(/content="[A-Z][a-z]+,? \d+ [A-Z][a-z]+ in Atimpoku, with /.test(pageHtml), 'the link names the town (#1198)')
   check(!/secretcomment/.test(pageHtml) && !pageHtml.includes(MARK) && !pageHtml.includes('&quot;Kofi') && !pageHtml.includes('"Kofi"'), 'nor in the page itself')
   r = await call('GET', `/api/organisers/${slug}`)
   check(r.json?.trips.length === 1 && r.json.trips[0].left === 5 && r.json.trips[0].price.perPersonPesewas === 23500 && !/listed|Kofi"/.test(r.text) && !r.text.includes(MARK), 'their page lists it')
+  let f = await found(slug)
+  const [t] = f.trips
+  check(f.seen === '111 1' && t.url.endsWith(`/g/${plan.code}`) && t.organiser.name === NAME && t.date === DAY && t.places === 6 && t.placesLeft === 5 && t.joinBy === until && t.perPersonPesewas === 23500 && t.priceComplete === true && t.status === 'open', `search engines and assistants find them and the trip (${f.seen}, ${JSON.stringify(t).slice(0, 200)})`)
+  check(!f.raw.includes(MARK) && !/secretcomment|roster|members|"Kofi"/.test(f.raw) && !PHONES.some(p => f.raw.includes(p)) && Object.keys(t).sort().join() === 'currency,date,hostConfirms,joinBy,nights,occasion,organiser,perPersonPesewas,places,placesLeft,priceComplete,status,stops,stopsToPrice,title,url' && t.title === 'Old students\' lake day' && t.stops.join() === 'Zz check organiser walk', 'and nothing about who is going or where to meet')
+  // What an organiser types stays on their page: a number in a trip's name doesn't go on, and nor does a stop they renamed
+  await q(`UPDATE group_plan SET version = version + 1, plan = jsonb_set(jsonb_set(plan, '{name}', '"Pay 024 455 5019"'), '{stops,0,label}', '"see www.evil.example"') WHERE code = $1`, [plan.code])
+  f = await found(slug)
+  check(f.trips[0]?.title === 'Lake day-out' && f.trips[0].stops.join() === 'Zz check organiser walk' && !/024 455|evil/.test(f.raw), `a link or a number an organiser typed isn't passed on (${f.trips[0]?.title}, ${f.trips[0]?.stops})`)
+  await q(`UPDATE group_plan SET version = version + 1, plan = jsonb_set(jsonb_set(plan, '{name}', '"Old students'' lake day"'), '{stops,0,label}', '"Organiser walk"') WHERE code = $1`, [plan.code])
+  await q(`UPDATE group_plan SET open_until = current_date - 1 WHERE code = $1`, [plan.code])
+  const past = await found(slug)
+  await q(`UPDATE group_plan SET open_until = $2 WHERE code = $1`, [plan.code, until])
+  check(past.trips.length === 0 && (await found(slug)).trips.length === 1, 'past its last day it isn\'t given, and is again with a later one')
   await set({ listed: false })
   check((await call('GET', `/api/organisers/${slug}`)).json?.trips.length === 0, 'and doesn\'t once they take it off')
+  f = await found(slug)
+  check(f.seen === '111 0', `nor does the API, while their page stays findable (${f.seen})`)
   await set({ listed: true })
 
   console.log('== joining')
@@ -315,6 +358,7 @@ try {
   const orgB = await one(`SELECT id FROM organization WHERE slug = $1`, [r.json?.slug])
   made.orgs.push(orgB.id)
   check((await other('GET', trip)).status === 403, 'someone still applying can\'t open or read a trip (403)')
+  await upload(await cookieOf('b'), face)
   await q(`UPDATE org_application SET status = 'approved' WHERE organization_id = $1`, [orgB.id])
   const as = (m, path, b) => other(m, path, b, undefined, { 'x-group-member': ticked.json.token })
   const theirs = [await as('GET', trip), await as('GET', `${trip}/numbers`), await as('PUT', trip, { open: false, places: 6, until, listed: true })].map(x => x.status)
@@ -373,6 +417,8 @@ try {
   check((await run('PUT', `/api/organiser/trips/${third.code}`, { open: true, places: 4, until, listed: true }, third.token)).status === 409, 'no more trips open at once than the setting allows')
 
   console.log('== a pause')
+  await q(`UPDATE group_plan SET open_listed = true, open_now = true, open_until = on_date - 1, version = version + 1 WHERE code = $1`, [plan.code])
+  const shown = (await found(slug)).trips.length
   const pause = (paused, who = admin) => who('POST', `/api/admin/organisers/${org.id}/pause`, { paused, reason: 'A check pauses this page' })
   await q(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
   check((await pause(true, owner)).status === 403 && (await pause(true)).status === 403, 'needs a sys-admin with two-step sign-in (403)')
@@ -381,12 +427,14 @@ try {
   r = await call('GET', `/api/organisers/${slug}`)
   check(r.text === '{"paused":true}', `their page names nobody (${r.text.slice(0, 80)})`)
   check((await fetch(H + photo)).status === 404, 'and the photo is closed')
+  check(shown > 0 && (await found(slug)).seen === '000 0', 'the sitemap, llms.txt and the API have let them go at once')
   r = await joinTrip(plan.code, {})
   check(r.status === 409 && r.json?.data?.open === 'paused' && (await call('GET', `/api/groups/${plan.code}`)).json.open.state === 'paused', 'nobody new joins')
   check((await run('GET', `${trip}/numbers`, undefined, plan.token)).status === 403 && (await set({ places: 12 })).status === 403 && (await act(plan.code, plan.token, { do: 'add', firstName: 'Late' })).status === 409, 'they can\'t add anyone, read numbers or change the trip')
   check((await call('GET', `/api/groups/${plan.code}`, undefined, ticked.json.token)).json?.me?.firstName === 'Yaw', 'people already in keep their plan')
   await withTwoStep(db, adminEmail, () => pause(false))
   check((await call('GET', `/api/organisers/${slug}`)).json?.paused === false, 'opened again')
+  check((await found(slug)).seen === `111 ${shown}`, `and found again, trips and all (${shown})`)
 
   console.log('== handing over')
   const gone = await newPlan('Handed over')
@@ -400,6 +448,212 @@ try {
   const left = (await call('GET', `/api/groups/${gone.code}`, undefined, heir.json.token)).json
   check(left.roster.map(x => x.firstName).join() === 'Written,Heir' && left.open.state === 'closed' && left.open.runs === false, `whoever opened it leaves: the people they wrote down stay, and it takes nobody new (${left.roster.map(x => x.firstName).join()} ${left.open.state})`)
   check((await set2({})).status === 404 && (await run('GET', `/api/organiser/trips/${gone.code}/numbers`, undefined, gone.token)).status === 404, 'and they can\'t open it again or read a number')
+
+  console.log('== their share (#992)')
+  {
+    // One approved before there were shares has no row: their page makes it
+    const atApproval = await one(`DELETE FROM affiliate WHERE organiser_id = $1 RETURNING slug`, [org.id])
+    const page = (await call('GET', `/api/organisers/${slug}`)).json
+    const row = await one(`SELECT id, slug FROM affiliate WHERE organiser_id = $1`, [org.id])
+    check(!!row && atApproval?.slug === row.slug && row.slug.startsWith('o-') && page.ref === row.slug, `approved, they have a row to earn on, and their page leaves its link (${row?.slug})`)
+    const boss = new PgBoss({ connectionString: url })
+    boss.on('error', () => {})
+    await boss.start()
+    const job = () => runJob(db, boss, 'codes.hourly')
+    const GUEST = 'Zz Share Guest'
+    const book = async (more, token) => {
+      const x = await admin('POST', '/api/bookings', { theme: 'lake-day-out', date: DAY, guests: 4, stops: [WALK], idempotencyKey: randomUUID(), contact: { name: GUEST, email: `organiser-share-${suffix}@example.com` }, acceptTerms: true, ...more }, from(), token ? { 'x-group-member': token } : {})
+      if (x.status !== 201) throw new Error(`a booking returned ${x.status} ${x.text.slice(0, 200)}`)
+      made.bookings.push(x.json.code)
+      return { ...x.json, ...await one(`SELECT id, affiliate_id, code_terms, medium, total_pesewas AS total FROM booking WHERE code = $1`, [x.json.code]) }
+    }
+    const openOne = async (name) => {
+      const t = await newPlan(name)
+      const x = await run('PUT', `/api/organiser/trips/${t.code}`, { open: true, places: 4, until, listed: false }, t.token)
+      if (x.status !== 200) throw new Error(`a trip returned ${x.status} ${x.text.slice(0, 200)}`)
+      return t
+    }
+    /** Paid in full and over, 40 days ago: last month's or the one before's */
+    const over = async (b, back = 0) => {
+      await q(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at)
+        SELECT gen_random_uuid(), b.organization_id, b.id, y.id, 'full', 1, b.code || '-1', b.total_pesewas, 'success', now() FROM booking b JOIN booking_payer y ON y.booking_id = b.id AND y.number = 1 WHERE b.id = $1`, [b.id])
+      if (back) await q(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status, processed_at) SELECT gen_random_uuid(), organization_id, booking_id, id, $2, 'admin', 'processed', now() FROM payment WHERE booking_id = $1`, [b.id, back])
+      await q(`UPDATE booking SET status = 'paid', hold_expires_at = NULL, on_date = current_date - 40 WHERE id = $1`, [b.id])
+      await q(`UPDATE booking_line SET on_date = current_date - 40, status = 'accepted' WHERE booking_id = $1`, [b.id])
+    }
+    const earned = b => one(`SELECT margin_pesewas AS margin, amount_pesewas AS amount, status FROM affiliate_earning WHERE booking_id = $1`, [b.id])
+    const mine = async () => (await owner('GET', '/api/organiser/earnings')).json
+    const line = async b => (await mine()).trips.find(t => t.code === b.code)
+
+    const t1 = await openOne('Old students\' second trip')
+    const b1 = await book({ group: t1.code, ref: { slug: 'someone-else', days: 1 }, attribution: { source: 'someone-else', medium: 'partner', days: 1 } }, t1.token)
+    check(b1.affiliate_id === row.id && b1.code_terms?.shareKind === 'margin_percent' && b1.code_terms.shareValue === 1000 && b1.medium !== 'affiliate', `a booking of their trip carries it, whatever link it came by, with the setting's 10% (${JSON.stringify(b1.code_terms)})`)
+    const view = (await call('GET', `/api/bookings/${b1.code}?token=${encodeURIComponent(b1.token)}`)).text
+    check(JSON.parse(view).organisedBy?.name === NAME && JSON.parse(view).organisedBy.slug === slug && !/affiliate|shareValue|code_terms/i.test(view), 'its page says who organised it, and nothing of a share')
+    await save({ shareBp: 2000 })
+    const byLink = days => ({ ref: { slug: page.ref, days }, attribution: { source: page.ref, medium: 'partner', days } })
+    const b2 = await book(byLink(3))
+    const b3 = await book(byLink(30))
+    check(b2.affiliate_id === row.id && b2.code_terms?.shareValue === 2000 && b2.organisedBy === null && b3.affiliate_id === null, `so does one by their page's link inside its 30 days, not after, and at the new setting (${b2.code_terms?.shareValue}, ${b3.affiliate_id})`)
+    let e = await mine()
+    check(e.trips.length === 0, 'held and not paid yet isn\'t a trip of theirs')
+    await q(`UPDATE booking SET status = 'confirmed', hold_expires_at = NULL WHERE id = ANY($1)`, [[b1.id, b2.id, b3.id]])
+    e = await mine()
+    check(e.toCome === 2 && e.next === null && e.trips.every(t => t.amountPesewas === null), `booked and still to come: nothing earned yet (${e.toCome})`)
+    await over(b1)
+    await over(b2, Math.round(b2.total / 2))
+    await job()
+    await job()
+    const [e1, e2] = [await earned(b1), await earned(b2)]
+    check(e1?.amount === Math.floor(e1.margin * 0.1) && e1.amount > 5000, `over: 10% of the margin, as it was booked and not the setting's now (${e1?.amount} of ${e1?.margin})`)
+    check(e2?.amount === Math.floor(e2.margin * 0.2) && e2.margin < e1.margin * 0.6, `half refunded: a share of what was kept (${e2?.amount} of ${e2?.margin})`)
+    check((await one(`SELECT count(*) n FROM affiliate_earning WHERE booking_id = ANY($1)`, [[b1.id, b2.id]])).n === '2', 'each booking earns once, however often the job runs')
+
+    r = await owner('GET', '/api/organiser/earnings')
+    e = r.json
+    const l1 = await line(b1), l2 = await line(b2)
+    check(e.next?.amountPesewas === e1.amount + e2.amount && !e.next.waits && /^\d{4}-\d\d-\d\d$/.test(e.next.on) && new Date(e.next.on).getUTCDay() === 1, `they read the next payment and its Monday (${JSON.stringify(e.next)})`)
+    check(l1?.title === 'Old students\' second trip' && !l1.byPage && l1.state === 'due' && l2?.title === 'Lake day-out' && l2.byPage && l2.partRefunded && !l1.partRefunded, 'and each booking: their trip by its title, one by their page by its occasion, one part refunded')
+    check(![GUEST, 'example.com', 'margin', 'shareValue', 'whtRate', String(e1.margin), String(b1.total), b3.code].some(x => r.text.includes(x)), 'no guest, rate, margin or price, and no booking that isn\'t theirs')
+    const others = [(await call('GET', '/api/organiser/earnings')).status, (await admin('GET', '/api/organiser/earnings')).status, (await call('GET', '/api/organiser/statement?month=2027-01')).status]
+    const bSees = (await other('GET', '/api/organiser/earnings')).json
+    check(others.join() === '401,403,401' && bSees?.trips.length === 0, `signed out 401, someone who isn't one 403, and another organiser sees none of it (${others})`)
+
+    // Paused: booked before still pays, booked meanwhile doesn't
+    const t2 = await openOne('Before the pause')
+    const t3 = await openOne('During the pause')
+    const before = await book({ group: t2.code }, t2.token)
+    await withTwoStep(db, adminEmail, () => pause(true))
+    const during = await book({ group: t3.code }, t3.token)
+    const linkPaused = await book(byLink(1))
+    await over(before)
+    await q(`UPDATE booking SET status = 'confirmed', hold_expires_at = NULL WHERE id = $1`, [during.id])
+    await job()
+    e = await mine()
+    check(before.affiliate_id === row.id && during.affiliate_id === null && linkPaused.affiliate_id === null && (await earned(before))?.amount > 0 && /^\d{4}/.test(e.pausedOn) && !e.trips.some(t => t.code === during.code), 'paused: a trip booked before still earns, one booked meanwhile doesn\'t')
+    check((await call('GET', `/api/bookings/${b1.code}?token=${encodeURIComponent(b1.token)}`)).json?.organisedBy?.slug === null, 'and the booking page names them with no way to a closed page')
+    await withTwoStep(db, adminEmail, () => pause(false))
+    await save({ shareBp: 0 })
+    const t4 = await openOne('Nothing to share')
+    check((await book({ group: t4.code }, t4.token)).affiliate_id === null && (await call('GET', `/api/organisers/${slug}`)).json.ref === null, 'a share of 0 carries nothing')
+    await save({ shareBp: 1000 })
+
+    // The Monday list pays it, as an affiliate's
+    r = await admin('POST', '/api/host/senchi/payouts/build')
+    const po = await one(`SELECT id, code, amount_pesewas AS amount, withheld_pesewas AS tax FROM payout WHERE affiliate_id = $1`, [row.id])
+    e = await mine()
+    const owed = e1.amount + e2.amount + (await earned(before)).amount
+    check(r.status === 200 && po?.amount === owed && e.next?.on === null && e.next.amountPesewas === owed && e.trips.filter(t => t.state === 'on_list').length === 3, `on the payment list, one payment for the three (${po?.amount} of ${owed})`)
+    r = await admin('GET', `/api/host/senchi/payouts/${po.id}`)
+    check(r.status === 200 && r.json.items.length === 3 && r.json.items.every(i => i.label === 'Share of a group trip'), 'whoever pays it reads what each is for')
+    const asHost = (m, p, b) => withTwoStep(db, adminEmail, () => admin(m, p, b))
+    r = await asHost('PUT', `/api/admin/affiliates/${row.id}`, { slug: 'renamed', name: 'Somebody Else', shareKind: null, shareValue: null, active: true, reason: 'organiser check' })
+    const other2 = await asHost('POST', '/api/admin/affiliates', { slug: `o-${suffix}`, name: 'Not one', reason: 'organiser check' })
+    check(r.status === 409 && other2.status === 422, `their name and link can't be changed there, nor one made that looks like theirs (${r.status}, ${other2.status})`)
+    r = await asHost('POST', `/api/host/senchi/payouts/${po.id}/paid`, { method: 'manual', reference: `oc-${suffix}`, confirm: true, expectPesewas: owed - po.tax })
+    e = await mine()
+    check(r.status === 200 && e.next === null && e.paidPesewas === owed && e.trips.filter(t => t.state === 'paid' && t.paidOn).length === 3, `paid, and their page says so (${r.status} ${e.paidPesewas})`)
+    const paidMonth = e.months[0]
+    const st = await owner('GET', `/api/organiser/statement?month=${paidMonth}`)
+    check(st.status === 200 && st.text.startsWith('%PDF-1.4') && st.text.includes('Tour organiser') && st.text.includes(b1.code) && !st.text.includes(GUEST), `a statement for the month, by booking code (${st.status})`)
+    check((await other('GET', `/api/organiser/statement?month=${paidMonth}`)).status === 404 && (await owner('GET', '/api/organiser/statement?month=2020-01')).status === 404 && (await owner('GET', '/api/organiser/statement?month=x')).status === 400, 'another organiser\'s, or a month with nothing: 404')
+    await boss.stop({ graceful: false })
+  }
+
+  console.log('== removed because they ask (#1071)')
+  {
+    const b = await one(`SELECT o.slug, o.name, p.photo_id, a.contact_phone FROM organization o JOIN organiser_profile p ON p.organization_id = o.id JOIN org_application a ON a.organization_id = o.id WHERE o.id = $1`, [orgB.id])
+    const face2 = join(process.env.NUXT_LOCAL_UPLOAD_DIR ?? './uploads', `organisers/${orgB.id}/${b.photo_id}.webp`)
+    const removal = (who, confirmSlug = b.slug) => who('POST', `/api/admin/organizations/${orgB.id}/remove-application`, { confirmSlug })
+    const why = x => `${x.status} ${x.json?.data?.reason ?? ''}`
+    const hers = '+447700901777'
+    const trips = [await newPlan(`${b.name.split(' ')[1]} goes`, hers), await newPlan('Nobody came', hers)]
+    for (const t of trips) r = await other('PUT', `/api/organiser/trips/${t.code}`, { open: true, places: 6, until, listed: true }, undefined, { 'x-group-member': t.token })
+    await act(trips[0].code, trips[0].token, { do: 'coming' })
+    await act(trips[0].code, trips[0].token, { do: 'comment', target: `stop:${WALK}`, body: 'beewashere' })
+    const [first, second] = await Promise.all(trips.map(t => one(`SELECT id, opened_by FROM group_plan WHERE code = $1`, [t.code])))
+    // The rest of what they leave behind: a wish for the host, and a photo in the trip's album with the key that opens it
+    await q(`UPDATE group_plan SET wishes = $2 WHERE id = $1`, [first.id, JSON.stringify([{ at: '', text: 'beewish', by: first.opened_by }])])
+    const album = (await one(`INSERT INTO memory_member (id, group_id, group_member_id, role) VALUES (gen_random_uuid(), $1, $2, 'organiser') RETURNING id`, [first.id, first.opened_by])).id
+    await q(`INSERT INTO memory_item (id, group_id, member_id, kind, taken_at, size, type, object_key, client_id) VALUES (gen_random_uuid(), $1, $2, 'photo', now(), 18, 'image/jpeg', $3, $4)`, [first.id, album, `memories/${first.id}/zz-check.jpg`, `oc-${suffix}`])
+    await q(`INSERT INTO memory_key (id, member_id, key_hash) VALUES (gen_random_uuid(), $1, $2)`, [album, `oc-key-${suffix}`])
+    const friend = await joinTrip(trips[0].code, { firstName: 'Zfriend', sharePhone: true })
+    check(r.status === 200 && friend.status === 200 && existsSync(face2) && (await call('GET', `/api/organisers/${b.slug}`)).json?.trips.length === 2, `a second organiser, with a photo, a trip someone joined and one nobody did (${r.status} ${friend.status})`)
+    await q(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
+    const doors = [await removal(person()), await removal(other), await removal(admin)].map(x => x.status)
+    check(doors.join() === '401,403,403', `only 82Brands, with two-step sign-in (${doors})`)
+    const asAdmin = (...a) => withTwoStep(db, adminEmail, () => removal(admin, ...a))
+    r = await asAdmin()
+    check(r.status === 409 && r.json?.data?.reason === 'not_paused', `an open page is paused first (${why(r)})`)
+    await withTwoStep(db, adminEmail, () => admin('POST', `/api/admin/organisers/${orgB.id}/pause`, { paused: true, reason: 'They asked us to remove them' }))
+    r = await asAdmin()
+    check(r.status === 409 && r.json?.data?.reason === 'trips_to_come' && existsSync(face2) && (await one(`SELECT count(*) n FROM group_plan WHERE organiser_id = $1`, [orgB.id])).n === '2', `while someone is still going on a trip of theirs it is refused, and nothing is touched (${why(r)})`)
+    await q(`UPDATE group_plan SET on_date = current_date - 3, ends_on = current_date - 3, open_until = current_date - 9 WHERE code = $1`, [trips[0].code])
+    // The one nobody joined: a name written down, or a booking, is somebody still going
+    const written = (await one(`INSERT INTO group_traveller (id, group_id, added_by, first_name) VALUES (gen_random_uuid(), $1, $2, 'Written') RETURNING id`, [second.id, second.opened_by])).id
+    const byName = why(await asAdmin())
+    await q(`DELETE FROM group_traveller WHERE id = $1`, [written])
+    const held = (await one(`INSERT INTO booking (id, organization_id, code, theme_slug, on_date, guests, status, contact_name, contact_phone, group_plan_id, idempotency_key, request_hash, terms_accepted_at, terms_version)
+      SELECT gen_random_uuid(), $2, 'ZZORH' || upper(substr(md5(random()::text), 1, 4)), 'lake-day-out', $3, 4, 'requested', 'Zz check', '+233240000001', $1, gen_random_uuid(), 'x', now(), 'x' RETURNING id`, [second.id, base.organization_id, DAY])).id
+    const byBooking = why(await asAdmin())
+    await q(`DELETE FROM booking WHERE id = $1`, [held])
+    check(byName === '409 trips_to_come' && byBooking === '409 trips_to_come', `so do a name written down and a booking (${byName}, ${byBooking})`)
+    r = await asAdmin('somebody-else')
+    check(r.status === 400 && existsSync(face2), `another address typed: refused (${why(r)})`)
+    // A share still owed is paid first (#992), and what was paid keeps its name for the tax records
+    const hersRow = (await one(`SELECT id FROM affiliate WHERE organiser_id = $1`, [orgB.id])).id
+    await q(`UPDATE affiliate SET payout_recipient_ref = 'RCP_checkcheck', tax_id = 'GHA-000000000-0' WHERE id = $1`, [hersRow])
+    await q(`INSERT INTO setting_change (id, key, before, after, reason) VALUES (gen_random_uuid(), $1, '{}', '{"payoutRecipientRef":"RCP_checkcheck"}', 'organiser check')`, [`affiliate:${hersRow}`])
+    // By their page: a trip to come, then one long over that its company still owes for, then one a small share came of
+    const code = `ZZS${suffix.toUpperCase().slice(0, 6)}`
+    made.bookings.push(code)
+    const byPage = (await one(`INSERT INTO booking (id, organization_id, code, theme_slug, on_date, guests, status, contact_name, contact_phone, idempotency_key, request_hash, terms_accepted_at, terms_version, affiliate_id)
+      VALUES (gen_random_uuid(), $1, $3, 'lake-day-out', $2, 4, 'confirmed', 'Zz check', '+233240000001', gen_random_uuid(), 'x', now(), 'x', $4) RETURNING id`, [base.organization_id, DAY, code, hersRow])).id
+    const still = [why(await asAdmin())]
+    await q(`UPDATE booking SET on_date = current_date - 40, on_credit_at = now() - interval '50 days' WHERE id = $1`, [byPage])
+    still.push(why(await asAdmin()))
+    await q(`UPDATE booking SET status = 'paid' WHERE id = $1`, [byPage])
+    await q(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas) VALUES (gen_random_uuid(), $1, $2, $3, current_date - 40, 10000, 1000)`, [hersRow, byPage, code])
+    still.push(why(await asAdmin()))
+    check(still.every(x => x === '409 share_to_come') && existsSync(face2), `a share to come, on credit or not paid yet: refused (${still})`)
+    // Under the smallest payment, but they are paused: it goes on the list, or they could never leave
+    await admin('POST', '/api/host/senchi/payouts/build')
+    const small = await one(`SELECT id, amount_pesewas AS amount FROM payout WHERE affiliate_id = $1`, [hersRow])
+    r = small ? await withTwoStep(db, adminEmail, () => admin('POST', `/api/host/senchi/payouts/${small.id}/paid`, { reference: `oc-b-${suffix}`, expectPesewas: small.amount })) : { status: 0 }
+    check(small?.amount === 1000 && r.status === 200, `someone paused is paid however small it is (${small?.amount}, ${r.status})`)
+    const typed = await q(`INSERT INTO activity_words (event_id, reason) SELECT id, 'Zz Bee asked' FROM activity_event WHERE subject_id = $1 AND action = 'organiser.paused' LIMIT 1 RETURNING event_id`, [orgB.id])
+    r = await asAdmin()
+    const gone = await one(`SELECT (SELECT count(*) FROM organization WHERE id = $1) + (SELECT count(*) FROM organiser_profile WHERE organization_id = $1) + (SELECT count(*) FROM org_application WHERE organization_id = $1) + (SELECT count(*) FROM "user" WHERE email = $2) n`, [orgB.id, email('b')])
+    check(r.status === 200 && r.json.accounts === 1 && r.json.plans === 2 && gone.n === '0' && !existsSync(face2), `removed: page, application, account and photo (${r.text})`)
+    check((await call('GET', `/api/organisers/${b.slug}`)).status === 404 && (await signIn(person(), 'b')).status === 401 && (await other('GET', '/api/organiser/me')).json?.signedIn === false, 'their page is not found, and they are signed out')
+    const plans = await q(`SELECT organiser_id, opened_by, open_now, wishes, plan->>'name' name FROM group_plan WHERE code = ANY($1)`, [trips.map(t => t.code)])
+    const them = await q(`SELECT first_name, phone, token_hash, role, left_at FROM group_member WHERE id = ANY($1)`, [[first.opened_by, second.opened_by]])
+    const memories = (await one(`SELECT (SELECT count(*) FROM memory_member WHERE id = $1) + (SELECT count(*) FROM memory_item WHERE member_id = $1) + (SELECT count(*) FROM memory_key WHERE member_id = $1) n`, [album])).n
+    check(memories === '0' && !JSON.stringify(plans).includes('beewish'), `their album photos, its key and their wishes are gone with them (${memories})`)
+    check(plans.map(p => p.name).sort().join() === 'Nobody came,', `a title with their name in it goes, another stays (${plans.map(p => p.name)})`)
+    const after = (await call('GET', `/api/groups/${trips[0].code}`, undefined, friend.json.token)).json
+    check(plans.length === 2 && plans.every(p => !p.organiser_id && !p.opened_by && !p.open_now) && them.length === 2 && them.every(m => m.first_name === 'Guest' && !m.phone && !m.token_hash && m.role === 'member' && m.left_at), 'their plans stay, without them: no link, name, number or key')
+    check(after.me?.firstName === 'Zfriend' && after.roster.map(x => x.firstName).join() === 'Guest,Zfriend' && !/beewashere/.test(JSON.stringify(after)) && after.open?.organiser === null && after.open.sharing === false, `the friend still has the trip (${after.roster?.map(x => x.firstName)})`)
+    const log = JSON.stringify([await q(`SELECT * FROM activity_event WHERE subject_id = $1`, [orgB.id]), await q(`SELECT w.* FROM activity_words w JOIN activity_event e ON e.id = w.event_id WHERE e.subject_id = $1`, [orgB.id])])
+    check(/application\.removed/.test(log) && /"plans":2/.test(log) && !log.includes(b.name) && !log.includes(b.slug) && typed.length === 1 && !log.includes('Bee asked') && !log.includes(b.contact_phone), 'the log says it was done, by an id, and holds nothing of theirs')
+    const books = await one(`SELECT name, tax_id, organiser_id, active, payout_recipient_ref AS ref, slug, (SELECT count(*) FROM setting_change WHERE key = 'affiliate:' || affiliate.id) AS history FROM affiliate WHERE id = $1`, [hersRow])
+    check(r.json.paidOnce === true && books.name === b.name && books.tax_id === 'GHA-000000000-0' && books.history === '0' && !books.organiser_id && !books.active && !books.ref && !books.slug.includes('zz'), `what they were paid stays under their name and tax number, with no account, history, link or page (${books.slug})`)
+    const reopen = await withTwoStep(db, adminEmail, () => admin('PUT', `/api/admin/affiliates/${hersRow}`, { slug: 'back-again', name: 'Back Again', shareKind: null, shareValue: null, active: true, reason: 'organiser check' }))
+    check(reopen.status === 409, `and nobody can switch that row on again or rename it (${reopen.status})`)
+    check((await asAdmin()).status === 404, 'asked again: nothing there (404)')
+    // Never paid: no row of theirs is left at all
+    const third = person()
+    await signUp(third, 'c')
+    await q(`UPDATE "user" SET email_verified = true WHERE email = $1`, [email('c')])
+    await signIn(third, 'c')
+    const c = await one(`SELECT id, slug FROM organization WHERE slug = $1`, [(await third('PUT', '/api/organiser/me', { ...answers, name: `${NAME} three` })).json?.slug])
+    made.orgs.push(c.id)
+    await q(`UPDATE org_application SET status = 'approved' WHERE organization_id = $1`, [c.id])
+    await q(`UPDATE organiser_profile SET paused_at = now() WHERE organization_id = $1`, [c.id])
+    const cRow = (await one(`INSERT INTO affiliate (id, slug, name, organiser_id) VALUES (gen_random_uuid(), $1, $2, $3) RETURNING id`, [`o-c-${suffix}`, `${NAME} three`, c.id])).id
+    r = await withTwoStep(db, adminEmail, () => admin('POST', `/api/admin/organizations/${c.id}/remove-application`, { confirmSlug: c.slug }))
+    check(r.status === 200 && r.json.paidOnce === false && !(await one(`SELECT 1 FROM affiliate WHERE id = $1`, [cRow])), `never paid: nothing is kept (${r.status})`)
+  }
 
   console.log('== on a phone')
   await set({ places: 24 })
@@ -479,7 +733,7 @@ try {
   await browser.close()
 
   await server.look([[`/o/${slug}`, 'Come along', 'organiser'], [`/g/${plan.code}`, 'Where to meet shows once you join', 'trip'], ['/organise', 'Make an account', 'organise-out'], ['/organiser-agreement', 'What you do', 'agreement']], { check, hide: suffix, ip: from })
-  await server.look([['/organise', 'Your trips', 'organise-in']], { check, hide: suffix, ip: from, as: { email: email('a'), password } })
+  await server.look([['/organise', 'Your trips', 'organise-in'], ['/organise/earnings', 'Statements', 'earnings']], { check, hide: suffix, ip: from, as: { email: email('a'), password } })
   await server.look([['/admin/82brands/system/organizations', 'Tour organisers', 'system']], { check, hide: suffix, ip: from, as: { email: adminEmail, password: adminPassword } })
 
   console.log('== kept out of the records')
@@ -497,6 +751,20 @@ catch (e) {
   check(false, `stopped: ${e.stack?.split('\n').slice(0, 3).join(' ')}`)
 }
 finally {
+  // Bookings and money first, kept organiser or not: the rest points at them, and another check's payment list counts what is left
+  {
+    const theirs = (await q(`SELECT id FROM booking WHERE code = ANY($1)`, [made.bookings])).map(x => x.id)
+    const rows = (await q(`SELECT id FROM affiliate WHERE organiser_id = ANY($1) OR name LIKE $2`, [made.orgs.filter(Boolean), `${NAME}%`])).map(x => x.id)
+    const lists = (await q(`SELECT DISTINCT i.payout_id id FROM payout_item i JOIN booking_line l ON l.id = i.booking_line_id WHERE l.booking_id = ANY($1)`, [theirs])).map(x => x.id)
+    for (const [text, v] of [
+      [`DELETE FROM payout_item WHERE booking_line_id IN (SELECT id FROM booking_line WHERE booking_id = ANY($1))`, theirs],
+      [`DELETE FROM payout p WHERE id = ANY($1) AND NOT EXISTS (SELECT 1 FROM payout_item i WHERE i.payout_id = p.id)`, lists],
+      [`UPDATE payout p SET amount_pesewas = (SELECT coalesce(sum(i.amount_pesewas), 0) FROM payout_item i WHERE i.payout_id = p.id) WHERE id = ANY($1)`, lists],
+      [`DELETE FROM affiliate_earning WHERE affiliate_id = ANY($1)`, rows], [`DELETE FROM payout WHERE affiliate_id = ANY($1)`, rows],
+      ...['payment_refund', 'payment', 'hold', 'booking_line', 'booking_payer'].map(t => [`DELETE FROM ${t} WHERE booking_id = ANY($1)`, theirs]),
+      [`DELETE FROM booking WHERE id = ANY($1)`, theirs], ...(KEEP ? [] : [[`DELETE FROM affiliate WHERE id = ANY($1)`, rows]])
+    ]) await q(text, [v]).catch(e => console.log(`left something: ${e.message}`))
+  }
   if (!KEEP) {
     if (made.groups.length) await q('DELETE FROM group_plan WHERE code = ANY($1)', [made.groups]).catch(e => console.log(`left a plan: ${e.message}`))
     if (made.products.length) await q('DELETE FROM product WHERE id = ANY($1)', [made.products]).catch(e => console.log(`left a product: ${e.message}`))

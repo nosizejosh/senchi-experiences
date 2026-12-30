@@ -19,6 +19,10 @@ export interface ReminderRules {
   splitLastHours: number
   /** …but only this long after their first one */
   splitLastAfterStartMinutes: number
+  /** A split paid by deposit: its payers are reminded of the rest this many days before the balance date (#1000, D461) */
+  splitBalanceFirstDays: number
+  /** …and once more this many days before */
+  splitBalanceLastDays: number
   /** An organiser's Remind reaches one payer at most once in this many hours */
   splitNudgeGapHours: number
   /** A partner's check (licence, insurance) counts as running out this many days before its last day, and the host is emailed (D167, D189) */
@@ -37,6 +41,9 @@ export interface ReminderRules {
   companyCatchUpDays: number
 }
 
+/** Each setting's default, kept apart from the group so a guest page that needs one carries only these (#1174) */
+export const REMINDER_DEFAULTS: ReminderRules = { pushDaysAhead: 2, pushFrom: 480, pushUntil: 1200, splitLastHours: 3, splitLastAfterStartMinutes: 60, splitBalanceFirstDays: 7, splitBalanceLastDays: 1, splitNudgeGapHours: 6, checkWarnDays: 30, checkCatchUpDays: 3, themeBundleAgainDays: 3, companyBeforeDays: 7, companyAfterDays: 1, companyFrom: 480, companyCatchUpDays: 3 }
+
 export const REMINDER_RULES: RuleGroup<ReminderRules> = {
   key: 'reminders',
   title: 'Reminders and alerts',
@@ -47,6 +54,8 @@ export const REMINDER_RULES: RuleGroup<ReminderRules> = {
     { key: 'pushUntil', kind: 'number', label: '…until before', help: 'A reminder due outside these hours waits for the next morning.', unit: 'time', min: 1080, max: 1320, step: 60 },
     { key: 'splitLastHours', kind: 'number', label: 'A split payer\'s last reminder, before the deadline', unit: 'hours', min: 1, max: 12 },
     { key: 'splitLastAfterStartMinutes', kind: 'number', label: '…at least this long after their first', help: 'So someone added late doesn\'t get two texts at once.', unit: 'minutes', min: 15, max: 180 },
+    { key: 'splitBalanceFirstDays', kind: 'number', label: 'A split payer is reminded of the rest of their share, before the balance date', help: 'When a split is paid by deposit, or a move left something to pay. Again for the new date when a booking moves.', unit: 'days', min: 3, max: 14 },
+    { key: 'splitBalanceLastDays', kind: 'number', label: '…and once more', unit: 'days', min: 1, max: 2 },
     { key: 'splitNudgeGapHours', kind: 'number', label: 'An organiser can remind one payer once in', unit: 'hours', min: 1, max: 24 },
     { key: 'checkWarnDays', kind: 'number', label: 'A partner\'s check counts as running out', help: 'Days before its last day: the host is emailed, and it shows as running out.', unit: 'days', min: 7, max: 90 },
     { key: 'checkCatchUpDays', kind: 'number', label: 'A check that ran out is still emailed up to', help: 'Days late, in case the job was down on the day.', unit: 'days', min: 1, max: 7 },
@@ -56,5 +65,5 @@ export const REMINDER_RULES: RuleGroup<ReminderRules> = {
     { key: 'companyFrom', kind: 'number', label: '…from this time of day', unit: 'time', min: 0, max: 720, step: 60 },
     { key: 'companyCatchUpDays', kind: 'number', label: '…the one after the due day still up to this many days late', help: 'In case the job was down, or the billing email was added late. The one before can go until the day before the due day.', unit: 'days', min: 1, max: 7 }
   ],
-  defaults: { pushDaysAhead: 2, pushFrom: 480, pushUntil: 1200, splitLastHours: 3, splitLastAfterStartMinutes: 60, splitNudgeGapHours: 6, checkWarnDays: 30, checkCatchUpDays: 3, themeBundleAgainDays: 3, companyBeforeDays: 7, companyAfterDays: 1, companyFrom: 480, companyCatchUpDays: 3 }
+  defaults: REMINDER_DEFAULTS
 }

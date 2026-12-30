@@ -27,22 +27,23 @@ jobs:
       checks: read
       statuses: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
-      - name: A new journal entry must be later than every entry on the base branch (#770, D345)
+      - name: A new journal entry must be later than every entry on the base branch (#770, D345), and follow the one before it (#1133, D424)
         # drizzle runs only migrations whose `when` is later than the last one a database ran, so one
         # merged after a later-made one is skipped on staging and production with no error. CI migrates
         # an empty database, where every one runs. Compared with the base branch as it is now
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/migration-journal-guard.mjs "origin/$BASE_REF" "$HEAD_SHA"
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: node scripts/migration-journal-guard.mjs "origin/$BASE_REF" "$HEAD_SHA" "$HEAD_REF"
 
       - name: Refuse destructive statements in new or changed migrations
         env:
@@ -68,8 +69,8 @@ jobs:
           fi
           echo "Migration guard passed."
 
-      - name: Answer again under "All checks passed" (#881), since this can run after the smoke test has
-        if: always() && github.event_name == 'pull_request' && github.event.pull_request.draft == false
+      - name: Answer under "All checks passed" (#881), as the last check to end or after a green one; says nothing for a draft
+        if: always() && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

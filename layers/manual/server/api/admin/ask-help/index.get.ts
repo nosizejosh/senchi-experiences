@@ -2,10 +2,10 @@ import { askHelpEnv } from '../../../utils/askHelpEnv'
 import { desc, gte, sql } from 'drizzle-orm'
 import { helpQuestion } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireSysAdmin } from '../../../../../payments/server/utils/requireSysAdmin'
 import { microUsdToPesewas } from '../../../../../concierge/shared/utils/concierge'
-import { getConciergeSettings } from '../../../../../concierge/server/utils/conciergeService'
+import { getConciergeSettings } from '../../../../../concierge/server/utils/conciergeSettings'
 import { ASK_HELP_LIMITS, askHelpCapState } from '../../../../shared/utils/askHelp'
 import { askHelpMonthSpend, getAskHelpSettings, providerName } from '../../../utils/askHelpService'
 
@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
     costMicroUsd: helpQuestion.costMicroUsd,
     askedAt: helpQuestion.askedAt
   }).from(helpQuestion).where(gte(helpQuestion.askedAt, since)).orderBy(sql`${helpQuestion.outcome} = 'answered'`, desc(helpQuestion.askedAt)).limit(200)
-  await logAuditEvent({ userId: admin.id, category: 'platform', action: 'help.questions_read', targetType: 'help_question', targetId: 'list', status: 'success', details: JSON.stringify({ count: rows.length }) })
+  await trace({ action: 'help.questions_read', userId: admin.id, subject: { type: 'help_question', id: 'list' }, facts: { count: rows.length } })
   const spentPesewas = microUsdToPesewas(spend.costMicroUsd, rates)
   return {
     status: { enabled: env.enabled, keySet: env.keySet, provider: env.provider, providerName: providerName(env.provider), model: env.model, standIn: !!env.baseUrl },

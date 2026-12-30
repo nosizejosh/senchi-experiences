@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import { organization, partnership, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { emailAboutOrg, ownersAndAdmins } from '~~/server/utils/orgEmail'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -145,7 +145,7 @@ export async function savePartnerRules(partner: Partner, productId: string, sent
     return { p, before, after }
   })
   await liveNow(productId)
-  await logAuditEvent({ userId, category: 'catalogue', action: 'schedule.partner_days', targetType: 'product', targetId: productId, status: 'success', details: JSON.stringify({ partner: partner.id, before: out.before, after: out.after }) })
+  await trace({ action: 'schedule.partner_days', userId, subject: { type: 'product', id: productId }, facts: { partner: partner.id, before: out.before, after: out.after } })
   const db = getAdminDB()
   const now = await rulesOf(db, productId, today)
   const kept = (await bookedOf(productId, { from: today })).filter(b => offDays(now, b))
@@ -181,7 +181,7 @@ export async function closePartnerDates(partner: Partner, productId: string, ran
   })
   if (!closed.length) throw fail(409, 'Already closed.')
   await liveNow(productId)
-  await logAuditEvent({ userId, category: 'catalogue', action: 'schedule.partner_closed', targetType: 'product', targetId: productId, status: 'success', details: JSON.stringify({ partner: partner.id, dates: closed, ...(closed.length > 1 ? { from: closed[0], to: closed.at(-1) } : { date: closed[0] }) }) })
+  await trace({ action: 'schedule.partner_closed', userId, subject: { type: 'product', id: productId }, facts: { partner: partner.id, dates: closed, ...(closed.length > 1 ? { from: closed[0], to: closed.at(-1) } : { date: closed[0] }) } })
   const kept = (await bookedOf(productId, range)).filter(b => closed.includes(b.date))
   const paying = (await payingOn(productId, today)).some(b => closed.includes(b.date))
   const words = closed.length === 1 ? closed[0]! : `${closed[0]} to ${closed.at(-1)}`
@@ -202,7 +202,7 @@ export async function openPartnerDate(partner: Partner, productId: string, excep
     return x.onDate
   })
   await liveNow(productId)
-  await logAuditEvent({ userId, category: 'catalogue', action: 'schedule.partner_opened', targetType: 'product', targetId: productId, status: 'success', details: JSON.stringify({ partner: partner.id, date }) })
+  await trace({ action: 'schedule.partner_opened', userId, subject: { type: 'product', id: productId }, facts: { partner: partner.id, date } })
   await tellHost(partner, p0, `${p0.name} is open again on ${date}`, [`${partner.name} opened ${p0.name} again on ${date}. Guests can book it.`], await bookedOf(productId, { from: date, to: date }))
   return await partnerScheduleView(partner.id, productId)
 }

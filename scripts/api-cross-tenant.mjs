@@ -163,6 +163,15 @@ try {
   await q(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, status) VALUES ($1, $2, $2, $3, 'stay_night', 'Host B room', 'night', 'draft')`, [bStay, made.orgId, `xt-b-room-${suffix}`])
   await q(`INSERT INTO channel_feed (id, organization_id, product_id, channel, name, import_url) VALUES (gen_random_uuid(), $1, $2, 'other', 'Host B channel', $3)`, [made.orgId, bStay, `https://calendar.example.com/xt-b-${suffix}.ics`])
   await q(`INSERT INTO channel_night (feed_id, on_date, organization_id, kind, event_on) SELECT id, '2031-01-08', organization_id, 'booking', '2031-01-08' FROM channel_feed WHERE product_id = $1`, [bStay])
+  // 82Brands' pipeline (#1095, D439): a host's owner reads and changes no lead, by any address
+  made.leadId = randomUUID()
+  await q(`INSERT INTO pipeline_lead (id, organization_id, kind, name) SELECT $1, id, 'company', $2 FROM organization WHERE is_platform`, [made.leadId, `XT lead ${suffix}`])
+  for (const [m, path, body] of [['GET', ''], ['POST', '', { kind: 'company', name: 'XT taken' }], ['POST', '/import', { csv: 'name,kind\nXT taken,company', confirm: true }], ['GET', `/${made.leadId}`], ['PATCH', `/${made.leadId}`, { stage: 'lost' }], ['POST', `/${made.leadId}/company`, { host: bSlug, company: { name: 'XT taken' } }], ['POST', `/${made.leadId}/quotes`, { code: 'SNCH-7KQ2MD' }], ['DELETE', `/${made.leadId}/quotes/SNCH-7KQ2MD`]]) {
+    r = await b.call(m, `/api/admin/pipeline${path}`, body)
+    check(r.status === 403 && !r.text.includes('XT lead'), `${m} 82Brands' pipeline${path && ` ${path.split('/').at(-1) === made.leadId ? 'lead' : path.split('/').filter(p => p && p !== made.leadId).join('/')}`} → 403 (got ${r.status})`)
+  }
+  const leads = await q(`SELECT name, stage FROM pipeline_lead WHERE id = $1 OR name = 'XT taken'`, [made.leadId])
+  check(leads.length === 1 && leads[0].stage === 'found', `and the pipeline is as it was (${JSON.stringify(leads)})`)
   r = await b.call('GET', '/api/host/senchi/calendar'); check(r.status === 403, `Senchi's calendar → 403 (got ${r.status})`)
   r = await b.call('GET', `${base}/calendar?from=2031-01-01`)
   check(r.status === 200 && r.json?.stays.map(x => x.id).join() === bStay && r.json?.channels.map(x => x.name).join() === 'Host B channel' && r.json?.clashes.length === 0, `host B's calendar holds its own stay and channel, and none of Senchi's (got ${r.status}, ${r.json?.stays?.length} stays, ${r.json?.channels?.length} channels, ${r.json?.clashes?.length} clashes)`)
@@ -556,7 +565,7 @@ try {
     }
   }
   await q(`UPDATE organization SET is_host = true, is_partner = false WHERE id = $1`, [made.orgId])
-  await q('DELETE FROM activity_event WHERE id = $1', [eventId])
+  await q(`SET session_replication_role = replica; DELETE FROM activity_event WHERE id = '${eventId}'; SET session_replication_role = DEFAULT`) // the log refuses any other way (#1035)
   // Applications (#68, D291): another business's is refused before anything is said about it, and only 82Brands decides
   const noFields = { kind: 'host', businessType: null, registrationNumber: null, about: 'Taken over', area: null, contactName: null, contactPhone: null, licence: null, licenceFileId: null }
   r = await b.call('GET', '/api/org/application?slug=senchi'); check(r.status === 403, `GET Senchi's application → 403 (got ${r.status})`)
@@ -643,6 +652,7 @@ try {
   if (made.accountId) await q(`DELETE FROM company_link WHERE account_id = $1`, [made.accountId])
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
   if (made.accountId) await q(`DELETE FROM corporate_account WHERE id = $1`, [made.accountId])
+  if (made.leadId) await q(`DELETE FROM pipeline_lead WHERE id = $1`, [made.leadId])
   if (made.feedId) await q(`DELETE FROM channel_feed WHERE id = $1`, [made.feedId])
   if (made.clashId) await q(`DELETE FROM stay_clash WHERE id = $1`, [made.clashId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])

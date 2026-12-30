@@ -3,7 +3,8 @@
 # database is refused; a real one is dumped and encrypted by db-backup.sh with
 # a throwaway key, decrypted straight into pg_restore into a new database, and
 # the app's role can still read it there (the grants came back, so row-level
-# security works after a restore). Prints counts only.
+# security works after a restore). Then that a night is skipped only when
+# nothing but our own night jobs wrote (#1241, D466). Prints counts only.
 #
 #   DATABASE_URL=postgres://postgres:postgres@localhost:5432/senchi scripts/backup-check.sh
 #
@@ -57,6 +58,20 @@ if psql "$restore" -X -tAc "begin; set local role authenticated; select rls.is_a
 else
   bad "the app's role can't use the restored database: $(grep -m1 -o "ERROR: .*" "$work/role.log")"
 fi
+
+# A night is skipped only when nothing but our own night jobs wrote (D466). In the restored copy, never the source
+hash() { DATABASE_URL="$restore" "$here/db-fingerprint.sh"; }
+event() { psql "$restore" -X -v ON_ERROR_STOP=1 -qc "insert into activity_event (id, level, kind, actor_kind, action) values (gen_random_uuid(), 'platform', 'system', '$1', 'backup.check')"; }
+event job; event user
+one=$(hash); two=$(hash)
+[ -n "$one" ] && [ "$one" = "$two" ] && ok "the same database gives the same hash" || bad "two reads of the same database differ"
+psql "$restore" -X -qc "update slot set updated_at = now() where id in (select id from slot limit 1)"; event job; two=$(hash)
+[ "$one" = "$two" ] && ok "what the night jobs write doesn't change it" || bad "the night jobs alone change the hash: no night would ever be skipped"
+event user; two=$(hash)
+[ "$one" != "$two" ] && ok "something a person did changes it" || bad "a person's action left the hash the same: that night's backup would be skipped"
+psql "$restore" -X -qc "update product set updated_at = now() where id in (select id from product limit 1)"; three=$(hash)
+[ "$two" != "$three" ] && ok "a changed product changes it" || bad "a changed product left the hash the same"
+if DATABASE_URL="${DATABASE_URL%/*}/no_such_database" "$here/db-fingerprint.sh" > "$work/none.log" 2>&1; then bad "a database that can't be read gave a hash"; else ok "a database that can't be read gives none, so that night backs up"; fi
 
 [ "$fails" = 0 ] || { echo "$fails backup check(s) failed"; exit 1; }
 echo "All backup checks passed"

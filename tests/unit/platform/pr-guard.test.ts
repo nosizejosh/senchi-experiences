@@ -86,6 +86,13 @@ describe('one file per decision from D214 (#459)', () => {
   })
 })
 
+describe('a Proof label that isn\'t the template\'s (#1214)', () => {
+  it('is quoted, with the label to write, not called empty', () => {
+    const body = '## Proof\n- Commands run, with their result lines (production build): 640 passed\n- Red first: no new check\n- Screenshots: no UI change\n- Test plan on the production build: none\n'
+    expect(checkProof({ body, files: ['server/a.ts'], draft: false })).toEqual(['Proof: "Commands run, with their result lines (production build)" isn\'t the template\'s label (D86). Write "Commands run, with their result lines:".'])
+  })
+})
+
 describe('indented lines under a Proof label are its content (#491)', () => {
   it('reads sub-bullets as the field, and still sees an empty one', () => {
     const labels = ['Red first', 'Screenshots']
@@ -191,12 +198,23 @@ describe('one-way doors (D88, #329)', () => {
     // Two that sat inside the booking layer's brackets and so matched nothing (#895)
     for (const f of ['layers/catalogue/shared/utils/plannerRules.ts', 'layers/manual/shared/utils/askHelpRules.ts']) expect(doorsOpened([f]), f).toEqual(['Money moving'])
     expect(doorsOpened(['layers/manual/shared/utils/askHelp.ts'])).toEqual(['Money moving', 'Guests\' words to an AI provider'])
+    // The part of the taxes the planner reads, moved out of tax.ts (#1166)
+    for (const f of ['tax', 'taxIncluded']) expect(doorsOpened([`layers/catalogue/shared/utils/${f}.ts`]), f).toEqual(['Money moving'])
     expect(doorsOpened(['server/utils/outbox.ts'])).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/utils/sms.ts'])).toEqual(['Messages to real people'])
+    // When a message to a partner or the team is sent again, though neither file sends one (D398, #1019)
+    expect(doorsOpened(['layers/booking/server/utils/sendOnce.ts'])).toEqual(['Messages to real people'])
+    expect(doorsOpened(['layers/booking/shared/utils/tryAgain.ts'])).toEqual(['Messages to real people'])
+    // What the list left out: sign-in's own routes and in-stay money (#1177)
+    for (const f of ['server/api/auth/[...all].ts', 'server/database/schema/auth.ts', 'server/plugins/bootstrap.ts', 'server/api/permissions/check.post.ts', 'server/api/org/invite.post.ts']) expect(doorsOpened([f]), f).toEqual(['Auth, permissions and RLS'])
+    for (const f of ['layers/booking/server/api/host/[slug]/in-stay/items/[id]/refund.post.ts', 'layers/booking/server/api/host/[slug]/in-stay/items/[id]/cant.post.ts', 'layers/booking/server/api/in-stay/[code]/items/[id]/cancel.post.ts', 'layers/booking/server/api/in-stay/[code]/orders/[id]/pay.post.ts', 'layers/booking/server/api/admin/host-payouts/[slug]/write-off.post.ts', 'layers/booking/server/plugins/payouts.ts', 'layers/booking/server/utils/chargeShares.ts', 'layers/booking/server/utils/moneyIn.ts']) expect(doorsOpened([f]), f).toEqual(['Money moving'])
+    expect(doorsOpened(['layers/booking/server/api/in-stay/[code]/menu.get.ts'])).toEqual([])
     const r = 'layers/booking/server/utils/receipts.ts'
     expect(doorsOpened([r], { [r]: ['    const r = await sendSms(phone, text, label)'] })).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/api/org/delete.delete.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['layers/files/server/api/admin/files/destroy.post.ts'])).toEqual(['Deleting guest or tenant data'])
+    // A business a scout found, for good (#1139)
+    expect(doorsOpened(['layers/field/server/utils/prospectClear.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['server/utils/removeApplicant.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['server/api/admin/organizations/[id]/remove-application.post.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['layers/catalogue/server/api/v1/themes/index.get.ts', '.github/workflows/release.yml'])).toEqual(['Publishing'])

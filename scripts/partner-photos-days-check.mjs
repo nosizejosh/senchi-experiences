@@ -34,8 +34,9 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
-import { checker, inDays, person, sleep, waitFor } from './lib/money-test.mjs'
+import { checker, inDays, person, sleep, waitFor, wakeWorker } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -52,6 +53,7 @@ const UPLOADS = process.env.UPLOADS_DIR ?? 'uploads'
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const q = (text, values) => db.query(text, values).then(r => r.rows)
 const one = (text, values) => q(text, values).then(r => r[0])
 const adminEmail = adminEmails.split(',')[0].trim()
@@ -101,6 +103,7 @@ const seen = async (who, src) => (await (who ? who.raw(src) : fetch(H + src))).s
 const job = async (name, data = {}) => {
   const id = randomUUID()
   await q(`INSERT INTO pgboss.job (id, name, data) VALUES ($1, $2, $3)`, [id, name, data])
+  await wakeWorker(db, name)
   const over = s => s === 'completed' || s === 'failed'
   const state = await waitFor(async () => (await one(`SELECT state FROM pgboss.job WHERE id = $1`, [id]))?.state, over)
   return over(state) ? state : 'waited'

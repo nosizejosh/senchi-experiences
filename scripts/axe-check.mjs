@@ -19,6 +19,11 @@
  * laptop width (#143, D303): contrast is what differs, and it doesn't change
  * with the width.
  *
+ * At laptop width, light and dark, the pointer is also put on the first solid
+ * button of each colour on every back-office page and its contrast measured
+ * again (#1059, D422): Nuxt UI's own hover colour took a white label to
+ * 3.7:1, and axe never saw it, because nothing had the pointer on a button.
+ *
  * Uses the system Chrome (GitHub's runners have it; set CHROME_PATH
  * elsewhere), so no browser download. Photos from Unsplash are blocked so
  * the result doesn't depend on the network.
@@ -126,6 +131,34 @@ async function landingAtKotoka(width) {
   await ctx.close()
 }
 
+/** Nuxt UI's solid buttons, by the colour they are filled with (#1059) */
+const SOLID = ['primary', 'error', 'success', 'warning']
+const hovered = Object.fromEntries(SOLID.map(c => [c, 0]))
+
+/**
+ * Puts the pointer on the first solid button of each colour that can be seen
+ * and pressed, waits for its colour to stop changing, and measures its label
+ * against it. Returns what failed, as the page's own violations are told.
+ */
+async function hoverSolidButtons(page, label, path) {
+  const out = []
+  for (const colour of SOLID) {
+    const button = page.locator(`:is(button, a).bg-${colour}.text-inverted:not([disabled]):not([aria-disabled=true]):visible`).first()
+    if (!(await button.count())) continue
+    await button.scrollIntoViewIfNeeded()
+    await button.hover()
+    // The colour fades in: measured only once nothing on the button is still moving
+    await button.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => {}))))
+    await button.evaluate(el => el.setAttribute('data-axe-pointer', ''))
+    const { violations } = await new AxeBuilder({ page }).include('[data-axe-pointer]').withRules(['color-contrast']).analyze()
+    await button.evaluate(el => el.removeAttribute('data-axe-pointer'))
+    hovered[colour]++
+    for (const v of violations) out.push(`${label} ${path}: with the pointer on a ${colour} button, ${v.id} (${v.impact}) ${v.help}\n    ${v.nodes.slice(0, 1).map(n => `${n.target.join(' ')}\n      ${n.failureSummary?.split('\n').slice(1, 3).join(' ')}`).join('')}`)
+  }
+  await page.mouse.move(0, 0)
+  return out
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome' })
 const failures = []
 
@@ -157,6 +190,12 @@ async function checkPage(ctx, path, width, mode, dark = false) {
     failures.push(`${label} ${path}: ${v.id} (${v.impact}) ${v.help}\n    ${v.nodes.slice(0, 3).map(n => `${n.target.join(' ')}\n      ${n.failureSummary?.split('\n').slice(1, 3).join(' ')}`).join('\n    ')}`)
   }
   console.log(`${violations.length ? 'FAIL' : 'ok  '} ${label} ${path}${violations.length ? ` (${violations.map(v => v.id).join(', ')})` : ''}`)
+  // A pointer is a laptop's: the phone width has none to leave on a button
+  if (mode && width === 1280) {
+    const pale = await hoverSolidButtons(page, label, path)
+    failures.push(...pale)
+    if (pale.length) console.log(`FAIL ${label} ${path} (a solid button too pale with the pointer on it)`)
+  }
   await page.close()
 }
 
@@ -188,6 +227,12 @@ for (const width of [390, 1280]) {
   if (backoffice && width === 1280) await partnerPass(ctx.request)
   await ctx.close()
   if (!backoffice) await landingAtKotoka(width)
+}
+if (backoffice) {
+  // With no button found the pass above proved nothing (a class Nuxt UI renamed, a page list with no forms)
+  const seen = SOLID.map(c => `${hovered[c]} ${c}`).join(', ')
+  if (!hovered.primary || !hovered.error) failures.push(`the pointer was put on no solid ${!hovered.primary ? 'primary' : 'error'} button on any page (${seen}): the check for #1059 found nothing to measure`)
+  console.log(`${hovered.primary && hovered.error ? 'ok  ' : 'FAIL'} solid buttons measured with the pointer on them: ${seen}`)
 }
 
 /**

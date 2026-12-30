@@ -101,4 +101,22 @@ describe('smoke groups (#572)', () => {
     expect(job.steps.some(s => /npm run build/.test(s.run ?? ''))).toBe(false)
     expect(job.steps.some(s => s.uses?.startsWith('actions/download-artifact'))).toBe(true)
   })
+
+  it('stops the server by its number, never by searching for its path: that stops the shell it runs in too (#1047)', () => {
+    const runs = job.steps.map(s => s.run ?? '')
+    expect(runs.filter(r => /\b(pkill|killall|pgrep)\b/.test(r))).toEqual([])
+    const starts = runs.join('\n').match(/nohup node \.output\/server\/index\.mjs [^\n]*&\n[^\n]*/g) ?? []
+    expect(starts.length).toBe(2)
+    expect(starts.filter(s => !s.endsWith('echo $! > server.pid'))).toEqual([])
+  })
+
+  it('quotes a step name with " #" in it: unquoted, YAML ends the name there (#1149)', () => {
+    const cut = readFileSync(join(__dirname, '../../../.github/workflows/smoke.yml'), 'utf8').split('\n').filter(l => /^\s*- name:\s*[^'"\s].*\s#/.test(l)).map(l => l.trim())
+    expect(cut).toEqual([])
+  })
+
+  it('the trail walk names the step that leaves its album (#1149)', () => {
+    const named = /run the smoke step "([^"]+)"/.exec(readFileSync(join(__dirname, '../../../scripts/trail-flow-check.mjs'), 'utf8').replaceAll('\\\'', '\''))?.[1]
+    expect(job.steps.filter(s => s.name?.startsWith(named ?? 'none named'))).toHaveLength(1)
+  })
 })

@@ -6,8 +6,12 @@
  * - the whole unit suite and lint, never one file, without the smoke test's
  *   settings (#907 was called ready on its own test file, merged red, and
  *   every open pull request then failed);
+ * - the types, as CI counts them (#1138 was marked ready over the ceiling, and
+ *   a merge without a clash left it importing a function that had moved);
  * - `db:generate` finds nothing to write (two branches each adding a
  *   migration can leave the newest snapshot without one of the columns);
+ * - a secret in any of the branch's commits, and new code patterns or flawed
+ *   dependencies to look at (#1115, scripts/security-scan.mjs);
  * - the docs guard, on the pull request's own description;
  * - a trial merge with its base and with every other open pull request
  *   (#897, #913 and #955 clashed, seen only after CI had run on each).
@@ -24,6 +28,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
+import { readyLines, scan } from './security-scan.mjs'
 
 const MIGRATIONS = 'supabase/migrations'
 
@@ -47,11 +52,37 @@ export function testLines(output) {
 }
 
 /**
+ * What `type-slips.mjs` said: its count, and when it fails, the errors in the
+ * files this branch changed. Every other one was there before; with none in a
+ * changed file, a merge moved something, so all of them are worth a look.
+ */
+export function typeLines(output, changed) {
+  const lines = String(output).split(/\r?\n/)
+  const errors = lines.filter(l => /^\s*(FAIL )?\S.*:\d+ TS\d+ /.test(l)).map(l => l.trim().replace(/^FAIL /, ''))
+  const mine = errors.filter(e => changed.some(f => e.startsWith(`${f}:`)))
+  return {
+    total: lines.map(l => l.match(/^(?:FAIL )?(\d+ type errors, (?:over the ceiling of|ceiling) \d+)/)?.[1]).find(Boolean) ?? 'names or sums that can\'t work',
+    errors: [...new Set(mine.length ? mine : errors)].slice(0, 30)
+  }
+}
+
+/**
  * The description with the command's own lines under "Commands run": the guard
  * wants result lines there, and these are the ones about to be pasted in
  */
 export function withLines(body, lines) {
   return String(body).replace(/^- Commands run, with their result lines:[^\r\n]*/m, label => [label, ...lines].join('\n'))
+}
+
+/**
+ * A migration this branch adds with a number below the base's newest: db:generate
+ * reads the highest file as the newest, so it fails until the chain renumbers it (#1133)
+ */
+export function behindNewest(added, onBase) {
+  const numbers = files => files.map(f => f.match(/(?:^|\/)(\d{4})_[^/]*\.sql$/)?.[1]).filter(Boolean).sort()
+  const mine = numbers(added)[0]
+  const newest = numbers(onBase).at(-1)
+  return mine && newest && mine < newest ? `migration ${mine} is below the base's newest, ${newest}: leave the pull request a draft until the chain has renumbered it` : ''
 }
 
 function run(cmd, args, opts = {}) {
@@ -91,7 +122,7 @@ async function main(number) {
     for (const m of ok ? [] : more) console.log(`     ${m}`)
   }
 
-  console.log('The whole unit suite, lint, db:generate, the docs guard and the trial merges. A few minutes.')
+  console.log('The whole unit suite, lint, types, db:generate, the security scans, the docs guard and the trial merges. A few minutes.')
   const t = run('npm', ['run', 'test:run'], { env })
   const { totals, failed } = testLines(t.out)
   note(t.status === 0, `\`npm run test:run\`: ${totals.join(', ') || 'no totals: it didn\'t run'}`, failed)
@@ -100,6 +131,9 @@ async function main(number) {
   const summary = stripVTControlCharacters(l.out).match(/\d+ problems? \([^)]*\)/)?.[0] ?? (l.status === 0 ? '0 problems' : 'it failed')
   note(l.status === 0, `\`npm run lint\`: ${summary}`, l.status === 0 ? [] : stripVTControlCharacters(l.out).trim().split(/\r?\n/).slice(-15))
 
+  const base = pr.base.ref
+  git('fetch', '-q', 'origin', base)
+
   const g = run('npm', ['run', 'db:generate'], { env, timeout: 120_000 })
   const written = git('status', '--porcelain', MIGRATIONS)
   if (written) {
@@ -107,10 +141,18 @@ async function main(number) {
     git('clean', '-fdq', '--', MIGRATIONS)
   }
   const none = g.status === 0 && !written && /No schema changes/.test(g.out)
-  note(none, `\`npm run db:generate\`: ${none ? 'No schema changes' : 'the schema and the newest snapshot differ (undone again here)'}`, none ? [] : [...written.split('\n').filter(Boolean), ...g.out.trim().split(/\r?\n/).slice(-8)])
+  const behind = none ? '' : behindNewest(git('diff', '--name-only', '--diff-filter=A', `origin/${base}...HEAD`, '--', MIGRATIONS).split('\n'), git('ls-tree', '--name-only', `origin/${base}`, `${MIGRATIONS}/`).split('\n'))
+  note(none, `\`npm run db:generate\`: ${none ? 'No schema changes' : behind || 'the schema and the newest snapshot differ (undone again here)'}`, none ? [] : [...written.split('\n').filter(Boolean), ...g.out.trim().split(/\r?\n/).slice(-8)])
 
-  const base = pr.base.ref
-  git('fetch', '-q', 'origin', base)
+  for (const { ok, line, more } of readyLines(scan({ since: `origin/${base}` }))) note(ok, line, more)
+
+
+  // Nuxt's own list of names first: one from before a merge calls a new name unknown, or an old one known
+  const p = run('npx', ['--no-install', 'nuxt', 'prepare'], { env, shell: process.platform === 'win32' })
+  const y = p.status === 0 ? run('node', ['scripts/type-slips.mjs'], { env }) : p
+  const types = typeLines(y.out, git('diff', '--name-only', `origin/${base}...HEAD`).split('\n'))
+  note(y.status === 0, `\`node scripts/type-slips.mjs\`: ${p.status !== 0 ? 'nuxt prepare failed' : y.status === 2 ? 'vue-tsc didn\'t run' : types.total}`, types.errors.length ? types.errors : stripVTControlCharacters(y.out).trim().split(/\r?\n/).slice(-8))
+
   const dir = mkdtempSync(join(tmpdir(), 'ready-'))
   try {
     writeFileSync(join(dir, 'body.md'), withLines(pr.body ?? '', proof))

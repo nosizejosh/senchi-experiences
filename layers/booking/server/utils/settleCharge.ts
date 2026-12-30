@@ -5,8 +5,7 @@ import { lockSlotsAndKin, placesFit, takeQuotedNights } from './staySpace'
 import { booking, bookingLine, bookingPayer, payment, paymentEvent, paymentRefund } from '~~/server/database/schema'
 import type { BookingStatus, PaymentEventData } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { tracePaymentIn } from '../../../activity/server/utils/trace'
+import { trace, tracePaymentIn } from '../../../activity/server/utils/trace'
 import { settleTransfer } from './payoutList'
 import { RefundUnclear, verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
 import { bookingMoney, notGivenBack, ownedAmounts, paidForTrip, towardTotal, tripMoney } from '../../shared/utils/payments'
@@ -17,7 +16,7 @@ import { isOwnRefundReference, matchRefund } from '../../shared/utils/refundNoti
 import { startPartnerClocks } from './partnerClock'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PARTNER_ANSWER_RULES, type PartnerAnswerRules } from '../../shared/utils/partnerAnswerRules'
-import { prepareRefund, refundPayment, refundTooSmall, sendRefund, type RefundReason } from './refundPayment'
+import { prepareRefund, refundTooSmall, sendRefund, type RefundReason } from './refundPayment'
 import { neverGoes, TOO_SMALL } from '../../shared/utils/refundRules'
 import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
@@ -73,7 +72,7 @@ async function processOnce(eventId: string): Promise<string> {
       if (verified.status !== 'success') throw new Error(`Paystack says ${e.reference} is ${verified.status}`)
       if (verified.amount !== e.amountPesewas || verified.currency !== e.currency) {
         note = 'the notice disagrees with Paystack; not applied'
-        await logAuditEvent({ category: 'payment', action: 'payment.notice_mismatch', targetType: 'payment', targetId: e.reference, status: 'failure', details: JSON.stringify({ notice: e.amountPesewas, verified: verified.amount }) })
+        await trace({ action: 'payment.notice_mismatch', subject: { type: 'payment', id: e.reference }, outcome: 'failure', facts: { noticePesewas: e.amountPesewas, verifiedPesewas: verified.amount } })
         await raiseAttention({ kind: 'notice_mismatch', key: `notice_mismatch:${e.id}`, reference: e.reference, amountPesewas: verified.amount, detail: `Paystack's notice said ${e.amountPesewas} pesewas ${e.currency}; Paystack's own record says ${verified.amount} ${verified.currency}. Nothing was changed.` })
       }
       else {
@@ -141,13 +140,13 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   if (!('audit' in result && result.audit)) await tracePaymentIn(reference, verified) // #990
 
   if ('audit' in result && result.audit) {
-    await logAuditEvent({ category: 'payment', action: result.audit.action, targetType: 'booking', targetId: result.audit.code, status: 'failure', details: JSON.stringify({ reference, verified: verified.amount }) })
+    await trace({ action: result.audit.action, subject: { type: 'booking', id: result.audit.code }, outcome: 'failure', facts: { reference, verifiedPesewas: verified.amount } })
     await raiseAttention({ kind: 'payment_mismatch', key: `mismatch:${reference}`, bookingCode: result.audit.code, reference, amountPesewas: verified.amount, detail: `Paystack took ${verified.amount} pesewas ${verified.currency}, which isn't what this payment was for. The payment is marked mismatch and the booking wasn't changed.` })
   }
   if ('steps' in result && result.steps) {
     let from = result.from
     for (const to of result.steps) {
-      await logAuditEvent({ category: 'booking', action: `booking.${to}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ from, reference, late: result.late || undefined }) })
+      await trace({ action: `booking.${to}`, subject: { type: 'booking', id: result.code }, facts: { from, reference, late: result.late || undefined } })
       from = to
     }
   }
@@ -186,11 +185,11 @@ type RefundRow = Pick<typeof paymentRefund.$inferSelect, 'paymentId' | 'amountPe
 const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => ownedAmounts(notGivenBack(payments.filter(p => !p.stayOrderId), refunds), refunds).filter(p => p.payerId === payerId)
 
 /**
- * Sends back the part of a payment its booking can't keep, once (#632): the
- * extra is worked out under the booking's lock and reserved there as a
- * pending refund, so Paystack's notice and our own check of the same payment
- * at the same moment send it once, never twice. A refund for a whole payment
- * can't be made twice anyway; a part could. The amount sent, or 0.
+ * Sends back what a booking can't keep of a payment, a part or all of it,
+ * once (#632, #1255): the amount is worked out under the booking's lock and
+ * reserved there as a pending refund, and only while the payment has none. So
+ * Paystack's notice and our own check of the same payment at the same moment
+ * send it once, never twice. The amount sent, or 0.
  */
 async function refundExtraOnce(paymentId: string, reason: RefundReason, extraOf: (tx: Tx, now: { bookingId: string, payments: PaymentRow[], refunds: RefundRow[] }) => Promise<number>): Promise<number> {
   const prepared = await getAdminDB().transaction(async (tx) => {
@@ -206,6 +205,14 @@ async function refundExtraOnce(paymentId: string, reason: RefundReason, extraOf:
   await sendRefund(prepared, { reason })
   return prepared.amount
 }
+
+/**
+ * A whole payment's refund, reserved only if nothing has reserved one since we
+ * looked: the minute's sweep on a split that ended, or this notice and our own
+ * check of the payment at once, may get there first. That is done, not an error
+ * that sends the notice round again (#1255). Whether this run sent it.
+ */
+const refundWholeOnce = async (pay: PaymentRow, reason: RefundReason) => await refundExtraOnce(pay.id, reason, async () => pay.amountPesewas) > 0
 
 /**
  * Gives a payment back in full when its booking can't keep it: a booking
@@ -228,7 +235,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
       if (await changePaymentExtra(db, pay) <= 0) return null
       const extra = await refundExtraOnce(pay.id, 'overpaid', tx => changePaymentExtra(tx, pay))
       if (!extra) return null
-      await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason: 'overpaid', weatherChange: true }) })
+      await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: b!.code }, outcome: 'pending', facts: { reference: pay.reference, reason: 'overpaid', weatherChange: true } })
       await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: extra, detail: `The organiser paid every part left of a weather change while someone else paid their own, so ${(extra / 100).toFixed(2)} cedis of it was refunded (overpaid).` })
       return { reason: 'overpaid' }
     }
@@ -239,16 +246,16 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
       await raiseAttention({ kind: 'refund_not_started', key: `change_late:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for a weather change after its deadline, or a change already paid. System → Weather leaves it for the host\'s owners and admins to refund on the booking\'s page.' })
       return null
     }
-    await refundPayment(pay.id, { reason: 'late_payment' })
-    await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason: 'late_payment', weatherChange: true }) })
+    if (!await refundWholeOnce(pay, 'late_payment')) return null
+    await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: b!.code }, outcome: 'pending', facts: { reference: pay.reference, reason: 'late_payment', weatherChange: true } })
     await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for a weather change that had ended (its time ran out or its places went) or was already paid, so it was refunded in full (late_payment).' })
     return { reason: 'late_payment' }
   }
   // An in-stay order's payment (#66, D310): kept only by the order it paid; anything else (paid after its places went, or twice) goes back in full
   if (pay.stayOrderId) {
     if (!await orderPaymentRefund(db, pay)) return null
-    await refundPayment(pay.id, { reason: 'late_payment' })
-    await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason: 'late_payment', inStay: true }) })
+    if (!await refundWholeOnce(pay, 'late_payment')) return null
+    await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: b!.code }, outcome: 'pending', facts: { reference: pay.reference, reason: 'late_payment', inStay: true } })
     await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for an in-stay order that had ended (its time ran out and its places went) or was already paid, so it was refunded in full (late_payment).' })
     return { reason: 'late_payment' }
   }
@@ -265,7 +272,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
     const reason: RefundReason = charge ? 'overpaid' : 'cancelled'
     const extra = await refundExtraOnce(pay.id, reason, async (tx, now) => bookingMoney(now.payments, now.refunds).netPesewas - bookingMoney(now.payments, now.refunds).refundPendingPesewas + await transfersPesewas(tx, now.bookingId) - charge)
     if (!extra) return null
-    await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason, cancellationCharge: true }) })
+    await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: b!.code }, outcome: 'pending', facts: { reference: pay.reference, reason, cancellationCharge: true } })
     await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: extra, detail: `The booking was cancelled and owes ${charge ? 'only its cancellation charge' : 'nothing'}, so ${(extra / 100).toFixed(2)} cedis of this payment was refunded (${reason}).` })
     return { reason }
   }
@@ -291,8 +298,8 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
     if (!sent) return null
     partial = sent
   }
-  else await refundPayment(pay.id, { reason })
-  await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason }) })
+  else if (!await refundWholeOnce(pay, reason)) return null
+  await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: b!.code }, outcome: 'pending', facts: { reference: pay.reference, reason } })
   const why = reason === 'late_payment' ? (b!.split ? 'It was a share paid after the group\'s deadline' : 'It was paid after its hold ran out and its places had gone') : reason === 'overpaid' ? (payer ? 'It was a second payment for a share already paid' : 'It was a second payment for a booking already paid') : 'It arrived for a booking that had ended'
   await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: partial ?? pay.amountPesewas, detail: `${why}, so ${partial ? `${(partial / 100).toFixed(2)} cedis of it was` : 'it was'} refunded (${reason}).` })
   return { reason }

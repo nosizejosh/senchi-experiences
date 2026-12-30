@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { memoryItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import type { StorageProvider } from '~~/server/services/file/types'
 import { mayDestroy, type DestroyBy } from '../../shared/utils/memories'
 
@@ -34,14 +34,11 @@ export async function destroyMemory(
   await storage.delete(item.objectKey)
   if (item.smallKey) await storage.delete(item.smallKey)
   await getAdminDB().delete(memoryItem).where(eq(memoryItem.id, item.id))
-  await logAuditEvent({
-    userId: 'sysAdmin' in by ? by.sysAdmin : 'forgotten' in by ? by.forgotten : 'partner' in by ? by.user : undefined,
-    category: 'memories',
+  await trace({
     action: 'job' in by ? 'memory_expired' : 'sysAdmin' in by ? 'memory_removed_for_abuse' : 'forgotten' in by ? 'memory_removed_guest_forgotten' : 'partner' in by ? 'memory_taken_back_by_photographer' : 'memory_removed',
-    targetType: 'memory_item',
-    targetId: item.id,
-    status: 'success',
-    details: JSON.stringify({ group: item.groupId, by: 'member' in by ? { member: by.member, role: by.role } : 'job' in by ? 'retention' : 'forgotten' in by ? 'guest forgotten' : 'partner' in by ? { partner: by.partner } : 'sys-admin', kind: item.kind, size: item.size })
+    userId: 'sysAdmin' in by ? by.sysAdmin : 'forgotten' in by ? by.forgotten : 'partner' in by ? by.user : undefined,
+    subject: { type: 'memory_item', id: item.id },
+    facts: { group: item.groupId, ...('member' in by ? { by: 'member', member: by.member, role: by.role } : 'partner' in by ? { by: 'partner', partner: by.partner } : { by: 'job' in by ? 'retention' : 'forgotten' in by ? 'guest_forgotten' : 'sys-admin' }), kind: item.kind, size: item.size }
   })
   return { ok: true }
 }

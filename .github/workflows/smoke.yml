@@ -8,14 +8,19 @@ name: Smoke test
 # restart (D22), that sign-up is by invitation only (D24), and the security
 # baseline: no data signed out, no secrets ever, System 404 for non-admins (D27).
 
-# Runs on pull requests that are ready for review (not drafts), and on releases to master; one that
-# changes only docs gets its status and nothing else (#881); not again when a pull request
-# merges into develop (D68). A newer push cancels the run it replaces.
+# A full run bills more than two hours of minutes, so it runs only where it is asked for (#1134, D423):
+# - on a ready pull request with the label `smoke`: the last of a chain, which holds all the others;
+# - on every release/* and hotfix/* pull request;
+# - at night on develop, unless this code passed already on one of those or an earlier night. A red night opens an issue.
+# Every other ready pull request gets its status from CI and the guards (scripts/merge-gate.mjs), and one that
+# changes only docs never runs it (D68, #881). A newer push cancels the run it replaces.
 # Draft and ready runs sit in different groups (#434): a draft push's run
 # always skips, and in the same group it cancelled the ready run started
 # a second earlier, so the smoke test silently never ran.
+# So does any label but `smoke` going on, and any label coming off: each has a group of its own, or it
+# would cancel the full test that is going.
 
-# One build job, then eight groups in parallel (#572, D233, D286, D344, D400), each with its own
+# One build job, then ten groups in parallel (#572, D233, D286, D344, D400, D424), each with its own
 # database and server from that build: about 40 minutes as one job became about
 # 15 to wait for (build included), and a failure in one group no longer hides the others.
 # Steps that leave something for a later step (.group-page, .live-page, the
@@ -23,12 +28,12 @@ name: Smoke test
 on:
   pull_request:
     branches: [master, develop]
-    types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [master]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  schedule:
+    - cron: '23 1 * * *'  # 01:23 GMT, on develop, the default branch
 
 concurrency:
-  group: smoke-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
+  group: smoke-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}${{ (github.event.action == 'unlabeled' || (github.event.action == 'labeled' && github.event.label.name != 'smoke')) && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 # The platform's name (D355), for the build (the manifest is made then) and the server. Not the
@@ -41,44 +46,59 @@ env:
 
 jobs:
   # The status a merge waits for, "All checks passed" (#881, docs/code/18-git-flow.md): pending from
-  # here, answered by the last job. A pull request that changes only docs skips everything between (D68).
-  # A draft gets no status, and the rule reads none as "not yet"
+  # here, answered by the last job when the full test runs, and by CI and the guards when it doesn't.
+  # A draft gets no status, and the rule reads none as "not yet". A label that isn't `smoke` changes nothing here
   gate:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (!contains(fromJSON('["labeled", "unlabeled"]'), github.event.action) || github.event.label.name == 'smoke'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
+      checks: read   # what CI and the guards have said
+      actions: read  # whether tonight's code has passed already
       statuses: write
     outputs:
-      docs: ${{ steps.start.outputs.docs }}
+      smoke: ${{ steps.start.outputs.smoke || steps.night.outputs.smoke }}
+      code: ${{ steps.code.outputs.id }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: code
+        name: Which code this is, docs left out
+        run: echo "id=$(node scripts/smoke-night.mjs code)" >> "$GITHUB_OUTPUT"
       - id: start
-        name: Say the checks have started, and whether only docs changed
+        name: Whether the full test runs, and yellow until the checks have answered
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
+          ACTION: ${{ github.event.action }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/merge-gate.mjs start
+      - id: night
+        name: Whether tonight runs, or this code has passed already
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CODE: ${{ steps.code.outputs.id }}
+        run: node scripts/smoke-night.mjs start
 
   # One production build for every group, packed so its files arrive as they were made
   build:
     needs: gate
-    if: needs.gate.outputs.docs != 'true'
+    if: needs.gate.outputs.smoke == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The build reads this and the name above; the rest is read when the server starts
     env:
       NUXT_NITRO_PRESET: node-server
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -93,7 +113,7 @@ jobs:
         # With the commit it was made from, checked after unpacking: the reason the stale-build guard can be off
         run: echo "$GITHUB_SHA" > .output/ci-build-sha && tar -czf smoke-build.tgz .output
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smoke-build
           path: smoke-build.tgz
@@ -115,10 +135,12 @@ jobs:
         # money: bookings, holds, rates, channels, quotes, partner answers and the settings that govern them; and Go hunts (#934) and People around (#935)
         # payments: weather changes paid and refunded, the daily check, receipts, payouts, gift cards, split payment (out of money when it ran past 25 minutes, #796, D344)
         # company: taxes, companies, their invoices, credit and links (out of money when it passed 25 minutes, #633), and partner logins (#854)
+        # rules: the rulebook, its measures, playbooks, approvals, the control room and the risks, and refunds with no clear answer (out of company when it passed 25 minutes, #1257)
         # guest: public API and agents, axe on the guest pages, offline, the guest flows and the treasure trail
         # browser: the back office's accessibility gate, and the real-browser checks of the back office, sign-in and the concierge (#977, D400)
-        # lighthouse: the phone-profile gate (about 11 minutes), after the two checks that leave pages for it, and the app on the phone (#980)
-        group: [admin, people, money, payments, company, guest, browser, lighthouse]
+        # lighthouse: the phone-profile gate on the pages anyone can open (27 pages, about 11 minutes)
+        # lighthouse-trips: the same gate on the pages of a trip (19, about 8 minutes), after the checks that leave them, and the app on the phone (#980, #1188)
+        group: [admin, people, money, payments, company, rules, guest, browser, lighthouse, lighthouse-trips]
     runs-on: ubuntu-latest
     timeout-minutes: 25  # a group past about 20 minutes is split, not given longer (#796, #977)
     services:
@@ -143,6 +165,8 @@ jobs:
       NUXT_APP_NOTIFY_EMAIL: ci@example.com
       # Named on receipts (#41, D101); receipts aren't sent without it
       NUXT_PUBLIC_SELLER_NAME: 82Brands (CI)
+      # In digits alone, as .env.example shows it: Nuxt then hands it over as a number (#1176)
+      NUXT_PUBLIC_SUPPORT_WHATSAPP: '233200000189'
       NUXT_APP_CONTACT_EMAIL: ci@example.com
       NUXT_BETTER_AUTH_SECRET: ci-smoke-secret-0123456789abcdef0123456789abcdef
       NUXT_SUPER_ADMIN_EMAILS: admin@example.com
@@ -186,9 +210,9 @@ jobs:
       FRESH_BUILD_SKIP: '1'
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -218,7 +242,7 @@ jobs:
             n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from product where slug like 'test-%' and kind = 'stay_night' and status = 'published'"); echo "published test stays: $n"; [ "$n" = "$(node -p 'require("./seeds/test-stays.json").lodges.length')" ]  # #203, one per lodge in the file (#215 added the fourth)
           fi
 
-      - name: Cross-tenant checks on tenant tables (#22, #74)
+      - name: "Cross-tenant checks on tenant tables (#22, #74)"
         if: matrix.group == 'admin'
         run: NODE_ENV=test node scripts/rls-cross-tenant.mjs
 
@@ -236,7 +260,7 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/senchi
           PGPASSWORD: postgres
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: smoke-build
 
@@ -248,6 +272,7 @@ jobs:
       - name: Start production server
         run: |
           NODE_ENV=production nohup node .output/server/index.mjs > server.log 2>&1 &
+          echo $! > server.pid
           for i in $(seq 1 30); do
             curl -sf http://localhost:3000/api/health && break
             sleep 2
@@ -257,7 +282,7 @@ jobs:
         # Back-office pages and host routes in these groups need membership, sys-admins included. In one job
         # the security step did this first and every later check relied on it (#572). Not in admin: its smoke
         # lines prove the sys-admin bypass (D24) before the security step adds the membership, as before
-        if: contains(fromJSON('["people", "money", "payments", "company", "guest", "browser", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["people", "money", "payments", "company", "rules", "guest", "browser", "lighthouse", "lighthouse-trips"]'), matrix.group)
         run: |
           q() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "$1"; }
           # The bootstrap creates the admin as the server starts and health can answer first: wait for it
@@ -359,7 +384,7 @@ jobs:
           check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":$ver,\"draftUpdatedAt\":\"2020-01-01T00:00:00.000Z\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 409 ]   # not the draft reviewed
           check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":$ver,\"draftUpdatedAt\":\"$at\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 200 ]; jq -e '.version == 1 and (.changes | index("Tagline")) != null' /tmp/body
           check $H/api/themes/lake-day-out; [ "$code" = 200 ]; grep -q 'home in Accra by dark' /tmp/body   # the cache was cleared
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'theme.publish'"); [ "$n" = 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'theme.publish'"); [ "$n" = 1 ]
           out="$(node scripts/seed-catalogue.mjs)"; echo "$out" | grep -q '(1 kept as published in System → Themes)'
           check -b /tmp/cj $H/api/admin/themes/lake-day-out; jq -e '.live.content.tagline == "A day on the Volta, home in Accra by dark." and .version == 1' /tmp/body; cp /tmp/body /tmp/live.json
           jq '{record: (.live | .defaultBundle = .defaultBundle[1:])}' /tmp/body > /tmp/draft.json   # a changed bundle on a bookable theme must be all published
@@ -382,7 +407,7 @@ jobs:
           check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" -d "$W" $H/api/admin/suggestions; [ "$code" = 200 ]; grep -q 'tight: 2 → 3' /tmp/body
           check -b /tmp/cj $H/api/admin/suggestions; jq -e '.weights.tight == 3 and .updatedAt != null' /tmp/body
           check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" -d "$(echo "$W" | jq -c '.tight = 2')" $H/api/admin/suggestions; [ "$code" = 200 ]  # back to the default for the checks below
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'suggestions.weights.update'"); [ "$n" -ge 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'suggestions.weights.update'"); [ "$n" -ge 1 ]
           check -X GET $H/api/admin/suggestions; [ "$code" = 401 ]
           echo "== System → AI and agents: assistants' visits and API calls are counted by month, with no address or user agent kept (#122, D113)"
           check -A 'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)' $H/api/v1/themes; [ "$code" = 200 ]
@@ -513,7 +538,7 @@ jobs:
           echo "== the quote carries the terms the guest agrees to, and any stop's own (#311, #273, D75)"
           jq -e '(.policy.refundTiers | length) == 3 and (.policy.cancellation | startswith("Cancel 14")) and (.ownTerms | type) == "array"' /tmp/body
           echo "== public API v1: published records only, no net rates, open to any site, 120 a minute (#118, D55)"
-          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 10 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
+          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 11 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
           check -D /tmp/hdr $H/api/v1/themes; [ "$code" = 200 ]; jq -e '[.themes[].slug] | index("lake-day-out") != null' /tmp/body; grep -qi '^access-control-allow-origin: \*' /tmp/hdr
           check $H/api/v1/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.planUrl != null and (.stops | map(select(.product == "dodi-island-cruise"))[0].published == false)' /tmp/body; nogrep -q 'Dodi World' /tmp/body
           check $H/api/v1/themes/no-such-theme; [ "$code" = 404 ]
@@ -624,7 +649,7 @@ jobs:
           check $H/plan/no-such-occasion; [ "$code" = 404 ]
           echo "== the 404 page is ours, and Tell me opens in place on occasion pages (#181, #183)"
           check -H 'accept: text/html' $H/no-such-page-anywhere; [ "$code" = 404 ]; grep -q 'drifted downstream' /tmp/body
-          grep -q 'https://wa.me/233' /tmp/body  # a person to ask on WhatsApp, even when lost (#189)
+          grep -q 'https://wa.me/233200000189' /tmp/body  # a person to ask on WhatsApp, even when lost (#189), at the number set (#1176)
           echo "== the two doors: Experiences and Stays (#196)"
           check $H/; grep -q 'aria-label="Start from"' /tmp/body; grep -q 'Escaping or celebrating?' /tmp/body
           check "$H/?start=stays"; [ "$code" = 200 ]; grep -q 'When are you coming?' /tmp/body; grep -q 'aria-current="page"' /tmp/body
@@ -693,7 +718,7 @@ jobs:
           check $H/icons/icon-512.png; [ "$code" = 200 ]
           check $H/; grep -q 'rel="manifest" href="/manifest.webmanifest"' /tmp/body; grep -q 'apple-touch-icon' /tmp/body
           echo "== Ask a person on WhatsApp on every guest page (#189)"
-          for p in / /lake-day-out /plan/lake-day-out /privacy; do check $H$p; grep -q 'https://wa.me/233' /tmp/body; done
+          for p in / /lake-day-out /plan/lake-day-out /privacy; do check $H$p; grep -q 'https://wa.me/233200000189' /tmp/body; done
           check $H/lake-day-out; [ "$code" = 200 ]; nogrep -q 'href="/#tell-me"' /tmp/body; grep -q 'Tell me in your own words' /tmp/body
           check $H/lake-day-out; grep -q '/plan/lake-day-out' /tmp/body
           echo "== approximate pounds, dollars and euros: public, answers even when the rate source is down (#195)"
@@ -754,14 +779,16 @@ jobs:
           held=$(grep -c '\[outbox\] email held, not sent' server.log || true)
           check -H 'content-type: application/json' -H "origin: $H" -d '{"email":"plain@example.com","redirectTo":"/reset-password"}' $H/api/auth/request-password-reset; [ "$code" = 200 ]
           sleep 1; n=$(grep -c '\[outbox\] email held, not sent' server.log || true); echo "held emails: $held -> $n"; [ "$n" -gt "$held" ]; nogrep -q 'plain@example.com' server.log
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'reset_password' and status = 'held'"); [ "$n" -ge 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'reset_password' and outcome = 'held'"); [ "$n" -ge 1 ]
           check -c /tmp/cjp -H 'content-type: application/json' -H "origin: $H" \
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
           [ "$code" = 200 ]
-          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes /admin/82brands/system/themes/lake-day-out /admin/82brands/system/suggestions /admin/82brands/system/ai-traffic; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; nogrep -q 'Paystack test console' /tmp/body; done
+          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes /admin/82brands/system/themes/lake-day-out /admin/82brands/system/suggestions /admin/82brands/system/ai-traffic /admin/82brands/system/pipeline; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; nogrep -q 'Paystack test console' /tmp/body; done
           check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/suggestions; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/ai-traffic; [ "$code" = 403 ]
+          check -b /tmp/cjp $H/api/admin/pipeline; [ "$code" = 403 ]; check $H/api/admin/pipeline; [ "$code" = 401 ]   # leads are 82Brands' own (D439)
+          check -b /tmp/cjp $H/api/admin/atlas; [ "$code" = 403 ]; check $H/api/admin/atlas; [ "$code" = 401 ]   # contacts and rates of what isn't on sale (D455)
           check -b /tmp/cjp $H/api/host/senchi/guests; [ "$code" = 403 ]
           check -b /tmp/cjp "$H/api/host/senchi/assistants?from=2026-01-01&to=2026-01-31"; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/themes; [ "$code" = 403 ]
@@ -832,8 +859,8 @@ jobs:
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from partner_profile where payout_recipient_ref = 'RCP_smokesteal'"); [ "$n" = 0 ]
           check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"agreement":{"cancellationScale":[{"minDaysBefore":7,"partnerKeepsPercent":50}]}}' $P; [ "$code" = 400 ]
           check -b /tmp/cj $P; [ "$(jq .agreement.guestDataDays /tmp/body)" = "$G1" ]
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and target_id = '$PAR' and status = 'success'"); [ "$n" -ge 1 ]
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and details ~ '\\+?[0-9]{9,}|RCP_'"); [ "$n" = 0 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'partner.update' and subject_id = '$PAR' and outcome = 'success'"); [ "$n" -ge 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from activity_event where action = 'partner.update' and concat(facts, change) ~ '\\+?[0-9]{9,}|RCP_'"); [ "$n" = 0 ]
           check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "$(body $G0)" $P; [ "$code" = 200 ]
           # The add-on partner types (#94): added as each, saved as each, anything else refused. "Zz" sorts after the partners the steps above and below take first
           for t in photographer banner food_trays laundry; do
@@ -850,6 +877,8 @@ jobs:
             nogrep -qi 'photograph\|branded banner' <(jq -c '.content.faqs // .content' /tmp/body)
           done
           echo "== System pages' data: audit log sorting, paging and search; users banned and promoted; sys-admin counts; database numbers (#339, feature map S1, S3, S4, S5)"
+          # Nothing is written there since #1037 (D427): a dozen rows from before, as production has
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into audit_log (category, action, target_type, created_at) select 'auth', case when n = 1 then 'reset_password' else '/sign-in/email' end, 'user', now() - make_interval(hours => n) from generate_series(1, 12) n"
           A=$H/api/admin/audit-logs
           check -b /tmp/cj "$A?limit=100&sortBy=createdAt&sortDir=asc"; [ "$code" = 200 ]
           jq -e '.total >= 10 and (.data | length) > 1 and ((.data | map(.createdAt)) == (.data | map(.createdAt) | sort))' /tmp/body > /dev/null
@@ -1084,13 +1113,29 @@ jobs:
           check -H 'content-type: application/csp-report' -d '{"csp-report":{"document-uri":"http://x/booking/SNCH-9?t=SECRET","effective-directive":"script-src-elem","blocked-uri":"https://evil.example/a.js?q=1"}}' $H/api/csp-report; [ "$code" = 204 ]
           sleep 1; grep -q '\[csp\] script-src-elem blocked=https://evil.example page=/booking/SNCH-9' server.log; nogrep -q 'SECRET' server.log
 
-      - name: Cross-tenant checks through the API (#74, #265)
+      - name: "Cross-tenant checks through the API (#74, #265)"
         if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/api-cross-tenant.mjs http://localhost:3000
 
-      - name: Two-step sign-in, and money routes need it (#48, D61, #269)
+      - name: Scouts, and everything they are refused (#1102, D441, D442)
+        if: matrix.group == 'admin'
+        run: |
+          echo "== a scout is refused every host, partner and organisation route; areas, prospects, visits"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/scout-check.mjs http://localhost:3000
+
+      - name: The atlas, its stages, merging and grid, and no contact or rate in any public route (#1109, D453 to D455)
+        if: matrix.group == 'admin'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the atlas: every public route and page read for a contact, a rate or a test note"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/atlas-check.mjs http://localhost:3000
+
+      - name: "Two-step sign-in, and money routes need it (#48, D61, #269)"
         if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1108,7 +1153,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/ask-help-check.mjs http://localhost:3000
 
-      - name: Bookings, holds and idempotency (#35, #42)
+      - name: "Bookings, holds and idempotency (#35, #42)"
         if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1141,8 +1186,9 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/channel-check.mjs http://localhost:3000
 
       - name: Ratings only from guests who went, shown once enough have rated, words read first (#742, D334)
-        # Before the accessibility and Lighthouse gates, which check the pages it keeps
-        if: contains(fromJSON('["guest", "browser", "lighthouse"]'), matrix.group)
+        # Before the accessibility and Lighthouse gates, which check the pages it keeps. In lighthouse too, so the lists
+        # there are measured with a rating in them (D464)
+        if: contains(fromJSON('["guest", "browser", "lighthouse", "lighthouse-trips"]'), matrix.group)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           KEEP_RATINGS=1 NODE_ENV=test node scripts/ratings-check.mjs http://localhost:3000
@@ -1159,7 +1205,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           CHROME_PATH=/usr/bin/google-chrome NODE_ENV=test node scripts/ride-vehicles-check.mjs http://localhost:3000
 
-      - name: Paystack notices stored, processed by a job, bookings paid; late payments (#37, #42)
+      - name: "Paystack notices stored, processed by a job, bookings paid; late payments (#37, #42)"
         if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1180,7 +1226,7 @@ jobs:
           NODE_ENV=test node scripts/partner-portal-check.mjs http://localhost:3000
 
       - name: The trip on the day, partner taps, check-in, share my trip (#132)
-        if: contains(fromJSON('["guest", "browser", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["guest", "browser", "lighthouse-trips"]'), matrix.group)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           echo "== the trip on the day: Now, taps, check-in, the family link"
@@ -1189,7 +1235,7 @@ jobs:
 
       # With the companies' checks: the money group is at its time limit (#796), and a company's credit pays for orders here (#723)
       - name: In-stay ordering, its money, the host's taps and refunds (#66)
-        if: contains(fromJSON('["company", "guest", "browser", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["company", "guest", "browser", "lighthouse-trips"]'), matrix.group)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           echo "== in-stay ordering: the card, the menu, orders, the host"
@@ -1229,6 +1275,48 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/host-booking-rules-check.mjs http://localhost:3000
+
+      - name: The rulebook, business limits as numbered rules (#1086, D430)
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/rulebook-check.mjs http://localhost:3000
+
+      - name: The rules' measures, by hand and against Reports (#1087, D431)
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/measures-check.mjs http://localhost:3000
+
+      - name: Playbooks, what a crossed rule does at each level, and its undo (#1089, D449)
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/playbooks-check.mjs http://localhost:3000
+
+      - name: Approvals, a yes to exactly what was shown, and money never by who asked (#1090, D451)
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/approvals-check.mjs http://localhost:3000
+
+      - name: Costs, cash and ad spend, typed and from a CSV (#1091, D432)
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/rule-entries-check.mjs http://localhost:3000
+
+      - name: The control room, its colours and what is behind each figure (#1088, D446)
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/control-room-check.mjs http://localhost:3000
+
+      - name: The risk register and the dates to keep (#1125, D447, D448)
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/risk-check.mjs http://localhost:3000
 
       - name: Launch terms, Paystack's fee and the largest transfer as settings (#659, D272)
         if: matrix.group == 'money'
@@ -1273,6 +1361,11 @@ jobs:
           NODE_ENV=test node scripts/back-office-check.mjs http://localhost:3000
           NODE_ENV=test node scripts/activity-check.mjs http://localhost:3000 # what happened, in the one event log (#990)
 
+      - name: The job worker keeps its minutes without asking the database all day (#1241, D465)
+        # About 65 seconds with nothing else using the server: the count is of every statement
+        if: matrix.group == 'admin'
+        run: NODE_ENV=test node scripts/job-pace-check.mjs
+
       - name: Today items that turn red are told once (#397, D129)
         if: matrix.group == 'admin'
         run: |
@@ -1308,8 +1401,8 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/cancel-check.mjs http://localhost:3000
 
-      - name: A refund whose answer from Paystack is lost stays pending, once, and refund notices with no id (#752, #777)
-        if: matrix.group == 'company'  # the money group is close to its time limit (#796)
+      - name: "A refund whose answer from Paystack is lost stays pending, once, and refund notices with no id (#752, #777)"
+        if: matrix.group == 'rules'  # beside the rules since the company group passed its limit too (#796, #1257)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/refund-lost-check.mjs http://localhost:3000
@@ -1348,7 +1441,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/founding-check.mjs http://localhost:3000
 
-      - name: Receipts by email and SMS after each payment and refund (#41, #44)
+      - name: "Receipts by email and SMS after each payment and refund (#41, #44)"
         if: matrix.group == 'payments'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1367,7 +1460,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/payout-check.mjs http://localhost:3000
 
-      - name: Paying hosts for their own stays and experiences, and what they are charged (#730, #731)
+      - name: "Paying hosts for their own stays and experiences, and what they are charged (#730, #731)"
         if: matrix.group == 'company'  # the money group is at its limit (#796)
         run: |
           echo "== paying hosts for their own stays and experiences"
@@ -1431,6 +1524,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/company-link-check.mjs http://localhost:3000
 
+      - name: The pipeline, leads and their quotes, won as Companies, 82Brands' alone (#1095, D439, D440)
+        if: matrix.group == 'company'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the pipeline: a host's admin and a partner's owner refused, quotes timed, a lead won"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/pipeline-check.mjs http://localhost:3000
+
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
         if: matrix.group == 'people'
         run: |
@@ -1479,14 +1581,14 @@ jobs:
           NODE_ENV=test node scripts/theme-first-day-check.mjs http://localhost:3000
 
       - name: Shared trip plans, codes, votes and organisers (#99, D160, D161)
-        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["guest", "lighthouse-trips"]'), matrix.group)
         run: |
           echo "== a plan shared with a group"
           # Keeps its group for the axe and Lighthouse steps (.group-page)
           KEEP_GROUP=1 SERVER_LOG=server.log NODE_ENV=test node scripts/group-check.mjs http://localhost:3000
 
-      - name: Memories, a group trip's private album (#133, D208 to D211, D240 to D242, #587)
-        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
+      - name: "Memories, a group trip's private album (#133, D208 to D211, D240 to D242, #587)"
+        if: contains(fromJSON('["guest", "lighthouse-trips"]'), matrix.group)
         run: |
           echo "== who sees an album, adding, removing, the 13 months and the anniversary note"
           # Keeps one album with photos for the axe and Lighthouse steps (.memories-page, .memories-key), and its guest of honour's invite page (D258)
@@ -1498,15 +1600,15 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/memories-partner-check.mjs http://localhost:3000
 
       - name: A paid booking's own page, kept for the gates (#488)
-        if: contains(fromJSON('["guest", "browser", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["guest", "browser", "lighthouse-trips"]'), matrix.group)
         run: |
           echo "== a paid booking's own page, kept for axe and Lighthouse"
           sleep 11  # one sign-in; let the rate-limit window pass (#126)
           KEEP_BOOKING=1 NODE_ENV=test node scripts/booking-page-check.mjs http://localhost:3000
 
-      # In the lighthouse group, which had the time when it came (#977)
+      # In the group that measures a trip's pages, which had the time when it came (#977)
       - name: The app offered in the page, and what it opens on (#980, D389)
-        if: matrix.group == 'lighthouse'
+        if: matrix.group == 'lighthouse-trips'
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -1540,7 +1642,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/creator-check.mjs http://localhost:3000
 
-      - name: Partners' own photos, days and closed dates (#744, #745, D324, D325)
+      - name: "Partners' own photos, days and closed dates (#744, #745, D324, D325)"
         if: matrix.group == 'people'
         env:
           CHROME_PATH: /usr/bin/google-chrome
@@ -1626,15 +1728,19 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node scripts/ui-sweep-selftest.mjs
 
-      - name: A plan survives no signal and a reload, and is priced again when back (#31, #255)
+      - name: "A plan survives no signal and a reload, and is priced again when back; so does a scout's day in the field (#31, #255, #1103)"
         if: matrix.group == 'guest'
         run: node scripts/offline-check.mjs http://localhost:3000
+
+      - name: Guest pages download no back-office text (#1166)
+        if: matrix.group == 'guest'
+        run: node scripts/guest-scripts.mjs http://localhost:3000
 
       - name: Guest flows in a real browser (#257)
         if: matrix.group == 'guest'
         run: node scripts/flow-check.mjs http://localhost:3000
 
-      - name: The treasure trail, its clip and Look around (#128, #129, #137, D306 to D308)
+      - name: "The treasure trail, its clip and Look around (#128, #129, #137, D306 to D308)"
         if: matrix.group == 'guest'
         env:
           CHROME_PATH: /usr/bin/google-chrome
@@ -1647,13 +1753,13 @@ jobs:
           ALBUM_PAGE="$(cat .memories-page 2>/dev/null)" ALBUM_KEY="$(cat .memories-key 2>/dev/null)" node scripts/trail-flow-check.mjs http://localhost:3000
 
       - name: Go hunts, a hunt between one group's teams (#934, D383, D386)
-        if: contains(fromJSON('["money", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["money", "lighthouse-trips"]'), matrix.group)
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
           echo "== who opens one, what a player is never sent, words, the wait, forgetting"
           sleep 11  # let the sign-in rate-limit window pass (#126)
-          # Leaves one hunt: the money group plays it in a browser, the lighthouse group scores its page (.hunt-page)
+          # Leaves one hunt: the money group plays it in a browser, the lighthouse-trips group scores its page (.hunt-page)
           KEEP_HUNT=1 SERVER_LOG=server.log NODE_ENV=test node scripts/hunt-check.mjs http://localhost:3000
 
       - name: A hunt played on a phone (#934)
@@ -1665,7 +1771,7 @@ jobs:
           NODE_ENV=test node scripts/hunt-flow-check.mjs http://localhost:3000
 
       - name: Tour organisers, their page and trips open to join (#892, D415 to D418)
-        if: matrix.group == 'lighthouse'
+        if: matrix.group == 'lighthouse-trips'
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -1675,13 +1781,13 @@ jobs:
           KEEP_ORGANISER=1 SERVER_LOG=server.log NODE_ENV=test node scripts/organiser-check.mjs http://localhost:3000
 
       - name: People around, who is shown what (#935, D384, D387)
-        if: contains(fromJSON('["money", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["money", "lighthouse-trips"]'), matrix.group)
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
           echo "== off by default, who has it, tables, what one guest is never sent of another, forgetting"
           sleep 11  # let the sign-in rate-limit window pass (#126)
-          # Leaves it on, with five trips: the money group uses them in a browser, the lighthouse group scores one's page (.around-page)
+          # Leaves it on, with five trips: the money group uses them in a browser, the lighthouse-trips group scores one's page (.around-page)
           KEEP_AROUND=1 SERVER_LOG=server.log NODE_ENV=test node scripts/around-check.mjs http://localhost:3000
 
       - name: People around on a phone (#935)
@@ -1731,27 +1837,50 @@ jobs:
         # The browser check first: the API check takes the month past its cap, and the site keeps "off" for 30 seconds
         run: NODE_ENV=test node scripts/concierge-flow-check.mjs http://localhost:3000
 
+      - name: The AI desks, their switch, cap, tools and tasks, through the one gateway (#1093, D435)
+        if: matrix.group == 'browser'
+        # Before the concierge's own check, which takes the guests' month past its cap
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/ai-desks-check.mjs http://localhost:3000
+
       - name: The AI concierge, its tools, limits, cap and System page (#61, D248 to D252)
         if: matrix.group == 'browser'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/concierge-check.mjs http://localhost:3000
 
-      - name: Lighthouse gate on a phone profile (#115, D52)
+      # The gate in two halves, side by side: in one it ran into the group's 25 minutes (#1188, D424). Every page keeps
+      # its three runs and its bars (D52). `LHCI_PAGES` says which half; tests/unit/platform/lighthouse-pages.test.ts
+      # holds them to every page there is
+      - name: Lighthouse gate on a phone profile, the pages anyone can open (#115, D52)
         if: ${{ !cancelled() && matrix.group == 'lighthouse' }}  # like axe: never hidden by another check's failure
         env:
           CHROME_PATH: /usr/bin/google-chrome
+          LHCI_PAGES: public
         run: |
           set -e
           # Warm the server first so the first page isn't measured cold
           for p in / /lake-day-out /plan/lake-day-out /saved; do curl -s -o /dev/null http://localhost:3000$p; done
           EXP=$(curl -s http://localhost:3000/api/experiences)
           STAY=$(echo "$EXP" | jq -r '[.[] | select(.kind=="stay_night")][0].slug // empty')
-          THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night")][0].slug // empty')
+          THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night" and (.trail | not))][0].slug // empty')  # not the walk below, or it is measured twice and this never
           # Warm those two as well (#243): the first visit compiles their server code
           WALK=$(echo "$EXP" | jq -r '[.[] | select(.trail)][0].slug // empty')  # its treasure trail and Look around (#128, #137)
           [ -n "$WALK" ] && node scripts/photo-page-fixture.mjs "$WALK"  # with photos of our own (#744): Unsplash is blocked here, so no other page's photos are measured
           for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK}; do curl -s -o /dev/null http://localhost:3000$p; done
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK}"
+          npx lhci autorun --config=./lighthouserc.cjs
+          [ -n "$STAY" ] && [ -n "$THING" ] && [ -n "$WALK" ] || { echo "::error::no stay, experience or treasure trail on sale: its page wasn't measured"; exit 1; }
+
+      - name: Lighthouse gate on a phone profile, the pages of a trip (#115, D52)
+        if: ${{ !cancelled() && matrix.group == 'lighthouse-trips' }}
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          LHCI_PAGES: trips
+        run: |
+          set -e
+          for p in / /lake-day-out /plan/lake-day-out; do curl -s -o /dev/null http://localhost:3000$p; done
           GROUP=$(cat .group-page 2>/dev/null)  # a shared plan (#99), left by the group check
           for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done
           LIVE=$(cat .live-page 2>/dev/null)  # the live day and the family page (#132), left by the trip companion check
@@ -1766,23 +1895,24 @@ jobs:
           for p in $INSTAY; do curl -s -o /dev/null "http://localhost:3000$p"; done
           RATED=$(cat .rating-pages 2>/dev/null)  # a past trip asking How was it? and a rated product (#742), left by the ratings check
           for p in $RATED; do curl -s -o /dev/null "http://localhost:3000$p"; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} $GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED $(cat .hunt-page 2>/dev/null) $(cat .around-page 2>/dev/null) $(cat .organiser-page 2>/dev/null)"
+          export LHCI_EXTRA="$GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED $(cat .hunt-page 2>/dev/null) $(cat .around-page 2>/dev/null) $(cat .organiser-page 2>/dev/null)"
           npx lhci autorun --config=./lighthouserc.cjs
           [ -n "$BOOKING" ]
+          [ -n "$GROUP" ] && [ -n "$LIVE" ] && [ -n "$ALBUM" ] || { echo "::error::no .group-page, .live-page or .memories-page: a shared plan, a live day or an album wasn't measured"; exit 1; }
           [ -n "$INSTAY" ] || { echo "::error::no .in-stay-page: the flat's card wasn't measured"; exit 1; }
           [ -s .hunt-page ] && [ -s .around-page ] || { echo "::error::no .hunt-page or .around-page: a hunt or People around wasn't measured"; exit 1; }
           [ -s .organiser-page ] || { echo "::error::no .organiser-page: an organiser's page and an open trip weren't measured"; exit 1; }
           [ -n "$RATED" ] || { echo "::error::no .rating-pages: How was it? and a rated page weren't measured"; exit 1; }
 
       - name: Lighthouse numbers per page
-        if: always() && matrix.group == 'lighthouse'
+        if: ${{ always() && contains(fromJSON('["lighthouse", "lighthouse-trips"]'), matrix.group) }}
         run: node scripts/lhci-summary.mjs .lighthouseci/reports
 
       - name: Lighthouse reports
-        if: always() && matrix.group == 'lighthouse'
-        uses: actions/upload-artifact@v7
+        if: ${{ always() && contains(fromJSON('["lighthouse", "lighthouse-trips"]'), matrix.group) }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lighthouse-reports
+          name: ${{ matrix.group }}-reports
           path: .lighthouseci/reports
           if-no-files-found: ignore
 
@@ -1795,10 +1925,11 @@ jobs:
           ai() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select coalesce(sum(count), 0) from ai_traffic where kind = 'api' and client = 'perplexity.ai'"; }
           p0=$(ai)
           for i in 1 2 3; do curl -s -o /dev/null -A 'Mozilla/5.0 (compatible; Perplexity-User/1.0)' $H/api/v1/themes; done
-          pkill -f '.output/server/index.mjs'
-          for i in $(seq 1 30); do pgrep -f '.output/server/index.mjs' > /dev/null || break; sleep 1; done  # the write runs as it shuts down
+          pid=$(cat server.pid); kill "$pid"  # by its number: a search for its path finds the shell this runs in too (#1047)
+          for i in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done  # the write runs as it shuts down
           p1=$(ai); echo "perplexity.ai API calls across the restart: $p0 -> $p1"; [ $((p1 - p0)) = 3 ]
           NODE_ENV=production nohup node .output/server/index.mjs >> server.log 2>&1 &
+          echo $! > server.pid
           for i in $(seq 1 30); do curl -sf $H/api/health > /dev/null && break; sleep 2; done
           curl -s -b /tmp/cj $H/api/auth/get-session > /tmp/body
           grep -q "$NUXT_SUPER_ADMIN_EMAILS" /tmp/body || { echo "Session lost on restart"; cat /tmp/body; exit 1; }
@@ -1806,14 +1937,14 @@ jobs:
           m=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from member m join organization o on o.id = m.organization_id where o.slug = '82brands'")
           echo "organisations: $n, members: $m"; [ "$n" = 1 ] && [ "$m" = 1 ]
 
-      - name: WhatsApp, end to end with a stand-in Meta (#43, #507, #61, D299 to D302)
+      - name: "WhatsApp, end to end with a stand-in Meta (#43, #507, #61, D299 to D302)"
         if: matrix.group == 'people'
         # Last in its group with the one after it: each starts its own server with WhatsApp on. Every check before this one ran with it off,
         # as it ships, and a server left running would send these messages by SMS
         run: |
           set -e
-          pkill -f '.output/server/index.mjs'
-          for i in $(seq 1 30); do pgrep -f '.output/server/index.mjs' > /dev/null || break; sleep 1; done
+          pid=$(cat server.pid); kill "$pid"  # by its number: a search for its path finds the shell this runs in too (#1047)
+          for i in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
           SERVER_LOG=server.log NODE_ENV=test node scripts/whatsapp-check.mjs
 
       - name: Weather news WhatsApp still owes a guest abroad (#831, D362)
@@ -1828,7 +1959,7 @@ jobs:
             echo "Unhandled errors in server log"; exit 1
           fi
 
-      - name: No guest contact details in the server log (D87, #328)
+      - name: "No guest contact details in the server log (D87, #328)"
         if: ${{ !cancelled() }}
         run: |
           # The guests the booking, payment, interest and booking-page checks above used, and the partner
@@ -1843,10 +1974,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           # Security baseline rule 7. Every check above signs people up, in and out, and wrong; a setting's key may hold "@<host id>"
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from audit_log where coalesce(target_id, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' or coalesce(details, '') ~ '[^@ ]+@[^@ ]+[.][a-z]'")
-          echo "audit rows with an email address: $n"
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from activity_event e left join activity_words w on w.event_id = e.id where concat_ws(' ', e.subject_id, e.facts, e.change, w.about, w.reason, w.error) ~ '[^@ ]+@[^@ ]+[.][a-z]'")
+          echo "events with an email address: $n"
           if [ "$n" != 0 ]; then
-            PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select action, target_type, count(*) from audit_log where coalesce(target_id, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' or coalesce(details, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' group by 1, 2"
+            PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select e.action, e.subject_type, count(*) from activity_event e left join activity_words w on w.event_id = e.id where concat_ws(' ', e.subject_id, e.facts, e.change, w.about, w.reason, w.error) ~ '[^@ ]+@[^@ ]+[.][a-z]' group by 1, 2"
             exit 1
           fi
 
@@ -1857,7 +1988,8 @@ jobs:
   # The answer. Runs whatever happened above, so a cancelled or failed group is said, not left yellow
   verdict:
     needs: [gate, build, smoke]
-    if: always() && github.event_name == 'pull_request' && needs.gate.result != 'skipped'
+    # A gate that failed before it could say counts too: a green from before must not stand
+    if: always() && github.event_name == 'pull_request' && (needs.gate.result == 'failure' || needs.gate.outputs.smoke == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -1866,7 +1998,22 @@ jobs:
       checks: read
       statuses: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # So the night after a chain merges is skipped (#1134). Before the answer, which can be no for a guard's sake
+      - name: Leave word that this code passed
+        if: needs.smoke.result == 'success'
+        continue-on-error: true  # at worst a night runs again
+        run: echo "$CODE" > smoke-passed.txt
+        env:
+          CODE: ${{ needs.gate.outputs.code }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.smoke.result == 'success'
+        continue-on-error: true  # at worst a night runs again
+        with:
+          name: smoke-passed-${{ needs.gate.outputs.code }}
+          path: smoke-passed.txt
+          retention-days: 90
+          overwrite: true
       - name: Smoke test, CI and the guards
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1875,3 +2022,38 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/merge-gate.mjs finish
+
+  # A night that didn't pass opens an issue, or adds to the one that is open. By itself, so nothing
+  # a pull request runs has a token that can write issues
+  night:
+    needs: [gate, build, smoke]
+    if: always() && github.event_name == 'schedule' && needs.gate.outputs.smoke != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Leave word that this code passed
+        if: needs.smoke.result == 'success'
+        run: echo "$CODE" > smoke-passed.txt
+        env:
+          CODE: ${{ needs.gate.outputs.code }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.smoke.result == 'success'
+        with:
+          name: smoke-passed-${{ needs.gate.outputs.code }}
+          path: smoke-passed.txt
+          retention-days: 90
+          overwrite: true
+      - name: Open an issue for a red night
+        if: needs.smoke.result != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/smoke-night.mjs finish

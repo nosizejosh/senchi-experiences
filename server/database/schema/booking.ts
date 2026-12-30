@@ -185,6 +185,8 @@ export const booking = pgTable('booking', {
   teamBudget: jsonb('team_budget').$type<{ company: string, allowancePesewas: number, people: number, allowancesPesewas?: number }>(),
   /** Confirmed on credit (#583, D254): when, and the day what is left is due (the trip's last day plus the company's days) */
   onCreditAt: timestamp('on_credit_at', { withTimezone: true }),
+  /** When staff last sent each kind of message (booking, quote…), so two taps are one message (#378; its own state since #1037, D427) */
+  messagesSent: jsonb('messages_sent').$type<Record<string, string>>(),
   creditDueOn: date('credit_due_on'),
   /**
    * Cancelled on credit with the app invoicing the charge (#632, D287): what the terms keep, 0 for nothing; the day it is
@@ -709,8 +711,8 @@ export const pushReminder = pgTable('push_reminder', {
  * A reminder to one payer on a split booking (#102, D218): the payer's own
  * ledger for the guest message dispatcher, one row per round and channel.
  * Rounds: `start` (just after the split), `last` (three hours before the
- * deadline), `balance7` and `balance1` (before the balance date of a split
- * paid by deposit), and `nudge:<n>` when an organiser taps Remind (the n-th).
+ * deadline), `balance7:<date>` and `balance1:<date>` (before the balance date
+ * of a split paid by deposit, #1000, D461; without the date before that), and `nudge:<n>` when an organiser taps Remind (the n-th).
  * Never holds an address, a number or the text.
  */
 export const payerReminder = pgTable('payer_reminder', {
@@ -738,7 +740,7 @@ export const payerReminder = pgTable('payer_reminder', {
     columns: [t.bookingId, t.organizationId],
     foreignColumns: [booking.id, booking.organizationId]
   }).onDelete('cascade'),
-  check('payer_reminder_round_check', sql`${t.round} ~ '^(start|last|balance7|balance1|nudge:[0-9]{1,4})$'`),
+  check('payer_reminder_round_check', sql`${t.round} ~ '^(start|last|balance[17](:[0-9]{4}-[0-9]{2}-[0-9]{2})?|nudge:[0-9]{1,4})$'`),
   check('payer_reminder_channel_check', sql`${t.channel} in ('email', 'sms', 'whatsapp')`),
   check('payer_reminder_status_check', sql`${t.status} in ('sending', 'sent', 'held', 'no_address', 'not_configured', 'failed')`)
 ])
@@ -1203,7 +1205,9 @@ export const invoice = pgTable('invoice', {
   replacedBy: text('replaced_by'),
   /** Emailed to the company's billing email from the app (#584, D255): when last, and how many times */
   lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
-  sentCount: integer('sent_count').notNull().default(0)
+  sentCount: integer('sent_count').notNull().default(0),
+  /** What became of the last email: sent, or held in the outbox (D255; its own state since #1037, D427) */
+  lastSendResult: text('last_send_result')
 }, t => [
   unique('invoice_year_seq_unique').on(t.year, t.seq),
   foreignKey({

@@ -90,6 +90,6 @@ System → Test Lab → **Rounds**.
 System → Test Lab → **Pay**.
 
 - The month's list: each tester's verified time, pay for time, bonus (with the number of new issues) and total, their MoMo details, and the total for everyone. Red when a tester went over their hours; a warning when everyone together passes the monthly cap: agree it with Finance before paying.
-- **Download CSV** for paying by mobile money from 82Brands' account. Each download is recorded in the audit log.
+- **Download CSV** for paying by mobile money from 82Brands' account. Each download is a line in System → Activity.
 - **Rates:** per verified hour, bonus per new issue, the bonus limit (% of the base), hours per tester a month, the all-testers monthly cap, and how far verified time can exceed the expected time. They start at Finance's estimates (GH₵35, GH₵10, 10%, 8 hours, GH₵2,500, 1.5 times) and apply at once, including to this month's list.
 

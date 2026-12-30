@@ -43,7 +43,9 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { sameDayFor } from './lib/new-day.mjs'
 import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
+import { clearEvents, readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -155,6 +157,7 @@ await new Promise(r => model.listen(4013, '127.0.0.1', r))
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 
 const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
 boss.on('error', () => {})
@@ -268,7 +271,7 @@ try {
   }, 3000)
 
   // A busy two hours: more bookings' events than one run sends. Those already dealt with must never hide a new one
-  await db.query(`INSERT INTO audit_log (category, action, target_type, target_id, status, details, created_at) SELECT 'booking', 'booking.confirmed', 'booking', 'AAWA-' || n, 'success', '{}', now() - interval '5 minutes' FROM generate_series(1, 210) n`)
+  await db.query(`INSERT INTO activity_event (id, level, kind, actor_kind, action, booking_id, booking_code, at) SELECT gen_random_uuid(), 'platform', 'booking', 'system', 'booking.confirmed', gen_random_uuid(), 'AAWA-' || n, now() - interval '5 minutes' FROM generate_series(1, 210) n`)
 
   console.log('== the webhook answers Meta only')
   let g = await fetch(`${H}/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=${VERIFY}&hub.challenge=12345`)
@@ -373,14 +376,16 @@ try {
   const b6 = await book(GUEST, [ASK], inDays(36))
   await pay(b6)
   await waitFor(() => sent(PARTNER, 'partner_ask').length === 3)
+  // The email has a row of its own since #1007
+  const askOnWhatsApp = async () => (await logs(b6.code, 'partner_ask')).find(x => x.template)
   const texted = () => texts(PARTNER).filter(t => t.message.includes('waiting') || t.message.includes('answer by') || t.message.includes('Answer by'))
-  await waitFor(async () => (await logs(b6.code, 'partner_ask'))[0]?.status === 'sent', 10_000)
+  await waitFor(async () => (await askOnWhatsApp())?.status === 'sent', 10_000)
   const beforeText = texts(PARTNER).length
-  await db.query(`UPDATE message_log SET sent_at = now() - interval '31 minutes' WHERE kind = 'partner_ask' AND subject = $1`, [(await lineOf(b6.code)).id])
+  await db.query(`UPDATE message_log SET sent_at = now() - interval '31 minutes' WHERE kind = 'partner_ask' AND channel = 'whatsapp' AND subject = $1`, [(await lineOf(b6.code)).id])
   await waitFor(() => texts(PARTNER).length > beforeText)
-  await logged1(b6.code, 'partner_ask', m => m.cover === 'sent')
-  l = await logs(b6.code, 'partner_ask')
-  check(texts(PARTNER).length === beforeText + 1 && l[0].cover === 'sent' && l[0].cover_text === null, `one text to the partner (${texts(PARTNER).length - beforeText}, ${l[0].cover})`)
+  await waitFor(async () => (await askOnWhatsApp())?.cover === 'sent', 30_000)
+  const covered = await askOnWhatsApp()
+  check(texts(PARTNER).length === beforeText + 1 && covered.cover === 'sent' && covered.cover_text === null, `one text to the partner (${texts(PARTNER).length - beforeText}, ${covered.cover})`)
   check(texted().length <= 1 && !(await logs(b6.code, 'payment_receipt'))[0].cover, 'and none yet for a receipt, which can wait')
 
   console.log('== weather news by WhatsApp is handled once, not looked at again every minute (#817)')
@@ -470,7 +475,7 @@ try {
   const c = await admin('GET', `/api/host/senchi/bookings/${b3.code}/cancel?why=full_refund`)
   await db.query(`UPDATE booking SET status = 'cancelled', cancel_reason = 'full_refund', cancelled_at = now() WHERE code = $1`, [b3.code])
   await db.query(`UPDATE booking_line SET status = 'cancelled' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b3.code])
-  await db.query(`INSERT INTO audit_log (category, action, target_type, target_id, status, details, created_at) VALUES ('booking', 'booking.cancelled', 'booking', $1, 'success', '{}', now())`, [b3.code])
+  await db.query(`INSERT INTO activity_event (id, level, kind, organization_id, actor_kind, action, booking_id, booking_code, subject_type, subject_id) SELECT gen_random_uuid(), 'tenant', 'money', organization_id, 'system', 'booking.cancelled', id, code, 'booking', code FROM booking WHERE code = $1`, [b3.code])
   check(c.status === 200, `the cancel preview still answers (got ${c.status})`)
   const gone = await waitFor(() => sent(PARTNER, 'partner_cancelled')[0])
   check(!!gone && values(gone)[2] === b3.code && sent(PARTNER, 'partner_cancelled').length === 1, 'the partner is told not to expect them; the partner who said no isn\'t')
@@ -502,8 +507,11 @@ try {
   check((await logs(b5.code, 'payment_receipt'))[0]?.status === 'held' && sent(HELD).length === 0 && texts(HELD).length === 0, 'a number not on the allowlist: held, and no text in its place')
 
   console.log('== the calendar\'s messages')
+  // Each date below counts from today, and the server's jobs read them by their own today (#1053)
+  await sameDayFor(3)
   await db.query(`UPDATE booking SET on_date = current_date + 2, created_at = now() - interval '20 days', balance_due_date = current_date, balance_pesewas = 40000, total_pesewas = deposit_pesewas + 40000 WHERE code = $1`, [b1.code])
-  await db.query(`UPDATE booking_line SET on_date = current_date + 1, start_time = to_char(now() at time zone 'UTC' - interval '20 minutes', 'HH24:MI') WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])
+  // A day less 20 minutes from now, its date and time from the one moment: taken apart, the time wrapped to 23:45 just after midnight and the stop was two days off (#1053)
+  await db.query(`UPDATE booking_line SET (on_date, start_time) = (SELECT at::date, to_char(at, 'HH24:MI') FROM (SELECT (now() at time zone 'UTC') + interval '23 hours 40 minutes' AS at) x) WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])
   // Two more trips that ended the same day: a funeral, and one with no stop anybody sells, so nothing to rate
   const quiet = await book(GUEST, [INSTANT], inDays(37), 'funeral-weekend')
   const nothing = await book(GUEST, [INSTANT], inDays(38))
@@ -586,11 +594,13 @@ try {
   await taps(STRANGER, `change:yes:${(await changeRow()).id}:${partnerId}`)
   await sleep(2500)
   check((await changeRow()).status === 'asked', 'another business\'s Yes changes nothing')
+  const heard = sent(PARTNER).filter(m => m.type === 'text').length
   await taps(PARTNER, `change:yes:${(await changeRow()).id}:${partnerId}`)
   await waitFor(async () => (await changeRow()).status !== 'asked', 15_000)
   const c8 = await changeRow()
   check(['held', 'applied'].includes(c8.status) && c8.suppliers.every(s => s.answer === 'yes' && s.by === 'partner'), `their Yes is taken (${c8.status})`)
-  await waitFor(() => lastText(PARTNER).includes(`booking ${b8.code}`), 10_000)
+  // The answer to this Yes: the last text before it names the booking too
+  await waitFor(() => sent(PARTNER).filter(m => m.type === 'text').length > heard, 10_000)
   check(c8.status === 'applied' ? lastText(PARTNER).includes('is made') : lastText(PARTNER).includes('isn\'t final yet'), 'and the answer says whether it is final')
 
   // A partner with no login: Yes and No need none, and no text goes in its place, since its link would
@@ -805,6 +815,17 @@ try {
   check(r.status === 409, `after 24 hours it is refused (got ${r.status})`)
   r = await admin('POST', `/api/host/senchi/chats/${chat.id}/done`, {})
   check(r.status === 200 && (await db.query(`SELECT state FROM whatsapp_chat WHERE id = $1`, [chat.id])).rows[0].state === 'concierge', 'Done hands it back to the concierge')
+  // At the month's cap a person answers at once, though the site last looked a moment ago and had room (#1200)
+  await says(GUEST_CHAT, 'how much for 3 of us?')
+  await waitFor(() => lastText(GUEST_CHAT).startsWith('That day'), 25_000)
+  const spent = (await db.query(`UPDATE concierge_spend SET cost_micro_usd = cost_micro_usd + 1000000000 WHERE month = date_trunc('month', now() at time zone 'utc')::date RETURNING cost_micro_usd`)).rowCount
+  const [askedBefore, sentBefore] = [asked.length, sent(GUEST_CHAT).length]
+  await says(GUEST_CHAT, 'and for 4 of us?')
+  await waitFor(() => sent(GUEST_CHAT).length > sentBefore, 15_000)
+  const full = (await db.query(`SELECT state, reason FROM whatsapp_chat WHERE id = $1`, [chat.id])).rows[0]
+  check(spent === 1 && full.state === 'person' && full.reason === 'limit' && asked.length === askedBefore && !lastText(GUEST_CHAT).startsWith('That day'), `at the cap a person answers, and no model is asked (${full.state}, ${full.reason}: ${lastText(GUEST_CHAT).slice(0, 60)})`)
+  await db.query(`UPDATE concierge_spend SET cost_micro_usd = cost_micro_usd - 1000000000 WHERE month = date_trunc('month', now() at time zone 'utc')::date`)
+  await admin('POST', `/api/host/senchi/chats/${chat.id}/done`, {})
   await says(GUEST_CHAT, 'STOP')
   await waitFor(() => lastText(GUEST_CHAT).startsWith('Done: no more'), 15_000)
   r = await admin('POST', `/api/host/senchi/chats/${chat.id}/reply`, { text: 'One more thing' })
@@ -823,7 +844,7 @@ try {
   const kinds = new Set(named.map(m => m.template.name))
   check(!!BRAND && kinds.size >= 12 && named.every(m => allValues(m).filter(v => v === BRAND).length === 1), `every template sent says the platform's name once (${named.length} messages, ${kinds.size} kinds)`)
   r = await admin('GET', '/api/admin/whatsapp')
-  check(r.status === 200 && r.json.on && r.json.templates.length === 23 && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, 23 templates not sent yet, no secret (got ${r.status}, ${r.json?.templates?.length})`)
+  check(r.status === 200 && r.json.on && r.json.templates.length === 24 && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, 24 templates not sent yet, no secret (got ${r.status}, ${r.json?.templates?.length})`)
   r = await admin('POST', '/api/admin/whatsapp/templates', { confirm: true })
   check(r.status === 403 && !Object.keys(listed).length, `sending them to Meta needs two-step sign-in (got ${r.status})`)
 
@@ -860,7 +881,7 @@ finally {
   await db.query(`DELETE FROM concierge_conversation WHERE theme = 'whatsapp'`)
   await db.query(`DELETE FROM whatsapp_chat WHERE contact = ANY($1)`, [people])
   await db.query(`DELETE FROM whatsapp_event`)
-  await db.query(`DELETE FROM audit_log WHERE target_id LIKE 'AAWA-%'`)
+  await clearEvents(db, `booking_code LIKE 'AAWA-%'`)
   await db.query(`DELETE FROM whatsapp_stop`)
   if (list.length) {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [list])

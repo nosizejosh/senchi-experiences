@@ -20,6 +20,7 @@ import { createServer } from 'node:http'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -49,6 +50,7 @@ const arkesel = createServer((req, res) => {
 await new Promise(r => arkesel.listen(Number(new URL(smsBase).port), r))
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const RUN = randomUUID().slice(0, 6)
 const GUEST_EMAIL = `message-check-${RUN}@example.test`
@@ -107,7 +109,7 @@ try {
   }
 
   await db.query(`UPDATE booking SET quote_valid_until = current_date - 1 WHERE code = $1`, [q.code])
-  await db.query(`DELETE FROM audit_log WHERE target_id = $1 AND action = 'booking.message_sent'`, [q.code])
+  await db.query(`UPDATE booking SET messages_sent = NULL WHERE code = $1`, [q.code])
   r = await send(q, 'quote')
   check(r.status === 409 && /ran out/.test(r.text), `a quote that ran out isn't sent (got ${r.status})`)
 
@@ -130,7 +132,7 @@ try {
   await db.query(`UPDATE booking SET on_credit_at = now(), status = 'confirmed', total_pesewas = $2 WHERE code = $1`, [s.code, paidIn.n + 30000])
   await db.query(`INSERT INTO bank_transfer (id, organization_id, booking_id, amount_pesewas, received_on, bank_reference) VALUES (gen_random_uuid(), $1, $2, 10000, current_date, 'GCB CHECK')`, [paidIn.organization_id, paidIn.booking_id])
   await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) VALUES (gen_random_uuid(), $1, $2, $3, 5000, 'admin', 'pending')`, [paidIn.organization_id, paidIn.booking_id, paidIn.id])
-  await db.query(`DELETE FROM audit_log WHERE target_id = $1 AND action = 'booking.message_sent'`, [s.code])
+  await db.query(`UPDATE booking SET messages_sent = NULL WHERE code = $1`, [s.code])
   const had = sms.length
   r = await send(s, 'booking')
   const owes = sms.slice(had).map(x => x.message).join('\n')

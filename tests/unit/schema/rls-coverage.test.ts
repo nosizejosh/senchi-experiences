@@ -82,13 +82,37 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
-  it.each(['group_plan', 'group_member', 'group_question', 'group_vote', 'group_comment', 'group_suggestion', 'group_join_code', 'group_traveller', 'hunt', 'hunt_team', 'hunt_player', 'hunt_find', 'organiser_profile'])('shared plan table %s has RLS on and no policy (server only, D160)', (name) => {
+  it.each(['group_plan', 'group_member', 'group_question', 'group_vote', 'group_comment', 'group_suggestion', 'group_join_code', 'group_ask', 'group_traveller', 'hunt', 'hunt_team', 'hunt_player', 'hunt_find', 'organiser_profile'])('shared plan table %s has RLS on and no policy (server only, D160)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)
   })
 
+  it.each(['field_area', 'field_area_scout', 'field_prospect', 'field_visit', 'field_pack', 'field_photo'])('scouts\' table %s has RLS on and a policy: the scout\'s own, or the organisation\'s owners and admins (D441)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(true)
+  })
+
   it.each(['message_log', 'whatsapp_chat', 'whatsapp_event', 'whatsapp_stop'])('WhatsApp table %s has RLS on and no policy (server only, D299)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['atlas_entry', 'atlas_apart', 'atlas_category'])('the atlas\'s table %s has RLS on and no policy: contacts, rates and test notes are read through the server, which writes down who looked (D455)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['rule_measure', 'rule_run', 'approval'])('the rules\' table %s has RLS on and no policy: the server reads it, for sys-admins (D431, D449, D451)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['pipeline_lead', 'pipeline_quote'])('the pipeline\'s table %s has RLS on and no policy: leads are 82Brands\' own, never a host\'s or a partner\'s (D439)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)

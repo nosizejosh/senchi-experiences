@@ -99,8 +99,8 @@ As the sys-admin, in System → **Guests and data**.
 
 **Expected:** A file "Guest data \<today>.json" downloads. It holds G1 and G2 with their stops, payers, payments (with the amounts you paid) and receipts, and the sign-up with its consent. Its first lines say Paystack keeps its own record and partners kept details for at most 30 days.
 
-### B7. The export in the audit log · 1 min · sysadmin
-**Steps:** System → Audit log, find "guest.exported".
+### B7. The export in the log · 1 min · sysadmin
+**Steps:** System → Activity, find "guest.exported".
 
 **Expected:** It names G1's and G2's codes. No phone number or email anywhere in it.
 
@@ -163,10 +163,10 @@ As the sys-admin, the day after G1's trip. It can't be undone: use only PH and E
 
 **Expected:** The totals are the same as in A1: forgetting changes no figure.
 
-### C8. The forget in the audit log · 1 min · sysadmin
-**Steps:** System → Audit log, find "guest.forgotten".
+### C8. The forget in the log · 1 min · sysadmin
+**Steps:** System → Activity, find "guest.forgotten".
 
-**Expected:** Two entries naming G1's and G2's codes and the fields cleared (booking.contact\_phone and so on), with no phone number, email or name.
+**Expected:** One line for G1's code and one for G2's, and for each forget one marked **Only 82Brands** with how many bookings. No phone number, email or name.
 
 ### C9. How long guests are kept · 1 min · sysadmin
 **Steps:** With #433 on staging, open System → Guests and data and read the second paragraph under the heading. Then open /privacy.
@@ -196,10 +196,10 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 
 **Expected:** the dialog says their details are also cleared "from 1 shared plan, where they become "Guest" and their comments are emptied". The toast says "Forgotten: 0 bookings, 0 sign-ups and 1 shared plans no longer carry this." Finding GP again shows "Nothing matches that phone number or email." The phone can no longer act in the plan as Abena (no votes or comments); anyone else in it sees "Guest" where Abena was, and the comment is gone.
 
-### D4. The forget in the audit log · 1 min · sysadmin
-**Steps:** System → Audit log, find the newest "guest.forgotten".
+### D4. The forget in the log · 1 min · sysadmin
+**Steps:** System → Activity, find the newest "guest.forgotten".
 
-**Expected:** its target is "shared plans only", its details have `"plans":1` and the fields cleared (group\_member.first\_name and so on), and no phone number, name or link code.
+**Expected:** it is marked **Only 82Brands** and says 1 plan and no bookings, with no phone number, name or link code.
 
 ### D5. Forgetting destroys the photos and clips they added to an album · 8 min · sysadmin
 **Steps:**
@@ -210,10 +210,10 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 
 **Expected:** step 2's plan line ends "· 2 photos and clips in the album"; forgetting after the third photo is refused: "What matches changed since you looked. Search again before forgetting." In step 3 the line says 3, the dialog adds "The 3 photos and clips they added to their trips' albums are destroyed for good, for everyone in the group", and the toast ends "and the 3 photos and clips they added to albums are destroyed." (one photo reads "and the photo or clip they added to albums is destroyed") The second member's album no longer has Abena's photos (theirs stays, with no heart); Abena's phone shows "This album has ended".
 
-### D6. Each destroyed photo in the audit log · 2 min · sysadmin
-**Steps:** System → Audit log, find the newest "memory_removed_guest_forgotten" entries and the newest "guest.forgotten".
+### D6. Each destroyed photo in the log · 2 min · sysadmin
+**Steps:** System → Activity, find the newest "memory_removed_guest_forgotten" entries and the newest "guest.forgotten".
 
-**Expected:** one "memory_removed_guest_forgotten" per photo, each with the photo's id as its target, you as the user and "guest forgotten" in its details; no phone number or name. The "guest.forgotten" details have `"albumItems":3`.
+**Expected:** one "memory_removed_guest_forgotten" per photo, each by you, because a guest was forgotten; no phone number or name. The "guest.forgotten" line says 3 photos.
 
 ### D7. A surprise's guest of honour is found by their number · 4 min · sysadmin
 **Steps:**
@@ -237,7 +237,7 @@ As the sys-admin, with two-step sign-in on. Worked out with `scripts/retention-r
 ### E1. The card and its defaults · 2 min · sysadmin
 **Steps:** Open System → Guests and data and find **How long data is kept**.
 
-**Expected:** eight settings, each with "Default …" and its range under it: guests' names, phones and emails 24 months (12 months to 36 months); a group's album 13 months (13 months to 24 months); a shared plan's names, numbers and comments 60 days (30 days to 180 days); a booking's link and trip card 60 days (30 days to 180 days); a booking's link for at least 14 days (7 days to 60 days); the AI helper's conversations 30 days (7 days to 60 days); a tester's screenshot not sent with a report 2 days (1 day to 14 days); a tester's screenshots after the review 60 days (30 days to 180 days).
+**Expected:** ten settings, each with "Default …" and its range under it: guests' names, phones and emails 24 months (12 months to 36 months); a group's album 13 months (13 months to 24 months); a shared plan's names, numbers and comments 60 days (30 days to 180 days); a booking's link and trip card 60 days (30 days to 180 days); a booking's link for at least 14 days (7 days to 60 days); the AI helper's conversations 30 days (7 days to 60 days); a tester's screenshot not sent with a report 2 days (1 day to 14 days); a tester's screenshots after the review 60 days (30 days to 180 days); a business a scout found 12 months (3 months to 24 months); a business that said no to a scout 6 months (1 month to 12 months).
 
 ### E2. A change is a new privacy notice · 4 min · sysadmin
 **Steps:**
@@ -245,7 +245,7 @@ As the sys-admin, with two-step sign-in on. Worked out with `scripts/retention-r
 2. In the card set guests to 12 months and the AI helper's conversations to 10 days. Press **Review and save**, read the box, give a reason and save. Wait a minute.
 3. Reload `/privacy` and System → Guests and data.
 
-**Expected:** 1: "This is version privacy-" with a date and 8 letters and digits. 2: the box lists both changes, says "New bookings, sign-ups, plans, conversations and screenshots follow it; what was given before keeps its period.", and warns that saving publishes a new version of the notice and that what goes can't be brought back; **Save** is grey until there is a reason. 3: the notice says 12 months after your last trip or sign-up and 10 days after your last message, and its version is the old one with 8 more letters and digits. The page's second paragraph says "Kept for 12 months".
+**Expected:** 1: "This is version privacy-" with a date and 8 letters and digits. 2: the box lists both changes, says "New bookings, sign-ups, plans, conversations, screenshots and prospects follow it; what was given before keeps its period.", and warns that saving publishes a new version of the notice and that what goes can't be brought back; **Save** is grey until there is a reason. 3: the notice says 12 months after your last trip or sign-up and 10 days after your last message, and its version is the old one with 8 more letters and digits. The page's second paragraph says "Kept for 12 months".
 
 ### E3. What was given before keeps its period · 3 min · sysadmin
 **Steps:** After E2, find a guest who signed up or booked before it (C's G1 or a new sign-up made earlier). On a phone, open an album or booking link made before E2, if you have one.
@@ -255,7 +255,7 @@ As the sys-admin, with two-step sign-in on. Worked out with `scripts/retention-r
 ### E4. Put the defaults back · 2 min · sysadmin
 **Steps:** Set guests to 24 months and conversations to 30 days, and save with "Back to defaults". Wait a minute and reload `/privacy`.
 
-**Expected:** the notice says 24 months and 30 days, and its version is the one noted in E2. The card's history shows both changes with your name and reasons; System → Audit log has two **rules.settings_changed** for `rules.retention`.
+**Expected:** the notice says 24 months and 30 days, and its version is the one noted in E2. The card's history shows both changes with your name and reasons; System → Activity has two **rules.settings_changed** for `rules.retention`.
 
 ## F. Plan it with your group, counted (#320, D293)
 

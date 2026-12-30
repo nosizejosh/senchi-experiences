@@ -4,7 +4,8 @@ import { member, organization, product, trail } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { getAuthSession } from '~~/server/utils/auth'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
+import { onTheTeam } from '~~/server/utils/teamGate'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { clearPublicCaches } from '../../../catalogue/server/utils/publicCache'
 import { cleanTrail, EMPTY_TRAIL, sameTrail, trailBlockers, type GuestTrail, type TrailDoc } from '../../shared/utils/trail'
@@ -74,7 +75,7 @@ export async function saveTrailDraft (side: TrailSide, id: string, input: { trai
     ? await db.insert(trail).values({ organizationId: p.organizationId, productId: p.id, draft, updatedBy: by.userId }).onConflictDoNothing({ target: trail.productId }).returning({ version: trail.version })
     : await db.update(trail).set({ draft, version: input.version + 1, updatedBy: by.userId }).where(and(eq(trail.productId, p.id), eq(trail.version, input.version))).returning({ version: trail.version })
   if (!saved) throw createError({ statusCode: 409, statusMessage: 'Someone saved this trail since you opened it. Open it again to see their change.' })
-  await logAuditEvent({ userId: by.userId, category: 'catalogue', action: 'trail.save', targetType: 'product', targetId: p.id, details: JSON.stringify({ org: by.org, product: p.slug, treasures: checked.trail.treasures.length }) })
+  await trace({ action: 'trail.save', userId: by.userId, subject: { type: 'product', id: p.id }, facts: { org: by.org, product: p.slug, treasures: checked.trail.treasures.length } })
   return { version: saved.version }
 }
 
@@ -97,7 +98,7 @@ export async function publishTrail (hostId: string, id: string, input: { on: boo
     .set({ live: input.on ? row.draft : null, publishedAt: input.on ? new Date() : null, publishedBy: by.userId, version: input.version + 1 })
     .where(and(eq(trail.productId, p.id), eq(trail.version, input.version))).returning({ version: trail.version })
   if (!saved) throw createError({ statusCode: 409, statusMessage: 'Someone saved this trail since you opened it. Open it again to see their change.' })
-  await logAuditEvent({ userId: by.userId, category: 'catalogue', action: input.on ? 'trail.publish' : 'trail.unpublish', targetType: 'product', targetId: p.id, details: JSON.stringify({ org: by.org, product: p.slug, treasures: (row.draft as unknown as TrailDoc).treasures.length, ...(input.on ? { walked: true } : {}) }) })
+  await trace({ action: input.on ? 'trail.publish' : 'trail.unpublish', userId: by.userId, subject: { type: 'product', id: p.id }, facts: { org: by.org, product: p.slug, treasures: (row.draft as unknown as TrailDoc).treasures.length, ...(input.on ? { walked: true } : {}) } })
   await clearPublicCaches()
   return { version: saved.version }
 }
@@ -117,7 +118,7 @@ async function mayPreview (event: H3Event, orgIds: string[]): Promise<boolean> {
   const session = await getAuthSession(event).catch(() => null)
   if (!session?.user) return false
   if (isSystemAdmin(session.user.role)) return true
-  const [m] = await getAdminDB().select({ id: member.id }).from(member).where(and(eq(member.userId, session.user.id), inArray(member.organizationId, orgIds))).limit(1)
+  const [m] = await getAdminDB().select({ id: member.id }).from(member).where(and(eq(member.userId, session.user.id), inArray(member.organizationId, orgIds), onTheTeam)).limit(1)
   return !!m
 }
 

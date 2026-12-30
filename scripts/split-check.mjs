@@ -59,6 +59,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { checker, fakePaystack, handled, inDays, notify, paidOrder, runJob, sleep, waitFor } from './lib/money-test.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -76,6 +77,7 @@ const { check, failures } = checker()
 const fake = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const SLUG = `test-split-check-${randomUUID().slice(0, 6)}`
 const PRICE = 41_100
 const PHONES = ['447700900401', '447700900402', '447700900403', '447700900404', '447700900405', '447700900406', '447700900407', '447700900408', '447700900409']
@@ -462,6 +464,47 @@ try {
   if (fake.state.refunds.length - asked !== paidB) await printAskedSince(asked)
   check(lost.every(x => raisedB.some(a => a.key === `refund_unsent:${x.id}`)) && !raisedB.some(a => /refused/.test(a.detail)), `each raised for a person, none as refused (${raisedB.map(x => x.key.split(':')[0])})`)
 
+  console.log('== a late share whose refund another run reserves first (#1255)')
+  // What the minute's sweep does to a split that just ended, held to the one moment that matters: after the notice has
+  // seen no refund of the payment, and before it reserves one. The booking's lock is what both wait for.
+  // Cancelled while this runs: the server's own sweep takes only expired splits, so it can't join the queue
+  await db.query("UPDATE booking SET status = 'cancelled' WHERE code = $1", [codeB])
+  const extraRef = `${codeB}-99`
+  await db.query(`INSERT INTO payment SELECT * FROM json_populate_record(null::payment, (SELECT to_jsonb(p)::jsonb || jsonb_build_object('id', gen_random_uuid(), 'reference', $1::text, 'attempt', 99, 'status', 'initialized', 'paystack_transaction_id', null, 'paid_at', null) FROM payment p WHERE p.reference = $2)::json)`, [extraRef, yaaRef])
+  const [holdsPayment, other] = [new db.constructor({ connectionString: url }), new db.constructor({ connectionString: url })]
+  await Promise.all([holdsPayment.connect(), other.connect()])
+  // How many wait for a lock after each step: anything but 1, 2, 1 means the order under test never happened
+  const queued = []
+  const queue = async (n) => queued.push(await waitFor(waiting, x => x === n))
+  const waiting = () => db.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").then(r => r.rows[0].n)
+  const bookingLock = 'SELECT b.id FROM booking b WHERE b.code = $1 FOR UPDATE'
+  let lateNotice, askedLate
+  try {
+    await holdsPayment.query('BEGIN')
+    await holdsPayment.query('SELECT 1 FROM payment WHERE reference = $1 FOR UPDATE', [extraRef])
+    const notice = paid(extraRef, yaaShare)
+    await queue(1) // the notice holds the booking and wants the payment
+    await other.query('BEGIN')
+    const mine = other.query(bookingLock, [codeB])
+    mine.catch(() => {}) // awaited below; a throw before that ends the client under it
+    await queue(2) // next in line for the booking
+    await holdsPayment.query('COMMIT')
+    await mine
+    await queue(1) // the notice has read no refund and wants the booking back to reserve one
+    await other.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) SELECT gen_random_uuid(), organization_id, booking_id, id, amount_pesewas, 'cancelled', 'pending' FROM payment WHERE reference = $1`, [extraRef])
+    askedLate = fake.state.refunds.length
+    await other.query('COMMIT')
+    lateNotice = await notice
+  }
+  finally {
+    // Ending a client lets go of its locks, so the cleanup below never waits on one
+    await holdsPayment.end()
+    await other.end()
+  }
+  const lateRefunds = (await db.query('SELECT r.reason, r.status FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.reference = $1', [extraRef])).rows
+  check(queued.join() === '1,2,1' && lateNotice.row?.state === 'processed' && fake.state.refunds.length === askedLate && lateRefunds.length === 1, `the notice is taken at once and asks for nothing: one refund, the other run's (${lateNotice.row?.state}: ${lateNotice.row?.note}; ${fake.state.refunds.length - askedLate} sent, ${lateRefunds.length} kept; waiting ${queued})`)
+  await db.query("UPDATE booking SET status = 'expired' WHERE code = $1", [codeB])
+
   console.log('== cancelling a split booking: each payer gets their own part (D179)')
   const C = await group(['Abla', 'Kweku', 'Akos'], 0)
   await db.query('UPDATE group_plan SET plan = jsonb_set(plan, \'{date}\', to_jsonb($2::text)), on_date = $2::date, ends_on = $2::date WHERE code = $1', [C.code, inDays(10)])
@@ -553,10 +596,31 @@ try {
       const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
       boss.on('error', () => {})
       await boss.start()
+      const remindedFor = async day => (await db.query(`SELECT y.number FROM payer_reminder r JOIN booking_payer y ON y.id = r.payer_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.round = $2 GROUP BY 1 ORDER BY 1`, [codeM, `balance7:${inDays(day)}`])).rows.map(x => x.number).join()
+      const reminders = async () => (await db.query(`SELECT count(*)::int AS n FROM payer_reminder r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.round LIKE 'balance%'`, [codeM])).rows[0].n
       await runJob(db, boss, 'booking.split_reminders')
+      check(await remindedFor(5) === '1,3', `the week before the balance date, whoever still owes is reminded, not who has paid (${await remindedFor(5)})`)
+      // As a move leaves it: another balance date, for which nobody has been reminded (#1000)
+      await db.query('UPDATE booking SET balance_due_date = $2 WHERE code = $1', [codeM, inDays(4)])
+      await runJob(db, boss, 'booking.split_reminders')
+      const twice = await reminders()
+      check(await remindedFor(4) === '1,3', `the balance date moves: they are reminded again, for the new one (${await remindedFor(4) || 'nobody'})`)
+      await runJob(db, boss, 'booking.split_reminders')
+      check(await reminders() === twice, `and once for each date (${twice}, then ${await reminders()})`)
+      // One kept before the date was, about this date: it still counts
+      await db.query(`DELETE FROM payer_reminder r USING booking b, booking_payer y WHERE b.id = r.booking_id AND y.id = r.payer_id AND b.code = $1 AND r.round = $2 AND y.number = 3`, [codeM, `balance7:${inDays(5)}`])
+      await db.query(`UPDATE payer_reminder r SET round = 'balance7' FROM booking b, booking_payer y WHERE b.id = r.booking_id AND y.id = r.payer_id AND b.code = $1 AND r.round = $2 AND y.number = 3`, [codeM, `balance7:${inDays(4)}`])
+      await runJob(db, boss, 'booking.split_reminders')
+      check(await remindedFor(4) === '1', `a reminder kept with no date, from before, isn't sent again (${await remindedFor(4)})`)
+      // One from before whose text was refused and whose email went: tried again by text alone, under the name it has
+      const third = (await db.query(`SELECT r.id, r.channel, r.organization_id, r.booking_id, r.payer_id FROM payer_reminder r JOIN booking b ON b.id = r.booking_id JOIN booking_payer y ON y.id = r.payer_id WHERE b.code = $1 AND r.round = 'balance7' AND y.number = 3`, [codeM])).rows
+      const other = third[0].channel === 'sms' ? 'email' : 'sms'
+      await db.query(`UPDATE payer_reminder SET status = 'failed', created_at = now() WHERE id = $1`, [third[0].id])
+      await db.query(`INSERT INTO payer_reminder (id, organization_id, booking_id, payer_id, round, channel, status, sent_at) VALUES (gen_random_uuid(), $1, $2, $3, 'balance7', $4, 'sent', now()) ON CONFLICT DO NOTHING`, [third[0].organization_id, third[0].booking_id, third[0].payer_id, other])
+      await runJob(db, boss, 'booking.split_reminders')
+      const after = (await db.query(`SELECT round, channel, status FROM payer_reminder WHERE payer_id = $1 AND round LIKE 'balance%' ORDER BY round, channel`, [third[0].payer_id])).rows
+      check(after.every(x => x.round === 'balance7') && after.length === 2 && after.find(x => x.channel === third[0].channel).status !== 'failed', `one from before that a channel refused: tried again there alone (${JSON.stringify(after)})`)
       await boss.stop({ graceful: false })
-      const told = (await db.query(`SELECT y.number FROM payer_reminder r JOIN booking_payer y ON y.id = r.payer_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.round = 'balance7' GROUP BY 1 ORDER BY 1`, [codeM])).rows.map(x => x.number).join()
-      check(told === '1,3', `the week before the balance date, whoever still owes is reminded, not who has paid (${told})`)
 
       await priceNow(PRICE + 2_500)
       r = await move(codeM, 33)

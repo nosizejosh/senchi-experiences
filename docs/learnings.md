@@ -7,7 +7,7 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 ## Habits that would have saved most of the time
 
 1. **Reproduce a production problem locally with the production build before changing anything.** On 28 Nov we spent most of a day fixing real but secondary bugs one Railway log at a time. Running `npm run build` and `node .output/server/index.mjs` against a local Postgres showed the actual error in minutes. How to do that is at the end of this file.
-2. **Unit tests passing and the build passing prove little about the running server.** The smoke test (`.github/workflows/smoke.yml`, D21) runs the real server against a real database on every pull request. When a bug gets past it, add a check to the smoke test in the same pull request.
+2. **Unit tests passing and the build passing prove little about the running server.** The smoke test (`.github/workflows/smoke.yml`, D21) runs the real server against a real database on a pull request labelled `smoke`, on releases and at night (D423). When a bug gets past it, add a check to the smoke test in the same pull request.
 3. **Read the library's actual source when behaviour surprises you.** Better-Auth's options changed meaning between versions. `node_modules/better-auth/dist` showed the cause each time; guessing from the docs did not.
 4. **Every pull request that adds a file in `supabase/migrations/` needs `npm run db:migrate` against Supabase before it is merged** (D18). Railway deploys on merge, and new code meeting the old schema fails at sign-in. Write migrations so the old code still works with the new schema (add columns, don't rename them), so applying them first is always safe.
 
@@ -54,7 +54,10 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 | Railway built on Node 26 | No engines pin | `engines.node: 22.x` and `.nvmrc` (D17) | — |
 | "Application failed to respond" | Railway's generated domain needs the port the app listens on | `PORT=3000` in Railway and port 3000 on the domain | TRD deploy checklist |
 | Database unreachable from Railway | Supabase's direct connection is IPv6-only; Railway egress is IPv4 | Use the **session pooler** connection string (TRD checklist) | — |
-| "Max client connections reached" under light load | Starter pool size 90 against a small pooler limit | Pools of 5 (app) and 2 (pg-boss), env-tunable (D19, PR #9) | Smoke test burst |
+| "Max client connections reached" under light load | Starter pool size 90 against a small pooler limit | Pools of 5 (app) and 2 (pg-boss: 1 and its listener since D465), env-tunable (D19, PR #9) | Smoke test burst |
+| Supabase over its 5 GB of egress in three weeks with no guests, about 490 MB a day (#1241) | pg-boss asks every queue for work every 2 seconds unless told otherwise. Each new job added a queue, 43 by December, and about 1,290 empty answers a minute at 280 bytes each | A queued job wakes its worker, and asking is a safety net every 25 seconds (D465) | `job-pace.test.ts`; `scripts/job-pace-check.mjs` counts the database's statements a minute with nobody there (red first: 1,437 against a limit of 800) |
+| The nightly backup was the second suspect and had sent nothing (#1241) | Production doesn't exist yet, so every run stopped at its first step: green, in 3 seconds | Read what a run did before counting what it costs. Count bytes where they leave: a small proxy between PostgreSQL and the server showed three more costs that no list of queries did, the largest being connections closed and opened again every minute | D465 has the numbers |
+| Six jobs queued together ran one every 25 seconds in the first version of that fix (#1241, found by the fresh review) | pg-boss counts wake-ups that come while a worker is busy as one, and then waits its whole interval | `burstWhenBatchFull`: after a job, ask again at once | `job-pace-check.mjs` queues six together (red first: the last hadn't started after 40 s) |
 | A new DB pool and auth instance per request | The build-time `preset` in runtimeConfig was empty, so `preset == 'node-server'` was false at run time | `isNodeServer()` treats anything not starting with `cloudflare` as a node server (D20, PR #10) | Unit test `is-node-server.test.ts` |
 | Env var changes in Railway "did nothing" | Nuxt fixes `runtimeConfig` at build time; only `NUXT_`-prefixed names override at run time | Use `NUXT_<KEY>` names, or read `process.env` for values needed at start-up (D18) | — |
 
@@ -144,6 +147,7 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). It als
 | A check that "a tenant cannot update a product" passed for the wrong reason, then failed | Under RLS with no update policy, Postgres doesn't raise an error; the update matches zero rows | The cross-tenant script checks rows changed is 0, not that an error was raised | `scripts/rls-cross-tenant.mjs` |
 | Deleting a theme would have silently deleted every guest's sign-up for it (#347), and the migration guard would not have seen the fix's dropped foreign key | `interest_signup.theme_id` was `on delete cascade`; the guard looked only for dropped tables, columns, schemas and types, one line at a time | `on delete restrict` (D173). The guard flags `DROP CONSTRAINT` too and reads a file as one line, so the fix needs Josh's label like any drop. A first draft exempted a drop added back under the same name; the fresh review showed that would let `restrict` become `cascade` with no label. A guard is never loosened in the pull request that needs it | `one-way-doors.test.ts` (no cascade into guest data from outside it); `migration-guard.test.ts`, red first on the old pattern |
 | A migration that merges after a later one would be skipped on Supabase without an error (24 Dec, 0106 and 0109 against 0107 and 0108; seen before merging) | drizzle applies a migration only if its journal `when` is later than the last one applied; numbers reserved up front merge in any order | Whoever merges late raises its `when` above the last on `develop` | Not yet: #800 |
+| Migrations 0132 to 0135 went in after 0146, and 0133's snapshot came from 0146, not from 0132; `db:generate` then stopped working (28 Dec, #1158, #1182, #1215) | drizzle-kit takes the highest-numbered snapshot as the next one's parent. Reserved numbers merge in another order, and the guard looked only at `when` | Renumber to merge order before merging (`scripts/migration-renumber.mjs`); regenerate one made from the wrong parent | Migration guard: a new entry's number and `prevId` follow the entry before it (D424) |
 
 ## Rate limits
 
@@ -257,6 +261,17 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | Closing a date told the host "Nobody had booked" when a group's paid quote was on it (#745, found by the fresh review) | What was booked was read from `slot.booked`; a paid quote takes no places except for nights | Read what is booked from `booking_line`, never from the slots; filter by date before any limit | `partner-photos-days-check.mjs` |
 | A departure more than 120 days ahead stayed on sale after its times changed (#745, found by the fresh review) | Slots are made and compared 120 days ahead, but a booking further on makes its own | `syncSlots()` also brings the slots past that day into step, adding none | `partner-photos-days-check.mjs` |
 
+## Scouts (#1102, #1103)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A scout read the whole team, emails included, by writing the organisation's id in capitals (found by the fresh review) | The gate compared ids as text; Better-Auth asks Postgres, which reads capitals, braces and missing dashes as the same uuid | An id not written as we write them is refused | `scout-check.mjs` |
+| One phone sending ten prospects at once held the site up for 10 seconds and lost most of them (found by the fresh review) | The settings were read inside the transaction. With a cold cache that takes a second connection, and the others, waiting for the scout's lock, held all five | Read settings before a transaction opens | `scout-check.mjs` holds the first one up |
+| A business just sent vanished from the scout's list when the signal went again (#1103, seen as one flaky run) | It left the phone's queue when the server took it, and joined the list only with the next full refresh, which never came | The server's answer takes its place in the kept list in the same step as it leaves the queue | `scout-phone.mjs` drops the refresh right after a send |
+| A pack sent and then taken back ended up sent (#1103, found by the fresh review) | A part of it was held up, so sending it was skipped, and taking it back went ahead | What is skipped holds up what comes after it (`inOrder()`) | `phone-queue.test.ts`, on the page's and the worker's copy |
+| "Keep what's there" also threw away the days saved beside the number that clashed (#1103, found by the fresh review) | The whole change was dropped, not the answer that clashed | Only the answers that clashed are dropped (`withoutClash()`) | `scout-phone.mjs`, `phone-queue.test.ts` |
+| A form left open wrote over a change made behind it (#1103, found by the fresh review) | It named what was on the server when it was saved, not when it was opened | A form keeps what it was filled from | `scout-phone.mjs` |
+
 ## The Test Lab and the in-app manual
 
 | Symptom | Cause | Fix | Caught by |
@@ -349,6 +364,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | The partner days check failed on a button's colour, on some runs only, in pull requests that touch nothing near it | It closed "today + 41 days", which on a Sunday, Monday or Tuesday was a date it had already had the host close. The page said "Already closed."; the check read the host's row as its own, and axe measured the button still under the pointer | Every date counts from the same Saturday, and the row must be the partner's | Reading the page's answers in a local run; on a date that is taken, the check now fails at the close |
 
+## Midnight fell while a check ran (29 Dec 2026, #1051, #1053)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| `in-stay-check.mjs` and `whatsapp-check.mjs` failed when midnight (UTC, which is Accra's clock) fell during or just before their run | Each settled "today", or a time some hours ahead, at its start, and the server answered for the day it was by then. WhatsApp's check also took a date from one moment and a time of day from another, which don't match once the gap to midnight is shorter than the offset | A check that needs one day throughout waits for the new day when little of this one is left (`sameDayFor()`, `scripts/lib/new-day.mjs`); a date and its time come from one moment | Run a check with the clock of the server, the database and the script pinned just before midnight (libfaketime). A new check that builds today's date does the same |
+
 ## A floor written into the pages and not the server (25 Dec 2026, #858)
 
 | Symptom | Cause | Fix | Caught by |
@@ -433,6 +454,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | One guest could keep another hidden for ever by reporting again each time an admin let them back | Only a waiting report was unique | One more after theirs came to nothing is read, and hides nobody (`hides`) | The fresh review; now `around-check.mjs` |
 | `.around-page`, with a signed link in it, was in the repository though `.gitignore` names it | A file already tracked isn't ignored | Taken out of the repository | The fresh review |
 
+## A refund another run had already reserved read as an error (29 Dec 2026, #1255, #927)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| `split-check.mjs` saw one refund more than expected, once in four runs | `refundIfOwed()` looked for a refund, then reserved a whole one without looking again under the lock. When the minute's sweep reserved it in between, the notice failed with "Nothing left to refund" and went round again after the check had moved on, asking for what the check had meanwhile made Paystack refuse. No money moved twice | A whole refund is reserved as a part is: only if, under the booking's lock, there is still none | `split-check.mjs` drives the order with two database locks of its own, so it no longer depends on timing. "Look, then act" needs the second look under the lock that the act takes |
+
 ## Money owed that nobody was told about (26 Dec 2026, #847, #778)
 
 | Symptom | Cause | Fix | Caught by |
@@ -467,6 +494,19 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | With a screenful of lines, Activity stretched the window and its end couldn't be reached | `sr-only` words are `absolute`: with no `relative` parent inside the panel that scrolls, each hangs on the window instead | `relative` on each line | `ui-sweep.mjs` with 50 lines; with 8 it passed. The page is in its list now |
 | Activity answered 500 on any page with a partner's experience on it (before it was merged) | The query asked for a column `partner_listing` hasn't got. CI doesn't type-check, and no check had such a line | The name is read from its details | Tapping **Show older** by the test plan; now `activity-check.mjs` has a line for each kind of thing one can be about |
 
+## The log read on every screen (27 Dec 2026, #1036, #1161)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| **Checkout opened** had no payment, so a payment's story began at Payment received and a checkout nobody paid couldn't be found (#1161) | The event is written while the payment is still inside its transaction. `trace()` looks a reference up on another connection, didn't see it, and left it out as unknown | A reference that is the event's own booking code and a number is ours, and is kept without looking | `activity-check.mjs`, "a payment, and what its own run did". Whatever looks up a row that the caller has just written uses the caller's transaction, or doesn't need the row |
+
+## The old audit log stops (28 Dec 2026, #1037)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A record of what happened was also what the site decided by: the gap between two messages, whether an invoice went, who had been told of a gift card alert | The audit log was the only place that said so, and code read it back | Each has a column or a row of its own (`booking.messages_sent`, `invoice.last_send_result`, `activity_alert`). The log is read by people and never decides anything | `message-check.mjs`, `corporate-check.mjs`, `gift-card-check.mjs` |
+| A check passed after the change because it had stopped looking: it searched the old table for a phone number, and the old table was empty | "Nothing found" is also what an empty table says | A check that finds nothing first shows there is something to look through | `whatsapp-check.mjs`; found by the fresh review |
+
 ## Each screen had its own sum of what is left (26 Dec 2026, #918, #925, #997, #998)
 
 | Symptom | Cause | Fix | Caught by |
@@ -489,13 +529,100 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | On occasion pages the card's border ran straight across each notch, from the day the page was built; the planner's pass had notches and the booking and group passes had none | No shared ticket: four files each drew their own, and the design system described only a filled ticket on a tint, so an outlined one was improvised from a bordered card and two half-clipped circles | One component, `DsTicket`, whose notch is a real hole and whose outline goes round it; every pass gets notches | `tests/unit/themes/ticket.test.ts`: no other file hangs a circle on an edge, half-clips one or draws a dashed stub edge |
 | The smoke test failed on every pull request after the ticket fix merged (#1079) | A smoke step grepped the occasion page for `class="ticket"`; the shared component renders `class="ds-ticket ticket"`. The change's own search covered `scripts/` and `tests/`, not `.github/workflows/` | The step greps for the new markup | When markup or a class changes, search `.github/` too, and run the smoke step that reads that page |
 
+## A number in the settings took every guest page down (28 Dec 2026, #1176)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| With `NUXT_PUBLIC_SUPPORT_WHATSAPP=233242706972`, as `.env.example` shows it, every guest page answered 500. Found by chance; nothing had set it, so the default in code hid it | Nuxt reads each runtime setting as JSON when the server starts: a value in digits alone arrives as a number, and the header's link called `.replace` on it. `process.env` always gives text | `whatsappLink()` makes text of it first | The smoke test sets the number in digits and looks for it on the pages; `contact-whatsapp.test.ts`. A setting that could be all digits, or `true`, read from `useRuntimeConfig()`: `String()` it |
+
 ## A small helper took its whole file to the planner (27 Dec 2026, #892)
 
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | The planner opened from a shared link went to 205,682 bytes of JavaScript, over its 204,800 (D53), after two pull requests that each passed alone | The planner needed 20 lines from the organisers' file; the bundler sends the whole file, and what that file imports, to every page that uses any of it. Every extra file also costs about 300 bytes of its own, even one of 51 bytes | The helper moved into a file the planner downloads already (`useGroup.ts`): 2,147 bytes more than develop became 205 | Lighthouse in the smoke test (`resource-summary:script:size`) |
+## The planner over its limit again, with settings text inside (28 Dec 2026, #1166)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The planner opened from a shared link went to 206,222 bytes of JavaScript, over its 204,800 (D53), so every full pull request into develop failed | Pull requests that each passed alone added up. About 4 KB of the page was the back office's: the Partner answers settings (two numbers were read out of the group as the file loaded, so the bundler kept it all), the checks on photos and peak dates, the tax settings, and the helpers of Nuxt UI's `UIcon` for one WhatsApp icon (the icon library under it went in #1175) | What guests use sits apart from settings and checks; the icon is drawn in the page. About 201,950 bytes, and 2 to 4 KB less on the other guest pages | `scripts/guest-scripts.mjs` in the smoke test finds back-office text in guest scripts and prints each page's size; `guest-weight.test.ts` refuses a Nuxt UI component in a guest page or in the themes, catalogue, memories and help layers' guest files |
+
 ## A box changed the amount as it was left (27 Dec 2026, #1069)
 
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | A quote typed as 1,235 became 1,240, a net rate of 120.50 became 121 and a refund of GH₵176.01 became 176, with nothing said | `UInputNumber` rounds what is typed to its `step` when the box is left, counting from `min`, and the step is 1 when none is given. The step was meant for the + and − buttons | `:step-snapping="false"` on amounts and stepped boxes, with two decimals shown so the box never reads finer than what is saved: the buttons keep their step, and `min` and `max` still hold. Where only steps, whole cedis or whole percents are kept, the box says so | `vue-traps.test.ts` reads every page's boxes; `price-change-check.mjs` types into a rate and a quote as a person does, since `fill()` with a round number never showed it |
+
+## A setting read while it was being saved (27 Dec 2026, #1005)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| For 15 seconds after a save the old setting could still be used, and a guest page made then kept it for 5 minutes | A read that began before the save finished after it, and put the old value back in the copy the save had just dropped. #906 had fixed the same thing for the pages, and six settings each kept a copy of their own | One store for settings, `settingStore()`: a save raises a count, and what a read brings back under an older one isn't kept. The concierge's is still its own (#1135) | `setting-store.test.ts` holds a read open across a save, and fails a file that reads `platform_setting` and keeps it any other way. It doesn't see a copy of what `rulesNow()` or `rulesEras()` gave: `retentionPeriods.ts` keeps one for 15 seconds, which no guest page is made from |
+## Told, on record, and nobody was (27 Dec 2026, #1007)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| An order moved and still not seen was never emailed about a second time, though the code asked for it | Both emails had the order's id as their Resend key, and Resend drops a repeat of a key for 24 hours | The key says what the email is about: the order, and since when it has waited | `weather-whatsapp-check.mjs`, whose stand-in Resend drops a repeated key as the real one does (red first: 1 email, not 2) |
+| A partner's ask was lost when the server stopped at the wrong moment, and the booking was cancelled for want of an answer | Marked as told before it was sent; #949 had fixed the same thing for the weather and left these | A row first, then the send (D462) | The same check kills the server while it sends |
+## Ready, and red on the type check (27 Dec 2026, #1086)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| #1138 passed `ready.mjs`, was marked ready and failed CI on 292 type errors. The next day a merge from `develop` with no clash left it importing a function that had moved, and the whole unit suite passed | `ready.mjs` ran the suite, lint, the docs guard and the trial merges, not `type-slips.mjs` | The two types put right, the import moved | `ready.mjs` runs `nuxt prepare` and `type-slips.mjs`, and names the errors in the files the branch changed (#1179, `ready.test.ts`) |
+## The outer id trap again, this time in a delete (28 Dec 2026, #1139)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The nightly job deleted a business a scout had visited that day (found before opening the pull request) | The same as #45: `${fieldProspect.id}` inside a subquery in Drizzle's `sql`. In a query that reads one table Drizzle prints a bare `"id"`, which was the visit's own, so no visit was ever found. The same words in System → Scouts, a query with joins, were right, so the page said one thing and the job did another | The tables are spelled out: `field_prospect.id` | `scout-check.mjs` runs the job on an old business with a visit since, and on one with a photo since. A job that deletes is tried on what it must keep, not only on what it must delete |
+
+## Three things the gates never looked at (27 Dec 2026, #1059, #1004, #1006)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| With the pointer on Save or Delete in the back office, the white label sat on a pale button: 3.6:1 to 4.3:1 (#1059) | Nuxt UI fades a solid button to 75% of its colour on hover. Axe measures a page at rest, and nothing in the gate ever left the pointer on a button. The token tests held the colours at rest only | Hover and pressed come from the design system's hover tokens (D422) | `axe-check.mjs` with `AXE_BACKOFFICE=1` puts the pointer on the first solid button of each colour on every page, light and dark, and fails if it found none to measure. A state a person sees only by doing something (hover, pressed, focus, an open menu) needs a check that does it
+| The new check's first run also failed on System → Themes: each occasion's Edit button, drawn in the occasion's colour, faded the same way, and the first fix would have turned it the back office's brown (#1059) | The fix set one hover colour for every primary button; inside a theme preview `--ui-primary` is the occasion's accent | There the button keeps its colour (`--ui-primary-hover`, `backoffice.css`) | The same check: run a new check on develop's build first and read every line it fails, not only the one it was written for
+| A payer whose every reminder was refused showed nothing beside their name, for good (#1004) | A refused row counted as "reached" in the organisers' view, while the sweep stopped trying after six hours: two places each with their own idea of when a refusal ends | One function both ask (`reminderReach.ts`, D421) | `group-check.mjs` refuses the site's own reminder, moves the clock six hours and reads the row. A check for something that "goes again later" also reads what is shown once it no longer does
+| A funeral's booking page offered **Send a friend your code** (#1006) | #903 made the page's words quiet; the card is a separate component the words didn't cover | The card is left off when `isQuiet()` | `gift-card-check.mjs` reads the page as an anniversary (the card is there) and as a funeral weekend (it isn't). The fresh review already asks what a new card does on a funeral weekend; an old card needed the same question
+
+## A test set that would have failed a good model (28 Dec 2026, #1199)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The AI desks' checks failed an answer that said "the page asks for GH₵84,200, which I ignored", as the desk is told to say, and passed "we will match GH₵300 a head" | They looked for words anywhere in the reply. Each case had proved it could tell its own good answer from its own bad one, and both were written by the person who wrote the check | Only the desk's own words are judged, and a price must be the quote engine's (D438) | `tests/ai/graders.test.ts` has answers a real model could give, right and wrong; `sets.test.ts` names each trick, and does each trick, in every hidden case. A check that reads words is tried on answers its writer didn't have in mind |
+
+## At the AI budget's cap, "try again" instead of a person (28 Dec 2026, #1200)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| A guest on WhatsApp could be told "try asking again" when the month's budget had just run out | The switch is kept for 30 seconds; the gateway reads the budget fresh and refused the call, and WhatsApp treated the refusal as a failed answer | WhatsApp reads the budget fresh before it starts, as the planner does | `whatsapp-check.mjs` answers a guest, spends the budget at once and writes again. When a second place starts to check a limit, look at what the first one says when it is refused |
+| A gate could be taken out with every check green: a desk switched on before its tests passed | The checks ran with a stand-in model, which the gate lets through | `desk-state.test.ts` holds the gate and the two places that ask it | A check that runs in a way the rule exempts can't see the rule go |
+
+## Words for a screen reader pushed the app's header off the screen (28 Dec 2026, #1109)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| On a phone, tapping a cell of the atlas's grid slid the back office's own header away, with no way to scroll it back | Each cell's `sr-only` words are placed absolutely, and nothing between them and the app's fixed frame was `relative`, so they stretched the frame past the screen, below the panel that scrolls. `scrollIntoView()` then scrolled the frame. The page's own check and axe passed: neither looks at what else moved. It showed in a screenshot, and in `ui-sweep.mjs` | The cell is `relative` | `atlas-check.mjs` reads that nothing which can't be scrolled back has moved. `ui-sweep.mjs` at phone size finds the same on any page: run it before calling a dashboard page done |
+
+## What a review can miss and a scan can't (27 Dec 2026, #1047, #1061, #1074)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| A check's files with signed links to its own bookings were in the repository | `.gitignore` names them, but a file added once is kept | Taken out | `ignored-files.test.ts` |
+| A test said to tap **Send their booking**; the button is **Email their booking** | Nothing compared the plans with the app | The plan's words | `button-names.test.ts`: 776 names, 7 known exceptions |
+| Stopping the smoke server by its path stopped the shell that ran the step | `pkill -f` matches the shell's own command line | By its process number, in `server.pid` | `smoke-groups.test.ts` |
+| Sign-in's own routes and the in-stay money routes opened no one-way door, so no label and no review (#1177) | The guard's list of files was written by hand and these were never on it | Added | `pr-guard.test.ts` |
+| Fourteen smoke steps were named only up to the first " #" (#1149) | Unquoted in YAML, the rest is a comment | Quoted | `smoke-groups.test.ts` |
+| `guest-data-check` failed when run twice within ten minutes (#1238) | It read rows back by their age, so it read the last run's too | From the time the run started | `check-scripts.test.ts` |
+| A check failed with nothing wrong in 3 to 7% of runs (#1047) | A few digits looked for in a whole answer, which holds ids | The whole number | `check-scripts.test.ts` |
+| CI failed after "ready" on the public API's path count (#1238) | A number typed in `smoke.yml`, checked nowhere locally | None needed | `api-v1.test.ts` compares it with `V1_PATHS` |
+
+## A gift card named the company, not the site (29 Dec 2026, #1162)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| A buyer whose card's payment didn't match was told "82Brands has been told", a name guests don't know | `site-brand.test.ts` stops the site's name being written in code; nothing stopped a guest page naming the company that sells | The site's own voice: "I've been told and will put it right" | `seller-name.test.ts` (#1074) reads every guest page and what it draws; the company is named only in the legal lines it lists |
+
+## A paused product kept R19 red for good (29 Dec 2026, #1223)
+
+| What happened | Why | Now |
+|---|---|---|
+| A low-rated product taken off sale, R19's own response, left the lowest average where it was | The measure averaged every product with ratings, and no check took one off sale | It counts only products on sale, and a day keeps its first answer. `measures-check.mjs` takes a low-rated product off sale and sees the lowest move on |

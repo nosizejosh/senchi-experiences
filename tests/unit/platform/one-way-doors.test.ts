@@ -12,6 +12,8 @@ import { is } from 'drizzle-orm'
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
 import { DOORS } from '../../../scripts/pr-guard.mjs'
 import * as schema from '../../../server/database/schema'
+import { mustBeApproved } from '../../../layers/rules/server/playbooks/gate'
+import { ACTION_KEYS, DOOR_WORDS, runLevel } from '../../../layers/rules/server/playbooks/registry'
 
 const root = join(__dirname, '../../..')
 
@@ -201,7 +203,8 @@ describe('hard blocks in the code (D88)', () => {
     expect(route).toMatch(/requireSysAdmin\(event\)[\s\S]*requireTwoStep\(/)
     const util = readFileSync(join(root, 'server/utils/removeUser.ts'), 'utf8')
     expect(util).toMatch(/confirmEmail/)
-    expect(util).toMatch(/action: 'user\.remove'[\s\S]*status: 'success'/)
+    // Its line is in the same transaction as the delete, not only the refusals'
+    expect(util).toMatch(/tx\.delete\(userTable\)[\s\S]*trace\(\{ action: 'user\.remove', userId: by,.*\}, tx\)/)
     // The checks and the delete share one locked transaction, and a tester's paid records are never cascaded away
     expect(util).toMatch(/db\.transaction[\s\S]*pg_advisory_xact_lock[\s\S]*is_tester[\s\S]*last_sys_admin[\s\S]*only_owner[\s\S]*tx\.delete\(userTable\)/)
     // The page never calls it directly
@@ -214,11 +217,43 @@ describe('hard blocks in the code (D88)', () => {
     expect(route).toMatch(/requireSysAdmin\(event\)[\s\S]*requireTwoStep\([\s\S]*removeApplicant\(/)
     const util = readFileSync(join(root, 'server/utils/removeApplicant.ts'), 'utf8')
     // Every refusal, then the stored copies, then the rows, in one locked transaction
-    expect(util).toMatch(/\.transaction[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, 'organization', orgId\)[\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
+    expect(util).toMatch(/transaction\(look\)[\s\S]*\.transaction\([\s\S]*const now = await look\(tx\)\s+if \('no' in now\) return now/)
+    expect(util).toMatch(/const look = async \(tx: Tx\)[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, 'organization', orgId, [\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
     // Only what an applicant can have goes with it: anything else that points at the business refuses it
     expect(util).toMatch(/organization: \['file', 'invitation', 'member', 'org_application', 'organiser_profile', 'session'\],\s*user: \['account', 'member', 'session', 'two_factor'\]/)
+    // A tour organiser taken on (#1071, D459): paused first, with nobody on a trip still to come, and their plans let go of only after every refusal
+    expect(util).toMatch(/const organiser = a\?\.kind === 'organiser' && a\.status === 'approved'\s+if \(org\.isPlatform \|\| org\.isHost \|\| org\.isPartner \|\| \(a\?\.status === 'approved' && !organiser\)\) return/)
+    expect(util).toMatch(/if \(organiser && !page\?\.pausedAt\) return[\s\S]*if \(trips\.toCome\) return[\s\S]*heldBy\(tx, 'organization', orgId, [\s\S]*forgetAlbumPeople\(first\.trips\.members[\s\S]*const now = await look\(tx\)[\s\S]*await leavePlans\(tx, trips, org\.name\)[\s\S]*store\.delete\(f\.path\)/)
     // The audit row stands or falls with it
-    expect(util).toMatch(/tx\.insert\(auditLog\)\.values\(\{ userId: by, category: 'organization', action: 'application\.removed'/)
+    expect(util).toMatch(/trace\(\{ action: 'application\.removed', userId: by,.*\}, tx\)/)
+  })
+})
+
+describe('the event log is kept as it was written (#1035, D425)', () => {
+  const files = serverFiles()
+  const sql = (dir => readdirSync(dir).filter(f => f.endsWith('.sql')).map(f => ({ file: f, text: readFileSync(join(dir, f), 'utf8') })))(join(root, 'supabase/migrations'))
+
+  it('the database refuses a change or a delete, and only trims what the law no longer asks for', () => {
+    const [made] = sql.filter(f => f.text.includes('TRIGGER "activity_event_kept"'))
+    expect(made!.text).toMatch(/BEFORE INSERT OR UPDATE OR DELETE ON "activity_event" FOR EACH ROW/)
+    expect(made!.text).toMatch(/TG_OP = 'DELETE' AND current_setting\('activity\.retention', true\) = 'on'\s+AND OLD\.written_at < now\(\) - \(CASE OLD\.kind WHEN 'money' THEN interval '6 years'/)
+    expect(made!.text).toMatch(/BEFORE UPDATE OR DELETE ON "activity_digest"/)
+    expect(made!.text).toMatch(/GRANT SELECT, INSERT, DELETE ON "activity_event" TO postgres/)
+    // No later migration takes the guard away
+    const after = sql.slice(sql.indexOf(made!) + 1)
+    expect(after.filter(f => /activity_event_kept|activity_digest_kept|(?:GRANT|REVOKE)[^;]*"?activity_(?:event|digest)"?/i.test(f.text)).map(f => f.file)).toEqual([])
+    expect(after.filter(f => /session_replication_role|disable\s+trigger/i.test(f.text)).map(f => f.file)).toEqual([])
+    // Nor changes what a seal is over: a column may be added empty, never with a value, filled, retyped or dropped
+    const touches = after.flatMap(f => f.text.split(';').filter(x => /ALTER TABLE "?activity_event"?|UPDATE "?activity_event"?/i.test(x)).map(x => ({ file: f.file, x })))
+    expect(touches.filter(t => !/ADD COLUMN "\w+" \w[\w ]*$/.test(t.x.trim()) || /default|not null/i.test(t.x)).map(t => t.file)).toEqual([])
+  })
+
+  it('one place says the word that lets a row go, and nothing switches a trigger off', () => {
+    expect(files.filter(f => /activity\.retention/.test(f.text)).map(f => f.file)).toEqual(['layers/activity/server/utils/activityLog.ts'])
+    expect(files.filter(f => /session_replication_role|disable\s+trigger/i.test(f.text)).map(f => f.file)).toEqual([])
+    const log = files.find(f => f.file === 'layers/activity/server/utils/activityLog.ts')!.text
+    // A day goes only when it is what its digest says, in the same transaction
+    expect(log).toMatch(/if \(!same\(sealed, t\)\) return t[\s\S]*set_config\('activity\.retention', 'on', true\)[\s\S]*tx\.delete\(activityEvent\)/)
   })
 })
 
@@ -381,8 +416,119 @@ describe('the guard knows what sends and what moves money (#715, #723)', () => {
     expect(senders).toEqual(expect.arrayContaining(['sendTemplate', 'notifyGuest', 'coverBySms']))
     expect(senders.filter(n => !lines.test(`await ${n}(x)`)), 'add these to the messages door in scripts/pr-guard.mjs').toEqual([])
   })
+  it('a tour organiser\'s share is money, and is earned only while their page is open (#992, D429)', () => {
+    const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
+    expect(paths.some(r => r.test('layers/organisers/server/utils/organiserShare.ts'))).toBe(true)
+    const share = readFileSync(join(root, 'layers/organisers/server/utils/organiserShare.ts'), 'utf8')
+    expect(share).toMatch(/if \(!o \|\| !isLive\(o, on\)\) return null/)
+    expect(share).toMatch(/return row && \(row\.shareValue \?\? rules\.shareBp\) > 0 \? row\.id : null/)
+    // Their own only: who it is comes from the session, never the request
+    for (const f of ['earnings', 'statement']) expect(readFileSync(join(root, `layers/organisers/server/api/organiser/${f}.get.ts`), 'utf8'), f).toMatch(/organiserOf\(/)
+  })
   it('in-stay orders, their refunds and cancelling a booking are money', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
     for (const f of ['inStayOrders', 'inStayHost', 'cancelBooking']) expect(paths.some(r => r.test(`layers/booking/server/utils/${f}.ts`)), f).toBe(true)
+  })
+})
+
+describe('what the app may do by itself (#1089, D449)', () => {
+  const dir = join(root, 'layers/rules/server/playbooks')
+  const actions = readFileSync(join(dir, 'actions.ts'), 'utf8')
+  /**
+   * All that actions.ts may use from other files, each read and found to open
+   * no door: nothing here moves money, writes to anybody, deletes or publishes.
+   * `setCreditTerms` changes what may be owed next, never what is; giving it
+   * back is an undo, by a sys-admin with two-step sign-in. One more function is
+   * a line here, read by Josh; one behind a door goes with `door` set, and its
+   * action is then only ever level 3
+   */
+  const MAY_USE: Record<string, string[]> = {
+    'drizzle-orm': ['and', 'desc', 'eq', 'ne'],
+    '~~/server/database/schema': ['approval', 'corporateAccount', 'organization', 'ruleRun'],
+    '~~/server/utils/db-admin': ['getAdminDB'],
+    '../../../catalogue/server/utils/instantPause': ['instantIsPaused', 'instantProducts', 'pauseInstant', 'resumeInstant'],
+    '../../../booking/server/utils/credit': ['creditOf', 'setCreditTerms'],
+    './gate': ['mustBeApproved'],
+    './registry': ['ActionKey', 'Door', 'Playbook']
+  }
+  const OWN = ['idIn', 'nameOf', 'alsoHeldBy', 'blockedByATask', 'dayOf', 'list', 'companyHost', 'cedis', 'claimedFor', 'perform', 'putBack']
+  const WORDS = ['if', 'for', 'return', 'catch', 'async', 'await', 'function', 'switch', 'while', 'ready', 'act', 'undo', 'createError']
+  /** What it uses that isn't listed: an import, one made as it runs, a request, SQL of its own, a function Nuxt would bring in by itself, a delete, or a write to a table that isn't the runs' */
+  const notListed = (text: string) => [
+    ...[...text.matchAll(/^import (?:type )?\{([^}]*)\} from '([^']+)'/gm)].flatMap(m => m[1]!.split(',').map(n => n.trim()).filter(n => !MAY_USE[m[2]!]?.includes(n)).map(n => `${n} from ${m[2]}`)),
+    ...(text.match(/^import (?!(?:type )?\{)[^\n]*|\bimport\s*\(|\brequire\s*\(|\$?\bfetch\s*\(|\bsql\b|\.execute\s*\(|\.delete\s*\(|\.insert\s*\(|\.update\s*\((?!ruleRun\))/gm) ?? []),
+    ...[...text.replace(/'[^'\n]*'/g, '\'\'').matchAll(/(?<![.\w$])([a-z]\w*)\s*\(/g)].map(m => m[1]!).filter(n => !WORDS.includes(n) && !OWN.includes(n) && !['import', 'require', 'fetch'].includes(n) && !Object.values(MAY_USE).flat().includes(n)).map(n => `${n}()`)
+  ]
+
+  it('an action uses only what is listed here, so none can open a door unnoticed', () => {
+    const code = actions.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\\'/g, '')
+      // A sentence in backticks keeps only what it works out
+      .replace(/`[^`]*`/g, m => [...m.matchAll(/\$\{([^}]*)\}/g)].map(x => x[1]).join(';'))
+    expect(notListed(code)).toEqual([])
+    // Each way round it is seen
+    const seen = (more: string) => notListed(`${code}\n${more}`)
+    expect(seen(`import { refundIfOwed } from '../../../booking/server/utils/refundPayment'`)).toEqual(['refundIfOwed from ../../../booking/server/utils/refundPayment'])
+    expect(seen(`import { confirmOnCredit } from '../../../booking/server/utils/credit'`)).toEqual(['confirmOnCredit from ../../../booking/server/utils/credit'])
+    expect(seen('const x = await import(\'../../../booking/server/utils/refundPayment\')')).toEqual(['import('])
+    expect(seen('await approvePayout(id)')).toEqual(['approvePayout()'])
+    expect(seen('await getAdminDB().delete(ruleRun)')).toEqual(['.delete('])
+    expect(seen('await getAdminDB().update(corporateAccount).set({})')).toEqual(['.update('])
+    expect(seen('await $fetch(\'/api/payments/refunds\')')).toHaveLength(1)
+  })
+
+  it('money, a message to someone new, a delete and publishing are level 3, whatever the rule is set to', () => {
+    expect(Object.keys(DOOR_WORDS).sort()).toEqual(['delete', 'money', 'new_contact', 'publish'])
+    // What each action says it is behind today: none, since none uses anything that opens one
+    expect([...actions.matchAll(/^ {4}door: (.+),$/gm)].map(m => m[1])).toEqual(ACTION_KEYS.map(() => 'null'))
+    for (const door of Object.keys(DOOR_WORDS) as Array<keyof typeof DOOR_WORDS>) for (const level of [1, 2, 3] as const) expect(runLevel(level, door), `${door} at ${level}`).toBe(3)
+    // The one place a run gets its level, from the action's own door
+    const run = readFileSync(join(dir, 'run.ts'), 'utf8')
+    expect(run).toMatch(/const level = on\[p\.id\] === 'on' \? runLevel\(Number\(limits\[p\.breach\] \?\? 0\) as RuleLevel, ACTIONS\[p\.action\]\.door\) : 0/)
+  })
+
+  it('perform() is the only way an action is done, and it refuses one behind a door without its approval', () => {
+    for (const door of Object.keys(DOOR_WORDS) as Array<keyof typeof DOOR_WORDS>) {
+      expect(() => mustBeApproved(door, null), door).toThrow()
+      expect(() => mustBeApproved(door, 'an approval'), door).not.toThrow()
+    }
+    expect(() => mustBeApproved(null, null)).not.toThrow()
+    const calls = serverFiles().filter(f => f.file.startsWith('layers/rules/')).flatMap(f => [...f.text.matchAll(/\.act\(/g)].map(() => f.file))
+    // …and the inbox's own `kind.act()`, which reaches a playbook's action through perform()
+    expect(calls.sort()).toEqual(['layers/rules/server/approvals/approvals.ts', 'layers/rules/server/playbooks/actions.ts'])
+    expect(actions).toMatch(/export async function perform\([\s\S]*?\n {2}mustBeApproved\(a\.door, a\.door \? await claimedFor\(run\.id, approvalId\) : null\)\n {2}return a\.act\(run, by\)\n\}/)
+    // And what is behind a door has no undo to be reached by
+    expect(serverFiles().filter(f => f.file.startsWith('layers/rules/')).flatMap(f => [...f.text.matchAll(/\.undo\(/g)].map(() => f.file))).toEqual(['layers/rules/server/playbooks/actions.ts'])
+    expect(actions).toMatch(/export async function putBack\([\s\S]*?if \(!a \|\| a\.door\) throw [^\n]*\n {2}return a\.undo\(run, by\)\n\}/)
+  })
+
+  it('a yes does what was shown, once, and money needs two people (#1090, D451)', () => {
+    const at = (f: string) => readFileSync(join(root, 'layers/rules/server', f), 'utf8')
+    // Two-step sign-in for a yes and a change, read from the database
+    for (const f of ['approve', 'edit']) expect(at(`api/admin/approvals/[id]/${f}.post.ts`), f).toMatch(/const me = await requireMoneyAdmin\(event\)/)
+    const inbox = at('approvals/approvals.ts')
+    // In this order: still open, not their own money, still what it was; then, in one transaction, what it stands on held under its lock and one claim that asks for all of it again; and only then the act
+    expect(inbox).toMatch(/export async function approve\([\s\S]*?await open\(id\)[\s\S]*?cannotApprove\([\s\S]*?if \(refused\) throw[\s\S]*?await unchanged\(a, seal\)[\s\S]*?if \(cant\) throw[\s\S]*?db\.transaction\(async \(tx\) => \{\n[^\n]*await kind\.hold\?\.\(tx, a, userId\)[^\n]*\n[^\n]*tx\.update\(approval\)\.set\(\{ status: 'doing'[^\n]*eq\(approval\.status, 'waiting'\), eq\(approval\.seal, seal\), gt\(approval\.expiresAt, sql`now\(\)`\)[^\n]*\n {4}if \(!mine\) throw[\s\S]*?kind\.act\(mine, userId, held\)/)
+    expect(inbox.match(/\.act\(/g)).toHaveLength(1)
+    // The kinds: everything they reach is on this list, whatever layer it is from. Money moves in one, which says it is money
+    const kinds = at('approvals/kinds.ts').replace(/\/\*[\s\S]*?\*\//g, '')
+    const reach = [...kinds.matchAll(/^import (?:type )?\{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|\.\/seal|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim()))
+    expect(kinds.match(/^import /gm)!.length).toBe([...kinds.matchAll(/^import (?:type )?\{[^}]*\} from '[^']*'/gm)].length)
+    expect(reach.sort()).toEqual(['ACTIONS', 'ACTION_KEYS', 'BookingError', 'getAdminDB', 'nameOf', 'playbook', 'prepareRefund', 'RefundUnclear', 'rulesNow', 'sendRefund', 'approveRunFor', 'type ActionKey', 'type Door', 'type PreparedRefund'].sort())
+    expect(kinds.match(/sendRefund\(/g)).toHaveLength(1)
+    expect(kinds).toMatch(/const refund: Kind = \{\n {2}label: '[^']*',\n {2}door: 'money',[\s\S]*sendRefund\(held!\.prepared/)
+    expect(kinds).toMatch(/door: ACTIONS\[key\]\.door,/)
+    // What was reserved is what was sealed, or the yes is given back
+    expect(kinds).toMatch(/async hold\(tx, a, by\) \{\n[^\n]*reserve\(tx, a\.input,[^\n]*\n[^\n]*inOrder\(r\.now\) !== inOrder\(a\.now\)\) throw new ChangedSince\(\)/)
+    // Failed only when the refund's own row says so
+    expect(kinds).toMatch(/out\?\.status === 'failed' \? [^\n]* : \{ status: 'unsure'/)
+  })
+
+  it('doing a task and undoing one need two-step sign-in: an undo can give a company its credit back (D254)', () => {
+    for (const f of ['accept', 'undo']) expect(readFileSync(join(root, `layers/rules/server/api/admin/playbooks/runs/[id]/${f}.post.ts`), 'utf8'), f).toMatch(/const me = await requireMoneyAdmin\(event\)/)
+  })
+
+  it('the docs guard labels it', () => {
+    const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'The app acting by itself')!
+    for (const f of ['layers/rules/server/playbooks/actions.ts', 'layers/rules/server/playbooks/registry.ts', 'layers/rules/server/api/admin/playbooks/runs/[id]/undo.post.ts', 'layers/rules/server/approvals/approvals.ts', 'layers/rules/server/api/admin/approvals/[id]/approve.post.ts', 'layers/catalogue/server/utils/instantPause.ts']) expect(paths.some(r => r.test(f)), f).toBe(true)
   })
 })

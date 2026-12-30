@@ -24,6 +24,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -45,6 +46,7 @@ const PORT = Number(process.env.CONCIERGE_STANDIN_PORT || 4013)
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const suffix = randomUUID().slice(0, 6)
 const month = `${new Date().toISOString().slice(0, 7)}-01`
 const PHONE = '024 555 0177'
@@ -210,7 +212,7 @@ try {
   const audit0 = Number((await db.query(`SELECT count(*) FROM audit_log WHERE action = 'help.questions_read'`)).rows[0].count)
   r = await admin('GET', '/api/admin/ask-help', undefined, '10.66.0.1')
   check(r.status === 200 && r.json?.status?.enabled === true && r.json.status.standIn === true && r.json.month?.state === 'over' && r.json.month.capPesewas === 10_000, `the figures: on, stand-in, over the default GH₵100 cap (got ${r.status} ${r.text.slice(0, 200)})`)
-  check(r.json?.questions?.some(q => q.question.includes('moon') && q.outcome === 'not_covered') && !r.text.includes('0177') && !r.text.includes('ci-concierge-dummy'), 'the unanswered questions are listed; no number, no key')
+  check(r.json?.questions?.some(q => q.question.includes('moon') && q.outcome === 'not_covered') && !r.text.includes('555 0177') && !r.text.includes('5550177') && !r.text.includes('ci-concierge-dummy'), 'the unanswered questions are listed; no number, no key')
   const audit1 = Number((await db.query(`SELECT count(*) FROM audit_log WHERE action = 'help.questions_read'`)).rows[0].count)
   check(audit1 === audit0 + 1, 'opening the list is in the audit log')
   const adminEmail = adminEmails.split(',')[0].trim()
