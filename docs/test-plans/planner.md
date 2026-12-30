@@ -8,7 +8,7 @@ Run these on the live site once PR #163 is merged and deployed. Tick each test t
 - **Device:** your phone (Chrome on Android or Safari on iPhone) unless a test says laptop.
 - **The lake day** means `/plan/lake-day-out`. Unless a test says otherwise, start from **Sat 12 Dec, 2 people** with the occasion's own day: tap **Start over** if the boarding pass says "Your version of".
 - **Prices:** meals below assume the seeded rates (GH₵350, 450, 500 net, 15% markup). **P** is the cruise's guest price a person, which you note in 0.5.
-- **When and who** on the Stays door and a stay's page is one line; tapping it opens a sheet (section AS). Where a test says to pick a date, set Nights or change Who there, do it in the sheet, then tap **Show stays** or **Use these nights**. Typing it is quickest: `two nights from 25 march for 3 people`.
+- **When and who** on the Stays door and a stay's page is one line; tapping it opens a sheet (section AS; Stays test plan C for **Where**). Where a test says to pick a date, set Nights or change Who there, do it in the sheet, then tap **Show stays** or **Use these nights**. Typing it is quickest: `two nights from 25 march for 3 people`.
 - Public lists refresh every 10 minutes and occasion pages every 5, so after a back office change wait 10 minutes before testing what guests see.
 
 **Reporting back**
@@ -97,7 +97,7 @@ These are test values: ticking the publishing checks here doesn't mean the rates
 ### B3. Read the day top to bottom (Sat 12 Dec, 2 people) · 4 min · guest
 **Steps:** Read the day top to bottom (Sat 12 Dec, 2 people).
 
-**Expected:** In order: **07:00** Return transfer from Accra, "Not open for booking yet", Price to confirm · "About 90 minutes on the Akosombo road" · **10:00** Island cruise on the Volta, "Dodi World, 5 hours", 2 × P, "2 people × P", Open that day · **15:30** Riverside lunch, "Afrikiko Riverfront", **GH₵822** (2 people × GH₵411), Partner confirms · Drive back to Accra · **18:30** Home in Accra. No free time box.
+**Expected:** In order: **07:00** Return transfer from Accra, "Not open for booking yet", Price to confirm · "About 2 h to Akosombo" · **10:00** Island cruise on the Volta, "Dodi World, 5 hours", 2 × P, "2 people × P", Open that day · **15:30** Riverside lunch, "Afrikiko Riverfront", **GH₵822** (2 people × GH₵411), Partner confirms · Drive back to Accra · **19:00** Home in Accra. No free time box. (With no place set on the cruise and the lunch: "About 1 h 50 on the Akosombo road", home 18:50.)
 
 ### B4. Read the bar at the foot · 2 min · guest
 **Steps:** Read the bar at the foot.
@@ -1001,7 +1001,7 @@ After the two doors pull request is merged and live. "This weekend" is the comin
 ### O2. Laptop, open /experiences/dodi-island-cruise · 2 min · guest
 **Steps:** Laptop, open /experiences/dodi-island-cruise.
 
-**Expected:** The doors in the header, neither filled. Click **Stays**: the address becomes /?start=stays and Stays is filled.
+**Expected:** The doors in the header, neither filled. Click **Stays**: the address becomes /stays and Stays is filled.
 
 ### O3. Home (Experiences), scroll down · 3 min · guest
 **Steps:** Home (Experiences), scroll down.
@@ -1018,7 +1018,7 @@ After the two doors pull request is merged and live. "This weekend" is the comin
 ### O5. Open the Stays door · 3 min · guest
 **Steps:** Open the Stays door.
 
-**Expected:** "When are you coming?", one line with this weekend's days, "2 nights, 2 guests" and **Change**, the heading "Fri \<date> to Sun \<date+2>", and the card **Night with breakfast**, Volta Test Lodge, **GH₵1,878 for 2 nights, 2 of you**. On a Saturday the weekend has one night left: "1 night", GH₵939.
+**Expected:** "Where to, and when?", one box with Senchi and the Volta, this weekend's days, "2 nights, 2 guests" and **Change**, the heading "Fri \<date> to Sun \<date+2>", and the card **Night with breakfast**, Volta Test Lodge, **GH₵1,878 for 2 nights, 2 of you**. On a Saturday the weekend has one night left: "1 night", GH₵939.
 
 ### O6. Under the card · 2 min · guest
 **Steps:** Under the card.
@@ -1039,7 +1039,7 @@ After the two doors pull request is merged and live. "This weekend" is the comin
 The date chip went with the sheet (#827): AS15 to AS19 take its place.
 
 ### O10. A day already gone · 2 min · guest
-**Steps:** Open the sheet, tap **Pick dates**, scroll up to a grey day and tap it. Then type an old date in the address: `/?start=stays&date=2020-01-01`.
+**Steps:** Open the sheet, tap **Pick dates**, scroll up to a grey day and tap it. Then type an old date in the address: `/stays?date=2020-01-01`.
 
 **Expected:** Nothing changes in the sheet; the grey days can't be picked. The address with an old date shows this weekend.
 
@@ -1538,7 +1538,7 @@ After the pull request for #229 is merged and on staging. Start in a private win
 
 After the pull request for #239 is merged and on staging. Nothing should look different apart from the occasion pages' sign-up form; pages should feel quicker on a phone.
 
-- [ ] Z1 On a laptop, open pagespeed.web.dev, paste the staging home page address and run it. The **Mobile** tab: Performance 90 or more, Accessibility 100, SEO 100. Repeat for an occasion page (Honeymoon) and the Stays door (add ?start=stays). Staging's numbers can differ from the build test by a few points either way: what fails a pull request is the test on the build, not this.
+- [ ] Z1 On a laptop, open pagespeed.web.dev, paste the staging home page address and run it. The **Mobile** tab: Performance 90 or more, Accessibility 100, SEO 100. Repeat for an occasion page (Honeymoon) and the Stays door (`/stays`). Staging's numbers can differ from the build test by a few points either way: what fails a pull request is the test on the build, not this.
 - [ ] Z2 Honeymoon on your phone: the "Hear when it opens" form has labels above plain boxes. Type 12 in WhatsApp number: the box turns red with "Use 024 123 4567 or +233 24 123 4567" under it. Fix it, tick the first box and tap Tell me when it opens: "Thank you. You're on the list. I'll message you when Honeymoon opens."
 - [ ] Z2b Any occasion page on your phone: body text is in your phone's own font (Roboto on Android, San Francisco on iPhone) and the big headings keep the occasion's font (for example Honeymoon's serif heading). The back office still uses Plus Jakarta Sans. On the planner, the boarding pass's date, people and nights sit in outlined boxes instead of lighter tinted ones.
 - [ ] Z3 Stays door on your phone: the first row of stays shows at once and the rest a moment later; swiping a card's photo shows its other photos.
@@ -1594,7 +1594,7 @@ Start each test from a fresh Lake day-out plan (tap Start over if you shaped it)
 - [ ] AD2 Open that link on another phone (or a private window): the planner says "Here's your day: return transfer from Accra, island cruise on the Volta and riverside lunch. Shape it however you like.", with the same date, 2 people and the same total. The address bar then shows just /plan/lake-day-out.
 - [ ] AD3 Laptop, same button: no share sheet, so a dark bar says "Link copied. Paste it in WhatsApp or anywhere." Paste it in a new tab: same as AD2.
 - [ ] AD4 Shape the day first (drop the lunch, add another stop), then share: the friend's copy has your stops, not my original plan.
-- [ ] AD5 Tap **Add to my calendar**: a file `lake-day-out-<date>.ics` downloads and the bar says "Your day is in a calendar file: open it to add all 5 parts to your calendar. If the plan changes, add it again." Open it: 07:00–07:15 Pick-up: Return transfer from Accra; 07:00–08:30 On the road: About 90 minutes on the Akosombo road; 09:00–14:00 Island cruise on the Volta, at Akosombo port; 14:30–15:45 Riverside lunch; 17:00–18:30 Drive back to Accra. Each says the times are my suggestions and links back to the plan.
+- [ ] AD5 Tap **Add to my calendar**: a file `lake-day-out-<date>.ics` downloads and the bar says "Your day is in a calendar file: open it to add all 5 parts to your calendar. If the plan changes, add it again." Open it: 07:00–07:15 Pick-up: Return transfer from Accra; 07:00–09:00 On the road: About 2 h to Akosombo; 09:30–14:30 Island cruise on the Volta, at Akosombo port; 15:00–16:15 Riverside lunch; 17:00–19:00 Drive back to Accra. Each says the times are my suggestions and links back to the plan.
 - [ ] AD6 A trip: Romantic weekend planner, Add to my calendar: the stay shows as one event from check-in on the first day to 11:00 on the day you leave, and things on day 2 are on day 2's date.
 - [ ] AD7 In the planner, tap the Island cruise: the sheet shows "Meeting point: Akosombo port." and **Directions**. Tap it: maps opens at Akosombo port, Ghana. The cruise's own page (`/experiences/dodi-island-cruise`) has the same line and link.
 - [ ] AD8 Any occasion page: **Share** sits at the top right by "Occasions / \<name>". On the laptop it copies `<staging>/lake-day-out` (without anything you added to the address, such as `?utm_source=`). On the phone it opens the share sheet with the occasion's name and tagline.
@@ -1854,17 +1854,17 @@ After #303, #304 and #306 are on staging. Use the Tell me box on the home page: 
 ### AJ4. A birthday on a boat (#305) · 2 min · guest
 **Steps:** Type `A boat day for my brother's 40th`.
 
-**Expected:** "Sounds like a celebration. Pick one and we'll plan it.", then Anniversary or birthday, Lake day-out, **Make it yours** and **Ask a person**. Make it yours opens "A celebration".
+**Expected:** "Sounds like a celebration. Pick one and I'll plan it.", then Anniversary or birthday, Lake day-out, **Make it yours** and **Ask a person**. Make it yours opens "A celebration".
 
 ### AJ5. Still a boat trip · 2 min · guest
 **Steps:** Type `a boat trip`.
 
-**Expected:** Lake day-out comes first, and the reply is "Sounds like a proper break. Pick one and we'll plan it."
+**Expected:** Lake day-out comes first, and the reply is "Sounds like a proper break. Pick one and I'll plan it."
 
 ### AJ6. A team · 2 min · guest
 **Steps:** Type `a day out for my team of 25 colleagues`.
 
-**Expected:** "Sounds like a work trip. Pick one and we'll plan it.", Team day-out, Lake day-out, then Make it yours, which opens "A team day".
+**Expected:** "Sounds like a work trip. Pick one and I'll plan it.", Team day-out, Lake day-out, then Make it yours, which opens "A team day".
 
 ### AJ7. On an occasion page · 2 min · guest
 **Steps:** On Lake day-out's page, open Tell me in your own words and type `Something different for my mum's retirement`.
@@ -2054,14 +2054,14 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 ### AM1. The page and its defaults · 3 min · sysadmin
 **Steps:** In the platform organisation, open **System → Planner**.
 
-**Expected:** six cards, the last **The app on the home screen** (guest booking N7): **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes, 25 km, 5 km, 15 km), **Airport pick-ups and drop-offs** (45 minutes, 180 minutes, 4, 60 minutes, 8, 40), **Ideas** (10 cards) and **Treasure trails** (seven settings, starting 25 metres). Times are lists in quarter hours. Each card says "Nothing changed".
+**Expected:** six cards, the last **The app on the home screen** (guest booking N7): **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 110 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes, 25 km, 5 km, 15 km, 120 minutes), **Airport pick-ups and drop-offs** (45 minutes, 180 minutes, 4, 60 minutes, 8, 40), **Ideas** (10 cards) and **Treasure trails** (seven settings, starting 25 metres). Times are lists in quarter hours. Each card says "Nothing changed".
 
-### AM2. The drive and the pick-up follow the settings · 5 min · guest
+### AM2. The pick-up follows its setting, the drive the map · 5 min · guest
 **Steps:**
 1. As a sys-admin set **Accra to Senchi by road** to 120 and **A transfer from Accra picks up at** to 06:30 (reason "AM2").
 2. Within a minute, open `/plan/lake-day-out` in a private window.
 
-**Expected:** the day reads: pick-up **06:30**, "About 120 minutes on the Akosombo road", the island cruise **09:00** to 14:00, the riverside lunch **14:30** to 15:45, free time, "Drive back to Accra" at **17:00**, **Home in Accra 19:00** (with the defaults: 07:00, 90 minutes, home 18:30).
+**Expected:** the day reads: pick-up **06:30**, "About 2 h to Akosombo", the island cruise **09:00** to 14:00, the riverside lunch **14:30** to 15:45, free time, "Drive back to Accra" at **17:00**, **Home in Accra 19:00**. The 120 changes nothing by itself: the cruise has a place, so its drive is the travel estimate, as on `/near/accra` (D470). It is used only when nothing in the day has a place: "About 2 h on the Akosombo road".
 
 ### AM3. Lunch follows its hours · 4 min · guest
 **Steps:**
@@ -2101,10 +2101,10 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 ### AM8. A booking keeps the day it was made with · 10 min · guest
 **Steps:**
 1. Put back what AM2 to AM7 changed (as AM9). With the defaults, book a Lake day-out for 2 and pay (booking-payment test plan), and open its trip card from the booking page (**Share the day**).
-2. As a sys-admin set **Accra to Senchi by road** to 150 (reason "AM8").
+2. As a sys-admin set **A transfer from Accra picks up at** to 06:00 (reason "AM8").
 3. Reload the trip card, and open a new Lake day-out plan.
 
-**Expected:** the booked trip's card still says pick-up 07:00 and home 18:30; the new plan says "About 150 minutes on the Akosombo road" and home at 19:30.
+**Expected:** the booked trip's card still says pick-up 07:00 and home 19:00; the new plan's pick-up is 06:00.
 
 ### AM9. Put them back · 2 min · sysadmin
 **Steps:** Set every System → Planner setting changed in AM2 to AM8 back to its default, with the reason "Back to defaults".
@@ -2368,7 +2368,7 @@ One sheet, two uses. Prices are the seeds' and the test lodges', worked out by r
 ### AS1. Tell me, on a phone · 3 min · guest
 **Steps:** On a phone, home page, type `a boat day for eight` in Tell me and send it.
 
-**Expected:** A sheet slides up over the page, which stays behind it, dimmed. At the top, "You told me" and your words in a box; then "Sounds like a proper break. Pick one and we'll plan it."; then a list you scroll down, never sideways, starting with **Lake day-out**. The keyboard doesn't come up by itself.
+**Expected:** A sheet slides up over the page, which stays behind it, dimmed. At the top, "You told me" and your words in a box; then "Sounds like a proper break. Pick one and I'll plan it."; then a list you scroll down, never sideways, starting with **Lake day-out**. The keyboard doesn't come up by itself.
 
 ### AS2. An occasion opens its planner · 3 min · guest
 **Steps:** From AS1, tap **Lake day-out**.
@@ -2411,9 +2411,9 @@ One sheet, two uses. Prices are the seeds' and the test lodges', worked out by r
 **Expected:** The sheet answers the words it heard, and answers again after the second. With the mic refused, typing still works.
 
 ### AS10. When and who opens over the page · 3 min · guest
-**Steps:** Phone, Stays door. Tap the line under "When are you coming?". Tap another answer, then **Close**.
+**Steps:** Phone, Stays door. Tap the box under "Where to, and when?". Tap another answer, then **Close**.
 
-**Expected:** "When suits you?", a box to say it, this weekend, next weekend and a midweek escape, **Pick dates**, Who's coming, and at the bottom the nights chosen and **Show stays**. After Close, the page still shows what it did before.
+**Expected:** "Where and when?", a box to say it, the towns under **Where**, this weekend, next weekend and a midweek escape, **Pick dates**, Who's coming, and at the bottom the nights chosen and **Show stays**. After Close, the page still shows what it did before.
 
 ### AS11. The quick answers · 4 min · guest
 **Steps:** Read the answers for two people. Tap next weekend's first answer, then **Show stays**.
@@ -2478,7 +2478,7 @@ One sheet, two uses. Prices are the seeds' and the test lodges', worked out by r
 ### AS23. Say when and who · 4 min · guest
 **Steps:** In the sheet type each and send: `two nights from friday for four of us`; `next weekend, 2 adults and a baby`; `midweek`; `26 to 28 march`; `a weekend in march`; `no cot`; `10 adults and 3 kids`; `hello`.
 
-**Expected:** "Got it: …" with the days, the nights and the people each time: 2 nights and 4 guests; next weekend, 2 adults and a cot; Tuesday to Thursday; Fri 26 to Sun 28 March; the first whole weekend of March; no cot. `10 adults and 3 kids`: "I can take up to 10 of you here…" and nothing changes. `hello`: "I didn't catch a day or how many of you. Try "two nights from Friday for four of us"."
+**Expected:** "Got it: …" with the days, the nights and the people each time: 2 nights and 4 guests; next weekend, 2 adults and a cot; Tuesday to Thursday; Fri 26 to Sun 28 March; the first whole weekend of March; no cot. `10 adults and 3 kids`: "I can take up to 10 of you here…" and nothing changes. `hello`: "I didn't catch a place, a day or how many of you. Try "Akosombo, from Friday for four of us"."
 
 ### AS24. The keyboard alone · 5 min · guest
 **Steps:** On a laptop, Tab to the line and press Enter. Tab through the sheet. In the calendar use the arrow keys and Enter. Press Escape.

@@ -1667,7 +1667,7 @@ useHead({ titleTemplate: null })
     <template v-if="!bookable">
       <DsTicket variant="filled" class="pass mt-4">
         <div class="pass-main">
-          <p class="text-[0.8125rem] font-semibold opacity-85">Coming soon</p>
+          <p class="text-[0.8125rem] font-semibold opacity-95">Coming soon</p>
           <h1 class="mt-1 font-heading text-2xl font-extrabold">{{ t.name }}</h1>
         </div>
       </DsTicket>
@@ -1680,7 +1680,7 @@ useHead({ titleTemplate: null })
       <div ref="chatTop" :class="{ 'chat-top': chatting }" :style="chatting ? { '--pass-up': `${passUp}px` } : undefined">
       <DsTicket as="section" variant="filled" stub="end" class="pass mt-4" :aria-label="hasStay ? 'Your trip' : 'Your day'">
         <div class="pass-main">
-          <p class="text-[0.8125rem] font-semibold opacity-85">{{ own ? (ownName ? ownTitle(own) : 'Build your own') : shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
+          <p class="text-[0.8125rem] font-semibold opacity-95">{{ own ? (ownName ? ownTitle(own) : 'Build your own') : shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
           <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">{{ own ? (ownName ?? ownTitle(own)) : t.name }}</h1>
           <p v-if="t.content.tagline && !shaped && !own" class="mt-2 text-sm opacity-90">{{ t.content.tagline }}</p>
           <p v-if="towns.length > 1" class="mt-2 text-sm font-bold" data-towns>{{ towns.join(', ') }}</p>
@@ -2150,7 +2150,7 @@ useHead({ titleTemplate: null })
 .pass-stub { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem 0.75rem; }
 /* An outline, not a light tint: text keeps the accent ink on the accent itself, which themeSkin keeps at AA (a 16% white tint took one theme to 4.1:1, #239) */
 .stub-field { position: relative; display: flex; flex-direction: column; border-radius: 12px; padding: 0.375rem 0.625rem; border: 1.5px solid color-mix(in srgb, var(--theme-accent-ink) 45%, transparent); }
-.stub-label { font-size: 0.8125rem; opacity: 0.85; }
+.stub-label { font-size: 0.8125rem; opacity: 0.95; }
 .stub-value { font-size: 0.9375rem; font-weight: 800; }
 .stub-date { position: absolute; inset: 0; opacity: 0; cursor: pointer; background: transparent; color: transparent; border: 0; }
 .stub-field:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }

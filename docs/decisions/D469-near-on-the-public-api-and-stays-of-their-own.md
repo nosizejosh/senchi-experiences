@@ -12,4 +12,5 @@
 - **JSON-LD says where each thing is (D34),** on the property schema.org gives its type: `geo` on a stay, a `Place` with `geo`, named by the meeting point the page shows, as a trip's `itinerary` and on a meal's offer (or its service while it has no price). A transfer or an add-on has none.
 - **Why:** an assistant could read each `place` and work the distances out, but not in the site's words or by the site's estimate, and it couldn't ask "a stay within an hour of Accra".
 - **Adds to:** D55, D152, D182, D262.
-- **Still to come under this number:** the Stays door at `/stays`, once Josh has picked its concept (D33). No migration.
+- **Stays have a door of their own, `/stays`** (concept D, picked 30 December; how it works is D470). `/?start=stays` goes there for good (301), keeping its dates and people. The canonical address, the sitemap, llms.txt, the installed app's shortcut and the breadcrumbs use it.
+- **`/stays/near/<place>` answers "stays near Akosombo"** in a sentence, then lists them, for the towns our stays are in and the /near pages' starting places. It is in the sitemap while something is within reach, not indexed while nothing is, and 404 for any other name. Our own estimate, as above. No migration.

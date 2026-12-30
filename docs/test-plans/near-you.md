@@ -219,22 +219,22 @@ Use a new private window, start at Kotoka airport as in D1, and open `/plan/lake
 1. Tap **Add the drop-off**.
 2. Type `kl590` in its **Flight number** and tap away. Set **Leaves** to 21:40.
 
-**Expected:** a card "AIRPORT DROP-OFF · TEST DRIVER: AIRPORT CARS" at 17:10 says "The car leaves at 17:10, in time to check in." and "GH₵1,408". Under it "About 1 h 30 by road to the airport", then "At the airport for the 21:40 flight" at 18:40. There is no drive back to Accra. The riverside lunch, at 17:00 until you say when you land, says in red "The car to the airport leaves at 17:10 for the 21:40 flight. Move this earlier, or take it out."
+**Expected:** a card "AIRPORT DROP-OFF · TEST DRIVER: AIRPORT CARS" at 16:50 says "The car leaves at 16:50, in time to check in." and "GH₵1,408". Under it "About 1 h 50 by road to the airport", then "At the airport for the 21:40 flight" at 18:40. There is no drive back to Accra. The riverside lunch, in the evening until you say when you land, says in red "The car to the airport leaves at 16:50 for the 21:40 flight. Move this earlier, or take it out."
 
 ### F3. A flight just after midnight · 2 min · guest
 **Steps:** On the drop-off tap the day marked **the morning after** and set **Leaves** to 00:30.
 
-**Expected:** the car leaves at 20:00, and the day ends with "At the airport for the 00:30 flight the next morning" at 21:30.
+**Expected:** the car leaves at 19:40, and the day ends with "At the airport for the 00:30 flight the next morning" at 21:30.
 
 ### F4. Too late for the trip · 1 min · guest
 **Steps:** Keep **the morning after** and set **Leaves** to 21:40.
 
-**Expected:** in red, "The car for that flight leaves at 17:10 the day after your trip ends. Add a night, or use Ask a person at the top.", the drop-off follows the day's last stop with no flight named, and the day can't be booked.
+**Expected:** in red, "The car for that flight leaves at 16:50 the day after your trip ends. Add a night, or use Ask a person at the top.", the drop-off follows the day's last stop with no flight named, and the day can't be booked.
 
 ### F5. A stop past the car · 3 min · guest
 **Steps:** Go back to the trip's own day and set **Leaves** to 13:00.
 
-**Expected:** the drop-off is at 08:30, and the lunch (and the cruise, once you tap **Got it** on the hint) says in red "The car to the airport leaves at 08:30 for the 13:00 flight. Move this earlier, or take it out." The day ends at the airport at 10:00.
+**Expected:** the drop-off is at 08:10, and the lunch (and the cruise, once you tap **Got it** on the hint) says in red "The car to the airport leaves at 08:10 for the 13:00 flight. Move this earlier, or take it out." The day ends at the airport at 10:00.
 
 ### F6. The product's settings · 4 min · backoffice
 **Steps:**
@@ -247,7 +247,7 @@ Use a new private window, start at Kotoka airport as in D1, and open `/plan/lake
 ### F7. Booked: the guest and the driver · 8 min · sysadmin
 **Steps:** Book F2's plan with the pick-up's flight filled in too, then open the booking page, and the driver's Trips.
 
-**Expected:** the booking page has **Your drive to the airport**: "The car leaves at 17:10. Flight KL 590, leaves 21:40 · 2 people, 2 big bags". The driver's stop is at 17:10 with the same flight. The trip card you share shows 17:10 and no flight.
+**Expected:** the booking page has **Your drive to the airport**: "The car leaves at 16:50. Flight KL 590, leaves 21:40 · 2 people, 2 big bags". The driver's stop is at 16:50 with the same flight. The trip card you share shows 16:50 and no flight.
 
 ## G. Near you says where you are
 
@@ -257,7 +257,7 @@ Use a phone, or a laptop whose browser can say where it is. Expected times are f
 **Steps:**
 1. In a new private window open the home page, tap **Where are you starting from?**, then **Near me**, and allow it. (Pretending: `5.6712, -0.0213`, which is Tema.)
 
-**Expected:** the sheet stays open: "Your road from Tema", "I think you're in Tema.", and a road from "You, near Tema" up to the nearest three towns with things on, the furthest at the top, each with its time by road and what is there. The chip behind it says "Near Tema", and each card has the same time as its town on the road.
+**Expected:** the sheet stays open: "Your road from Tema", "I think you're in Tema.", and a road from "You, near Tema" up to the nearest three towns with things on, the furthest at the top, each with its time by road, what is there and its stays. The chip behind it says "Near Tema", and each card has the same time as its town on the road. Tapping a town goes to it: Stays test plan, D4.
 
 ### G2. Further out · 2 min · guest
 **Steps:**
