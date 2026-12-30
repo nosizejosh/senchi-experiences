@@ -9,6 +9,7 @@ Decisions D474 and D475 (#1112). Everything is in `layers/tripdays/`; the manual
 | `server/utils/dutyCalls.ts` | `startCall()`, `callNext()`, `takeCall()`, `endCalls()` |
 | `server/utils/dutyRoster.ts` | Who is on (`onDuty()`), who may open the board (`requireDuty()`), saving it |
 | `server/utils/tripDrivers.ts` | A pick-up's driver, telling the guest, R27's list (`driversWaiting()`) |
+| `server/utils/pickupAccess.ts` | Whose pick-ups a business says the driver of |
 | `server/utils/standIns.ts` | `standInsFor()`: who could stand in for a stop |
 | `server/utils/followUps.ts` | `next()`: the one queue, `tripdays.next`, for what comes later |
 | `server/utils/tripDayBoard.ts` | The board, and a guest's number |
@@ -21,19 +22,21 @@ Decisions D474 and D475 (#1112). Everything is in `layers/tripdays/`; the manual
 3. That job reads the run and the stop again first. Undone, over, answered or cancelled: it sends nothing and asks for no more.
 4. At 20:00 `stops-call` starts a run of its own, and `startCall()` a call.
 
-A driver is the same with `driver_details_by`. A part `early:<line id>` is tomorrow's pick-up before R27's 08:00.
+A driver is the same with `driver_details_by`. A part `early:<line id>` is tomorrow's pick-up before R27's 08:00. A part `late:<line id>` is today's, in both measures: a stop with no yes on its own day, or a pick-up before 08:00. It has no time of day to wait for, so a run goes on past midnight.
+
+`chaseReady()` says no within `chaseMinutes` of the first ask; the run is then `nothing` and looked at again each hour. At night `chaseNow()` puts the same number off until morning.
 
 **A message goes once.** Each has a row in `message_log` named by the stop, its time, the run and the number of the chase, so a job that runs twice sends once, and a new breach may ask again.
 
 ## Calls
 
-`duty_call` is the state: `calling`, `taken`, `nobody` or `over`. The people, the wait and the rounds are copied onto it as it starts. Step n is taken under the row's lock together with the job for step n + 1.
+`duty_call` is the state: `calling`, `taken`, `nobody` or `over`. The people, the wait and the rounds are copied onto it as it starts. Step n is taken under the row's lock together with the job for step n + 1. `run_id` is the playbook's run, unique, so a run taken up again after a stop calls nobody twice.
 
-To call about something new, add a kind to the table's check and to `STILL_NEEDED`, which says whether it still needs anyone. The call ends by itself when that says no.
+To call about something new, add a kind to the table's check and to `isNeeded`, which says whether it still needs anyone. The call ends by itself when that says no.
 
 ## Drivers
 
-`trip_driver` has one row for a pick-up, with a `version` that goes up when anything changes, and `told_version`. The guest has the driver when the two are equal. `saveDriver()` keeps the change and the job that tells the guest in one transaction: for now if the trip is today or tomorrow, else for R27's evening time the day before. Rows go 30 days after the trip by default (`tripdays.tidy`, 03:23).
+`trip_driver` has one row for a pick-up, with a `version` that goes up when anything changes, and `told_version`. The guest has the driver when the two are equal and `told_for` is the stop's day (`withTheGuest()`): the booking layer moves a trip without knowing of drivers. `tellMovedDrivers()` finds those once a night. `driversOf()` reads one as not told when WhatsApp said later that it didn't arrive and nothing stood in for it: always read a driver through it. `saveDriver()` keeps the change and the job that tells the guest in one transaction: for now if the trip is today or tomorrow, else for R27's evening time the day before. Rows go 30 days after the trip by default (`tripdays.tidy`, 03:23).
 
 ## Who could stand in
 
@@ -52,7 +55,7 @@ The same host's, the same kind, on sale, **tried in person**, run by somebody el
 | `GET /api/trip-days/roster` | on duty | Who is on; numbers only for a sys-admin |
 | `PUT /api/trip-days/roster`, `PUT …/roster/days/:date` | sys-admin, two-step | Change it |
 | `GET`, `PUT /api/admin/rules/trip_days` | sys-admin | The settings |
-| `GET /api/partner/:slug/drivers`, `PUT …/drivers/:id` | the partner; owners and admins write | Its own pick-ups |
+| `GET /api/partner/:slug/drivers`, `PUT …/drivers/:id` | a partner, or a host; owners and admins write | A partner's own pick-ups; a host's own, and those of partners with no login |
 
 **On duty** is a sys-admin, or a member of 82Brands' team on the roster, read from the database each time. `/api/trip-days/` is a staff route in `traceContext.ts`: without that, who looked isn't known and nothing is written down.
 

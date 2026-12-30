@@ -55,10 +55,12 @@ The board works by itself. The chasing and the calls are four playbooks, off unt
 | 07:30 on the day | The guest is sent their driver, or the partner is asked who is driving (R27) |
 | 08:00 on the day | Whoever is on duty is called about it (R27) |
 
+A partner first asked less than an hour ago isn't chased yet. Between 21:00 and 06:00 partners aren't written to; whoever is on duty is still called.
+
 A pick-up that starts before 08:00 is looked at the evening before instead, at 18:00 and 20:00.
 
 At **level 1** each of these is a task you press **Do it** on. They go by themselves only when R26 and R27 are at **level 2**, which opens after 20 tasks done as they were written ([76 Playbooks](76-playbooks.md#levels)).
 
 The times are in **System → Rules**, R26 and R27. How often partners are asked and people are called is at the bottom of this page, under **Trip days**.
 
-A driver you or the partner enter goes to the guest without any switch: at once for today and tomorrow, else at 18:00 the day before.
+A driver you or the partner enter goes to the guest without any switch: at once for today and tomorrow, else at 18:00 the day before. If the trip moves to another day, they are told again for that day.

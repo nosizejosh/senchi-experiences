@@ -84,6 +84,12 @@ Tests for the trip-day board, the duty roster and its calls, and drivers (#1112,
 
 **Expected:** The pick-ups and drivers can be read. There is no **Add the driver** or **Change the driver**.
 
+### B6. The host's own · 3 min · backoffice
+**Steps:**
+1. Sign in as a host's owner or admin, with a pick-up the host runs itself booked for tomorrow. Open **Drivers** and add one.
+
+**Expected:** Its own pick-ups are there, and those of partners with no login. A partner's that has a login isn't. The guest is sent the driver.
+
 ## C. The duty roster
 
 ### C1. Set it · 4 min · sysadmin
@@ -121,7 +127,7 @@ Tests for the trip-day board, the duty roster and its calls, and drivers (#1112,
 
 ### D2. A task at 18:00 · 5 min · sysadmin
 **Steps:**
-1. Before 18:00, make a new trip like T1 and switch on both of R26's playbooks. Leave the rule at level 1.
+1. Before 17:00, make a new trip like T1 and switch on both of R26's playbooks. Leave the rule at level 1.
 2. Look at **System → Rules** just after 18:00, and press **Do it**.
 
 **Expected:** A task **Ask again:** with the stop, day, partner and code. After **Do it** the partner gets one message, and another each hour until it answers, three at most.

@@ -4,14 +4,17 @@
   - **R26** (every stop confirmed the day before): at 18:00 the partner is asked again (`stops-chase`), and at 20:00 whoever is on duty is called (`stops-call`) with who could stand in.
   - **R27** (the driver with the guest by 08:00): at 07:30 the driver's details go to the guest, or whoever runs the pick-up is asked who is driving (`drivers-chase`); at 08:00 whoever is on duty is called (`drivers-call`).
   - **One stop is one run.** The measures now have a part for each stop, so a yes ends that stop's run and nobody else's. A chase that finds an answer, a cancelled stop or an undone run sends nothing.
-  - **Asked again** every hour, three times at most, by default. The follow-ups are jobs asked for when the one before goes, never a job each minute (D465).
+  - **Not too soon, and not at night.** A partner first asked less than an hour ago isn't asked again yet, nor is anyone called about it. The app doesn't write to a partner between 21:00 and 06:00; whoever is on duty is called at any hour. All settings.
+  - **Midnight ends nothing.** A stop with no yes on its own day stays asked about.
+  - **Asked again** every hour, three times at most, by default. Switched off, or undone, no more go. The follow-ups are jobs asked for when the one before goes, never a job each minute (D465).
 - **A pick-up before 08:00 is looked at the evening before** (18:00, and the call at 20:00). R27 as written would have asked for the 05:30 airport run's driver at 07:30. Both times are new limits of R27.
-- **A driver somebody enters goes to the guest whatever the switches say:** at once today or tomorrow, else at 18:00 the day before. A change is sent again; the same details aren't. The switches are for chasing details nobody has given.
+- **A driver somebody enters goes to the guest whatever the switches say:** at once today or tomorrow, else at 18:00 the day before. A change is sent again; the same details aren't. The switches are for chasing details nobody has given. A trip that moves has its guest told again for the new day: what they were told is kept with its date, and looked at once a night.
 - **Looked at on the minute.** The playbooks' look is hourly at :52, so each look asks for one more at any time of day it will pass before the next. The two measures are worked out again as it looks, not read from the hour before.
 - **Off, and at level 1, like every playbook** (Josh, 28 Dec 2026). Until R26 and R27 are at level 2 these write tasks: a person presses **Do it**. Level 2 opens after 20 tasks done as they were written. This change leaves that as it is.
 - **Who a message goes to is never in a request.** The partner's own number and owners, the booking's own guest, the roster. A partner and the team read a stop and a code, never a guest's name or number. A guest's number on the board is opened by itself, and each look is written down (D425).
 - **WhatsApp off,** each goes by text and email as other notices do. Four templates are new: `partner_chase`, `driver_ask`, `driver_details`, `duty_page` (words approved by Josh, 30 Dec 2026).
 - **Why:** a trip fails the evening before, when nobody noticed the one stop with no answer. The rulebook already had both limits, so the chasing belongs where they are changed, switched off and undone.
+- **Who says who is driving:** the partner that runs the pick-up. For the host's own, and a partner with no login, the host does, on the same **Drivers** page.
 - **Who opens the board:** sys-admins, and whoever of 82Brands' team is on the roster (D475). Not hosts: it is the platform that answers for a trip.
 - **Replaces:** R27's single time of day. Builds on D449, D430 and D299.
 - **Later:** the guest's live-day page and the morning message still give the partner's business number, not the driver's own.
