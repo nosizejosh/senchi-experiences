@@ -1,6 +1,6 @@
 # 30 Quality gates: accessibility, Lighthouse and compression (#115, #239, D52, D53)
 
-The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real browser against the production build: axe and the browser checks in its **guest** group, the back office's gate and the back office, sign-in and concierge browser checks in its **browser** group, Lighthouse in its own **lighthouse** group, each with its own server and database, alongside the other groups (D233, D400). A pull request fails when a page loses accessibility or search basics, or gets much slower.
+The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real browser against the production build: axe and the browser checks in its **guest** group, the back office's gate and the back office, sign-in and concierge browser checks in its **browser** group, Lighthouse in two of its own, **lighthouse** (the pages anyone can open) and **lighthouse-trips** (the pages of a trip, after the checks that leave them; #1188, D424), each with its own server and database, alongside the other groups (D233, D400). It runs on a pull request labelled `smoke`, on releases and at night (D423), and fails when a page loses accessibility or search basics, or gets much slower. **On a pull request without the label nothing measures your pages but you:** run axe and Lighthouse on the ones you changed, below.
 
 ## What runs
 
@@ -17,7 +17,7 @@ The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real
 | Types (#771, #985) | `node scripts/type-slips.mjs`, which runs `nuxt prepare` first (`vue-tsc` at the version in `package.json`, #910); CI's build-and-test job | A name or a table column that doesn't exist (#1052), a sum on something that isn't a number or a call with the wrong number of arguments; or more type errors in all than `CEILING` in the script (287 since 29 Dec 2026). The ceiling only goes down, lowered by whoever fixes some |
 | Lighthouse gate | `lighthouserc.cjs` (Lighthouse CI, three runs per page, mobile profile, judged on the median) | The same pages, and the planner opened from a shared link (`?with=test-kotoka-pickup`, #808) | Performance under 90; accessibility under 95; SEO under 100 on a page meant for search (the planner and Saved are `noindex`, so no SEO score is asked of them); layout shift over 0.1; more than 200 KB of compressed JavaScript on the first page (#827) |
 
-Warnings (shown, not failing): largest paint over 2.5 s, blocking time over 300 ms, best practices under 90. The reports are uploaded as the **lighthouse-reports** artifact on the run.
+Warnings (shown, not failing): largest paint over 2.5 s, blocking time over 300 ms, best practices under 90. The reports are uploaded on the run as **lighthouse-reports** and **lighthouse-trips-reports**.
 
 ## Running it yourself
 
@@ -30,7 +30,7 @@ CHROME_PATH=/usr/bin/google-chrome npx lhci autorun --config=./lighthouserc.cjs
 
 Run nothing else while Lighthouse runs. A type check beside it took both cores and four planner pages scored 73 to 78 that score 95 alone (retro on #826).
 
-`LHCI_BASE` points Lighthouse elsewhere; `LHCI_EXTRA` adds paths (the smoke test adds the first published stay and experience, and the signed pages its checks leave: `.group-page`, `.live-page`, `.booking-page`). For a booking page locally: `KEEP_BOOKING=1 NODE_ENV=test node scripts/booking-page-check.mjs`, then `LHCI_EXTRA="$(cat .booking-page)"` (and `AXE_EXTRA` the same). Locally the config doesn't find them itself, so a change to product pages needs them named, or the run skips the pages you changed: `LHCI_EXTRA="/stays/test-weekend-cabin /experiences/test-weekend-cabin"`.
+`LHCI_PAGES=trips` measures only what `LHCI_EXTRA` names, which is the quick way to check one page; without it, every page of the site too. `LHCI_BASE` points Lighthouse elsewhere; `LHCI_EXTRA` adds paths (the smoke test adds the first published stay and experience, and the signed pages its checks leave: `.group-page`, `.live-page`, `.booking-page`). For a booking page locally: `KEEP_BOOKING=1 NODE_ENV=test node scripts/booking-page-check.mjs`, then `LHCI_EXTRA="$(cat .booking-page)"` (and `AXE_EXTRA` the same). Locally the config doesn't find them itself, so a change to product pages needs them named, or the run skips the pages you changed: `LHCI_EXTRA="/stays/test-weekend-cabin /experiences/test-weekend-cabin"`.
 
 **Measure with a phone's font.** Guest body text is the phone's own font (D54), so which line is the largest paint depends on the machine. Set to Roboto, this sandbox gave CI's 3.4 s for a booking's page; with its own font, 0.9 s (#853). Before Lighthouse:
 

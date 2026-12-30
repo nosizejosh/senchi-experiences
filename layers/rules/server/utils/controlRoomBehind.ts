@@ -100,10 +100,11 @@ async function stops(title: string, where: SQL, say: (r: { answered: boolean, de
   return section(title, rows.map(r => ({ label: r.code, note: [r.partner, r.on, say(r)].filter(Boolean).join(' · '), pesewas: null, to: bookingAt(r.slug, r.code) })))
 }
 
-async function ratings(day: string, product?: string, /** The latest so many of each product, as an average is of */ last?: number): Promise<BehindSection> {
+async function ratings(day: string, product?: string, /** The latest so many of each product, as an average is of */ last?: number, /** Only the products the day's R19 answer is of, those on sale then */ averaged = false): Promise<BehindSection> {
   const all = await rowsOf<{ code: string, slug: string, name: string, stars: number, on: string, nth: number }>(sql`
     select b.code, h.slug, p.name, r.stars, (r.created_at at time zone 'UTC')::date::text as on, row_number() over (partition by r.product_id order by r.created_at desc, r.id desc)::int as nth from trip_rating r join booking b on b.id = r.booking_id join organization h on h.id = b.organization_id join product p on p.id = r.product_id
-    where r.left_out_at is null and (r.created_at at time zone 'UTC')::date <= ${day}::date ${product ? sql`and r.product_id = ${product}::uuid` : sql``} order by r.created_at desc, r.id desc`)
+    where r.left_out_at is null and (r.created_at at time zone 'UTC')::date <= ${day}::date ${product ? sql`and r.product_id = ${product}::uuid` : sql``}
+      ${averaged ? sql`and 'product:' || r.product_id in (select part from rule_measure where measure = 'stop_rating_last10' and day = ${day}::date)` : sql``} order by r.created_at desc, r.id desc`)
   const rows = last ? all.filter(r => r.nth <= last) : all
   return section(last ? `The latest ratings, ${last} of each at most` : 'Ratings, newest first', rows.map(r => ({ label: r.code, note: `${r.name} · ${r.stars} ${Number(r.stars) === 1 ? 'star' : 'stars'} · ${r.on}`, pesewas: null, to: bookingAt(r.slug, r.code) })))
 }
@@ -223,7 +224,7 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const dates = lastDays(a.day, LOOKS_BACK.answers)
     return { dates, sections: [await stops('Asks whose time to answer has ended', sql`l.asked and (l.partner_due_at at time zone 'UTC')::date between ${dates.from}::date and ${dates.to}::date and (l.answered_at is not null or l.decline_reason is not null)`, r => r.declined === 'timeout' ? 'no answer in time' : r.declined ? 'no' : 'yes', isId(a.id) ? a.id : undefined)] }
   },
-  stop_rating_last10: async a => ({ sections: [await ratings(a.day, isId(a.id) ? a.id : undefined, Number((await ruleLimitsOn('R19', a.day)).last))] }),
+  stop_rating_last10: async a => ({ sections: [await ratings(a.day, isId(a.id) ? a.id : undefined, Number((await ruleLimitsOn('R19', a.day)).last), !isId(a.id))] }),
   partner_paid_days: async (a) => {
     const { from } = lastDays(a.day, LOOKS_BACK.paid)
     return { dates: { from, to: a.day }, sections: [await payoutStops('Paid in these dates, or still waiting', sql`i.amount_pesewas > 0 and i.on_date <= ${a.day}::date and (p.paid_at is null or (p.paid_at at time zone 'UTC')::date >= ${from}::date)`, isId(a.id) ? a.id : undefined, true)] }

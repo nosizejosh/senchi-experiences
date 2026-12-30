@@ -285,7 +285,7 @@ export const RULEBOOK: BusinessRule[] = [
   {
     id: 'R19', area: 'partners', name: 'What guests rate a stop',
     gap: 'When a person read a bad rating isn\'t kept yet, so the hours to read one aren\'t measured.',
-    measure: 'stop_rating_last10', measures: 'The average of each product\'s latest ratings.',
+    measure: 'stop_rating_last10', measures: 'The average of the latest ratings of each product on sale.',
     limits: [
       { key: 'last', kind: 'number', label: 'Ratings the average is of', help: 'The latest ones.', unit: 'count', min: 5, max: 50 },
       { key: 'minTenths', kind: 'number', label: 'Average, at least (in tenths: 45 is 4.5 stars)', unit: 'count', min: 30, max: 50 },
