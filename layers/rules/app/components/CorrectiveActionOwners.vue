@@ -3,7 +3,8 @@
 interface Owners { kinds: Array<{ kind: string, label: string, opens: string, owner: string, lapsed: boolean }>, people: Array<{ id: string, name: string }>, updatedAt: string | null, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ label: string, before: string, after: string }> }> }
 const emit = defineEmits<{ saved: [] }>()
 const toast = useToast()
-const { data, refresh, error } = useFetch<Owners>('/api/admin/corrective-actions/owners', { key: 'admin-corrective-owners' })
+// Waited for, so the choices drawn on the server are the ones the browser starts from
+const { data, refresh, error } = await useFetch<Owners>('/api/admin/corrective-actions/owners', { key: 'admin-corrective-owners' })
 const draft = ref<Record<string, string>>({})
 const reset = () => { draft.value = Object.fromEntries((data.value?.kinds ?? []).map(k => [k.kind, k.owner])) }
 watch(data, reset, { immediate: true })

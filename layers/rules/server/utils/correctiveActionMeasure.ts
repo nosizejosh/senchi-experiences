@@ -44,7 +44,7 @@ export async function correctiveBehind(part: string): Promise<{ title: string, r
   const mine = live.filter(a => part === 'open' ? isOpen(a.step) : part === 'recurred' ? a.round > 1 : a.late && (!clock || clockName(a.step) === clock))
   return {
     title: part === 'open' ? 'Open' : part === 'recurred' ? 'Came back after they were closed' : 'Running late',
-    rows: mine.map(a => ({ label: `#${a.number} ${a.title}`, note: `${CORRECTIVE_STEPS[a.step as CorrectiveStep].label}${a.due ? `, by ${a.due.toISOString().slice(0, 16).replace('T', ' ')}` : ''}`, pesewas: null, to: `${PAGE}?open=${a.number}` }))
+    rows: mine.map(a => ({ label: `#${a.number} · ${a.title}`, note: `${CORRECTIVE_STEPS[a.step as CorrectiveStep].label}${a.due ? `, by ${a.due.toISOString().slice(0, 16).replace('T', ' ')}` : ''}`, pesewas: null, to: `${PAGE}?open=${a.number}` }))
   }
 }
 

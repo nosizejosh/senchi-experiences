@@ -205,7 +205,7 @@ async function tellOwners(org: string) {
   const tellLate = Number(limits.level) > 0
   const news = rows.flatMap((a) => { const n = newsOf(a, tellLate && isLate(a, clocksOf(limits), new Date())); return n && n !== a.told ? [{ a, n }] : [] })
   if (!news.length && !reviews.length) return
-  const words = (xs: typeof news) => xs.map(({ a, n }) => `#${a.number} ${a.title}${a.bookingCode ? ` (${a.bookingCode})` : ''}\n${n.endsWith(':opened') ? a.round > 1 ? 'It came back after it was closed. Contain it first.' : 'New. Contain it first.' : n.endsWith(':check') ? 'Did it hold? Nothing in the app can say, so you do.' : `Late: ${CORRECTIVE_STEPS[a.step as CorrectiveStep].label.toLowerCase()}.`}`).join('\n\n')
+  const words = (xs: typeof news) => xs.map(({ a, n }) => `#${a.number} · ${a.title}${a.bookingCode ? ` (${a.bookingCode})` : ''}\n${n.endsWith(':opened') ? a.round > 1 ? 'It came back after it was closed. Contain it first.' : 'New. Contain it first.' : n.endsWith(':check') ? 'Did it hold? Nothing in the app can say, so you do.' : `Late: ${CORRECTIVE_STEPS[a.step as CorrectiveStep].label.toLowerCase()}.`}`).join('\n\n')
   const others = [...new Set(news.map(x => String(owners[x.a.kind])).filter(o => o !== PLATFORM_OWNER))]
   const people = others.length ? await db.select({ id: userTable.id, email: userTable.email }).from(userTable).where(inArray(userTable.id, others)) : []
   const causes = reviews.map(r => `${r.records} records have one cause: ${CORRECTIVE_CAUSES[r.cause as CorrectiveCause].toLowerCase()}. Look at what they have in common.`)

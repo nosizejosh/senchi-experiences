@@ -101,7 +101,7 @@ const COUNTS = [['open', 'Open'], ['late', 'Late'], ['recurred', 'Came back'], [
           <li v-for="r in waiting" :key="r.id" :data-corrective="r.number" :data-step="r.step">
             <button type="button" class="flex w-full items-start justify-between gap-3 p-3 text-left text-sm hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" @click="open(r.number)">
               <span class="min-w-0">
-                <span class="block font-medium text-highlighted"><span class="font-mono">#{{ r.number }}</span> {{ r.title }}</span>
+                <span class="block font-medium text-highlighted"><span class="font-mono">#{{ r.number }}</span> · {{ r.title }}</span>
                 <span class="block text-muted">{{ CORRECTIVE_STEPS[r.step].label }}, <span :class="r.late ? 'font-medium text-error' : ''">{{ by(r) }}</span></span>
                 <span class="block text-xs text-muted">{{ CORRECTIVE_KINDS[r.kind].label }}<template v-if="r.bookingCode"> · {{ r.bookingCode }}</template> · {{ r.owner }}</span>
               </span>
@@ -115,7 +115,7 @@ const COUNTS = [['open', 'Open'], ['late', 'Late'], ['recurred', 'Came back'], [
         <h2 id="corrective-closed" class="text-base font-semibold text-highlighted">Closed, and being watched ({{ closed.length }})</h2>
         <ul class="divide-y divide-default rounded-lg border border-default">
           <li v-for="r in closed" :key="r.id" :data-corrective="r.number" :data-step="r.step">
-            <button type="button" class="block w-full p-3 text-left text-sm hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" @click="open(r.number)"><span class="block font-medium text-highlighted"><span class="font-mono">#{{ r.number }}</span> {{ r.title }}</span><span class="block text-muted">Closed {{ day(r.closedAt!) }}, {{ by(r) }}</span></button>
+            <button type="button" class="block w-full p-3 text-left text-sm hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" @click="open(r.number)"><span class="block font-medium text-highlighted"><span class="font-mono">#{{ r.number }}</span> · {{ r.title }}</span><span class="block text-muted">Closed {{ day(r.closedAt!) }}, {{ by(r) }}</span></button>
           </li>
         </ul>
       </section>
@@ -123,7 +123,7 @@ const COUNTS = [['open', 'Open'], ['late', 'Late'], ['recurred', 'Came back'], [
       <details v-if="data.over.length" class="text-sm">
         <summary class="cursor-pointer text-muted">Over ({{ data.over.length }})</summary>
         <ul class="mt-2 divide-y divide-default rounded-lg border border-default">
-          <li v-for="r in data.over" :key="r.id" :data-corrective="r.number" :data-step="r.step"><button type="button" class="block w-full p-3 text-left hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" @click="open(r.number)"><span class="font-mono">#{{ r.number }}</span> {{ r.title }} <span class="text-muted">· {{ CORRECTIVE_STEPS[r.step].label.toLowerCase() }}</span></button></li>
+          <li v-for="r in data.over" :key="r.id" :data-corrective="r.number" :data-step="r.step"><button type="button" class="block w-full p-3 text-left hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" @click="open(r.number)"><span class="font-mono">#{{ r.number }}</span> · {{ r.title }} <span class="text-muted">· {{ CORRECTIVE_STEPS[r.step].label.toLowerCase() }}</span></button></li>
         </ul>
       </details>
 

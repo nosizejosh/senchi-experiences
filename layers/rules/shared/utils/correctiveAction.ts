@@ -11,7 +11,7 @@ import { PLATFORM_OWNER } from './rulebook'
 export type CorrectiveKind = 'rating' | 'refund' | 'chargeback' | 'rule' | 'test' | 'security' | 'answer' | 'incident'
 /** `asks`: nothing in the app can show that it held, so its owner always says. The rest are measured where there is something to measure */
 export const CORRECTIVE_KINDS: Record<CorrectiveKind, { label: string, opens: string, asks?: true }> = {
-  rating: { label: 'Low rating', opens: 'A guest gives a stop one or two stars.' },
+  rating: { label: 'Low rating', opens: 'A guest gives a stop as few stars as are set here, or fewer.' },
   refund: { label: 'Money back', opens: 'What went back on one booking because something went wrong reaches the amount set.' },
   chargeback: { label: 'Chargeback', opens: 'A guest\'s bank or wallet takes a payment back through Paystack.', asks: true },
   rule: { label: 'A rule over its limit', opens: 'A rule stays over its limit too long, or crosses it too often.' },
@@ -169,9 +169,9 @@ export const CORRECTIVE_RULES: RuleGroup = {
     { key: 'refundCedis', kind: 'number', label: 'Money back on one booking, from', help: 'Goodwill given by hand, and money back because a partner said no. A guest who cancels, a cheaper day and money paid twice don\'t count.', unit: 'cedis', min: 1, max: 50_000 },
     { key: 'redDays', kind: 'number', label: 'A rule over its limit for', unit: 'days', min: 2, max: 90 },
     { key: 'breaches', kind: 'number', label: 'Or crossing it this many times', unit: 'count', min: 2, max: 20 },
-    { key: 'breachDays', kind: 'number', label: '…in', unit: 'days', min: 7, max: 365 },
+    { key: 'breachDays', kind: 'number', label: 'Crossings are counted over', unit: 'days', min: 7, max: 365 },
     { key: 'causeTimes', kind: 'number', label: 'Look at a cause when this many records have it', unit: 'count', min: 2, max: 20 },
-    { key: 'causeDays', kind: 'number', label: '…in', unit: 'days', min: 7, max: 365 }
+    { key: 'causeDays', kind: 'number', label: 'Causes are counted over', unit: 'days', min: 7, max: 365 }
   ],
   defaults: { stars: 2, refundCedis: 500, redDays: 14, breaches: 3, breachDays: 90, causeTimes: 3, causeDays: 90 }
 }

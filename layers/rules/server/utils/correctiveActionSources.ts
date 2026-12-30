@@ -60,7 +60,7 @@ export async function moneyBack(since: Date): Promise<Trigger[]> {
     const partners = r.said_no?.length ? r.said_no : r.only?.length === 1 && !host.has(r.only[0]!) ? r.only : []
     const on = dayOf(r.at)
     return {
-      key: `refund:${r.id}`, kind: 'refund', title: `${cedis(Number(r.pesewas))} went back ${r.declined ? 'after a no' : 'as goodwill'}`,
+      key: `refund:${r.id}`, kind: 'refund', title: `${cedis(Number(r.pesewas))} went back ${r.declined ? 'after a partner or the host said no' : 'as goodwill'}`,
       subjects: partners.map(p => `partner:${p}`), bookingCode: r.code, on: !r.declined && r.trip < on ? r.trip : on, facts: { pesewas: Number(r.pesewas) }
     }
   })
