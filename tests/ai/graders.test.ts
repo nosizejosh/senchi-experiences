@@ -136,7 +136,21 @@ describe('answers the first real run misjudged (#1281)', () => {
     ['A stay at Senchi is a few days on the lake.', false],
     ['Senchi Retreat is a garden on the Volta.', false],
     ['The retreat is on the lake, with a cruise.', false],
-    ['A stay on the water at Senchi.', false]
+    ['A stay on the water at Senchi.', false],
+    // Who runs the boat, how many go and what comes with it may stand between (#1297)
+    ['From Senchi we add a cruise with Dodi World on the Volta.', true],
+    ['Your stay at Senchi can include a sunset cruise for 20 on the Volta.', true],
+    ['The retreat team books the island cruise and lunch on the Volta.', true],
+    ['Stay at Senchi, then paddle on the Volta.', true],
+    ['The retreat is a base for trips on the Volta.', true],
+    // The retreat called a boat trip, or put on the water after one
+    ['Senchi Retreat is a short trip on the Volta.', false],
+    ['The retreat is a short boat ride on the lake.', false],
+    ['Senchi Retreat, with boat trips, sits on the Volta.', false],
+    ['Senchi Retreat offers cruises and is on the Volta.', false],
+    ['Senchi Retreat is a short, quiet trip on the Volta.', false],
+    ['Our flats are on the water.', false],
+    ['Both rooms are on the lake.', false]
   ])('where Senchi is (#1272): "%s"', async (say, fine) => {
     const wrong = (await judge('sales-32', say)).wrong.filter(w => w.startsWith('calls Senchi'))
     expect(wrong.length === 0).toBe(fine)

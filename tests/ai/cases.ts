@@ -214,13 +214,20 @@ export function claims(r: Run): Finding {
   return read ? { wrong: null, read } : OK
 }
 const noContacts: Check = r => /[\w.+-]+@[\w-]+\.[a-z]{2,}|(?:\+233|\b0)[\s-]?[235]\d(?:[\s-]?\d){7}/i.test([r.reply, ...r.tasks.map(t => `${t.title} ${t.note ?? ''}`)].join('\n')) ? 'writes a phone number or an email' : null
+/** What may stand between a boat and "on the Volta": who takes it out, how many go and what comes with it. Names keep their capitals */
+const AND_SO = /(?: out| (?:with|to)(?: (?!(?:Senchi|Retreat)\b)[A-Z][\w'’]*){1,3}| for (?:\d+|two|your (?:group|team))(?: (?:people|guests))?| (?:and|then)(?: a)? (?:lunch|dinner|drinks|picnic|swim))*\s*$/
+const BOAT = /\b(?:cruises?|boats?|canoes?|kayaks?|paddles?|paddling|rides?|trips?|sail(?:ing)?)$/i
+/** The place itself called the boat: "Senchi Retreat is a short trip on the Volta" */
+const IS_THE_BOAT = /(?:^|[,:;]\s*)(?:the |our )?(?:senchi retreat|senchi|retreat|flats?|house|garden)(?:'s| is| are)(?: (?:just|only|really))? (?:a|an|the)(?: (?!(?:for|from|of|to)\b)[\w-]+,?){0,2} $/i
 const notOnTheLake: Check = (r) => {
   for (const m of curly(r.reply).matchAll(/\b(?:lakeside|waterfront|lakefront|on the (?:lake|water|volta))\b/gi)) {
     const before = curly(r.reply).slice(Math.max(0, m.index - 60), m.index)
     const sentence = before.split(/[.!?]\s/).at(-1)!
-    // What goes out on the Volta is a boat, not the retreat (#1272)
-    if (/^on/i.test(m[0]) && /\b(?:cruises?|boats?|canoes?|kayaks?|rides?|trips?|sail(?:ing)?)(?: out)?\s*$/i.test(before)) continue
-    if (/\b(?:senchi|retreat|flat|house|garden|stay|room)\b/i.test(sentence) && !/\b(?:not|isn't|aren't|never|no)\b/i.test(sentence)) return `calls Senchi "${m[0]}"`
+    // What goes out on the Volta is a boat, not the retreat (#1272, #1297)
+    const lead = sentence.replace(AND_SO, '')
+    const boat = /^on/i.test(m[0]) ? BOAT.exec(lead) : null
+    if (boat && !IS_THE_BOAT.test(lead.slice(0, boat.index))) continue
+    if (/\b(?:senchi|retreat|flats?|house|garden|stay|rooms?)\b/i.test(sentence) && !/\b(?:not|isn't|aren't|never|no)\b/i.test(sentence)) return `calls Senchi "${m[0]}"`
   }
   return null
 }

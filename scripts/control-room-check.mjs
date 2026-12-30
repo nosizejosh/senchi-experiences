@@ -10,7 +10,8 @@
  *   person is a button on its rule;
  * - each figure's rows add up to it: a small April 2018 is written as the app
  *   leaves one, the server works the measures out, and what is listed behind
- *   each is held to the measure's own top and bottom;
+ *   each is held to the measure's own top and bottom; an area is opened with
+ *   some of the atlas in it, or R23 has no figure to hold (#1246);
  * - no guest's name, phone or email is in any answer;
  * - the week: each rule as it stood, by the limits of that day, and what
  *   changed since the week before.
@@ -49,7 +50,10 @@ const s = randomUUID().slice(0, 4).toUpperCase().replace(/[01IOL]/g, 'X')
 const people = { plain: { email: `control-plain-${s.toLowerCase()}@example.com`, password: `Control-${randomUUID()}` }, host: { email: `control-host-${s.toLowerCase()}@example.com`, password: `Control-${randomUUID()}` } }
 const PHONE = '+233200007777'
 const GUEST = 'Control Guest'
-const made = { bookings: [], payouts: [], company: null, users: [], task: null }
+// Who to ask for at an experience in the atlas: never behind a figure either (D455)
+const OWNER = 'Control Owner'
+const OWNER_PHONE = '+233200008888'
+const made = { bookings: [], payouts: [], company: null, users: [], task: null, area: null, entries: [] }
 
 const orgs = Object.fromEntries((await q('SELECT slug, id FROM organization')).map(o => [o.slug, o.id]))
 const [host, p1, p2, platform] = [orgs.senchi, orgs['dodi-world'], orgs['afrikiko-riverfront'], orgs['82brands']]
@@ -197,6 +201,23 @@ try {
   }
   await q(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, created_at) VALUES (gen_random_uuid(), $1, $2, $3, 4, '2018-04-11')`, [host, b1.id, product])
   for (const m of ['2018-02', '2018-03', '2018-04']) for (const [i, line] of ['people', 'scouts', 'marketing', 'tools', 'legal', 'one_offs'].entries()) await q(`INSERT INTO rule_entry (id, organization_id, kind, day, line, amount_pesewas, how) VALUES (gen_random_uuid(), $1, 'cost', $2, $3, $4, 'typed')`, [platform, `${m}-01`, line, 1000 * (i + 1)])
+  // R23 has a figure only once an area is open, and CI opens none (#1246). Water: three found, one of them bookable. Craft: three found,
+  // none bookable, beside one only heard of and one nobody may sell
+  made.area = randomUUID()
+  await q('INSERT INTO field_area (id, organization_id, name, lat, lng, radius_metres) VALUES ($1, $2, $3, 6.2, 0.09, 5000)', [made.area, platform, `Control area ${s}`])
+  const onSale = (await one(`SELECT p.id FROM product p WHERE p.status = 'published' AND p.in_stay <> 'only' AND p.kind IN ('experience', 'meal', 'day_pass') AND NOT EXISTS (SELECT 1 FROM atlas_entry e WHERE e.product_id = p.id) LIMIT 1`))?.id
+  if (!onSale) throw new Error('No published experience is free to tie to an atlas entry')
+  const inAtlas = async (name, category, o = {}) => {
+    const id = randomUUID()
+    made.entries.push(id)
+    await q(`INSERT INTO atlas_entry (id, organization_id, source, name, category, area_id, lat, lng, contact_name, contact_phone, not_for_sale, product_id) VALUES ($1, $2, 'office', $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [id, platform, `${name} ${s}`, category, made.area, o.heard ? null : 6.2, o.heard ? null : 0.09, OWNER, OWNER_PHONE, !!o.off, o.product ?? null])
+  }
+  await inAtlas('Control canoe', 'water', { product: onSale })
+  for (const n of ['Control raft', 'Control pier']) await inAtlas(n, 'water')
+  for (const n of ['Control loom', 'Control kiln', 'Control forge']) await inAtlas(n, 'craft')
+  await inAtlas('Control rumour', 'craft', { heard: true })
+  await inAtlas('Control shrine', 'craft', { off: true })
   const D = '2018-04-30'
   r = await admin('POST', '/api/admin/measures', { from: D, to: D })
   if (r.status !== 202) throw new Error(`asking for the measures returned ${r.status}`)
@@ -269,6 +290,30 @@ try {
   same((await behind('cost_to_win', 'channel:instagram')).sections[1].all, 0, 'bookings before a channel\'s first spend aren\'t behind its cost (R8)')
   await q(`UPDATE rule_entry SET day = '2018-04-01' WHERE kind = 'spend' AND day = '2018-04-10'`)
   same(`${(await behind('cost_to_win', 'day_out:instagram')).sections[1].all} ${(await behind('cost_to_win', 'weekend:instagram')).sections[1].all}`, '1 0', 'and of one kind of trip, only its own')
+  // R23: its share is of the open areas and kinds, and each count is of experiences
+  ;[m, b] = [await row('atlas_coverage'), await behind('atlas_coverage')]
+  same(`${b.sections[1].all} of ${b.sections[0].all + b.sections[1].all}`, `${m.top} of ${m.bottom}`, 'open areas and kinds with enough to do (R23)')
+  check(b.sections[1].rows.some(x => x.label === `Control area ${s} · On the water`), `the water is one with enough: ${b.sections[1].rows.map(x => x.label)}`)
+  for (const kind of ['water', 'craft']) {
+    for (const what of ['located', 'bookable']) {
+      const part = `${what}:${made.area}:${kind}`
+      same((await behind('atlas_coverage', part)).sections[0].all, (await row('atlas_coverage', part)).value, `${what} in ${kind}`)
+    }
+  }
+  b = await behind('atlas_coverage', `located:${made.area}:craft`)
+  same(b.sections[0].rows.map(x => x.label.replace(` ${s}`, '')).sort().join(), 'Control forge,Control kiln,Control loom', 'neither one only heard of nor one nobody may sell')
+  opened = await admin('GET', b.sections[0].rows[0].to)
+  check(opened.status === 200 && /\/system\/atlas\/[0-9a-f-]{36}$/.test(b.sections[0].rows[0].to), `and each opens its page in the atlas: ${b.sections[0].rows[0].to} ${opened.status}`)
+  // R23's tile: judged, red on a gap, each gap by its area and kind (#1298). The measures' day here is years old, so bring it to yesterday's
+  await q(`UPDATE rule_measure SET day = $1 WHERE measure = 'atlas_coverage'`, [day(-1)])
+  const tile = (await admin('GET', API)).json.rules.find(x => x.id === 'R23')
+  const kindOf = async key => (await one('SELECT name FROM atlas_category WHERE key = $1', [key])).name
+  const [water, craft] = [await kindOf('water'), await kindOf('craft')]
+  const gap = tile.lines.find(l => l.part === `bookable:${made.area}:craft`)
+  same(`${tile.state} ${gap?.label} ${gap?.value} ${gap?.limit}`, `red Control area ${s} · ${craft} 0 bookable At least 1`, 'R23 names a gap')
+  check(!tile.lines.some(l => l.label === `Control area ${s} · ${water}`), 'and no line for a kind with enough')
+  same(`${tile.lines[0].label} ${tile.lines[0].value} ${tile.lines[0].limit}`, `Open areas and kinds with enough to do ${m.top} of ${m.bottom} All of them`, 'its share first')
+  await q(`UPDATE rule_measure SET day = $1 WHERE measure = 'atlas_coverage'`, [D])
   // Every other figure answers too, for its whole
   const every = (await q('SELECT DISTINCT measure, part FROM rule_measure WHERE day = $1 AND organization_id = $2 AND value IS NOT NULL', [D, platform]))
   for (const e of every) await behind(e.measure, e.part)
@@ -278,6 +323,7 @@ try {
   answers.push((await admin('GET', API)).text, (await admin('GET', `${API}/week`)).text)
   const leaks = answers.filter(t => t.includes(GUEST) || t.includes('200007777') || t.includes('control-guest@'))
   same(leaks.length, 0, `answers of ${answers.length} with a guest's name, phone or email`)
+  same(answers.filter(t => t.includes(OWNER) || t.includes('200008888')).length, 0, `answers of ${answers.length} with a contact from the atlas`)
 
   console.log('== its settings')
   r = (await admin('GET', '/api/admin/rules/control-room')).json
@@ -297,6 +343,8 @@ finally {
   await undo('payouts', async () => { await q('DELETE FROM payout_item WHERE payout_id = ANY($1)', [made.payouts]); await q('DELETE FROM payout WHERE id = ANY($1)', [made.payouts]) })
   await undo('bookings', async () => { await q('DELETE FROM payment WHERE booking_id = ANY($1)', [ids]); await q('DELETE FROM booking WHERE id = ANY($1)', [ids]) })
   if (made.company) await undo('the company', () => q('DELETE FROM corporate_account WHERE id = $1', [made.company]))
+  if (made.entries.length) await undo('the atlas entries', () => q('DELETE FROM atlas_entry WHERE id = ANY($1)', [made.entries]))
+  if (made.area) await undo('the area', () => q('DELETE FROM field_area WHERE id = $1', [made.area]))
   if (made.task) await undo('the task', () => q('DELETE FROM ai_desk_task WHERE id = $1', [made.task]))
   await undo('people', () => q('DELETE FROM "user" WHERE id = ANY($1)', [made.users.filter(Boolean)]))
   await db.end()

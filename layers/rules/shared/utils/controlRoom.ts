@@ -266,6 +266,22 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
   R21: { trend: '', judge: x => x.each('partner').length
     ? each(x.each('partner'), p => held(p, { label: `${nameOf(p)}, last month`, limit: num(x.limits, 'perMonth') }, x.nearPercent, 'least'))
     : held(x.of(''), { label: 'The fewest a partner had last month', limit: num(x.limits, 'perMonth') }, x.nearPercent, 'least') },
+  // A gap in an open area is the breach, so a count at its least is enough, not close. Each open area and kind that is short has its line, by the first count that is: found, then bookable (#1298)
+  R23: { trend: '', judge: (x) => {
+    const share = x.of('')
+    if (!share) return []
+    const label = 'Open areas and kinds with enough to do'
+    if (share.value == null) return [bare(share, label)]
+    const cells = x.each('located').map(p => p.part.slice('located:'.length))
+    const gaps = cells.flatMap((cell) => {
+      const short = ([['located', 'found'], ['bookable', 'bookable']] as const)
+        .map(([count, word]) => ({ p: x.of(`${count}:${cell}`), word, least: num(x.limits, count) }))
+        .find(c => c.p?.value != null && c.least != null && c.p.value < c.least)
+      return short?.p ? [{ ...bare(short.p, nameOf(short.p)), state: 'red' as const, value: `${short.p.value} ${short.word}`, limit: `At least ${short.least}`, limitAt: short.least }] : []
+    })
+    const enough = cells.length - gaps.length
+    return [{ ...bare(share, label), state: gaps.length ? 'red' as const : 'green' as const, value: `${enough} of ${cells.length}`, limit: 'All of them', at: cells.length ? Math.round(enough * WHOLE / cells.length) : share.value, limitAt: WHOLE }, ...gaps]
+  } },
   // Until the time to confirm by, a stop with no yes is only close
   R26: { trend: '', judge: (x) => {
     const p = x.of('')
