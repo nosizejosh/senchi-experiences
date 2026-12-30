@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { checkProof } from '../../../scripts/pr-guard.mjs'
-import { clashes, plainEnv, testLines, typeLines, withLines } from '../../../scripts/ready.mjs'
+import { behindNewest, clashes, plainEnv, testLines, typeLines, withLines } from '../../../scripts/ready.mjs'
 
 describe('the check before a pull request is marked ready (#964)', () => {
   it('runs the unit tests without the app\'s settings or the smoke test\'s', () => {
@@ -42,5 +43,15 @@ describe('the check before a pull request is marked ready (#964)', () => {
     const proof = (b: string) => checkProof({ body: b, files: ['scripts/a.mjs'], draft: false })
     expect(proof(body)).not.toEqual([])
     expect(proof(withLines(body, ['  - `npm run test:run`: Tests 3207 passed (3207)']))).toEqual([])
+  })
+})
+
+describe('a migration numbered below the base branch\'s newest (#1214, #1133)', () => {
+  it('is said, since db:generate takes the highest file for the newest', () => {
+    const base = ['supabase/migrations/0145_scouts.sql', 'supabase/migrations/0146_scout_packs.sql', 'supabase/migrations/meta/_journal.json']
+    expect(behindNewest(['supabase/migrations/0140_mine.sql'], base)).toMatch(/0140.*below.*0146.*draft/s)
+    expect(behindNewest(['supabase/migrations/0147_mine.sql'], base)).toBe('')
+    expect(behindNewest([], base)).toBe('')
+    expect(readFileSync('scripts/ready.mjs', 'utf8')).toMatch(/behindNewest\(git\(/)
   })
 })

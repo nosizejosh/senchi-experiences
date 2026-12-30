@@ -42,6 +42,18 @@ export function handMadeTickets(source: string): string[] {
   return found
 }
 
+/**
+ * A dashed left or right edge, whatever its class is called, in a file that calls itself a ticket or a
+ * pass (#1074): the organiser's ticket drew its own on a class named `.body`. A dashed box all round
+ * (a code, a drop area) is not a perforation.
+ */
+export function unnamedPerforation(file: string, source: string): boolean {
+  const [markup = '', style = ''] = source.split(/<style[^>]*>/)
+  const words = markup.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '').split(/<template>/).slice(1).join('')
+  const side = /border-(?:left|right|inline-start|inline-end)(?:-style)?:[^;}]*dashed/.test(style) || /\bborder-[lr](?:-\d)?\b[^"]*\bborder-dashed\b/.test(markup)
+  return side && (/(ticket|pass)/i.test(file.split('/').pop()!) || /\b(?:tickets?|pass|passes)\b/i.test(words)) && !/<(?:Lazy)?DsTicket/.test(markup)
+}
+
 describe('tickets and passes', () => {
   it('the check sees the three ways a ticket is drawn by hand', () => {
     expect(handMadeTickets('.t::before, .t::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; }\n.t::before { top: -8px; clip-path: inset(50% 0 0 0); }')).toEqual([
@@ -59,6 +71,17 @@ describe('tickets and passes', () => {
       .filter(file => file !== HOME)
       .flatMap(file => handMadeTickets(readFileSync(join(root, file), 'utf8')).map(problem => `${file} ${problem}`))
     expect(problems, 'Use <DsTicket> (docs/code/25-design-system.md)').toEqual([])
+  })
+
+  it('a side perforation under any class name is seen in a file about a ticket or a pass (#1074)', () => {
+    const card = (words: string, css: string) => `<template><div class="body">${words}</div></template>\n<style scoped>\n${css}\n</style>`
+    expect(unnamedPerforation('OrganiserCard.vue', card('Your ticket', '.body { border-left: 2px dashed currentColor; }'))).toBe(true)
+    expect(unnamedPerforation('BoardingPass.vue', card('Row 1', '.body { border-inline-start: 2px dashed red; }'))).toBe(true)
+    expect(unnamedPerforation('OrganiserCard.vue', card('Your ticket', '.code { border: 2px dashed currentColor; }'))).toBe(false)
+    expect(unnamedPerforation('Timeline.vue', card('Lunch', '.body { border-left: 2px dashed currentColor; }'))).toBe(false)
+    expect(unnamedPerforation('OrganiserCard.vue', '<template><DsTicket>Your ticket</DsTicket></template>\n<style>.body { border-left: 2px dashed red; }</style>')).toBe(false)
+    const files = [join(root, 'layers'), join(root, 'app')].flatMap(dir => styled(dir)).filter(p => p.endsWith('.vue')).map(p => relative(root, p).replaceAll('\\', '/')).filter(f => f !== HOME)
+    expect(files.filter(f => unnamedPerforation(f, readFileSync(join(root, f), 'utf8'))), 'Use <DsTicket> (docs/code/25-design-system.md)').toEqual([])
   })
 
   it('DsTicket cuts real holes and draws no border of its own', () => {

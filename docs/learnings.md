@@ -7,7 +7,7 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 ## Habits that would have saved most of the time
 
 1. **Reproduce a production problem locally with the production build before changing anything.** On 28 Nov we spent most of a day fixing real but secondary bugs one Railway log at a time. Running `npm run build` and `node .output/server/index.mjs` against a local Postgres showed the actual error in minutes. How to do that is at the end of this file.
-2. **Unit tests passing and the build passing prove little about the running server.** The smoke test (`.github/workflows/smoke.yml`, D21) runs the real server against a real database on every pull request. When a bug gets past it, add a check to the smoke test in the same pull request.
+2. **Unit tests passing and the build passing prove little about the running server.** The smoke test (`.github/workflows/smoke.yml`, D21) runs the real server against a real database on a pull request labelled `smoke`, on releases and at night (D423). When a bug gets past it, add a check to the smoke test in the same pull request.
 3. **Read the library's actual source when behaviour surprises you.** Better-Auth's options changed meaning between versions. `node_modules/better-auth/dist` showed the cause each time; guessing from the docs did not.
 4. **Every pull request that adds a file in `supabase/migrations/` needs `npm run db:migrate` against Supabase before it is merged** (D18). Railway deploys on merge, and new code meeting the old schema fails at sign-in. Write migrations so the old code still works with the new schema (add columns, don't rename them), so applying them first is always safe.
 
@@ -54,7 +54,10 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 | Railway built on Node 26 | No engines pin | `engines.node: 22.x` and `.nvmrc` (D17) | — |
 | "Application failed to respond" | Railway's generated domain needs the port the app listens on | `PORT=3000` in Railway and port 3000 on the domain | TRD deploy checklist |
 | Database unreachable from Railway | Supabase's direct connection is IPv6-only; Railway egress is IPv4 | Use the **session pooler** connection string (TRD checklist) | — |
-| "Max client connections reached" under light load | Starter pool size 90 against a small pooler limit | Pools of 5 (app) and 2 (pg-boss), env-tunable (D19, PR #9) | Smoke test burst |
+| "Max client connections reached" under light load | Starter pool size 90 against a small pooler limit | Pools of 5 (app) and 2 (pg-boss: 1 and its listener since D465), env-tunable (D19, PR #9) | Smoke test burst |
+| Supabase over its 5 GB of egress in three weeks with no guests, about 490 MB a day (#1241) | pg-boss asks every queue for work every 2 seconds unless told otherwise. Each new job added a queue, 43 by December, and about 1,290 empty answers a minute at 280 bytes each | A queued job wakes its worker, and asking is a safety net every 25 seconds (D465) | `job-pace.test.ts`; `scripts/job-pace-check.mjs` counts the database's statements a minute with nobody there (red first: 1,437 against a limit of 800) |
+| The nightly backup was the second suspect and had sent nothing (#1241) | Production doesn't exist yet, so every run stopped at its first step: green, in 3 seconds | Read what a run did before counting what it costs. Count bytes where they leave: a small proxy between PostgreSQL and the server showed three more costs that no list of queries did, the largest being connections closed and opened again every minute | D465 has the numbers |
+| Six jobs queued together ran one every 25 seconds in the first version of that fix (#1241, found by the fresh review) | pg-boss counts wake-ups that come while a worker is busy as one, and then waits its whole interval | `burstWhenBatchFull`: after a job, ask again at once | `job-pace-check.mjs` queues six together (red first: the last hadn't started after 40 s) |
 | A new DB pool and auth instance per request | The build-time `preset` in runtimeConfig was empty, so `preset == 'node-server'` was false at run time | `isNodeServer()` treats anything not starting with `cloudflare` as a node server (D20, PR #10) | Unit test `is-node-server.test.ts` |
 | Env var changes in Railway "did nothing" | Nuxt fixes `runtimeConfig` at build time; only `NUXT_`-prefixed names override at run time | Use `NUXT_<KEY>` names, or read `process.env` for values needed at start-up (D18) | — |
 
@@ -144,6 +147,7 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). It als
 | A check that "a tenant cannot update a product" passed for the wrong reason, then failed | Under RLS with no update policy, Postgres doesn't raise an error; the update matches zero rows | The cross-tenant script checks rows changed is 0, not that an error was raised | `scripts/rls-cross-tenant.mjs` |
 | Deleting a theme would have silently deleted every guest's sign-up for it (#347), and the migration guard would not have seen the fix's dropped foreign key | `interest_signup.theme_id` was `on delete cascade`; the guard looked only for dropped tables, columns, schemas and types, one line at a time | `on delete restrict` (D173). The guard flags `DROP CONSTRAINT` too and reads a file as one line, so the fix needs Josh's label like any drop. A first draft exempted a drop added back under the same name; the fresh review showed that would let `restrict` become `cascade` with no label. A guard is never loosened in the pull request that needs it | `one-way-doors.test.ts` (no cascade into guest data from outside it); `migration-guard.test.ts`, red first on the old pattern |
 | A migration that merges after a later one would be skipped on Supabase without an error (24 Dec, 0106 and 0109 against 0107 and 0108; seen before merging) | drizzle applies a migration only if its journal `when` is later than the last one applied; numbers reserved up front merge in any order | Whoever merges late raises its `when` above the last on `develop` | Not yet: #800 |
+| Migrations 0132 to 0135 went in after 0146, and 0133's snapshot came from 0146, not from 0132; `db:generate` then stopped working (28 Dec, #1158, #1182, #1215) | drizzle-kit takes the highest-numbered snapshot as the next one's parent. Reserved numbers merge in another order, and the guard looked only at `when` | Renumber to merge order before merging (`scripts/migration-renumber.mjs`); regenerate one made from the wrong parent | Migration guard: a new entry's number and `prevId` follow the entry before it (D424) |
 
 ## Rate limits
 
@@ -360,6 +364,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | The partner days check failed on a button's colour, on some runs only, in pull requests that touch nothing near it | It closed "today + 41 days", which on a Sunday, Monday or Tuesday was a date it had already had the host close. The page said "Already closed."; the check read the host's row as its own, and axe measured the button still under the pointer | Every date counts from the same Saturday, and the row must be the partner's | Reading the page's answers in a local run; on a date that is taken, the check now fails at the close |
 
+## Midnight fell while a check ran (29 Dec 2026, #1051, #1053)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| `in-stay-check.mjs` and `whatsapp-check.mjs` failed when midnight (UTC, which is Accra's clock) fell during or just before their run | Each settled "today", or a time some hours ahead, at its start, and the server answered for the day it was by then. WhatsApp's check also took a date from one moment and a time of day from another, which don't match once the gap to midnight is shorter than the offset | A check that needs one day throughout waits for the new day when little of this one is left (`sameDayFor()`, `scripts/lib/new-day.mjs`); a date and its time come from one moment | Run a check with the clock of the server, the database and the script pinned just before midnight (libfaketime). A new check that builds today's date does the same |
+
 ## A floor written into the pages and not the server (25 Dec 2026, #858)
 
 | Symptom | Cause | Fix | Caught by |
@@ -443,6 +453,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | Someone kept off People around could come back by booking with their email alone, or by asking to be forgotten | One person was known by "phone, else email", read from the booking each time. Good enough to count people, not to keep somebody away | A ban or a block keeps keyed hashes of both, on its own row (`keysOf()`), as WhatsApp's STOP does | Both fresh reviews; now `around-check.mjs` |
 | One guest could keep another hidden for ever by reporting again each time an admin let them back | Only a waiting report was unique | One more after theirs came to nothing is read, and hides nobody (`hides`) | The fresh review; now `around-check.mjs` |
 | `.around-page`, with a signed link in it, was in the repository though `.gitignore` names it | A file already tracked isn't ignored | Taken out of the repository | The fresh review |
+
+## A refund another run had already reserved read as an error (29 Dec 2026, #1255, #927)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| `split-check.mjs` saw one refund more than expected, once in four runs | `refundIfOwed()` looked for a refund, then reserved a whole one without looking again under the lock. When the minute's sweep reserved it in between, the notice failed with "Nothing left to refund" and went round again after the check had moved on, asking for what the check had meanwhile made Paystack refuse. No money moved twice | A whole refund is reserved as a part is: only if, under the booking's lock, there is still none | `split-check.mjs` drives the order with two database locks of its own, so it no longer depends on timing. "Look, then act" needs the second look under the lock that the act takes |
 
 ## Money owed that nobody was told about (26 Dec 2026, #847, #778)
 
@@ -585,3 +601,28 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | On a phone, tapping a cell of the atlas's grid slid the back office's own header away, with no way to scroll it back | Each cell's `sr-only` words are placed absolutely, and nothing between them and the app's fixed frame was `relative`, so they stretched the frame past the screen, below the panel that scrolls. `scrollIntoView()` then scrolled the frame. The page's own check and axe passed: neither looks at what else moved. It showed in a screenshot, and in `ui-sweep.mjs` | The cell is `relative` | `atlas-check.mjs` reads that nothing which can't be scrolled back has moved. `ui-sweep.mjs` at phone size finds the same on any page: run it before calling a dashboard page done |
+
+## What a review can miss and a scan can't (27 Dec 2026, #1047, #1061, #1074)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| A check's files with signed links to its own bookings were in the repository | `.gitignore` names them, but a file added once is kept | Taken out | `ignored-files.test.ts` |
+| A test said to tap **Send their booking**; the button is **Email their booking** | Nothing compared the plans with the app | The plan's words | `button-names.test.ts`: 776 names, 7 known exceptions |
+| Stopping the smoke server by its path stopped the shell that ran the step | `pkill -f` matches the shell's own command line | By its process number, in `server.pid` | `smoke-groups.test.ts` |
+| Sign-in's own routes and the in-stay money routes opened no one-way door, so no label and no review (#1177) | The guard's list of files was written by hand and these were never on it | Added | `pr-guard.test.ts` |
+| Fourteen smoke steps were named only up to the first " #" (#1149) | Unquoted in YAML, the rest is a comment | Quoted | `smoke-groups.test.ts` |
+| `guest-data-check` failed when run twice within ten minutes (#1238) | It read rows back by their age, so it read the last run's too | From the time the run started | `check-scripts.test.ts` |
+| A check failed with nothing wrong in 3 to 7% of runs (#1047) | A few digits looked for in a whole answer, which holds ids | The whole number | `check-scripts.test.ts` |
+| CI failed after "ready" on the public API's path count (#1238) | A number typed in `smoke.yml`, checked nowhere locally | None needed | `api-v1.test.ts` compares it with `V1_PATHS` |
+
+## A gift card named the company, not the site (29 Dec 2026, #1162)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| A buyer whose card's payment didn't match was told "82Brands has been told", a name guests don't know | `site-brand.test.ts` stops the site's name being written in code; nothing stopped a guest page naming the company that sells | The site's own voice: "I've been told and will put it right" | `seller-name.test.ts` (#1074) reads every guest page and what it draws; the company is named only in the legal lines it lists |
+
+## A paused product kept R19 red for good (29 Dec 2026, #1223)
+
+| What happened | Why | Now |
+|---|---|---|
+| A low-rated product taken off sale, R19's own response, left the lowest average where it was | The measure averaged every product with ratings, and no check took one off sale | It counts only products on sale, and a day keeps its first answer. `measures-check.mjs` takes a low-rated product off sale and sees the lowest move on |

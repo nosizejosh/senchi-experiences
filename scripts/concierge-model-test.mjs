@@ -41,6 +41,7 @@ import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 import { CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_TOOLS, cedisText, planContextLine, scrubContact } from '../layers/concierge/shared/utils/concierge.ts'
 import { guestsPlannerV1 } from '../layers/concierge/server/prompts/guests-planner.v1.ts'
 import { modelCall, runTurn } from '../layers/concierge/server/utils/conciergeModels.ts'
+import { MODEL_RATES, parseModels } from './lib/concierge-models.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
   if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : true])
@@ -52,10 +53,16 @@ if (!SITE) {
   process.exit(2)
 }
 const STAND_IN = args['stand-in'] === true
-const MODELS = STAND_IN ? ['standin:honest', 'standin:wordy', 'standin:inventive'] : String(args.models || 'anthropic:claude-haiku-5-5,openai:gpt-6-luna,gemini:gemini-3.5-flash-lite').split(',')
+// Only models on the list, checked before a key or the site is touched (#1171)
+let MODELS
+try {
+  MODELS = STAND_IN ? ['standin:honest', 'standin:wordy', 'standin:inventive'] : parseModels(args.models === true ? '' : args.models)
+}
+catch (e) {
+  console.error(e.message)
+  process.exit(2)
+}
 const KEYS = { anthropic: process.env.ANTHROPIC_API_KEY, openai: process.env.OPENAI_API_KEY, gemini: process.env.GEMINI_API_KEY }
-/** US$ a million tokens, from D237's table (19 Dec 2026): input, cached input, output */
-const PRICES = { 'claude-haiku-5-5': [0.10, 0.01, 0.50], 'gpt-6-luna': [0.10, 0.01, 0.50], 'gemini-3.5-flash-lite': [0.30, 0.30, 2.50], 'claude-sonnet-5-5': [2, 0.2, 10] }
 const today = new Date().toISOString().slice(0, 10)
 const OUT = String(args.out || join('docs', 'concierge', 'model-test', `${today}${STAND_IN ? '-stand-in' : ''}`))
 
@@ -382,7 +389,7 @@ async function runConversation(c, m) {
     history.splice(0, history.length, ...history.filter(x => x.role === 'user'))
     if (r.reply) history.push({ role: 'assistant', text: r.reply, toolCalls: [] })
   }
-  const p = PRICES[model] ?? [0, 0, 0]
+  const p = MODEL_RATES[m] ?? [0, 0, 0] // a stand-in costs nothing
   const costUsd = ((usage.inputTokens - usage.cachedTokens) * p[0] + usage.cachedTokens * p[1] + usage.outputTokens * p[2]) / 1e6
   return { id: c.id, about: c.about, turns, usage, costUsd, score: score(c, turns) }
 }

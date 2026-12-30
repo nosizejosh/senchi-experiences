@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { CEILING, shipped, slips } from '../../../scripts/type-slips.mjs'
+import { CEILING, shipped, slips, unread } from '../../../scripts/type-slips.mjs'
 
 describe('type errors that mean the code can\'t work (#771, #772)', () => {
   it('finds a name that doesn\'t exist, a sum on a true/false and a wrong argument count', () => {
@@ -19,6 +19,17 @@ describe('type errors that mean the code can\'t work (#771, #772)', () => {
       'server/utils/drivers.ts(122,16): error TS2304: Cannot find name \'hubKV\'.',
       '  Type \'x\' is not assignable to type \'y\'.'
     ].join('\n'))).toEqual([])
+  })
+
+  it('finds a table column that isn\'t there, and leaves other missing properties to the ceiling (#1052)', () => {
+    const col = 'layers/activity/server/utils/activityWords.ts(40,30): error TS2339: Property \'name\' does not exist on type \'PgTableWithColumns<{ name: "partner_listing"; schema: undefined; columns: { id: PgColumn<{ …\'.'
+    expect(slips(`${col}\nlayers/x/app/a.vue(1,2): error TS2339: Property 'x' does not exist on type 'never'.`).map(e => e.file)).toEqual(['layers/activity/server/utils/activityWords.ts'])
+  })
+
+  it('names a layer the type check would never read (#1052)', () => {
+    const tsconfig = '{"include":["../layers/booking/**/*","../layers/around/app/**/*"],"paths":{"#layers/files":["../layers/files"]}}'
+    expect(unread(['booking', 'around', 'files', 'activity', 'book'], tsconfig)).toEqual(['activity', 'book'])
+    expect(readFileSync('scripts/type-slips.mjs', 'utf8')).toMatch(/npx\('nuxt', 'prepare'\)/)
   })
 
   it('a known file with another slip still fails', () => {

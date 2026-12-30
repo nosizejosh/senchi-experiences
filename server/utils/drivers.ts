@@ -46,7 +46,9 @@ const createPgPool = () => {
   const pool = new pg.Pool({
     connectionString: getDatabaseUrl(),
     max: Number(process.env.NUXT_DB_POOL_MAX) || 5,
-    idleTimeoutMillis: 30000,
+    // Longer than a minute: the every-minute jobs reopened these each time, and a new TLS connection
+    // costs about 4 KB, 25 MB a day (#1241, D465)
+    idleTimeoutMillis: 90000,
     connectionTimeoutMillis: 10000
   })
   pool.on('error', (err) => {

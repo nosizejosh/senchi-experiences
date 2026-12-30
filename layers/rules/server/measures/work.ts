@@ -311,12 +311,17 @@ export async function partnerAnswers(a: Ask): Promise<Worked[]> {
   const sum = (k: 'asked' | 'yes' | 'late') => rows.reduce((n, r) => n + Number(r[k]), 0)
   return [share('', sum('yes'), sum('asked'), 'no_asks'), share('in_time', sum('asked') - sum('late'), sum('asked'), 'no_asks'), ...rows.map(r => share(`partner:${r.id}`, Number(r.yes), Number(r.asked), 'no_asks'))]
 }
-/** R19: the average of each product's latest ratings (R19 says how many), and the lowest. When one or two stars were read isn't kept */
+/**
+ * R19: the average of each product on sale's latest ratings (R19 says how many), and the lowest. One taken off sale
+ * gets no new ratings, so counting it would keep R19 red after doing what it asks (#1223). When one or two stars were
+ * read isn't kept
+ */
 export async function stopRatingLast10(a: Ask): Promise<Worked[]> {
   const last = Number((await ruleLimitsOn('R19', a.day)).last)
   const rows = await rowsOf<{ id: string, avg: string, n: string }>(sql`
     select product_id as id, avg(stars) as avg, count(*) as n from (
-      select product_id, stars, row_number() over (partition by product_id order by created_at desc, id desc) as at from trip_rating where left_out_at is null and (created_at at time zone 'UTC')::date <= ${a.day}::date
+      select r.product_id, r.stars, row_number() over (partition by r.product_id order by r.created_at desc, r.id desc) as at from trip_rating r join product p on p.id = r.product_id
+      where p.status = 'published' and r.left_out_at is null and (r.created_at at time zone 'UTC')::date <= ${a.day}::date
     ) x where at <= ${last} group by 1`)
   const each = rows.map((r): Worked => ({ part: `product:${r.id}`, unit: 'hundredths', value: Math.round(Number(r.avg) * 100), bottom: Number(r.n) }))
   return [each.length ? { ...each.reduce((x, y) => y.value! < x.value! ? y : x), part: '' } : no('', 'hundredths', 'no_ratings'), ...each, no('triage', 'hours', 'not_kept')]
@@ -518,7 +523,8 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   partner_concentration_90d: { work: partnerConcentration90d },
   product_on_sale: { work: productOnSale, now: true },
   partner_answers: { work: partnerAnswers },
-  stop_rating_last10: { work: stopRatingLast10 },
+  // What is on sale changes later without anyone correcting it, so a day keeps what it saw
+  stop_rating_last10: { work: stopRatingLast10, once: true },
   partner_paid_days: { work: partnerPaidDays },
   bookings_per_partner: { work: bookingsPerPartner, once: true },
   cost_per_tested_experience: { work: costPerTestedExperience },

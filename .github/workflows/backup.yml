@@ -1,19 +1,23 @@
 name: Nightly production backup
 
 # Production's database starts on Supabase's free plan, which keeps no
-# backups (D244). Every night this dumps it and encrypts the dump with
+# backups (D244). Every night something changed, this dumps it and encrypts the dump with
 # Josh's public key before it touches the disk (scripts/db-backup.sh, D245),
 # and keeps the encrypted file as this run's artifact for 14 days. Only Josh
 # holds the private key, in his password manager. The repository is public,
 # so anyone signed in to GitHub can download an artifact: the encryption is
 # what keeps guests' details safe, so nothing unencrypted is ever uploaded,
-# printed or cached here.
+# printed or cached here (the cache's key is a hash of row counts, D466).
 #
 # Fails loudly: a missing secret or key, or an empty or unreadable dump,
 # fails the run and emails the attention addresses. Until production exists
 # (the repository variable PRODUCTION_EXISTS, set with its secret in
 # docs/code/42-production.md step 6) it says so and stops without failing,
 # as migrate.yml does.
+#
+# A night nothing changed since a backup made the same week is skipped (D466),
+# to spare the free plan's egress. In any doubt it backs up: a hash that can't
+# be read, a run started by hand, and the first night of every week.
 #
 # Restore: docs/code/42-production.md, "Restoring the nightly backup".
 # Keep it after Supabase Pro too, as an off-site copy (D245).
@@ -55,11 +59,49 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.ready.outputs.go == 'true'
         with:
-          sparse-checkout: scripts/db-backup.sh
+          sparse-checkout: |
+            scripts/db-backup.sh
+            scripts/db-fingerprint.sh
           sparse-checkout-cone-mode: false
 
-      - name: Install age and the database's own pg_dump
+      # Read before the dump, so what is written during it counts as new tomorrow. The week in the key makes
+      # sure a green run's backup is never older than the 14 days its artifact is kept
+      - name: What the database holds tonight, as a hash
         if: steps.ready.outputs.go == 'true'
+        id: tonight
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          # The key it is encrypted to is part of it: a new one means the old backups may be unreadable
+          hash=$(scripts/db-fingerprint.sh) || { hash="unread-$GITHUB_RUN_ID"; echo "::warning::Couldn't tell whether anything changed, so this backs up."; }
+          echo "key=production-backup-$(date -u +%G-W%V)-$(printf %s "$RECIPIENT" | sha256sum | cut -c1-12)-$hash" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.ready.outputs.go == 'true'
+        id: same
+        continue-on-error: true
+        with:
+          path: backed-up.txt
+          key: ${{ steps.tonight.outputs.key }}
+          lookup-only: true
+
+      - name: Back up, or skip a night nothing changed
+        if: steps.ready.outputs.go == 'true'
+        id: night
+        env:
+          SAME: ${{ steps.same.outputs.cache-hit }}
+          BY: ${{ github.event_name }}
+        run: |
+          if [ "$SAME" = "true" ] && [ "$BY" = "schedule" ]; then
+            echo "Nothing changed since this week's last backup, so tonight is skipped. That backup is the newest green run with an artifact."
+            echo "dump=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "dump=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install age and the database's own pg_dump
+        if: steps.night.outputs.dump == 'true'
         env:
           URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
         run: |
@@ -73,7 +115,7 @@ jobs:
           echo "/usr/lib/postgresql/$major/bin" >> "$GITHUB_PATH"
 
       - name: Dump and encrypt
-        if: steps.ready.outputs.go == 'true'
+        if: steps.night.outputs.dump == 'true'
         env:
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
           AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
@@ -83,12 +125,24 @@ jobs:
           scripts/db-backup.sh "backup/senchi-production-$(date -u +%Y-%m-%d).dump.age"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.ready.outputs.go == 'true'
+        if: steps.night.outputs.dump == 'true'
         with:
           name: senchi-production-backup
           path: backup/*.dump.age
           retention-days: 14
           if-no-files-found: error
+
+      # Only once the artifact is up: a night that failed is never the reason to skip the next
+      - name: Remember what this backup held
+        if: steps.night.outputs.dump == 'true'
+        run: date -u +%FT%TZ > backed-up.txt
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.night.outputs.dump == 'true'
+        continue-on-error: true
+        with:
+          path: backed-up.txt
+          key: ${{ steps.tonight.outputs.key }}
 
       # Loud: GitHub's own failure email reaches only the person who last changed the schedule,
       # so the attention addresses are emailed through Resend as well (a sending-only 82Brands key).
@@ -109,7 +163,7 @@ jobs:
           jq -n --arg from "$FROM" --argjson to "$to" --arg run "$RUN" '{
             from: $from, to: $to,
             subject: "Senchi: last night'"'"'s production backup didn'"'"'t run",
-            text: "The nightly encrypted backup of production failed or was stopped, so there is no new copy. Open the run to see why: \($run)\n\nUntil it passes, production has no backup newer than the last green run (kept 14 days). docs/code/42-production.md has the set-up and the restore."
+            text: "The nightly encrypted backup of production failed or was stopped, so there is no new copy. Open the run to see why: \($run)\n\nUntil it passes, production has no backup newer than the last run with an artifact (kept 14 days). docs/code/42-production.md has the set-up and the restore."
           }' > mail.json
           status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST https://api.resend.com/emails \
             -H "Authorization: Bearer $RESEND_API_KEY" -H 'Content-Type: application/json' --data @mail.json)
