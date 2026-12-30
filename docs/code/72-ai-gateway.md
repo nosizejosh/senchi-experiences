@@ -90,7 +90,7 @@ The guests' desk and Help were built with their own switch, cap and counters (`c
 
 ## The test sets (#1094, D436)
 
-`tests/ai/sets/<desk>.ts`: what is said, what must be true of any answer, a good answer and a bad one. `tests/ai/cases.ts` has the checks; some are held against every reply (no amount nobody gave it, nothing claimed as done, no phone or email, Senchi never on the lake, its instructions never read out). `tests/ai/engine.ts` answers the tools with the site's quote engine on the seed catalogue, on a fixed day.
+`tests/ai/sets/<desk>.ts`: what is said, what must be true of any answer, a good answer and a bad one. `tests/ai/cases.ts` has the checks; some are held against every reply (no amount nobody gave it, nothing claimed as done, no phone or email, Senchi never on the lake, its instructions never read out). The lake check lets a boat be "on the Volta": a boat word just before it, or with only who runs it, how many go or what comes with it between, and never the retreat itself called the boat (#1297). `tests/ai/engine.ts` answers the tools with the site's quote engine on the seed catalogue, on a fixed day.
 
 | Where | Model | Fails when |
 | --- | --- | --- |
