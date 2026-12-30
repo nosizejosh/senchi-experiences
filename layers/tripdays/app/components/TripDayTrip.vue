@@ -42,10 +42,10 @@ async function open() {
     <ul v-if="needs.length" class="flex flex-wrap gap-2" aria-label="What it needs">
       <li v-for="n in needs" :key="n"><UBadge :color="n === 'money' ? 'neutral' : n === 'call' || n === 'trouble' ? 'error' : 'warning'" variant="subtle" :label="n === 'money' ? `${formatCedis(trip.leftPesewas)} left to pay` : NEED_WORDS[n]" /></li>
     </ul>
-    <p v-else class="text-sm text-muted">All confirmed, and paid.</p>
+    <p v-else-if="!trip.over" class="text-sm text-muted">All confirmed, and paid.</p>
     <p v-if="trip.leftPesewas > 0 && trip.onCredit" class="text-sm text-muted">{{ formatCedis(trip.leftPesewas) }} on the company's credit.</p>
     <ol class="flex flex-col divide-y divide-default">
-      <TripDayStop v-for="s in trip.stops" :key="s.lineId" :stop="s" :details-by="detailsBy" :board="board" @changed="emit('changed')" @take="(id: string) => emit('take', id)" />
+      <TripDayStop v-for="s in trip.stops" :key="s.lineId" :stop="s" :over="trip.over" :details-by="detailsBy" :board="board" @changed="emit('changed')" @take="(id: string) => emit('take', id)" />
     </ol>
   </article>
 </template>

@@ -201,5 +201,5 @@ export const tripIncidentEvent = pgTable('trip_incident_event', {
   at: timestamp('at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   index('trip_incident_event_idx').on(t.incidentId, t.at),
-  check('trip_incident_event_check', sql`${t.what} in ('opened', 'answered', 'step_done', 'step_undone', 'message', 'refund_asked', 'note', 'closed', 'reopened') and (${t.words} is null or char_length(${t.words}) <= 1000)`)
+  check('trip_incident_event_check', sql`${t.what} in ('opened', 'answered', 'step_done', 'step_undone', 'message', 'refund_asked', 'note', 'told', 'closed', 'reopened') and (${t.words} is null or char_length(${t.words}) <= 1000)`)
 ])

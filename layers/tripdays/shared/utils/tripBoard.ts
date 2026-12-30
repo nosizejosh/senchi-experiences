@@ -7,7 +7,7 @@ export type AnswerState = 'yes' | 'waiting' | 'to_price'
 export interface BoardDriver { name: string, phone: string, car: string, version: number, withGuest: boolean, byHand: boolean }
 export interface BoardCall { id: string, title: string, status: 'calling' | 'taken' | 'nobody', by: string | null, calls: number, since: string, /** The incident it is about (#1113) */ incident: string | null }
 export interface BoardStop {
-  lineId: string, label: string, date: string, time: string, place: string | null
+  lineId: string, label: string, date: string, /** A stay that began before today: the day it checks out (#1113) */ staying: string | null, time: string, place: string | null
   runBy: string, own: boolean, phone: string | null
   answer: AnswerState, dueAt: string | null
   transfer: boolean, driver: BoardDriver | null
@@ -22,6 +22,8 @@ export interface BoardStop {
 }
 export interface BoardTrip {
   code: string, host: string, hostSlug: string, occasion: string, guests: number, date: string, days: number
+  /** Yesterday's: nothing is chased any more, but it may still have gone wrong (#1113) */
+  over: boolean
   /** Its first name, for a voice on the phone; the number is opened by itself and written down */
   lead: string, surprise: boolean, calm: boolean
   leftPesewas: number, onCredit: boolean
@@ -29,7 +31,7 @@ export interface BoardTrip {
   trouble: boolean
   stops: BoardStop[]
 }
-export interface Board { today: string, tomorrow: string, minute: number, trips: { today: BoardTrip[], tomorrow: BoardTrip[] }, onDuty: string[], calls: BoardCall[], roster: boolean, handMinutes: number, detailsBy: number, /** What is open now (#1113), and what an emergency needs, here before anything is asked for */ incidents: IncidentLine[], within: number, emergency: Emergency, numberDays: number, hospitalKm: number }
+export interface Board { today: string, tomorrow: string, minute: number, trips: { yesterday: BoardTrip[], today: BoardTrip[], tomorrow: BoardTrip[] }, onDuty: string[], calls: BoardCall[], roster: boolean, handMinutes: number, detailsBy: number, /** What is open now (#1113), and what an emergency needs, here before anything is asked for */ incidents: IncidentLine[], within: number, emergency: Emergency, numberDays: number, hospitalKm: number }
 
 export type Need = 'trouble' | 'answer' | 'driver' | 'weather' | 'money' | 'call'
 /** What a trip still needs, the most pressing first: what the board counts and sorts by */
@@ -37,6 +39,7 @@ export function tripNeeds(t: BoardTrip): Need[] {
   const out: Need[] = []
   if (t.trouble) out.push('trouble')
   if (t.stops.some(s => s.call && s.call.status !== 'taken')) out.push('call')
+  if (t.over) return out
   if (t.stops.some(s => s.answer !== 'yes')) out.push('answer')
   if (t.stops.some(s => s.transfer && !s.driver?.withGuest && !s.tapped)) out.push('driver')
   if (t.stops.some(s => s.weather?.over)) out.push('weather')

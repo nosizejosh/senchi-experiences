@@ -284,7 +284,7 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
       ...(early.length ? [{ ...bare(p, 'Tomorrow\'s early starts without theirs'), part: 'early', state: x.minute >= eveAt ? 'red' as const : 'amber' as const, value: String(early.length), limit: `None by ${controlClock(eveAt)}`, limitAt: 0 }] : [])
     ]
   } },
-  // Minutes, the slowest of today's; one nobody has answered is red once it is over (#1113)
+  // Minutes, the slowest told or taken today; one nobody has answered is red once it is over (#1113)
   R28: { trend: '', judge: (x) => {
     const p = x.of('')
     const within = num(x.limits, 'minutes') ?? 0

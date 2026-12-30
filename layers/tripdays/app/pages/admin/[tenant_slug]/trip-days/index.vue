@@ -5,7 +5,10 @@
  * call's own link opens on it. Refused on the server to anyone who isn't a
  * sys-admin or on the roster. docs/manual/82-trip-days.md
  */
+import { useLastGood } from '../../../../composables/useLastGood'
 import { fetchProblem } from '../../../../../../booking/shared/utils/staff'
+import { distanceMetres } from '../../../../../../booking/shared/utils/liveDay'
+import { hospitalsNear } from '../../../../../shared/utils/runbooks'
 import { callWords, tripNeeds, type Board, type BoardTrip } from '../../../../../shared/utils/tripBoard'
 
 const route = useRoute()
@@ -15,12 +18,15 @@ const sysAdmin = computed(() => (user.value as { role?: string } | null)?.role =
 // Set before anything is awaited, or it would never run (#985)
 const reload = ref<() => Promise<void>>()
 useIntervalFn(() => { if (document.visibilityState === 'visible') void reload.value?.() }, 30_000)
-const { data: board, error, refresh } = await useFetch<Board>('/api/trip-days')
+const { data, error, refresh } = await useFetch<Board>('/api/trip-days')
 reload.value = async () => { await refresh() }
+const { shown: board, stale } = useLastGood<Board>(data, error)
 
-const day = ref<'today' | 'tomorrow'>('today')
+const day = ref<'yesterday' | 'today' | 'tomorrow'>('today')
+/** The numbers, whatever stop it is about or none */
+const emergency = ref(false)
 const waiting = (trips: BoardTrip[]) => trips.filter(t => tripNeeds(t).some(n => n !== 'money')).length
-const tabs = computed(() => (['today', 'tomorrow'] as const).map(d => ({ value: d, label: `${d === 'today' ? 'Today' : 'Tomorrow'} (${board.value?.trips[d].length ?? 0})`, badge: waiting(board.value?.trips[d] ?? []) || undefined })))
+const tabs = computed(() => (['yesterday', 'today', 'tomorrow'] as const).map(d => ({ value: d, label: `${{ yesterday: 'Yesterday', today: 'Today', tomorrow: 'Tomorrow' }[d]} (${board.value?.trips[d].length ?? 0})`, badge: waiting(board.value?.trips[d] ?? []) || undefined })))
 const trips = computed(() => board.value?.trips[day.value] ?? [])
 // A call's link opens on the call; tomorrow's trips are first when they are what it is about
 const opened = computed(() => board.value?.calls.find(c => c.id === route.query.call))
@@ -53,16 +59,18 @@ const roster = ref(false)
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
+          <UButton v-if="board" icon="i-lucide-siren" label="Emergency" color="error" @click="emergency = true" />
           <UButton icon="i-lucide-book-open-check" label="Runbooks" color="neutral" variant="ghost" class="hidden sm:inline-flex" :to="`/admin/${route.params.tenant_slug}/trip-days/runbooks`" />
-          <UButton icon="i-lucide-users" label="Roster" color="neutral" variant="outline" @click="roster = true" />
+          <UButton icon="i-lucide-users" label="Roster" color="neutral" variant="outline" class="hidden sm:inline-flex" @click="roster = true" />
           <HelpButton />
         </template>
       </UDashboardNavbar>
     </template>
     <template #body>
       <div class="flex w-full max-w-3xl flex-col gap-4">
-        <UAlert v-if="error" color="error" variant="subtle" title="Could not load the trips" :description="error.statusMessage || error.message" />
+        <UAlert v-if="error && !board" color="error" variant="subtle" title="Could not load the trips" :description="error.statusMessage || error.message" />
         <template v-else-if="board">
+          <UAlert v-if="stale" color="warning" variant="subtle" icon="i-lucide-wifi-off" :title="stale" />
           <section v-if="board.incidents.length" class="flex flex-col gap-2" aria-label="What went wrong">
             <IncidentRow v-for="i in board.incidents" :key="i.id" :incident="i" :within="board.within" />
           </section>
@@ -84,11 +92,17 @@ const roster = ref(false)
           <TripDayTrip v-for="t in trips" :key="`${day}-${t.code}`" :trip="t" :staff="sysAdmin" :details-by="board.detailsBy" :board="board" @changed="refresh()" @take="take" />
           <div class="flex flex-wrap gap-2">
             <UButton color="neutral" variant="outline" icon="i-lucide-history" label="What went wrong before" :to="`/admin/${route.params.tenant_slug}/trip-days/incidents`" />
+            <UButton class="sm:hidden" color="neutral" variant="outline" icon="i-lucide-users" label="Roster" @click="roster = true" />
             <UButton class="sm:hidden" color="neutral" variant="outline" icon="i-lucide-book-open-check" label="Runbooks" :to="`/admin/${route.params.tenant_slug}/trip-days/runbooks`" />
           </div>
           <AdminRuleSettings v-if="sysAdmin" group="trip_days" @saved="refresh()" />
         </template>
       </div>
+      <USlideover v-if="board" v-model:open="emergency" title="Emergency" description="Ring first. Then find the stop and tap Something's wrong.">
+        <template #body>
+          <EmergencyPanel :numbers="board.emergency.numbers" :near="hospitalsNear(null, board.emergency.hospitals, distanceMetres)" :today="board.today" :number-days="board.numberDays" :hospital-km="board.hospitalKm" />
+        </template>
+      </USlideover>
       <DutyRoster v-model:open="roster" :can-edit="sysAdmin" @saved="refresh()" />
     </template>
   </UDashboardPanel>

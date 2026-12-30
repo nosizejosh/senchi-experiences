@@ -6,6 +6,7 @@
  * refreshes by itself. docs/manual/82-trip-days.md
  */
 import { formatCedis } from '../../../../../../../catalogue/shared/utils/money'
+import { useLastGood } from '../../../../../composables/useLastGood'
 import { fetchProblem } from '../../../../../../../booking/shared/utils/staff'
 import { FAULT_WORDS, INCIDENT_FAULTS, TROUBLE_WORDS, MESSAGE_MAX, type IncidentFault, type StepOpens } from '../../../../../../shared/utils/runbooks'
 import { logWords, responseWords, type IncidentView, type RemedyView } from '../../../../../../shared/utils/incidentView'
@@ -17,8 +18,9 @@ const base = `/api/trip-days/incidents/${route.params.id}`
 const reload = ref<() => Promise<void>>()
 useIntervalFn(() => { if (document.visibilityState === 'visible') void reload.value?.() }, 30_000)
 const now = useNow({ interval: 15_000 })
-const { data: i, error, refresh } = await useFetch<IncidentView>(base)
+const { data, error, refresh } = await useFetch<IncidentView>(base)
 reload.value = async () => { await refresh() }
+const { shown: i, stale } = useLastGood<IncidentView>(data, error)
 const answer = computed(() => i.value ? responseWords(i.value, i.value.withinMinutes, now.value) : null)
 const cedis = (n: number) => formatCedis(n) ?? 'GH₵0'
 
@@ -63,21 +65,22 @@ function openStep(id: string, what: StepOpens) {
 }
 
 const words = ref(i.value?.message ?? '')
-/** The press: sent again after a lost answer, it is the same message */
+/** The press: sent again after a lost answer, it is the same message. Other words are another one */
 let messageKey = crypto.randomUUID()
+watch(words, () => { messageKey = crypto.randomUUID() })
 async function send() {
   const r = await act('message', 'message', { words: words.value, key: messageKey }) as { went: boolean, says: string } | null
   if (!r) return
   toast.add({ title: r.says, color: r.went ? 'success' : 'error' })
   if (r.went) {
     words.value = ''
-    messageKey = crypto.randomUUID()
   }
 }
 
 const asking = ref<RemedyView | null>(null)
 const ask = ref({ cedis: 0, why: '' })
 let askKey = ''
+watch(() => [ask.value.cedis, ask.value.why], () => { askKey = crypto.randomUUID() }, { flush: 'sync' })
 function startAsk(r: RemedyView) {
   asking.value = r
   ask.value = { cedis: (r.amountPesewas ?? 0) / 100, why: '' }
@@ -86,6 +89,15 @@ function startAsk(r: RemedyView) {
 async function sendAsk() {
   const r = await act('refund', 'refund', { amountPesewas: Math.round(ask.value.cedis * 100), why: ask.value.why, key: askKey }, 'Asked for. Somebody else approves it in System → Approvals.')
   if (r) asking.value = null
+}
+
+/** When we were told, on today's clock: a time later than now was yesterday's */
+const told = ref('')
+const telling = ref(false)
+async function saveTold() {
+  let at = Date.parse(`${new Date().toISOString().slice(0, 10)}T${told.value}:00.000Z`)
+  if (at > Date.now()) at -= 86_400_000
+  if (await act('told', 'told', { toldAt: new Date(at).toISOString() }, 'Kept')) telling.value = false
 }
 
 const note = ref('')
@@ -111,14 +123,20 @@ async function close() { if (await act('close', 'close', end.value, 'Closed')) c
     </template>
     <template #body>
       <div class="flex w-full max-w-2xl flex-col gap-5">
-        <UAlert v-if="error" color="error" variant="subtle" title="Could not load it" :description="error.statusMessage || error.message" />
+        <UAlert v-if="error && !i" color="error" variant="subtle" title="Could not load it" :description="error.statusMessage || error.message" />
         <template v-else-if="i && answer">
+          <UAlert v-if="stale" color="warning" variant="subtle" icon="i-lucide-wifi-off" :title="stale" />
           <EmergencyPanel v-if="i.kind === 'medical'" :numbers="i.emergency.numbers" :near="i.emergency.near" :today="i.today" :number-days="i.numberDays" :hospital-km="i.hospitalKm" />
           <header class="flex flex-col gap-1">
             <h2 class="text-xl font-bold text-highlighted">{{ i.stop }}</h2>
             <p class="text-sm text-muted">{{ i.code }} · {{ boardDay(i.onDate) }}{{ i.time ? `, ${i.time}` : '' }} · {{ i.partner }}</p>
             <p v-if="i.surprise" class="text-sm font-bold text-error">A surprise: speak only to whoever booked.</p>
             <p class="font-medium" :class="!i.answeredAt ? 'text-error' : answer.late ? 'text-warning' : 'text-muted'">{{ answer.words }}</p>
+            <form v-if="telling && !i.closedAt" class="flex flex-wrap items-end gap-2 pt-1" @submit.prevent="saveTold">
+              <UFormField label="We were told at"><UInput v-model="told" type="time" required /></UFormField>
+              <UButton type="submit" label="Save" color="neutral" variant="outline" :loading="busy === 'told'" :disabled="!told" />
+            </form>
+            <UButton v-else-if="!i.closedAt" class="w-fit p-0" variant="link" color="neutral" label="We were told earlier" @click="telling = true" />
             <p v-if="i.partnerBefore" class="text-sm text-muted">{{ i.partnerBefore }} more with {{ i.partner }} in the last {{ i.logDays }} days.</p>
           </header>
           <UButton v-if="!i.answeredAt && !i.closedAt" size="xl" block icon="i-lucide-hand" label="I've got it" :loading="busy === 'take'" @click="take" />

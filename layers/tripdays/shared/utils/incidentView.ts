@@ -6,7 +6,7 @@ export const minutesBetween = (from: Date | string, to: Date | string) => Math.m
 
 export interface IncidentLine { id: string, kind: IncidentKind, stop: string, code: string, onDate: string, time: string, partner: string | null, toldAt: string, answeredAt: string | null, answeredBy: string | null, closedAt: string | null, fault: IncidentFault | null }
 export interface RemedyView { key: string, title: string, says: string, amountPesewas: number | null, askUpTo: number | null, onBooking: boolean }
-export interface LogLine { id: string, what: string, step: string | null, words: string | null, by: string, at: string, amountPesewas: number | null, approvals: string[], went: string[] | null }
+export interface LogLine { id: string, what: string, step: string | null, words: string | null, by: string, at: string, amountPesewas: number | null, approvals: string[], went: string[] | null, /** The time we were really told, put right later */ told: string | null }
 export interface EmergencyView { numbers: EmergencyNumber[], near: Near[] }
 export interface IncidentView extends IncidentLine {
   lineId: string, hostSlug: string, host: string, staff: boolean, bookingStatus: string, lead: string | null
@@ -30,7 +30,7 @@ const APPROVAL: Record<string, string> = { waiting: 'waits for a yes', doing: 'i
 /** One line of the log, in words */
 export function logWords(l: LogLine, cedis: (n: number) => string): string {
   const said: Record<string, string> = {
-    opened: 'Reported', answered: 'Taken', step_done: `Done: ${l.step ?? ''}`, step_undone: `Not done after all: ${l.step ?? ''}`, note: 'Note',
+    opened: 'Reported', answered: 'Taken', step_done: `Done: ${l.step ?? ''}`, step_undone: `Not done after all: ${l.step ?? ''}`, note: 'Note', told: `We were told at ${l.told ? clockOf(l.told) : '?'}`,
     message: l.went ? l.went.length ? `Wrote to the guest by ${l.went.map(w => ({ whatsapp: 'WhatsApp', sms: 'text', email: 'email' })[w]).join(' and ')}` : 'Wrote to the guest, and nothing went' : 'Wrote to the guest',
     refund_asked: `Asked for ${cedis(l.amountPesewas ?? 0)} back${l.approvals.length ? `: ${[...new Set(l.approvals)].map(a => APPROVAL[a] ?? a).join(', ')}` : ', and it wasn\'t taken'}`,
     closed: 'Closed', reopened: 'Opened again'

@@ -10,7 +10,7 @@ import { ruleLimits } from '../../../rules/server/utils/rulebook'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { boardOrder, type Board, type BoardCall, type BoardStop, type BoardTrip } from '../../shared/utils/tripBoard'
 import { TRIP_DAY_RULES } from '../../shared/utils/tripDayRules'
-import { accraDay, accraMinute, dayStops } from './dayStops'
+import { accraDay, accraMinute, dayStops, STAYING } from './dayStops'
 import { incidentLines, placesOf } from './incidents'
 import { runbookNow } from './runbookStore'
 import { stillNeeded } from './dutyCalls'
@@ -37,13 +37,15 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
   const db = getAdminDB()
   const today = accraDay(now)
   const tomorrow = addDays(today, 1)
-  const lines = await dayStops(sql`l.on_date between ${today}::date and ${tomorrow}::date and l.status not in ('cancelled', 'declined') and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`)
+  // Yesterday's too: a trip that runs past midnight can still go wrong
+  const yesterday = addDays(today, -1)
+  const lines = await dayStops(sql`(l.on_date between ${yesterday}::date and ${tomorrow}::date or ${STAYING(today)}) and l.status not in ('cancelled', 'declined') and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`)
   const ids = [...new Set(lines.map(l => l.bookingId))]
   const lineIds = lines.map(l => l.lineId)
   const [{ handMinutes, numberDays, hospitalKm }, { by: detailsBy }, people, calls, anyone, incidents, { minutes: within }, { content: emergency }] = await Promise.all([
     rulesNow(TRIP_DAY_RULES), ruleLimits('R27'), onDuty(today), shownCalls(userId), db.$count(dutyPerson, isNull(dutyPerson.endedAt)), incidentLines(0), ruleLimits('R28'), runbookNow('emergency')
   ])
-  const out: Board = { today, tomorrow, minute: accraMinute(now), trips: { today: [], tomorrow: [] }, onDuty: people.map(p => p.name), calls: calls.filter(c => c.status !== 'taken').map(({ subject: _, ...c }) => c), roster: anyone > 0, handMinutes, detailsBy: Number(detailsBy), incidents: incidents.filter(i => !i.closedAt), within: Number(within), emergency, numberDays, hospitalKm }
+  const out: Board = { today, tomorrow, minute: accraMinute(now), trips: { yesterday: [], today: [], tomorrow: [] }, onDuty: people.map(p => p.name), calls: calls.filter(c => c.status !== 'taken').map(({ subject: _, ...c }) => c), roster: anyone > 0, handMinutes, detailsBy: Number(detailsBy), incidents: incidents.filter(i => !i.closedAt), within: Number(within), emergency, numberDays, hospitalKm }
   if (!ids.length) return out
   const [places, rows, weather, drivers, asked] = await Promise.all([
     placesOf([...new Set(lines.map(l => l.productId).filter(p => p != null))]),
@@ -56,8 +58,9 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
   const askedAt = new Map((asked.rows as Array<{ line_id: string, at: string | Date }>).map(r => [r.line_id, new Date(r.at).toISOString()]))
   for (const { b, host, hostSlug, occasion } of rows) {
     const [plan, events] = await Promise.all([liveStops({ id: b.id, onDate: b.onDate, nights: b.nights, organizationId: b.organizationId }), liveEvents(b.id)])
-    for (const day of [today, tomorrow]) {
-      const stops = lines.filter(l => l.bookingId === b.id && l.onDate === day).map((l): BoardStop => {
+    for (const day of [yesterday, today, tomorrow]) {
+      const here = (l: typeof lines[number]) => l.until && l.onDate < today && l.until >= today
+      const stops = lines.filter(l => l.bookingId === b.id && (here(l) ? day === today : l.onDate === day)).map((l): BoardStop => {
         const at = plan.find(p => p.lineId === l.lineId)
         const w = weather.find(x => x.id === l.lineId)?.weather
         const d = drivers.find(x => x.bookingLineId === l.lineId)
@@ -65,7 +68,7 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
         const said = statusLabel(tap?.kind, tap?.minutes)
         const call = calls.findLast(c => c.subject === `stop:${l.lineId}`)
         return {
-          lineId: l.lineId, label: l.label, date: day, time: at?.time || l.startTime, place: at?.place ?? null, runBy: l.runBy, own: l.own, phone: l.phone,
+          lineId: l.lineId, label: l.label, date: day, staying: here(l) ? l.until : null, time: here(l) ? '' : at?.time || l.startTime, place: at?.place ?? null, runBy: l.runBy, own: l.own, phone: l.phone,
           answer: l.status === 'requested' ? 'waiting' : l.status === 'to_price' ? 'to_price' : 'yes', dueAt: l.status === 'requested' ? l.dueAt : null,
           transfer: l.transfer, driver: d ? { name: d.name, phone: d.phone, car: d.car, version: d.version, withGuest: withTheGuest(d, l.onDate), byHand: d.toldByHand } : null,
           weather: w ? { rainMm: w.rainMm, windKmh: w.windKmh, tempC: w.tempC, over: w.over, checkedAt: w.checkedAt } : null,
@@ -75,21 +78,21 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
       }).sort((x, y) => x.time.localeCompare(y.time))
       if (!stops.length) continue
       const trip: BoardTrip = {
-        code: b.code, host, hostSlug, occasion: occasion ?? 'A day', guests: b.guests, date: b.onDate, days: (b.nights ?? 0) + 1,
+        code: b.code, host, hostSlug, occasion: occasion ?? 'A day', guests: b.guests, date: b.onDate, days: (b.nights ?? 0) + 1, over: day === yesterday,
         lead: b.forgottenAt ? 'Forgotten guest' : firstName(b.contactName), surprise: lines.some(l => l.bookingId === b.id && l.surprise), calm: isQuiet(b.themeSlug),
         leftPesewas: left.get(b.id)?.leftPesewas ?? 0, onCredit: !!b.onCreditAt, trouble: out.incidents.some(i => i.code === b.code), stops
       }
-      out.trips[day === today ? 'today' : 'tomorrow'].push(trip)
+      out.trips[day === today ? 'today' : day === tomorrow ? 'tomorrow' : 'yesterday'].push(trip)
     }
   }
-  out.trips = { today: boardOrder(out.trips.today), tomorrow: boardOrder(out.trips.tomorrow) }
+  out.trips = { yesterday: boardOrder(out.trips.yesterday), today: boardOrder(out.trips.today), tomorrow: boardOrder(out.trips.tomorrow) }
   return out
 }
 
-/** The guest's name and number, to ring them about a trip today or tomorrow. The look is written down by its address (`looks.ts`) */
+/** The guest's name and number, to ring them from the day before their trip to the day after, or while something that went wrong on it is open, cancelled or not. The look is written down by its address (`looks.ts`) */
 export async function tripContact(code: string, now = new Date()): Promise<{ name: string, phone: string | null, email: string | null }> {
-  const lines = await dayStops(sql`b.code = ${code} and l.status not in ('cancelled', 'declined') and (l.on_date between ${addDays(accraDay(now), -1)}::date and ${addDays(accraDay(now), 1)}::date or exists (select 1 from trip_incident i where i.booking_id = b.id and i.closed_at is null)) and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed', 'cancelled', 'refunded')`)
-  if (!lines.length) throw createError({ statusCode: 404, statusMessage: 'No trip with that code today or tomorrow' })
+  const lines = await dayStops(sql`b.code = ${code} and (exists (select 1 from trip_incident i where i.booking_id = b.id and i.closed_at is null) or l.status not in ('cancelled', 'declined') and (l.on_date between ${addDays(accraDay(now), -1)}::date and ${addDays(accraDay(now), 1)}::date or ${STAYING(addDays(accraDay(now), -1), accraDay(now))})) and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed', 'cancelled', 'refunded')`)
+  if (!lines.length) throw createError({ statusCode: 404, statusMessage: 'No trip with that code now' })
   const [b] = await getAdminDB().select().from(booking).where(eq(booking.id, lines[0]!.bookingId)).limit(1)
   if (!b || b.forgottenAt) throw createError({ statusCode: 410, statusMessage: 'This guest asked to be forgotten, so there is no number.' })
   return { name: b.contactName, phone: b.contactPhone, email: b.contactEmail }

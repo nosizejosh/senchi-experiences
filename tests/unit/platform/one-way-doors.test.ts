@@ -617,11 +617,11 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
     const code = ['incidents', 'remedies', 'incidentCalls', 'runbookStore'].map(f => read(`utils/${f}.ts`)).join('\n')
     // The booking layer's own functions that only look, and the inbox's that only asks
     const used = [...code.matchAll(/^import \{([^}]*)\} from '\.\.\/\.\.\/\.\.\/(booking\/server|payments|rules\/server\/approvals)[^']*'/gm)].flatMap(m => m[1]!.split(',').map(x => x.trim()))
-    expect(used.sort()).toEqual(['BookingError', 'askAsPerson', 'bookingToken', 'changeOffers', 'departuresWithRoom', 'linkKeep', 'previewCancel'])
-    expect(code).not.toMatch(/\b(cancelBooking|moveBooking|askChange|prepareRefund|sendRefund|createRefund|paymentRefund)\(|insert\(payment|update\(booking\)/)
+    expect(used.sort()).toEqual(['BookingError', 'askAsPerson', 'bookingToken', 'changeOffers', 'departuresWithRoom', 'leftForMany', 'linkKeep', 'moveRefusal', 'owedBackAlready', 'previewCancel'])
+    expect(code).not.toMatch(/\b(cancelBooking|moveBooking|askChange|prepareRefund|sendRefund|createRefund|paymentRefund)\(|(insert|update|delete)\(payment|update\(booking\)/)
     // Asked for with an amount the booking still has, worked out here, whatever the request says
-    expect(read('utils/incidents.ts')).toMatch(/const parts = await refundParts\(row\.bookingCode, row\.organizationId, amountPesewas\)[\s\S]{0,700}askAsPerson\('refund', p, /)
-    expect(read('utils/remedies.ts')).toContain('if (amountPesewas > p.refundPesewas) throw')
+    expect(read('utils/incidents.ts')).toMatch(/select id from booking where id = [^\n]*for update[\s\S]{0,1600}const parts = await refundParts\(tx, b!, amountPesewas[\s\S]{0,1300}askAsPerson\('refund', p, /)
+    expect(read('utils/remedies.ts')).toContain('if (amountPesewas > total) throw')
   })
 
   it('the docs guard labels the layer', () => {

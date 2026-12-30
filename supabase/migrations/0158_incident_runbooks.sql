@@ -48,7 +48,7 @@ CREATE TABLE "trip_incident_event" (
 	"facts" jsonb,
 	"by_user" uuid,
 	"at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "trip_incident_event_check" CHECK ("trip_incident_event"."what" in ('opened', 'answered', 'step_done', 'step_undone', 'message', 'refund_asked', 'note', 'closed', 'reopened') and ("trip_incident_event"."words" is null or char_length("trip_incident_event"."words") <= 1000))
+	CONSTRAINT "trip_incident_event_check" CHECK ("trip_incident_event"."what" in ('opened', 'answered', 'step_done', 'step_undone', 'message', 'refund_asked', 'note', 'told', 'closed', 'reopened') and ("trip_incident_event"."words" is null or char_length("trip_incident_event"."words") <= 1000))
 );
 --> statement-breakpoint
 ALTER TABLE "runbook_version" ADD CONSTRAINT "runbook_version_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint

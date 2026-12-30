@@ -13,6 +13,8 @@ const kind = ref<IncidentKind | null>(null)
 const busy = ref(false)
 const problem = ref('')
 const made = ref<string | null>(null)
+/** Who has it already, when somebody reported it before; null while duty is called */
+const has = ref<string | null>(null)
 /** When we were told, on today's clock; empty is now */
 const told = ref('')
 watch(open, (is) => { if (is) { kind.value = null; problem.value = ''; made.value = null; told.value = '' } })
@@ -26,8 +28,9 @@ async function report(mine: boolean) {
     // Ghana is on UTC all year; a time later than now was yesterday's
     let when = told.value ? new Date(`${new Date().toISOString().slice(0, 10)}T${told.value}:00.000Z`) : null
     if (when && when.getTime() > Date.now()) when = new Date(when.getTime() - 86_400_000)
-    const r = await $fetch<{ id: string }>('/api/trip-days/incidents', { method: 'POST', body: { line: props.stop.lineId, kind: kind.value, mine, ...(when ? { toldAt: when.toISOString() } : {}) } })
+    const r = await $fetch<{ id: string, by: string | null }>('/api/trip-days/incidents', { method: 'POST', body: { line: props.stop.lineId, kind: kind.value, mine, ...(when ? { toldAt: when.toISOString() } : {}) } })
     made.value = r.id
+    has.value = r.by
     emit('changed')
     if (kind.value !== 'medical' && mine) await navigateTo(at(r.id))
   }
@@ -38,6 +41,9 @@ async function report(mine: boolean) {
   }
   busy.value = false
 }
+// Somebody hurt is written down by itself once there is signal again, this sheet open or closed
+const online = useOnline()
+watch(online, (is) => { if (is && kind.value === 'medical' && !made.value && !busy.value) void report(true) })
 function choose(k: IncidentKind) {
   kind.value = k
   // The numbers are on the screen now; writing it down goes on behind them
@@ -65,7 +71,7 @@ function choose(k: IncidentKind) {
           <p class="font-semibold">{{ TROUBLE_WORDS[kind].label }}</p>
           <UAlert v-if="problem" color="error" variant="subtle" title="Not written down" :description="problem" />
           <template v-if="made">
-            <p>Whoever is on duty is being called, one person at a time.</p>
+            <p>{{ has ? `${has} ${has === 'You' ? 'have' : 'has'} it already.` : 'Whoever is on duty is being called, one person at a time.' }}</p>
             <UButton label="Open it" trailing-icon="i-lucide-arrow-right" :to="at(made)" class="w-fit" />
           </template>
           <template v-else>

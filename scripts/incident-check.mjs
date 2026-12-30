@@ -10,7 +10,9 @@
  * - one nobody has taken: duty called, R28's playbook at its minute, the first
  *   response timed from when we were told;
  * - every amount held against the booking's own preview; beyond the terms, a
- *   request that moves nothing until somebody else approves it;
+ *   request that moves nothing until somebody else approves it, never twice for
+ *   the same money, and shared between those who paid;
+ * - yesterday's trips and stays still going on;
  * - a message to the guest once, however often it is pressed;
  * - closing it opens a corrective action once; a forgotten guest's words go;
  * - no number, name or typed word in the server's log or the event log.
@@ -198,7 +200,7 @@ async function work() {
   console.log('== who may')
   const nobody = randomUUID()
   const [key, key2] = [randomUUID(), randomUUID()]
-  const routes = [['GET', INC], ['POST', INC, {}], ['GET', `${INC}/${nobody}`], ['POST', `${INC}/${nobody}/take`], ['POST', `${INC}/${nobody}/steps`, {}], ['POST', `${INC}/${nobody}/note`, {}], ['POST', `${INC}/${nobody}/message`, { words: 'Hello there', key }], ['POST', `${INC}/${nobody}/refund`, { amountPesewas: 100, why: 'Because', key }], ['POST', `${INC}/${nobody}/close`, {}], ['POST', `${INC}/${nobody}/reopen`], ['GET', `${API}/runbooks/medical`], ['PUT', `${API}/runbooks/medical`, {}]]
+  const routes = [['GET', INC], ['POST', INC, {}], ['GET', `${INC}/${nobody}`], ['POST', `${INC}/${nobody}/take`], ['POST', `${INC}/${nobody}/told`, {}], ['POST', `${INC}/${nobody}/steps`, {}], ['POST', `${INC}/${nobody}/note`, {}], ['POST', `${INC}/${nobody}/message`, { words: 'Hello there', key }], ['POST', `${INC}/${nobody}/refund`, { amountPesewas: 100, why: 'Because', key }], ['POST', `${INC}/${nobody}/close`, {}], ['POST', `${INC}/${nobody}/reopen`], ['GET', `${API}/runbooks/medical`], ['PUT', `${API}/runbooks/medical`, {}]]
   const codes = async who => [...new Set((await Promise.all(routes.map(([m, p, b]) => who(m, p, b)))).map(x => x.status))].join()
   const seen = { out: await codes(anon), plain: await codes(plain), partner: await codes(owner), team: await codes(first) }
   check(seen.out === '401' && seen.plain === '403' && seen.partner === '403' && seen.team === '403', `every route: signed out 401; somebody else, a partner, one of the team who isn't on duty 403 (${JSON.stringify(seen)})`)
@@ -239,7 +241,9 @@ async function work() {
   check(r.status === 201 && i.emergency.numbers[0].number === '112' && i.emergency.near[0].hospital.name === 'VRA Hospital, Akosombo' && i.emergency.near[0].metres < 2000 && i.emergency.near[1].metres > 70_000 && i.message === '', `the nearest hospital first, ${i.emergency?.near[0].metres} m; the other ${i.emergency?.near[1].metres} m; nothing drafted`)
   check(i.answeredBy !== null && i.steps[0].id === 'safe' && !JSON.stringify(i).includes(NAME) && !JSON.stringify(i).includes('0000081'), 'whoever opened it has it; no name or number of the guest is in it')
   const again = await report(admin, ours.id, 'medical', { mine: false })
-  check(again.status === 200 && again.json.already && again.json.id === hurt, 'reported again: the same one')
+  check(again.status === 200 && again.json.already && again.json.id === hurt && again.json.by === 'Esi Duty' && !(await one('SELECT 1 AS x FROM duty_call WHERE subject = $1', [`incident:${hurt}`])), `reported again: the same one, with who has it, and nobody is called (${again.json?.by})`)
+  const tell = (id, minutesAgo) => first('POST', `${INC}/${id}/told`, { toldAt: new Date(Date.now() - minutesAgo * 60_000).toISOString() })
+  check((await tell(hurt, -3)).status === 422 && (await tell(hurt, 26 * 60)).status === 422 && (await tell(hurt, 12)).status === 200 && (i = await view(hurt)) && (new Date(i.answeredAt) - new Date(i.toldAt)) / 60_000 > 11 && i.log.some(x => x.what === 'told' && x.told === i.toldAt), 'we were told twelve minutes earlier: put right, and timed from then; not after somebody took it, nor a day before')
 
   console.log('== the partner didn\'t come, and nobody has it')
   const told = new Date(Date.now() - 20 * 60_000).toISOString()
@@ -250,6 +254,8 @@ async function work() {
   r = await report(first, ours.id, 'partner_no_show', { mine: false, toldAt: told })
   const gone = r.json.id
   await idle()
+  const twice = await report(admin, ours.id, 'partner_no_show', { mine: false })
+  check(twice.json.id === gone && twice.json.by === null && Number((await one('SELECT count(*) AS n FROM duty_call WHERE subject = $1', [`incident:${gone}`])).n) === 1, 'reported again before anybody has it: still being called, by the one call')
   const call = await one('SELECT * FROM duty_call WHERE subject = $1', [`incident:${gone}`])
   check(call?.status === 'calling' && texts(FIRST).length === 1 && /Partner didn't come: Check cruise/.test(texts(FIRST)[0]) && texts(FIRST)[0].includes(b1.code) && !texts(FIRST)[0].includes(NAME), `whoever is on duty is called: ${texts(FIRST)[0]}`)
   const looked = await waitFor(() => one(`SELECT * FROM rule_run WHERE playbook = 'incident-call' AND subject = $1`, [`incident:${gone}`]), x => x && ['done', 'nothing'].includes(x.status), { ceilingMs: 60_000 })
@@ -263,6 +269,14 @@ async function work() {
   check((await one(`SELECT ended_at FROM rule_run WHERE id = $1`, [looked.id])).ended_at !== null, 'and the breach is over')
   const measured = await one(`SELECT value, unit, why FROM rule_measure WHERE measure = 'incident_first_response' AND part = '' ORDER BY day DESC LIMIT 1`)
   check(Number(measured?.value) >= 20 && measured.unit === 'count', `R28's number is the slowest of today: ${measured?.value} minutes`)
+
+  // Told on one day and taken on the next: it counts on the day it was taken
+  const real = await one('SELECT told_at, answered_at FROM trip_incident WHERE id = $1', [gone])
+  await q(`UPDATE trip_incident SET told_at = date_trunc('day', now()) - interval '10 hours', answered_at = date_trunc('day', now()) WHERE id = $1`, [gone])
+  await look()
+  const late28 = await one(`SELECT value FROM rule_measure WHERE measure = 'incident_first_response' AND part = '' ORDER BY day DESC LIMIT 1`)
+  check(Number(late28?.value) === 600, `told before midnight and taken after it, it isn't lost: ${late28?.value} minutes`)
+  await q('UPDATE trip_incident SET told_at = $2, answered_at = $3 WHERE id = $1', [gone, real.told_at, real.answered_at])
 
   console.log('== its steps')
   check(i.steps.map(x => x.text).join() === noShow.steps.map(x => x.text).join() && i.message.includes('Check cruise at 23:5'), `the runbook as it is, with the stop filled in: ${i.message}`)
@@ -293,17 +307,70 @@ async function work() {
   const [a1, a2] = await Promise.all([ask(gone, ours.amount_pesewas, key), ask(gone, ours.amount_pesewas, key)])
   const waiting = await q(`SELECT * FROM approval WHERE requested_by = $1 AND created_at >= $2`, [firstId, startedAt])
   const refunds = async () => Number((await one(`SELECT count(*) AS n FROM payment_refund f JOIN payment p ON p.id = f.payment_id JOIN booking b ON b.id = p.booking_id WHERE b.code = $1`, [b1.code])).n)
-  check([a1, a2].every(x => x.status === 201) && waiting.length === 1 && waiting[0].status === 'waiting' && waiting[0].input.amountPesewas === ours.amount_pesewas && await refunds() === 0, `pressed twice: one request in the approvals inbox, and nothing has gone back (${waiting.length}, ${waiting[0]?.status})`)
+  check([a1, a2].some(x => x.status === 201) && [a1, a2].every(x => [201, 409].includes(x.status)) && waiting.length === 1 && waiting[0].status === 'waiting' && waiting[0].input.amountPesewas === ours.amount_pesewas && await refunds() === 0, `pressed twice: one request in the approvals inbox, and nothing has gone back (${waiting.length}, ${waiting[0]?.status})`)
+  const [same, more] = [await ask(gone, ours.amount_pesewas, key), await ask(gone, ours.amount_pesewas + 100, key)]
+  check(same.status === 201 && same.json.asked === 1 && more.status === 409 && Number((await one('SELECT count(*) AS n FROM approval WHERE requested_by = $1 AND created_at >= $2', [firstId, startedAt])).n) === 1, `pressed again after a lost answer it says one waits, and asks for no more; for another amount 409 (${same.status}, ${more.status})`)
+  i = await view(gone)
+  check(!remedy(i, 'this_stop') && /asked for already/.test(remedy(i, 'more')?.says) && remedy(i, 'more').askUpTo === paid - ours.amount_pesewas && (await ask(gone, paid - ours.amount_pesewas + 100, randomUUID(), admin)).status === 422, `while it waits, nobody can ask for the same money: ${remedy(i, 'more')?.says}`)
   const inbox = (await admin('GET', '/api/admin/approvals')).json.waiting.find(x => x.id === waiting[0].id)
   r = await admin('POST', `/api/admin/approvals/${waiting[0].id}/approve`, { seal: inbox?.seal })
   i = await view(gone)
   check(r.status === 200 && await refunds() === 1 && i.log.find(x => x.what === 'refund_asked').approvals[0] === 'approved', `approved by another: it goes, and the incident says so (${r.status}, ${i.log.find(x => x.what === 'refund_asked')?.approvals})`)
+
+  check(!remedy(i, 'this_stop') && remedy(i, 'more').askUpTo === paid - ours.amount_pesewas, 'and once it has gone, the stop\'s price isn\'t offered again')
+
+  // Two friends paid half each, and one ordered breakfast on top (D179, #66)
+  const pair = await book([SLUG.ask], inDays(1))
+  const p1 = await one('SELECT p.*, b.id AS b FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1', [pair.code])
+  const half = Math.floor(p1.amount_pesewas / 2)
+  const payer = (await one(`INSERT INTO booking_payer (id, organization_id, booking_id, number, name) VALUES (gen_random_uuid(), $1, $2, 2, $3) RETURNING id`, [host, p1.b, NAME])).id
+  await q('UPDATE payment SET amount_pesewas = $2 WHERE id = $1', [p1.id, p1.amount_pesewas - half])
+  await q(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at) VALUES (gen_random_uuid(), $1, $2, $3, 'share', 1, $4, $5, 'success', now())`, [host, p1.b, payer, `${pair.code}-2-1`, half])
+  const theirsToo = (await report(first, pair.line, 'complaint')).json.id
+  const splitKey = randomUUID()
+  // Paystack never took the second one, it seems: the first half is asked for, the second refused
+  const refused = await ask(theirsToo, 20_000, splitKey, admin)
+  const halves = () => q(`SELECT input->>'reference' AS ref, (input->>'amountPesewas')::int AS n FROM approval WHERE input->>'reference' LIKE $1`, [`${pair.code}%`])
+  const onlyOne = (await halves()).length
+  await q('UPDATE payment SET paystack_transaction_id = $2 WHERE payer_id = $1', [payer, paystack.state.nextId++])
+  const whole = await ask(theirsToo, 20_000, splitKey, admin)
+  const both = await halves()
+  check(refused.status === 409 && onlyOne === 1 && whole.status === 201 && whole.json.asked === 2, `half of it refused says so, and pressed again only the rest is asked for (${refused.status}, ${onlyOne}, then ${whole.status}, ${whole.json?.asked})`)
+  check(both.length === 2 && new Set(both.map(x => x.ref)).size === 2 && both.every(x => Math.abs(x.n - 10_000) <= 1) && both.reduce((n, x) => n + x.n, 0) === 20_000, `two who paid half each get half each back (${both.map(x => x.n)})`)
+  await q(`UPDATE booking SET on_credit_at = now(), credit_due_on = current_date WHERE code = $1`, [pair.code])
+  const owed = await view(theirsToo)
+  const noShowOn = (await report(first, pair.line, 'partner_no_show')).json.id
+  check(!owed.remedies.some(x => x.askUpTo) && /invoice/.test(remedy(owed, 'more')?.title) && (await ask(theirsToo, 1000, randomUUID())).status === 409 && remedy(await view(noShowOn), 'another_day')?.onBooking === false, `on a company's account nothing is asked for here, and another day isn't promised: ${remedy(await view(noShowOn), 'another_day')?.says}`)
+  await q('UPDATE booking SET on_credit_at = NULL, credit_due_on = NULL WHERE code = $1', [pair.code])
+  check((await view(noShowOn)).remedies.find(x => x.key === 'another_day').onBooking, 'off it, another day is offered')
+  // Cancelled while it is still open: they can be rung, and the stop that came off isn't offered back
+  await q(`UPDATE booking_line SET status = 'cancelled' WHERE booking_id = $1`, [p1.b])
+  await q(`UPDATE booking SET status = 'cancelled', cancel_reason = 'guest', cancelled_at = now() WHERE id = $1`, [p1.b])
+  const reached = await first('GET', `${API}/bookings/${pair.code}/contact`)
+  check(reached.status === 200 && reached.json.phone === GUEST && !remedy(await view(theirsToo), 'this_stop'), `the booking cancelled with it open: the guest can still be rung (${reached.status}), and a stop that came off isn't given back again`)
+
+  console.log('== yesterday, and a stay still going on')
+  const old = await book([SLUG.own], inDays(1))
+  const back = (days, kind, nights) => Promise.all([q('UPDATE booking SET on_date = current_date - $2::int, nights = $3 WHERE code = $1', [old.code, days, nights]), q('UPDATE booking_line SET on_date = current_date - $2::int WHERE id = $1', [old.line, days]), q('UPDATE product SET kind = $2 WHERE slug = $1', [SLUG.own, kind])])
+  await back(1, 'experience', null)
+  let now3 = (await first('GET', API)).json.trips
+  const has3 = day => now3[day].some(t => t.code === old.code)
+  check(has3('yesterday') && !has3('today') && !has3('tomorrow') && now3.yesterday.every(t => t.over), 'yesterday\'s trips are there, after midnight')
+  await back(3, 'stay_night', 5)
+  now3 = (await first('GET', API)).json.trips
+  const staying = now3.today.find(t => t.code === old.code)?.stops[0]
+  const ill = await report(first, old.line, 'medical')
+  check(staying?.staying === inDays(2) && !has3('yesterday') && ill.status === 201 && (await first('GET', `${API}/bookings/${old.code}/contact`)).status === 200, `a guest on day four of a stay is on today's board, and can be written down and rung (until ${staying?.staying}, ${ill.status})`)
+  await back(3, 'stay_night', 1)
+  check((await report(first, old.line, 'complaint')).status === 404, 'a stay that is over isn\'t')
+  await back(-1, 'experience', null)
 
   console.log('== a message to the guest')
   const news = () => texts(GUEST).filter(t => /We found another boat/.test(t))
   const write = (id, words, k, who = first) => who('POST', `${INC}/${id}/message`, { words, key: k })
   const sentTwo = await Promise.all([write(gone, '  We found another boat.\nIt leaves at 23:59 ', key2), write(gone, 'We found another boat. It leaves at 23:59', key2)])
   check(sentTwo.every(x => x.status === 200) && news().length === 1 && news()[0].includes('We found another boat. It leaves at 23:59.') && news()[0].includes(b1.code), `pressed twice: one, in one line: ${news()[0]?.slice(0, 120)}`)
+  check((await write(gone, 'We found another boat. It leaves at 23:45', key2)).status === 409 && news().length === 1, 'the same press with other words isn\'t sent as the first ones: 409')
   check((await write(late, 'Other words', key2)).status === 409 && (await write(gone, 'x', randomUUID())).status === 422, 'another incident\'s press 409; no words 422')
   await first('POST', `${INC}/${gone}/note`, { note: `Spoke to ${NAME}` })
 
@@ -319,7 +386,11 @@ async function work() {
   const b2 = await book([SLUG.ask, SLUG.own], inDays(1))
   const second = (await report(first, b2.lines.find(x => x.product_slug === SLUG.ask).id, 'complaint')).json.id
   const mineOwn = (await report(first, b2.lines.find(x => x.product_slug === SLUG.own).id, 'complaint')).json.id
-  check((await view(second)).partnerBefore === 2 && (await shut(mineOwn, 'partner')).status === 422 && (await shut(mineOwn, 'us')).status === 200, 'the next one says how many there were with this partner; the host\'s own stop is never a partner\'s doing')
+  // The complaint on the pair's booking and its no-show may be theirs until they are closed; the medical one isn't
+  const openBefore = (await view(second)).partnerBefore
+  await shut(theirsToo, 'guest')
+  check(openBefore === 3 && (await view(second)).partnerBefore === 2 && !(await one(`SELECT 1 AS x FROM corrective_action_event e JOIN corrective_action a ON a.id = e.action_id WHERE e.trigger_key = $1 AND $2 = ANY(a.subjects)`, [`incident:${theirsToo}`, `partner:${mine.id}`])) && !!(await one(`SELECT 1 AS x FROM corrective_action_event WHERE trigger_key = $1`, [`incident:${theirsToo}`])), `closed as the guest's doing, it is off the partner's record (${openBefore}, then 2)`)
+  check((await shut(mineOwn, 'partner')).status === 422 && (await shut(mineOwn, 'us')).status === 200, 'the host\'s own stop is never a partner\'s doing')
 
   console.log('== on a phone and a laptop')
   const b3 = await book([SLUG.ask], inDays(1))
@@ -340,24 +411,41 @@ async function work() {
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${size}-${what.replace(/\W+/g, '-')}.png` })
     }
     await page.goto(`${H}/admin/82brands/trip-days`, { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'Emergency' }).click()
+    check(await page.getByRole('link', { name: /Any emergency: 112/ }).isVisible(), `${size}: the numbers are one tap away with no stop chosen`)
+    await looks('emergency')
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    await looks('the board')
     await page.getByRole('tab', { name: /Tomorrow/ }).click()
     const trip = page.getByRole('article', { name: new RegExp(b3.code) })
     await trip.getByRole('button', { name: 'Something\'s wrong' }).click()
     await looks('the kinds of trouble')
     // No signal: the numbers are there all the same, and it says what isn't written down
-    await page.route('**/api/trip-days/incidents', route => route.request().method() === 'POST' ? route.abort() : route.continue())
+    await ctx.setOffline(true)
     await page.getByRole('button', { name: /Medical or safety/ }).click()
     const call112 = page.getByRole('link', { name: /Any emergency: 112/ })
     await page.getByText('Not written down yet. Ring first, then try again.').waitFor()
     check(await call112.getAttribute('href') === 'tel:112' && await page.getByText('VRA Hospital, Akosombo').isVisible() && await page.getByText('Not rung yet').first().isVisible(), `${size}: with no signal, 112 and the hospital are on the screen at once, and say nobody has rung them`)
     await looks('medical, before anything else')
-    await page.unroute('**/api/trip-days/incidents')
-    await page.getByRole('button', { name: 'Try again' }).click()
+    // The board asks again every 30 seconds: with no answer, nothing on it goes
+    const stale = page.getByText(/No signal, or no answer\. This is from \d\d:\d\d/)
+    await stale.waitFor({ state: 'attached', timeout: 45_000 })
+    check(await call112.isVisible(), `${size}: half a minute later the board has asked and had no answer, and 112 is still there`)
+    await ctx.setOffline(false)
+    await page.getByRole('link', { name: 'Open the steps' }).waitFor()
+    check(true, `${size}: the signal back, it is written down by itself`)
     await page.getByRole('link', { name: 'Open the steps' }).click()
     await page.getByRole('heading', { name: 'Ring for help first' }).waitFor()
     const [numbersAt, stepsAt] = await Promise.all([page.getByRole('region', { name: 'Emergency numbers' }).boundingBox(), page.getByRole('list', { name: 'Steps' }).boundingBox()])
     check(numbersAt.y < stepsAt.y, `${size}: on its page they are above the steps too`)
     await looks('a medical incident')
+    if (size === 'phone') {
+      await ctx.setOffline(true)
+      await stale.waitFor({ timeout: 45_000 })
+      check(await call112.isVisible() && await page.getByRole('list', { name: 'Steps' }).isVisible(), 'and on its own page the numbers and the steps stay too')
+      await ctx.setOffline(false)
+    }
     await page.goto(`${H}/admin/82brands/trip-days/incidents/${second}`, { waitUntil: 'networkidle' })
     await page.getByRole('button', { name: 'What they can have' }).click()
     await page.getByRole('button', { name: 'Ask for it' }).first().click()
@@ -393,7 +481,7 @@ async function work() {
   const said = await q(`SELECT action, facts FROM activity_event WHERE at >= $1 AND action LIKE 'incident.%'`, [startedAt])
   // The one word it holds, if it holds any, said by its event
   const leak = JSON.parse(trail).filter(e => numbers.test(JSON.stringify(e)) || JSON.stringify(e).includes(NAME) || JSON.stringify(e).includes('another boat'))
-  const missing = ['opened', 'answered', 'step_done', 'step_undone', 'message', 'refund_asked', 'note', 'closed', 'reopened', 'runbook_changed', 'words_cleared'].filter(x => !said.some(e => e.action === `incident.${x}`))
+  const missing = ['opened', 'answered', 'step_done', 'step_undone', 'message', 'refund_asked', 'note', 'told', 'closed', 'reopened', 'runbook_changed', 'words_cleared'].filter(x => !said.some(e => e.action === `incident.${x}`))
   check(!missing.length && said.some(e => e.action === 'incident.step_done' && e.facts.step === 'partner') && said.some(e => e.action === 'incident.answered' && e.facts.minutes >= 20) && !numbers.test(trail) && !trail.includes(NAME) && !trail.includes('another boat'), `the event log has every step, with no name, number or words (missing: ${missing.join() || 'none'}; ${JSON.stringify(leak).slice(0, 400)})`)
 }
 

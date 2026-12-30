@@ -4,9 +4,9 @@ import { answerBy } from '../../../booking/shared/utils/partnerPortal'
 import { formatCedis } from '../../../catalogue/shared/utils/money'
 import { fetchProblem } from '../../../booking/shared/utils/staff'
 import { ruleClockWords } from '../../../shared/shared/utils/ruleSettings'
-import { stopAnswerWords, callWords, weatherLine, type Board, type BoardStop } from '../../shared/utils/tripBoard'
+import { stopAnswerWords, boardDay, callWords, weatherLine, type Board, type BoardStop } from '../../shared/utils/tripBoard'
 
-const props = defineProps<{ stop: BoardStop, detailsBy: number, board: Board }>()
+const props = defineProps<{ stop: BoardStop, /** Yesterday's: only what went wrong is left to do */ over?: boolean, detailsBy: number, board: Board }>()
 const wrong = ref(false)
 const emit = defineEmits<{ changed: [], take: [id: string] }>()
 const toast = useToast()
@@ -58,7 +58,8 @@ async function save() {
     <p class="text-sm text-muted">
       {{ stop.runBy }}<template v-if="stop.phone"> · <ULink :to="`tel:${stop.phone}`" class="font-medium text-primary">{{ stop.phone }}</ULink></template><template v-if="stop.place"> · {{ stop.place }}</template>
     </p>
-    <p v-if="stop.answer === 'waiting'" class="text-sm font-medium text-warning">Answer due {{ stop.dueAt ? `by ${answerBy(stop.dueAt)}` : 'soon' }}: no answer by then cancels and refunds the whole booking.</p>
+    <p v-if="stop.staying" class="text-sm text-muted">Staying until {{ boardDay(stop.staying) }}</p>
+    <p v-if="stop.answer === 'waiting' && !over" class="text-sm font-medium text-warning">Answer due {{ stop.dueAt ? `by ${answerBy(stop.dueAt)}` : 'soon' }}: no answer by then cancels and refunds the whole booking.</p>
     <p v-if="stop.tapped" class="text-sm font-medium">{{ stop.tapped }}</p>
     <p v-if="stop.weather" class="text-sm" :class="stop.weather.over ? 'font-medium text-warning' : 'text-muted'">{{ weatherLine(stop.weather) }}{{ stop.weather.over ? ': over this stop\'s line' : '' }}</p>
     <template v-if="stop.transfer">
@@ -66,16 +67,16 @@ async function save() {
         <b>{{ stop.driver.name }}</b> · <ULink :to="`tel:${stop.driver.phone}`" class="font-medium text-primary">{{ stop.driver.phone }}</ULink> · {{ stop.driver.car }}
         <span class="block" :class="stop.driver.withGuest ? 'text-muted' : 'font-medium text-warning'">{{ stop.driver.withGuest ? stop.driver.byHand ? 'The guest was told by phone' : 'The guest has it' : 'The guest hasn\'t this yet' }}</span>
       </p>
-      <p v-else class="text-sm font-medium text-warning">No driver yet: due with the guest by {{ ruleClockWords(detailsBy) }} on the day</p>
+      <p v-else-if="!over" class="text-sm font-medium text-warning">No driver yet: due with the guest by {{ ruleClockWords(detailsBy) }} on the day</p>
     </template>
     <p v-if="stop.call" class="text-sm font-medium" :class="stop.call.status === 'taken' ? '' : 'text-error'">{{ callWords(stop.call) }}</p>
     <div class="flex flex-wrap gap-2 pt-1">
       <UButton v-if="stop.call && stop.call.status !== 'taken'" size="sm" label="I've got it" icon="i-lucide-hand" @click="emit('take', stop.call.id)" />
-      <UButton v-if="stop.answer === 'waiting'" size="sm" color="neutral" variant="outline" icon="i-lucide-send" label="Ask again" :loading="busy === 'ask'" @click="ask('partner')" />
-      <UButton v-if="stop.transfer && stop.answer === 'yes'" size="sm" color="neutral" variant="outline" icon="i-lucide-car" :label="stop.driver ? 'Change the driver' : 'Add the driver'" @click="edit" />
-      <UButton v-if="stop.transfer && stop.answer === 'yes' && !stop.driver" size="sm" color="neutral" variant="outline" icon="i-lucide-send" label="Ask who is driving" :loading="busy === 'ask'" @click="ask('driver')" />
-      <UButton v-if="stop.driver && !stop.driver.withGuest" size="sm" color="neutral" variant="outline" icon="i-lucide-phone-call" label="I told the guest" :loading="busy === 'told'" @click="told" />
-      <UButton v-if="!stop.own && !others" size="sm" color="neutral" variant="ghost" icon="i-lucide-replace" label="Who could stand in" :loading="busy === 'others'" @click="lookForOthers" />
+      <UButton v-if="stop.answer === 'waiting' && !over" size="sm" color="neutral" variant="outline" icon="i-lucide-send" label="Ask again" :loading="busy === 'ask'" @click="ask('partner')" />
+      <UButton v-if="stop.transfer && stop.answer === 'yes' && !over" size="sm" color="neutral" variant="outline" icon="i-lucide-car" :label="stop.driver ? 'Change the driver' : 'Add the driver'" @click="edit" />
+      <UButton v-if="stop.transfer && stop.answer === 'yes' && !stop.driver && !over" size="sm" color="neutral" variant="outline" icon="i-lucide-send" label="Ask who is driving" :loading="busy === 'ask'" @click="ask('driver')" />
+      <UButton v-if="stop.driver && !stop.driver.withGuest && !over" size="sm" color="neutral" variant="outline" icon="i-lucide-phone-call" label="I told the guest" :loading="busy === 'told'" @click="told" />
+      <UButton v-if="!stop.own && !others && !over" size="sm" color="neutral" variant="ghost" icon="i-lucide-replace" label="Who could stand in" :loading="busy === 'others'" @click="lookForOthers" />
       <UButton size="sm" color="error" variant="outline" icon="i-lucide-siren" label="Something's wrong" @click="wrong = true" />
     </div>
     <div v-if="others" class="rounded-lg border border-default p-3 text-sm">

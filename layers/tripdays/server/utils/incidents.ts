@@ -7,6 +7,7 @@ import { gsmText } from '~~/server/utils/sms'
 import { trace } from '../../../activity/server/utils/trace'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { linkKeep } from '../../../booking/server/utils/retentionPeriods'
+import { formatCedis } from '../../../catalogue/shared/utils/money'
 import { distanceMetres, firstName } from '../../../booking/shared/utils/liveDay'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { addDays } from '../../../catalogue/shared/utils/stayDates'
@@ -21,7 +22,7 @@ import { TRIP_DAY_RULES } from '../../shared/utils/tripDayRules'
 import { newsMessage } from '../../shared/utils/tripDayWords'
 import { accraDay, dayStop, withItsTime } from './dayStops'
 import { callAboutIncident, incidentRow, stopCallingAboutIncident, type Incident } from './incidentCalls'
-import { refundParts, remediesFor } from './remedies'
+import { askedForStop, askIds, askParts, beingAsked, refundParts, remediesFor } from './remedies'
 import { runbookNow } from './runbookStore'
 
 /**
@@ -36,6 +37,8 @@ type What = typeof tripIncidentEvent.$inferSelect['what']
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
+/** Trouble that may be the partner's doing, until it is closed with whose it was */
+const PARTNERS: IncidentKind[] = ['partner_no_show', 'vehicle_breakdown', 'complaint']
 /** Somebody may write it down this many hours after they were told */
 const TOLD_BACK_HOURS = 24
 /** How far back the list goes, and what is said about a partner's others */
@@ -55,23 +58,26 @@ async function opened(tx: Tx, id: string): Promise<Incident> {
   return i
 }
 
-/** Whose record of failures it goes on (#1126): the partner's, when it may be theirs; else the thing on sale; a guest who is late is nobody's */
+/** Whose record of failures it goes on (#1126): as it was closed, the partner's when it was their doing, nobody's when it was the guest's, else the thing on sale's. One still open goes by its kind */
 const subjectsOf = (i: Incident): string[] => {
+  if (i.fault === 'partner' && i.partnerId) return [`partner:${i.partnerId}`]
+  if (i.fault) return i.fault !== 'guest' && i.productId ? [`product:${i.productId}`] : []
   if (i.kind === 'late_guest') return []
-  if (i.partnerId && ['partner_no_show', 'vehicle_breakdown', 'complaint'].includes(i.kind)) return [`partner:${i.partnerId}`]
+  if (i.partnerId && PARTNERS.includes(i.kind as IncidentKind)) return [`partner:${i.partnerId}`]
   return i.productId ? [`product:${i.productId}`] : []
 }
 /** Counted once by its key, so asking again is harmless. It never stops anyone looking after the guest */
 async function openItsAction(i: Incident) {
-  await openCorrectiveAction({ key: `incident:${i.id}`, kind: 'incident', title: `${TROUBLE_WORDS[i.kind as IncidentKind].label}: ${i.stop}`, subjects: subjectsOf(i), bookingCode: i.bookingCode, on: i.toldAt.toISOString().slice(0, 10) })
+  await openCorrectiveAction({ key: `incident:${i.id}`, kind: 'incident', title: `${TROUBLE_WORDS[i.kind as IncidentKind].label}: ${i.stop}`, subjects: subjectsOf(i), bookingCode: i.bookingCode, on: i.toldAt.toISOString().slice(0, 10), facts: i.fault ? { fault: i.fault } : {} })
     .catch((e: Error) => console.error(`[tripdays] incident ${i.id}: its corrective action didn't open, tonight's job tries again: ${e.name}`))
 }
 
 export interface OpenInput { line: string, kind: IncidentKind, /** When somebody first said so, when it wasn't just now */ toldAt?: string, /** Whoever opens it has it; else whoever is on duty is called */ mine: boolean }
-export async function openIncident(o: OpenInput, by: string, now = new Date()): Promise<{ id: string, already: boolean }> {
+export async function openIncident(o: OpenInput, by: string, now = new Date()): Promise<{ id: string, already: boolean, /** Who has it; null while duty is being called */ by: string | null }> {
   const found = await dayStop(o.line)
   const day = accraDay(now)
-  if (!found || found.onDate < addDays(day, -1) || found.onDate > addDays(day, 1) || !['awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed'].includes(found.bookingStatus)) throw problem(404, 'That stop isn\'t yesterday\'s, today\'s or tomorrow\'s.')
+  // A stay goes on after the day its line is for
+  if (!found || (found.until ?? found.onDate) < addDays(day, -1) || found.onDate > addDays(day, 1) || !['awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed'].includes(found.bookingStatus)) throw problem(404, 'That stop isn\'t yesterday\'s, today\'s or tomorrow\'s.')
   const s = await withItsTime(found)
   const told = o.toldAt ? new Date(o.toldAt) : now
   if (Number.isNaN(told.getTime()) || told.getTime() > now.getTime() + MINUTE_MS || told.getTime() < now.getTime() - TOLD_BACK_HOURS * HOUR_MS) throw problem(422, `Give a time in the last ${TOLD_BACK_HOURS} hours.`)
@@ -94,17 +100,32 @@ export async function openIncident(o: OpenInput, by: string, now = new Date()): 
   if (!made) {
     const [was] = await db.select({ id: tripIncident.id }).from(tripIncident).where(and(eq(tripIncident.lineId, s.lineId), eq(tripIncident.kind, o.kind), isNull(tripIncident.closedAt))).limit(1)
     if (!was) throw problem(409, 'Somebody closed it this moment. Try again.')
-    if (o.mine) await answerIncident(was.id, by)
-    return { id: was.id, already: true }
+    // One reported before may be nobody's still, or its call was lost on the way: it is called about again
+    return { id: was.id, already: true, by: o.mine ? (await answerIncident(was.id, by)).by : await callUntilTaken(was.id, now) }
   }
-  if (!o.mine) {
-    await callAboutIncident(made.id)
-    // R28's own look, at the minute its time is up: it calls again when that first round came to nothing
-    const { minutes } = await ruleLimits('R28')
-    await askForALook(new Date(Math.max(now.getTime(), toldAt.getTime() + Number(minutes) * MINUTE_MS) + 1000))
-  }
-  await openItsAction(made)
-  return { id: made.id, already: false }
+  return { id: made.id, already: false, by: o.mine ? 'You' : await callUntilTaken(made.id, now) }
+}
+/** Duty is called about it, unless somebody has it: then who. One call at a time, however often it is asked for */
+async function callUntilTaken(id: string, now: Date): Promise<string | null> {
+  const i = await incidentRow(id)
+  if (!i || i.answeredAt || i.closedAt) return i ? await whoHas(id) : null
+  await callAboutIncident(id)
+  // R28's own look, at the minute its time is up: it calls again when that first round came to nothing
+  const { minutes } = await ruleLimits('R28')
+  await askForALook(new Date(Math.max(now.getTime(), i.toldAt.getTime() + Number(minutes) * MINUTE_MS) + 1000))
+  return null
+}
+const whoHas = async (id: string) => (await getAdminDB().select({ name: userTable.name }).from(tripIncident).leftJoin(userTable, eq(userTable.id, tripIncident.answeredBy)).where(eq(tripIncident.id, id)).limit(1))[0]?.name || 'Someone'
+
+/** We were told earlier than it says: somebody hurt is written down before anyone is asked when (D476). R28 counts from here */
+export async function toldEarlier(id: string, at: Date, by: string) {
+  await getAdminDB().transaction(async (tx) => {
+    const i = await opened(tx, id)
+    const last = i.answeredAt ?? new Date()
+    if (Number.isNaN(at.getTime()) || at > last || at.getTime() < i.createdAt.getTime() - TOLD_BACK_HOURS * HOUR_MS) throw problem(422, `Give a time before somebody took it, at most ${TOLD_BACK_HOURS} hours before it was written down.`)
+    await tx.update(tripIncident).set({ toldAt: at }).where(eq(tripIncident.id, id))
+    await kept(tx, i, 'told', by, { facts: { at: at.toISOString() }, trace: { minutes: i.answeredAt ? minutesBetween(at, i.answeredAt) : undefined } })
+  })
 }
 
 /** I've got it: the first response, once. The calls stop */
@@ -120,8 +141,7 @@ export async function answerIncident(id: string, by: string, now = new Date()): 
   })
   await stopCallingAboutIncident(id)
   if (mine) return { mine, by: 'You' }
-  const [who] = await db.select({ name: userTable.name }).from(tripIncident).leftJoin(userTable, eq(userTable.id, tripIncident.answeredBy)).where(eq(tripIncident.id, id)).limit(1)
-  return { mine: false, by: who?.name || 'Someone' }
+  return { mine: false, by: await whoHas(id) }
 }
 
 /** A step ticked, or unticked. Doing one is answering it */
@@ -162,10 +182,12 @@ export async function messageGuest(id: string, words: string, key: string, by: s
   })
   const [e] = await db.select().from(tripIncidentEvent).where(eq(tripIncidentEvent.id, key)).limit(1)
   if (!e || e.incidentId !== id || e.what !== 'message') throw problem(409, 'Open it again, then send.')
+  // The same press with other words: the first may have gone, so these are a message of their own
+  if (e.words !== said) throw problem(409, 'The first words may have gone already. Look at what was done, then press Send again.')
   const [b] = await db.select().from(booking).where(eq(booking.id, i.bookingId)).limit(1)
   if (!b || b.forgottenAt) throw problem(410, 'This guest asked to be forgotten, so there is nobody to write to.')
   const r = receiptSettings()
-  const m = newsMessage({ code: b.code, link: `${r.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`, words: e.words ?? said, brand: r.brand })
+  const m = newsMessage({ code: b.code, link: `${r.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`, words: said, brand: r.brand })
   const target = { bookingId: b.id, code: b.code, audience: 'guest' as const, kind: 'trip_news' as const, subject: key }
   const smsMissing = r.missing.filter(x => x !== 'NUXT_APP_NOTIFY_EMAIL')
   let outcomes: DispatchResult['outcomes']
@@ -190,21 +212,43 @@ export async function messageGuest(id: string, words: string, key: string, by: s
   return { went, says: went ? 'Sent. It isn\'t sure they have read it: ring as well if it matters.' : 'No message went. Ring them.' }
 }
 
-/** Asks for money back beyond the terms. It moves nothing: somebody else approves it in System → Approvals (D451) */
-export async function askRefund(id: string, amountPesewas: number, why: string, key: string, by: string): Promise<{ asked: number }> {
+/**
+ * Asks for money back beyond the terms. It moves nothing: somebody else
+ * approves it in System → Approvals (D451). What is left is worked out under
+ * the booking's lock and each part is written down before it is asked for, so
+ * two people never ask for the same money; one press asks once, and pressed
+ * again after a refusal it goes on with what isn't asked for yet.
+ */
+export async function askRefund(id: string, amountPesewas: number, why: string, key: string, by: string, now = new Date()): Promise<{ asked: number }> {
   const reason = someWords(why, 300, 'Say why')
-  const row = await incidentRow(id)
-  if (!row) throw problem(404, 'Not found')
-  const parts = await refundParts(row.bookingCode, row.organizationId, amountPesewas)
-  const first = await getAdminDB().transaction(async tx => kept(tx, await opened(tx, id), 'refund_asked', by, { id: key, words: reason, facts: { amountPesewas }, trace: { amountPesewas } }))
-  if (!first) return { asked: 0 }
-  const asked: string[] = []
+  const db = getAdminDB()
+  const press = await db.transaction(async (tx) => {
+    const i = await opened(tx, id)
+    await tx.execute(sql`select id from booking where id = ${i.bookingId}::uuid for update`)
+    const [b] = await tx.select().from(booking).where(eq(booking.id, i.bookingId)).limit(1)
+    const [was] = await tx.select().from(tripIncidentEvent).where(eq(tripIncidentEvent.id, key)).limit(1)
+    if (was && (was.incidentId !== id || was.what !== 'refund_asked' || Number(was.facts?.amountPesewas) !== amountPesewas)) throw problem(409, 'Another amount was asked for already. Look at what was done, then ask again.')
+    const asked = askIds(was?.facts ?? null)
+    const before = await askedForStop(tx, i.bookingId, i.lineId, now)
+    if (was && asked.length && asked.length === askParts(was.facts).length) return { i, parts: [], asked, before }
+    if (was && beingAsked(was.facts, now)) throw problem(409, 'It is being asked for now. Look again in a moment.')
+    const all = askParts(was?.facts ?? null)
+    const [done, rest] = [all.slice(0, asked.length), all.slice(asked.length)]
+    const parts = await refundParts(tx, b!, amountPesewas - done.reduce((n, p) => n + p.amountPesewas, 0), now, was ? rest : undefined)
+    const facts = { amountPesewas, parts: JSON.stringify([...done, ...parts]), approvals: asked.join(' ') || null, asking: now.toISOString() }
+    if (was) await tx.update(tripIncidentEvent).set({ facts }).where(eq(tripIncidentEvent.id, key))
+    else await kept(tx, i, 'refund_asked', by, { id: key, words: reason, facts, trace: { amountPesewas } })
+    return { i, parts, asked, before, facts }
+  })
+  const { i, parts, asked, before, facts } = press
+  // Whoever approves it reads that some of this stop's money was asked for before
+  const said = `${TROUBLE_WORDS[i.kind as IncidentKind].label}, ${i.stop}: ${before ? `${formatCedis(before)} was asked for already for this stop. ` : ''}${reason}`.slice(0, 300)
   try {
-    for (const p of parts) asked.push((await askAsPerson('refund', p, `${TROUBLE_WORDS[row.kind as IncidentKind].label}, ${row.stop}: ${reason}`.slice(0, 300), by)).id)
+    for (const p of parts) asked.push((await askAsPerson('refund', p, said, by)).id)
   }
   finally {
     // What was asked for is on record even when a later part was refused
-    await getAdminDB().update(tripIncidentEvent).set({ facts: { amountPesewas, approvals: asked.join(' ') || null } }).where(eq(tripIncidentEvent.id, key))
+    if (facts) await db.update(tripIncidentEvent).set({ facts: { ...facts, approvals: asked.join(' ') || null, asking: null } }).where(eq(tripIncidentEvent.id, key))
   }
   return { asked: asked.length }
 }
@@ -215,9 +259,9 @@ export async function closeIncident(id: string, o: { fault: IncidentFault, outco
   const i = await getAdminDB().transaction(async (tx) => {
     const row = await opened(tx, id)
     if (o.fault === 'partner' && !row.partnerId) throw problem(422, 'The host runs this stop itself: choose Us.')
-    await tx.update(tripIncident).set({ closedAt: new Date(), closedBy: by, fault: o.fault, outcome }).where(eq(tripIncident.id, id))
+    const [shut] = await tx.update(tripIncident).set({ closedAt: new Date(), closedBy: by, fault: o.fault, outcome }).where(eq(tripIncident.id, id)).returning()
     await kept(tx, row, 'closed', by, { words: outcome, trace: { why: o.fault } })
-    return row
+    return shut!
   })
   await openItsAction(i)
 }
@@ -258,7 +302,7 @@ export async function incidentLog(o: { since: Date, partnerId?: string }): Promi
   return rows.map(i => ({
     id: i.id, kind: i.kind as IncidentKind, bookingCode: i.bookingCode, partnerId: i.partnerId, productId: i.productId, onDate: i.onDate, toldAt: i.toldAt,
     minutesToAnswer: i.answeredAt ? minutesBetween(i.toldAt, i.answeredAt) : null, closedAt: i.closedAt, fault: i.fault as IncidentFault | null,
-    askedBackPesewas: asks.filter(a => a.incidentId === i.id && a.facts?.approvals).reduce((n, a) => n + Number(a.facts?.amountPesewas ?? 0), 0)
+    askedBackPesewas: asks.filter(a => a.incidentId === i.id && a.facts?.approvals).reduce((n, a) => n + askParts(a.facts).slice(0, askIds(a.facts).length).reduce((m, p) => m + p.amountPesewas, 0), 0)
   }))
 }
 
@@ -298,18 +342,18 @@ export async function incidentView(id: string, me: { id: string, staff: boolean 
     lineId: i.lineId, hostSlug: host?.slug ?? '', host: host?.name ?? '', staff: me.staff, bookingStatus: b?.status ?? '', lead: b && !b.forgotten ? firstName(b.name) : null,
     partnerPhone: s?.phone ?? null, own: !i.partnerId, surprise: !!s?.surprise, withinMinutes: Number(limits.minutes),
     steps: (i.steps as RunbookStep[]).map(x => ({ ...x, done: doneBy(x.id) })), message: b?.forgotten ? '' : i.message, outcome: i.outcome,
-    log: events.map(({ e, by }) => ({ id: e.id, what: e.what, step: e.step ? (i.steps.find(x => x.id === e.step)?.text ?? null) : null, words: e.words, by: e.byUser === me.id ? 'You' : by ?? 'Someone', at: e.at.toISOString(), amountPesewas: e.what === 'refund_asked' ? Number(e.facts?.amountPesewas ?? 0) : null, approvals: String(e.facts?.approvals ?? '').split(' ').filter(Boolean).map(a => approvals.find(x => x.id === a)?.status ?? 'waiting'), went: e.what === 'message' && e.facts ? OUTCOMES.filter(c => ['sent', 'unclear', 'held'].includes(String(e.facts![c]))) : null })),
-    remedies, partnerBefore: theirs.filter(x => x.id !== i.id).length, logDays: INCIDENT_LIST_DAYS,
+    log: events.map(({ e, by }) => ({ id: e.id, what: e.what, step: e.step ? (i.steps.find(x => x.id === e.step)?.text ?? null) : null, words: e.words, by: e.byUser === me.id ? 'You' : by ?? 'Someone', at: e.at.toISOString(), amountPesewas: e.what === 'refund_asked' ? Number(e.facts?.amountPesewas ?? 0) : null, approvals: String(e.facts?.approvals ?? '').split(' ').filter(Boolean).map(a => approvals.find(x => x.id === a)?.status ?? 'waiting'), told: e.what === 'told' ? String(e.facts?.at ?? '') : null, went: e.what === 'message' && e.facts ? OUTCOMES.filter(c => ['sent', 'unclear', 'held'].includes(String(e.facts![c]))) : null })),
+    remedies, partnerBefore: theirs.filter(x => x.id !== i.id && (x.closedAt ? x.fault === 'partner' : PARTNERS.includes(x.kind))).length, logDays: INCIDENT_LIST_DAYS,
     emergency: { numbers: emergency.content.numbers, near: hospitalsNear(i.productId ? places.get(i.productId) ?? null : null, emergency.content.hospitals, distanceMetres) }, today: accraDay(now), numberDays, hospitalKm
   }
 }
 
-/** Once a night: what people typed about a guest who has since been forgotten, and an action that didn't open that day */
+/** Once a night: what people typed about a guest who has since been forgotten, and the corrective action of one that is still open after a day, or whose own didn't open as it was closed */
 export async function tidyIncidents(): Promise<number> {
   const db = getAdminDB()
   const words = (await db.execute(sql`update trip_incident_event e set words = null from trip_incident i join booking b on b.id = i.booking_id where e.incident_id = i.id and e.words is not null and b.forgotten_at is not null returning e.id`)).rows.length
     + (await db.execute(sql`update trip_incident i set outcome = null, message = '' from booking b where b.id = i.booking_id and (i.outcome is not null or i.message <> '') and b.forgotten_at is not null returning i.id`)).rows.length
   if (words) await trace({ action: 'incident.words_cleared', level: 'platform', facts: { items: words } })
-  for (const i of await db.select().from(tripIncident).where(sql`${tripIncident.createdAt} > now() - interval '3 days'`)) await openItsAction(i)
+  for (const i of await db.select().from(tripIncident).where(sql`coalesce(${tripIncident.closedAt}, ${tripIncident.createdAt} + interval '1 day') between now() - interval '3 days' and now()`)) await openItsAction(i)
   return words
 }

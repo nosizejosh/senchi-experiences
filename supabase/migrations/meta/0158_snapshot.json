@@ -27260,7 +27260,7 @@
       "checkConstraints": {
         "trip_incident_event_check": {
           "name": "trip_incident_event_check",
-          "value": "\"trip_incident_event\".\"what\" in ('opened', 'answered', 'step_done', 'step_undone', 'message', 'refund_asked', 'note', 'closed', 'reopened') and (\"trip_incident_event\".\"words\" is null or char_length(\"trip_incident_event\".\"words\") <= 1000)"
+          "value": "\"trip_incident_event\".\"what\" in ('opened', 'answered', 'step_done', 'step_undone', 'message', 'refund_asked', 'note', 'told', 'closed', 'reopened') and (\"trip_incident_event\".\"words\" is null or char_length(\"trip_incident_event\".\"words\") <= 1000)"
         }
       },
       "isRLSEnabled": false

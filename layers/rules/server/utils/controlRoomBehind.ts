@@ -262,7 +262,7 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
   incident_first_response: async (a) => {
     const rows = await rowsOf<{ id: string, kind: string, code: string, stop: string, answered: boolean, minutes: number }>(sql`
       select id, kind, booking_code as code, stop, answered_at is not null as answered, ceil(extract(epoch from coalesce(answered_at, now()) - told_at) / 60)::int as minutes from trip_incident
-      where (told_at at time zone 'UTC')::date = ${a.day}::date or (answered_at is null and closed_at is null) order by answered_at is not null, minutes desc`)
+      where ${a.day}::date in ((told_at at time zone 'UTC')::date, (answered_at at time zone 'UTC')::date) or (answered_at is null and closed_at is null) order by answered_at is not null, minutes desc`)
     return { dates: { from: a.day, to: a.day }, sections: [section('What went wrong', rows.map(r => ({ label: r.code, note: `${TROUBLE_WORDS[r.kind as IncidentKind].label}, ${r.stop}: ${r.answered ? `answered after ${r.minutes} minutes` : `waiting ${r.minutes} minutes`}`, pesewas: null, to: `/admin/82brands/trip-days/incidents/${r.id}` })))], more: [{ label: 'What went wrong before', to: '/admin/82brands/trip-days/incidents' }] }
   },
   review_asked: async (a) => {
