@@ -6,19 +6,19 @@
  *
  * Reading and writing are two calls. The one that reads pages has no tool at
  * all; what it kept goes to the one that writes as someone else's words
- * (`outside`, D437), and that one has no tool either, or the quote engine.
+ * (`outside`, D437), and that one has no tool either. Nor does the one that
+ * writes a quote: it says [price], and the app puts the engine's figures in.
  */
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
-import { staffReadingTools } from '../../../concierge/server/lib/deskToolDefs'
 import type { DeskPromptId } from '../../../concierge/server/prompts/index'
 import type { OutsideContent } from '../../../concierge/server/utils/deskCall'
 import type { LeadKind } from '../../shared/utils/pipeline'
-import { cardWords, maskContact, type CardFact, type SalesPage } from '../../shared/utils/salesDesk'
+import { cardWords, maskedWords, pageForModel, type CardFact, type SalesPage } from '../../shared/utils/salesDesk'
 
 export type SalesPrompt = Extract<DeskPromptId, 'sales.read' | 'sales.write' | 'sales.quote'>
 export const isSalesWork = (p: string): p is SalesPrompt => ['sales.read', 'sales.write', 'sales.quote'].includes(p)
-/** The tools of each: only a quote has one, and it only reads */
-export const salesTools = (p: SalesPrompt) => p === 'sales.quote' ? staffReadingTools('sales').filter(t => t.name === 'price_plan') : []
+/** No call of the desk's work has a tool: whatever a page says, there is nothing to act with */
+export const SALES_TOOLS: [] = []
 
 export interface SalesAsk { prompt: SalesPrompt, question: string, outside: OutsideContent[] }
 export interface AskedLead { kind: LeadKind, name: string, contactName: string | null }
@@ -32,7 +32,7 @@ export function readAsk(l: AskedLead, pages: SalesPage[]): SalesAsk {
   return {
     prompt: 'sales.read',
     question: clean(`Write the research card for ${l.kind === 'organiser' ? A.organiser : whoFor(l)}. ${pages.length === 1 ? 'There is one page, page 1.' : `There are ${pages.length} pages, 1 to ${pages.length}, in that order.`}`),
-    outside: pages.map((p, i) => ({ what: `page ${i + 1}`, text: p.text }))
+    outside: pages.map((p, i) => ({ what: `page ${i + 1}`, text: pageForModel(p.text, l) }))
   }
 }
 
@@ -58,7 +58,7 @@ export function followUpAsk(l: AskedLead, facts: CardFact[], f: FollowUpAbout, m
     prompt: 'sales.write',
     question: clean([
       `Write one follow-up, MESSAGE 1, to ${whoFor(l)}. We have been in touch; they are at the stage "${f.stage}".`,
-      f.nextStep ? `Our next step was "${maskContact(f.nextStep, l.contactName)}"${f.nextOn ? `, due on ${f.nextOn}` : ''}. Write the message that does it.` : 'We set no next step. Ask one easy question that moves it on.',
+      f.nextStep ? `Our next step was "${maskedWords(f.nextStep, l)}"${f.nextOn ? `, due on ${f.nextOn}` : ''}. Write the message that does it.` : 'We set no next step. Ask one easy question that moves it on.',
       facts.length || f.last ? 'What we have on them is above.' : NO_CARD,
       `At most ${Math.min(maxWords, 100)} words.`
     ].join(' ')),
@@ -71,8 +71,8 @@ export function quoteAsk(l: AskedLead, facts: CardFact[], q: QuoteAbout, maxWord
   return {
     prompt: 'sales.quote',
     question: clean([
-      `Write the quote for ${whoFor(l)}. They asked for: occasion ${q.occasion}, date ${q.date}, ${q.guests} people${q.nights ? `, ${q.nights} ${q.nights === 1 ? 'night' : 'nights'}` : ''}.`,
-      `Stops: ${q.stops.map(s => `${s.product} (${s.name})`).join(', ')}.`,
+      `Write the message that gives ${whoFor(l)} their price. They asked for: ${q.occasion.replace(/-/g, ' ')}, ${q.date}, ${q.guests} people${q.nights ? `, ${q.nights} ${q.nights === 1 ? 'night' : 'nights'}` : ''}.`,
+      `In it: ${q.stops.map(s => s.name).join(', ')}.`,
       `At most ${maxWords} words.`
     ].join(' ')),
     outside: card(facts)

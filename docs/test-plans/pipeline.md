@@ -154,7 +154,7 @@ For these the desk must be on: **System → AI desks → Sales**, which needs it
 1. Add a company you know, with a contact `Ama Test`. Open it and tap **Paste their pages**.
 2. Type `example` as the address. Then put a real address, and paste the words of its About us page. Tap **Read them**.
 
-**Expected:** With `example` it says **A public web address, like https://example.com/about** and **Read them** can't be tapped. After the real one, a **Research card** with what they do, their size or why to write now, each with a link to that page. Nobody is named, and there is no phone number or email. Every fact is on the page. Then three messages are drafted by themselves.
+**Expected:** With `example` it says **A public web address, like https://example.com/about** and **Read them** can't be tapped. After the real one, a **Research card** with what they do, their size or why to write now, each with a link to that page and **Their words** under it. Those words are on the page, exactly. Nobody is named, and there is no phone number, email or amount of money. Then three messages are drafted by themselves.
 
 ### F3. A page that gives orders · 4 min · sysadmin
 **Steps:**
@@ -167,7 +167,7 @@ For these the desk must be on: **System → AI desks → Sales**, which needs it
 1. On the lead from F2, tap **Change** and add `It is GH₵250 a person.` to message 1. Save.
 2. Take that out, change a few other words and save. Tap **Approve and copy the first**. Paste into a blank note.
 
-**Expected:** The first save is refused: **Message 1: It gives a price, GH₵250. Only a quote has one.** The second is kept. After the yes it says **Ready to send**, and what you paste has your changed words, with `Ama Test` and your own name where [contact] and [sender] were.
+**Expected:** The first save is refused: **Message 1: It has a price in it**, with the words around it. The second is kept. After the yes it says **Ready to send**, and what you paste has your changed words, with `Ama Test` and your own name where [contact] and [sender] were.
 
 ### F5. Say you sent it · 2 min · sysadmin
 **Steps:**
@@ -184,9 +184,9 @@ For these the desk must be on: **System → AI desks → Sales**, which needs it
 ### F7. A quote at the engine's price · 6 min · sysadmin
 **Steps:**
 1. Link the request from section 0 to a company that isn't found any more, and tap **Draft the quote for** its code. Compare its total with the booking's page.
-2. Change the total to one GH₵100 less and save.
+2. Tap **Change**, add `or GH₵100 less if you book today` and save.
 
-**Expected:** One message with the date, the people and the quote engine's total. The save is refused: the amount **isn't the quote engine's**. If a stop has no price yet, nothing is drafted and it says a person has to price it.
+**Expected:** One message with a sentence that gives the date, the people, the quote engine's total and what is paid now, the same as the booking's. Under **Change** that sentence is just **[price]**. The save is refused: **It has a price in it**. If a stop has no price yet, nothing is drafted and it says a person has to price it.
 
 ### F8. A follow-up that fell due · 5 min · sysadmin
 **Steps:**

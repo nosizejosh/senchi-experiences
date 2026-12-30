@@ -7,7 +7,7 @@
 import { DRAFT_KIND_WORDS } from '../../shared/utils/salesDesk'
 import type { SalesDeskPage } from '../../server/utils/salesDesk'
 
-const props = defineProps<{ draft: SalesDeskPage['drafts'][number], lead: string, maxWords: number }>()
+const props = defineProps<{ draft: SalesDeskPage['drafts'][number], lead: string, canWrite: boolean }>()
 const emit = defineEmits<{ changed: [], again: [] }>()
 const toast = useToast()
 const STATE = {
@@ -57,6 +57,17 @@ async function save() {
   emit('changed')
 }
 async function copy(n: number, quiet = false): Promise<boolean> {
+  // A page left open can hold yesterday's price: the server says what it is now
+  if (!quiet && props.draft.kind === 'quote') {
+    busy.value = 'copy'
+    const now = await $fetch<SalesDeskPage>(`/api/admin/pipeline/${props.lead}/sales-desk`).then(p => p.drafts.find(d => d.id === props.draft.id)).catch(() => null)
+    busy.value = ''
+    if (now?.messages[n]?.filled !== props.draft.messages[n]!.filled) {
+      toast.add({ title: 'Not copied', description: now ? 'It has changed since you opened this. Read it as it is now.' : 'The price couldn\'t be checked. Try again in a moment.', color: 'error' })
+      emit('changed')
+      return false
+    }
+  }
   try {
     await navigator.clipboard.writeText(props.draft.messages[n]!.filled!)
     if (!quiet) toast.add({ title: many.value ? `Message ${n + 1} copied` : 'Copied', description: 'Paste it where you write to them.', color: 'success' })
@@ -101,7 +112,7 @@ async function ask() {
     <p v-if="draft.approval?.cannot" class="text-sm text-error">{{ draft.approval.cannot }}</p>
 
     <form v-if="editing" class="space-y-3" @submit.prevent="save">
-      <UFormField v-for="(_, i) in texts" :key="i" :label="many ? `Message ${i + 1}` : 'The message'" :help="`${words(texts[i]!)} words. [contact] and [sender] become the names when you copy.`"><UTextarea v-model="texts[i]" class="w-full" :rows="7" autoresize /></UFormField>
+      <UFormField v-for="(_, i) in texts" :key="i" :label="many ? `Message ${i + 1}` : 'The message'" :help="`${words(texts[i]!)} words. [contact] and [sender] become the names when you copy${draft.kind === 'quote' ? ', and [price] the price' : ''}.`"><UTextarea v-model="texts[i]" class="w-full" :rows="7" autoresize /></UFormField>
       <p v-if="problem" class="text-sm text-error" role="alert">{{ problem }}</p>
       <div class="flex gap-2">
         <UButton type="submit" label="Save the change" :loading="busy === 'edit'" />
@@ -113,7 +124,7 @@ async function ask() {
         <p v-if="many" class="text-sm font-medium text-highlighted">Message {{ i + 1 }}</p>
         <p class="whitespace-pre-line break-words text-sm" :class="draft.stale ? 'text-muted line-through' : ''">{{ m.filled ?? m.text }}</p>
         <div v-if="draft.state === 'ready' && !draft.stale" class="flex flex-wrap items-center gap-2">
-          <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-copy" label="Copy" :aria-label="many ? `Copy message ${i + 1}` : 'Copy'" @click="copy(i)" />
+          <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-copy" label="Copy" :aria-label="many ? `Copy message ${i + 1}` : 'Copy'" :loading="busy === 'copy'" @click="copy(i)" />
           <span v-if="m.sentAt" class="text-sm text-muted">Sent {{ when(m.sentAt) }}</span>
           <UButton v-else-if="i === next" size="xs" color="neutral" variant="ghost" icon="i-lucide-check" label="I sent it" :aria-label="many ? `I sent it: message ${i + 1}` : 'I sent it'" :loading="busy === `sent-${i}`" @click="sent(i)" />
         </div>
@@ -125,7 +136,7 @@ async function ask() {
           <UButton size="sm" color="neutral" variant="outline" label="Change" :disabled="!!busy" @click="change" />
         </template>
         <UButton v-if="['declined', 'ran_out'].includes(draft.state)" size="sm" color="neutral" variant="outline" label="Ask again" :loading="busy === 'ask'" @click="ask" />
-        <UButton v-if="draft.state !== 'writing' && unsent" size="sm" color="neutral" variant="ghost" :label="draft.state === 'failed' ? 'Try again' : 'Write it again'" :disabled="!!busy" @click="emit('again')" />
+        <UButton v-if="draft.state !== 'writing' && unsent && canWrite" size="sm" color="neutral" variant="ghost" :label="draft.state === 'failed' ? 'Try again' : 'Write it again'" :disabled="!!busy" @click="emit('again')" />
       </div>
     </template>
   </li>

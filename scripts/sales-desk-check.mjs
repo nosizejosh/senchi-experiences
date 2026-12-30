@@ -15,8 +15,8 @@
  * - a first contact waits in the inbox and is ready only after a yes with
  *   two-step sign-in, to the words that were read; a change is a new thing to
  *   say yes to; a price in it is refused, the desk's or a person's;
- * - a quote carries the engine's total; one that doesn't is thrown away; a
- *   price that moves while it waits, or once it is ready, stops it;
+ * - a quote's price is written by the app from the engine, never by the model;
+ *   one that moves while it waits is read again, and once ready can't be copied;
  * - what fell due is drafted once a step, however often it looks;
  * - too few quotes out: one task a week, naming the next leads;
  * - no message leaves: nothing in the outbox, nobody's name to the model, the
@@ -69,7 +69,7 @@ let productId, browser, ready = false, ip = 0
 
 /* ---------- The stand-in model ---------- */
 const seen = []
-/** What it says next, by the kind of work; a function is given the tool's answer */
+/** What it says next, by the kind of work */
 const says = { read: [], write: [], quote: [] }
 const usage = { input_tokens: 900, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 200 }
 const model = createServer((req, res) => {
@@ -78,16 +78,11 @@ const model = createServer((req, res) => {
   req.on('end', () => {
     const body = JSON.parse(raw || '{}')
     const system = JSON.stringify(body.system ?? '')
-    const kind = system.includes('write its research card') ? 'read' : system.includes('First call price_plan') ? 'quote' : 'write'
+    const kind = system.includes('write its research card') ? 'read' : system.includes('write [price] once') ? 'quote' : 'write'
     seen.push({ raw, body, kind, tools: (body.tools ?? []).map(t => t.name) })
     const send = (content) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ content, usage })) }
-    const last = body.messages.at(-1)
-    const tool = Array.isArray(last?.content) && last.content[0]?.type === 'tool_result' ? JSON.parse(last.content[0].content) : null
-    if (kind === 'quote' && !tool && body.messages.length === 1) return send([{ type: 'tool_use', id: 'tu_1', name: 'price_plan', input: { occasion: 'x', date: inDays(1), guests: 1, stops: ['x'] } }])
     const next = says[kind].length > 1 ? says[kind].shift() : says[kind][0]
-    // The engine's answer, however far back it was given
-    const priced = tool ?? body.messages.flatMap(m => Array.isArray(m.content) ? m.content : []).filter(c => c.type === 'tool_result').map(c => JSON.parse(c.content)).at(-1)
-    send([{ type: 'text', text: typeof next === 'function' ? next(priced ?? {}) : next ?? 'NOTHING FOUND' }])
+    send([{ type: 'text', text: next ?? 'NOTHING FOUND' }])
   })
 })
 await new Promise(r => model.listen(PORT, '127.0.0.1', r))
@@ -103,7 +98,7 @@ const THREE = under(`${HELLO} Would a day for your 340 people suit you? [sender]
 /** The same with nothing known about them: a number from nowhere is refused */
 const PLAIN = THREE.replace('your 340 people', 'your team')
 const FOLLOW = under('Hello [contact], thank you for the chat about your team day. Roughly how many people would come? [sender]')
-const quoteWords = r => under(`Hello [contact], thank you for asking. For 20 people the total is ${r.total}. Shall I send the booking page? [sender]`)
+const QUOTE = under('Hello [contact], thank you for asking about a day on the river.\n\n[price]\n\nShall I send the booking page?\n\n[sender]')
 
 /* ---------- People, leads and requests ---------- */
 const admin = person(H), anon = person(H)
@@ -275,15 +270,24 @@ try {
   says.write = [under(`${HELLO} It is GH₵250 a head. [sender]`, 'Hello [contact], one more idea for your team this month. [sender]', 'Hello [contact], this is my last note for now, all the best. [sender]')]
   r = await draft(b, { kind: 'approach', again: true })
   page = await desk(b)
-  check(r.status === 422 && page.drafts.length === 1 && page.drafts[0].state === 'failed' && !page.drafts[0].messages.length, `twice: thrown away, and none of it kept (${r.status} ${page.drafts[0]?.state})`)
-  check((await q(`SELECT status, reason FROM approval WHERE id = $1`, [d.approval.id]))[0].status === 'declined', 'the one it replaced is out of the inbox')
+  check(r.status === 422 && page.drafts.length === 1 && page.drafts[0].approval?.id === d.approval.id, `twice, writing one again: thrown away, and the one that waited still waits (${r.status} ${page.drafts[0]?.state})`)
+  says.write = [PLAIN.replace('Shall I send dates?', 'Shall I send three dates?')]
+  r = await draft(b, { kind: 'approach', again: true })
+  page = await desk(b)
+  check(r.status === 200 && page.drafts.length === 1 && page.drafts[0].messages[1].text.includes('three dates'), `written again, the new words wait (${r.status})`)
+  check((await q(`SELECT status FROM approval WHERE id = $1`, [d.approval.id]))[0].status === 'declined', 'and the old ones are out of the inbox')
+  const broke = await lead('Ama Farms')
+  says.write = [under(`${HELLO} It is about 95 each. [sender]`, 'Hello [contact], one more idea for your team this month. [sender]', 'Hello [contact], this is my last note for now, all the best. [sender]')]
+  r = await draft(broke, { kind: 'approach' })
+  page = await desk(broke)
+  check(r.status === 422 && page.drafts[0].state === 'failed' && !page.drafts[0].messages.length, `a first one, twice: none of it kept (${r.status} ${page.drafts[0]?.state})`)
   let tasks = await q(`SELECT title, note, subject_id FROM ai_desk_task WHERE desk = 'sales' AND done_at IS NULL`)
-  check(tasks.some(t => t.title === 'Write to a lead by hand' && t.subject_id === b), `and a person has the task (${tasks.map(t => t.title).join(', ')})`)
+  check(tasks.some(t => t.title === 'Write to a lead by hand' && t.subject_id === broke), `and a person has the task (${tasks.map(t => t.title).join(', ')})`)
   says.write = [THREE]
-  r = await draft(b, { kind: 'approach' })
+  r = await draft(broke, { kind: 'approach' })
   check(r.status === 422 && /340/.test(r.json?.statusMessage ?? ''), `a number nothing gave it is refused too: no page was read about this one (${r.status})`)
   says.write = [PLAIN]
-  r = await draft(b, { kind: 'approach' })
+  r = await draft(broke, { kind: 'approach' })
   check(r.status === 200, `a person can ask again (${r.status})`)
 
   console.log('== declined, and run out')
@@ -303,32 +307,44 @@ try {
   console.log('== a quote')
   const code = await request(b)
   const engine = (await admin('POST', '/api/plan/quote', { theme: 'team-day-out', date: inDays(40), guests: 20, stops: [STOP] })).json.totalPesewas
-  says.quote = [quoteWords]
+  says.quote = [QUOTE]
   seen.length = 0
   r = await draft(b, { kind: 'quote', code })
   let x = (await desk(b)).drafts.find(k => k.kind === 'quote')
-  check(engine === 600000 && r.status === 200 && x?.state === 'waiting' && x.messages[0].text.includes('GH₵6,000') && x.code === code, `it carries the engine's total (${engine}, ${r.status} ${x?.messages[0]?.text.slice(0, 90)})`)
-  check(seen.every(k => k.tools.join() === 'price_plan') && seen.length === 2, `its one tool is the quote engine (${seen.map(k => k.tools.join()).join(' | ')})`)
-  r = await twice(() => admin('POST', `/api/admin/approvals/${x.approval.id}/edit`, { seal: x.approval.seal, change: { messages: [x.messages[0].text.replace('GH₵6,000', 'GH₵5,500')] } }))
-  check(r.status === 409 && /isn't the quote engine's/.test(r.json?.statusMessage ?? ''), `a person can't type another (${r.status} ${r.json?.statusMessage})`)
+  check(engine === 600000 && r.status === 200 && x?.state === 'waiting' && x.messages[0].text.includes('[price]') && x.messages[0].filled.includes('the total is GH₵6,000, GH₵300 a person') && x.code === code, `it carries the engine's total (${engine}, ${r.status} ${x?.messages[0]?.filled?.slice(60, 230)})`)
+  check(seen.length === 1 && !seen[0].tools.length && !/6,000|GH₵300/.test(seen[0].raw), 'the model had no tool, and was told no price')
+  r = await twice(() => admin('POST', `/api/admin/approvals/${x.approval.id}/edit`, { seal: x.approval.seal, change: { messages: [x.messages[0].text.replace('[price]', '[price] or GH₵5,500 today')] } }))
+  check(r.status === 409 && /price in it/.test(r.json?.statusMessage ?? ''), `a person can't type another (${r.status} ${r.json?.statusMessage})`)
   const money = p => q(`UPDATE product SET guest_price_pesewas = $1 WHERE id = $2`, [p, productId])
   await money(32000)
   r = await twice(() => yes(x.approval))
   x = (await desk(b)).drafts.find(k => k.kind === 'quote')
-  check(r.status === 409 && x.state === 'waiting' && !!x.approval.cannot, `the price moved while it waited: a yes does nothing, and it says so (${r.status} ${x.approval?.cannot})`)
-  await money(30000)
-  await twice(() => yes(x.approval))
-  x = (await desk(b)).drafts.find(k => k.kind === 'quote')
+  check(r.status === 409 && x.state === 'waiting' && x.messages[0].filled.includes('GH₵6,400'), `the price moved while it waited: that yes does nothing, and it is shown as it is now (${r.status} ${x.messages[0].filled.slice(60, 140)})`)
   r = await twice(() => yes(x.approval))
   x = (await desk(b)).drafts.find(k => k.kind === 'quote')
-  check(r.status === 200 && x.state === 'ready' && x.messages[0].filled?.includes('GH₵6,000'), `back as it was, read again and approved (${r.status} ${x.state})`)
-  await money(32000)
+  check(r.status === 200 && x.state === 'ready' && x.messages[0].filled?.includes('GH₵6,400'), `read again and approved (${r.status} ${x.state})`)
+  await money(30000)
   x = (await desk(b)).drafts.find(k => k.kind === 'quote')
   check(x.state === 'ready' && x.messages[0].filled === null && /changed since/.test(x.stale), `it moved after the yes: it can't be copied (${x.stale})`)
   says.quote = [under('Hello [contact], thank you for asking. For 20 people the total is GH₵5,000. Shall I send the booking page? [sender]')]
   r = await draft(b, { kind: 'quote', code, again: true })
   x = (await desk(b)).drafts.find(k => k.kind === 'quote')
-  check(r.status === 422 && x.state === 'failed' && !JSON.stringify(x).includes('5,000'), `a total the engine didn't give, twice: thrown away (${r.status} ${x.state})`)
+  check(r.status === 422 && x.state === 'ready' && !JSON.stringify(x).includes('5,000') && x.messages[0].text.includes('[price]'), `a total of its own, twice: thrown away, and the one you had is kept (${r.status} ${x.state})`)
+  await saveRule('ai-desk-sales', { switch: 'off' })
+  await waitFor(async () => (await desk(b)).desk.on, v => v === false, { ceilingMs: 30_000 })
+  r = await draft(b, { kind: 'quote', code, again: true })
+  x = (await desk(b)).drafts.find(k => k.kind === 'quote')
+  check(r.status === 409 && x.state === 'ready', `asked for again while the desk is off: refused, and the one you had is kept (${r.status} ${x.state})`)
+  await saveRule('ai-desk-sales', { switch: 'on' })
+  await waitFor(async () => (await desk(b)).desk.on, v => v === true, { ceilingMs: 30_000 })
+  says.quote = [QUOTE]
+  r = await draft(b, { kind: 'quote', code, again: true })
+  x = (await desk(b)).drafts.find(k => k.kind === 'quote')
+  check(r.status === 200 && x.state === 'waiting' && x.messages[0].filled.includes('GH₵6,000'), `written again, it waits at today's price (${r.status} ${x.state})`)
+  await admin('DELETE', `${P}/${b}/quotes/${code}`)
+  r = await twice(() => yes(x.approval))
+  check(r.status === 409 && /isn't linked/.test(r.json?.statusMessage ?? ''), `the request taken off this lead: its price can't be approved here (${r.status} ${r.json?.statusMessage})`)
+  await admin('POST', `${P}/${b}/quotes`, { code })
   const c = await lead('Other Company')
   r = await draft(c, { kind: 'quote', code })
   check(r.status === 404, `a request of another lead isn't quoted from this one (${r.status})`)
@@ -339,17 +355,21 @@ try {
   const ahead = await lead('Not Yet', { stage: 'talking', nextStep: 'Ring', nextOn: inDays(3) })
   const long = await lead('Forgotten', { stage: 'approached' })
   await q(`UPDATE pipeline_lead SET next_changed_at = now() - interval '9 days' WHERE id = $1`, [long])
+  await admin('PATCH', `${P}/${a}`, { nextOn: inDays(0) })
   const wants = await lead('Wants A Price', { stage: 'talking', nextStep: 'Wait', nextOn: inDays(5) })
   await request(wants)
   await money(30000)
   says.write = [FOLLOW]
-  says.quote = [quoteWords]
+  says.quote = [QUOTE]
   seen.length = 0
   await look()
   const kinds = async id => (await draftsIn(id)).map(k => `${k.kind}:${k.status}`).join()
   check(await kinds(due) === 'follow_up:written' && await kinds(long) === 'follow_up:written' && await kinds(ahead) === '' && await kinds(wants) === 'quote:written', `a step due today, one with none for 9 days (R13) and a request (R14) are drafted; one ahead isn't (${[await kinds(due), await kinds(long), await kinds(ahead), await kinds(wants)].join(' | ')})`)
-  check(await kinds(a) === 'approach:ready', `a lead with approved messages still to send gets no other (${await kinds(a)})`)
+  check(await kinds(a) === 'approach:ready', `a lead still Approached, with message 2 ready, gets no other (${await kinds(a)})`)
   check(!seen.some(k => k.raw.includes('Quarshie')) && seen.some(k => k.raw.includes('[contact] how many')), 'the next step reached the model without the contact\'s name')
+  await admin('PATCH', `${P}/${a}`, { stage: 'talking', nextStep: 'Answer them', nextOn: inDays(0) })
+  await look()
+  check(await kinds(a) === 'approach:ready,follow_up:written', `they answered and you are talking: the follow-up is drafted, though messages 2 and 3 were never sent (${await kinds(a)})`)
   const calls = seen.length
   await look()
   check(seen.length === calls && await kinds(due) === 'follow_up:written', 'looked again: nothing twice')

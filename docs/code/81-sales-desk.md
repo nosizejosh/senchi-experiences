@@ -6,9 +6,9 @@ The AI Sales desk's work on 82Brands' pipeline (#1096, D471 to D473): it reads p
 
 | File | What it does |
 | --- | --- |
-| `layers/pipeline/shared/utils/salesDesk.ts` | Pure: what a pasted page may be, `readCard()`, `readMessages()`, `priceProblem()`, `draftProblem()`, the name marks, `followUpDue()` |
+| `layers/pipeline/shared/utils/salesDesk.ts` | Pure: what a pasted page may be, `readCard()`, `readMessages()`, `priceWords()`, `priceProblem()`, `draftProblem()`, the marks for names and the price, `followUpDue()` |
 | `layers/pipeline/shared/utils/salesDeskRules.ts` | Its settings, `rules.sales-desk` |
-| `layers/pipeline/server/lib/salesDeskWork.ts` | What the model is asked, word for word, and its tools. No database, so the test set asks the same |
+| `layers/pipeline/server/lib/salesDeskWork.ts` | What the model is asked, word for word. No database, so the test set asks the same |
 | `layers/pipeline/server/utils/salesDesk.ts` | Reading, drafting, the lead's page, the hourly look, the batch |
 | `layers/pipeline/server/utils/salesDeskQuote.ts` | `priceRequest()`: a linked request priced by the engine now |
 | `layers/pipeline/server/utils/salesDeskApproval.ts` | The inbox's kind `sales_draft`: `look`, `edit`, `act`, `outcome` |
@@ -31,16 +31,19 @@ Outside the desk's own files, each in the one place its page says to add to: the
 
 ## The three calls
 
-| Prompt | Given | Tools |
-| --- | --- | --- |
-| `sales.read` | the pages, as `outside` | none |
-| `sales.write` | the card and the last message sent, as `outside` | none |
-| `sales.quote` | the card, as `outside` | `price_plan`, which answers with this request's own price whatever it is asked |
+| Prompt | Given |
+| --- | --- |
+| `sales.read` | the pages, as `outside` |
+| `sales.write` | the card and the last message sent, as `outside` |
+| `sales.quote` | the card, as `outside`; never a price |
+
+None has a tool (`SALES_TOOLS` is empty).
 
 Then code, never the model, decides what is kept:
 
-- `readCard()` keeps a fact when its quote is on the page it names, and drops one with a name, a number or an email.
-- `draftProblem()` holds the messages to the count, the length, no contact details, no gap left, and `priceProblem()`. Broken once, the desk is told why and asked again. Twice, the draft is thrown away, and a person has a task.
+- `readCard()` keeps a fact when its quote is on the page it names and holds every number the fact says, and drops one with a name, a contact detail, a link or money.
+- `draftProblem()` holds the messages to the count, the length, no contact details, link or gap left, and `priceProblem()`: no draft's own words state a price.
+- `priceWords()` writes a quote's price where it says `[price]`, from `priceRequest()`: in the inbox, on the lead's page and in what is copied. Broken once, the desk is told why and asked again. Twice, the draft is thrown away, and a person has a task.
 
 ## A draft's states
 
@@ -48,15 +51,17 @@ Then code, never the model, decides what is kept:
 | --- | --- |
 | `writing` | Written, failed, or, cut off by a stop, taken up again after 10 minutes |
 | `written` | In the inbox: approved, declined, run out. The last two can be asked for again. Not in the inbox after a stop: the next look puts it there |
-| `ready` | Copied and sent by a person. A quote whose price moved can't be copied |
+| `ready` | Copied and sent by a person. A quote whose figures moved can't be copied: Copy asks the server first |
 | `failed` | A person has the task. Asked for by hand, it is tried again; the hourly look leaves it |
-| `dropped` | Written again, or a newer step fell due |
+| `dropped` | A newer step fell due: its words are cleared |
+
+**Write it again** writes over the row, once the new words have passed. Until then the old draft and its approval stay.
 
 Only `salesDeskApproval.ts` sets `ready`.
 
 ## The hourly look
 
-`pipeline.sales-desk`, at 27 minutes past, and `POST /api/admin/sales-desk/look`. Switched off, it returns at once: no task, no refusal in the log. On, in order: drafts a stop kept out of the inbox; quotes for linked requests, the longest wait first; follow-ups due (a step today or before, or none for longer than R13's days), not while approved messages of a first contact are still to send; the week's batch. At most `aLook` drafts. At its cap, each piece of work is refused by the gateway once and becomes a task.
+`pipeline.sales-desk`, at 27 minutes past, and `POST /api/admin/sales-desk/look`. Switched off, it returns at once: no task, no refusal in the log. On, in order: drafts a stop kept out of the inbox; quotes for linked requests, the longest wait first; follow-ups due (a step today or before, or none for longer than R13's days), not for a lead still Approached whose next message of the first contact is ready; the week's batch. At most `aLook` drafts. At its cap, each piece of work is refused by the gateway once and becomes a task.
 
 ## Routes (sys-admins)
 

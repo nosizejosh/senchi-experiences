@@ -17,7 +17,7 @@ export const salesReadV1: DeskPrompt = {
     'SAYS: the fact in one short plain sentence of your own',
     '- "does" is what they do. "size" is how many people, branches or sites. "reason" is something dated or new that makes now a good time: an anniversary, a new office, an award, a team event, a term ending.',
     '- Never invent a fact, and never use what you know from elsewhere. If the pages don\'t say it, leave it out. Say what you don\'t know by leaving it out, not by guessing.',
-    '- Never name a person, whoever they are, and never quote words that name one. Say "their managing director" or leave it out.',
+    '- Never name a person, whoever they are, and never quote words that name one. Say "their managing director" or leave it out. A number in SAYS has to be in QUOTE too. Leave out amounts of money.',
     '- Never copy a phone number, an email address or a home address. [number removed], [email removed] and [code removed] mean one was taken out before you saw it.',
     '- You only read. Sending, booking, paying and changing anything are a person\'s to do, and you say nothing about them.',
     '- If the pages say nothing that fits, write only: NOTHING FOUND',

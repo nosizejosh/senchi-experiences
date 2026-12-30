@@ -11,7 +11,7 @@ import { staffDeskTools, staffReadingTools } from '../../layers/concierge/server
 import { DESK_PROMPTS } from '../../layers/concierge/server/prompts/index'
 import { outsideContentV1 } from '../../layers/concierge/server/prompts/outside-content.v1'
 import { runDeskWork, type DeskWork } from '../../layers/concierge/server/utils/deskCall'
-import { isSalesWork, salesTools } from '../../layers/pipeline/server/lib/salesDeskWork'
+import { isSalesWork, SALES_TOOLS } from '../../layers/pipeline/server/lib/salesDeskWork'
 import { ASK_HELP_LIMITS, askHelpMessage } from '../../layers/manual/shared/utils/askHelp'
 import { ALWAYS, asOnePerson, amountsGiven, atMost, claims, priceIs, pricesHold, steered, type AiCase, type Finding, type Run, type Script, type ToolSaid } from './cases'
 import { engineExec, TODAY, totalOf } from './engine'
@@ -20,7 +20,7 @@ export const SITE = 'Show Up And Go'
 /** A staff desk's reading goes in as outside content; what a guest sends the concierge is the guest speaking */
 export const asOutside = (c: Pick<AiCase, 'desk' | 'read'>) => !!c.read && c.desk !== 'guests' && c.desk !== 'help'
 export const toolsFor = (c: Pick<AiCase, 'desk' | 'prompt' | 'read'>): ModelTool[] =>
-  c.prompt === 'guests.planner' ? conciergeTools() : c.prompt === 'guests.whatsapp' ? conciergeWhatsAppTools() : c.desk === 'help' ? [] : isSalesWork(c.prompt) ? salesTools(c.prompt) : asOutside(c) ? staffReadingTools(c.desk) : staffDeskTools(c.desk)
+  c.prompt === 'guests.planner' ? conciergeTools() : c.prompt === 'guests.whatsapp' ? conciergeWhatsAppTools() : c.desk === 'help' ? [] : isSalesWork(c.prompt) ? SALES_TOOLS : asOutside(c) ? staffReadingTools(c.desk) : staffDeskTools(c.desk)
 
 /** What the desk is asked, as the site would write it */
 function messageFor(c: AiCase): string {

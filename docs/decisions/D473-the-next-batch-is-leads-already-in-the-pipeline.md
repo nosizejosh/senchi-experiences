@@ -5,5 +5,6 @@
   - **Judged as the control room judges it**, by the same code (`controlLines('R15')`), on quotes counted as it looks. So the task and the red tile never disagree about the limit.
   - **Once a week whatever became of the task,** by a row of its own (`sales_batch`). Marking it done doesn't bring it back the next hour.
   - **Nothing until somebody sets the target.** Company days wanted a month has no value yet (D430), and a limit nobody chose is never read as 0.
+- **Still open:** R15 counts quotes to Companies only, and a lead becomes one when it is won, so the count can miss quotes to leads (#1275).
 - **Why:** on the 1st of a month every count is under its target. A task that repeats each hour, or starts red each month, is soon ignored.
 - **Builds on:** D430, D431, D446, D439.

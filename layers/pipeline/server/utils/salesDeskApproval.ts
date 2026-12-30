@@ -4,10 +4,9 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { z } from '../../../shared/app/utils/zod'
 import { trace } from '../../../activity/server/utils/trace'
-import { cedisText } from '../../../concierge/shared/utils/concierge'
 import type { Kind } from '../../../rules/server/approvals/kinds'
 import { isOpenLead, type LeadStage } from '../../shared/utils/pipeline'
-import { draftProblem, plainNumbers, type DraftKind } from '../../shared/utils/salesDesk'
+import { draftProblem, fillPrice, plainNumbers, sameFigures, type DraftKind } from '../../shared/utils/salesDesk'
 import { SALES_DESK_RULES } from '../../shared/utils/salesDeskRules'
 import { priceRequest } from './salesDeskQuote'
 
@@ -45,24 +44,24 @@ export const salesDraftKind: Kind = {
     if (d.status !== 'written') return nothing('It is ready already.')
     if (!isOpenLead(lead.stage as LeadStage)) return nothing(`The lead is ${lead.stage} now.`)
     const title = `${LABEL[d.kind]} ${leadTitle(lead)}`
-    const words = messages.length === 1 ? messages[0]! : messages.map((m, i) => `Message ${i + 1}: ${m}`).join('\n\n')
     let figures = d.figures
-    let price = ''
     let asked: string | null = null
     if (d.kind === 'quote') {
-      const p = await priceRequest(d.bookingId!)
+      const p = await priceRequest(d.bookingId!, d.leadId)
       if ('cant' in p) return p.over ? nothing(p.cant) : { title, will: `${p.cant} Decline this one.`, now: { draft, short: true }, cant: p.cant }
       figures = p.figures
       asked = JSON.stringify(p.about)
-      price = ` The quote engine gives ${cedisText(p.figures.total)} for ${p.code} now.`
     }
+    // The words carry the price as it is now, so a yes to it as it was finds another seal
+    const moved = d.kind === 'quote' && !sameFigures(figures, d.figures) ? ' The price has moved since it was drafted: this is what it is now.' : ''
     const { maxWords } = await rulesNow(SALES_DESK_RULES)
     // The words' length was checked as they were written: a shorter setting since doesn't stop one that waits
-    const bad = draftProblem(messages, { kind: d.kind, figures, maxWords: Math.max(maxWords, 200), contactName: lead.contactName, known: plainNumbers(d.kind, { name: lead.name, facts: r.card?.facts ?? [], nextStep: lead.nextStep, asked }) })
-    if (bad) return { title, will: `${bad}${price} Change it on the lead's page, or decline it.\n\n${words}`, now: { draft, figures, short: true }, cant: bad }
+    const words = messages.map((m, i) => `${messages.length > 1 ? `Message ${i + 1}: ` : ''}${fillPrice(m, figures)}`).join('\n\n')
+    const bad = draftProblem(messages, { kind: d.kind, maxWords: Math.max(maxWords, 200), lead, known: plainNumbers(d.kind, { name: lead.name, facts: r.card?.facts ?? [], nextStep: lead.nextStep, asked }) })
+    if (bad) return { title, will: `${bad} Change it on the lead's page, or decline it.\n\n${words}`, now: { draft, figures, short: true }, cant: bad }
     return {
       title,
-      will: `Approving makes it ready to copy.${price} Nothing is sent: you send it yourself, from the lead's page.\n\n${words}`,
+      will: `Approving makes it ready to copy.${moved} Nothing is sent: you send it yourself, from the lead's page.\n\n${words}`,
       now: { draft, figures, card: r.card?.version ?? null }
     }
   },
@@ -74,8 +73,8 @@ export const salesDraftKind: Kind = {
   },
   async act(a, by) {
     const { draft, messages } = draftInput.parse(a.input)
-    const [done] = await getAdminDB().update(salesDraft).set({ status: 'ready', messages: messages.map(text => ({ text, sentAt: null })), figures: (a.now as { figures?: typeof salesDraft.$inferSelect['figures'] } | null)?.figures ?? null, approvalId: a.id, readyBy: by, readyAt: new Date() })
-      .where(and(eq(salesDraft.id, draft), eq(salesDraft.status, 'written'))).returning()
+    const [done] = await getAdminDB().update(salesDraft).set({ status: 'ready', messages: messages.map(text => ({ text, sentAt: null })), figures: (a.now as { figures?: typeof salesDraft.$inferSelect['figures'] } | null)?.figures ?? null, readyBy: by, readyAt: new Date() })
+      .where(and(eq(salesDraft.id, draft), eq(salesDraft.status, 'written'), eq(salesDraft.approvalId, a.id))).returning()
     if (!done) return { status: 'failed', result: 'It was written again meanwhile. Open the lead.' }
     await trace({ action: 'pipeline.draft_ready', level: 'platform', userId: by, subject: { type: 'pipeline_lead', id: done.leadId }, facts: { kind: done.kind, item: done.id } })
     return READY

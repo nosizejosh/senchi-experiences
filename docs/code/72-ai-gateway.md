@@ -80,7 +80,7 @@ Calls at the same moment can each pass the cap check before either is counted, a
 
 ## The desks at work
 
-- **Sales** (#1096): `sales.read`, `sales.write` and `sales.quote`, on a lead's page. [81](81-sales-desk.md). Its Try it still uses `sales.desk`.
+- **Sales** (#1096): `sales.read`, `sales.write` and `sales.quote`, on a lead's page, none with a tool. [81](81-sales-desk.md). Its Try it still uses `sales.desk`.
 
 ## Desks that run themselves
 

@@ -13,9 +13,9 @@ import { ruleLimits } from '../../../rules/server/utils/rulebook'
 import { controlLines, type ControlPart } from '../../../rules/shared/utils/controlRoom'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { hoursInWords, isOpenLead, LEAD_STAGE_WORDS, quoteHours, type LeadKind, type LeadStage } from '../../shared/utils/pipeline'
-import { draftProblem, fillNames, followUpDue, maskContact, pagesProblem, plainNumbers, publicUrl, readCard, readMessages, weekOf, type CardFact, type DraftKind, type SalesPage } from '../../shared/utils/salesDesk'
+import { maskedWords, draftProblem, fillNames, fillPrice, followUpDue, pagesProblem, plainNumbers, publicUrl, readCard, readMessages, sameFigures, weekOf, type CardFact, type DraftKind, type SalesPage } from '../../shared/utils/salesDesk'
 import { SALES_DESK_RULES } from '../../shared/utils/salesDeskRules'
-import { againWords, approachAsk, followUpAsk, quoteAsk, readAsk, salesTools, type SalesAsk } from '../lib/salesDeskWork'
+import { againWords, approachAsk, followUpAsk, quoteAsk, readAsk, SALES_TOOLS, type SalesAsk } from '../lib/salesDeskWork'
 import { changeLead, PipelineError, platformOrgId } from './leads'
 import { priceRequest, type Priced } from './salesDeskQuote'
 
@@ -45,10 +45,10 @@ const about = (l: Lead) => ({ type: 'pipeline_lead', id: l.id })
 const LEFT = 'It waits for a person in System → AI desks.'
 
 /** One call to the desk. What it was refused for, or that the provider failed, is a PipelineError in words; the gateway has left the task */
-async function ask(l: Lead, a: SalesAsk, history: ModelMessage[], exec: () => Promise<string>): Promise<string> {
+async function ask(l: Lead, a: SalesAsk, history: ModelMessage[]): Promise<string> {
   let r
   try {
-    r = await askDesk({ desk: 'sales', prompt: a.prompt, context: { siteName: siteBrand().name, today: today() }, history, outside: a.outside, tools: salesTools(a.prompt), exec, about: about(l) })
+    r = await askDesk({ desk: 'sales', prompt: a.prompt, context: { siteName: siteBrand().name, today: today() }, history, outside: a.outside, tools: SALES_TOOLS, exec: async () => JSON.stringify({ refused: 'There is no tool here.' }), about: about(l) })
   }
   catch (e) {
     // Only what the gateway counted and left as a task is the provider's; anything else is ours, and is thrown as it is
@@ -59,7 +59,6 @@ async function ask(l: Lead, a: SalesAsk, history: ModelMessage[], exec: () => Pr
   if (!r.reply) throw new PipelineError(502, `The AI didn't answer. ${LEFT}`)
   return r.reply
 }
-const noTools = async () => JSON.stringify({ refused: 'There is no tool here.' })
 
 /* ---------- Reading ---------- */
 
@@ -70,7 +69,7 @@ export async function readPages(leadId: string, given: SalesPage[], by: string) 
   if (problem) throw new PipelineError(422, problem)
   const pages = given.map(p => ({ url: publicUrl(p.url)!, text: p.text.trim() }))
   const a = readAsk(asked(l), pages)
-  const { facts, dropped } = readCard(await ask(l, a, [{ role: 'user', text: a.question }], noTools), pages)
+  const { facts, dropped } = readCard(await ask(l, a, [{ role: 'user', text: a.question }]), pages, l)
   if (!facts.length) throw new PipelineError(422, dropped ? 'Nothing it wrote could be found on those pages, so no card was kept. Paste pages that say more, like About us or News.' : 'Those pages say nothing to go on. Paste ones that say more, like About us or News.')
   const [c] = await getAdminDB().insert(salesCard).values({ organizationId: l.organizationId, leadId: l.id, facts, readBy: by })
     .onConflictDoUpdate({ target: salesCard.leadId, set: { facts, readBy: by, readAt: new Date(), version: sql`${salesCard.version} + 1` } }).returning({ version: salesCard.version })
@@ -98,15 +97,13 @@ async function claim(l: Lead, kind: DraftKind, what: string, bookingId: string |
 
 /** Asks, holds the answer to the rules, and asks once more when it breaks one. Null: neither would do, and why */
 async function write(l: Lead, kind: DraftKind, a: SalesAsk, priced: Extract<Priced, { figures: unknown }> | null, o: { facts: CardFact[], maxWords: number }): Promise<{ messages: string[] } | { problem: string }> {
-  // The engine's answer for this request, whatever the model asks it: no other day's price can get into the draft
-  const exec = priced ? async () => priced.words : noTools
   const history: ModelMessage[] = [{ role: 'user', text: a.question }]
   const known = plainNumbers(kind, { name: l.name, facts: o.facts, nextStep: l.nextStep, asked: priced ? JSON.stringify(priced.about) : null })
   let problem = ''
   for (let go = 0; go < 2; go++) {
-    const reply = await ask(l, a, history, exec)
+    const reply = await ask(l, a, history)
     const messages = readMessages(reply)
-    problem = draftProblem(messages, { kind, figures: priced?.figures ?? null, maxWords: o.maxWords, known, contactName: l.contactName }) ?? ''
+    problem = draftProblem(messages, { kind, maxWords: o.maxWords, known, lead: l }) ?? ''
     if (!problem) return { messages }
     history.push({ role: 'assistant', text: reply, toolCalls: [] }, { role: 'user', text: againWords(problem) })
   }
@@ -127,7 +124,7 @@ async function whyOf(l: Lead, d: Pick<Draft, 'kind' | 'bookingId'>): Promise<str
   const facts = await factsOf(l.id)
   const from = facts.map(f => `${f.says} (${f.url})`)
   if (d.kind === 'approach') return ['First contact.', ...(from.length ? from : ['Nothing is known about them: no page was read.'])]
-  if (d.kind === 'follow_up') return [l.nextStep && l.nextOn ? `"${maskContact(l.nextStep, l.contactName)}" was due on ${l.nextOn}.` : 'It has gone too long without a dated next step (rule R13).', ...from]
+  if (d.kind === 'follow_up') return [l.nextStep && l.nextOn ? `"${maskedWords(l.nextStep, l)}" was due on ${l.nextOn}.` : 'It has gone too long without a dated next step (rule R13).', ...from]
   const [q] = await getAdminDB().select({ askedAt: pipelineQuote.askedAt, code: booking.code }).from(pipelineQuote).innerJoin(booking, eq(booking.id, pipelineQuote.bookingId)).where(eq(pipelineQuote.bookingId, d.bookingId!)).limit(1)
   return [q ? `They asked for ${q.code} ${hoursInWords(quoteHours(q.askedAt, null, new Date()))} ago.` : 'They asked for a price.', ...from]
 }
@@ -140,12 +137,20 @@ async function lastSent(leadId: string): Promise<string | null> {
   return rows.flatMap(r => r.messages).filter(m => m.sentAt).toSorted((a, b) => a.sentAt! < b.sentAt! ? 1 : -1)[0]?.text ?? null
 }
 
-/** Writes one draft and puts it in the inbox. `null`: somebody has it already. A draft the rules refused twice is a person's task */
-async function draftFor(l: Lead, kind: DraftKind, bookingId: string | null, by: string | null): Promise<Draft | null> {
+/**
+ * Writes one draft and puts it in the inbox. `null`: somebody has it already,
+ * or it is no longer due. A draft the rules refused twice is a person's task.
+ * `over`: one nobody sent, written again: it keeps its place, its words and
+ * its approval until the new words are there.
+ */
+async function draftFor(leadId: string, kind: DraftKind, bookingId: string | null, by: string | null, over: Draft | null = null): Promise<Draft | null> {
+  // As it is now: the hourly look can come to a lead minutes after it listed it
+  const l = await leadOf(leadId)
   if (!isOpenLead(l.stage as LeadStage)) throw new PipelineError(409, `${l.stage === 'won' ? 'They are won' : 'They are lost'}, so there is nothing to write.`)
+  if (!by && kind === 'follow_up' && !isDue(l, await r13Days())) return null
   let priced: Extract<Priced, { figures: unknown }> | null = null
   if (kind === 'quote') {
-    const p = await priceRequest(bookingId!)
+    const p = await priceRequest(bookingId!, l.id)
     if ('cant' in p) {
       // A person asking reads why; the hourly look leaves it as a task, once
       if (by) throw new PipelineError(409, p.cant)
@@ -156,7 +161,7 @@ async function draftFor(l: Lead, kind: DraftKind, bookingId: string | null, by: 
     }
     priced = p
   }
-  const d = await claim(l, kind, kind === 'approach' ? 'approach' : kind === 'quote' ? bookingId! : stepOf(l), bookingId, by)
+  const d = over ?? await claim(l, kind, kind === 'approach' ? 'approach' : kind === 'quote' ? bookingId! : stepOf(l), bookingId, by)
   if (!d) return null
   const db = getAdminDB()
   try {
@@ -168,30 +173,38 @@ async function draftFor(l: Lead, kind: DraftKind, bookingId: string | null, by: 
         : followUpAsk(asked(l), facts, { stage: LEAD_STAGE_WORDS[l.stage as LeadStage], nextStep: l.nextStep, nextOn: l.nextOn, last: await lastSent(l.id) }, maxWords)
     const w = await write(l, kind, a, priced, { facts, maxWords })
     if ('problem' in w) {
-      await gaveUp(l, d, w.problem)
-      throw new PipelineError(422, `What it wrote broke a rule twice, so it was thrown away. ${w.problem} ${LEFT}`)
+      if (!over) await gaveUp(l, d, w.problem)
+      throw new PipelineError(422, `What it wrote broke a rule twice, so it was thrown away. ${w.problem} ${over ? 'The one you had is still here.' : LEFT}`)
     }
-    const [done] = await db.update(salesDraft).set({ status: 'written', messages: w.messages.map(text => ({ text, sentAt: null })), figures: priced?.figures ?? null }).where(and(eq(salesDraft.id, d.id), eq(salesDraft.status, 'writing'))).returning()
-    if (!done) return null
-    // One follow-up at a time: an older one nobody sent is no longer what is due
-    if (kind === 'follow_up') await db.update(salesDraft).set({ status: 'dropped' }).where(and(eq(salesDraft.leadId, l.id), eq(salesDraft.kind, 'follow_up'), ne(salesDraft.id, d.id), inArray(salesDraft.status, ['written', 'ready', 'failed']), sql`not jsonb_path_exists(${salesDraft.messages}, '$[*] ? (@.sentAt != null)')`))
+    // Written over: only as it was read, and only while none of it was sent
+    const [done] = await db.update(salesDraft).set({ status: 'written', messages: w.messages.map(text => ({ text, sentAt: null })), figures: priced?.figures ?? null, approvalId: null, askedBy: by, readyBy: null, readyAt: null })
+      .where(and(eq(salesDraft.id, d.id), over ? and(eq(salesDraft.status, over.status), noneSent) : eq(salesDraft.status, 'writing'))).returning()
+    if (!done) {
+      if (over) throw new PipelineError(409, 'Somebody approved or sent it meanwhile, so it was left as it is. Reload the page.')
+      return null
+    }
+    // The yes the old words waited for goes with them. Answered a moment ago: nothing is left to close, and it no longer reaches this draft
+    if (over?.approvalId && over.status === 'written') await decline(over.approvalId, 'Written again', by!).catch(() => {})
+    // One follow-up at a time: an older one nobody sent is no longer what is due, and its words go
+    if (kind === 'follow_up') await db.update(salesDraft).set({ status: 'dropped', messages: [] }).where(and(eq(salesDraft.leadId, l.id), eq(salesDraft.kind, 'follow_up'), ne(salesDraft.id, d.id), inArray(salesDraft.status, ['written', 'ready', 'failed']), noneSent))
     await trace({ action: 'pipeline.draft_written', level: 'platform', userId: by, subject: about(l), facts: { kind, item: done.id, ...(priced ? { booking: priced.code, totalPesewas: priced.figures.total } : {}) } })
     await putInInbox(done, await whyOf(l, done))
     return done
   }
   catch (e) {
     // Refused, and the gateway left the task: a person's now. Anything else is ours: its place is given back, so the next look tries again
-    await db.update(salesDraft).set({ status: e instanceof PipelineError ? 'failed' : 'dropped' }).where(and(eq(salesDraft.id, d.id), eq(salesDraft.status, 'writing')))
+    if (!over) await db.update(salesDraft).set({ status: e instanceof PipelineError ? 'failed' : 'dropped' }).where(and(eq(salesDraft.id, d.id), eq(salesDraft.status, 'writing')))
     throw e
   }
 }
+const noneSent = sql`not jsonb_path_exists(${salesDraft.messages}, '$[*] ? (@.sentAt != null)')`
 /** Left for a person, with why in our own words: never what it wrote */
 async function gaveUp(l: Lead, d: Draft, why: string) {
   await getAdminDB().update(salesDraft).set({ status: 'failed' }).where(eq(salesDraft.id, d.id))
   await leaveTask({ desk: 'sales', why: 'drafted', title: d.kind === 'quote' ? 'Write a quote by hand' : 'Write to a lead by hand', note: `${why} It is in System → Pipeline.`, about: about(l) })
 }
 
-/** What a person asks for on the lead's page. `again` throws away one that waits, or is ready and unsent */
+/** What a person asks for on the lead's page. `again` writes over one that waits, or is ready and unsent, once the new words are there */
 export async function draftByHand(leadId: string, o: { kind: DraftKind, code?: string, again?: boolean }, by: string) {
   const l = await leadOf(leadId)
   const db = getAdminDB()
@@ -202,20 +215,16 @@ export async function draftByHand(leadId: string, o: { kind: DraftKind, code?: s
     bookingId = q.id
   }
   if (o.kind === 'follow_up' && l.stage === 'found') throw new PipelineError(409, 'You haven\'t written to them yet: draft the first contact.')
-  if (o.again) await dropUnsent(l, o.kind, bookingId, by)
-  const d = await draftFor(l, o.kind, bookingId, by)
+  const d = await draftFor(l.id, o.kind, bookingId, by, o.again ? await unsent(l, o.kind, bookingId) : null)
   if (!d) throw new PipelineError(409, 'There is one already. Read it, or write it again.')
   return { id: d.id }
 }
-async function dropUnsent(l: Lead, kind: DraftKind, bookingId: string | null, by: string) {
-  const db = getAdminDB()
+/** The one it would replace: null when there is none that waits or is ready */
+async function unsent(l: Lead, kind: DraftKind, bookingId: string | null): Promise<Draft | null> {
   const what = kind === 'approach' ? 'approach' : kind === 'quote' ? bookingId! : stepOf(l)
-  const [d] = await db.select().from(salesDraft).where(and(eq(salesDraft.leadId, l.id), eq(salesDraft.kind, kind), eq(salesDraft.about, what), inArray(salesDraft.status, ['written', 'ready']))).limit(1)
-  if (!d) return
-  if (d.messages.some(m => m.sentAt)) throw new PipelineError(409, 'You have sent one of these already. Set the next step, and the next one is drafted when it falls due.')
-  const [gone] = await db.update(salesDraft).set({ status: 'dropped' }).where(and(eq(salesDraft.id, d.id), eq(salesDraft.status, d.status))).returning()
-  // Its place in the inbox goes with it. Answered a moment ago: nothing is left to close
-  if (gone?.approvalId && d.status === 'written') await decline(gone.approvalId, 'Written again', by).catch(() => {})
+  const [d] = await getAdminDB().select().from(salesDraft).where(and(eq(salesDraft.leadId, l.id), eq(salesDraft.kind, kind), eq(salesDraft.about, what), inArray(salesDraft.status, ['written', 'ready']))).limit(1)
+  if (d?.messages.some(m => m.sentAt)) throw new PipelineError(409, 'You have sent one of these already. Set the next step, and the next one is drafted when it falls due.')
+  return d ?? null
 }
 
 /** Asks for the yes again on one that was declined or ran out, as the desk wrote it */
@@ -242,12 +251,13 @@ async function draftOf(leadId: string, draftId: string) {
 export async function markSent(leadId: string, draftId: string, n: number, by: string) {
   const { l, d } = await draftOf(leadId, draftId)
   if (d.status !== 'ready' || !d.messages[n]) throw new PipelineError(409, 'It isn\'t ready to send. Reload the page.')
-  if (d.messages[n]!.sentAt) return { sent: true }
   if (d.messages.slice(0, n).some(m => !m.sentAt)) throw new PipelineError(409, 'Send the one before it first.')
+  // Before the time is kept: a stop between the two leaves a second tap to finish it
+  if (l.stage === 'found') await changeLead(l.id, { stage: 'approached' }, by)
+  if (d.messages[n]!.sentAt) return { sent: true }
   const [done] = await getAdminDB().update(salesDraft).set({ messages: sql`jsonb_set(${salesDraft.messages}, ${`{${n},sentAt}`}::text[], to_jsonb(${new Date().toISOString()}::text))` })
     .where(and(eq(salesDraft.id, d.id), eq(salesDraft.status, 'ready'), sql`${salesDraft.messages}->${n}->>'sentAt' is null`)).returning({ id: salesDraft.id })
   if (done) await trace({ action: 'pipeline.draft_sent', level: 'platform', userId: by, subject: about(l), facts: { kind: d.kind, item: d.id, version: n + 1 } })
-  if (l.stage === 'found') await changeLead(l.id, { stage: 'approached' }, by)
   return { sent: true }
 }
 
@@ -272,14 +282,16 @@ export async function salesDeskPage(leadId: string, by: string) {
     const texts = waits ? (a.input as { messages: string[] }).messages : d.messages.map(m => m.text)
     // A ready quote is copied at the price the engine gives now, or not at all
     let stale: string | null = null
+    // What waits is shown with the price its approval was sealed with
+    const figures = waits ? (a.now as { figures?: Draft['figures'] } | null)?.figures ?? d.figures : d.figures
     if (d.kind === 'quote' && d.status === 'ready' && !d.messages[0]?.sentAt) {
-      const p = await priceRequest(d.bookingId!).catch(() => ({ cant: 'The price couldn\'t be checked just now. Reload the page.' }))
-      stale = 'cant' in p ? p.cant : p.figures.total !== d.figures?.total ? 'The price has changed since. Write it again.' : null
+      const p = await priceRequest(d.bookingId!, l.id).catch(() => ({ cant: 'The price couldn\'t be checked just now. Reload the page.' }))
+      stale = 'cant' in p ? p.cant : !sameFigures(p.figures, d.figures) ? 'The price has changed since. Write it again.' : null
     }
     return {
       id: d.id, kind: d.kind, code, at: d.createdAt.toISOString(),
       state: d.status !== 'written' ? d.status : waits ? 'waiting' as const : a?.status === 'declined' ? 'declined' as const : a?.status === 'doing' ? 'waiting' as const : 'ran_out' as const,
-      messages: texts.map((text, i) => ({ text, filled: stale ? null : fillNames(text, names), sentAt: d.messages[i]?.sentAt ?? null })),
+      messages: texts.map((text, i) => ({ text, filled: stale ? null : fillPrice(fillNames(text, names), figures), sentAt: d.messages[i]?.sentAt ?? null })),
       stale, reason: a?.status === 'declined' ? a.reason : null,
       approval: waits ? { id: a.id, seal: a.seal, cannot: a.now?.short ? a.will.split('\n')[0]! : null, expiresAt: a.expiresAt.toISOString(), changed: !!a.firstInput } : null
     }
@@ -287,7 +299,7 @@ export async function salesDeskPage(leadId: string, by: string) {
   return {
     desk: { on: state.on, why: state.why ? AI_REFUSALS[state.why] : null },
     card: c ? { facts: c.facts, readAt: c.readAt.toISOString(), by: c.by } : null,
-    drafts, requests: requests.map(r => r.code), maxWords: Number((await rulesNow(SALES_DESK_RULES)).maxWords),
+    drafts, requests: requests.map(r => r.code),
     contact: l.contactName, open: isOpenLead(l.stage as LeadStage), first: l.stage === 'found'
   }
 }
@@ -310,15 +322,17 @@ export async function lookAtSalesDesk() {
   // Written, and stopped before it was asked for
   for (const { d, l } of await db.select({ d: salesDraft, l: pipelineLead }).from(salesDraft).innerJoin(pipelineLead, eq(pipelineLead.id, salesDraft.leadId)).where(and(eq(salesDraft.organizationId, org), eq(salesDraft.status, 'written'), isNull(salesDraft.approvalId), lt(salesDraft.updatedAt, CUT_OFF))).limit(20)) {
     // Nothing left to approve, or a price that moved: it is no longer a draft of anything
-    await putInInbox(d, await whyOf(l, d)).catch(async (e) => {
-      if ((e as { statusCode?: number }).statusCode !== 409) throw e
-      await db.update(salesDraft).set({ status: 'dropped' }).where(eq(salesDraft.id, d.id))
-    })
+    try { await putInInbox(d, await whyOf(l, d)) }
+    catch (e) {
+      if ((e as { statusCode?: number }).statusCode === 409) await db.update(salesDraft).set({ status: 'dropped', messages: [] }).where(eq(salesDraft.id, d.id))
+      // One that can't be looked at now is tried again next hour, and holds nothing else up
+      else console.error(`[sales-desk] a ${d.kind} not put in the inbox: ${(e as { cause?: { code?: string } })?.cause?.code ?? (e as Error)?.name}`)
+    }
   }
   const { aLook } = await rulesNow(SALES_DESK_RULES)
   const work = [...await quotesDue(org), ...await followUpsDue(org)].slice(0, Number(aLook))
   for (const w of work) {
-    try { if (await draftFor(w.lead, w.kind, w.bookingId, null)) out.drafted++ }
+    try { if (await draftFor(w.lead.id, w.kind, w.bookingId, null)) out.drafted++ }
     catch (e) {
       out.failed++
       // Refused, or it broke a rule twice: the task is left. Anything else is ours, and the next lead isn't held up by it
@@ -337,16 +351,18 @@ async function quotesDue(org: string) {
     .where(and(eq(pipelineQuote.organizationId, org), eq(booking.status, 'requested'), isNull(pipelineQuote.quotedAt), sql`${pipelineLead.stage} not in ('won', 'lost')`, sql`not ${LIVE('quote', sql`${booking.id}::text`)}`)).orderBy(asc(pipelineQuote.askedAt)).limit(50)
   return rows.map(r => ({ ...r, kind: 'quote' as const }))
 }
-/** Leads past their first contact whose step fell due, or that R13 says have gone too long without one. Not while words that were approved still wait to be sent */
+const r13Days = async () => { const { days } = await ruleLimits('R13'); return days == null ? null : Number(days) }
+const isDue = (l: Lead, days: number | null) => followUpDue({ stage: l.stage as LeadStage, nextStep: l.nextStep, nextOn: l.nextOn, nextChangedAt: stepOf(l) }, today(), days)
+/** Leads past their first contact whose step fell due, or that R13 says have gone too long without one. Not one still Approached that has had the first message and has the next one ready: that is its follow-up */
 async function followUpsDue(org: string) {
-  const { days } = await ruleLimits('R13')
+  const days = await r13Days()
   const rows = await getAdminDB().select({ lead: pipelineLead }).from(pipelineLead)
     .where(and(eq(pipelineLead.organizationId, org), inArray(pipelineLead.stage, ['approached', 'talking', 'quoted']), sql`(${pipelineLead.nextOn} is null or ${pipelineLead.nextOn} <= current_date)`,
-      notExists(getAdminDB().select({ one: sql`1` }).from(salesDraft).where(and(eq(salesDraft.leadId, pipelineLead.id), eq(salesDraft.kind, 'approach'), inArray(salesDraft.status, ['written', 'ready']), sql`jsonb_path_exists(${salesDraft.messages}, '$[*] ? (@.sentAt == null)')`)))))
+      or(ne(pipelineLead.stage, 'approached'), notExists(getAdminDB().select({ one: sql`1` }).from(salesDraft).where(and(eq(salesDraft.leadId, pipelineLead.id), eq(salesDraft.kind, 'approach'), eq(salesDraft.status, 'ready'), sql`jsonb_path_exists(${salesDraft.messages}, '$[*] ? (@.sentAt != null)')`, sql`jsonb_path_exists(${salesDraft.messages}, '$[*] ? (@.sentAt == null)')`))))))
     .orderBy(sql`${pipelineLead.nextOn} asc nulls last`, asc(pipelineLead.nextChangedAt)).limit(500)
   if (!rows.length) return []
   const have = new Set((await getAdminDB().select({ leadId: salesDraft.leadId, about: salesDraft.about }).from(salesDraft).where(and(eq(salesDraft.kind, 'follow_up'), inArray(salesDraft.leadId, rows.map(r => r.lead.id)), sql`(${salesDraft.status} in ('written', 'ready', 'failed') or (${salesDraft.status} = 'writing' and ${salesDraft.updatedAt} > ${CUT_OFF}))`))).map(d => `${d.leadId} ${d.about}`))
-  return rows.filter(({ lead: l }) => !have.has(`${l.id} ${stepOf(l)}`) && followUpDue({ stage: l.stage as LeadStage, nextStep: l.nextStep, nextOn: l.nextOn, nextChangedAt: stepOf(l) }, today(), days == null ? null : Number(days)))
+  return rows.filter(({ lead: l }) => !have.has(`${l.id} ${stepOf(l)}`) && isDue(l, days))
     .map(({ lead }) => ({ lead, kind: 'follow_up' as const, bookingId: null }))
 }
 

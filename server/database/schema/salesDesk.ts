@@ -42,8 +42,8 @@ export const salesDraft = pgTable('sales_draft', {
   bookingId: uuid('booking_id').references(() => booking.id, { onDelete: 'cascade' }),
   /** As the desk wrote them, then as they were approved; `sentAt` when a person says they sent it */
   messages: jsonb('messages').$type<Array<{ text: string, sentAt: string | null }>>().notNull().default([]),
-  /** A quote's figures as the engine gave them, in pesewas */
-  figures: jsonb('figures').$type<{ total: number, perPerson: number | null, payNow: number | null, balance: number | null, stops: number[] }>(),
+  /** A quote's figures as the engine gave them, in pesewas, and what they are for: [price] in its words is written from these */
+  figures: jsonb('figures').$type<{ total: number, perPerson: number | null, payNow: number | null, balance: number | null, balanceDue: string | null, date: string, guests: number }>(),
   /** writing (the model is asked) | written (waits for a yes) | ready | failed (a person has the task) | dropped (written again, or no longer due) */
   status: text('status').$type<'writing' | 'written' | 'ready' | 'failed' | 'dropped'>().notNull().default('writing'),
   approvalId: uuid('approval_id').references(() => approval.id, { onDelete: 'set null' }),
