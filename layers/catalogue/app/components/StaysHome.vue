@@ -112,10 +112,11 @@ const { to, from, setTo } = useTrip()
 const rules = await usePlannerRules()
 const road = computed(() => rules.value.road)
 const slugs = () => fitting.value.filter(s => s.place).map(s => s.slug)
-const known = { from: useRoadTimes(from, slugs, () => rules.value.places), to: useRoadTimes(to, slugs, () => rules.value.places) }
-const lineOf = (s: StayResult) => travelLine(s, to.value, from.value, road.value, { to: known.to.value, from: known.from.value })
+/** By the real road from where they start, where a map company is chosen. Around where they are going it is always our own estimate: To is never sent (D470) */
+const known = useRoadTimes(from, slugs, () => rules.value.places)
+const lineOf = (s: StayResult) => travelLine(s, to.value, from.value, road.value, { from: known.value })
 /** Everywhere: nearest the guest first, once I know where they start */
-const sorted = computed(() => from.value ? byTravel(fitting.value, from.value, road.value, known.from.value) : fitting.value)
+const sorted = computed(() => from.value ? byTravel(fitting.value, from.value, road.value, known.value) : fitting.value)
 
 /* The filters: a filter with nothing behind it is left out, never shown to do nothing */
 const reach = ref<number | null>(null)
@@ -124,17 +125,17 @@ const feel = ref<StayFeel | ''>('')
 watch(to, () => { reach.value = null })
 const liked = computed(() => fitting.value.filter(s => (!spend.value || s.band === spend.value) && (!feel.value || s.feel?.includes(feel.value))))
 /** As near as shows something, until they say how far */
-const within = computed(() => reach.value ?? (to.value ? reachFor(fitting.value, to.value, road.value, known.to.value) : road.value.reachMinutes))
+const within = computed(() => reach.value ?? (to.value ? reachFor(fitting.value, to.value, road.value) : road.value.reachMinutes))
 const bands = computed(() => STAY_BANDS.filter(b => fitting.value.some(s => s.band === b.value)))
 const feels = computed(() => STAY_FEELS.filter(f => fitting.value.some(s => s.feel?.includes(f.value))))
-const near = computed(() => to.value ? staysByTown(liked.value, to.value, road.value, within.value, known.to.value) : null)
-const none = computed(() => to.value && near.value && !near.value.towns.length ? nearestStays(fitting.value, to.value, road.value, known.to.value) : null)
+const near = computed(() => to.value ? staysByTown(liked.value, to.value, road.value, within.value) : null)
+const none = computed(() => to.value && near.value && !near.value.towns.length ? nearestStays(fitting.value, to.value, road.value) : null)
 const filtered = computed(() => !!spend.value || !!feel.value)
 const clear = () => { spend.value = ''; feel.value = ''; reach.value = null }
 /** How far a town is for them: "about 1 h 50 from Accra" */
 function fromStart(t: TownStays<StayResult>): string | null {
   if (!from.value) return null
-  const m = Math.min(...t.stays.map(s => roadTo(s, from.value!, road.value, known.from.value) ?? Infinity))
+  const m = Math.min(...t.stays.map(s => roadTo(s, from.value!, road.value, known.value) ?? Infinity))
   return Number.isFinite(m) && shownMinutes(m) > 0 ? `${travelWords(m)} ${fromWords(from.value)}` : null
 }
 const townTitle = (t: TownStays<StayResult>) => t.own ? `In ${t.town}` : shownMinutes(t.minutes) === 0 ? `Right by ${to.value!.name}${t.town ? `, in ${t.town}` : ''}` : `${reachWords(t.minutes)} ${shownMinutes(t.minutes) < 60 ? 'down the road' : 'by road'}${t.town ? `, in ${t.town}` : ''}`

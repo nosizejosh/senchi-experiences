@@ -370,7 +370,7 @@ onMounted(() => nextTick(() => heading.value?.focus({ preventScroll: true })))
           Somewhere else
         </button>
       </div>
-      <PlaceField v-if="elsewhere" class="mt-2" input-id="ww-place" label="Which town?" :near="to" :road="road" :places="rules?.places ?? PLACES_OFF" autofocus @chose="goTo" />
+      <PlaceField v-if="elsewhere" class="mt-2" input-id="ww-place" label="Which town?" :near="to" :road="road" :places="PLACES_OFF" autofocus @chose="goTo" />
     </div>
 
     <div v-if="!calendar" class="answers">

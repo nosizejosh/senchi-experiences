@@ -10,12 +10,12 @@
   - **Google's roads aren't kept.** The prompt had a cache for them. Google's terms name only latitude and longitude, for 30 days.
   - **Google's roads come from its route matrix,** not Compute Routes: the same price a road, and one question for them all.
   - **Mapbox's Geocoding finds no landmarks or hotels.** Version 6 has none; they moved to its Search Box API, which costs more. The adapter is Geocoding, as asked, and the comparison tries both.
-  - **Near me and the map still send nothing.** D382 is Josh's: where a guest is stays on the phone. So a guest who taps Near me gets our own estimate, and the real road is for a start chosen by name. Changing that is his call, with the privacy notice.
+  - **Near me and the map** were first left out, as D382 kept where a guest is on the phone. Josh has since let them ask for the road: D468.
   - **With our own list, the sheet asks the server nothing:** the same functions answer on the phone, faster and with no signal.
   - **A place from Google or Mapbox lasts for the visit.** The phone remembers the nearest town on our list instead, and it isn't put on our own map: Google forbids showing its places on another company's map.
 - **What a company hears:** the words typed, which of its places was chosen, and a start to about a kilometre, each time Home works out the road. Never who asked: our server asks, so not the phone's address either. What was typed is kept only as a hash, and never in a log or an event. The privacy notice names the company from the setting.
 - **Only the company the page named is asked.** Each question says which that was. After a switch, a page already open gets our own list until it is loaded again.
-- **The notice's version doesn't move with the company,** as it doesn't with the AI helper's (D239). Whether it should is Josh's call, for both.
+- **The notice's version** moves with the company (D468).
 - **Not covered yet:** the /near pages and the planner keep the straight-line estimate, so with a company chosen a card on Home and a /near page can differ by some minutes. Slice 2 and the rest of slice 3 (#1270).
 - **Why:** the straight line says Accra to Senchi is 106 minutes where the brief says 90, and typing found 7 of the 20 places we tried.
 - **Replaces:** D382's "the issue's geocoder and its setting are not built", for typed places only. The rest of D382 stands. Builds on D182, D267, D275 and D430.

@@ -1,4 +1,4 @@
-import { roadReaches, startToSend, type NearFrom } from '../../shared/utils/nearYou'
+import { chosenStart, roadReaches, type NearFrom } from '../../shared/utils/nearYou'
 import { roughly, tidyTyped, type FoundPlace, type PlacesNow, type PlaceSuggestion } from '../../shared/utils/places'
 
 /** Fewer letters name too many places to be worth asking */
@@ -9,7 +9,8 @@ const PAUSE_MS = 300
  * Places a map company knows for what the guest types, under our own towns
  * (#1270, D467). Nothing is asked unless one is chosen in System → Planner,
  * nor for one of our own towns typed whole. Only what is typed, and a start
- * they chose by name, is sent (`startToSend()`), to our own server.
+ * they chose by name, is sent (`chosenStart()`), to our own server: never where
+ * Near me or the map put them.
  */
 export function usePlaceSearch(typed: Ref<string>, ours: () => string[], from: () => NearFrom | null, places: () => PlacesNow) {
   const more = ref<PlaceSuggestion[]>([])
@@ -28,7 +29,7 @@ export function usePlaceSearch(typed: Ref<string>, ours: () => string[], from: (
     if (!looking.value) return
     later = setTimeout(async () => {
       session ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
-      const r = await ask<{ by: string, places: PlaceSuggestion[] }>({ do: 'suggest', typed: words, near: startToSend(from()) })
+      const r = await ask<{ by: string, places: PlaceSuggestion[] }>({ do: 'suggest', typed: words, near: chosenStart(from()) })
       // They have typed on: a later answer is coming
       if (words !== tidyTyped(typed.value)) return
       looking.value = false

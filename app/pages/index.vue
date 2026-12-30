@@ -64,8 +64,9 @@ const [{ data: themes }, { data: experiences }, plannerRules] = await Promise.al
 const route = useRoute()
 /*
  * Near you, from where the guest starts (#131, D182) and around where they are
- * going (#1270, D470): both kept on this phone only, read after the page loads
- * so the first paint is the same for everyone; closest first once chosen.
+ * going (#1270, D470): both kept on this phone, read after the page loads so
+ * the first paint is the same for everyone; closest first once chosen. Only
+ * the start ever goes to our server, for the road (`roadStart()`, D468).
  */
 const { from, to, setFrom, setTo, forget } = useTrip()
 const nearOpen = ref(false)
@@ -77,18 +78,19 @@ watch([from, to], () => nextTick(() => nearRail.value?.toStart()))
 const toGo = computed(() => experiences.value.filter(e => e.kind !== 'stay_night' && e.kind !== 'transfer'))
 // By the real road where a map company is chosen in System → Planner (#1270, D467); our own estimate otherwise, and until it answers
 const slugs = () => experiences.value.filter(e => e.place).map(e => e.slug)
-const known = { from: useRoadTimes(from, slugs, () => plannerRules.value.places), to: useRoadTimes(to, slugs, () => plannerRules.value.places) }
+/** By the real road from where they start, where a map company is chosen. Around where they are going it is always our own estimate: To is never sent (D470) */
+const known = useRoadTimes(from, slugs, () => plannerRules.value.places)
 const road = computed(() => plannerRules.value.road)
 /** With somewhere to go, the closest to it; else the closest to them */
 const nearYou = computed(() => {
   const around = to.value ?? from.value
-  return around ? byTravel(toGo.value, around, road.value, to.value ? known.to.value : known.from.value) : toGo.value.map(e => ({ ...e, minutes: null as number | null }))
+  return around ? byTravel(toGo.value, around, road.value, to.value ? {} : known.value) : toGo.value.map(e => ({ ...e, minutes: null as number | null }))
 })
 const lineOf = (e: { town?: string | null, minutes: number | null }) => to.value ? toWords(e, to.value, e.minutes) : e.minutes != null ? `${travelWords(e.minutes)} by road` : null
 /** The road in the sheet is from where they start: things to do and stays, each as its card has it */
 const onTheRoad = computed(() => {
   const list = experiences.value.filter(e => e.kind !== 'transfer')
-  return from.value ? byTravel(list, from.value, road.value, known.from.value) : list
+  return from.value ? byTravel(list, from.value, road.value, known.value) : list
 })
 /** "From Accra, about 1 h 50": the journey, once both ends are known */
 const journey = computed(() => {
@@ -109,7 +111,7 @@ const occasionsHeading = ref<HTMLElement | null>(null)
 const toOccasions = () => occasionsHeading.value?.focus({ preventScroll: true })
 const stays = computed(() => experiences.value.filter(e => e.kind === 'stay_night'))
 /** Stays within reach of where they are going, the nearest first; with none, the night is anywhere */
-const staysThere = computed(() => to.value ? staysByTown(stays.value, to.value, road.value, reachFor(stays.value, to.value, road.value, known.to.value), known.to.value).towns.flatMap(t => t.stays) : [])
+const staysThere = computed(() => to.value ? staysByTown(stays.value, to.value, road.value, reachFor(stays.value, to.value, road.value)).towns.flatMap(t => t.stays) : [])
 const stayCards = computed(() => staysThere.value.length ? staysThere.value : stays.value)
 
 const inMood = (m: Mood) => themes.value.filter(t => moodOf(t.slug) === m)

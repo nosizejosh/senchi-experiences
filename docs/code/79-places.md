@@ -38,7 +38,7 @@ const { by, answer } = await places.roads(start, stops)   // [{ minutes, km }], 
 
 **Only the company the guest was told of.** The page sends `told`, the company it named; if another is chosen since, our own list answers.
 
-**When the page asks.** Never with our own list. Otherwise from the third letter, after a pause of 0.3 seconds, and not for one of our towns typed whole. Roads only for a start chosen by name (`startToSend()`): Near me and the map send nothing (D382). They are asked again on each load of Home, as Google's and Mapbox's can't be kept.
+**When the page asks.** Never with our own list. Otherwise from the third letter, after a pause of 0.3 seconds, and not for one of our towns typed whole. Never with where Near me or the map put the guest (`chosenStart()`). Roads for a start chosen by name, and for Near me or the map when the sheet named this company as they tapped (`roadStart()`, D468): the start is kept with that company (`told`), so one from before, or from under another, sends nothing. They are asked again on each load of Home, as Google's and Mapbox's can't be kept.
 
 ## What their terms allow
 
@@ -117,7 +117,7 @@ Going back is the same choice. OpenStreetMap's kept answers stay and are used ag
 ## For the Rides epic (#1121, #1122)
 
 - **#1121, pricing between two places:** `roads(from, to[])` gives km and minutes on the server, never from the phone. Keep the km and `by` on the booking, as `booking.rules` keeps the estimate, so a price never moves. An owner's base is a second start: one more question.
-- **#1122, from and to:** `suggest()` and `locate()` are the two fields. Where a guest is stays on the phone until they book (D382), so "from" filled by Near me is priced only once they say yes.
+- **#1122, from and to:** `suggest()` and `locate()` are the two fields. "From" filled by Near me goes to the server to about a kilometre, once the page has said who hears it (D468). A pick-up needs the exact spot: that is a new question to the guest, and a new line in the notice.
 - **Google's km can't be kept** beyond the answer, by its terms as read. If a ride's price must show its distance later, that points to OpenStreetMap or our own estimate.
 
 ## Checks

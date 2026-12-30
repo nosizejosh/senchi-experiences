@@ -6,10 +6,13 @@
  * puts it right; typing finds any other, and the map takes a tap or a pin.
  *
  * Near me asks the phone for its place only when tapped, keeps it to about a
- * kilometre and names it from our own list, all on this phone: that place is
- * sent nowhere. **What is typed** is found in our own list here too; only when a
- * map company is chosen in System → Planner (#1270, D467) is it also looked up,
- * through our own server, for landmarks, hotels and addresses. Planning from abroad shows prices in pounds, dollars or euros
+ * kilometre and names it from our own list, all on this phone. **What is typed**
+ * is found in our own list here too. Nothing is sent anywhere, unless a map
+ * company is chosen in System → Planner (#1270, D467): then what is typed is
+ * also looked up, for landmarks, hotels and addresses, and Home asks for the
+ * road from that kilometre (D468), both through our own server. The sheet says
+ * so before the tap, and marks the place with the company it named (`told`).
+ * Planning from abroad shows prices in pounds, dollars or euros
  * beside the cedis. Loaded only when opened. Guest page: no Nuxt UI.
  */
 import type { Foreign } from '../../shared/utils/fx'
@@ -38,9 +41,13 @@ onMounted(async () => {
   }
   catch { /* a browser without the query asks on the tap, as before */ }
 })
+/** Who hears the area, said before a tap that sends it (D468); null with our own list */
+const roadWith = computed(() => !props.places.on ? null : props.places.name ? `look up the road from it with ${props.places.name}` : 'work out the road from it on my own map server')
 const hint = computed(() => allowed.value === 'denied'
   ? 'Location is blocked for this site: allow it in your browser\'s site settings, or pick a place.'
-  : allowed.value === 'granted' ? 'Your phone has already allowed it. I keep only the area, on this phone.' : 'Your phone asks first. I keep only the area, on this phone.')
+  : `${allowed.value === 'granted' ? 'Your phone has already allowed it.' : 'Your phone asks first.'} ${roadWith.value ? `I keep only the area, to about a kilometre, and ${roadWith.value}.` : 'I keep only the area, on this phone.'}`)
+/** A place from the phone or the map, with the company this sheet named beside the button */
+const toldOf = (f: NearFrom): NearFrom => props.places.company ? { ...f, told: props.places.company } : f
 /** Each way a phone fails has its own line, so the guest knows which setting to look at (#987) */
 const BLOCKED = 'Location is blocked for this site. Allow it in your browser\'s site settings (in the installed app: its permissions), then tap Near me again. Or pick a place.'
 const whyNot = (code?: number): string =>
@@ -75,7 +82,7 @@ function forget() {
 
 /* A place kept before places had names gets one now (#889) */
 onMounted(() => {
-  if (props.from?.found && props.from.name === UNNAMED) emit('chose', nameSpot(props.from, props.road.nameWithinKm))
+  if (props.from?.found && props.from.name === UNNAMED) emit('chose', { ...nameSpot(props.from, props.road.nameWithinKm), ...(props.from.told ? { told: props.from.told } : {}) })
 })
 
 const NEARBY = 4
@@ -110,7 +117,7 @@ function nearMe() {
       abroadOpen.value = true
       return
     }
-    emit('chose', nameSpot(spot, props.road.nameWithinKm))
+    emit('chose', toldOf(nameSpot(spot, props.road.nameWithinKm)))
     // The button that was tapped may have gone with the answer
     nextTick(() => head.value?.focus())
   }, none, { enableHighAccuracy: false, timeout: 10_000, maximumAge: props.from ? 0 : 600_000 })
@@ -219,6 +226,7 @@ function cedisOnly() {
         </button>
         <button v-if="from" type="button" class="n-chip" :disabled="finding" @click="nearMe">{{ finding ? 'Asking your phone…' : 'Near me' }}</button>
       </div>
+      <p v-if="from && roadWith" class="n-hint mt-2 text-[0.8125rem] text-ds-ink-muted">Near me and the map: I keep only the area, to about a kilometre, and {{ roadWith }}.</p>
 
       <details class="n-abroad mt-4" :open="abroadOpen">
         <summary>Planning from abroad?</summary>
@@ -234,7 +242,8 @@ function cedisOnly() {
     </div>
 
     <template v-if="mapping" #foot>
-      <button type="button" class="n-use" :disabled="!pinned" @click="choose(pinned)">Use this place</button>
+      <p v-if="roadWith" class="n-hint mb-2 text-center text-[0.8125rem] text-ds-ink-muted">I keep only the area, to about a kilometre, and {{ roadWith }}.</p>
+      <button type="button" class="n-use" :disabled="!pinned" @click="pinned && choose(pinned.found ? toldOf(pinned) : pinned)">Use this place</button>
       <button type="button" class="n-forget" @click="leaveMap">Back</button>
     </template>
   </SlideSheet>

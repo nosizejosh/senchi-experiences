@@ -104,13 +104,13 @@ With a map company chosen in System → Planner, typing also finds landmarks, ho
 | `layers/catalogue/app/components/StayNear.vue`, `StaysMap.vue` | Stay near what you're doing; the map, on its tap |
 
 - The road's stops in `NearYouSheet` count stays too, and tapping one sets To.
-- `useRoadTimes()` keeps minutes by place, then product, as there are now two places to measure from.
+- `useRoadTimes()` takes From only: To is never sent (`trip-place.test.ts`, `places-check.mjs`), so times around it are our own estimate even with a map company chosen.
 - **The planner's drive** is `driveByRoad()` in `dayLayout.ts`, to `driveStop()`, which also names it. `submitBooking.ts` keeps the minutes shown with the booking.
 - **A new page that needs a place** takes it from `useTrip()` and never puts it in an address or a request. `flow-check.mjs` ("Where to") reads every request for both.
 
 ## Privacy
 
-The phone's place never leaves the phone: it is rounded, named from our own list and kept in `localStorage` with that name, and the sorting happens in the browser. No maps or geocoding service is told of it; `scripts/flow-check.mjs` reads every request after **Near me** for the place or its name. **A place that is typed** goes to our server only when a map company is chosen (D467), and the privacy notice then says so and names the company.
+With our own list, the default, the phone's place never leaves the phone: it is rounded, named from our own list and kept in `localStorage` with that name, and the sorting happens in the browser. No maps or geocoding service is told of it; `scripts/flow-check.mjs` reads every request after **Near me** for the place or its name. **When a map company is chosen** (D467), a place that is typed goes to our server, and so does the rounded area, for the road from it, if the sheet named that company before the tap (D468). The privacy notice then says so, names the company and has its own version.
 
 ## Checks
 

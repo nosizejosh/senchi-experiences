@@ -12,8 +12,9 @@
  *   isn't on sale has none; when it fails or is slow, our own list answers;
  * - the public API's `near` (D469) keeps our own estimate and asks nobody;
  * - the most a month (R39) stops a company that charges, and is said on the page;
- * - on a phone: a landmark typed is found, chosen and on the cards; Near me
- *   sends nothing, even then; the privacy notice says which it is;
+ * - on a phone: a landmark typed is found, chosen and on the cards; Near me and
+ *   the map ask for the road from about a kilometre, only once the sheet has named
+ *   who hears it (D468); the privacy notice says which it is, as its own version;
  * - no key, nothing typed and nobody's place is in an answer, a page, the
  *   built files, the database or the server's log.
  *
@@ -31,7 +32,7 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { chromium } from 'playwright-core'
-import { checker, person, runJob, sleep, waitFor } from './lib/money-test.mjs'
+import { checker, person, runJob, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { readTheLog } from './lib/the-log.mjs'
 
@@ -92,6 +93,8 @@ const askedAgain = async () => await waitFor(async () => (await ask({ do: 'sugge
 let twoStepWas = null
 const settingsWere = (await db.query(`SELECT * FROM platform_setting WHERE key IN ('rules.places', 'rules.r39')`)).rows
 const useWas = (await db.query('SELECT * FROM place_use')).rows
+// Counted from nought, and put back at the end
+await db.query('DELETE FROM place_use')
 const setTo = async (key, value) => db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()`, [key, value])
 /** What the stand-in answered, this run's and any that was stopped half way: a road kept from it would be read as the real one */
 const began = new Date().toISOString()
@@ -207,6 +210,8 @@ try {
   const status = (await admin('GET', '/api/admin/places')).json
   check(r.json?.by === 'builtin' && status.most === 0 && status.used === 0 && status.ready, `nothing left this month: our own list, and nothing counted (${JSON.stringify(status)})`)
   check(/look it up with Google, a map company/.test((await anon('GET', '/privacy')).text), 'the privacy notice names Google')
+  const versions = [(await anon('GET', '/api/privacy-periods')).json?.version, (await anon('GET', '/api/themes/lake-day-out')).json?.consentToken?.split('.')[1]]
+  check(/^privacy-.*-google$/.test(versions[0]) && versions[0] === versions[1], `as its own version, which a sign-up's page carries too (${versions.join(', ')})`)
 
   console.log('== on a phone')
   await setTo('rules.places', { provider: 'osm' })
@@ -226,6 +231,9 @@ try {
   const chip = page.locator('.near-chip')
   const sheet = page.locator('dialog.near-sheet')
   await chip.tap()
+  const NEAR_SAYS = /I keep only the area, to about a kilometre, and work out the road from it on my own map server/
+  const says = async () => (await sheet.innerText()).replace(/\s+/g, ' ')
+  check(NEAR_SAYS.test(await says()), 'under Near me, before any tap: who hears the area (D468)')
   await sheet.locator('#n-type').fill('zebra')
   await sheet.locator('[data-place]').first().waitFor()
   same(await sheet.locator('[data-place] b').allInnerTexts(), ['Zebra Mall', 'Zebra Mall Hotel'], 'typing finds a landmark and a hotel')
@@ -246,16 +254,60 @@ try {
   same(await sheet.locator('.n-stop').last().locator('.font-bold').innerText(), 'You, at Zebra Mall', 'the road in the sheet starts at it')
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'places-road-phone.png') })
   sent.length = 0
+  const asksRoad = () => page.waitForRequest(q => q.url().endsWith('/api/places') && q.postDataJSON().do === 'roads', { timeout: 10_000 }).catch(() => null)
+  check(NEAR_SAYS.test(await says()), 'and beside it once a place is chosen')
+  let road = asksRoad()
   await sheet.getByRole('button', { name: 'Near me' }).tap()
   await page.waitForFunction(() => document.querySelector('.near-chip')?.innerText.includes('Near Tema'))
-  // Nothing to wait for: it is a request that must not come
-  await sleep(800)
-  same(sent, [], 'Near me still sends nothing (D382)')
+  await road
   await sheet.locator('#n-type').fill('GA-183-8164')
   await sheet.getByText('I can\'t read a GhanaPost GPS address yet').waitFor()
-  check(sent.length > 0 && sent.at(-1).typed === 'GA-183-8164' && sent.at(-1).near === null, `and what is typed after it goes without where they are (${JSON.stringify(sent.at(-1))})`)
+  check(sent.length > 0 && sent.at(-1).typed === 'GA-183-8164' && sent.at(-1).near === null, `but what is typed after it goes without where they are (${JSON.stringify(sent.at(-1))})`)
+  same(sent.filter(q => q.do !== 'suggest').map(q => [q.do, q.from, q.told]), [['roads', { lat: 5.67, lng: -0.02 }, 'osm']], 'Near me asked for the road once, from about a kilometre (D468)')
   await page.reload({ waitUntil: 'networkidle' })
   same((await chip.innerText()).trim(), 'Near Tema', 'kept after a reload')
+  // Kept from under another company, or from before there was one: the guest was told of neither
+  for (const told of ['google', undefined]) {
+    await page.evaluate(([k, t]) => localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), told: t })), ['senchi:near-from', told])
+    sent.length = 0
+    await page.reload({ waitUntil: 'networkidle' })
+    check((await chip.innerText()).trim() === 'Near Tema' && sent.length === 0, `kept with ${told ?? 'no company'} named: still Near Tema, and nothing is sent (${JSON.stringify(sent)})`)
+  }
+  await chip.tap()
+  await sheet.getByRole('button', { name: 'Set it on the map' }).tap()
+  check(/to about a kilometre, and work out the road from it on my own map server/.test(await sheet.innerText()), 'the map says who hears the area before Use this place')
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'places-map-phone.png') })
+  road = asksRoad()
+  await sheet.getByRole('button', { name: 'Use this place' }).tap()
+  await road
+  same(sent.map(q => [q.do, q.from]), [['roads', { lat: 5.67, lng: -0.02 }]], 'and then the road is asked for')
+  await setTo('rules.places', { provider: 'google' })
+  await answersNow('google')
+  await page.evaluate(k => localStorage.removeItem(k), 'senchi:near-from')
+  await page.reload({ waitUntil: 'networkidle' })
+  await chip.tap()
+  const named = await says()
+  check(/look up the road from it with Google\./.test(named) && /also looked up with Google, and so is the road from a place you choose/.test(named), 'with Google chosen, the sheet names Google at both')
+  // A trial tap waits for the sheet to stop moving
+  await sheet.getByRole('button', { name: 'Near me' }).tap({ trial: true })
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'places-google-phone.png') })
+  // Where they are going is never sent, whoever is chosen (D470)
+  await page.evaluate(() => localStorage.clear())
+  sent.length = 0
+  await page.goto(`${H}/stays`, { waitUntil: 'networkidle' })
+  await page.locator('[data-when-who]').tap()
+  await page.locator('[data-elsewhere]').tap()
+  const going = page.locator('#ww-place')
+  await going.fill('zebra')
+  await page.getByText('I don\'t know that town yet').waitFor()
+  check(await page.locator('[data-place]').count() === 0 && !/Google/.test(await page.locator('dialog.slide-sheet').innerText()), 'where they are going is looked for in our own list only, and no company is named')
+  await going.fill('kumas')
+  await page.locator('[data-found]').first().tap()
+  await page.locator('dialog.slide-sheet .use').tap()
+  await page.locator('[data-nowhere]').waitFor()
+  await page.goto(H, { waitUntil: 'networkidle' })
+  await page.locator('#exp-heading', { hasText: 'Near Kumasi' }).waitFor()
+  same(sent, [], 'and neither the words nor the place is sent, on the Stays door or Home')
   same(errors, [], 'no script error')
 
   console.log('== what is past its time goes at night')
@@ -276,7 +328,7 @@ try {
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
     check(log.includes('[places] osm: failed 500') && log.includes('[places] osm: timeout'), 'the server\'s log says a company failed, and the code')
-    check(![TYPED, 'zebra', 'kumasi zoo', '5.6037', '-0.19,5.6', '5.6712', ...SECRETS].some(s => log.toLowerCase().includes(s)), 'and never what was typed, a place or a key')
+    check(![TYPED, 'zebra', 'kumasi zoo', '5.6037', '-0.19,5.6', '5.6712', '5.67,', '"lat":5.67', ...SECRETS].some(s => log.toLowerCase().includes(s)), 'and never what was typed, a place or a key')
   }
 }
 catch (e) {
@@ -289,6 +341,8 @@ finally {
   await db.query('DELETE FROM product WHERE slug = ANY($1)', [[LUNCH, WALK, FAR, DRAFT]])
   await db.query(`DELETE FROM platform_setting WHERE key IN ('rules.places', 'rules.r39')`)
   for (const s of settingsWere) await db.query('INSERT INTO platform_setting SELECT * FROM jsonb_populate_record(null::platform_setting, $1)', [s])
+  // The server remembers a setting for a while: the next check must not meet this one's map company
+  await answersNow(settingsWere.find(s => s.key === 'rules.places')?.value?.provider ?? 'builtin')
   await db.query(`DELETE FROM setting_change WHERE key = 'rules.places' AND reason = 'Places check'`)
   await forget()
   await db.query('DELETE FROM place_use')

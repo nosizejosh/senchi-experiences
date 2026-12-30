@@ -16,9 +16,11 @@ import { ROAD_DEFAULTS, type RoadRules } from './plannerDefaults'
  * nearest town we know and how many kilometres that is (#889, D382). `spot`: a
  * landmark, a hotel or an address, not a town. `visit`: a map company's own
  * words and point, which its terms keep to this visit and off our own map: the
- * phone remembers the nearest town on our list instead (#1270, D467).
+ * phone remembers the nearest town on our list instead (#1270, D467). `told`: with
+ * `found`, the map company the sheet named when they tapped, so the only one
+ * that may be asked for the road from there.
  */
-export interface NearFrom { slug: string | null, name: string, lat: number, lng: number, found?: true, km?: number | null, spot?: true, visit?: true }
+export interface NearFrom { slug: string | null, name: string, lat: number, lng: number, found?: true, km?: number | null, spot?: true, visit?: true, told?: string }
 /** What a spot is called when no town we know is near it */
 export const UNNAMED = 'your area'
 /** The chip: "Near Tema", "Near Dodowa, 7 km out" from `outKm` on, "From Tema" when they chose it */
@@ -42,16 +44,21 @@ export function keptPlace(raw: string | null): NearFrom | null {
   // Kept before places had names (#889): "where you are"
   const old = typeof v.name !== 'string' || v.name === 'where you are'
   if (!old && v.found !== true) return { slug: null, name: (v.name as string).slice(0, 40), lat: Number(v.lat), lng: Number(v.lng), ...(v.spot === true ? { spot: true as const } : {}) }
-  return { slug: null, name: old ? UNNAMED : (v.name as string).slice(0, 40), ...spot, found: true, km: typeof v.km === 'number' && v.km >= 0 ? Math.round(v.km) : null }
+  return { slug: null, name: old ? UNNAMED : (v.name as string).slice(0, 40), ...spot, found: true, km: typeof v.km === 'number' && v.km >= 0 ? Math.round(v.km) : null, ...(typeof v.told === 'string' && /^[a-z]{1,20}$/.test(v.told) ? { told: v.told } : {}) }
 }
 /** Close enough to drive from: Ghana and its neighbours' near sides (Abidjan to Cotonou, up to Ouagadougou). From London a time by road means nothing */
 export const roadReaches = (p: { lat: number, lng: number }) => p.lat > 4 && p.lat < 12.6 && p.lng > -4.5 && p.lng < 2.6
 
+/** A start the guest chose by name; null where Near me or the map put them. What goes with the words they type, to put the nearest first */
+export const chosenStart = (f: NearFrom | null): { lat: number, lng: number } | null => f && !f.found ? { lat: f.lat, lng: f.lng } : null
 /**
- * What of a start may be sent to our server (#1270, D467): a place the guest
- * chose by name. Where Near me or the map put them never is (D382): null.
+ * The start the road may be asked from (#1270, D467, D468): one chosen by
+ * name, or where Near me or the map put them, already to about a kilometre,
+ * but only when `company` is the one the sheet named as they tapped. A place
+ * kept from before, or from under another company, stays on the phone.
  */
-export const startToSend = (f: NearFrom | null): { lat: number, lng: number } | null => f && !f.found ? { lat: f.lat, lng: f.lng } : null
+export const roadStart = (f: NearFrom | null, company: string | null): { lat: number, lng: number } | null =>
+  chosenStart(f) ?? (f && company && f.told === company ? { lat: f.lat, lng: f.lng } : null)
 
 /** The regions the starting places are in (#540, D262) */
 export type Region = 'Greater Accra' | 'Eastern' | 'Ashanti' | 'Volta'

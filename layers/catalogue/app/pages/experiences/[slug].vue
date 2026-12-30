@@ -84,8 +84,9 @@ const { to, from } = useTrip()
 const plannerRules = await usePlannerRules()
 const place = computed(() => e.value.lat != null && e.value.lng != null ? { slug: e.value.slug, town: e.value.town, place: { lat: e.value.lat, lng: e.value.lng } } : null)
 const slugs = () => place.value ? [e.value.slug] : []
-const known = { to: useRoadTimes(to, slugs, () => plannerRules.value.places), from: useRoadTimes(from, slugs, () => plannerRules.value.places) }
-const where = computed(() => isStay.value && place.value ? travelLine(place.value, to.value, from.value, plannerRules.value.road, { to: known.to.value, from: known.from.value }) : null)
+/** By the real road from where they start, where a map company is chosen. Around where they are going it is always our own estimate: To is never sent (D470) */
+const known = useRoadTimes(from, slugs, () => plannerRules.value.places)
+const where = computed(() => isStay.value && place.value ? travelLine(place.value, to.value, from.value, plannerRules.value.road, { from: known.value }) : null)
 const about = useApproxPrice()
 const photos = computed(() => e.value.photos ?? [])
 const credits = computed(() => [...new Set(photos.value.map(p => p.credit).filter(Boolean))].join('; '))

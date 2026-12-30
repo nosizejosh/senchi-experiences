@@ -91,6 +91,13 @@ describe('a place stays on the phone unless a map company was chosen, and named 
     expect(files).toEqual(['usePlaceSearch.ts', 'useRoadTimes.ts'])
     for (const f of files) expect(readFileSync(`layers/catalogue/app/composables/${f}`, 'utf8')).toContain('places().on')
   })
+  it('where they are going is never handed to either of them, whoever is chosen', () => {
+    const code = globSync('{app,layers/*/app}/**/*.vue').map(f => ({ f: f.split('/').at(-1)!, s: readFileSync(f, 'utf8') }))
+    const roads = code.flatMap(({ f, s }) => [...s.matchAll(/useRoadTimes\((\w+)/g)].map(m => `${f} ${m[1]}`))
+    expect(roads.sort()).toEqual(['StaysHome.vue from', '[slug].vue from', 'index.vue from'])
+    const fields = code.flatMap(({ f, s }) => [...s.matchAll(/<PlaceField[^>]*?:places="([^"]+)"/g)].map(m => `${f}: ${m[1]}`))
+    expect(fields.sort()).toEqual(['NearYouSheet.vue: places', 'TellMeHeard.vue: open === \'to\' ? PLACES_OFF : rules.places', 'WhenWhoSheet.vue: PLACES_OFF'])
+  })
 })
 
 it('a day with nothing on the map takes the time every other page gives for Senchi (D470)', () => {
