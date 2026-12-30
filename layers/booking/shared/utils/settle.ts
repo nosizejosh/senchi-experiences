@@ -69,7 +69,7 @@ export function statusAfterRefund(current: BookingStatus, money: { paidPesewas: 
 }
 
 /** Only these Paystack notices are stored (TRD Payments step 3) */
-export const PAYSTACK_EVENTS = ['charge.success', 'refund.processed', 'refund.failed', 'transfer.success', 'transfer.failed', 'transfer.reversed'] as const
+export const PAYSTACK_EVENTS = ['charge.success', 'refund.processed', 'refund.failed', 'transfer.success', 'transfer.failed', 'transfer.reversed', 'charge.dispute.create'] as const
 
 /**
  * The parts of a notice we keep: ids, references, amounts and statuses. The
@@ -85,21 +85,24 @@ export function noticeData(event: string, data: Record<string, unknown>) {
   // Paystack's documented refund notice gives its amount as text, "10000" (#777)
   const amount = (v: unknown) => (typeof v === 'string' && /^\d{1,10}$/.test(v) ? Number(v) : num(v))
   const refund = event.startsWith('refund.')
+  // A chargeback (#1126, D478) names its payment as a refund does. With it come the guest's email, phone and card, which stay out as ever
+  const dispute = event.startsWith('charge.dispute.')
+  const about = refund || dispute
   const kept = {
     id: (typeof data.id === 'number' || typeof data.id === 'string') ? data.id : '',
     reference: str(data.reference),
-    amount: amount(data.amount),
+    amount: dispute ? amount(data.refund_amount) ?? (tx && typeof tx === 'object' ? amount((tx as { amount?: unknown }).amount) : null) : amount(data.amount),
     currency: str(data.currency),
     status: str(data.status),
     channel: str(data.channel),
     paidAt: str(data.paid_at ?? data.paidAt),
-    transactionReference: refund ? str(data.transaction_reference) ?? (tx && typeof tx === 'object' ? str(tx.reference) : null) : null,
+    transactionReference: about ? str(data.transaction_reference) ?? (tx && typeof tx === 'object' ? str(tx.reference) : null) : null,
     refundReference: refund ? str(data.refund_reference) : null,
-    transactionId: refund ? (typeof tx === 'number' ? tx : tx && typeof tx === 'object' ? num(tx.id) : null) : null,
+    transactionId: about ? (typeof tx === 'number' ? tx : tx && typeof tx === 'object' ? num(tx.id) : null) : null,
     transferCode: event.startsWith('transfer.') ? str(data.transfer_code) : null
   }
-  // The payment a notice is about: a refund names the payment it returns
-  const reference = refund ? (kept.transactionReference ?? kept.reference) : kept.reference
+  // The payment a notice is about: a refund names the payment it returns, and a chargeback the one it takes
+  const reference = about ? (kept.transactionReference ?? kept.reference) : kept.reference
   const key = kept.id !== '' ? `${event}:${kept.id}` : kept.refundReference ? `${event}:ref:${kept.refundReference}` : null
   return { key, reference, data: kept }
 }

@@ -87,6 +87,10 @@ async function processOnce(eventId: string): Promise<string> {
     note = await settleRefund({ id: e.id, data: e.data, reference: e.reference, amountPesewas: e.amountPesewas }, e.eventType === 'refund.processed' ? 'processed' : 'failed')
     if (note === 'not ours') state = 'ignored'
   }
+  else if (e.eventType === 'charge.dispute.create') {
+    // A chargeback (#1126, D478) moves nothing here: the money is Paystack's to take, and the answer is given in Paystack. The corrective actions' look reads the notice and opens a record
+    note = 'charged back: answer it in Paystack'
+  }
   else {
     // Partner payouts (#46, D124): checked with Paystack, then the payout is marked paid or owed again
     const code = typeof (e.data as { transferCode?: unknown }).transferCode === 'string' ? (e.data as { transferCode: string }).transferCode : null
