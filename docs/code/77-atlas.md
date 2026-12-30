@@ -41,6 +41,7 @@ Row-level security is on with no policy: only the server reads them.
 - A tip (#1110) or a lead (#1111) inserts with its `source` and calls `settle()`.
 - `openContact()` and `atlasExport()` are the only ways a contact leaves, and both write the event first.
 - `atlasMeasure()` answers `atlas_coverage` for the measures (#1087), in the shape of D431's parts.
+- `atlasBehind()` is what the control room lists behind that figure (#1246): each open area and kind for the share, the experiences' names and stages for one count, from the atlas as it is now. Never a contact, a rate or a note.
 
 ## Routes (sys-admins)
 
