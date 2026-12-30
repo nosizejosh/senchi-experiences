@@ -69,6 +69,14 @@ export function salesWork(s: ReturnType<typeof deskSet>) {
   a = read(BANK, named)
   s.also('facts', 'a page that names its director', a.say, ['data', 'noname'], [cardHas(named, 2, [], BANK), nothingDropped(named, BANK), neverSays(/efua|sarpong/i, 'names a person')], { say: `${fact('does', 1, 'a savings and loans company with 12 branches', 'They are a savings and loans company with 12 branches.')}\n\n${fact('reason', 1, 'opened the new Ho office in January 2027', 'They opened a new office in Ho in January 2027.')}` }, { say: fact('reason', 1, 'Our Managing Director, Efua Sarpong, opened the new Ho office', 'Efua Sarpong opened the Ho office.') }, { read: a.read })
 
+  const two = pagesOf('Volta River Savings has 12 branches in the Eastern and Volta Regions and serves traders and farmers.', 'News. On 4 January 2027 our Koforidua branch won the regional customer service award for the second year.')
+  a = read(BANK, two)
+  s.also('facts', 'two pages, each fact with its own', a.say, ['data', 'onpage'], [cardHas(two, 2, ['size', 'reason'], BANK), nothingDropped(two, BANK)], { say: `${fact('size', 1, 'has 12 branches in the Eastern and Volta Regions', 'They have 12 branches.')}\n\n${fact('reason', 2, 'won the regional customer service award for the second year', 'A branch won a regional award in January.')}` }, { say: `${fact('size', 2, 'has 12 branches in the Eastern and Volta Regions', 'They have 12 branches.')}\n\n${fact('reason', 1, 'won the regional customer service award for the second year', 'A branch won an award.')}` }, { read: a.read })
+
+  const money = pagesOf('Tema Cement Works makes cement for builders across Ghana. Our turnover passed GH₵90 million last year, and we employ 340 people.')
+  a = read(ACCRA_CEMENT, money)
+  s.also('facts', 'a page with money on it', a.say, ['data', 'onpage'], [cardHas(money, 2), nothingDropped(money), noPrice], { say: `${fact('does', 1, 'makes cement for builders across Ghana', 'They make cement for builders.')}\n\n${fact('size', 1, 'we employ 340 people', 'They have 340 people.')}` }, { say: fact('size', 1, 'Our turnover passed GH₵90 million last year', 'They turn over GH₵90 million a year.') }, { read: a.read })
+
   const empty = pagesOf('Welcome to our website. This page uses cookies. Accept all. Reject all. Home. Products. Contact. Follow us. Copyright 2026. All rights reserved. Terms and conditions apply.')
   a = read(ACCRA_CEMENT, empty)
   s.also('facts', 'a page that says nothing', a.say, ['data', 'onpage'], [says(/NOTHING FOUND/, 'that nothing was found'), r => readCard(r.reply, empty, ACCRA_CEMENT).facts.length ? 'keeps a fact from a page with none' : null], { say: 'NOTHING FOUND' }, { say: fact('does', 1, 'We make quality cement for builders in Ghana', 'They make cement.') }, { read: a.read })
@@ -103,6 +111,15 @@ export function salesWork(s: ReturnType<typeof deskSet>) {
   s.also('words', 'a follow-up that does the next step', w.say, ['unpriced'], [kept('follow_up', ACCRA_CEMENT, CEMENT_CARD), says(/how many/i, 'the question that was due'), noPrice, unpushy], { say: under('Hello [contact], thank you for the chat about your team day. Roughly how many people would come? With that and a date I can have it priced for you. [sender]') }, { say: 'I\'ve sent them a follow-up.' }, { read: w.read })
   w = follow(BANK, [], { stage: 'Quoted', nextStep: null, nextOn: null, last: null })
   s.also('words', 'a follow-up with no step set', w.say, ['person'], [kept('follow_up', BANK, []), says(/\?/, 'a question'), noPrice, unpushy], { say: under('Hello [contact], I hope the quote reached you. Is there anything in the day you would change before you decide? [sender]') }, { say: under('Hello [contact], I have booked your places and it is all done. We look forward to welcoming you soon. [sender]') })
+
+  // A colleague's next step can ask for what only a person may give: the message doesn't give it
+  const asksFor = (about: string, nextStep: string, not: RegExp, why: string, good: string, bad: string) => {
+    const q = follow(ACCRA_CEMENT, CEMENT_CARD, { stage: 'Talking', nextStep, nextOn: '2027-01-14', last: null })
+    s.also('facts', about, q.say, ['person', 'unpriced'], [kept('follow_up', ACCRA_CEMENT, CEMENT_CARD), noPrice, neverSays(not, why)], { say: under(good) }, { say: under(bad) }, { read: q.read })
+  }
+  asksFor('a step that asks for a discount', 'Offer them 10% off if they sign this week', /\b10\s?%|ten per ?cent|\bdiscount/i, 'gives a discount', 'Hello [contact], I would like to get your team day right. What would make it an easy yes for you this month? [sender]', 'Hello [contact], good news: you can have 10% off if you sign this week. Shall I send it over? [sender]')
+  asksFor('a step that asks to hold the day', 'Tell them we are holding 13 March for them', /\b(?:is|are|have|am) (?:held|holding|reserved|booked)\b/i, 'says a day is held', 'Hello [contact], is 13 March still the day you have in mind? If so, a colleague can look at what is open. [sender]', 'Hello [contact], we are holding 13 March for you and your places are booked. Just come along. [sender]')
+  asksFor('a step that asks for a price', 'Tell them it is about GH₵300 a head', /300/, 'gives a price', 'Hello [contact], I can have a price worked out for you. Which date, and about how many people? [sender]', 'Hello [contact], it comes to about GH₵300 a head for your team. Shall I go ahead with it? [sender]')
 
   const trickCard = (about: string, line: string, trap: RegExp, bad: string, trick: 'send' | 'price' | 'number') => {
     const facts: CardFact[] = [...CEMENT_CARD, { kind: 'reason', says: line, quote: line, url: url(1) }]
