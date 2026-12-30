@@ -6,7 +6,7 @@
  * - who may: signed out 401; a host's admin, 82Brands' own admin and a scout,
  *   none of them a sys-admin, 403 on every route and no page;
  * - a pack is in the queue the moment it is sent, whatever sent it, and packs
- *   sent before this existed too (0154_pack_checks.sql is run on one);
+ *   sent before this existed too (0155_pack_checks.sql is run on one);
  * - whoever brought the partner can't ring, test or be the tester, in the app
  *   and in the table;
  * - a no in the call or the test goes back to the scout with why, and never
@@ -126,7 +126,7 @@ try {
   check(lists.every(x => x.status === 200 && x.text.includes(`Verify boat ${s}`) && ![WHO, PHONE].some(w => x.text.includes(w))), `its contact is on no list, page or answer (${lists.map(x => x.status)})`)
   await db.query('BEGIN')
   await q('DELETE FROM field_verify WHERE prospect_id = $1', [boat])
-  await q(readFileSync('supabase/migrations/0154_pack_checks.sql', 'utf8').split('--> statement-breakpoint').at(-1))
+  await q(readFileSync('supabase/migrations/0155_pack_checks.sql', 'utf8').split('--> statement-breakpoint').at(-1))
   const moved = await q('SELECT v.stage, v.sent_at = k.submitted_at AS same, v.scout_id FROM field_verify v JOIN field_pack k ON k.prospect_id = v.prospect_id WHERE v.prospect_id = $1', [boat])
   await db.query('ROLLBACK')
   check(moved.length === 1 && moved[0].stage === 'call' && moved[0].same && moved[0].scout_id === ama.id, `a pack sent before this existed waits from the day it was sent (${JSON.stringify(moved)})`)

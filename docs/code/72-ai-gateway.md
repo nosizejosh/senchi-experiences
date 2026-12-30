@@ -66,7 +66,7 @@ Calls at the same moment can each pass the cap check before either is counted, a
 | File | What it does |
 | --- | --- |
 | `layers/concierge/shared/utils/aiDesks.ts` | The registry: `AI_TOOLS` (what each touches: `reads`, `own`, `writes`), `AI_DESKS` (its words, its tools with their levels, whether it runs itself), `AI_REFUSALS`, `aiCallProblem()` |
-| `layers/concierge/shared/utils/aiDeskRules.ts` | `rules.ai-desk-<desk>`: switch, cap, alert percent, model calls, tokens, seconds |
+| `layers/concierge/shared/utils/aiDeskRules.ts` | `rules.ai-desk-<desk>`: switch, cap, alert percent, model calls, tokens, seconds. `AI_DESK_CAPS`: a desk that starts with another cap (Sales, D471) |
 | `layers/concierge/server/prompts/` | One file a version; `index.ts` names the ones in force |
 | `layers/concierge/server/utils/aiGateway.ts` | `askDesk()`, `deskState()`, `deskMonth()`, `deskRunsItself()` |
 | `layers/concierge/server/utils/deskCall.ts` | The part with no database: what the test sets run |
@@ -77,6 +77,10 @@ Calls at the same moment can each pass the cap check before either is counted, a
 | `layers/concierge/server/utils/conciergeModels.ts` | The provider adapters and the turn loop. Only the gateway uses it |
 | `layers/concierge/server/api/admin/ai-desks/` | `GET` (every desk), `POST :desk/try`, `POST tasks/:id/done`. Sys-admins only |
 | `server/database/schema/aiDesks.ts`, `supabase/migrations/0143_ai_desks.sql` | The two tables: platform-wide, row-level security on with no policy |
+
+## The desks at work
+
+- **Sales** (#1096): `sales.read`, `sales.write` and `sales.quote`, on a lead's page, none with a tool. [81](81-sales-desk.md). Its Try it still uses `sales.desk`.
 
 ## Desks that run themselves
 

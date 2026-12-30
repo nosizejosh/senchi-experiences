@@ -1,5 +1,5 @@
 {
-  "id": "fd935706-7647-4091-9a77-3d96fac61fae",
+  "id": "36b03abd-5d67-4740-97c5-96a58ba91de4",
   "prevId": "9286a4a3-e571-4610-ab82-2d97b7624400",
   "version": "7",
   "dialect": "postgresql",
@@ -21160,12 +21160,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "words": {
-          "name": "words",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "text",
@@ -21599,437 +21593,6 @@
         "field_prospect_pin_check": {
           "name": "field_prospect_pin_check",
           "value": "\"field_prospect\".\"lat\" between -90 and 90 and \"field_prospect\".\"lng\" between -180 and 180"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.field_verify": {
-      "name": "field_verify",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "prospect_id": {
-          "name": "prospect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "scout_id": {
-          "name": "scout_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stage": {
-          "name": "stage",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'call'"
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tries": {
-          "name": "tries",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "last_try_at": {
-          "name": "last_try_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "called_at": {
-          "name": "called_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "called_by": {
-          "name": "called_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "test_day": {
-          "name": "test_day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tester_id": {
-          "name": "tester_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tested_on": {
-          "name": "tested_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tested_at": {
-          "name": "tested_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "recorded_by": {
-          "name": "recorded_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "asked": {
-          "name": "asked",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "answers": {
-          "name": "answers",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "test_note": {
-          "name": "test_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failed_at": {
-          "name": "failed_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failed": {
-          "name": "failed",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "failed_note": {
-          "name": "failed_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "fee_earned_at": {
-          "name": "fee_earned_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "listed_at": {
-          "name": "listed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "listed_by": {
-          "name": "listed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "draft": {
-          "name": "draft",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "drafted_at": {
-          "name": "drafted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "wording": {
-          "name": "wording",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "wording_at": {
-          "name": "wording_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "wording_by": {
-          "name": "wording_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "field_verify_prospect_idx": {
-          "name": "field_verify_prospect_idx",
-          "columns": [
-            {
-              "expression": "prospect_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "sent_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "field_verify_stage_idx": {
-          "name": "field_verify_stage_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "stage",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "field_verify_open_idx": {
-          "name": "field_verify_open_idx",
-          "columns": [
-            {
-              "expression": "prospect_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"field_verify\".\"stage\" in ('call', 'test')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "field_verify_fee_idx": {
-          "name": "field_verify_fee_idx",
-          "columns": [
-            {
-              "expression": "prospect_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"field_verify\".\"fee_earned_at\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "field_verify_organization_id_organization_id_fk": {
-          "name": "field_verify_organization_id_organization_id_fk",
-          "tableFrom": "field_verify",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "field_verify_scout_id_user_id_fk": {
-          "name": "field_verify_scout_id_user_id_fk",
-          "tableFrom": "field_verify",
-          "tableTo": "user",
-          "columnsFrom": [
-            "scout_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "field_verify_called_by_user_id_fk": {
-          "name": "field_verify_called_by_user_id_fk",
-          "tableFrom": "field_verify",
-          "tableTo": "user",
-          "columnsFrom": [
-            "called_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "field_verify_tester_id_user_id_fk": {
-          "name": "field_verify_tester_id_user_id_fk",
-          "tableFrom": "field_verify",
-          "tableTo": "user",
-          "columnsFrom": [
-            "tester_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "field_verify_recorded_by_user_id_fk": {
-          "name": "field_verify_recorded_by_user_id_fk",
-          "tableFrom": "field_verify",
-          "tableTo": "user",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "field_verify_product_id_product_id_fk": {
-          "name": "field_verify_product_id_product_id_fk",
-          "tableFrom": "field_verify",
-          "tableTo": "product",
-          "columnsFrom": [
-            "product_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "field_verify_listed_by_user_id_fk": {
-          "name": "field_verify_listed_by_user_id_fk",
-          "tableFrom": "field_verify",
-          "tableTo": "user",
-          "columnsFrom": [
-            "listed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "field_verify_wording_by_user_id_fk": {
-          "name": "field_verify_wording_by_user_id_fk",
-          "tableFrom": "field_verify",
-          "tableTo": "user",
-          "columnsFrom": [
-            "wording_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "field_verify_prospect_same_org_fk": {
-          "name": "field_verify_prospect_same_org_fk",
-          "tableFrom": "field_verify",
-          "tableTo": "field_prospect",
-          "columnsFrom": [
-            "prospect_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "field_verify_stage_check": {
-          "name": "field_verify_stage_check",
-          "value": "\"field_verify\".\"stage\" in ('call', 'test', 'passed', 'returned', 'taken_back') and (\"field_verify\".\"stage\" in ('call', 'test')) = (\"field_verify\".\"ended_at\" is null)"
-        },
-        "field_verify_tester_check": {
-          "name": "field_verify_tester_check",
-          "value": "\"field_verify\".\"scout_id\" is null or ((\"field_verify\".\"tester_id\" is null or \"field_verify\".\"tester_id\" <> \"field_verify\".\"scout_id\") and (\"field_verify\".\"called_by\" is null or \"field_verify\".\"called_by\" <> \"field_verify\".\"scout_id\") and (\"field_verify\".\"recorded_by\" is null or \"field_verify\".\"recorded_by\" <> \"field_verify\".\"scout_id\"))"
-        },
-        "field_verify_passed_check": {
-          "name": "field_verify_passed_check",
-          "value": "\"field_verify\".\"stage\" <> 'passed' or (\"field_verify\".\"called_at\" is not null and \"field_verify\".\"tested_on\" is not null)"
-        },
-        "field_verify_failed_check": {
-          "name": "field_verify_failed_check",
-          "value": "(\"field_verify\".\"stage\" = 'returned') = (\"field_verify\".\"failed_at\" is not null) and (\"field_verify\".\"failed_at\" is null or \"field_verify\".\"failed_at\" in ('call', 'test', 'passed'))"
         }
       },
       "isRLSEnabled": false
@@ -24240,6 +23803,436 @@
         "pipeline_quote_times_check": {
           "name": "pipeline_quote_times_check",
           "value": "\"pipeline_quote\".\"quoted_at\" is null or \"pipeline_quote\".\"quoted_at\" >= \"pipeline_quote\".\"asked_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sales_batch": {
+      "name": "sales_batch",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "week": {
+          "name": "week",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quotes_out": {
+          "name": "quotes_out",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quotes_wanted": {
+          "name": "quotes_wanted",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lead_ids": {
+          "name": "lead_ids",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sales_batch_organization_id_organization_id_fk": {
+          "name": "sales_batch_organization_id_organization_id_fk",
+          "tableFrom": "sales_batch",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "sales_batch_organization_id_week_pk": {
+          "name": "sales_batch_organization_id_week_pk",
+          "columns": [
+            "organization_id",
+            "week"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sales_card": {
+      "name": "sales_card",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lead_id": {
+          "name": "lead_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "facts": {
+          "name": "facts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "read_by": {
+          "name": "read_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sales_card_organization_id_organization_id_fk": {
+          "name": "sales_card_organization_id_organization_id_fk",
+          "tableFrom": "sales_card",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "sales_card_read_by_user_id_fk": {
+          "name": "sales_card_read_by_user_id_fk",
+          "tableFrom": "sales_card",
+          "tableTo": "user",
+          "columnsFrom": [
+            "read_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "sales_card_lead_same_org_fk": {
+          "name": "sales_card_lead_same_org_fk",
+          "tableFrom": "sales_card",
+          "tableTo": "pipeline_lead",
+          "columnsFrom": [
+            "lead_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sales_card_lead_unique": {
+          "name": "sales_card_lead_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "lead_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sales_draft": {
+      "name": "sales_draft",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lead_id": {
+          "name": "lead_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "about": {
+          "name": "about",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "messages": {
+          "name": "messages",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "figures": {
+          "name": "figures",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'writing'"
+        },
+        "approval_id": {
+          "name": "approval_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "asked_by": {
+          "name": "asked_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ready_by": {
+          "name": "ready_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ready_at": {
+          "name": "ready_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "sales_draft_once_idx": {
+          "name": "sales_draft_once_idx",
+          "columns": [
+            {
+              "expression": "lead_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "about",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"sales_draft\".\"status\" <> 'dropped'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sales_draft_lead_idx": {
+          "name": "sales_draft_lead_idx",
+          "columns": [
+            {
+              "expression": "lead_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sales_draft_organization_id_organization_id_fk": {
+          "name": "sales_draft_organization_id_organization_id_fk",
+          "tableFrom": "sales_draft",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "sales_draft_booking_id_booking_id_fk": {
+          "name": "sales_draft_booking_id_booking_id_fk",
+          "tableFrom": "sales_draft",
+          "tableTo": "booking",
+          "columnsFrom": [
+            "booking_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sales_draft_approval_id_approval_id_fk": {
+          "name": "sales_draft_approval_id_approval_id_fk",
+          "tableFrom": "sales_draft",
+          "tableTo": "approval",
+          "columnsFrom": [
+            "approval_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "sales_draft_asked_by_user_id_fk": {
+          "name": "sales_draft_asked_by_user_id_fk",
+          "tableFrom": "sales_draft",
+          "tableTo": "user",
+          "columnsFrom": [
+            "asked_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "sales_draft_ready_by_user_id_fk": {
+          "name": "sales_draft_ready_by_user_id_fk",
+          "tableFrom": "sales_draft",
+          "tableTo": "user",
+          "columnsFrom": [
+            "ready_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "sales_draft_lead_same_org_fk": {
+          "name": "sales_draft_lead_same_org_fk",
+          "tableFrom": "sales_draft",
+          "tableTo": "pipeline_lead",
+          "columnsFrom": [
+            "lead_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sales_draft_kind_check": {
+          "name": "sales_draft_kind_check",
+          "value": "\"sales_draft\".\"kind\" in ('approach', 'follow_up', 'quote')"
+        },
+        "sales_draft_status_check": {
+          "name": "sales_draft_status_check",
+          "value": "\"sales_draft\".\"status\" in ('writing', 'written', 'ready', 'failed', 'dropped')"
+        },
+        "sales_draft_quote_check": {
+          "name": "sales_draft_quote_check",
+          "value": "(\"sales_draft\".\"kind\" = 'quote') = (\"sales_draft\".\"booking_id\" is not null)"
         }
       },
       "isRLSEnabled": false

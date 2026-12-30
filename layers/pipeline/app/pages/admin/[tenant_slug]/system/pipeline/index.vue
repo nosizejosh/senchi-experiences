@@ -200,6 +200,8 @@ const importing = ref(false)
     </template>
 
     <AdminRuleSettings group="pipeline" @saved="refresh" />
+    <AdminRuleSettings group="sales-desk" />
+    <SalesDeskLook />
 
     <UModal v-model:open="adding" title="Add a lead" description="Give it a next step and a day, so it is never forgotten.">
       <template #body>

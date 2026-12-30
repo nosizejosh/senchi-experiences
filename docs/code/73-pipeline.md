@@ -2,6 +2,8 @@
 
 Leads 82Brands is trying to win, and how long a quote takes (#1095, D439, D440). Everything is in `layers/pipeline/`; the manual page is [73 The pipeline](../manual/73-pipeline.md), the test plan `docs/test-plans/pipeline.md`.
 
+The AI Sales desk's research cards, drafts and batches are in [81](81-sales-desk.md).
+
 ## Tables (migration 0144)
 
 | Table | What |
