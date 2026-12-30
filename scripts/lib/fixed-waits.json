@@ -62,6 +62,7 @@
   "theme-bundle-alert-check.mjs": 3,
   "trail-check.mjs": 2,
   "trail-flow-check.mjs": 11,
+  "trip-days-check.mjs": 1,
   "two-factor-check.mjs": 2,
   "ui-sweep.mjs": 2,
   "weather-change-check.mjs": 1,
