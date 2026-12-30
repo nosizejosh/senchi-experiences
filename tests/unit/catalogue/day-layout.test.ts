@@ -1,7 +1,7 @@
 /** The day against the sky: suggested times for an occasion's stops (#111, D40) */
 import { describe, expect, it } from 'vitest'
 import { DAY_DEFAULTS, ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
-import { driveByRoad, guessKind, insertStop, layoutDay, moveStop, moveToDay, nudgeStop, previewStart, roundUpClock, startOptions, toClock, toMinutes, type LayoutItem, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
+import { driveByRoad, driveStop, guessKind, insertStop, layoutDay, moveStop, moveToDay, nudgeStop, previewStart, roundUpClock, startOptions, toClock, toMinutes, type LayoutItem, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
 
 // These days are laid out around a 90-minute drive, so their times stay round; the site's own default is held to the travel estimate in trip-place.test.ts (D470)
 DAY_DEFAULTS.driveMinutes = 90
@@ -300,6 +300,12 @@ describe('the drive from Accra is the estimate the rest of the site shows (#1270
     // Dinner closes the day, whatever its place in the list; a stop on another day isn't the first
     expect(minutes([{ product: 'dinner', label: 'Riverside dinner', kind: 'meal', durationMinutes: null, place: at.senchi }, { ...cruise, place: at.akosombo }])).toBe(120)
     expect(minutes([{ ...cruise, place: at.akosombo, day: 1 }, { ...stay, place: at.senchi }])).toBe(110)
+  })
+  it('is named after the stop its minutes are to, dinner listed first or not', () => {
+    const dinner = { product: 'dinner', label: 'Riverside dinner', kind: 'meal' as const, durationMinutes: null, place: at.senchi }
+    expect(driveStop([dinner, { ...cruise, place: at.akosombo }, { ...stay, place: at.senchi }])?.product).toBe(cruise.product)
+    expect(driveStop([{ ...cruise, place: null }, { ...stay, place: at.senchi }])?.product).toBe(stay.product)
+    expect(driveStop([{ ...cruise, place: null }])).toBeNull()
   })
   it('is said, and the day follows it', () => {
     const stops = [transfer, { ...cruise, place: at.akosombo }, lunch]

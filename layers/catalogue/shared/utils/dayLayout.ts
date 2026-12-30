@@ -183,10 +183,15 @@ const ACCRA = START_PLACES.find(p => p.slug === 'accra')!
  * booked, so a booking keeps the drive it was made with (D267, D275).
  */
 export function driveByRoad(R: DayRules, stops: LayoutStop[], road: RoadRules): DayRules {
-  const typed = stops.map(s => s.kind ? s : { ...s, kind: guessKind(s.product, s.label) }).filter(s => s.place && !s.out && s.kind !== 'transfer' && s.kind !== 'add_on')
-  const first = typed.filter(s => s.kind !== 'stay_night' && !s.day).sort((a, b) => Number(isDinner(a)) - Number(isDinner(b)))[0] ?? typed.find(s => s.kind === 'stay_night')
+  const first = driveStop(stops)
   // A stop in Accra itself is still a drive across town
   return first?.place ? { ...R, driveMinutes: Math.max(15, shownMinutes(travelMinutes(ACCRA, first.place, road))) } : R
+}
+
+/** The stop the drive from Accra goes to: the page names its town, so the time and the name are always one place's */
+export function driveStop(stops: LayoutStop[]): LayoutStop | null {
+  const placed = stops.map(s => s.kind ? s : { ...s, kind: guessKind(s.product, s.label) }).filter(s => s.place && !s.out && s.kind !== 'transfer' && s.kind !== 'add_on')
+  return placed.filter(s => s.kind !== 'stay_night' && !s.day).sort((a, b) => Number(isDinner(a)) - Number(isDinner(b)))[0] ?? placed.find(s => s.kind === 'stay_night') ?? null
 }
 
 /**

@@ -562,13 +562,19 @@ const layoutStops = computed<LayoutStop[]>(() => stops.value.map(s => ({
   place: whereOf(s.product).place,
   ...(s.arrivals?.length ? { arrivals: s.arrivals.map((a, i) => ({ at: a.at, day: a.out ? homeDay(a) : hasStayStops.value ? a.day ?? 0 : 0, ride: a.share ? lineFor(s.product, i)?.ride?.n : undefined })), waitMinutes: optionFor(s.product)?.pickup?.waitMinutes ?? null, ...(s.arrivals[0]!.out ? { out: true, leadMinutes: optionFor(s.product)?.dropoff?.leadMinutes ?? null } : {}) } : {})
 })))
-/** How the day is laid out: the trip's nights and System → Planner's rules */
 /** Where they are going, from this phone (#1270, D470) */
 const { to: goingTo } = useTrip()
-const onMap = computed(() => stopsToBeNear(layoutStops.value.map(s => ({ ...s, kind: kindOf(s), town: whereOf(s.product).town }))))
+/** The stops with a place, in the order of the day */
+const onMap = computed(() => {
+  const order = day.value.flatMap(i => i.type === 'stop' ? [i.product] : [])
+  return stopsToBeNear(layoutStops.value.map(s => ({ ...s, kind: kindOf(s), town: whereOf(s.product).town })).sort((a, b) => order.indexOf(a.product) - order.indexOf(b.product)))
+})
 /** What to sleep near: the day's stops, or with none on the map yet, the place they chose */
 const doing = computed(() => onMap.value.length || !goingTo.value ? onMap.value : [{ product: '', noun: goingTo.value.name, place: { lat: goingTo.value.lat, lng: goingTo.value.lng }, town: goingTo.value.name }])
-const layoutOpts = computed(() => ({ nights: nights.value, rules: driveByRoad(plannerRules.value.day, layoutStops.value, plannerRules.value.road), driveTo: (onMap.value.find(s => !layoutStops.value.find(x => x.product === s.product)?.day) ?? null)?.town ?? stayStops.value.map(s => whereOf(s.product).town)[0] ?? null, road: plannerRules.value.road, airportWait: plannerRules.value.pickup.waitMinutes, airportLead: plannerRules.value.pickup.leadMinutes }))
+/** Where the drive from Accra goes: the stop its minutes are to */
+const driveTown = computed(() => { const to = driveStop(layoutStops.value); return to ? whereOf(to.product).town : null })
+/** How the day is laid out: the trip's nights and System → Planner's rules */
+const layoutOpts = computed(() => ({ nights: nights.value, rules: driveByRoad(plannerRules.value.day, layoutStops.value, plannerRules.value.road), driveTo: driveTown.value, road: plannerRules.value.road, airportWait: plannerRules.value.pickup.waitMinutes, airportLead: plannerRules.value.pickup.leadMinutes }))
 /* The flight home (#644, D298): its own day, and the car it needs, as the server works it out */
 const lastDay = computed(() => hasStayStops.value ? nights.value : 0)
 const homeDay = (a: Arrival) => Math.min(a.day ?? lastDay.value, lastDay.value + 1)
