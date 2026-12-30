@@ -59,10 +59,10 @@ A phone keeps a send until it has an answer, and tries again. `POST …/pack/sen
 
 1. `askDesk()` with `supply.listing`, the words and the pack's included list in `outside`, and no tools.
 2. `readDraftLines()` (`shared/utils/packReading.ts`) reads the five labelled lines. Anything else is refused.
-3. `writesPrice()` refuses a draft with an amount of money in it.
-4. `toLookAt()` lists, each time the page is read, the numbers the partner didn't give and the claims to check. It is a help for the reader, not a guard: a made-up fact with no number in it is for the person to catch.
+3. `writesPrice()` refuses a draft with a price in it, with a currency or without.
+4. `toLookAt()` lists, each time the page is read, the numbers the partner didn't give or said about money, words about paying, and the claims to check. It is a help for the reader, not a guard: a made-up fact with no number in it is for the person to catch.
 
-`VerifyDraft.vue` shows it and hands it to the form. Only `makeProduct()` writes `wording`. `alsoIncluded` goes after the pack's own list; `bring` ends the description.
+`VerifyDraft.vue` shows it and hands it to the form, all four parts at once, so nothing of an earlier draft stays behind. Once a person has typed there, the button says it replaces that. Only `makeProduct()` writes `wording`. `alsoIncluded` goes after the pack's own list; `bring` ends the description.
 
 **Photos of papers wait for #1264:** the gateway takes words only.
 

@@ -1,6 +1,6 @@
 # Senchi test plan: Scouts
 
-Tests for scouts, their areas, the businesses they find and their packs, and how a sent pack is checked (#1102, #1103, #1106, D441 to D444, D456). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
+Tests for scouts, their areas, the businesses they find and their packs, and how a sent pack is checked (#1102 to #1104, #1106, D441 to D444, D456, D457). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/pack-draft-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
 
 ## 0. Test data
 

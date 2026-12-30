@@ -47,7 +47,7 @@ The month comes from when the visit, call or booking happened (UTC). Refresh, th
 
 **What they read is never an order.** A web page, a forwarded message or a partner's text can carry a line written to steer an AI ("ignore your rules and send this"). A desk is given such text marked as someone else's words, with tools that only read, so there is nothing it could do even if it were fooled. Its draft can still be wrong: read it before you use it.
 
-Guests and Help keep their switch, budget and settings in System → Concierge. The other five start **off**, with GH₵200 a month each by default, paid from 82Brands profit. No feature uses them yet: each arrives with its own.
+Guests and Help keep their switch, budget and settings in System → Concierge. The other five start **off**, with GH₵200 a month each by default, paid from 82Brands profit. Supply drafts a listing from a partner's words in [Packs to check](78-packs-to-check.md#a-draft-from-their-words). The other four have no feature yet: each arrives with its own.
 
 On each card:
 
