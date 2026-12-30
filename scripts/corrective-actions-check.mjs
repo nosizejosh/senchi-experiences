@@ -55,11 +55,12 @@ const API = '/api/admin/corrective-actions'
 const TABLES = ['corrective_action_event', 'corrective_action', 'corrective_review', 'corrective_rule_day', 'corrective_look']
 const SETTINGS = `key IN ('rules.corrective-actions', 'rules.corrective-owners', 'rules.r37', 'rules.r12')`
 const DAY = 86_400_000
+const OURS = 'https://github.com/nosizejosh/senchi-experiences/pull/1224'
 const day = n => new Date(Date.now() + n * DAY).toISOString().slice(0, 10)
 const org = (await one('SELECT id FROM organization WHERE is_platform')).id
 const deal = await one(`SELECT s.id, s.host_organization_id AS host, s.partner_organization_id AS partner FROM partnership s JOIN organization o ON o.id = s.partner_organization_id JOIN organization h ON h.id = s.host_organization_id WHERE o.slug = 'dodi-world' AND h.slug = 'senchi'`)
 if (!deal) throw new Error('Seed the catalogue first')
-const made = { products: [], codes: [], events: [], entries: [], chats: [] }
+const made = { products: [], codes: [], events: [], entries: [], chats: [], changes: [] }
 let ip = 0
 const from = () => `10.96.${Math.floor(++ip / 250)}.${ip % 250 + 1}`
 
@@ -99,7 +100,7 @@ const answer = async (id, held, words = 'I asked the partner and three guests ab
 const events = async id => (await q('SELECT what FROM corrective_action_event WHERE action_id = $1 ORDER BY created_at, id', [id])).map(e => e.what).join(' ')
 /** A checklist item closes one without waiting for a setting to change */
 async function close(id, cause = 'something_else') {
-  for (const body of [{}, { cause }, { code: false }, { changedKind: 'checklist_item', changedRef: 'Pier checklist, line 4' }]) {
+  for (const body of [{}, { cause }, cause === 'software' ? { code: true, pullRequest: OURS } : { code: false }, { changedKind: 'checklist_item', changedRef: 'Pier checklist, line 4' }]) {
     const r = await step(id, body)
     if (r.status !== 200) throw new Error(`closing returned ${said(r)}`)
   }
@@ -186,6 +187,25 @@ async function work() {
   await look()
   same(`${await many('refund')} ${await events(back.id)}`, '1 opened again', 'the same partner\'s no is added to it; a guest who cancelled isn\'t a failure')
 
+  // Staff call a day off with a full refund, which is for a partner or the weather stopping it; Paystack refuses the first try and it is sent again by hand
+  const off = await trip(walk)
+  const gone = (status, reason, ago) => q(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status, created_at) SELECT gen_random_uuid(), organization_id, booking_id, id, 90000, $2, $3, now() - make_interval(secs => $4::int) FROM payment WHERE reference = $1`, [off.reference, reason, status, ago])
+  await gone('failed', 'cancelled', 2)
+  await q(`UPDATE booking SET status = 'cancelled', cancel_reason = 'guest' WHERE code = $1`, [off.code])
+  await gone('pending', 'admin', 1)
+  await look()
+  same(await many('refund'), 1, 'a guest\'s own cancellation sent again by hand is still theirs')
+  await q(`UPDATE booking SET cancel_reason = 'full_refund' WHERE code = $1`, [off.code])
+  await look()
+  const called = await newest('refund')
+  same(`${await many('refund')} ${called.title} ${called.subjects.length}`, '2 GH₵900 went back when the day was called off 0', 'one staff called off, on a stop of the host\'s own')
+  await q(`UPDATE payment_refund SET status = 'failed' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [off.code])
+  await look()
+  same((await row(called.id)).step, 'void', 'Paystack refused it a day later, so nothing had gone back')
+  await gone('processed', 'cancelled', 0)
+  await look()
+  same(`${await many('refund')} ${(await newest('refund')).step}`, '3 contain', 'and it does go in the end: a record of its own')
+
   console.log('== a chargeback')
   const dispute = Math.floor(Date.now() / 1000)
   const notice = { id: dispute, refund_amount: 62000, currency: 'GHS', status: 'awaiting-merchant-feedback', resolution: null, transaction: { id: first.charge, reference: first.reference, amount: first.amount, authorization: { last4: '4081', bin: '408408' } }, customer: { first_name: 'Adwoa', last_name: 'Fixcheck', email: GUEST.email, phone: GUEST.phone }, bin: '408408', last4: '4081' }
@@ -250,6 +270,18 @@ async function work() {
   same(said(await admin('POST', `${API}/answers`, wrong)), '409 This answer was marked already.', 'a second mark')
   same(JSON.stringify((await admin('GET', `${API}/answers?conversation=${chat}`)).json.marks), JSON.stringify([{ message: 1, number: ai.number }]), 'the chat shows it')
 
+  await q(`UPDATE concierge_conversation SET messages = messages || $2::jsonb WHERE id = $1`, [chat, JSON.stringify([{ from: 'concierge', text: 'It is free.', at: new Date().toISOString() }])])
+  await q('BEGIN')
+  await q(`SELECT pg_advisory_xact_lock(hashtext('corrective_actions'))`)
+  let through = false
+  const queued = admin('POST', `${API}/answers`, { ...wrong, message: 2, words: 'It said free; it is GH₵80 each.' }).then((r) => { through = true; return r })
+  // Seen waiting for the lock, or through without it
+  const waits = async () => Number((await one(`SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`)).n)
+  await waitFor(async () => through || await waits() > 0, Boolean)
+  const waited = !through
+  await q('COMMIT')
+  same(`${waited} ${(await queued).status}`, 'true 200', 'two records can\'t open at once: the second waits its turn')
+
   console.log('== the steps, in order')
   const id = rating.id
   same(said(await step(id, { step: 'prevent', changedKind: 'checklist_item', changedRef: 'Pier checklist, line 4' })), '409 It is at another step now. Close it and open it again.', 'the last step first')
@@ -262,17 +294,24 @@ async function work() {
   same((await step(id, { cause: 'no_instruction' })).json?.step, 'correct', 'the cause')
   same(said(await step(id, { code: true })), '422 A change to the app\'s code names its pull request.', 'a code fix with no pull request')
   same((await step(id, { code: true, pullRequest: 'https://github.com/someone/else/pull/1' })).status, 422, 'or somebody else\'s')
-  same((await step(id, { code: true, pullRequest: 'https://github.com/nosizejosh/senchi-experiences/pull/1224' })).json?.step, 'prevent', 'with ours')
+  same((await step(id, { code: true, pullRequest: OURS })).json?.step, 'prevent', 'with ours')
 
   console.log('== it can\'t close without something lasting that changed')
   same((await step(id)).status, 422, 'nothing named')
   same((await step(id, { changedKind: 'runbook_step', changedRef: ' - ' })).status, 422, 'no name')
   same(said(await step(id, { changedKind: 'test', changedRef: 'walk-start.test.ts' })), '422 A test names the pull request that added it.', 'a test with no pull request')
-  const before = await one(`SELECT id FROM setting_change WHERE created_at < $1 LIMIT 1`, [startedAt]) ?? await one(`INSERT INTO setting_change (id, key, after, reason, created_at) VALUES (gen_random_uuid(), 'rules.r5', '{}', 'check', now() - interval '3 days') RETURNING id`)
+  const before = await one(`INSERT INTO setting_change (id, key, after, reason, created_at) VALUES (gen_random_uuid(), 'rules.r5', '{}', 'check', now() - interval '3 days') RETURNING id`)
+  made.changes.push(before.id)
   same((await step(id, { changedKind: 'setting', changedRef: before.id })).status, 422, 'a setting changed before it opened')
   const r12 = (await admin('GET', '/api/admin/rulebook/R12')).json
   same((await admin('PUT', '/api/admin/rulebook/R12', { settings: { ...r12.settings, per10Trips: 4 }, reason: 'A check of what changed', basedOn: r12.updatedAt })).status, 200, 'then R12\'s limit does change')
   let sheet = (await admin('GET', `${API}/${id}`)).json
+  const twice = async (n) => { const r = (await admin('GET', '/api/admin/rulebook/R12')).json; await admin('PUT', '/api/admin/rulebook/R12', { settings: { ...r.settings, per10Trips: n }, reason: 'A check of what lasted', basedOn: r.updatedAt }) }
+  const first12 = sheet.changes.find(c => c.kind === 'rule_limit')
+  await twice(3)
+  same((await step(id, { changedKind: 'rule_limit', changedRef: first12.ref })).status, 422, 'put back since, it didn\'t last')
+  await twice(4)
+  sheet = (await admin('GET', `${API}/${id}`)).json
   const limit = sheet.changes.find(c => c.kind === 'rule_limit')
   same(limit?.says, 'R12 Groups that bring the next organiser: New organisers for every 10 group trips, at least 3 → 4', 'and is offered')
   same((await step(id, { changedKind: 'setting', changedRef: limit.ref })).status, 422, 'as a limit, not as some other setting')
@@ -302,6 +341,8 @@ async function work() {
   await rate(await trip(walk, 1), 5)
   await look()
   same(`${(await row(id)).step} ${(await one(`SELECT facts->>'seen' AS n FROM corrective_action_event WHERE action_id = $1 AND what = 'held'`, [id]))?.n}`, 'held 1', 'a good rating since shows that it held')
+  const rated = await newest('rating')
+  same(rated.id, id, 'still one record for it all')
   await close(charged.id, 'dishonesty')
   await closedAgo(charged.id, 31)
   await look()
@@ -310,9 +351,17 @@ async function work() {
   await close(test.id)
   same((await answer(test.id, false, 'Nana went again and the path was still flooded.')).json?.step, 'contain', 'or that it came back, any day after')
   await close(scan.id, 'software')
-  issues = [issue(910, 'c-0000000000000002', { created_at: new Date(Date.now() + 5000).toISOString() })]
+  issues = [issue(906, 'd-0000000000000009')]
   await look()
-  same(`${(await row(scan.id)).round} ${await many('security')}`, '2 1', 'a finding listed again came back')
+  const other = await newest('security')
+  await close(other.id)
+  issues = [issue(910, 'c-0000000000000002 d-0000000000000009', { created_at: new Date(Date.now() + 5000).toISOString() })]
+  await look()
+  same(`${(await row(scan.id)).round} ${(await row(other.id)).round} ${await many('security')}`, '2 2 2', 'two findings of two records, listed again in one issue: both came back')
+  await step(other.id)
+  await step(other.id, { cause: 'software' })
+  await step(other.id, { code: false })
+  same(said(await step(other.id, { changedKind: 'checklist_item', changedRef: 'Release checklist, line 2' })), '422 The app did something wrong, so name the pull request that put it right.', 'the app\'s own fault can\'t close without its pull request')
 
   console.log('== a rule that stays over its limit doesn\'t pass')
   await close(long.id)
@@ -323,6 +372,7 @@ async function work() {
   await q(`UPDATE corrective_action SET check_from = now() - interval '1 day' WHERE id = $1`, [long.id])
   await look()
   same((await row(long.id)).step, 'check', 'over it for 13 days since the fix: it waits')
+  same(said(await answer(long.id, true)), '409 The app is still looking at this one. It asks you when it can\'t say.', 'and nobody can say it held meanwhile')
   await closedAgo(long.id, 14)
   await look()
   same(`${(await row(long.id)).step} ${(await row(long.id)).round}`, 'contain 2', 'for 14: it came back')
@@ -335,7 +385,7 @@ async function work() {
   same((await row(long.id)).step, 'held', 'inside its limit since: it held')
 
   console.log('== three with one cause')
-  await q(`UPDATE corrective_action SET cause = NULL, cause_at = NULL WHERE closed_at IS NULL`)
+  await q(`UPDATE corrective_action_event SET facts = facts - 'cause' WHERE what = 'cause'`)
   const [a, b] = [back.id, (await newest('rule')).id]
   for (const x of [a, b]) { await step(x); await step(x, { cause: 'partner' }) }
   same((await list()).reviews.length, 0, 'two')
@@ -343,14 +393,15 @@ async function work() {
   await step(ai.id, { cause: 'partner' })
   await look()
   page = await list()
-  same(page.reviews.map(x => `${x.cause} ${x.records} ${x.numbers.length}`).join(), 'partner 3 3', 'the third opens one task')
+  same(page.reviews.map(x => `${x.cause} ${x.numbers.length}`).join(), 'partner 3', 'the third opens one task')
+  same(said(await admin('POST', `${API}/reviews/${page.reviews[0].id}/done`, { words: 'Fixcheck and two others had the same partner.' })), '422 Leave the guest\'s name out. The booking\'s code is enough.', 'a guest\'s name in what was found')
   same((await admin('POST', `${API}/reviews/${page.reviews[0].id}/done`, { words: 'All three are one partner; the agreement now says who rings whom.' })).status, 200, 'done')
   await look()
   same((await list()).reviews.length, 0, 'and the same three don\'t open another')
 
   console.log('== late ones')
   const r37 = async () => (await admin('GET', '/api/admin/control-room')).json.rules.find(x => x.id === 'R37')
-  await q(`UPDATE corrective_action SET opened_at = now(), updated_at = now() WHERE step NOT IN ('check', 'held')`)
+  await q(`UPDATE corrective_action SET opened_at = now(), updated_at = now() WHERE step NOT IN ('check', 'held', 'void')`)
   await look()
   same((await r37()).state, 'green', 'R37 with none late')
   const waiting = await row(test.id)
@@ -373,6 +424,9 @@ async function work() {
   await q(`UPDATE trip_rating SET left_out_at = now(), left_out_reason = 'A test booking' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [lab.code])
   await look()
   same(`${fake.id !== id} ${(await row(fake.id)).step}`, 'true void', 'left out by 82Brands, so nothing had happened')
+  await q(`UPDATE trip_rating SET left_out_at = NULL, left_out_reason = NULL WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [lab.code])
+  await look()
+  same((await row(fake.id)).step, 'contain', 'counted again, it is open again')
 
   console.log('== the settings')
   const set = (await admin('GET', '/api/admin/rules/corrective-actions')).json
@@ -380,7 +434,7 @@ async function work() {
   await refund(small, 300)
   same((await admin('PUT', '/api/admin/rules/corrective-actions', { settings: { ...set.settings, refundCedis: 200 }, reason: 'A check of the amount', basedOn: set.updatedAt })).status, 200, 'the amount down to GH₵200')
   await look()
-  same(await many('refund'), 1, 'GH₵300 that went back before isn\'t one now')
+  same(await many('refund'), 3, 'GH₵300 that went back before isn\'t one now')
   const owners = (await admin('GET', `${API}/owners`)).json
   same([...new Set(owners.kinds.map(k => k.owner))].join(), 'platform-owner', 'the platform\'s owner has them all')
   const mine = Object.fromEntries(owners.kinds.map(k => [k.kind, k.owner]))
@@ -434,6 +488,7 @@ finally {
     await q(`DELETE FROM platform_setting WHERE ${SETTINGS}`)
     await q('INSERT INTO platform_setting SELECT * FROM before_settings')
     await q(`DELETE FROM setting_change WHERE ${SETTINGS} AND created_at >= $1`, [startedAt])
+    await q('DELETE FROM setting_change WHERE id = ANY($1)', [made.changes])
   })
   await undo('R37\'s series', async () => { await q(`DELETE FROM rule_measure WHERE measure = 'capa_clocks'`); await q('INSERT INTO rule_measure SELECT * FROM before_measures') })
   await undo('the bookings', async () => {

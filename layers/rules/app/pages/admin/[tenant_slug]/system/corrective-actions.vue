@@ -85,7 +85,7 @@ const COUNTS = [['open', 'Open'], ['late', 'Late'], ['recurred', 'Came back'], [
         <h2 id="corrective-causes" class="text-base font-semibold text-highlighted">One cause, too many times</h2>
         <ul class="divide-y divide-default rounded-lg border border-default">
           <li v-for="r in data.reviews" :key="r.id" class="flex flex-wrap items-center justify-between gap-3 p-3 text-sm" :data-review="r.cause">
-            <div class="min-w-0"><p class="font-medium text-highlighted">{{ CORRECTIVE_CAUSES[r.cause] }}</p><p class="text-muted">{{ r.records }} records: <button v-for="n in r.numbers" :key="n" type="button" class="mr-2 text-primary underline" @click="open(n)">#{{ n }}</button></p></div>
+            <div class="min-w-0"><p class="font-medium text-highlighted">{{ CORRECTIVE_CAUSES[r.cause] }}</p><p class="text-muted">{{ r.numbers.length }} records: <button v-for="n in r.numbers" :key="n" type="button" class="mr-2 text-primary underline" @click="open(n)">#{{ n }}</button></p></div>
             <UButton label="I looked at them together" size="sm" color="neutral" variant="outline" @click="review = r" />
           </li>
         </ul>

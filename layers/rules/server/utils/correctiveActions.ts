@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, notLike, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNotNull, isNull, notLike, sql } from 'drizzle-orm'
 import { booking, bookingPayer, conciergeConversation, correctiveAction, correctiveActionEvent, correctiveLook, correctiveReview, organization, partnership, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { RULE_GROUPS } from '~~/server/utils/ruleGroups'
@@ -9,12 +9,12 @@ import { rulesAsMade, rulesDiff } from '../../../shared/shared/utils/ruleSetting
 import { workOutNow } from '../measures/series'
 import { businessRule, PLATFORM_OWNER, ruleGroupFor } from '../../shared/utils/rulebook'
 import {
-  clocksOf, CORRECTIVE_CAUSES, CORRECTIVE_KINDS, CORRECTIVE_TEXT, correctiveOwners, dueAt, guestProblem, heldAfterDays, isLate, isOpen, isPullRequest, KIND_LIST, LASTING, nextStep, wordsProblem,
+  clocksOf, CORRECTIVE_CAUSES, CORRECTIVE_KINDS, CORRECTIVE_RULES, CORRECTIVE_TEXT, correctiveOwners, dueAt, guestProblem, heldAfterDays, isLate, isOpen, isPullRequest, KIND_LIST, LASTING, nextStep, wordsProblem,
   type CorrectiveCause, type CorrectiveKind, type CorrectiveStep, type HandStep, type LastingKind
 } from '../../shared/utils/correctiveAction'
 import { repoPage } from './correctiveActionScan'
 import { again, correctiveOrg, openCorrectiveAction, type CorrectiveTx } from './correctiveActionOpen'
-import { ownersNow, reviewCauses } from './correctiveActionLook'
+import { causesFound, ownersNow, reviewCauses } from './correctiveActionLook'
 import { ruleLimits } from './rulebook'
 
 /**
@@ -35,10 +35,11 @@ type Row = typeof correctiveAction.$inferSelect
 const DAY_MS = 86_400_000
 const org = async () => await correctiveOrg() ?? (() => { throw new CorrectiveError(503, 'The platform\'s own organisation isn\'t there yet') })()
 
-/** The people on the bookings a record is about: their names are what mustn't be typed */
-async function namesOn(actionId: string): Promise<string[]> {
+/** The people on the bookings some records are about: their names are what mustn't be typed */
+async function namesOn(actionIds: string[]): Promise<string[]> {
+  if (!actionIds.length) return []
   const db = getAdminDB()
-  const events = await db.select({ facts: correctiveActionEvent.facts }).from(correctiveActionEvent).where(eq(correctiveActionEvent.actionId, actionId))
+  const events = await db.select({ facts: correctiveActionEvent.facts }).from(correctiveActionEvent).where(inArray(correctiveActionEvent.actionId, actionIds))
   const codes = [...new Set(events.flatMap(e => typeof e.facts.booking === 'string' ? [e.facts.booking] : []))]
   if (!codes.length) return []
   const [leads, payers] = await Promise.all([
@@ -93,9 +94,11 @@ const EVENT = { contain: 'contained', cause: 'cause', correct: 'corrected', prev
  */
 export async function takeStep(id: string, input: StepInput, by: string) {
   const mine = await org()
-  const words = checked(input.words, await namesOn(id))
+  // Read before the row is held: a second connection asked for inside could wait for one that waits for us
+  const names = await namesOn([id])
+  const words = checked(input.words, names)
   const pr = input.pullRequest?.trim() || null
-  if (pr && !isPullRequest(pr, repoPage())) throw new CorrectiveError(422, `Paste the pull request's address: ${repoPage()}/pull/…`)
+  if (pr && !isPullRequest(pr, repoPage().replace(/\/[^/]+$/, ''))) throw new CorrectiveError(422, `Paste the pull request's address: ${repoPage()}/pull/…`)
   if (input.step === 'cause' && !Object.hasOwn(CORRECTIVE_CAUSES, input.cause ?? '')) throw new CorrectiveError(422, 'Choose the cause from the list.')
   if (input.step === 'correct' && input.code && !pr) throw new CorrectiveError(422, 'A change to the app\'s code names its pull request.')
   const clocks = clocksOf(await ruleLimits('R37'))
@@ -103,7 +106,7 @@ export async function takeStep(id: string, input: StepInput, by: string) {
     const a = await held(tx, id, mine, input.basedOn)
     if (a.step !== input.step) throw new CorrectiveError(409, isOpen(a.step) ? 'It is at another step now. Close it and open it again.' : 'It is closed.')
     const now = new Date()
-    const lasting = input.step === 'prevent' ? await whatChanged(tx, a, input, pr) : null
+    const lasting = input.step === 'prevent' ? await whatChanged(tx, a, input, pr, names) : null
     const next = nextStep(input.step)
     await tx.update(correctiveAction).set({
       step: next, updatedAt: now,
@@ -118,7 +121,9 @@ export async function takeStep(id: string, input: StepInput, by: string) {
 }
 
 /** The lasting thing a preventive action names, found where the app has it, and only if it changed since the record opened */
-async function whatChanged(tx: CorrectiveTx, a: Row, input: StepInput, pr: string | null): Promise<{ kind: LastingKind, ref: string, says: string }> {
+async function whatChanged(tx: CorrectiveTx, a: Row, input: StepInput, pr: string | null, names: string[]): Promise<{ kind: LastingKind, ref: string, says: string }> {
+  // The app did something wrong, so something in it was put right: the record says where (#1126)
+  if (a.cause === 'software' && !pr && !await tx.$count(correctiveActionEvent, and(eq(correctiveActionEvent.actionId, a.id), eq(correctiveActionEvent.round, a.round), isNotNull(correctiveActionEvent.pullRequest)))) throw new CorrectiveError(422, 'The app did something wrong, so name the pull request that put it right.')
   const kind = input.changedKind as LastingKind
   const ref = input.changedRef?.trim() ?? ''
   if (!Object.hasOwn(LASTING, kind)) throw new CorrectiveError(422, 'Name something lasting that changed: a rule\'s limit, a setting, a partner\'s status, a test, a runbook step or a checklist item.')
@@ -128,13 +133,13 @@ async function whatChanged(tx: CorrectiveTx, a: Row, input: StepInput, pr: strin
     return { kind, ref, says: found.says }
   }
   if (ref.length < 5 || ref.length > CORRECTIVE_TEXT.ref) throw new CorrectiveError(422, `Say which one, in 5 to ${CORRECTIVE_TEXT.ref} letters.`)
-  const who = guestProblem(ref, hasContact(ref), await namesOn(a.id))
+  const who = guestProblem(ref, hasContact(ref), names)
   if (who) throw new CorrectiveError(422, who)
   if (kind === 'test' && !pr) throw new CorrectiveError(422, 'A test names the pull request that added it.')
   return { kind, ref, says: ref }
 }
 
-/** What has really changed since a moment, of the kinds the app keeps: limits and settings from their history, partners paused or ended */
+/** What has really changed since a moment and still stands, of the kinds the app keeps: limits and settings from their history, partners paused or ended */
 async function changesSince(db: Pick<CorrectiveTx, 'select'>, since: Date): Promise<Array<{ kind: LastingKind, ref: string, says: string, at: string }>> {
   const [settings, partners] = await Promise.all([
     db.select().from(settingChange).where(and(gte(settingChange.createdAt, since), notLike(settingChange.key, '%-owner'), notLike(settingChange.key, '%-owners'))).orderBy(desc(settingChange.createdAt)).limit(100),
@@ -142,14 +147,19 @@ async function changesSince(db: Pick<CorrectiveTx, 'select'>, since: Date): Prom
       .where(sql`${partnership.instantPausedAt} >= ${since} or (${partnership.status} <> 'active' and ${partnership.updatedAt} at time zone 'UTC' >= ${since})`)
   ])
   return [
-    ...settings.map((s) => {
+    ...settings.flatMap((s) => {
       const [key = '', host] = s.key.replace(/^rules\./, '').split('@')
+      // What opens a record is no fix for one
+      if (key === CORRECTIVE_RULES.key) return []
       const rule = /^r\d+$/.test(key) ? businessRule(key.toUpperCase()) : null
       const group = rule ? ruleGroupFor(rule) : RULE_GROUPS[key] ?? null
-      const diff = group ? rulesDiff(group, rulesAsMade(group, s.before), rulesAsMade(group, s.after)) : []
+      // Newest first, so the first with this key is how it is now: one that was put back didn't last
+      const now = settings.find(x => x.key === s.key)!.after
+      const diff = group ? rulesDiff(group, rulesAsMade(group, s.before), rulesAsMade(group, s.after)).filter(d => rulesAsMade(group, now)[d.field] === rulesAsMade(group, s.after)[d.field]) : []
+      if (group ? !diff.length : JSON.stringify(now) !== JSON.stringify(s.after)) return []
       // A rule's level is a setting; its limit is the number itself
       const limit = !!rule && diff.some(d => rule.limits.some(l => l.key === d.field))
-      return { kind: limit ? 'rule_limit' as const : 'setting' as const, ref: s.id, at: s.createdAt.toISOString(), says: `${group?.title ?? key.replace(/[-_.]/g, ' ')}${host ? ', for one host' : ''}${diff.length ? `: ${diff.map(d => `${d.label} ${d.before} → ${d.after}`).join('; ')}` : ''}`.slice(0, 300) }
+      return [{ kind: limit ? 'rule_limit' as const : 'setting' as const, ref: s.id, at: s.createdAt.toISOString(), says: `${group?.title ?? key.replace(/[-_.]/g, ' ')}${host ? ', for one host' : ''}${diff.length ? `: ${diff.map(d => `${d.label} ${d.before} → ${d.after}`).join('; ')}` : ''}`.slice(0, 300) }]
     }),
     ...partners.map(p => ({ kind: 'partner_status' as const, ref: p.id, at: (p.paused ?? p.at).toISOString(), says: `${p.name}: ${p.status === 'active' ? 'instant booking paused' : p.status}` }))
   ]
@@ -158,11 +168,13 @@ async function changesSince(db: Pick<CorrectiveTx, 'select'>, since: Date): Prom
 /** Whether it held, said by a person: asked for where nothing measures it. That it came back can be said at any time after it closed, and opens it again */
 export async function answerCheck(id: string, input: { held: boolean, words: string, basedOn: string }, by: string) {
   const mine = await org()
-  const words = checked(input.words, await namesOn(id))
+  const words = checked(input.words, await namesOn([id]))
   await getAdminDB().transaction(async (tx) => {
     const a = await held(tx, id, mine, input.basedOn)
     if (a.step !== 'check') throw new CorrectiveError(409, isOpen(a.step) ? 'It is open. There is nothing to check yet.' : 'It was checked already.')
     if (input.held && a.checkFrom! > new Date()) throw new CorrectiveError(409, `Too soon to say. Look again on ${a.checkFrom!.toISOString().slice(0, 10)}.`)
+    // Where something is measured the app says so itself, and a rule still over its limit waits (D479)
+    if (input.held && !a.askedAt) throw new CorrectiveError(409, 'The app is still looking at this one. It asks you when it can\'t say.')
     if (input.held) await tx.update(correctiveAction).set({ step: 'held', heldAt: new Date(), updatedAt: new Date() }).where(eq(correctiveAction.id, id))
     else await again(tx, a)
     await tx.insert(correctiveActionEvent).values({ organizationId: mine, actionId: id, round: a.round + (input.held ? 0 : 1), what: input.held ? 'held' : 'recurred', words, doneBy: by })
@@ -175,7 +187,9 @@ export async function answerCheck(id: string, input: { held: boolean, words: str
 /** Three with one cause were looked at together: what was found is kept, and the count starts again */
 export async function finishReview(id: string, typed: string, by: string) {
   const mine = await org()
-  const words = checked(typed, [])
+  const [task] = await getAdminDB().select({ cause: correctiveReview.cause }).from(correctiveReview).where(and(eq(correctiveReview.id, id), eq(correctiveReview.organizationId, mine))).limit(1)
+  if (!task) throw new CorrectiveError(404, 'No such task')
+  const words = checked(typed, await namesOn((await causesFound(mine)).find(c => c.cause === task.cause)?.records.map(r => r.id) ?? []))
   const [r] = await getAdminDB().update(correctiveReview).set({ doneAt: new Date(), doneBy: by, words }).where(and(eq(correctiveReview.id, id), eq(correctiveReview.organizationId, mine), isNull(correctiveReview.doneAt))).returning({ id: correctiveReview.id })
   if (!r) throw new CorrectiveError(409, 'Somebody did this already.')
   await trace({ action: 'corrective.cause_review_done', level: 'platform', userId: by, subject: { type: 'corrective_review', id } })
@@ -236,12 +250,12 @@ const OVER_SHOWN = 50
 export async function theCorrectiveActions() {
   const mine = await org()
   const db = getAdminDB()
-  const [live, over, reviews, [look], limits, { admins, owners }] = await Promise.all([
+  const [live, over, reviews, [look], limits, { admins, owners }, causes] = await Promise.all([
     db.select().from(correctiveAction).where(and(eq(correctiveAction.organizationId, mine), inArray(correctiveAction.step, ['contain', 'cause', 'correct', 'prevent', 'check']))).orderBy(correctiveAction.number),
     db.select().from(correctiveAction).where(and(eq(correctiveAction.organizationId, mine), inArray(correctiveAction.step, ['held', 'void']))).orderBy(desc(correctiveAction.updatedAt)).limit(OVER_SHOWN),
     db.select().from(correctiveReview).where(and(eq(correctiveReview.organizationId, mine), isNull(correctiveReview.doneAt))).orderBy(correctiveReview.openedAt),
     db.select().from(correctiveLook).where(eq(correctiveLook.organizationId, mine)).limit(1),
-    ruleLimits('R37'), ownersNow()
+    ruleLimits('R37'), ownersNow(), causesFound(mine)
   ])
   const clocks = clocksOf(limits)
   const now = new Date()
@@ -256,7 +270,7 @@ export async function theCorrectiveActions() {
   return {
     records, over: over.map(shown),
     counts: { open: records.filter(r => r.open).length, late: records.filter(r => r.late).length, recurred: records.filter(r => r.round > 1).length, asked: records.filter(r => r.asked).length },
-    reviews: reviews.map(r => ({ id: r.id, cause: r.cause as CorrectiveCause, records: r.records, openedAt: r.openedAt.toISOString(), numbers: live.concat(over).filter(a => a.cause === r.cause && a.step !== 'void').map(a => a.number) })),
+    reviews: reviews.map(r => ({ id: r.id, cause: r.cause as CorrectiveCause, openedAt: r.openedAt.toISOString(), numbers: causes.find(c => c.cause === r.cause)?.records.map(x => x.number) ?? [] })),
     clocks: { ...clocks, heldAfterDays: heldAfterDays(clocks) },
     look: { since: look?.startedAt.toISOString() ?? null, scanAt: look?.scanAt?.toISOString() ?? null, scanProblem: look?.scanProblem ?? null }
   }

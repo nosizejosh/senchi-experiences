@@ -42,29 +42,47 @@ describe('the clocks are R37\'s', () => {
 })
 
 describe('a rule over its limit', () => {
-  const s = { redDays: 14, breaches: 3, breachDays: 90 }
-  const days = (from: string, n: number, state = 'red') => Array.from({ length: n }, (_, i) => ({ day: new Date(Date.parse(`${from}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10), state }))
+  const now = { redDays: 14, breaches: 3, breachDays: 90 }
+  const s = () => now
+  const on = (from: string, n: number) => new Date(Date.parse(`${from}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+  const days = (from: string, n: number, state = 'red') => Array.from({ length: n }, (_, i) => ({ day: on(from, i), state }))
+  const cross = (...from: string[]) => from.flatMap(d => [...days(d, 1), ...days(on(d, 1), 1, 'clear')])
   it('fires on the 14th day in a row, and only once for the run', () => {
     expect(ruleTroubles(days('2027-03-01', 13), s)).toEqual([])
-    expect(ruleTroubles(days('2027-03-01', 14), s)).toEqual([{ key: 'long:2027-03-01', on: '2027-03-01', how: 'long', count: 14 }])
-    expect(ruleTroubles(days('2027-03-01', 20), s).map(t => t.key)).toEqual(['long:2027-03-01'])
+    expect(ruleTroubles(days('2027-03-01', 14), s)).toEqual([{ key: 'long:2027-03-01', on: '2027-03-14', how: 'long', count: 14 }])
+    expect(ruleTroubles(days('2027-03-01', 200), s).map(t => t.key)).toEqual(['long:2027-03-01'])
   })
-  it('a clear day starts the count again; one nobody could say about doesn\'t', () => {
+  it('a clear day starts the count again; one nobody could say about neither breaks it nor counts', () => {
     expect(ruleTroubles([...days('2027-03-01', 10), ...days('2027-03-11', 1, 'clear'), ...days('2027-03-12', 10)], s)).toEqual([])
-    expect(ruleTroubles([...days('2027-03-01', 10), ...days('2027-03-11', 1, 'unknown'), ...days('2027-03-12', 3)], s).map(t => t.key)).toEqual(['long:2027-03-01'])
+    const gap = [...days('2027-03-01', 10), ...days('2027-03-11', 5, 'unknown')]
+    expect(ruleTroubles([...gap, ...days('2027-03-16', 3)], s)).toEqual([])
+    expect(ruleTroubles([...gap, ...days('2027-03-16', 4)], s)).toEqual([{ key: 'long:2027-03-01', on: '2027-03-19', how: 'long', count: 14 }])
+    // Days the app was off have no row at all
+    expect(ruleTroubles([...days('2027-03-01', 1), ...days('2027-03-14', 1)], s)).toEqual([])
   })
   it('fires on the third crossing within 90 days, not on a third further apart', () => {
-    const cross = (...on: string[]) => on.flatMap(d => [...days(d, 1), ...days(new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10), 1, 'clear')])
     expect(ruleTroubles(cross('2027-03-01', '2027-03-20', '2027-05-29'), s).map(t => t.key)).toEqual(['often:2027-05-29'])
     expect(ruleTroubles(cross('2027-03-01', '2027-03-20', '2027-05-30'), s)).toEqual([])
     // A fourth soon after is news too
     expect(ruleTroubles(cross('2027-03-01', '2027-03-20', '2027-04-10', '2027-04-20'), s).map(t => t.key)).toEqual(['often:2027-04-10', 'often:2027-04-20'])
   })
-  it('after a fix, only what came later counts, and a rule that never went back is counted from the day after', () => {
+  it('a lower number reaches into nothing that is over, and counts for a run still going', () => {
+    const lowered = (day: string) => day < '2027-04-01' ? now : { ...now, redDays: 5, breaches: 2 }
+    expect(ruleTroubles([...days('2027-03-01', 8), ...days('2027-03-09', 30, 'clear')], lowered)).toEqual([])
+    expect(ruleTroubles([...cross('2027-02-01', '2027-02-20'), ...days('2027-02-22', 40, 'clear')], lowered)).toEqual([])
+    expect(ruleTroubles(days('2027-03-28', 5), lowered)).toEqual([{ key: 'long:2027-03-28', on: '2027-04-01', how: 'long', count: 5 }])
+  })
+  it('after a fix only a later day fires, and a rule that never went back is counted from the day after', () => {
     const all = days('2027-03-01', 30)
-    expect(ruleTroubles(all, s, '2027-03-16')).toEqual([{ key: 'long:2027-03-17', on: '2027-03-17', how: 'long', count: 14 }])
+    expect(ruleTroubles(all, s, '2027-03-16')).toEqual([{ key: 'long:2027-03-17', on: '2027-03-30', how: 'long', count: 14 }])
     expect(ruleTroubles(all, s, '2027-03-17')).toEqual([])
     expect(ruleTroubles(days('2027-03-01', 14), s, '2027-03-20')).toEqual([])
+  })
+  it('one more crossing after a fix is the same trigger again while the earlier ones are inside the window', () => {
+    const three = cross('2027-03-01', '2027-03-20', '2027-04-10')
+    expect(ruleTroubles(three, s, '2027-04-12')).toEqual([])
+    expect(ruleTroubles([...three, ...cross('2027-05-01')], s, '2027-04-12').map(t => t.key)).toEqual(['often:2027-05-01'])
+    expect(ruleTroubles([...three, ...cross('2027-07-15')], s, '2027-04-12')).toEqual([])
   })
 })
 
@@ -86,8 +104,8 @@ describe('what is typed names no guest', () => {
 })
 
 describe('a pull request is one of ours', () => {
-  it.each([['https://github.com/a/b/pull/12', true], ['https://github.com/a/b/pull/12/files', false], ['https://github.com/a/c/pull/12', false], ['http://github.com/a/b/pull/12', false], ['https://github.com/a/b/issues/12', false]])('%s: %s', (url, ok) => {
-    expect(isPullRequest(url, 'https://github.com/a/b')).toBe(ok)
+  it.each([['https://github.com/a/b/pull/12', true], ['https://github.com/a/renamed.b/pull/12', true], ['https://github.com/a/b/pull/12/files', false], ['https://github.com/ab/c/pull/12', false], ['https://github.com/a/b/c/pull/12', false], ['http://github.com/a/b/pull/12', false], ['https://github.com/a/b/issues/12', false]])('%s: %s', (url, ok) => {
+    expect(isPullRequest(url, 'https://github.com/a')).toBe(ok)
   })
 })
 

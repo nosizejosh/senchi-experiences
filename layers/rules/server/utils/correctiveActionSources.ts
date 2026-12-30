@@ -2,11 +2,10 @@ import { sql, type SQL } from 'drizzle-orm'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesEras } from '~~/server/utils/ruleSettings'
 import { eraAt } from '../../../shared/shared/utils/ruleSettings'
-import { accraToday } from '../measures/series'
 import { businessRule } from '../../shared/utils/rulebook'
 import { CORRECTIVE_RULES, ruleTroubles } from '../../shared/utils/correctiveAction'
 import { recordsAbout, type Trigger } from './correctiveActionOpen'
-import { newsIn, readScan } from './correctiveActionScan'
+import { newsIn, readScan, type ScanIssue } from './correctiveActionScan'
 
 /**
  * What opens a corrective action by itself (#1126, D478): one function for
@@ -38,33 +37,51 @@ export async function lowRatings(since: Date): Promise<Trigger[]> {
   }))
 }
 
+/** Why money went back, or null when nothing had gone wrong. One Paystack refused and somebody sent again by hand keeps the first one's reason */
+const WENT_WRONG = sql`(case
+  when r.status = 'failed' or r.weather_change_id is not null then null
+  when r.reason = 'partner_declined' then 'declined'
+  when r.reason = 'cancelled' and b.cancel_reason = 'full_refund' then 'called_off'
+  when r.reason = 'admin' and r.price_off_pesewas is null then (
+    select case when bool_or(f.reason = 'partner_declined') then 'declined' when bool_or(f.reason = 'cancelled') then (case when b.cancel_reason = 'full_refund' then 'called_off' end) else 'goodwill' end
+    from payment_refund f where f.payment_id = r.payment_id and f.status = 'failed' and f.amount_pesewas = r.amount_pesewas and f.reason in ('partner_declined', 'cancelled'))
+  end)`
+const BACK_FOR = { declined: 'after a partner or the host said no', called_off: 'when the day was called off', goodwill: 'as goodwill' } as const
+
 /**
  * Money that went back on one booking because something went wrong (Josh, 30
- * Dec 2026): goodwill given by hand, and what a partner's no gave back. All of
- * a booking's count together, or two halves would pass under the amount. One
- * that Paystack refused didn't go. A guest who cancelled, a weather change, a
- * cheaper day and money paid late or twice aren't failures.
+ * Dec 2026): goodwill given by hand, what a partner's no gave back, and a day
+ * staff called off with a full refund, which is for a partner or the weather
+ * stopping it. All of a booking's count together, or two halves would pass
+ * under the amount; once they have, only what goes back after counts again. A
+ * guest who cancelled, a weather change, a cheaper day and money paid late or
+ * twice aren't failures, and one Paystack refused didn't go.
  */
 export async function moneyBack(since: Date): Promise<Trigger[]> {
   const then = await setThen()
-  const rows = await rowsOf<{ id: string, code: string, pesewas: string, declined: boolean, at: string, trip: string, said_no: string[] | null, only: string[] | null }>(sql`
-    select b.id, b.code, sum(r.amount_pesewas)::bigint as pesewas, bool_or(r.reason = 'partner_declined') as declined, max(r.created_at) as at, b.on_date::text as trip,
+  const rows = await rowsOf<{ last: string, code: string, pesewas: string, why: Array<keyof typeof BACK_FOR>, at: string, trip: string, said_no: string[] | null, only: string[] | null }>(sql`
+    select (array_agg(x.id order by x.created_at desc, x.id desc))[1] as last, b.code, sum(x.amount_pesewas)::bigint as pesewas, array_agg(distinct x.why) as why, max(x.created_at) as at, b.on_date::text as trip,
       (select array_agg(distinct l.supplier_organization_id::text) from booking_line l where l.booking_id = b.id and l.status = 'declined' and l.supplier_organization_id <> b.organization_id) as said_no,
-      (select array_agg(distinct l.supplier_organization_id::text) from booking_line l where l.booking_id = b.id and l.status not in ('declined', 'cancelled') and l.supplier_organization_id is not null) as only
-    from payment_refund r join booking b on b.id = r.booking_id
-    where r.status <> 'failed' and r.weather_change_id is null and (r.reason = 'partner_declined' or (r.reason = 'admin' and r.price_off_pesewas is null))
-      and r.created_at >= ${since} and ${fresh(sql`'refund:' || b.id`)} group by b.id order by max(r.created_at)`)
+      (select array_agg(distinct coalesce(l.supplier_organization_id, l.organization_id)::text) from booking_line l where l.booking_id = b.id and (l.status not in ('declined', 'cancelled') or b.status in ('cancelled', 'refunded'))) as only
+    from (select r.id, r.booking_id, r.amount_pesewas, r.created_at, ${WENT_WRONG} as why from payment_refund r join booking b on b.id = r.booking_id where r.created_at >= ${since}) x join booking b on b.id = x.booking_id
+    where x.why is not null and x.created_at > coalesce((
+      select max(c.created_at) from payment_refund c join corrective_action_event counted on counted.trigger_key = 'refund:' || c.id where c.booking_id = b.id), '-infinity')
+    group by b.id order by max(x.created_at)`)
   const host = new Set((await rowsOf<{ id: string }>(sql`select id::text as id from organization where is_host or is_platform`)).map(r => r.id))
   return rows.filter(r => Number(r.pesewas) >= Number(then(r.at).refundCedis) * 100).map((r) => {
     // Whose doing it was is known when somebody said no, or when nobody else was in it
     const partners = r.said_no?.length ? r.said_no : r.only?.length === 1 && !host.has(r.only[0]!) ? r.only : []
+    const why = (['declined', 'called_off', 'goodwill'] as const).find(w => r.why.includes(w))!
     const on = dayOf(r.at)
     return {
-      key: `refund:${r.id}`, kind: 'refund', title: `${cedis(Number(r.pesewas))} went back ${r.declined ? 'after a partner or the host said no' : 'as goodwill'}`,
-      subjects: partners.map(p => `partner:${p}`), bookingCode: r.code, on: !r.declined && r.trip < on ? r.trip : on, facts: { pesewas: Number(r.pesewas) }
+      key: `refund:${r.last}`, kind: 'refund', title: `${cedis(Number(r.pesewas))} went back ${BACK_FOR[why]}`,
+      subjects: partners.map(p => `partner:${p}`), bookingCode: r.code, on: why !== 'declined' && r.trip < on ? r.trip : on, facts: { pesewas: Number(r.pesewas) }
     }
   })
 }
+/** What still went back on some bookings because something went wrong: Paystack can refuse a refund a day after it was asked for one */
+export const stillBack = async (codes: string[]) => new Map((await rowsOf<{ code: string, pesewas: string }>(sql`
+  select b.code, coalesce(sum(r.amount_pesewas) filter (where ${WENT_WRONG} is not null), 0)::bigint as pesewas from booking b left join payment_refund r on r.booking_id = b.id where b.code = any(${sql.param(codes)}::text[]) group by b.code`)).map(r => [r.code, Number(r.pesewas)]))
 
 /** A bank or a wallet took a payment back: Paystack's notice, kept as ids and amounts (`noticeData()`). A gift card's purchase has no booking; a payment that isn't ours at all (a console test) opens nothing */
 export async function chargebacks(since: Date): Promise<Trigger[]> {
@@ -88,44 +105,66 @@ export async function failedTests(since: Date): Promise<Trigger[]> {
   }))
 }
 
+/** Ratings of some stops since one closed, of trips after it: those that show it held, and any low one no look has counted yet */
+export async function ratedSince(products: string[], closedAt: Date): Promise<{ good: number, low: number }> {
+  const stars = Number((await setThen())(new Date()).stars)
+  const [r] = await rowsOf<{ good: string, low: string }>(sql`
+    select count(*) filter (where t.stars > ${stars}::int) as good, count(*) filter (where t.stars <= ${stars}::int and ${fresh(sql`'rating:' || t.id`)}) as low
+    from trip_rating t join booking b on b.id = t.booking_id where t.product_id = any(${sql.param(products)}::uuid[]) and t.left_out_at is null and t.created_at > ${closedAt} and b.on_date >= ${dayOf(closedAt)}::date`)
+  return { good: Number(r!.good), low: Number(r!.low) }
+}
+
 /** Tried in person again since a day, and good to sell: what shows that a failed test was put right */
 export const triedAgain = async (entries: string[], since: string) =>
   Number((await rowsOf<{ n: string }>(sql`select count(*) as n from atlas_entry where id = any(${sql.param(entries)}::uuid[]) and tried_result = 'good' and tried_on >= ${since}::date`))[0]!.n)
 
-/** A rule over its limit too long or too often. R37 is about these records, so one of its own would open more */
+/**
+ * A rule over its limit too long or too often. R37 is about these records, so
+ * one of its own would open more. Only the red days and the clear one that
+ * ends each run are read, from the first there is: a run cut off by a window
+ * would begin on another day each day, and fire each day.
+ */
 export async function rulesInTrouble(): Promise<Trigger[]> {
-  const s = (await setThen())(new Date())
+  const eras = await rulesEras(CORRECTIVE_RULES)
+  // A day is judged by what was set as it ended, today by what is set now
+  const rules = (day: string) => { const s = eraAt(eras, new Date(`${day}T23:59:59.999Z`)); return { redDays: Number(s.redDays), breaches: Number(s.breaches), breachDays: Number(s.breachDays) } }
   const [days, records] = await Promise.all([
-    rowsOf<{ rule: string, day: string, state: string }>(sql`select rule_id as rule, day::text as day, state from corrective_rule_day where rule_id <> 'R37' and day > ${accraToday()}::date - ${Number(s.breachDays) + Number(s.redDays)}::int order by day`),
+    rowsOf<{ rule: string, day: string, state: string }>(sql`
+      select rule, day::text as day, state from (
+        select rule_id as rule, day, state, lag(state) over (partition by rule_id order by day) as before from corrective_rule_day where rule_id <> 'R37' and state <> 'unknown'
+      ) d where state = 'red' or before = 'red' order by day`),
     recordsAbout('rule')
   ])
   return [...Map.groupBy(days, d => d.rule)].flatMap(([id, mine]) => {
     // The last time one about it closed: what came before is what that fix was for
     const closed = records.find(r => r.subjects.includes(`rule:${id}`))?.closedAt ?? null
     const name = `${id} ${businessRule(id)?.name ?? ''}`.trim()
-    return ruleTroubles(mine, { redDays: Number(s.redDays), breaches: Number(s.breaches), breachDays: Number(s.breachDays) }, closed && dayOf(closed)).map((t): Trigger => ({
-      key: `rule:${id}:${t.key}`, kind: 'rule', title: t.how === 'long' ? `${name}: over its limit for ${t.count} days` : `${name}: crossed ${t.count} times in ${s.breachDays} days`,
-      // It is a failure of the day it was counted, not of the day the run began
-      subjects: [`rule:${id}`], on: accraToday(), facts: { count: t.count }
+    return ruleTroubles(mine, rules, closed && dayOf(closed)).map((t): Trigger => ({
+      key: `rule:${id}:${t.key}`, kind: 'rule', title: t.how === 'long' ? `${name}: over its limit for ${t.count} days` : `${name}: crossed ${t.count} times in ${rules(t.on).breachDays} days`,
+      subjects: [`rule:${id}`], on: t.on, facts: { count: t.count }
     }))
   })
 }
 
-/** What the security scan listed that no record has, and what it lists again after one closed */
+/** What the security scan listed that no record has, and what it lists again after one closed: each record it brings back is a trigger of its own, or the second would be lost behind the first */
 export async function scanFindings(since: Date): Promise<Trigger[]> {
   const issues = await readScan(since)
-  const known = (await recordsAbout('security')).map(r => ({ findings: r.subjects.map(x => x.replace('finding:', '')), closedAt: r.closedAt, waits: r.step === 'check' }))
+  const known = (await recordsAbout('security')).map(r => ({ number: r.number, findings: r.subjects.map(x => x.replace('finding:', '')), closedAt: r.closedAt, waits: r.step === 'check' }))
   const out: Trigger[] = []
+  const told = (issue: ScanIssue, how: string, list: string[], again: boolean) => {
+    out.push({
+      key: `scan:${issue.number}:${how}`, kind: 'security', title: `The security scan listed ${list.length} ${list.length === 1 ? 'finding' : 'findings'}${again ? ' again' : ''}`,
+      subjects: list.map(f => `finding:${f}`), on: dayOf(issue.createdAt), facts: { issue: issue.number, findings: list.length }
+    })
+    known.push({ number: 0, findings: list, closedAt: null, waits: false })
+  }
   for (const i of issues.toSorted((a, b) => a.number - b.number)) {
     const { back, fresh } = newsIn(i, known)
-    for (const [how, list] of [['back', back], ['new', fresh]] as const) {
-      if (!list.length) continue
-      out.push({
-        key: `scan:${i.number}:${how}`, kind: 'security', title: `The security scan listed ${list.length} ${list.length === 1 ? 'finding' : 'findings'}${how === 'back' ? ' again' : ''}`,
-        subjects: list.map(f => `finding:${f}`), on: dayOf(i.createdAt), facts: { issue: i.number, findings: list.length }
-      })
-      known.push({ findings: list, closedAt: null, waits: false })
+    for (const k of known.filter(k => k.waits)) {
+      const theirs = k.findings.filter(f => back.includes(f))
+      if (theirs.length) told(i, `back-${k.number}`, theirs, true)
     }
+    if (fresh.length) told(i, 'new', fresh, false)
   }
   return out
 }

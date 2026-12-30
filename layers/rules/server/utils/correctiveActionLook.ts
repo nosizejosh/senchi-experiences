@@ -1,9 +1,9 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { correctiveAction, correctiveActionEvent, correctiveLook, correctiveReview, correctiveRuleDay, platformSetting, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { rulesNow } from '~~/server/utils/ruleSettings'
+import { rulesEras } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
-import { rulesAsMade, rulesKey } from '../../../shared/shared/utils/ruleSettings'
+import { eraAt, rulesAsMade, rulesKey } from '../../../shared/shared/utils/ruleSettings'
 import { accraToday, workOutNow } from '../measures/series'
 import { tellTeam } from '../playbooks/tell'
 import { daysApart } from '../../shared/utils/controlRoom'
@@ -11,7 +11,7 @@ import { PLATFORM_OWNER } from '../../shared/utils/rulebook'
 import { canRecur, clocksOf, CORRECTIVE_CAUSES, CORRECTIVE_KINDS, CORRECTIVE_RULES, CORRECTIVE_STEPS, correctiveOwners, isLate, isOpen, type CorrectiveCause, type CorrectiveKind, type CorrectiveStep } from '../../shared/utils/correctiveAction'
 import { theControlRoom } from './controlRoom'
 import { correctiveOrg, openCorrectiveAction, type Trigger } from './correctiveActionOpen'
-import { chargebacks, failedTests, lowRatings, moneyBack, rulesInTrouble, scanFindings, triedAgain } from './correctiveActionSources'
+import { chargebacks, failedTests, lowRatings, moneyBack, ratedSince, rulesInTrouble, scanFindings, stillBack, triedAgain } from './correctiveActionSources'
 import { ruleLimits, sysAdmins } from './rulebook'
 
 /**
@@ -55,16 +55,12 @@ export async function lookForFailures(o: { all?: boolean } = {}): Promise<Correc
     }
   }
   const since = look!.startedAt
-  await part('ratings', async () => raise(await lowRatings(since)))
-  await part('refunds', async () => raise(await moneyBack(since)))
-  await part('chargebacks', async () => raise(await chargebacks(since)))
-  await part('tests', async () => raise(await failedTests(since)))
+  // The slow ones first, so that nothing they are waiting for happens between the others and the checks
   if (due(look!.rulesAt)) await part('rules', async () => {
     await noteRules(org)
     await db.update(correctiveLook).set({ rulesAt: new Date() }).where(eq(correctiveLook.organizationId, org))
   })
-  await part('rules over their limits', async () => raise(await rulesInTrouble()))
-  if (due(look!.scanAt)) await part('security scan', async () => {
+  if (due(look!.scanAt)) await part('security', async () => {
     // Nobody can say is said on the page: silence would read as nothing found
     const found = await scanFindings(since).catch(async (e) => {
       await db.update(correctiveLook).set({ scanProblem: /^GitHub answered \d+$/.test((e as Error).message) ? (e as Error).message : 'GitHub didn\'t answer' }).where(eq(correctiveLook.organizationId, org))
@@ -73,9 +69,15 @@ export async function lookForFailures(o: { all?: boolean } = {}): Promise<Correc
     await raise(found)
     await db.update(correctiveLook).set({ scanAt: new Date(), scanProblem: null }).where(eq(correctiveLook.organizationId, org))
   })
+  // Named by their kind: one that failed can't say that nothing happened, so none of its kind is checked this time
+  await part('rule', async () => raise(await rulesInTrouble()))
+  await part('chargeback', async () => raise(await chargebacks(since)))
+  await part('test', async () => raise(await failedTests(since)))
+  await part('refund', async () => raise(await moneyBack(since)))
+  await part('rating', async () => raise(await lowRatings(since)))
   await part('left out', () => neverHappened(org))
   await part('checks', async () => {
-    const { held, asked } = await checkThoseClosed(org)
+    const { held, asked } = await checkThoseClosed(org, out.failed)
     out.held += held
     out.asked += asked
   })
@@ -95,20 +97,52 @@ async function noteRules(org: string) {
   })
 }
 
-/** A rating 82Brands left out was a test booking's: when every one that opened a record was, nothing happened. It is said on it, and it stays */
+/**
+ * What opened a record can turn out not to have happened: 82Brands leaves out
+ * a test booking's rating, or Paystack refuses a refund a day after it was
+ * asked for one. When that is true of everything that opened this round, it is
+ * said on it and it is over. A rating counted again after that opens it where it was.
+ */
 async function neverHappened(org: string) {
-  const rows = (await getAdminDB().execute(sql`
-    select a.id from corrective_action a where a.organization_id = ${org}::uuid and a.kind = 'rating' and a.step in ('contain', 'cause', 'correct', 'prevent')
-      and not exists (select 1 from corrective_action_event e left join trip_rating t on e.trigger_key = 'rating:' || t.id
-        where e.action_id = a.id and e.trigger_key is not null and (t.id is null or t.left_out_at is null))`)).rows as Array<{ id: string }>
-  for (const { id } of rows) {
-    await getAdminDB().transaction(async (tx) => {
+  const db = getAdminDB()
+  const [gone, back] = (await Promise.all([
+    db.execute(sql`
+      select a.id from corrective_action a where a.organization_id = ${org}::uuid and a.kind = 'rating' and a.step in ('contain', 'cause', 'correct', 'prevent')
+        and not exists (select 1 from corrective_action_event e left join trip_rating t on e.trigger_key = 'rating:' || t.id
+          where e.action_id = a.id and e.round = a.round and e.what in ('opened', 'recurred', 'again') and (t.id is null or t.left_out_at is null))`),
+    db.execute(sql`
+      select distinct a.id from corrective_action a join corrective_action_event e on e.action_id = a.id and e.round = a.round and e.what in ('opened', 'recurred', 'again') join trip_rating t on e.trigger_key = 'rating:' || t.id
+      where a.organization_id = ${org}::uuid and a.kind = 'rating' and a.step = 'void' and t.left_out_at is null`)
+  ])).map(r => (r.rows as Array<{ id: string }>).map(x => x.id)) as [string[], string[]]
+  for (const id of [...gone, ...await refundsRefused(org)]) {
+    await db.transaction(async (tx) => {
       const [a] = await tx.update(correctiveAction).set({ step: 'void', updatedAt: new Date() }).where(and(eq(correctiveAction.id, id), inArray(correctiveAction.step, ['contain', 'cause', 'correct', 'prevent']))).returning()
       if (!a) return
       await tx.insert(correctiveActionEvent).values({ organizationId: org, actionId: id, round: a.round, what: 'void' })
       await trace({ action: 'corrective.left_out', level: 'platform', subject: { type: 'corrective_action', id } }, tx)
     })
   }
+  for (const id of back) {
+    await db.transaction(async (tx) => {
+      // At the step it had come to, with its clocks from now
+      const [a] = await tx.update(correctiveAction).set({
+        step: sql`case when contained_at is null then 'contain' when cause_at is null then 'cause' when corrected_at is null then 'correct' else 'prevent' end`, openedAt: new Date(), told: null, updatedAt: new Date()
+      }).where(and(eq(correctiveAction.id, id), eq(correctiveAction.step, 'void'))).returning()
+      if (!a) return
+      await tx.insert(correctiveActionEvent).values({ organizationId: org, actionId: id, round: a.round, what: 'opened' })
+      await trace({ action: 'corrective.opened', level: 'platform', subject: { type: 'corrective_action', id } }, tx)
+    })
+  }
+}
+/** Open records about money of which too little went back after all, on every booking that opened this round */
+async function refundsRefused(org: string): Promise<string[]> {
+  const rows = (await getAdminDB().execute(sql`
+    select a.id, e.facts->>'booking' as code, e.created_at as at, e.trigger_key as key from corrective_action a join corrective_action_event e on e.action_id = a.id and e.round = a.round and e.what in ('opened', 'recurred', 'again')
+    where a.organization_id = ${org}::uuid and a.kind = 'refund' and a.step in ('contain', 'cause', 'correct', 'prevent')`)).rows as Array<{ id: string, code: string | null, at: string, key: string | null }>
+  if (!rows.length) return []
+  const [still, eras] = [await stillBack([...new Set(rows.flatMap(r => r.code ? [r.code] : []))]), await rulesEras(CORRECTIVE_RULES)]
+  const stands = (r: typeof rows[number]) => !r.key || !r.code || (still.get(r.code) ?? 0) >= Number(eraAt(eras, new Date(r.at)).refundCedis) * 100
+  return [...Map.groupBy(rows, r => r.id)].filter(([, mine]) => !mine.some(stands)).map(([id]) => id)
 }
 
 /**
@@ -124,7 +158,9 @@ async function sinceClosed(a: Row): Promise<{ answer: 'held' | 'ask' | 'wait', s
   const said = (seen: number) => ({ answer: seen ? 'held' as const : 'ask' as const, seen })
   const list = (xs: string[]) => sql`any(${sql.param(xs)}::uuid[])`
   if (a.kind === 'rating') {
-    return said(await num(sql`select count(*) as n from trip_rating t join booking b on b.id = t.booking_id where t.product_id = ${list(ids('product'))} and t.left_out_at is null and t.created_at > ${a.closedAt} and b.on_date >= ${closed}::date`))
+    const { good, low } = await ratedSince(ids('product'), a.closedAt!)
+    // One came in this moment: the next look opens it again
+    return low ? { answer: 'wait', seen: 0 } : said(good)
   }
   if (a.kind === 'refund') {
     // A partner's stops that came and went since, on bookings that stood
@@ -139,10 +175,11 @@ async function sinceClosed(a: Row): Promise<{ answer: 'held' | 'ask' | 'wait', s
 }
 
 /** Those closed long enough ago. A failure since has reopened its record already, so whatever is still here didn't come back */
-async function checkThoseClosed(org: string) {
+async function checkThoseClosed(org: string, failed: string[]) {
   const db = getAdminDB()
   const out = { held: 0, asked: 0 }
   for (const a of await db.select().from(correctiveAction).where(and(eq(correctiveAction.organizationId, org), eq(correctiveAction.step, 'check'), sql`${correctiveAction.checkFrom} <= now()`))) {
+    if (failed.includes(a.kind)) continue
     const { answer, seen } = await sinceClosed(a)
     if (answer === 'wait' || (answer === 'ask' && a.askedAt)) continue
     const done = await db.transaction(async (tx) => {
@@ -159,21 +196,33 @@ async function checkThoseClosed(org: string) {
   return out
 }
 
+/** The records each cause was found for, within the days set and since it was last looked at. Read from what was done, not from the records as they stand: one that came back has no cause for now, and counts all the more */
+export async function causesFound(org: string) {
+  const [rows, eras] = [
+    (await getAdminDB().execute(sql`
+      select e.facts->>'cause' as cause, a.id, a.number, max(e.created_at) as at from corrective_action_event e join corrective_action a on a.id = e.action_id
+      where e.organization_id = ${org}::uuid and e.what = 'cause' and e.facts->>'cause' is not null and a.step <> 'void'
+        and e.created_at > coalesce((select max(r.done_at) from corrective_review r where r.organization_id = e.organization_id and r.cause = e.facts->>'cause'), '-infinity')
+      group by 1, 2, 3 order by a.number`)).rows as Array<{ cause: CorrectiveCause, id: string, number: number, at: string }>,
+    await rulesEras(CORRECTIVE_RULES)
+  ]
+  return [...Map.groupBy(rows, r => r.cause)].filter(([c]) => canRecur(c)).map(([cause, all]) => {
+    // By what was set when the last of them was found, so a lower count opens nothing about the past
+    const last = Math.max(...all.map(r => Date.parse(r.at)))
+    const s = eraAt(eras, new Date(last))
+    const records = all.filter(r => last - Date.parse(r.at) < Number(s.causeDays) * 86_400_000)
+    return { cause, records, enough: records.length >= Number(s.causeTimes) }
+  })
+}
 /**
  * So many records with one cause, within the days set, open a task to look at
- * what they have in common (Josh, #1126). A look that was done starts the count
+ * what they have in common (#1126). A look that was done starts the count
  * again: the ones it was about aren't news.
  */
 export async function reviewCauses(org: string) {
-  const db = getAdminDB()
-  const s = await rulesNow(CORRECTIVE_RULES)
-  const rows = (await db.execute(sql`
-    select a.cause, count(*)::int as n from corrective_action a where a.organization_id = ${org}::uuid and a.cause is not null and a.step <> 'void'
-      and a.cause_at > now() - make_interval(days => ${Number(s.causeDays)}::int)
-      and a.cause_at > coalesce((select max(r.done_at) from corrective_review r where r.organization_id = a.organization_id and r.cause = a.cause), '-infinity') group by a.cause`)).rows as Array<{ cause: CorrectiveCause, n: number }>
-  for (const r of rows.filter(r => r.n >= Number(s.causeTimes) && canRecur(r.cause))) {
-    const [made] = await db.insert(correctiveReview).values({ organizationId: org, cause: r.cause, records: r.n }).onConflictDoNothing().returning({ id: correctiveReview.id })
-    if (made) await trace({ action: 'corrective.cause_review_opened', level: 'platform', subject: { type: 'corrective_review', id: made.id }, facts: { items: r.n } })
+  for (const r of (await causesFound(org)).filter(r => r.enough)) {
+    const [made] = await getAdminDB().insert(correctiveReview).values({ organizationId: org, cause: r.cause, records: r.records.length }).onConflictDoNothing().returning({ id: correctiveReview.id })
+    if (made) await trace({ action: 'corrective.cause_review_opened', level: 'platform', subject: { type: 'corrective_review', id: made.id }, facts: { items: r.records.length } })
   }
 }
 
@@ -188,7 +237,7 @@ export async function ownersNow() {
 
 /** What there is to tell its owner about a record now, or null. Each is told once a round */
 function newsOf(a: Row, late: boolean): string | null {
-  if (a.step === 'check' && a.askedAt) return `${a.round}:check`
+  if (a.step === 'check' && a.askedAt) return late ? `${a.round}:check:late` : `${a.round}:check`
   if (late) return `${a.round}:${a.step}:late`
   return isOpen(a.step) && !a.told?.startsWith(`${a.round}:`) ? `${a.round}:opened` : null
 }
@@ -205,7 +254,7 @@ async function tellOwners(org: string) {
   const tellLate = Number(limits.level) > 0
   const news = rows.flatMap((a) => { const n = newsOf(a, tellLate && isLate(a, clocksOf(limits), new Date())); return n && n !== a.told ? [{ a, n }] : [] })
   if (!news.length && !reviews.length) return
-  const words = (xs: typeof news) => xs.map(({ a, n }) => `#${a.number} · ${a.title}${a.bookingCode ? ` (${a.bookingCode})` : ''}\n${n.endsWith(':opened') ? a.round > 1 ? 'It came back after it was closed. Contain it first.' : 'New. Contain it first.' : n.endsWith(':check') ? 'Did it hold? Nothing in the app can say, so you do.' : `Late: ${CORRECTIVE_STEPS[a.step as CorrectiveStep].label.toLowerCase()}.`}`).join('\n\n')
+  const words = (xs: typeof news) => xs.map(({ a, n }) => `#${a.number} · ${a.title}${a.bookingCode ? ` (${a.bookingCode})` : ''}\n${n.endsWith(':opened') ? a.round > 1 ? 'It came back after it was closed. Contain it first.' : 'New. Contain it first.' : n.endsWith(':check') ? 'Did it hold? Nothing in the app can say, so you do.' : n.endsWith(':check:late') ? 'Late: nobody has said whether it held.' : `Late: ${CORRECTIVE_STEPS[a.step as CorrectiveStep].label.toLowerCase()}.`}`).join('\n\n')
   const others = [...new Set(news.map(x => String(owners[x.a.kind])).filter(o => o !== PLATFORM_OWNER))]
   const people = others.length ? await db.select({ id: userTable.id, email: userTable.email }).from(userTable).where(inArray(userTable.id, others)) : []
   const causes = reviews.map(r => `${r.records} records have one cause: ${CORRECTIVE_CAUSES[r.cause as CorrectiveCause].toLowerCase()}. Look at what they have in common.`)

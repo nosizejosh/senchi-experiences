@@ -12,7 +12,7 @@ export type CorrectiveKind = 'rating' | 'refund' | 'chargeback' | 'rule' | 'test
 /** `asks`: nothing in the app can show that it held, so its owner always says. The rest are measured where there is something to measure */
 export const CORRECTIVE_KINDS: Record<CorrectiveKind, { label: string, opens: string, asks?: true }> = {
   rating: { label: 'Low rating', opens: 'A guest gives a stop as few stars as are set here, or fewer.' },
-  refund: { label: 'Money back', opens: 'What went back on one booking because something went wrong reaches the amount set.' },
+  refund: { label: 'Money back', opens: 'What went back on one booking because something went wrong reaches the amount set here.' },
   chargeback: { label: 'Chargeback', opens: 'A guest\'s bank or wallet takes a payment back through Paystack.', asks: true },
   rule: { label: 'A rule over its limit', opens: 'A rule stays over its limit too long, or crosses it too often.' },
   test: { label: 'Failed in-person test', opens: 'Somebody tries an experience in person and it isn\'t good to sell.' },
@@ -30,7 +30,7 @@ export const CORRECTIVE_STEPS: Record<CorrectiveStep, { label: string, asks: str
   prevent: { label: 'Stop it coming back', asks: 'What lasting thing changed, so that it can\'t happen the same way again?' },
   check: { label: 'Did it hold?', asks: 'It is closed. It is looked at again to see that it didn\'t come back.' },
   held: { label: 'It held', asks: 'It didn\'t come back.' },
-  void: { label: 'Never happened', asks: 'What opened it was a test booking\'s.' }
+  void: { label: 'Never happened', asks: 'What opened it didn\'t happen after all.' }
 }
 /** The steps somebody does, in order. The last one closes it */
 export const DONE_BY_HAND = ['contain', 'cause', 'correct', 'prevent'] as const
@@ -68,8 +68,8 @@ export type LastingKind = keyof typeof LASTING
 
 /** The database's own lengths */
 export const CORRECTIVE_TEXT = { words: 1000, ref: 200 }
-/** Our repository's pull requests, and nobody else's: `repo` is its page */
-export const isPullRequest = (url: string, repo: string) => url.startsWith(`${repo}/pull/`) && /^\d+$/.test(url.slice(`${repo}/pull/`.length))
+/** One of our own pull requests: `owner` is our page on GitHub, whatever the repository is called by then */
+export const isPullRequest = (url: string, owner: string) => url.startsWith(`${owner}/`) && /^[\w.-]+\/pull\/\d+$/.test(url.slice(owner.length + 1))
 
 /** Why typed text can't be kept whatever its length: it holds a guest's contact or name. `names` are the booking's own people */
 export function guestProblem(text: string, hasContact: boolean, names: string[] = []): string | null {
@@ -125,31 +125,38 @@ export const clockName = (step: string) => step === 'contain' ? 'contain' : step
 
 export interface RuleDay { day: string, state: string }
 export interface RuleTrouble { /** What is kept so that it fires once */ key: string, on: string, how: 'long' | 'often', count: number }
+export interface TroubleRules { redDays: number, breaches: number, breachDays: number }
 /**
- * What a rule's days say. `long`: over its limit for so many days in a row.
- * `often`: another crossing, and that makes so many inside the window. A day
- * nobody could say about neither starts, breaks nor adds to a run.
+ * What a rule's days say. `long`: over its limit on so many days with no
+ * clear one between. `often`: another crossing, and that makes so many inside
+ * the window. A day nobody could say about neither starts, breaks nor adds to a run.
  *
- * `after` is the day a record about this rule was closed: only what came
- * later says that the fix didn't hold. A run that never stopped is counted
- * again from the next day, or a rule that stays red would pass its check.
+ * `rules` gives the settings of a day (D267): each is judged by those of the
+ * day it would have fired, so a lower one reaches into nothing that is over.
+ *
+ * `after` is the day a record about this rule was closed: only a day after it
+ * can fire. A run that never stopped is counted again from the next day, or a
+ * rule that stays red would pass its check. One more crossing is enough while
+ * the ones before are still inside the window: that is the same trigger again.
  */
-export function ruleTroubles(days: RuleDay[], s: { redDays: number, breaches: number, breachDays: number }, after: string | null = null): RuleTrouble[] {
-  const runs: Array<{ from: string, to: string }> = []
+export function ruleTroubles(days: RuleDay[], rules: (day: string) => TroubleRules, after: string | null = null): RuleTrouble[] {
+  const runs: string[][] = []
   let red = false
   for (const d of days.filter(d => d.state !== 'unknown').toSorted((a, b) => a.day.localeCompare(b.day))) {
-    if (d.state === 'red' && !red) runs.push({ from: d.day, to: d.day })
-    else if (d.state === 'red') runs.at(-1)!.to = d.day
+    if (d.state === 'red' && !red) runs.push([d.day])
+    else if (d.state === 'red') runs.at(-1)!.push(d.day)
     red = d.state === 'red'
   }
   const out: RuleTrouble[] = []
-  for (const [i, r] of runs.entries()) {
-    if (after && r.to <= after) continue
-    const from = after && r.from <= after ? new Date(Date.parse(`${after}T00:00:00Z`) + DAY).toISOString().slice(0, 10) : r.from
-    const lasted = daysApart(from, r.to) + 1
-    if (lasted >= s.redDays) out.push({ key: `long:${from}`, on: from, how: 'long', count: lasted })
-    const inside = runs.slice(0, i + 1).filter(x => daysApart(x.from, r.from) < s.breachDays).length
-    if (from === r.from && inside >= s.breaches) out.push({ key: `often:${r.from}`, on: r.from, how: 'often', count: inside })
+  for (const [i, run] of runs.entries()) {
+    const mine = after ? run.filter(d => d > after) : run
+    if (!mine.length) continue
+    const fired = mine.findIndex((d, n) => n + 1 >= rules(d).redDays)
+    if (fired >= 0) out.push({ key: `long:${mine[0]}`, on: mine[fired]!, how: 'long', count: fired + 1 })
+    if (mine.length < run.length) continue
+    const s = rules(run[0]!)
+    const inside = runs.slice(0, i + 1).filter(x => daysApart(x[0]!, run[0]!) < s.breachDays).length
+    if (inside >= s.breaches) out.push({ key: `often:${run[0]}`, on: run[0]!, how: 'often', count: inside })
   }
   return out
 }
@@ -166,7 +173,7 @@ export const CORRECTIVE_RULES: RuleGroup = {
   appliesTo: 'It applies to what happens from now on. Open records stay open.',
   fields: [
     { key: 'stars', kind: 'number', label: 'A rating of this many stars or fewer', unit: 'count', min: 1, max: 4 },
-    { key: 'refundCedis', kind: 'number', label: 'Money back on one booking, from', help: 'Goodwill given by hand, and money back because a partner said no. A guest who cancels, a cheaper day and money paid twice don\'t count.', unit: 'cedis', min: 1, max: 50_000 },
+    { key: 'refundCedis', kind: 'number', label: 'Money back on one booking, from', help: 'Goodwill given by hand, money back because a partner said no, and a day staff called off with a full refund. A guest who cancels, a cheaper day and money paid twice don\'t count.', unit: 'cedis', min: 1, max: 50_000 },
     { key: 'redDays', kind: 'number', label: 'A rule over its limit for', unit: 'days', min: 2, max: 90 },
     { key: 'breaches', kind: 'number', label: 'Or crossing it this many times', unit: 'count', min: 2, max: 20 },
     { key: 'breachDays', kind: 'number', label: 'Crossings are counted over', unit: 'days', min: 7, max: 365 },

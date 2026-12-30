@@ -28,7 +28,9 @@ const causes = Object.entries(CORRECTIVE_CAUSES).map(([value, label]) => ({ valu
 const lasting = Object.entries(LASTING).map(([value, l]) => ({ value: value as LastingKind, label: l.label }))
 /** The changes there really were, of the kind chosen */
 const changes = computed(() => (data.value?.changes ?? []).filter(c => c.kind === changedKind.value).map(c => ({ value: c.ref, label: `${c.says} · ${day(c.at)}` })))
-const needsPr = computed(() => (step.value === 'correct' && code.value) || (step.value === 'prevent' && changedKind.value === 'test'))
+/** The app did something wrong, and nothing on this round says yet what put it right */
+const codeUnnamed = computed(() => props.record.cause === 'software' && !(data.value?.events ?? []).some(e => e.round === props.record.round && e.pullRequest))
+const needsPr = computed(() => (step.value === 'correct' && code.value) || (step.value === 'prevent' && (changedKind.value === 'test' || codeUnnamed.value)))
 const ready = computed(() => words.value.trim().length >= 10 && (step.value !== 'cause' || !!cause.value) && (!needsPr.value || !!pullRequest.value.trim()) && (step.value !== 'prevent' || (!!changedKind.value && changedRef.value.trim().length >= 5)))
 
 const busy = ref<string | null>(null)
@@ -60,7 +62,7 @@ const take = () => send('step', 'step', {
 const answer = (held: boolean) => send(held ? 'held' : 'back', 'check', { held }, held ? 'It held' : 'Opened again, from the start')
 const tooSoon = computed(() => !!props.record.checkFrom && new Date(props.record.checkFrom) > new Date())
 
-const SAID: Record<string, string> = { opened: 'Opened', again: 'Happened again while it was open', before: 'Happened again, from before the fix', recurred: 'It came back', contained: 'Contained', cause: 'Cause', corrected: 'Put right', prevented: 'Closed: something lasting changed', asked: 'Nothing in the app could say whether it held, so you were asked', held: 'It held', void: 'It was a test booking\'s rating, so nothing had happened' }
+const SAID: Record<string, string> = { opened: 'Opened', again: 'Happened again while it was open', before: 'Happened again, from before the fix', recurred: 'It came back', contained: 'Contained', cause: 'Cause', corrected: 'Put right', prevented: 'Closed: something lasting changed', asked: 'Nothing in the app could say whether it held, so you were asked', held: 'It held', void: 'What opened it didn\'t happen: a test booking\'s rating, or money that never went back' }
 /** The app's own proof, or the owner's word */
 const heldBy = (e: OneCorrectiveAction['events'][number]) => e.what === 'held' && !e.by && e.facts.seen ? `Looked at ${e.facts.seen} since, and it didn't happen again.` : null
 const history = computed(() => (data.value?.events ?? []).toReversed())
@@ -112,13 +114,13 @@ const rounds = computed(() => props.record.round > 1)
             <p class="text-sm" :class="record.late ? 'text-error' : 'text-muted'">
               <template v-if="tooSoon">It closed on {{ day(record.closedAt!) }} and is looked at again on {{ day(record.checkFrom!) }}. If the same thing happens before then, it opens again.</template>
               <template v-else-if="record.asked">Nothing in the app can say whether it held, so you do.</template>
-              <template v-else>It is looked at within the hour.</template>
+              <template v-else>The app is looking. It says so itself when something shows that it held, waits while a rule is over its limit, and asks you when it can't say.</template>
             </p>
           </div>
           <UFormField label="How do you know?" name="words" help="Leave a guest's name and number out."><UTextarea v-model="words" class="w-full" :rows="3" :maxlength="CORRECTIVE_TEXT.words" /></UFormField>
           <p v-if="problem" class="text-sm text-error" role="alert">{{ problem }}</p>
           <div class="flex flex-wrap gap-2">
-            <UButton v-if="!tooSoon" label="It held" :loading="busy === 'held'" :disabled="words.trim().length < 10" @click="answer(true)" />
+            <UButton v-if="record.asked" label="It held" :loading="busy === 'held'" :disabled="words.trim().length < 10" @click="answer(true)" />
             <UButton label="It came back" color="neutral" variant="outline" :loading="busy === 'back'" :disabled="words.trim().length < 10" @click="answer(false)" />
           </div>
         </form>
