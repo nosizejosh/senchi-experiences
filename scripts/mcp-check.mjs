@@ -120,6 +120,10 @@ try {
   const near = await (await fetch(`${H}/api/v1/stays?near=accra`)).json()
   t = await tool('search_stays', { near: 'accra', limit: 50 })
   check(near.stays?.length >= 2 && near.stays.some(s => s.travel?.minutes > 0) && JSON.stringify(t.out) === JSON.stringify({ ...near, stays: near.stays.slice(0, 50) }), `search_stays near Accra answers what GET /api/v1/stays does (${t.out?.stays?.map(s => `${s.slug} ${s.travel?.minutes}`).join(', ')})`)
+  // F2 is 25 minutes from Akosombo: a limit that was dropped would bring it back
+  const close = await (await fetch(`${H}/api/v1/stays?near=akosombo&within_minutes=20`)).json()
+  t = await tool('search_stays', { near: 'akosombo', within_minutes: 20, limit: 50 })
+  check(close.stays?.length > 0 && !close.stays.some(s => s.slug === 'senchi-f2') && near.stays.some(s => s.slug === 'senchi-f2') && JSON.stringify(t.out) === JSON.stringify(close), `search_stays within 20 minutes answers what v1 does, without F2 (${t.out?.stays?.map(s => s.slug).join(', ')})`)
   t = await tool('search_stays', { near: 'akosombo', within_minutes: 60, query: 'chalet' })
   check(t.out?.near?.name === 'Akosombo' && t.out.stays.length > 0 && t.out.stays.every(s => /chalet/i.test(`${s.name} ${s.description}`) && s.travel.minutes <= 60), `search_stays keeps the words and the minutes together (${t.out?.stays?.map(s => s.slug).join(', ')})`)
   t = await tool('search_experiences', { near: '5.6037,-0.187', limit: 50 })

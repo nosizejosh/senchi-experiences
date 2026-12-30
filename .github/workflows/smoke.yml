@@ -557,10 +557,11 @@ jobs:
           # By road from a place (#1270, D469): nearest first, inside the limit, never the exact spot sent, and as before without near
           jq -e 'has("near") | not' $H_LIST; jq -e '.experiences | all(has("travel") | not)' $H_LIST
           check "$H/api/v1/stays?near=accra"; [ "$code" = 200 ]; jq -e '.near.name == "Accra" and (.stays | length) >= 2 and (.stays | all(.kind == "stay_night")) and ([.stays[] | select(.travel) | .travel.minutes] | length >= 2 and . == sort)' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup\|"draft"' /tmp/body
-          check "$H/api/v1/stays?near=akosombo&within_minutes=30"; [ "$code" = 200 ]; jq -e '(.stays | length) >= 1 and (.stays | all(.travel.minutes <= 30))' /tmp/body
+          check "$H/api/v1/stays?near=akosombo&within_minutes=20"; [ "$code" = 200 ]; jq -e '(.stays | length) >= 1 and (.stays | all(.travel != null and .travel.minutes <= 20)) and ([.stays[].slug] | index("senchi-f2") == null)' /tmp/body  # F2 is 25 minutes away
           check "$H/api/v1/stays?near=wa&within_minutes=30"; [ "$code" = 200 ]; jq -e '.stays == []' /tmp/body
           check "$H/api/v1/experiences?near=5.60371,-0.18702&kind=stay_night"; [ "$code" = 200 ]; jq -e '.near.lat == 5.6 and .near.lng == -0.19 and (.experiences | length) >= 2' /tmp/body; nogrep -q '5\.60371' /tmp/body
-          for bad in 'near=nowhere-at-all' 'near=51.5,-0.12' 'within_minutes=60' 'near=accra&within_minutes=1h' 'near=accra&within_minutes=0' 'near=accra&near=tema'; do check "$H/api/v1/stays?$bad"; [ "$code" = 400 ]; done
+          check "$H/api/v1/experiences?near=accra"; [ "$code" = 200 ]; jq -e '([.experiences[] | select(.kind == "transfer")] | length >= 1 and all(.travel == null)) and .experiences[0].travel != null' /tmp/body
+          for bad in 'near=nowhere-at-all' 'near=nkwanta' 'near=51.5,-0.12' 'within_minutes=60' 'near=accra&within_minutes=1h' 'near=accra&within_minutes=0' 'near=accra&near=tema'; do check "$H/api/v1/stays?$bad"; [ "$code" = 400 ]; done
           PSTAY=$(jq -r '[.experiences[] | select(.kind == "stay_night" and .place != null)][0].slug // empty' $H_LIST); [ -n "$PSTAY" ]
           check $H/experiences/$PSTAY; [ "$code" = 200 ]; grep -q '"geo":{"@type":"GeoCoordinates"' /tmp/body
           check $H/api/v1/experiences/dodi-island-cruise; [ "$code" = 404 ]  # a draft, even though /api/experiences can preview it

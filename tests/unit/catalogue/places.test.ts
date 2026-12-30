@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest'
 import { builtinPlaces } from '../../../layers/catalogue/server/services/places/builtin'
 import type { PlaceService } from '../../../layers/catalogue/server/services/places/types'
 import { openApiSpec, v1Near } from '../../../layers/catalogue/shared/utils/apiV1'
-import { byRoad, readNear } from '../../../layers/catalogue/server/utils/nearQuery'
-import { START_PLACES, travelMinutes } from '../../../layers/catalogue/shared/utils/nearYou'
+import { asksNear, byRoad, readNear } from '../../../layers/catalogue/server/utils/nearQuery'
+import { START_PLACES } from '../../../layers/catalogue/shared/utils/nearYou'
 import { ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
 
 const places = builtinPlaces(ROAD_DEFAULTS)
@@ -31,13 +31,18 @@ describe('the built-in place service', () => {
     expect(await places.suggest('GA-183-8164')).toEqual([])
     expect(await places.suggest('12 Tema road')).toEqual([])
   })
+  it('says nothing when nothing was asked, so the lists read no setting', () => {
+    expect(asksNear({})).toBe(false)
+    expect(asksNear({ near: 'accra' })).toBe(true)
+    expect(asksNear({ within_minutes: 60 })).toBe(true)
+  })
   it('names a spot by its nearest town, or not at all far from any', async () => {
     expect((await places.reverse(6.22, 0.09))?.name).toBe('Senchi')
     expect(await places.reverse(4.2, -4)).toBeNull()
   })
   it('roads: one answer for each, in order, from System → Planner\'s estimate; none across the sea', async () => {
     const [senchi, london, here] = await places.roads(ACCRA, [SENCHI, { lat: 51.5, lng: -0.12 }, ACCRA])
-    expect(senchi).toEqual({ minutes: travelMinutes(ACCRA, SENCHI, ROAD_DEFAULTS), km: 98 })
+    expect(senchi).toEqual({ minutes: 108, km: 98 })
     expect(london).toBeNull()
     expect(here).toEqual({ minutes: 0, km: 0 })
     const [slower] = await builtinPlaces({ ...ROAD_DEFAULTS, roadKmh: 30 }).roads(ACCRA, [SENCHI])
@@ -47,22 +52,30 @@ describe('the built-in place service', () => {
 
 describe('near and within_minutes', () => {
   it('takes a town however it is written, and lat,lng to about a kilometre', async () => {
-    for (const near of ['cape-coast', 'Cape Coast', ' cape coast, Ghana ', 'CAPE_COAST']) expect((await readNear({ near }, places))?.from.name).toBe('Cape Coast')
+    for (const near of ['cape-coast', 'Cape Coast', ' cape coast, Ghana ', 'CAPE_COAST', 'Cape Coast Ghana', 'Cape Coast, Central Region', 'Cape Coast, Central, Ghana']) expect((await readNear({ near }, places))?.from.name).toBe('Cape Coast')
     expect((await readNear({ near: 'tema' }, places))?.from.name).toBe('Tema') // not Tema New Town
-    expect((await readNear({ near: 'kotoka' }, places))?.from.name).toBe('Kotoka airport') // the only one that fits
+    expect((await readNear({ near: 'Téma' }, places))?.from.name).toBe('Tema')
+    for (const near of ['kotoka', 'kotoka-airport', 'Kotoka International Airport']) expect((await readNear({ near }, places))?.from.name).toBe('Kotoka airport')
+    expect((await readNear({ near: 'Sekondi-Takoradi' }, places))?.from.name).toBe('Takoradi')
+    expect((await readNear({ near: 'mampong' }, places))?.from).toMatchObject({ name: 'Mampong', region: 'Ashanti' })
     expect(await readNear({ near: '5.60371, -0.18702', within_minutes: '90' }, places)).toMatchObject({ from: { lat: 5.6, lng: -0.19 }, within: 90 })
     expect((await readNear({ near: 'accra', within_minutes: 90 }, places))?.within).toBe(90)
     expect(await readNear({}, places)).toBeNull()
   })
   it('refuses what it can\'t place, and never says it back', async () => {
-    expect(await refusal({ near: 'akim' })).toBe('400 near fits more than one place: Akim Oda, Akim Swedru. Send one of them.')
+    expect(await refusal({ near: 'akim' })).toBe('400 near could be more than one place: Akim Oda (Eastern), Akim Swedru (Eastern). Send the whole name of one.')
+    // Part of one name is another town's whole name: never guessed
+    expect(await refusal({ near: 'nkwanta' })).toBe('400 near isn\'t a place we know by that name. Did you mean Duayaw Nkwanta (Ahafo)? Send its whole name.')
+    for (const near of ['agona', 'new', 'town', 'sefwi']) expect(await refusal({ near }), near).toMatch(/^400 near (isn't|could be)/)
+    expect(await refusal({ near: 'Mampong, Eastern' })).toMatch(/Did you mean Mampong \(Ashanti\)|could be more than one/)
+    expect(await refusal({ near: 'a' })).toMatch(/for example Accra/)
     for (const near of ['14 Secret Close', 'Zanzibar', '', '   ', 'x'.repeat(81), ['accra', 'tema'], 7]) {
       const said = await refusal({ near })
-      expect(said).toMatch(/^400 near is/)
+      expect(said).toMatch(/^400 near (is|isn't) a/)
       expect(said).not.toMatch(/Secret|Zanzibar|xxx/)
     }
-    expect(await refusal({ near: '51.5,-0.12' })).toMatch(/^400 near is too far to drive from/)
-    expect(await refusal({ near: '999,0' })).toMatch(/^400 near is too far/)
+    expect(await refusal({ near: '51.5,-0.12' })).toMatch(/^400 near is outside the area/)
+    expect(await refusal({ near: '999,0' })).toMatch(/^400 near is outside the area.*lat,lng in that order/)
     expect(await refusal({ within_minutes: 60 })).toMatch(/^400 within_minutes needs near/)
     for (const within_minutes of ['0', '4', '721', '1h', '', '-30', 30.5, null]) expect(await refusal({ near: 'accra', within_minutes }), String(within_minutes)).toMatch(/^400 within_minutes is a whole number/)
   })
@@ -93,6 +106,6 @@ describe('the answer', () => {
       expect(keys).toContain('near')
       expect(keys).not.toContain('from')
     }
-    expect(v1Near({ name: 'Accra', lat: 5.6, lng: -0.19, typed: '14 Secret Close' } as never)).toEqual({ name: 'Accra', lat: 5.6, lng: -0.19 })
+    expect(v1Near({ name: 'Accra', region: 'Greater Accra', lat: 5.6, lng: -0.19, typed: '14 Secret Close' } as never)).toEqual({ name: 'Accra', region: 'Greater Accra', lat: 5.6, lng: -0.19 })
   })
 })

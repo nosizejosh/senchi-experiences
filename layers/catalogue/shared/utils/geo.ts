@@ -360,7 +360,7 @@ export function credentialsLd(checks: LdCheck[] | null | undefined): Ld[] {
 
 export function experienceLd(
   site: GeoSite,
-  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'ownProduct' | 'kind' | 'priceBasis' | 'maxGuests' | 'rates' | 'lat' | 'lng'>> & { trust?: { checks?: LdCheck[] } | null, /** From guests who went, once enough have rated it (#742) */ rating?: { average: number, count: number } | null },
+  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'ownProduct' | 'kind' | 'priceBasis' | 'maxGuests' | 'rates' | 'meetingPoint' | 'lat' | 'lng'>> & { trust?: { checks?: LdCheck[] } | null, /** From guests who went, once enough have rated it (#742) */ rating?: { average: number, count: number } | null },
   faqs: { q: string, a: string }[] = []
 ): Ld[] {
   const page = experienceUrl(site, e.slug)
@@ -409,10 +409,12 @@ export function experienceLd(
   // add-on has none: a car's place isn't somewhere to go
   if (e.lat != null && e.lng != null && (stay || trip || e.kind === 'meal')) {
     const geo = { '@type': 'GeoCoordinates', 'latitude': e.lat, 'longitude': e.lng }
+    // Named as the page names it: the point can be the town's, not the exact gate
+    const place = { '@type': 'Place', ...(e.meetingPoint ? { name: e.meetingPoint } : {}), geo }
     if (stay) node.geo = geo
-    else if (trip) node.itinerary = { '@type': 'Place', geo }
-    else if (node.offers) (node.offers as Ld).availableAtOrFrom = { '@type': 'Place', geo }
-    else node.areaServed = { '@type': 'Place', geo }
+    else if (trip) node.itinerary = place
+    else if (node.offers) (node.offers as Ld).availableAtOrFrom = place
+    else node.availableChannel = { '@type': 'ServiceChannel', 'serviceLocation': place }
   }
   const crumbs = stay
     ? [{ name: 'Stays', path: '/?start=stays' }, { name: e.name, path: `/experiences/${e.slug}` }]

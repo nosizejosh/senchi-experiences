@@ -10,11 +10,22 @@ import type { PlaceService, Road, Spot } from '../services/places/types'
  */
 export const WITHIN_MINUTES = { min: 5, max: 720 } as const
 
-export interface NearStart extends Spot { name: string | null }
+export interface NearStart extends Spot { name: string | null, region: string | null }
 export interface NearQuery { near?: unknown, within_minutes?: unknown }
 
 const bad = (statusMessage: string) => createError({ statusCode: 400, statusMessage })
-const letters = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '')
+const letters = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')
+/** What people call a place we list by another name */
+const ALSO: Record<string, string> = { kotoka: 'Kotoka airport', kotokainternationalairport: 'Kotoka airport', accraairport: 'Kotoka airport', sekonditakoradi: 'Takoradi' }
+
+/** A town's name without what often follows it: "Accra, Ghana", "Tamale, Northern Region" */
+function townAndRegion(said: string): { town: string, region: string | null } {
+  const [town = '', ...rest] = said.replace(/[\s,]+ghana$/i, '').split(',')
+  return { town: ALSO[letters(town)] ?? town.trim(), region: rest.length ? letters(rest.join(' ')).replace(/region$/, '') : null }
+}
+
+/** Was a place asked for at all? Without one the lists answer from their records alone, with no setting read */
+export const asksNear = (q: NearQuery) => q.near !== undefined || q.within_minutes !== undefined
 
 /** Where to count from, and how far; null when `near` wasn't sent */
 export async function readNear(q: NearQuery, places: PlaceService): Promise<{ from: NearStart, within: number | null } | null> {
@@ -30,19 +41,22 @@ export async function readNear(q: NearQuery, places: PlaceService): Promise<{ fr
   const point = /^(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(said)
   if (point) {
     const spot = roundSpot(point[1], point[2])
-    if (!spot || !roadReaches(spot)) throw bad('near is too far to drive from. For someone flying in, use kotoka-airport.')
-    return { from: { name: (await places.reverse(spot.lat, spot.lng))?.name ?? null, ...spot }, within }
+    if (!spot || !roadReaches(spot)) throw bad('near is outside the area I can work out a road for. Check that it is lat,lng in that order. For someone flying in, use kotoka-airport.')
+    const town = await places.reverse(spot.lat, spot.lng)
+    return { from: { name: town?.name ?? null, region: town?.region ?? null, ...spot }, within }
   }
 
-  const town = said.replace(/,\s*ghana$/i, '')
-  const found = await places.suggest(town)
-  const at = found.find(p => letters(p.name) === letters(town)) ?? (found.length === 1 ? found[0] : undefined)
+  const { town, region } = townAndRegion(said)
+  const found = await places.suggest(town.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
+  // The whole name or nothing: "nkwanta" is a town of its own that we don't list, not Duayaw Nkwanta
+  const at = found.find(p => letters(p.name) === letters(town) && (!region || !p.region || letters(p.region) === region))
   if (!at) {
-    throw bad(found.length
-      ? `near fits more than one place: ${found.slice(0, 5).map(p => p.name).join(', ')}. Send one of them.`
-      : 'near isn\'t a place we know. Send a town in Ghana (accra, cape-coast) or lat,lng (5.6,-0.19).')
+    const names = found.slice(0, 5).map(p => p.region ? `${p.name} (${p.region})` : p.name)
+    throw bad(!names.length ? 'near isn\'t a place we know. Send a town in Ghana (accra, cape-coast) or lat,lng (5.6,-0.19).'
+      : names.length === 1 ? `near isn't a place we know by that name. Did you mean ${names[0]}? Send its whole name.`
+        : `near could be more than one place${found.length > names.length ? ', for example' : ':'} ${names.join(', ')}. Send the whole name of one.`)
   }
-  return { from: { name: at.name, lat: at.lat, lng: at.lng }, within }
+  return { from: { name: at.name, region: at.region, lat: at.lat, lng: at.lng }, within }
 }
 
 /**

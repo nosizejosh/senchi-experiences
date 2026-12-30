@@ -160,7 +160,7 @@ export function v1Experience(e: ExperienceIn, origin: string) {
 }
 
 /** The place `near` meant (#1270, D469), under the same name in the answer: `from` stays free for where a guest starts. A spot sent as lat,lng comes back rounded to about a kilometre, named by the nearest town */
-export const v1Near = (f: { name: string | null, lat: number, lng: number }) => ({ name: f.name, lat: f.lat, lng: f.lng })
+export const v1Near = (f: { name: string | null, region: string | null, lat: number, lng: number }) => ({ name: f.name, region: f.region, lat: f.lat, lng: f.lng })
 /** By road from there, as the site shows it; null for something with no place */
 export const v1Travel = (t: { minutes: number, km: number } | null) => t ? { minutes: t.minutes, km: t.km } : null
 
@@ -388,7 +388,7 @@ const slugParam = (what: string) => ({ name: 'slug', in: 'path', required: true,
 
 /** By road from a place (#1270, D469), on the lists; the MCP tools take theirs from here */
 const nearParams = [
-  { name: 'near', in: 'query', required: false, description: 'Count travel by road from here, nearest first: a town in Ghana (accra, cape-coast, kotoka-airport) or lat,lng (5.6,-0.19). A spot is rounded to about a kilometre; never send somebody\'s exact address. Added in 1.8.0', schema: { type: 'string', maxLength: 80 } },
+  { name: 'near', in: 'query', required: false, description: 'Count travel by road from here, nearest first: a town in Ghana by its whole name (accra, cape-coast, kotoka-airport) or lat,lng (5.6,-0.19). A spot is rounded to about a kilometre; never send somebody\'s exact address. Added in 1.8.0', schema: { type: 'string', maxLength: 80 } },
   { name: 'within_minutes', in: 'query', required: false, description: 'With near: only what is at most this many minutes away by road, one way. Things whose place we don\'t know are left out. Added in 1.8.0', schema: { type: 'integer', minimum: 5, maximum: 720 } }
 ]
 
@@ -503,7 +503,7 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
       schemas: {
         Money: { type: ['integer', 'null'], description: 'Guest price in pesewas (GH₵ × 100); null when not set yet' },
         Photo: { type: 'object', properties: { src: str, alt: str, credit: str }, required: ['src', 'alt'] },
-        NearPlace: { type: 'object', description: 'Only when near was sent: the place it meant, which travel is counted from. Name is null for a spot with no town near it. Added in 1.8.0', properties: { name: strN, lat: { type: 'number' }, lng: { type: 'number' } }, required: ['name', 'lat', 'lng'] },
+        NearPlace: { type: 'object', description: 'Only when near was sent: the place it meant, which travel is counted from. For a town, its name and region: check they are the ones the person means. For lat,lng, the nearest town to the spot, which can be some way off (say "near"), or null when there is none. Added in 1.8.0', properties: { name: strN, region: strN, lat: { type: 'number' }, lng: { type: 'number' } }, required: ['name', 'region', 'lat', 'lng'] },
         Partner: { type: 'object', properties: { slug: str, name: str, type: strN, rating: ratingSchema('From its products that show a rating of their own.'), url: str }, required: ['slug', 'name', 'url'] },
         Trip: {
           type: 'object',
@@ -566,7 +566,7 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
             bookingMode: { type: 'string', description: 'instant, on_request or quote' },
             included: { type: 'array', items: str }, excluded: { type: 'array', items: str },
             meetingPoint: strN,
-            travel: { type: ['object', 'null'], description: 'Only with near: by road, one way, an estimate on an ordinary day (say "about"). Null when we don\'t know its place. Added in 1.8.0', properties: { minutes: { type: 'integer', description: 'Rounded to 5 under an hour and to 10 above; 0 is right there' }, km: int }, required: ['minutes', 'km'] },
+            travel: { type: ['object', 'null'], description: 'Only with near: by road, one way, an estimate on an ordinary day (say "about"). Null when we don\'t know its place, and for a transfer or an add-on, which isn\'t somewhere to go. Added in 1.8.0', properties: { minutes: { type: 'integer', description: 'Rounded to 5 under an hour and to 10 above; 0 is right there' }, km: int }, required: ['minutes', 'km'] },
             place: {
               type: ['object', 'null'],
               description: 'Where it happens, in decimal degrees (WGS 84); null where it isn\'t set. Some are a town-level point (the town, not the exact spot); the meetingPoint says where to go. Added in 1.3.0',

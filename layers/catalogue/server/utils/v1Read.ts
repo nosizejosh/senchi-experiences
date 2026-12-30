@@ -9,7 +9,8 @@ import { stayRatesOf } from '../../shared/utils/stayRates'
 import { stayRateColumns } from './stayRateColumns'
 import { bookingModeNow } from './instantPause'
 import { loadGeoRecords } from './geoRecords'
-import { byRoad, readNear, type NearQuery } from './nearQuery'
+import { asksNear, byRoad, readNear, type NearQuery } from './nearQuery'
+import { NEAR_KINDS } from '../../shared/utils/nearYou'
 import { placeService } from './placeService'
 import { readDepartures, readStaySpace } from '../../../booking/server/utils/staySpace'
 import { takenByNight } from '../../../booking/shared/utils/staySpace'
@@ -48,12 +49,14 @@ export async function v1ThemeBySlug(slug: string, origin: string) {
  * `near`, the list is as it was.
  */
 async function listed(q: NearQuery, origin: string, keep: (kind: string) => boolean) {
-  const places = await placeService()
-  const start = await readNear(q, places)
+  const places = asksNear(q) ? await placeService() : null
+  const start = places && await readNear(q, places)
   const experiences = (await loadGeoRecords()).experiences.filter(e => keep(e.kind ?? 'experience'))
-  if (!start) return { items: experiences.map(e => v1Experience(e, origin)) }
-  const sorted = await byRoad(experiences, start.from, start.within, places)
-  return { near: v1Near(start.from), items: sorted.map(x => ({ ...v1Experience(x.item, origin), travel: v1Travel(x.travel) })) }
+  if (!places || !start) return { items: experiences.map(e => v1Experience(e, origin)) }
+  // A car or a cake isn't somewhere to go (D262, as on the /near pages): with no travel it comes last, and a limit leaves it out
+  const goTo = experiences.map(e => ({ e, ...(NEAR_KINDS.includes(e.kind ?? 'experience') ? { lat: e.lat, lng: e.lng } : {}) }))
+  const sorted = await byRoad<{ e: (typeof experiences)[number], lat?: number | null, lng?: number | null }>(goTo, start.from, start.within, places)
+  return { near: v1Near(start.from), items: sorted.map(x => ({ ...v1Experience(x.item.e, origin), travel: v1Travel(x.travel) })) }
 }
 
 /** Published stays, nearest first from `near` */
