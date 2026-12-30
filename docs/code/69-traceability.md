@@ -53,7 +53,7 @@ To pull a story in Supabase: `select at, action, actor_kind, facts from activity
 `layers/activity/server/utils/traceContext.ts` keeps them for the length of a request or a job (`AsyncLocalStorage`), so no caller passes them.
 
 - **Requests:** `layers/activity/server/plugins/traceRequests.ts` wraps the app's handler. A call the server makes to itself while drawing a page keeps the page's id.
-- **Jobs:** `traceJobs()` wraps pg-boss's `work()` in `server/plugins/pgboss.ts`, before any layer registers a job, so a new job needs nothing.
+- **Jobs:** `traceJobs()` wraps pg-boss's `work()` in `server/plugins/pgboss.ts`, before any layer registers a job, so a new job needs nothing. `paceJobs()` beside it sets how often each queue is asked for work (D465).
 
 ## The booking's history
 

@@ -27,7 +27,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person, waitFor } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, waitFor, wakeWorker } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -86,6 +86,7 @@ async function refunds(value) {
 }
 async function job(queue, start) {
   const id = start ? (await start()).json.job : (await one(`INSERT INTO pgboss.job (name, data) VALUES ($1, '{}') RETURNING id`, [queue])).id
+  if (!start) await wakeWorker(db, queue)
   const state = await waitFor(async () => (await one('SELECT state FROM pgboss.job WHERE id = $1', [id]))?.state, x => ['completed', 'failed', 'cancelled'].includes(x), { ceilingMs: 90_000 })
   if (state !== 'completed') throw new Error(`${queue}: ${state}`)
 }
