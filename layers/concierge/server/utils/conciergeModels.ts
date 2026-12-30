@@ -174,7 +174,7 @@ function gemini(o: ProviderOptions): ModelCall {
     const contents: unknown[] = []
     for (const m of req.messages) {
       if (m.role === 'user') contents.push({ role: 'user', parts: [{ text: m.text }] })
-      else if (m.role === 'assistant') contents.push({ role: 'model', parts: [...(m.text ? [{ text: m.text }] : []), ...m.toolCalls.map(c => ({ functionCall: { name: c.name, args: c.args } }))] })
+      else if (m.role === 'assistant') contents.push({ role: 'model', parts: m.kept ?? [...(m.text ? [{ text: m.text }] : []), ...m.toolCalls.map(c => ({ functionCall: { name: c.name, args: c.args } }))] })
       else contents.push({ role: 'user', parts: m.results.map(r => ({ functionResponse: { name: r.name, response: { content: r.content } } })) })
     }
     const json = await postJson(`${base}/v1beta/models/${encodeURIComponent(req.model)}:generateContent`, { 'x-goog-api-key': o.apiKey }, {
@@ -183,11 +183,14 @@ function gemini(o: ProviderOptions): ModelCall {
       ...(req.tools.length ? { tools: [{ functionDeclarations: req.tools.map(t => ({ name: t.name, description: t.description, parameters: geminiSchema(t.parameters) })) }] } : {}),
       generationConfig: { maxOutputTokens: req.maxOutputTokens + (req.thinkingRoom ?? 0) }
     }, req.signal)
-    const cand = (Array.isArray(json.candidates) ? json.candidates[0] : null) as { content?: { parts?: Array<{ text?: string, functionCall?: { name: string, args?: Record<string, unknown> } }> }, finishReason?: string } | null
+    const cand = (Array.isArray(json.candidates) ? json.candidates[0] : null) as { content?: { parts?: Array<{ text?: string, thoughtSignature?: string, functionCall?: { name: string, args?: Record<string, unknown> } }> }, finishReason?: string } | null
     const parts = cand?.content?.parts ?? []
     const usage = (json.usageMetadata ?? {}) as { promptTokenCount?: number, candidatesTokenCount?: number, thoughtsTokenCount?: number, cachedContentTokenCount?: number }
     return {
-      ...stoppedBy(cand?.finishReason, ['MAX_TOKENS'], ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION']),
+      // Any end but STOP is an answer that isn't whole: its safeguards, a broken tool call, a loop
+      ...(cand?.finishReason && cand.finishReason !== 'STOP' ? { stopped: cand.finishReason === 'MAX_TOKENS' ? 'cut_off' as const : 'declined' as const } : {}),
+      // Its thinking's signature goes back in the part it came in, or Gemini 3 refuses the tool's answer
+      ...(parts.some(p => p.functionCall && p.thoughtSignature) ? { kept: parts } : {}),
       text: parts.map(p => p.text ?? '').join('').trim(),
       // Gemini gives no call ids: the order is the id
       toolCalls: parts.filter(p => p.functionCall).map((p, i) => ({ id: `call_${i}`, name: p.functionCall!.name, args: parseArgs(p.functionCall!.args) })),
