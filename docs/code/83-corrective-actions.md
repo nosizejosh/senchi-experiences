@@ -15,7 +15,7 @@ Decisions D478 and D479 (#1126), epic #1085. The clocks are R37's limits ([71](7
 
 ## How one goes
 
-`contain` → `cause` → `correct` → `prevent` → `check` → `held`. The first four are done by a person, in order (`takeStep()`). `prevent` closes it. `void` is what never happened: a test booking's rating, or money Paystack refused to send.
+`contain` → `cause` → `correct` → `prevent` → `check` → `held`. The first four are done by a person, in order (`takeStep()`). `prevent` closes it. `void` is what never happened: a test booking's rating, or money Paystack refused to send. In a later round the record goes back to `check` as it had closed (`asItClosed()`), with a `void` line in its history.
 
 - **Coming back** is the same row with `round` one higher and the round's columns empty. The earlier round is in `corrective_action_event`, which is never edited.
 - **`corrective_action_closed_check`** is the rule of the whole table: `check` and `held` need every step's time, a cause, and something lasting by name.
