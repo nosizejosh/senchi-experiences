@@ -186,6 +186,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`; a refun
 | `NUXT_CONCIERGE_PROVIDER`, `NUXT_CONCIERGE_MODEL` | `anthropic` and `claude-haiku-5-5` by default; set to the model test's winner (D252). `NUXT_CONCIERGE_API_BASE`: a stand-in model, localhost outside production only |
 | `NUXT_HELP_ASK_ENABLED` | Ask Help in the manual (D269): on only with this and the concierge's key; its cap and who is offered it in System → Concierge |
 | `NUXT_CHANNEL_TEST_BASE` | Tests only: a stand-in Airbnb on localhost for `scripts/channel-check.mjs` (D316); ignored in production |
+| `NUXT_PLACES_MAPBOX_TOKEN`, `NUXT_PLACES_GOOGLE_KEY`, `NUXT_PLACES_OSM_SEARCH_URL` with `NUXT_PLACES_OSM_ROADS_URL`, `NUXT_PLACES_GEOAPIFY_KEY` | Map companies for places and roads (D467, `docs/code/79-places.md`); one answers only once chosen in System → Planner, otherwise our own list does |
 | `NUXT_WHATSAPP_ENABLED` and the other `NUXT_WHATSAPP_*` | WhatsApp (D299): on only with the switch, the token, the phone number id, the app secret and the verify token; off, messages go by SMS and email (`docs/code/58-whatsapp.md`) |
 | `NUXT_CONCIERGE_WHATSAPP_ENABLED` | The concierge answers guests who write on WhatsApp (D302); off, a person does |
 | `NUXT_ATTENTION_EMAILS` | Who is emailed when money needs attention (D83, #313); comma separated; defaults to `NUXT_SUPER_ADMIN_EMAILS` |

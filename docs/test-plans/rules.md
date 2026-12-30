@@ -16,7 +16,7 @@ Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432
 1. Open **System → Rules**.
 2. Read the labels under **Money**.
 
-**Expected:** Nine subjects and 38 rules. R1 says **Keep at least: 20% · Never under: 18%**, **Measured**, **Under the least to keep: level 1** and **Under the floor: level 1, meant for 3**. R5 says **At most, overall: 1.50%**. Each has your name, or the first admin's, as its owner.
+**Expected:** Nine subjects and 39 rules. R1 says **Keep at least: 20% · Never under: 18%**, **Measured**, **Under the least to keep: level 1** and **Under the floor: level 1, meant for 3**. R5 says **At most, overall: 1.50%**. Each has your name, or the first admin's, as its owner.
 
 ### A2. Find one · 2 min · sysadmin
 **Steps:**

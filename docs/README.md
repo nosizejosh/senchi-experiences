@@ -125,6 +125,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [82 Trip days: the board, chasing a stop, the duty roster and its calls, drivers, incidents and runbooks](code/82-trip-days.md)
 - [77 The atlas: entries, stages, merging, the grid, who may see a contact](code/77-atlas.md)
 - [78 From a sent pack to a tried product: the call, the test, who may, the draft](code/78-verify-and-test.md)
+- [79 Places and roads: one service, any map company, what is kept, what it costs](code/79-places.md)
 - [75 The control room: each rule's number against its limit, the gates and stop rules, what is behind a figure, the week, the risk register and dated papers](code/75-control-room.md)
 - [83 Corrective actions: what opens one, its steps and clocks, what closes it, and what shows that a fix held](code/83-corrective-actions.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
