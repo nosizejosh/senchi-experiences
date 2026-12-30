@@ -20,6 +20,9 @@ export interface AiDeskRules {
 /** Every new desk starts off, with GH₵200 a month (Josh, 27 December 2026) */
 export const AI_DESK_DEFAULTS: AiDeskRules = { switch: 'off', capCedis: 200, alertPercent: 80, modelCalls: 6, maxOutputTokens: 800, timeoutSeconds: 45 }
 
+/** A desk that starts with another cap than the rest: Sales, on what forty leads a month are likely to cost (Josh, 30 December 2026, D471) */
+export const AI_DESK_CAPS: Partial<Record<AiDeskId, number>> = { sales: 50 }
+
 const groupFor = (desk: AiDeskId): RuleGroup<AiDeskRules> => {
   const { name } = AI_DESKS[desk]
   return {
@@ -36,7 +39,7 @@ const groupFor = (desk: AiDeskId): RuleGroup<AiDeskRules> => {
       { key: 'maxOutputTokens', kind: 'number', label: 'Tokens the model may write a call', help: 'The largest part of the cost.', unit: 'count', min: 100, max: 4000 },
       { key: 'timeoutSeconds', kind: 'number', label: 'Seconds before it gives up', unit: 'seconds', min: 5, max: 120 }
     ],
-    defaults: { ...AI_DESK_DEFAULTS }
+    defaults: { ...AI_DESK_DEFAULTS, capCedis: AI_DESK_CAPS[desk] ?? AI_DESK_DEFAULTS.capCedis }
   }
 }
 

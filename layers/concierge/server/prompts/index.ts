@@ -2,6 +2,9 @@ import { guestsPlannerV1 } from './guests-planner.v1.ts'
 import { guestsWhatsAppV1 } from './guests-whatsapp.v1.ts'
 import { helpAskV1 } from './help-ask.v1.ts'
 import { salesDeskV1 } from './sales-desk.v1.ts'
+import { salesReadV1 } from './sales-read.v1.ts'
+import { salesWriteV1 } from './sales-write.v1.ts'
+import { salesQuoteV1 } from './sales-quote.v1.ts'
 import { supplyDeskV1 } from './supply-desk.v1.ts'
 import { tripDaysDeskV1 } from './trip-days-desk.v1.ts'
 import { growthDeskV1 } from './growth-desk.v1.ts'
@@ -16,6 +19,9 @@ export const DESK_PROMPTS = {
   'guests.whatsapp': guestsWhatsAppV1,
   'help.ask': helpAskV1,
   'sales.desk': salesDeskV1,
+  'sales.read': salesReadV1,
+  'sales.write': salesWriteV1,
+  'sales.quote': salesQuoteV1,
   'supply.desk': supplyDeskV1,
   'trip-days.desk': tripDaysDeskV1,
   'growth.desk': growthDeskV1,

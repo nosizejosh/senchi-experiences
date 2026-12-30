@@ -88,8 +88,8 @@ export const AI_DESKS: Record<AiDeskId, AiDesk> = {
   },
   'sales': {
     name: 'Sales',
-    does: 'Drafts approaches, follow-ups and quotes for companies and organisers.',
-    never: 'sends a message, or promises a price the quote engine didn\'t give.',
+    does: 'Reads the pages you paste about a lead, and drafts first messages, follow-ups and quotes.',
+    never: 'sends a message, opens a web page itself, or gives a price the quote engine didn\'t.',
     person: 'The owner, then a sales lead',
     tools: { ...READS, open_task: 1 },
     runs: 'desk',
