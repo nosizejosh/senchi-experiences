@@ -13,8 +13,7 @@ import { fromTown, nearestTown, searchTowns } from '../../app/lib/ghanaTowns'
  */
 export const WITHIN_MINUTES = { min: 5, max: 720 } as const
 
-/** `spot`: sent as lat,lng, so a place of somebody's own, not a town they named */
-export interface NearStart extends MapPoint { name: string | null, region: string | null, spot?: true }
+export interface NearStart extends MapPoint { name: string | null, region: string | null }
 export interface NearQuery { near?: unknown, within_minutes?: unknown }
 
 const bad = (statusMessage: string) => createError({ statusCode: 400, statusMessage })
@@ -47,7 +46,7 @@ export function readNear(q: NearQuery, road: RoadRules): { from: NearStart, with
     const spot = roundSpot(point[1], point[2])
     if (!spot || !roadReaches(spot)) throw bad('near is outside the area I can work out a road for. Check that it is lat,lng in that order. For someone flying in, use kotoka-airport.')
     const town = nearestTown(spot, road.nameWithinKm)?.town
-    return { from: { name: town?.name ?? null, region: town?.region ?? null, ...spot, spot: true }, within }
+    return { from: { name: town?.name ?? null, region: town?.region ?? null, ...spot }, within }
   }
 
   const { town, region } = townAndRegion(said)

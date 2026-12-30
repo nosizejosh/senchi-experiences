@@ -13,7 +13,6 @@ import { asksNear, byRoad, readNear, type NearQuery } from './nearQuery'
 import { ROAD_RULES } from '../../shared/utils/plannerRules'
 import { builtinPlaces } from '../places/builtin'
 import { NEAR_KINDS } from '../../shared/utils/nearYou'
-import { placeService } from './placeService'
 import { readDepartures, readStaySpace } from '../../../booking/server/utils/staySpace'
 import { takenByNight } from '../../../booking/shared/utils/staySpace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -57,9 +56,8 @@ async function listed(q: NearQuery, origin: string, keep: (kind: string) => bool
   if (!road || !start) return { items: experiences.map(e => v1Experience(e, origin)) }
   // A car or a cake isn't somewhere to go (D262, as on the /near pages): with no travel it comes last, and a limit leaves it out
   const goTo = experiences.map(e => ({ e, ...(NEAR_KINDS.includes(e.kind ?? 'experience') ? { lat: e.lat, lng: e.lng } : {}) }))
-  // From a town the place service answers, as Home's cards do; from a spot of somebody's own our estimate does, so no map company hears where they are (D382, D467)
-  const sorted = await byRoad<{ e: (typeof experiences)[number], lat?: number | null, lng?: number | null }>(goTo, start.within, async to =>
-    start.from.spot ? builtinPlaces(road).roads(start.from, to) : (await (await placeService()).roads(start.from, to)).answer)
+  // Our own estimate, as on the /near pages, whoever is chosen for Home (D467): this is open to anyone and kept five minutes on the way, which a map company's price and terms don't allow, and nobody else hears what a caller sent
+  const sorted = await byRoad<{ e: (typeof experiences)[number], lat?: number | null, lng?: number | null }>(goTo, start.within, to => builtinPlaces(road).roads(start.from, to))
   return { near: v1Near(start.from), items: sorted.map(x => ({ ...v1Experience(x.item.e, origin), travel: v1Travel(x.travel) })) }
 }
 

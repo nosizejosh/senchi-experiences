@@ -25,10 +25,6 @@ describe('near and within_minutes', () => {
     expect(asksNear({ near: 'accra' })).toBe(true)
     expect(asksNear({ within_minutes: 60 })).toBe(true)
   })
-  it('knows a spot from a town that was named, so its road is never asked of a map company (D382, D467)', () => {
-    expect(near1({ near: '6.22,0.09' })?.from).toMatchObject({ name: 'Senchi', spot: true })
-    expect(near1({ near: 'senchi' })?.from.spot).toBeUndefined()
-  })
   it('takes a town however it is written, and lat,lng to about a kilometre', async () => {
     for (const near of ['cape-coast', 'Cape Coast', ' cape coast, Ghana ', 'CAPE_COAST', 'Cape Coast Ghana', 'Cape Coast, Central Region', 'Cape Coast, Central, Ghana']) expect((near1({ near }))?.from.name).toBe('Cape Coast')
     expect((near1({ near: 'tema' }))?.from.name).toBe('Tema') // not Tema New Town
