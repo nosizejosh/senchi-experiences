@@ -10,7 +10,7 @@ import { mayWorkTripDays } from '../utils/dutyRoster'
 export default defineEventHandler(async (event) => {
   if (event.method !== 'GET') return
   const path = event.path.split('?')[0] || '/'
-  if (!/^\/admin\/[^/]+\/trip-days\/?$/.test(path)) return
+  if (!/^\/admin\/[^/]+\/trip-days(?:\/|$)/.test(path)) return
   const session = await getAuthSession(event).catch(() => null)
   if (!session?.user) return sendRedirect(event, `/signin?redirect=${encodeURIComponent(event.path)}`, 302)
   // Fail closed (D27): if the check can't run, refuse
