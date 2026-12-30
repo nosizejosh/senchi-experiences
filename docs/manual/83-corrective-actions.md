@@ -17,7 +17,7 @@ When something goes wrong, the app opens a record and keeps it until something l
 | A chargeback | Any payment a guest's bank or wallet takes back. Answer the dispute in Paystack too |
 | A rule over its limit | 14 days in a row, or a third time in 90 days |
 | A failed test in person | An atlas entry marked **Try it again** or **Not for us** |
-| Something wrong on a trip | Every incident written down in Trip days ([82](82-trip-days.md#when-something-goes-wrong)). One about the same partner is added to its record |
+| Something wrong on a trip | Every incident written down in Trip days ([82](82-trip-days.md#when-something-goes-wrong)), as it is closed, or the night after a day open. One that was the same partner's doing is added to its record |
 | A security finding | Something new in the weekly scan |
 | A wrong AI answer | You press **This answer was wrong** in a saved chat |
 

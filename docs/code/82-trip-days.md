@@ -17,6 +17,7 @@ Decisions D474 and D475 (#1112), D476 and D477 (#1113). Everything is in `layers
 | `server/utils/runbookStore.ts` | The runbooks and emergency numbers, every version |
 | `server/utils/followUps.ts` | `next()`: the one queue, `tripdays.next`, for what comes later |
 | `server/utils/tripDayBoard.ts` | The board, and a guest's number |
+| `app/composables/useLastGood.ts` | What a page last had, when a refresh gets no answer |
 | `shared/utils/` | Pure: settings, the order people are called in, every word sent, what a trip needs |
 
 ## How a stop is chased
@@ -46,13 +47,14 @@ To call about something new, add a kind to the table's check and to `isNeeded`, 
 
 `trip_incident` is one kind of trouble at one stop, one open at a time (a unique index). It keeps the runbook's steps and message as they were that minute. Everything done is a row in `trip_incident_event`, written once, and `trace('incident.…')` without its words.
 
-- **First response (R28)** is `told_at` to `answered_at`. Taking it, taking its call or ticking a step answers it. `incident_first_response` has today's slowest and `incident:<id>` for each nobody has taken, in minutes. Opening one unanswered calls whoever is on duty at once and asks the playbooks for a look when R28's time is up.
-- **`messageGuest()`** and **`askRefund()`** take a `key` from the page: the event's own id. The same press again finds its row and sends or asks nothing twice.
-- **Medical** is drawn from what the board already has (`board.emergency`, a stop's `at`), so no request stands between the tap and the numbers.
+- **First response (R28)** is `told_at` to `answered_at`. Taking it, taking its call or ticking a step answers it. `incident_first_response` has the slowest of those told or taken today and `incident:<id>` for each nobody has taken, in minutes. `toldEarlier()` puts the first time right. Opening one unanswered, or reporting it again while nobody has it, calls whoever is on duty at once and asks the playbooks for a look when R28's time is up.
+- **`messageGuest()`** and **`askRefund()`** take a `key` from the page: the event's own id. The same press again finds its row and sends or asks nothing twice; with other words or another amount it is a 409.
+- **`askRefund()`** works out what is left under the booking's lock and keeps each payment's part (`facts.parts`) before asking for the first, so a second person's ask counts it (`roomToRefund()`), and a press after a refusal goes on with the parts not asked for. An ask the server lost on the way stops counting after `ASKING_MS`.
+- **Medical** is drawn from what the board already has (`board.emergency`, a stop's `at`), so no request stands between the tap and the numbers. Both pages keep what they last had when a refresh fails (`useLastGood()`), and `TripTrouble` writes it down by itself when the phone is online again.
 - **Words** go the night after a guest is forgotten (`tidyIncidents()`). The kind, the stop, the times and whose doing it was stay.
-- **`incidentLog({ since, partnerId })`** is for whatever learns from it: no words, no guest. The control room lists incidents beside a partner's refunds (R5) and a stop's ratings (R19). Each opens a corrective action through `openCorrectiveAction()`, once by its key.
+- **`incidentLog({ since, partnerId })`** is for whatever learns from it: no words, no guest. The control room lists incidents beside a partner's refunds (R5) and a stop's ratings (R19). Closing one opens a corrective action through `openCorrectiveAction()`, once by its key, about whoever's doing it was; `tidyIncidents()` opens one for an incident still open after a day.
 
-**Amounts:** `remediesFor()` calls `previewCancel()` for the guest's own terms and for everything back, `changeOffers()` for the weather, and `paidForStop()` (the terms' own sum, with nothing given back) for one stop. It changes nothing. What the terms allow is done on the booking's page; more goes through `askAsPerson('refund')`, one request for each payment it would come from.
+**Amounts:** `remediesFor()` calls `previewCancel()` for the guest's own terms and for everything back, `changeOffers()` for the weather, and `paidForStop()` (the terms' own sum, with nothing given back) for one stop, less what was asked for it already, and `moveRefusal()` before it offers another day. It changes nothing. What the terms allow is done on the booking's page; more goes through `askAsPerson('refund')`, one request for each payment it would come from.
 
 **Add a kind of trouble:** a key in `INCIDENT_KINDS`, its first runbook, and the three database checks that name the kinds. **A step's extra** is a key in `STEP_OPENS`, drawn on the incident's page.
 
@@ -67,13 +69,13 @@ The same host's, the same kind, on sale, **tried in person**, run by somebody el
 | Route | Who | What |
 | --- | --- | --- |
 | `GET /api/trip-days` | on duty | The board: first names, no guest's number |
-| `GET /api/trip-days/bookings/:code/contact` | on duty | A guest's name and number, for a trip from yesterday to tomorrow. Written down in the event log |
+| `GET /api/trip-days/bookings/:code/contact` | on duty | A guest's name and number, from the day before the trip to the day after, or while an incident on it is open, cancelled or not. Written down in the event log |
 | `GET /api/trip-days/stops/:id/stand-ins` | on duty | Who could stand in |
 | `POST /api/trip-days/stops/:id/ask` | on duty | Ask the partner, or who is driving, again: `{ what }` |
 | `PUT /api/trip-days/stops/:id/driver`, `POST …/driver-told` | on duty | Who is driving; the guest was told by phone |
 | `POST /api/trip-days/calls/:id/take` | on duty | I've got it |
 | `GET`, `POST /api/trip-days/incidents` | on duty | The list; write one down |
-| `GET /api/trip-days/incidents/:id`, `POST …/take`, `/steps`, `/note`, `/message`, `/refund`, `/close`, `/reopen` | on duty | One incident, and what is done about it |
+| `GET /api/trip-days/incidents/:id`, `POST …/take`, `/told`, `/steps`, `/note`, `/message`, `/refund`, `/close`, `/reopen` | on duty | One incident, and what is done about it |
 | `GET /api/trip-days/runbooks/:kind` | on duty | A runbook, or `emergency`, with every version |
 | `PUT /api/trip-days/runbooks/:kind` | sys-admin, two-step | The next version; 409 when somebody saved one since |
 | `GET /api/trip-days/roster` | on duty | Who is on; numbers only for a sys-admin |
@@ -87,4 +89,4 @@ The same host's, the same kind, on sale, **tried in person**, run by somebody el
 
 `tests/unit/tripdays/`, "trip days" in `one-way-doors.test.ts`, `tests/unit/rules/playbooks.test.ts`; `scripts/trip-days-check.mjs` on its own server, once with WhatsApp off and once on (each way in, the roster, one chase a breach, undo, an answer in between, calls in turn, two people at once, nobody, drivers, a guest's number written down, no number in a log).
 
-Incidents: `tests/unit/tripdays/runbooks.test.ts`, "an incident moves no money" in `one-way-doors.test.ts`; `scripts/incident-check.mjs` on its own server (each way in, versions, the emergency screen with no signal, R28 to the minute, amounts against the booking's own preview, two presses at once, an approval, corrective actions, a forgotten guest, axe at both widths).
+Incidents: `tests/unit/tripdays/runbooks.test.ts`, "an incident moves no money" in `one-way-doors.test.ts`; `scripts/incident-check.mjs` on its own server (each way in, versions, the emergency screen with no signal for longer than a refresh, yesterday's trips and stays still going on, R28 to the minute, amounts against the booking's own preview, two presses at once, two people after the same money, a part refused and pressed again, friends who paid in shares, a company's account, an approval, corrective actions, a forgotten guest, axe at both widths).

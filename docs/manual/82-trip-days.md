@@ -6,7 +6,9 @@ audience: [sys-admin]
 
 # 82 Trip days
 
-**Trip days**, in 82Brands' own menu under Home, is the page for whoever is on duty. It has today's and tomorrow's trips, those that need something first. It refreshes by itself.
+**Trip days**, in 82Brands' own menu under Home, is the page for whoever is on duty. It has today's and tomorrow's trips, those that need something first, and yesterday's in case one is still going wrong. A stay is on it every day until the guest checks out. It refreshes by itself; with no signal it keeps what it last had, and says from when.
+
+**Emergency** at the top shows the numbers to ring at any time.
 
 ## Read the board
 
@@ -36,7 +38,7 @@ If the partner answers while you are being called, the calls stop.
 
 Tap **Something's wrong** beside the stop, then what it is.
 
-**Medical or safety** shows the numbers to ring and the nearest hospital straight away, even with a weak signal. Ring first. Writing it down goes on by itself behind it. A number nobody has checked says **Not rung yet**. When no hospital we know of is near, it says so: ask 112.
+**Medical or safety** shows the numbers to ring and the nearest hospital straight away, with no signal too as long as the board is open. Ring first. Writing it down goes on by itself behind it, or once there is signal again. If we were told earlier than you wrote it down, tap **We were told earlier** on its page. A number nobody has checked says **Not rung yet**. When no hospital we know of is near, it says so: ask 112.
 
 For anything else, say when we were told, then **I've got it** or **Call whoever is on duty**. The first answer is timed from when we were told, and the rulebook asks for 15 minutes (R28).
 
@@ -45,14 +47,14 @@ Its page has the steps to follow. Tick each one as you do it. Beside a step you 
 - **Ring** the guest or the partner.
 - **Who could stand in,** as on the board.
 - **What they can have.** The amounts come from the booking and its own terms:
-  - When a partner or the weather stopped it, the guest chooses: another day at no extra cost, or everything back. A sys-admin or the host's owner does either on the booking's page.
+  - When a partner or the weather stopped it, the guest chooses: another day at no extra cost, or everything back. If the booking can't move, it says why. A sys-admin or the host's owner does either on the booking's page.
   - When the guest is late, what their terms give back if they cancel, and any later start with room today.
-  - **Ask for it** asks for more than the terms give, such as one stop's money back. It moves nothing. Somebody else approves it in **System → Approvals**; you can't approve your own.
+  - **Ask for it** asks for more than the terms give, such as one stop's money back. It moves nothing. What somebody asked for already comes off what you can ask. Somebody else approves it in **System → Approvals**; you can't approve your own.
 - **The message** starts the words for you. Read and change them, then **Send to the guest**. It goes to whoever booked, by WhatsApp or by text and email.
 
 **Add a note** for anything agreed on the phone. Write nothing about anyone's health.
 
-**Close it** asks whose doing it was and what it came to. Each one also opens a [corrective action](83-corrective-actions.md). **What went wrong before**, at the bottom of the board, lists the last 90 days.
+**Close it** asks whose doing it was and what it came to. That decides whose [corrective action](83-corrective-actions.md) it opens: the partner's only when it was their doing. **What went wrong before**, at the bottom of the board, lists the last 90 days.
 
 What people typed is removed after the guest asks to be forgotten or their details run out. What kind of trouble it was stays.
 
@@ -68,7 +70,7 @@ A change is for the next incident. One that is open keeps the steps it began wit
 
 ## The roster
 
-**Roster** at the top says who is called, from the top down. To change it you need to be a sys-admin with two-step sign-in (Settings → Security).
+**Roster**, at the top or on a phone at the bottom, says who is called, from the top down. To change it you need to be a sys-admin with two-step sign-in (Settings → Security).
 
 1. Add the person to 82Brands' team first, in **Settings → Members**.
 2. In **Roster**, choose them under **Add someone**. Give their phone number and tap the days they are on.

@@ -152,9 +152,11 @@ Use T1 from section 0, answered **Yes**, and paid. Expected results were worked 
 ### E1. Somebody is hurt · 3 min · sysadmin
 **Steps:**
 1. On a phone, open **Trip days**, turn on flight mode, tap **Something's wrong** beside T1's stop, then **Medical or safety**. Don't ring the numbers.
-2. Turn flight mode off and tap **Try again**, then **Open the steps**.
+2. Wait a minute, still in flight mode.
+3. Turn flight mode off, wait a few seconds, then tap **Open the steps**.
+4. On its page tap **We were told earlier** and give a time ten minutes ago.
 
-**Expected:** 1: **Ring for help first** with **Any emergency: 112** on top and **VRA Hospital, Akosombo** under it, each **Not rung yet**, and **Not written down yet. Ring first, then try again.** 2: The incident's page has the same numbers above its steps.
+**Expected:** 1: **Ring for help first** with **Any emergency: 112** on top and **VRA Hospital, Akosombo** under it, each **Not rung yet**, and **Not written down yet. Ring first, then try again.** 2: The numbers are still there. 3: It is written down by itself, and its page has the same numbers above its steps. 4: It says you have it after about ten minutes.
 
 ### E2. A stop far from any hospital · 2 min · sysadmin
 **Steps:**
@@ -174,14 +176,16 @@ Use T1 from section 0, answered **Yes**, and paid. Expected results were worked 
 1. On that page tap **What they can have**.
 2. Open T1's booking, choose **Cancel**, then give everything back, and read the amount. Don't confirm.
 
-**Expected:** **Another day, at no extra cost**; **Everything back** with the very amount the booking's page shows; **Only this stop back** with what was paid for the stop.
+**Expected:** **Another day, at no extra cost**; **Everything back** with the very amount the booking's page shows; **Only this stop back** with what was paid for the stop. If part of the trip is still to pay, it says how much.
 
 ### E5. A refund beyond the terms · 5 min · sysadmin
 **Steps:**
 1. Under **Only this stop back** tap **Ask for it**, give a reason, and **Ask**.
 2. Open **System → Approvals**.
 
-**Expected:** No money moves. The request is there with your reason, and you can't approve it yourself. The incident says **waits for a yes**.
+3. Go back to **What they can have** on the incident.
+
+**Expected:** No money moves. The request is there with your reason, and you can't approve it yourself. The incident says **waits for a yes**. In 3 **Only this stop back** is gone, and the line in its place says how much was asked for already for this stop.
 
 ### E6. A message · 3 min · sysadmin
 **Steps:**
@@ -201,6 +205,21 @@ Use T1 from section 0, answered **Yes**, and paid. Expected results were worked 
 2. Open **System → Corrective actions**, then **What went wrong before** on the board.
 
 **Expected:** A record **Partner didn't come:** and the stop. The incident is in the list with **The partner**. Its page can be opened again.
+
+### E9. A stay, and yesterday · 4 min · sysadmin
+**Steps:**
+1. With a stay of two nights or more that began yesterday or before, open **Trip days**, **Today**.
+2. Open **Yesterday**.
+3. Tap **Emergency** at the top.
+
+**Expected:** 1: The stay is there with **Staying until** and the day it checks out, and has **Something's wrong**. 2: Yesterday's other trips, each with **Something's wrong** and nothing to chase. 3: The numbers, with no stop chosen, and that we don't know how far the hospitals are.
+
+### E10. A guest's own doing · 3 min · sysadmin
+**Steps:**
+1. Report a **Complaint** at a partner's stop, then close it as **The guest**.
+2. Open **System → Corrective actions**.
+
+**Expected:** The record it opened isn't about the partner. The next incident with that partner doesn't count it in **more with**.
 
 ## F. Runbooks
 
