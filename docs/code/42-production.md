@@ -7,7 +7,7 @@ Decision D132, issue #419. Staging (`40-staging.md`, D118) stays the environment
 | Part | Staging | Production |
 | --- | --- | --- |
 | Code | `develop`, after the checks pass | `master` (releases and hotfixes), after the checks pass |
-| Database | Supabase project `senchi-staging` (free plan), secret `SUPABASE_DATABASE_URL` | Its own Supabase project `senchi-production`, on the free plan in its own organisation until real bookings are regular, then Pro (D244); a nightly encrypted backup meanwhile (#579); secret `PRODUCTION_DATABASE_URL` |
+| Database | Supabase project `senchi-staging` (free plan), secret `SUPABASE_DATABASE_URL` | Its own Supabase project `senchi-production`, on the free plan in its own organisation until real bookings are regular or another of D244's reasons comes, egress among them, then Pro (D466); a nightly encrypted backup meanwhile (#579); secret `PRODUCTION_DATABASE_URL` |
 | Migrations | `migrate.yml` job **migrate (staging)** on every `develop` change | `migrate.yml` job **migrate (production)** on every `master` change |
 | Seeds | Catalogue seeds plus test data (stock photos, test lodges, test units) | Catalogue seeds only: `NUXT_SITE_ENV=production` skips all test data |
 | Paystack | Test keys only, for good | Test key until go-live, then the live key (#53) |
@@ -33,7 +33,7 @@ Proof: `tests/unit/payments/live-keys.test.ts` (the rule, every call refused bef
 | Railway: one more always-on Node service (about 0.5 GB of memory at US$10 per GB a month, plus a little CPU), on the same Hobby plan as staging | 6 to 8 | 75 to 100 |
 | Supabase for production: the free plan at first, in its own organisation (D244) | 0 | 0 |
 | **Production in all, at first** | **6 to 8** | **about 75 to 100** |
-| Later, Supabase Pro for that organisation (daily backups kept 7 days, no pausing; the US$10 compute credit covers its Micro database), when real paid bookings reach about 10 a month, the database passes 400 MB, or Finance asks (D244) | +25 | +320 |
+| Later, Supabase Pro for that organisation (daily backups kept 7 days, no pausing; the US$10 compute credit covers its Micro database), when real paid bookings reach about 10 a month, the database passes 400 MB, egress passes 4 GB in a billing cycle, or Finance asks (D244, D466) | +25 | +320 |
 
 Cedis at about GH₵12.8 to the dollar, the card rate for online subscriptions in December 2026. Staging carries on at US$5 to 7 (D118), about GH₵65 to 90 at the same rate. Paystack's fees come out of each payment and aren't a running cost. The brand domain is #21's. The estimate is posted to Finance in the Department Inbox (15 December 2026, due 31 January 2027).
 
@@ -164,7 +164,7 @@ Sources: Railway's [custom domains](https://docs.railway.com/networking/domains/
 
 Restore into a new Supabase project, or a database on your laptop to check one; never over the live database. The decrypted dump holds guests' details, so it goes straight from `age` into `pg_restore` and is never saved as a file. On a laptop, in PowerShell:
 
-1. Open https://github.com/nosizejosh/senchi-experiences/actions/workflows/backup.yml and the green run for the night you want (each is kept 14 days). Its log says `Production runs PostgreSQL N` and `Backed up … tables, B bookings`: note N and B. Download **senchi-production-backup** under **Artifacts** and unzip it: you get `senchi-production-<date>.dump.age`.
+1. Open https://github.com/nosizejosh/senchi-experiences/actions/workflows/backup.yml and the green run for the night you want (each is kept 14 days). A green run with no artifact is a night nothing changed (D466): take the newest one before it that has one. Its log says `Production runs PostgreSQL N` and `Backed up … tables, B bookings`: note N and B. Download **senchi-production-backup** under **Artifacts** and unzip it: you get `senchi-production-<date>.dump.age`.
 2. Install the tools once: `winget install FiloSottile.age` and `winget install -i PostgreSQL.PostgreSQL.N` with N from step 1 (`-i` shows the installer, so it asks for the password of the local `postgres` user: note it). Close and reopen PowerShell, then `$env:Path += ';C:\Program Files\PostgreSQL\N\bin'`.
 3. In Notepad, paste the key from your password manager ("Senchi backup key (age)") and save it as `key.txt` in the same folder, with **Encoding: UTF-8** (age can't read PowerShell's default UTF-16).
 4. The database's grants name four roles; make the ones that are missing:

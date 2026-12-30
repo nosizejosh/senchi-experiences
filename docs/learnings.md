@@ -7,7 +7,7 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 ## Habits that would have saved most of the time
 
 1. **Reproduce a production problem locally with the production build before changing anything.** On 28 Nov we spent most of a day fixing real but secondary bugs one Railway log at a time. Running `npm run build` and `node .output/server/index.mjs` against a local Postgres showed the actual error in minutes. How to do that is at the end of this file.
-2. **Unit tests passing and the build passing prove little about the running server.** The smoke test (`.github/workflows/smoke.yml`, D21) runs the real server against a real database on every pull request. When a bug gets past it, add a check to the smoke test in the same pull request.
+2. **Unit tests passing and the build passing prove little about the running server.** The smoke test (`.github/workflows/smoke.yml`, D21) runs the real server against a real database on a pull request labelled `smoke`, on releases and at night (D423). When a bug gets past it, add a check to the smoke test in the same pull request.
 3. **Read the library's actual source when behaviour surprises you.** Better-Auth's options changed meaning between versions. `node_modules/better-auth/dist` showed the cause each time; guessing from the docs did not.
 4. **Every pull request that adds a file in `supabase/migrations/` needs `npm run db:migrate` against Supabase before it is merged** (D18). Railway deploys on merge, and new code meeting the old schema fails at sign-in. Write migrations so the old code still works with the new schema (add columns, don't rename them), so applying them first is always safe.
 
@@ -54,7 +54,10 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 | Railway built on Node 26 | No engines pin | `engines.node: 22.x` and `.nvmrc` (D17) | — |
 | "Application failed to respond" | Railway's generated domain needs the port the app listens on | `PORT=3000` in Railway and port 3000 on the domain | TRD deploy checklist |
 | Database unreachable from Railway | Supabase's direct connection is IPv6-only; Railway egress is IPv4 | Use the **session pooler** connection string (TRD checklist) | — |
-| "Max client connections reached" under light load | Starter pool size 90 against a small pooler limit | Pools of 5 (app) and 2 (pg-boss), env-tunable (D19, PR #9) | Smoke test burst |
+| "Max client connections reached" under light load | Starter pool size 90 against a small pooler limit | Pools of 5 (app) and 2 (pg-boss: 1 and its listener since D465), env-tunable (D19, PR #9) | Smoke test burst |
+| Supabase over its 5 GB of egress in three weeks with no guests, about 490 MB a day (#1241) | pg-boss asks every queue for work every 2 seconds unless told otherwise. Each new job added a queue, 43 by December, and about 1,290 empty answers a minute at 280 bytes each | A queued job wakes its worker, and asking is a safety net every 25 seconds (D465) | `job-pace.test.ts`; `scripts/job-pace-check.mjs` counts the database's statements a minute with nobody there (red first: 1,437 against a limit of 800) |
+| The nightly backup was the second suspect and had sent nothing (#1241) | Production doesn't exist yet, so every run stopped at its first step: green, in 3 seconds | Read what a run did before counting what it costs. Count bytes where they leave: a small proxy between PostgreSQL and the server showed three more costs that no list of queries did, the largest being connections closed and opened again every minute | D465 has the numbers |
+| Six jobs queued together ran one every 25 seconds in the first version of that fix (#1241, found by the fresh review) | pg-boss counts wake-ups that come while a worker is busy as one, and then waits its whole interval | `burstWhenBatchFull`: after a job, ask again at once | `job-pace-check.mjs` queues six together (red first: the last hadn't started after 40 s) |
 | A new DB pool and auth instance per request | The build-time `preset` in runtimeConfig was empty, so `preset == 'node-server'` was false at run time | `isNodeServer()` treats anything not starting with `cloudflare` as a node server (D20, PR #10) | Unit test `is-node-server.test.ts` |
 | Env var changes in Railway "did nothing" | Nuxt fixes `runtimeConfig` at build time; only `NUXT_`-prefixed names override at run time | Use `NUXT_<KEY>` names, or read `process.env` for values needed at start-up (D18) | — |
 
@@ -144,6 +147,7 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). It als
 | A check that "a tenant cannot update a product" passed for the wrong reason, then failed | Under RLS with no update policy, Postgres doesn't raise an error; the update matches zero rows | The cross-tenant script checks rows changed is 0, not that an error was raised | `scripts/rls-cross-tenant.mjs` |
 | Deleting a theme would have silently deleted every guest's sign-up for it (#347), and the migration guard would not have seen the fix's dropped foreign key | `interest_signup.theme_id` was `on delete cascade`; the guard looked only for dropped tables, columns, schemas and types, one line at a time | `on delete restrict` (D173). The guard flags `DROP CONSTRAINT` too and reads a file as one line, so the fix needs Josh's label like any drop. A first draft exempted a drop added back under the same name; the fresh review showed that would let `restrict` become `cascade` with no label. A guard is never loosened in the pull request that needs it | `one-way-doors.test.ts` (no cascade into guest data from outside it); `migration-guard.test.ts`, red first on the old pattern |
 | A migration that merges after a later one would be skipped on Supabase without an error (24 Dec, 0106 and 0109 against 0107 and 0108; seen before merging) | drizzle applies a migration only if its journal `when` is later than the last one applied; numbers reserved up front merge in any order | Whoever merges late raises its `when` above the last on `develop` | Not yet: #800 |
+| Migrations 0132 to 0135 went in after 0146, and 0133's snapshot came from 0146, not from 0132; `db:generate` then stopped working (28 Dec, #1158, #1182, #1215) | drizzle-kit takes the highest-numbered snapshot as the next one's parent. Reserved numbers merge in another order, and the guard looked only at `when` | Renumber to merge order before merging (`scripts/migration-renumber.mjs`); regenerate one made from the wrong parent | Migration guard: a new entry's number and `prevId` follow the entry before it (D424) |
 
 ## Rate limits
 
@@ -591,3 +595,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Fix | Check |
 |---|---|---|---|
 | A buyer whose card's payment didn't match was told "82Brands has been told", a name guests don't know | `site-brand.test.ts` stops the site's name being written in code; nothing stopped a guest page naming the company that sells | The site's own voice: "I've been told and will put it right" | `seller-name.test.ts` (#1074) reads every guest page and what it draws; the company is named only in the legal lines it lists |
+
+## A paused product kept R19 red for good (29 Dec 2026, #1223)
+
+| What happened | Why | Now |
+|---|---|---|
+| A low-rated product taken off sale, R19's own response, left the lowest average where it was | The measure averaged every product with ratings, and no check took one off sale | It counts only products on sale, and a day keeps its first answer. `measures-check.mjs` takes a low-rated product off sale and sees the lowest move on |
