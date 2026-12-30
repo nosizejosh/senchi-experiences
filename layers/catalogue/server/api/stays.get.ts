@@ -6,7 +6,11 @@ import { isIsoDate, quoteDay } from '../../shared/utils/quote'
 import { priceVaries } from '../../shared/utils/stayRates'
 import { takesChildren } from '../../shared/utils/stayFit'
 import { rangeOffer } from '../../shared/utils/stayOffers'
+import { bandOf } from '../../shared/utils/staySuggest'
+import { ROAD_RULES } from '../../shared/utils/plannerRules'
 import { readOnSale } from '../utils/readOnSale'
+import { getSuggestWeights } from '../utils/suggestWeights'
+import { townOf } from '../utils/townOf'
 import { starTotals } from '../../../booking/server/utils/ratings'
 import { ratingBrief } from '../../../booking/shared/utils/ratings'
 import { aheadWords, BOOKING_RULES, earliestBookable, latestBookable, tooSoonWords } from '../../../booking/shared/utils/bookingRules'
@@ -19,6 +23,8 @@ import { aheadWords, BOOKING_RULES, earliestBookable, latestBookable, tooSoonWor
  * every one of its nights is (the worst night wins), counting what is sold and
  * held on it and on the rooms that share its space (#274). Everything that sets an
  * amount comes from the database; no rates, markups, contacts or guest data.
+ * Each stay says where it is, its price band and its feel (#1270, D470): the
+ * page sorts and filters on the phone, so we never hear where a guest is going.
  * Nothing is held. Rate-limited like the quote.
  */
 const query = z.object({
@@ -52,6 +58,7 @@ export default defineEventHandler(async (event) => {
   // One quote per product: units, amount, and availability (a stay on every night, #201)
   const quoted = chosen.map(p => ({ p, line: quoteDay([stopOf(p)], { date, guests, nights, depositPercent: 100 }).lines[0]! }))
 
+  const [road, weights] = await Promise.all([rulesNow(ROAD_RULES), getSuggestWeights()])
   const rated = await starTotals(quoted.filter(q => q.p.kind === 'stay_night').map(q => q.p.id))
 
   // No one stay fits the group: the cheapest rooms of one place put together (#867, D376), the price the When and who sheet gives
@@ -68,6 +75,11 @@ export default defineEventHandler(async (event) => {
       slug: p.slug,
       name: p.name,
       partnerName: p.partnerName,
+      place: p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null,
+      town: townOf(p, road),
+      // Light, middle or a treat, as the planner's suggestions read it (#207); null when nothing says
+      band: p.stayFit?.band ?? (p.guestPricePesewas != null && p.maxGuests ? bandOf({ pricePesewas: p.guestPricePesewas, sleeps: p.maxGuests, fit: null }, weights) : null),
+      feel: p.stayFit?.feel ?? [],
       // What guests who went gave it, only once enough have (#774, D464)
       rating: ratingBrief(rated.totals.get(p.id), rated.rules),
       photo: p.photos?.[0] ?? null,

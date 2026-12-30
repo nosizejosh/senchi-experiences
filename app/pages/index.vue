@@ -7,11 +7,23 @@
  * is booked from here. Server-rendered with every occasion listed, so it
  * works without JavaScript and for crawlers. Voice uses the browser's own
  * speech-to-text and is asked for only when the mic is tapped (D37).
- * Two doors (#196): Experiences (this page) or Stays (/?start=stays,
- * StaysHome), with Make it a night on the Experiences side.
+ * Two doors (#196): Experiences (this page) or Stays (/stays), with Make it a
+ * night on the Experiences side.
+ *
+ * A place chosen in Tell me, on the road in Near you or on the Stays door
+ * turns this page to it (#1270, D470): the line at the top, Near you and Make
+ * it a night. Read from the phone after the page loads, never sent.
  */
-import type { NearFrom } from '../../layers/catalogue/shared/utils/nearYou'
-definePageMeta({ layout: 'guest', auth: false })
+definePageMeta({
+  layout: 'guest',
+  auth: false,
+  // The Stays door's first address goes on to its own for good, with its days and who (#1270, D469)
+  middleware: (to) => {
+    if (to.query.start !== 'stays') return
+    const { start: _start, ...query } = to.query
+    return navigateTo({ path: '/stays', query }, { redirectCode: 301, replace: true })
+  }
+})
 
 interface ThemeTile {
   slug: string
@@ -31,6 +43,8 @@ interface ExperienceCard {
   kind: string | null
   /** Where it happens, for travel times (#131) */
   place?: { lat: number, lng: number } | null
+  /** The town that is in (#1270) */
+  town?: string | null
   /** An airport pick-up (#540, D262) */
   pickup?: { bagsPerCar: number, childSeats: number | null, waitMinutes: number } | null
   /** From guests who went, once enough have (#774, D464) */
@@ -47,45 +61,42 @@ const [{ data: themes }, { data: experiences }, plannerRules] = await Promise.al
   usePlannerRules()
 ])
 
-/* The two doors (#196): /?start=stays opens the Stays door; everything else is Experiences */
 const route = useRoute()
-const door = computed(() => route.query.start === 'stays' ? 'stays' : 'experiences')
 /*
- * Near you, from where the guest starts (#131, D182): a place they chose or
- * their phone's area, kept on this phone only, read after the page loads so
- * the first paint is the same for everyone; closest first once chosen.
+ * Near you, from where the guest starts (#131, D182) and around where they are
+ * going (#1270, D470): both kept on this phone only, read after the page loads
+ * so the first paint is the same for everyone; closest first once chosen.
  */
-const from = useState<NearFrom | null>('near-from', () => null)
+const { from, to, setFrom, setTo, forget } = useTrip()
 const nearOpen = ref(false)
-const NEAR_KEY = NEAR_FROM_KEY
 /** An airport pick-up is on sale: the planner puts it first for a guest landing at Kotoka (#540, D262) */
 const hasPickup = computed(() => experiences.value.some(e => !!e.pickup))
-onMounted(() => {
-  // A map company's place is only for this visit (#1270, D467): coming back to Home mustn't swap it for the town kept
-  if (from.value?.visit) return
-  try {
-    from.value = keptPlace(localStorage.getItem(NEAR_KEY))
-  }
-  catch { /* nothing kept */ }
-})
 const nearRail = ref<{ toStart: () => void } | null>(null)
-/** `keep`: what the phone remembers, when that isn't the place itself */
-function nearChosen(f: NearFrom | null, keep: NearFrom | null = f) {
-  from.value = f
-  nextTick(() => nearRail.value?.toStart())
-  try {
-    if (keep) localStorage.setItem(NEAR_KEY, JSON.stringify(keep))
-    else localStorage.removeItem(NEAR_KEY)
-  }
-  catch { /* storage off: for this visit only */ }
-}
+watch([from, to], () => nextTick(() => nearRail.value?.toStart()))
 // An airport pick-up comes with a plan, not as a place to go (#540), like the /near pages
 const toGo = computed(() => experiences.value.filter(e => e.kind !== 'stay_night' && e.kind !== 'transfer'))
 // By the real road where a map company is chosen in System → Planner (#1270, D467); our own estimate otherwise, and until it answers
-const roadTimes = useRoadTimes(from, () => toGo.value.filter(e => e.place).map(e => e.slug), () => plannerRules.value.places)
+const slugs = () => experiences.value.filter(e => e.place).map(e => e.slug)
+const known = { from: useRoadTimes(from, slugs, () => plannerRules.value.places), to: useRoadTimes(to, slugs, () => plannerRules.value.places) }
+const road = computed(() => plannerRules.value.road)
+/** With somewhere to go, the closest to it; else the closest to them */
 const nearYou = computed(() => {
-  const list = toGo.value
-  return from.value ? byTravel(list, from.value, plannerRules.value.road, roadTimes.value) : list.map(e => ({ ...e, minutes: null as number | null }))
+  const around = to.value ?? from.value
+  return around ? byTravel(toGo.value, around, road.value, to.value ? known.to.value : known.from.value) : toGo.value.map(e => ({ ...e, minutes: null as number | null }))
+})
+const lineOf = (e: { town?: string | null, minutes: number | null }) => to.value ? toWords(e, to.value, e.minutes) : e.minutes != null ? `${travelWords(e.minutes)} by road` : null
+/** The road in the sheet is from where they start: things to do and stays, each as its card has it */
+const onTheRoad = computed(() => {
+  const list = experiences.value.filter(e => e.kind !== 'transfer')
+  return from.value ? byTravel(list, from.value, road.value, known.from.value) : list
+})
+/** "From Accra, about 1 h 50": the journey, once both ends are known */
+const journey = computed(() => {
+  if (!from.value) return 'Where are you starting from?'
+  const words = placeWords(from.value, road.value.outKm)
+  if (!to.value) return words
+  const m = travelMinutes(from.value, to.value, road.value)
+  return shownMinutes(m) === 0 ? words : `${words}, ${travelWords(m)}`
 })
 /**
  * Going with friends? (#1131): the box at the end of the page comes back up here with
@@ -96,7 +107,10 @@ const together = computed(() => route.query.together === '1')
 const occasionsHeading = ref<HTMLElement | null>(null)
 /** The keyboard and the screen reader go where the page goes */
 const toOccasions = () => occasionsHeading.value?.focus({ preventScroll: true })
-const stayCards = computed(() => experiences.value.filter(e => e.kind === 'stay_night'))
+const stays = computed(() => experiences.value.filter(e => e.kind === 'stay_night'))
+/** Stays within reach of where they are going, the nearest first; with none, the night is anywhere */
+const staysThere = computed(() => to.value ? staysByTown(stays.value, to.value, road.value, reachFor(stays.value, to.value, road.value, known.to.value), known.to.value).towns.flatMap(t => t.stays) : [])
+const stayCards = computed(() => staysThere.value.length ? staysThere.value : stays.value)
 
 const inMood = (m: Mood) => themes.value.filter(t => moodOf(t.slug) === m)
 /*
@@ -166,32 +180,29 @@ const hours = (m: number | null) => !m ? null : m % 60 === 0 ? `${m / 60} h` : `
 
 useThemeSkin(null)
 useSeoMeta({
-  title: () => door.value === 'stays' ? `${appName}: stays near the Volta, and what to do while you're there` : `${appName}: escaping or celebrating? Trips at Senchi and the Volta`,
+  title: () => `${appName}: escaping or celebrating? Trips at Senchi and the Volta`,
   description: 'Day trips, weekends and stays at Senchi in Ghana, 90 minutes from Accra and 15 minutes from the Volta lake. Tell me the occasion; I arrange the driver, the cruise, the food and the stay with licensed local partners, and you pay by mobile money or card.',
   ogTitle: `${appName}: escaping or celebrating?`,
   ogType: 'website'
 })
 // Who we are, for search and AI assistants (#117)
 const site = useGeoSite()
-useHead(() => ({ titleTemplate: null, link: [{ rel: 'canonical', href: `${site.origin}${door.value === 'stays' ? '/?start=stays' : '/'}` }], script: ldScript(organizationLd(site)) }))
+useHead(() => ({ titleTemplate: null, link: [{ rel: 'canonical', href: `${site.origin}/` }], script: ldScript(organizationLd(site)) }))
 </script>
 
 <template>
   <div
     class="transition-colors duration-700 ease-out motion-reduce:transition-none"
-    :class="door === 'experiences' && mood === 'celebrating' ? 'bg-ds-surface-tint' : door === 'experiences' && mood === 'escaping' ? 'bg-ds-calm' : ''"
+    :class="mood === 'celebrating' ? 'bg-ds-surface-tint' : mood === 'escaping' ? 'bg-ds-calm' : ''"
   >
     <!-- The two doors on phones; wide screens have them in the header (#196) -->
     <div class="mx-auto max-w-5xl px-4 pt-4 md:hidden">
       <StartDoors />
     </div>
 
-    <StaysHome v-if="door === 'stays'" />
-
-    <template v-else>
     <section class="mx-auto max-w-5xl px-4 pt-8 sm:pt-14">
       <p class="text-sm text-ds-ink-muted">
-        Senchi and the Volta, Ghana
+        {{ toName(to) }}, {{ DEFAULT_TO.country }}
       </p>
       <h1 class="mt-3 max-w-xl font-heading text-[2.625rem] font-extrabold leading-[1.04] tracking-[-0.035em] sm:text-6xl">
         Escaping or celebrating?
@@ -290,18 +301,24 @@ useHead(() => ({ titleTemplate: null, link: [{ rel: 'canonical', href: `${site.o
     <section v-if="nearYou.length" class="mt-14" aria-labelledby="exp-heading">
       <div class="mx-auto flex max-w-5xl flex-col gap-1 px-4 sm:flex-row sm:items-baseline sm:justify-between">
         <h2 id="exp-heading" class="font-heading text-xl font-bold tracking-[-0.01em]">
-          Near you
+          {{ to ? `Near ${to.name}` : 'Near you' }}
         </h2>
+        <div class="flex flex-wrap gap-2">
         <button type="button" class="near-chip" aria-haspopup="dialog" @click="nearOpen = true">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>
-          {{ from ? placeWords(from, plannerRules.road.outKm) : 'Where are you starting from?' }}
+          {{ journey }}
         </button>
+        <button v-if="to" type="button" class="near-chip" data-drop-to @click="setTo(null)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          <span><span class="sr-only">Show everywhere, not only near </span>{{ to.name }}</span>
+        </button>
+        </div>
         <p v-if="!config.bookingOpen" class="text-sm text-ds-ink-muted">
           Booking opens in {{ config.bookingOpensText }}
         </p>
       </div>
       <!-- Four across on laptops, a swipe row on phones, no browser scrollbar (#225) -->
-      <CardRail ref="nearRail" label="Experiences near you" :count="nearYou.length" class="mx-auto mt-4 max-w-5xl">
+      <CardRail ref="nearRail" :label="to ? `Experiences near ${to.name}` : 'Experiences near you'" :count="nearYou.length" class="mx-auto mt-4 max-w-5xl">
         <li v-for="e in nearYou" :key="e.slug" class="relative">
           <NuxtLink :to="`/experiences/${e.slug}`" class="group block rounded-ds-l">
             <div class="relative h-44 overflow-hidden rounded-ds-l bg-ds-calm">
@@ -319,7 +336,7 @@ useHead(() => ({ titleTemplate: null, link: [{ rel: 'canonical', href: `${site.o
             <p class="text-sm text-ds-ink-muted">
               {{ e.partnerName }}<template v-if="hours(e.durationMinutes)">, {{ hours(e.durationMinutes) }}</template><RatedMark v-if="e.rating" :rating="e.rating" class="ml-2 text-ds-ink" />
             </p>
-            <p v-if="e.minutes != null" class="text-sm font-bold">{{ travelWords(e.minutes) }} by road</p>
+            <p v-if="lineOf(e)" class="text-sm font-bold">{{ lineOf(e) }}</p>
             <p v-if="priceLine(e)" class="mt-1 text-sm">
               <span class="font-bold">{{ priceLine(e) }}</span><span v-if="about(e.guestPricePesewas)" class="text-ds-ink-muted"> ({{ about(e.guestPricePesewas) }})</span>
             </p>
@@ -329,14 +346,14 @@ useHead(() => ({ titleTemplate: null, link: [{ rel: 'canonical', href: `${site.o
       </CardRail>
     </section>
 
-    <p v-if="from" class="mx-auto mt-3 max-w-5xl px-4 text-[0.8125rem] text-ds-ink-muted">
-      Travel times are my estimate by road on an ordinary day<template v-if="leavesAccra(from, plannerRules.road.accraKm)">; Friday evenings out of Accra can take an hour more</template>.
-      <NuxtLink v-if="from.slug" :to="`/near/${from.slug}`" class="font-bold text-ds-ink underline">Everything by travel time from {{ from.name }}</NuxtLink>
-      <template v-if="from.slug === 'kotoka-airport'"> Landing at Kotoka? {{ hasPickup ? 'When you plan, I\'ll put your airport pick-up first.' : 'Use Ask a person at the top to arrange a pick-up.' }}</template>
+    <p v-if="from || to" class="mx-auto mt-3 max-w-5xl px-4 text-[0.8125rem] text-ds-ink-muted">
+      Travel times are my estimate by road on an ordinary day<template v-if="from && leavesAccra(from, plannerRules.road.accraKm)">; Friday evenings out of Accra can take an hour more</template>.
+      <NuxtLink v-if="from?.slug" :to="`/near/${from.slug}`" class="font-bold text-ds-ink underline">Everything by travel time from {{ from.name }}</NuxtLink>
+      <template v-if="from?.slug === 'kotoka-airport'"> Landing at Kotoka? {{ hasPickup ? 'When you plan, I\'ll put your airport pick-up first.' : 'Use Ask a person at the top to arrange a pick-up.' }}</template>
     </p>
-    <LazyNearYouSheet v-if="nearOpen" :from="from" :items="nearYou" :road="plannerRules.road" :places="plannerRules.places" @chose="nearChosen" @close="nearOpen = false" />
+    <LazyNearYouSheet v-if="nearOpen" :from="from" :to="to" :items="onTheRoad" :road="plannerRules.road" :places="plannerRules.places" @chose="setFrom" @to="setTo" @forget="forget" @close="nearOpen = false" />
 
-    <MakeItANight v-if="stayCards.length" :stay="stayCards[0]!" :more="stayCards.length - 1" class="mx-auto mt-12 max-w-5xl px-4" />
+    <MakeItANight v-if="stayCards.length" :stay="stayCards[0]!" :more="stayCards.length - 1" :near="staysThere.length ? to : null" class="mx-auto mt-12 max-w-5xl px-4" />
 
     <section class="mx-auto mt-12 max-w-5xl px-4" aria-labelledby="friends-heading">
       <!-- A shared plan starts from a plan (D160), so the box goes to the occasions and carries the wish along (#1131) -->
@@ -359,30 +376,7 @@ useHead(() => ({ titleTemplate: null, link: [{ rel: 'canonical', href: `${site.o
       </NuxtLink>
     </section>
 
-    </template>
-
-    <section class="mx-auto mt-14 max-w-5xl px-4 pb-4" aria-labelledby="how-heading">
-      <h2 id="how-heading" class="font-heading text-xl font-bold tracking-[-0.01em]">
-        How it works
-      </h2>
-      <ol class="mt-4 grid gap-3 text-sm sm:grid-cols-3">
-        <li class="rounded-ds-l bg-ds-surface-muted p-5">
-          <p class="mb-1 font-bold">1. Tell me the occasion</p>
-          <p class="text-ds-ink-muted">Each one comes with a ready plan: transport, the activity and food.</p>
-        </li>
-        <li class="rounded-ds-l bg-ds-surface-muted p-5">
-          <p class="mb-1 font-bold">2. Make it yours</p>
-          <p class="text-ds-ink-muted">Pick the date and who's coming, then add or swap anything.</p>
-        </li>
-        <li class="rounded-ds-l bg-ds-surface-muted p-5">
-          <p class="mb-1 font-bold">3. Pay and go</p>
-          <p class="text-ds-ink-muted">Mobile money or card. I send your plan and every contact on WhatsApp.</p>
-        </li>
-      </ol>
-      <p v-if="!config.bookingOpen" class="mt-4 text-sm text-ds-ink-muted">
-        Booking opens in {{ config.bookingOpensText }}. Join any occasion's list and I'll tell you first.
-      </p>
-    </section>
+    <HowItWorks />
   </div>
 </template>
 

@@ -6,13 +6,25 @@
  * Pick dates for the calendar, two taps, every night with its price and
  * every night that can't be booked with why; or say it. Who is adults,
  * children and a cot. The summary is always what the button will use.
+ * On the Stays door it asks where, too (#1270, D470, `where`): each town with
+ * its number of stays, Somewhere else for any other, or said in the same words;
+ * the prices follow the place. The place never leaves the phone: every town's
+ * prices come in one answer (`by=town`).
  * Every price is the quote engine's (`GET /api/stays/nights`, D39).
  */
+import type { NearFrom } from '../../shared/utils/nearYou'
+import { PLACES_OFF } from '../../shared/utils/places'
+import { ROAD_DEFAULTS, type PlannerRules } from '../../shared/utils/plannerDefaults'
+import { placeSaid } from '../lib/placeSaid'
+import PlaceField from './PlaceField.vue'
+
 const props = defineProps<{
   now: WhenWho
   stay?: string
   name?: string
   weekendNights?: number[] | null
+  /** Ask where as well: the Stays door */
+  where?: boolean
 }>()
 const emit = defineEmits<{ chose: [v: WhenWho], close: [] }>()
 const sheet = ref<{ close: () => void } | null>(null)
@@ -22,6 +34,34 @@ const { today, earliest, latest } = useBookableDays()
 const weekend = props.weekendNights?.length ? props.weekendNights : bookingWords.weekendNights
 const midweek = bookingWords.midweekNights
 const one = !!props.stay
+
+/* Where: what's chosen here becomes the trip's place with the button, like the days */
+const trip = useTrip()
+const { data: rules } = useNuxtData<PlannerRules>('planner-rules')
+const road = computed(() => rules.value?.road ?? ROAD_DEFAULTS)
+const to = ref<NearFrom | null>(props.where ? trip.to.value : null)
+/** What the phone may remember of it, when that isn't the place itself (D467) */
+let keepTo: NearFrom | null = null
+let moved = false
+let fromSaid: NearFrom | null = null
+const elsewhere = ref(false)
+interface TownPrices { name: string, slug: string | null, lat: number, lng: number, stays: number }
+const towns = ref<TownPrices[]>([])
+const everywhere = ref<number | null>(null)
+/** Whose prices: the town chosen; for a place with no stays, the nearest town that has some; '' for all */
+const priceTown = computed(() => {
+  if (!to.value || !towns.value.length) return ''
+  const own = towns.value.find(t => t.name === to.value!.name)
+  return (own ?? [...towns.value].sort((a, b) => travelMinutes(to.value!, a, road.value) - travelMinutes(to.value!, b, road.value))[0]!).name
+})
+function goTo(place: NearFrom | null, keep: NearFrom | null = place) {
+  to.value = place
+  keepTo = keep
+  moved = true
+  elsewhere.value = false
+  note.value = null
+}
+const listed = computed(() => !to.value || towns.value.some(t => t.name === to.value!.name))
 
 /* What's chosen; the page changes only with the button */
 const picking = ref<Picking>({ arrive: props.now.date, leave: addDays(props.now.date, props.now.nights) })
@@ -40,9 +80,19 @@ const isChosen = (r: StayRange) => !!chosen.value && rangeKey(chosen.value) === 
 /* Prices: the quick answers, the weekends to compare and the range chosen; again when who changes */
 const answers = computed(() => quickAnswers({ earliest: earliest.value, latest: latest.value, weekend, midweek }))
 const weekends = computed(() => weekendsAhead({ earliest: earliest.value, latest: latest.value, weekend, weeks: bookingWords.cheapestWeeks }))
-const offers = ref(new Map<string, RangeOffer>())
+/** By town, and '' for all of them (#1270) */
+const offersBy = ref(new Map<string, Map<string, RangeOffer>>())
+const offers = computed(() => offersBy.value.get(priceTown.value) ?? new Map<string, RangeOffer>())
+type Priced = { nights: NightOffer[], ranges: RangeOffer[] }
 const failed = ref(false)
-const ask = (query: Record<string, string>) => $fetch<{ nights: NightOffer[], ranges: RangeOffer[] }>('/api/stays/nights', { query: { guests: String(guests.value), ...(littleOnes(who.value) ? { children: String(littleOnes(who.value)) } : {}), ...(props.stay ? { stay: props.stay } : {}), ...query } })
+const ask = (query: Record<string, string>) => $fetch<Priced & { stays?: number, towns?: Array<TownPrices & Priced> }>('/api/stays/nights', { query: { ...(props.where ? { by: 'town' } : {}),  guests: String(guests.value), ...(littleOnes(who.value) ? { children: String(littleOnes(who.value)) } : {}), ...(props.stay ? { stay: props.stay } : {}), ...query } })
+function byTown(r: Awaited<ReturnType<typeof ask>>): Array<[string, Priced]> {
+  if (r.towns) {
+    towns.value = r.towns.map(({ name, slug, lat, lng, stays }) => ({ name, slug, lat, lng, stays }))
+    everywhere.value = r.stays ?? null
+  }
+  return [['', r], ...(r.towns ?? []).map(t => [t.name, t] as [string, Priced])]
+}
 async function priceRanges(ranges: StayRange[]) {
   const forGroup = group.value
   const wanted = [...new Set(ranges.map(rangeKey))].filter(k => !offers.value.has(k))
@@ -50,7 +100,9 @@ async function priceRanges(ranges: StayRange[]) {
   try {
     const r = await ask({ ranges: wanted.join(',') })
     if (forGroup !== group.value) return
-    offers.value = new Map([...offers.value, ...r.ranges.map(x => [rangeKey(x), x] as const)])
+    const next = new Map(offersBy.value)
+    for (const [name, p] of byTown(r)) next.set(name, new Map([...next.get(name) ?? [], ...p.ranges.map(x => [rangeKey(x), x] as const)]))
+    offersBy.value = next
     failed.value = false
   }
   catch {
@@ -62,8 +114,8 @@ onMounted(() => priceRanges(allRanges()))
 watch(chosen, (c) => { if (c) void priceRanges([c]) })
 let timer: ReturnType<typeof setTimeout> | undefined
 watch(group, () => {
-  offers.value = new Map()
-  nights.value = new Map()
+  offersBy.value = new Map()
+  nightsBy.value = new Map()
   clearTimeout(timer)
   timer = setTimeout(() => {
     void priceRanges(allRanges())
@@ -88,12 +140,12 @@ function pickCheapest() {
 }
 
 /* The summary: always true of what the button will use */
-const summary = computed(() => chosen.value ? rangeWords(chosen.value) : `${stayDay(picking.value.arrive)}, leaving…`)
+const summary = computed(() => `${to.value ? `${to.value.name}, ` : ''}${chosen.value ? rangeWords(chosen.value) : `${stayDay(picking.value.arrive)}, leaving…`}`)
 const summaryLine = computed(() => {
   if (!chosen.value) return 'Tap the day you leave'
   const o = offerOf(chosen.value)
   const price = !o ? (failed.value ? 'I couldn\'t check the price just now' : 'checking the price…')
-    : o.free ? (o.pricePesewas == null ? 'price to confirm' : `${from}${formatCedis(o.pricePesewas)}`)
+    : o.free ? `${o.pricePesewas == null ? 'price to confirm' : `${from}${formatCedis(o.pricePesewas)}`}${to.value && priceTown.value && priceTown.value !== to.value.name ? ` in ${priceTown.value}, the nearest I have` : ''}`
       : o.why === 'adults' ? (one ? 'for adults only' : 'every stay here is for adults only') : o.why === 'small' ? (one ? 'too small for all of you' : 'nothing sleeps all of you')
         : o.why === 'too_short' ? `at least ${nightsCount(o.minNights!)} from that day` : one ? 'taken on one of these nights' : 'nothing free on all of these nights'
   return `${nightsCount(chosen.value.nights)} · ${whoWords(who.value)} · ${price}`
@@ -107,13 +159,18 @@ const rooms = computed(() => {
 const usable = computed(() => !!chosen.value && !(one && offerOf(chosen.value)?.free === false && offerOf(chosen.value)?.why !== 'adults'))
 function use() {
   if (!chosen.value || !usable.value) return
+  if (props.where) {
+    if (moved) trip.setTo(to.value, keepTo)
+    if (fromSaid) trip.setFrom(fromSaid)
+  }
   emit('chose', { ...chosen.value, ...who.value })
   sheet.value?.close()
 }
 
 /* The calendar: open at once on a stay's page, where the nights are the question */
 const calendar = ref(one)
-const nights = ref(new Map<string, NightOffer>())
+const nightsBy = ref(new Map<string, Map<string, NightOffer>>())
+const nights = computed(() => nightsBy.value.get(priceTown.value) ?? new Map<string, NightOffer>())
 const start = computed(() => weekStart(earliest.value))
 const weeksOf = (upTo: string) => Math.ceil((nightsBetween(start.value, upTo) + 1) / 7)
 const weeks = ref(8)
@@ -130,14 +187,18 @@ async function loadNights() {
     const forGroup = group.value
     let next = days.value.find(d => inside(d) && !nights.value.has(d))
     while (next && forGroup === group.value) {
-      const to = [addDays(next, 69), days.value.at(-1)!, latest.value].sort()[0]!
-      const r = await ask({ from: next, to }).catch(() => null)
+      const until = [addDays(next, 69), days.value.at(-1)!, latest.value].sort()[0]!
+      const r = await ask({ from: next, to: until }).catch(() => null)
       nightsFailed.value = !r
       if (!r || forGroup !== group.value) break
-      const got = new Map([...nights.value, ...r.nights.map(n => [n.date, n] as const)])
-      // A night nothing came back for is asked once, not for ever
-      for (let d = next; d <= to; d = addDays(d, 1)) if (!got.has(d)) got.set(d, { date: d, free: false, pricePesewas: null, why: 'closed', minNights: 1 })
-      nights.value = got
+      const all = new Map(nightsBy.value)
+      for (const [name, p] of byTown(r)) {
+        const got = new Map([...all.get(name) ?? [], ...p.nights.map(n => [n.date, n] as const)])
+        // A night nothing came back for is asked once, not for ever
+        for (let d = next; d <= until; d = addDays(d, 1)) if (!got.has(d)) got.set(d, { date: d, free: false, pricePesewas: null, why: 'closed', minNights: 1 })
+        all.set(name, got)
+      }
+      nightsBy.value = all
       next = days.value.find(d => inside(d) && !nights.value.has(d))
     }
   })()
@@ -239,9 +300,15 @@ const setChildren = (n: number) => { who.value = { ...who.value, children: Math.
 /* Say it */
 const said = ref('')
 function hear() {
-  const got = said.value.trim() ? parseStayWords(said.value, { today: today.value, earliest: earliest.value, latest: latest.value, weekend, midweek }) : null
-  if (!got) {
-    note.value = said.value.trim() ? 'I didn\'t catch a day or how many of you. Try "two nights from Friday for four of us".' : null
+  if (!said.value.trim()) {
+    note.value = null
+    return
+  }
+  // A place first, so "in May" is still a month and "from Friday" a day
+  const place = props.where ? placeSaid(said.value, { bare: true }) : null
+  const got = parseStayWords(place?.rest ?? said.value, { today: today.value, earliest: earliest.value, latest: latest.value, weekend, midweek }) ?? {}
+  if (!Object.keys(got).length && !place?.to && !place?.from) {
+    note.value = props.where ? 'I didn\'t catch a place, a day or how many of you. Try "Akosombo, from Friday for four of us".' : 'I didn\'t catch a day or how many of you. Try "two nights from Friday for four of us".'
     return
   }
   const heard = { adults: got.adults ?? who.value.adults, children: got.children ?? who.value.children, cot: got.cot ?? who.value.cot }
@@ -250,6 +317,8 @@ function hear() {
     return
   }
   who.value = heard
+  if (place?.to) goTo(place.to)
+  if (place?.from) fromSaid = place.from
   if (got.children || got.cot) more.value = true
   if (got.cheapest) {
     said.value = ''
@@ -260,7 +329,7 @@ function hear() {
   if (got.date || got.nights) choose({ date: got.date ?? picking.value.arrive, nights: got.nights ?? chosen.value?.nights ?? 1 })
   cursor.value = picking.value.arrive
   said.value = ''
-  note.value = `Got it: ${[got.date || got.nights ? `${rangeWords(chosen.value!, 'to')}, ${nightsCount(chosen.value!.nights)}` : null, got.adults || got.children != null || got.cot != null ? whoWords(who.value) : null].filter(Boolean).join(', ')}.`
+  note.value = `Got it: ${[place?.to?.name, place?.from ? `from ${place.from.name}` : null, got.date || got.nights ? `${rangeWords(chosen.value!, 'to')}, ${nightsCount(chosen.value!.nights)}` : null, got.adults || got.children != null || got.cot != null ? whoWords(who.value) : null].filter(Boolean).join(', ')}.`
   if (calendar.value) {
     reach()
     void loadNights()
@@ -280,15 +349,29 @@ onMounted(() => nextTick(() => heading.value?.focus({ preventScroll: true })))
 <template>
   <SlideSheet ref="sheet" labelledby="ww-h" @close="emit('close')">
     <template #top>
-      <h2 id="ww-h" ref="heading" tabindex="-1" class="ww-h">{{ one ? `Your nights at ${name}` : 'When suits you?' }}</h2>
+      <h2 id="ww-h" ref="heading" tabindex="-1" class="ww-h">{{ one ? `Your nights at ${name}` : where ? 'Where and when?' : 'When suits you?' }}</h2>
     </template>
 
     <form class="say mx-4" @submit.prevent="hear">
-      <label for="ww-say" class="sr-only">Say when and how many of you</label>
-      <input id="ww-say" v-model="said" type="text" maxlength="200" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? 'Listening…' : 'Say it: “two nights from Friday”'">
+      <label for="ww-say" class="sr-only">{{ where ? 'Say where, when and how many of you' : 'Say when and how many of you' }}</label>
+      <input id="ww-say" v-model="said" type="text" maxlength="200" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? 'Listening…' : where ? 'Say it: “Akosombo, from Friday”' : 'Say it: “two nights from Friday”'">
       <TalkButton :has-text="!!said.trim()" :listening="speech.listening.value" :supported="speech.supported.value" send-label="Use my words" @listen="speech.toggle()" />
     </form>
     <p class="note" :class="{ 'is-on': note }" role="status">{{ note }}</p>
+
+    <div v-if="where" class="px-4 pt-4" data-where>
+      <h3 id="ww-where" class="text-[0.9375rem] font-bold leading-5">Where</h3>
+      <div class="mt-1.5 flex flex-wrap gap-2" role="group" aria-labelledby="ww-where">
+        <button type="button" class="place" :aria-pressed="!to" data-to="" @click="goTo(null)">{{ DEFAULT_TO.anywhere }}{{ everywhere ? `, ${everywhere}` : '' }}</button>
+        <button v-for="t in towns" :key="t.name" type="button" class="place" :aria-pressed="to?.name === t.name" :data-to="t.name" @click="goTo({ slug: t.slug, name: t.name, lat: t.lat, lng: t.lng })">{{ t.name }}, {{ t.stays }}<span class="sr-only"> {{ t.stays === 1 ? 'stay' : 'stays' }}</span></button>
+        <button v-if="!listed" type="button" class="place" aria-pressed="true" :data-to="to!.name" @click="elsewhere = true">{{ to!.name }}</button>
+        <button type="button" class="place" :aria-expanded="elsewhere" data-elsewhere @click="elsewhere = !elsewhere">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>
+          Somewhere else
+        </button>
+      </div>
+      <PlaceField v-if="elsewhere" class="mt-2" input-id="ww-place" label="Which town?" :near="to" :road="road" :places="rules?.places ?? PLACES_OFF" autofocus @chose="goTo" />
+    </div>
 
     <div v-if="!calendar" class="answers">
       <div v-for="a in answers" :key="a.key" role="group" :aria-labelledby="`ww-${a.key}`">
@@ -382,6 +465,8 @@ onMounted(() => nextTick(() => heading.value?.focus({ preventScroll: true })))
 .say input::placeholder { color: var(--ds-ink-muted); opacity: 1; font-size: 0.9375rem; }
 .say:focus-within { border-color: var(--ds-ink); box-shadow: 0 0 0 2px var(--ds-ink); }
 .note.is-on { margin: 0.625rem 1rem 0; padding: 0.625rem 0.875rem; border-radius: var(--ds-radius-m); background: var(--ds-surface-muted); font-size: 0.9375rem; line-height: 1.3125rem; font-weight: 600; }
+.place { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 44px; padding: 0 1rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: var(--ds-surface-raised); color: var(--ds-ink); font-size: 0.875rem; font-weight: 700; }
+.place[aria-pressed="true"] { border-color: var(--ds-ink); box-shadow: inset 0 0 0 1px var(--ds-ink); background: var(--ds-surface-tint); }
 .answers { display: flex; flex-direction: column; gap: 0.875rem; padding: 1.125rem 1rem 0; }
 .answer { flex: 1 1 0; min-width: 0; min-height: 64px; padding: 0.625rem 0.875rem; border: 1px solid var(--ds-line-strong); border-radius: var(--ds-radius-l); background: var(--ds-surface-raised); color: var(--ds-ink); text-align: left; }
 .answer[aria-pressed="true"] { border-color: var(--ds-ink); box-shadow: inset 0 0 0 1px var(--ds-ink); background: var(--ds-surface-tint); }

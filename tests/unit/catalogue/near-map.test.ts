@@ -140,9 +140,14 @@ describe('the road from here', () => {
   const from = { lat: 5.67, lng: -0.02 }
   it('gathers things by town, furthest first, with the time the cards show', () => {
     expect(roadStops([{ name: 'Lunch', place: senchi }, cruise, { name: 'Dinner', place: senchi }, { name: 'Nowhere yet', place: null }], from, ROAD_DEFAULTS)).toEqual([
-      { name: 'Akosombo', minutes: travelMinutes(from, cruise.place), what: 'Island cruise' },
-      { name: 'Senchi', minutes: travelMinutes(from, senchi), what: 'Lunch and 1 more' }
+      { name: 'Akosombo', minutes: travelMinutes(from, cruise.place), what: 'Island cruise', town: { name: 'Akosombo', lat: 6.296, lng: 0.051 } },
+      { name: 'Senchi', minutes: travelMinutes(from, senchi), what: 'Lunch and 1 more', town: { name: 'Senchi', lat: 6.221, lng: 0.087 } }
     ])
+  })
+  it('counts the stays after what is on, and a town may have only stays (#1270, D470)', () => {
+    const stay = (name: string, place: { lat: number, lng: number }) => ({ name, kind: 'stay_night', place })
+    const stops = roadStops([{ name: 'Lunch', kind: 'meal', place: senchi }, stay('F2', senchi), stay('F3', senchi), stay('Chalet', cruise.place)], from, ROAD_DEFAULTS)
+    expect(stops.map(s => [s.name, s.what])).toEqual([['Akosombo', '1 stay'], ['Senchi', 'Lunch, 2 stays']])
   })
   it('the road leans one way, so it never runs under a stop\'s words', () => {
     for (const count of [1, 2, 3]) for (let i = 0; i < count; i++) expect(roadX(i, count)).toBeGreaterThan(roadX(i + 1, count))
@@ -151,7 +156,7 @@ describe('the road from here', () => {
     const far = { name: 'A camp', place: { lat: 8.6, lng: -1.2 } }
     const list = [far, cruise, { name: 'Lunch', place: senchi }, { name: 'Ho walk', place: { lat: 6.6, lng: 0.47 } }]
     expect(roadStops(list, from, ROAD_DEFAULTS).map(s => s.name)).toEqual(['Ho', 'Akosombo', 'Senchi'])
-    expect(roadStops([far], from, ROAD_DEFAULTS)).toEqual([{ name: 'A camp', minutes: travelMinutes(from, far.place), what: '' }])
+    expect(roadStops([far], from, ROAD_DEFAULTS)).toEqual([{ name: 'A camp', minutes: travelMinutes(from, far.place), what: '', town: null }])
   })
 })
 

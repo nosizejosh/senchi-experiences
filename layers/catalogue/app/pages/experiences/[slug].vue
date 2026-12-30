@@ -31,6 +31,8 @@ interface Experience {
   trail: { title: string, count: number, boat: boolean } | null
   meetingPoint: string | null
   /** Where it happens, for search engines and assistants (#1270) */
+  /** The town it is in (#1270) */
+  town?: string | null
   lat: number | null
   lng: number | null
   durationMinutes: number | null
@@ -77,6 +79,13 @@ const hours = computed(() => {
   if (!m) return null
   return m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)} h ${m % 60} min`
 })
+/* Its one line of travel, as on its card (#1270, D470): the town, then how far from where they start or are going */
+const { to, from } = useTrip()
+const plannerRules = await usePlannerRules()
+const place = computed(() => e.value.lat != null && e.value.lng != null ? { slug: e.value.slug, town: e.value.town, place: { lat: e.value.lat, lng: e.value.lng } } : null)
+const slugs = () => place.value ? [e.value.slug] : []
+const known = { to: useRoadTimes(to, slugs, () => plannerRules.value.places), from: useRoadTimes(from, slugs, () => plannerRules.value.places) }
+const where = computed(() => isStay.value && place.value ? travelLine(place.value, to.value, from.value, plannerRules.value.road, { to: known.to.value, from: known.from.value }) : null)
 const about = useApproxPrice()
 const photos = computed(() => e.value.photos ?? [])
 const credits = computed(() => [...new Set(photos.value.map(p => p.credit).filter(Boolean))].join('; '))
@@ -128,6 +137,7 @@ useHead(() => ({
     <h1 class="font-heading text-3xl sm:text-4xl leading-tight mt-1">
       {{ e.name }}
     </h1>
+    <p v-if="where" class="mt-1 text-sm font-bold" data-travel>{{ where }}</p>
     <p v-if="e.rating" class="mt-2 text-sm"><a href="#rated-h" class="inline-flex min-h-6 items-center gap-1 underline underline-offset-2"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z" fill="var(--ds-sun)" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg><span><b>{{ e.rating.average }}</b> out of 5, from {{ e.rating.count }} guests who went</span></a></p>
     <p v-if="e.description" class="mt-3 text-lg">
       {{ e.description }}

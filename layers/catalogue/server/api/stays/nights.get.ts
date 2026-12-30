@@ -6,7 +6,10 @@ import { addDaysIso, isIsoDate } from '../../../shared/utils/quote'
 import { STAY_NIGHTS_MOST } from '../../../shared/utils/stayNights'
 import { nightOffers, rangeOffer } from '../../../shared/utils/stayOffers'
 import { takesChildren } from '../../../shared/utils/stayFit'
+import { ROAD_RULES } from '../../../shared/utils/plannerRules'
 import { readOnSale } from '../../utils/readOnSale'
+import { townOf } from '../../utils/townOf'
+import { fromTown, TOWNS } from '../../../app/lib/ghanaTowns'
 import { BOOKING_RULES, earliestBookable, latestBookable } from '../../../../booking/shared/utils/bookingRules'
 
 /** The most nights the calendar asks for at once (ten weeks), and the most ranges */
@@ -22,6 +25,9 @@ const RANGES_AT_ONCE = 24
  * When no one stay fits the group, the price is for rooms of one place put
  * together, and a range names them (`together`, #867, D376).
  * With `children` (or a baby in a cot), stays for adults only are left out (#866, D375).
+ * With `by=town`, the same for each town that has stays, all in one answer
+ * (`towns`, #1270, D470): the sheet shows the one the guest chose, and we
+ * never hear which.
  * Every amount is the quote engine's. Nights before the first day people can
  * book from, or past the last, are left out. No rates, markups or
  * guest data; nothing is held. Rate-limited like the quote.
@@ -33,7 +39,8 @@ const query = z.object({
   from: day.optional(),
   to: day.optional(),
   ranges: z.string().regex(/^\d{4}-\d{2}-\d{2}:\d{1,2}(,\d{4}-\d{2}-\d{2}:\d{1,2})*$/).optional(),
-  stay: z.string().regex(/^[a-z0-9-]{2,80}$/).optional()
+  stay: z.string().regex(/^[a-z0-9-]{2,80}$/).optional(),
+  by: z.literal('town').optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -69,16 +76,27 @@ export default defineEventHandler(async (event) => {
 
   setHeader(event, 'cache-control', 'no-store')
   const dates = [...ranges.flatMap(r => [r.date, addDaysIso(r.date, r.nights)]), ...(calendar ? [calendar.from, addDaysIso(calendar.to, 1)] : [])].sort()
-  if (!dates.length) return { guests, nights: [], ranges: [] }
+  if (!dates.length) return { guests, nights: [], ranges: [], ...(parsed.data.by ? { stays: 0, towns: [] } : {}) }
   const { chosen, stopOf, places } = await readOnSale(getAdminDB(), { kinds: ['stay_night'], from: dates[0]!, leaving: dates.at(-1)!, slug: stay })
-  const stops = chosen.filter(p => takesChildren(p.stayFit, children)).map(stopOf)
+  const taking = chosen.filter(p => takesChildren(p.stayFit, children))
+  const stops = taking.map(stopOf)
   // Nothing left because of the children, not because nothing is on sale
   const none = chosen.length && !stops.length ? 'adults' : undefined
   // Most nights ask the same of the same rooms: worked out once (#867)
   const tried: TriedSets = new Map()
-  return {
-    guests,
-    nights: calendar ? nightOffers(stops, { ...calendar, guests, none, places, tried }) : [],
-    ranges: ranges.map(r => rangeOffer(stops, r, guests, { none, places, tried }))
-  }
+  const offers = (of: typeof stops, why: typeof none) => ({
+    nights: calendar ? nightOffers(of, { ...calendar, guests, none: why, places, tried }) : [],
+    ranges: ranges.map(r => rangeOffer(of, r, guests, { none: why, places, tried }))
+  })
+  if (!parsed.data.by) return { guests, ...offers(stops, none) }
+
+  const road = await rulesNow(ROAD_RULES)
+  const townBySlug = new Map(chosen.map(p => [p.slug, townOf(p, road)]))
+  const names = [...new Set(townBySlug.values())].filter((t): t is string => !!t)
+  const towns = names.map((name) => {
+    const here = stops.filter(s => townBySlug.get(s.product) === name)
+    const { slug, lat, lng } = fromTown(TOWNS.find(t => t.name === name)!)
+    return { name, slug, lat, lng, stays: here.length, ...offers(here, here.length ? undefined : 'adults') }
+  }).sort((a, b) => b.stays - a.stays || a.name.localeCompare(b.name))
+  return { guests, stays: stops.length, ...offers(stops, none), towns }
 })

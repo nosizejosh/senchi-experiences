@@ -14,7 +14,7 @@ const { readFileSync } = require('node:fs')
 const base = process.env.LHCI_BASE || 'http://localhost:3000'
 const themes = JSON.parse(readFileSync(`${__dirname}/seeds/themes.json`, 'utf8')).themes.map(t => `/${t.slug === 'stay-by-the-volta' ? 'stay-at-senchi' : t.slug}`) // its address isn't its id (D356)
 const extra = (process.env.LHCI_EXTRA || '').split(' ').filter(Boolean)
-const site = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out?with=test-kotoka-pickup', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/gift', '/near/accra', '/help', '/help/can-i-get-my-money-back-if-i-cancel']
+const site = ['/', '/stays', '/plan/lake-day-out', '/plan/lake-day-out?with=test-kotoka-pickup', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/gift', '/near/accra', '/help', '/help/can-i-get-my-money-back-if-i-cancel']
 // Which half of the gate this is (#1188, D424): `public` for the site's own pages and what LHCI_EXTRA adds, `trips` for
 // LHCI_EXTRA alone (the pages the smoke test's checks leave). Not set, as on your machine: everything
 const half = process.env.LHCI_PAGES || 'public'

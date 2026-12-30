@@ -313,7 +313,7 @@ try {
       await r.fulfill({ response: res, json: { ...body, nights: body.nights.map(n => n.date === gone ? { date: n.date, free: false, pricePesewas: null, why: 'taken', minNights: 1 } : n) } })
     })
     phoneScripts.length = 0
-    await ph.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+    await ph.goto(`${base}/stays`, { waitUntil: 'networkidle' })
     expect((await holding(phoneScripts, 'data-pick-dates')).length === 0, `Stays door: none of the ${phoneScripts.length} scripts the page loads holds the sheet's code`)
     const line = ph.locator('[data-when-who]')
     expect(await line.count() === 1 && await ph.locator('input[type="date"]').count() === 0, 'Stays door: one line says when and who, and no date field or stepper is on the page')
@@ -432,7 +432,7 @@ try {
 
   // The sheet on a laptop, by keyboard: the arrows move through the days, and a tap on the page behind closes it
   {
-    await page.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+    await page.goto(`${base}/stays`, { waitUntil: 'networkidle' })
     const sheet = page.locator('dialog.slide-sheet')
     await page.locator('[data-when-who]').focus()
     await page.keyboard.press('Enter')
@@ -468,9 +468,9 @@ try {
       await all.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {})
       return p.locator('ul.stay-grid:not([aria-hidden]) .card-link').evaluateAll(els => els.map(e => new URL(e.href).pathname.split('/').at(-1)))
     }
-    await p.goto(`${base}/?start=stays&${at}`, { waitUntil: 'networkidle' })
+    await p.goto(`${base}/stays?${at}`, { waitUntil: 'networkidle' })
     const two = await cards()
-    await p.goto(`${base}/?start=stays&${at}&children=1`, { waitUntil: 'networkidle' })
+    await p.goto(`${base}/stays?${at}&children=1`, { waitUntil: 'networkidle' })
     const family = await cards()
     const said = await p.locator('[data-left-out]').innerText().catch(() => '')
     expect(adults.every(s => two.includes(s)) && family.length > 0 && !family.some(s => adults.includes(s)) && family.length + adults.length === two.length && said === (adults.length > 1 ? `I've left out ${adults.length} stays: they're for adults only.` : `I've left out ${list.find(s => s.adultsOnly).name}: it's for adults only.`), `Stays door: with a child coming, only the stays for adults only are left out, and it says so (${two.length} to ${family.length}: "${said}")`)
@@ -617,7 +617,7 @@ try {
     })
     const p = await five.newPage()
     p.on('pageerror', e => errors.push(e.message))
-    await p.goto(`${base}/?start=stays&date=${days(43)}&nights=2&guests=5`, { waitUntil: 'networkidle' })
+    await p.goto(`${base}/stays?date=${days(43)}&nights=2&guests=5`, { waitUntil: 'networkidle' })
     const panel = p.locator('[data-together]')
     await panel.waitFor({ timeout: 8000 }).catch(() => {})
     const words = (await panel.innerText().catch(() => '')).replace(/\s+/g, ' ')
@@ -655,7 +655,7 @@ try {
     const word = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
     const some = (await (await fetch(`${base}/api/experiences`)).json()).find(x => x.kind === 'stay_night')
     expect(!!some, 'a published stay to open past midnight (#950 is only proven there)')
-    for (const [what, path] of [['Stays door', `/?start=stays&date=${today}&nights=2&guests=2`], ...(some ? [[`Stay page (${some.slug})`, `/stays/${some.slug}?date=${today}&nights=2&guests=2`]] : [])]) {
+    for (const [what, path] of [['Stays door', `/stays?date=${today}&nights=2&guests=2`], ...(some ? [[`Stay page (${some.slug})`, `/stays/${some.slug}?date=${today}&nights=2&guests=2`]] : [])]) {
       const p = await open(path)
       const line = p.locator('[data-when-who]')
       const before = await line.innerText()
@@ -673,7 +673,7 @@ try {
       await p.close()
     }
     // A weekend nobody picked moves on without a word; a plan for the day that has gone moves to the next and says so
-    const door = await open('/?start=stays')
+    const door = await open('/stays')
     await door.clock.runFor(4 * 60_000)
     expect(!(await door.locator('[data-day-gone]').innerText().catch(() => 'none')), 'Stays door, open past midnight with nothing picked: nothing to say')
     await door.close()
@@ -688,7 +688,7 @@ try {
   {
     const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
     await phone.route(/images\.unsplash\.com/, r => r.abort())
-    await phone.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+    await phone.goto(`${base}/stays`, { waitUntil: 'networkidle' })
     await phone.waitForTimeout(800)
     const cards = () => phone.locator('ul.stay-grid:not([aria-hidden]) > li').count()
     const first = await cards()

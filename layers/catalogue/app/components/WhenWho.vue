@@ -12,9 +12,12 @@ const props = defineProps<{
   name?: string
   /** That stay's own weekend nights (0 = Sunday); the platform's otherwise */
   weekendNights?: number[] | null
+  /** The Stays door asks where, too (#1270, D470) */
+  where?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [v: WhenWho] }>()
 const open = ref(false)
+const { to } = useTrip()
 const route = useRoute()
 /*
  * A tap before the page woke up isn't lost: until then this is an ordinary form, which opens the same page
@@ -35,6 +38,10 @@ onMounted(() => {
     <input v-for="[k, v] in kept" :key="k" type="hidden" :name="k" :value="v">
     <button type="submit" name="when" value="open" class="opener" aria-haspopup="dialog" data-when-who>
       <span class="min-w-0 flex-1">
+        <span v-if="where" class="mb-0.5 flex items-center gap-2 text-base font-extrabold leading-snug" data-to-line>
+          <svg class="flex-none text-ds-primary" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>
+          {{ toName(to) }}
+        </span>
         <span class="block text-base font-extrabold leading-snug"><span aria-hidden="true">{{ rangeWords(modelValue) }}</span><span class="sr-only">{{ rangeWords(modelValue, 'to') }}</span></span>
         <span class="block text-sm text-ds-ink-muted">{{ nightsCount(modelValue.nights) }}, {{ whoWords(modelValue) }}</span>
       </span>
@@ -42,7 +49,7 @@ onMounted(() => {
     </button>
   </form>
   <!-- Outside the form: the sheet has one of its own -->
-  <LazyWhenWhoSheet v-if="open" :now="modelValue" :stay="stay" :name="name" :weekend-nights="weekendNights" @chose="emit('update:modelValue', $event)" @close="open = false" />
+  <LazyWhenWhoSheet v-if="open" :now="modelValue" :stay="stay" :name="name" :weekend-nights="weekendNights" :where="where" @chose="emit('update:modelValue', $event)" @close="open = false" />
   </div>
 </template>
 
