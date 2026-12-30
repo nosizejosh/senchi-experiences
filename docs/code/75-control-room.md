@@ -41,7 +41,7 @@ The ops API (#1092) calls `controlRoomWeek()` for the last one. All answer 401 s
 
 ## Tasks and approvals
 
-`controlRoomTasks()` answers by rule id: `{ label, to }`, `to` being the part after `/system/`. The playbooks and the approvals inbox add theirs there. Nothing else on the page changes.
+`controlRoomTasks()` answers by rule id: `{ label, to }`, `to` being the part after `/system/`. The playbooks and the approvals inbox add theirs there. R37's is the corrective actions open, late and come back ([83](83-corrective-actions.md)). Nothing else on the page changes.
 
 ## The risk register
 

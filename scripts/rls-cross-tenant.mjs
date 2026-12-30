@@ -305,6 +305,15 @@ try {
     await client.query(`INSERT INTO risk_change (id, organization_id, risk_id, what) VALUES ($1, $2, $3, 'added')`, [id(), org, r])
     await client.query(`INSERT INTO risk_task (id, organization_id, obligation_id, days) VALUES ($1, $2, $3, 1)`, [id(), org, o])
   }
+  // The corrective actions (#1126, D478): 82Brands' own, and only the server reads them
+  for (const org of [A, B]) {
+    const a = id()
+    await client.query(`INSERT INTO corrective_action (id, organization_id, number, kind, title) VALUES ($1, $2, 999999, 'rule', 'RLS check')`, [a, org])
+    await client.query(`INSERT INTO corrective_action_event (id, organization_id, action_id, round, what) VALUES ($1, $2, $3, 1, 'opened')`, [id(), org, a])
+    await client.query(`INSERT INTO corrective_review (id, organization_id, cause, records) VALUES ($1, $2, 'partner', 3)`, [id(), org])
+    await client.query(`INSERT INTO corrective_rule_day (id, organization_id, rule_id, day, state) VALUES ($1, $2, 'R5', '1999-01-01', 'red')`, [id(), org])
+    await client.query('INSERT INTO corrective_look (organization_id) VALUES ($1)', [org])
+  }
   // A tour organiser's page (#892): only the server reads it
   for (const org of [A, B]) await client.query(`INSERT INTO organiser_profile (organization_id, line) VALUES ($1, 'RLS check')`, [org])
   // The pipeline (#1095, D439): 82Brands' own, whoever's id a row carried: only the server reads it
@@ -365,6 +374,11 @@ try {
     ['risk_obligation', 0, 0, 0, 0],
     ['risk_change', 0, 0, 0, 0],
     ['risk_task', 0, 0, 0, 0],
+    ['corrective_action', 0, 0, 0, 0],
+    ['corrective_action_event', 0, 0, 0, 0],
+    ['corrective_review', 0, 0, 0, 0],
+    ['corrective_rule_day', 0, 0, 0, 0],
+    ['corrective_look', 0, 0, 0, 0],
     ['organiser_profile', 0, 0, 0, 0],
     ['pipeline_lead', 0, 0, 0, 0],
     ['pipeline_quote', 0, 0, 0, 0],

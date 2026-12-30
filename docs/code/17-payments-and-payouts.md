@@ -17,6 +17,7 @@ Decisions: D6 (82Brands is the seller), D12 (payouts ported, off by default), D2
    - **Signature:** the dual-signature check (`Paystack-Signature` with the `whsec_` secret, 300 s window; otherwise the legacy `X-Paystack-Signature` with the secret key).
    - **Stored, then a job (#37, D71):** the notice goes into `payment_event` with the unique key `${event}:${data.id}` (a repeat is stored once and still answered 200; a refund notice with no id is keyed by our own refund reference, or stored each time, #777, D341), the answer is 200 at once, and the `payments.event` job processes it. Only ids, references, amounts and statuses are kept (`noticeData()`), never customer data.
    - **`charge.success`:** re-verified with Paystack, then checked against our `payment` row and applied to the booking (`settleCharge()`, `docs/code/34-bookings.md`).
+   - **`charge.dispute.create`** (#1126, D478): a chargeback. Kept by its payment and the amount disputed, and moves nothing here: the dispute is answered in Paystack, and it opens a corrective action ([83](83-corrective-actions.md)).
    - **Refund events:** settle the `payment_refund` row they name.
 
 ## Refunds

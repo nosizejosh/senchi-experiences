@@ -14,7 +14,8 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
 const text = (f: string) => readFileSync(join(root, f), 'utf8')
 const MAY_READ: Record<string, string> = {
   'server/database/schema/atlas.ts': 'the tables',
-  'layers/field/server/utils/atlas.ts': 'the one place that reads them, for the routes below and the scouts\' own prospects'
+  'layers/field/server/utils/atlas.ts': 'the one place that reads them, for the routes below and the scouts\' own prospects',
+  'layers/rules/server/utils/correctiveActionSources.ts': 'the day and the verdict of a test in person, which opens a corrective action (#1126, D478): never a contact, a rate or a note'
 }
 
 describe('the atlas is private', () => {
