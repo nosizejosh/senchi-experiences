@@ -82,6 +82,7 @@ As the owner, the day after P1's trip.
 | `smoke.md` | Senchi test plan: smoke | 3 |
 | `taxes.md` | Senchi test plan: taxes | 39 |
 | `test-lab.md` | Senchi test plan: Test Lab | 51 |
+| `stays.md` | Senchi test plan: stays | 11 |
 | `theme-editing.md` | Senchi test plan: theme editing | 64 |
 | `tickets.md` | Senchi test plan: tickets and passes | 6 |
 | `trails.md` | Senchi test plan: treasure trails and Look around | 33 |

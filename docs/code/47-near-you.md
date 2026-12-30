@@ -84,6 +84,19 @@ Design: the "Near you says where you are (#889)" row of the canvas, B.
 
 **Credits.** Natural Earth asks for none; GeoNames is CC BY 4.0. Both are named under the map.
 
+## The place service (#1270, D469)
+
+One door to places and roads for the server, whichever provider is behind it.
+
+| File | What it does |
+| --- | --- |
+| `layers/catalogue/server/services/places/types.ts` | `PlaceService`: `suggest(typed, near?)`, `locate(id)`, `reverse(lat, lng)`, `roads(from, to[])` (minutes and km, one answer for each `to`, null where there is no road) |
+| `layers/catalogue/server/services/places/builtin.ts` | The towns above and `travelMinutes()`; no network and no key |
+| `layers/catalogue/server/utils/placeService.ts` | `placeService()`: the built-in one with System → Planner's travel estimates |
+| `layers/catalogue/server/utils/nearQuery.ts` | `near` and `within_minutes` on the public API and the MCP tools ([31](31-public-api.md)) |
+
+The Near you sheet and the /near pages still work it out in the browser from the same functions, so the API and the pages say the same time.
+
 ## Privacy
 
 The phone's place never leaves the phone: it is rounded, named from our own list and kept in `localStorage` with that name, and the sorting happens in the browser. No maps or geocoding service is called; `scripts/flow-check.mjs` reads every request after **Near me** for the place or its name.
