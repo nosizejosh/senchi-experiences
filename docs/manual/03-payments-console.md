@@ -53,7 +53,7 @@ Keep Paystack's transfer approval switched on: in live mode it means every payou
 
 ## 5. Webhook events received
 
-The last 25 events Paystack sent that passed the signature check: `charge.success`, `refund.processed` / `refund.failed`, `transfer.success` / `transfer.failed` / `transfer.reversed`. Each is stored once and then handled by a background job, usually within a few seconds (D71). Each row shows reference, amount, Paystack's status and **Handled**:
+The last 25 events Paystack sent that passed the signature check: `charge.success`, `refund.processed` / `refund.failed`, `transfer.success` / `transfer.failed` / `transfer.reversed`, and `charge.dispute.create`, a chargeback: answer it in Paystack, and follow it in **System → Corrective actions**. Each is stored once and then handled by a background job, usually within a few seconds (D71). Each row shows reference, amount, Paystack's status and **Handled**:
 
 - **processed**, with what happened underneath, e.g. "booking confirmed", "booking paid", "refunding: late_payment";
 - for a refund, how it was found: "by Paystack's id", "by our own reference" or "by its payment and amount", and "the notice had no id" when it had none (D341);

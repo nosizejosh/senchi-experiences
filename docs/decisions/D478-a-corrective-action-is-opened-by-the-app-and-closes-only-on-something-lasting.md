@@ -1,0 +1,27 @@
+## 2026-12-30 — D478: A corrective action is opened by the app, and closes only when something lasting has changed
+
+- **Decision (#1126, epic #1085):** D87 made every correction of the code a check. Operations now have the same: a failure is a numbered record in **System → Corrective actions**, worked in fixed steps. **Nobody opens one.** The app does, from what it stores already.
+- **What opens one:**
+  - a rating of 2 stars or fewer;
+  - GH₵500 or more back on one booking **because something went wrong**: goodwill by hand, or a partner's no (Josh, 30 Dec 2026, both the amount and which count). A booking's refunds are added up. A guest who cancels, a weather change, a cheaper day and money paid late or twice don't count, nor does a refund Paystack refused;
+  - a chargeback;
+  - a rule over its limit for 14 days in a row, or crossing it a third time in 90;
+  - an experience tried in person that isn't good to sell (the atlas's verdict);
+  - something new in the weekly security scan;
+  - an answer of the concierge's marked wrong. Nothing in the app can know that, so a sys-admin reading a saved chat presses **This answer was wrong** (Josh, 30 Dec 2026), and the record opens at once.
+- **These are settings** (`rules.corrective-actions`), read as they were when the thing happened: a lower amount never opens records about the past. Nothing from before the app started looking opens one.
+- **One failure is one record.** The same kind of failure about the same partner, stop, experience, finding or rule, while its record is open, is added to it. Chargebacks and wrong answers have nothing to tell two apart by, so each is its own.
+- **The clocks are R37's,** in one place: contained in 24 hours, cause in 7 days, closed in 30, checked by 60. The app tells the record's owner once when it opens, once when a step runs late and once when it is theirs to check. At R37's level 0 nobody is told of a late one.
+- **It can't close without a preventive action** that names something lasting: a rule's limit, a setting, a partner's status, a test, a runbook step or a checklist item. The first three are **chosen from what really changed since it opened**, never typed. A test names its pull request, and so does any fix that changed the app's code. The database refuses a closed record without one, whoever writes it.
+  - A runbook step and a checklist item are typed, because the app keeps neither yet (#1267).
+  - A partner's status has no history of its own. It counts when the agreement isn't active, or its instant booking is paused, and it changed since the record opened.
+- **R37 is measured** from the records, each hour and after every change. It is crossed when any clock has run out, or more than 5 are late. A record about R37 would open more of itself, so R37 never opens one. The control room shows how many are open, late and came back.
+- **Whose they are:** a setting for each kind. All are the platform's owner's to start (Josh, 30 Dec 2026). Someone who stops being a sys-admin gives theirs back, as with a rule (D430).
+- **No guest is in one.** A booking is its code. Words with a phone number, an email or a name on the booking are refused, not cleaned, so whoever typed them knows. What is typed stays in the record and never goes to the event log. So nothing here has to be cleared when a guest is forgotten, and what was learnt outlasts them.
+- **A test booking's rating,** left out by 82Brands, ends its record as **Never happened**. That is the only way out besides closing one.
+- **Paystack's chargeback notice** (`charge.dispute.create`) is now stored like the others: ids, reference, amount and status. It moves no money here, and the dispute is answered in Paystack.
+- **No two-step sign-in for the steps,** as for risks (D447): they move no money and no limit. Changing the settings and the owners asks for it.
+- **Not here:** a trip-day incident, whose log is #1113's (#1267), and a scout's pack that fails its test, which is #1106's (#1268).
+- **Why:** the same failure could happen twice, because nothing asked what had changed.
+- **Replaces:** D447's line that nothing in the app measures chargebacks. Extends D87 from code to operations.
+- **Migration** `corrective_actions` adds five tables, row-level security on, no policy.
