@@ -301,6 +301,7 @@ try {
     await client.query(`INSERT INTO duty_person (id, organization_id, name, phone, position) VALUES ($1, $2, 'RLS check', '+233200000000', 1)`, [id(), org])
     await client.query(`INSERT INTO duty_day (id, organization_id, on_date, people) VALUES ($1, $2, '1999-01-01', '["x"]')`, [id(), org])
     await client.query(`INSERT INTO duty_call (id, organization_id, kind, subject, title, what, people, wait_minutes, rounds) VALUES ($1, $2, 'incident', $3, 'RLS check', 'x', '[]', 10, 3)`, [id(), org, `incident:${id()}`])
+    await client.query(`INSERT INTO runbook_version (id, organization_id, kind, version, content, reason) VALUES ($1, $2, 'weather', 1, '{}', 'RLS check')`, [id(), org])
   }
   await client.query(`INSERT INTO rule_entry (id, organization_id, kind, day, line, amount_pesewas, how) VALUES ($1, $2, 'cost', '2020-01-01', 'tools', 1, 'typed')`, [id(), A])
   // The risk register and its papers (#1125): 82Brands' own, and only the server reads them
@@ -383,6 +384,9 @@ try {
     ['duty_day', 0, 0, 0, 0],
     ['duty_call', 0, 0, 0, 0],
     ['trip_driver', 0, 0, 0, 0],
+    ['runbook_version', 0, 0, 0, 0],
+    ['trip_incident', 0, 0, 0, 0],
+    ['trip_incident_event', 0, 0, 0, 0],
     ['risk', 0, 0, 0, 0],
     ['risk_obligation', 0, 0, 0, 0],
     ['risk_change', 0, 0, 0, 0],

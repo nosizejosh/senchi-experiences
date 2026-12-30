@@ -121,3 +121,85 @@ export const tripDriver = pgTable('trip_driver', {
   }).onDelete('cascade'),
   check('trip_driver_words_check', sql`char_length(${t.name}) between 2 and 80 and ${t.phone} ~ '^\\+[1-9][0-9]{7,14}$' and char_length(${t.car}) between 2 and 80`)
 ])
+
+/** What a runbook is about: a kind of trouble, or the numbers for an emergency */
+export const RUNBOOK_KINDS = ['medical', 'partner_no_show', 'vehicle_breakdown', 'weather', 'late_guest', 'complaint', 'emergency'] as const
+/**
+ * Every version of every runbook (#1113, D476). The newest is what whoever is
+ * on duty sees; none is changed or deleted, so its history is these rows. With
+ * no row, the first version in code counts (`runbooks.ts`)
+ */
+export const runbookVersion = pgTable('runbook_version', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** Always the platform organisation; the server sets it */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  kind: text('kind').$type<typeof RUNBOOK_KINDS[number]>().notNull(),
+  /** 1 is the first edit; 0 is the version in code */
+  version: integer('version').notNull(),
+  content: jsonb('content').notNull(),
+  reason: text('reason').notNull(),
+  madeBy: uuid('made_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('runbook_version_once').on(t.organizationId, t.kind, t.version),
+  check('runbook_version_check', sql`${t.kind} in ('medical', 'partner_no_show', 'vehicle_breakdown', 'weather', 'late_guest', 'complaint', 'emergency') and ${t.version} > 0 and char_length(${t.reason}) between 3 and 300 and jsonb_typeof(${t.content}) = 'object'`)
+])
+
+/**
+ * Something that went wrong on a trip (#1113, D476). `told_at` is when somebody
+ * first said so, `answered_at` when a person took it: R28 is the time between.
+ * The steps are kept as they were that day. Words people typed are cleared when
+ * the guest is forgotten; the rest stays for the corrective actions (#1126)
+ */
+export const tripIncident = pgTable('trip_incident', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host whose booking it is */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull().references(() => booking.id, { onDelete: 'restrict' }),
+  bookingCode: text('booking_code').notNull(),
+  lineId: uuid('line_id').notNull().references(() => bookingLine.id, { onDelete: 'restrict' }),
+  /** Who ran the stop, as it was then; null for the host's own */
+  partnerId: uuid('partner_id').references(() => organization.id, { onDelete: 'restrict' }),
+  productId: uuid('product_id'),
+  /** The stop, its day and its time, as they were */
+  stop: text('stop').notNull(),
+  onDate: date('on_date').notNull(),
+  startTime: text('start_time').notNull(),
+  kind: text('kind').notNull(),
+  toldAt: timestamp('told_at', { withTimezone: true }).notNull(),
+  openedBy: uuid('opened_by').references(() => user.id, { onDelete: 'set null' }),
+  answeredAt: timestamp('answered_at', { withTimezone: true }),
+  answeredBy: uuid('answered_by').references(() => user.id, { onDelete: 'set null' }),
+  closedAt: timestamp('closed_at', { withTimezone: true }),
+  closedBy: uuid('closed_by').references(() => user.id, { onDelete: 'set null' }),
+  fault: text('fault'),
+  /** What it came to, in a few words; never logged */
+  outcome: text('outcome'),
+  runbookVersion: integer('runbook_version').notNull(),
+  steps: jsonb('steps').$type<Array<{ id: string, text: string, opens: string | null }>>().notNull(),
+  message: text('message').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  uniqueIndex('trip_incident_open_once').on(t.lineId, t.kind).where(sql`${t.closedAt} is null`),
+  index('trip_incident_told_idx').on(t.toldAt),
+  index('trip_incident_partner_idx').on(t.partnerId, t.toldAt),
+  check('trip_incident_check', sql`${t.kind} in ('medical', 'partner_no_show', 'vehicle_breakdown', 'weather', 'late_guest', 'complaint') and (${t.fault} is null or ${t.fault} in ('partner', 'us', 'guest', 'weather', 'nobody')) and (${t.closedAt} is null or (${t.fault} is not null and ${t.answeredAt} is not null)) and (${t.answeredAt} is null or ${t.answeredAt} >= ${t.toldAt})`)
+])
+
+/** What was done about it, in order: written once, by whom and when. `words` is what somebody typed */
+export const tripIncidentEvent = pgTable('trip_incident_event', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  incidentId: uuid('incident_id').notNull().references(() => tripIncident.id, { onDelete: 'restrict' }),
+  what: text('what').notNull(),
+  /** The step ticked or unticked */
+  step: text('step'),
+  words: text('words'),
+  /** An amount asked for, or how a message went */
+  facts: jsonb('facts').$type<Record<string, string | number | null>>(),
+  byUser: uuid('by_user').references(() => user.id, { onDelete: 'set null' }),
+  at: timestamp('at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('trip_incident_event_idx').on(t.incidentId, t.at),
+  check('trip_incident_event_check', sql`${t.what} in ('opened', 'answered', 'step_done', 'step_undone', 'message', 'refund_asked', 'note', 'closed', 'reopened') and (${t.words} is null or char_length(${t.words}) <= 1000)`)
+])
