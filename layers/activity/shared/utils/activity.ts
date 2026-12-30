@@ -71,6 +71,8 @@ const WORDS = new Set([
   'money', 'access', 'rest',
   // What a lead in 82Brands' pipeline is, and how far it has come (#1095)
   'company', 'institution', 'organiser', 'sponsor', 'approached', 'talking', 'won', 'lost',
+  // What the sales desk drafts (#1096)
+  'approach', 'follow_up',
   // An AI desk: its switch, why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093), and a task it left on purpose (#1200)
   'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
   // The atlas: how far an experience has come, who told us, and what made two entries one (#1109)
@@ -205,7 +207,7 @@ export function activityAction(action: string): string {
 const KIND_OF: Record<string, ActivityKind> = {
   booking: 'booking', company: 'booking', referral: 'booking', rating: 'booking',
   product: 'product', schedule: 'product', trail: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product',
-  tripdays: 'booking', rules: 'settings', risk: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
+  tripdays: 'booking', rules: 'settings', risk: 'settings', corrective: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
   auth: 'team', brand: 'team', organiser: 'team', org: 'team', profile: 'team', user: 'team', application: 'team', created_by_platform: 'team', host_requested: 'team', kind_changed: 'team', change_email: 'team',
   reset_password: 'message', verification: 'message', change_email_link: 'message', change_email_notice: 'message', in_stay_order_late: 'message'
 }

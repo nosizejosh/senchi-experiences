@@ -166,12 +166,16 @@ try {
   // 82Brands' pipeline (#1095, D439): a host's owner reads and changes no lead, by any address
   made.leadId = randomUUID()
   await q(`INSERT INTO pipeline_lead (id, organization_id, kind, name) SELECT $1, id, 'company', $2 FROM organization WHERE is_platform`, [made.leadId, `XT lead ${suffix}`])
-  for (const [m, path, body] of [['GET', ''], ['POST', '', { kind: 'company', name: 'XT taken' }], ['POST', '/import', { csv: 'name,kind\nXT taken,company', confirm: true }], ['GET', `/${made.leadId}`], ['PATCH', `/${made.leadId}`, { stage: 'lost' }], ['POST', `/${made.leadId}/company`, { host: bSlug, company: { name: 'XT taken' } }], ['POST', `/${made.leadId}/quotes`, { code: 'SNCH-7KQ2MD' }], ['DELETE', `/${made.leadId}/quotes/SNCH-7KQ2MD`]]) {
+  for (const [m, path, body] of [['GET', ''], ['POST', '', { kind: 'company', name: 'XT taken' }], ['POST', '/import', { csv: 'name,kind\nXT taken,company', confirm: true }], ['GET', `/${made.leadId}`], ['PATCH', `/${made.leadId}`, { stage: 'lost' }], ['POST', `/${made.leadId}/company`, { host: bSlug, company: { name: 'XT taken' } }], ['POST', `/${made.leadId}/quotes`, { code: 'SNCH-7KQ2MD' }], ['DELETE', `/${made.leadId}/quotes/SNCH-7KQ2MD`],
+    // …nor its Sales desk (#1096, D471): no card read, nothing drafted
+    ['GET', `/${made.leadId}/sales-desk`], ['POST', `/${made.leadId}/sales-desk/read`, { pages: [{ url: 'https://example.com', text: 'x'.repeat(100) }] }], ['POST', `/${made.leadId}/sales-desk/draft`, { kind: 'approach' }], ['POST', `/${made.leadId}/sales-desk/drafts/${randomUUID()}/ask`], ['POST', `/${made.leadId}/sales-desk/drafts/${randomUUID()}/sent`, { message: 0 }]]) {
     r = await b.call(m, `/api/admin/pipeline${path}`, body)
     check(r.status === 403 && !r.text.includes('XT lead'), `${m} 82Brands' pipeline${path && ` ${path.split('/').at(-1) === made.leadId ? 'lead' : path.split('/').filter(p => p && p !== made.leadId).join('/')}`} → 403 (got ${r.status})`)
   }
   const leads = await q(`SELECT name, stage FROM pipeline_lead WHERE id = $1 OR name = 'XT taken'`, [made.leadId])
-  check(leads.length === 1 && leads[0].stage === 'found', `and the pipeline is as it was (${JSON.stringify(leads)})`)
+  const drafted = await q(`SELECT 1 FROM sales_draft WHERE lead_id = $1 UNION ALL SELECT 1 FROM sales_card WHERE lead_id = $1`, [made.leadId])
+  check(leads.length === 1 && leads[0].stage === 'found' && !drafted.length, `and the pipeline is as it was (${JSON.stringify(leads)}, ${drafted.length} drafts)`)
+  r = await b.call('POST', '/api/admin/sales-desk/look'); check(r.status === 403, `the Sales desk's look → 403 (got ${r.status})`)
   r = await b.call('GET', '/api/host/senchi/calendar'); check(r.status === 403, `Senchi's calendar → 403 (got ${r.status})`)
   r = await b.call('GET', `${base}/calendar?from=2031-01-01`)
   check(r.status === 200 && r.json?.stays.map(x => x.id).join() === bStay && r.json?.channels.map(x => x.name).join() === 'Host B channel' && r.json?.clashes.length === 0, `host B's calendar holds its own stay and channel, and none of Senchi's (got ${r.status}, ${r.json?.stays?.length} stays, ${r.json?.channels?.length} channels, ${r.json?.clashes?.length} clashes)`)

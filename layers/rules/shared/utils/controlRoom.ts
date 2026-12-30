@@ -307,6 +307,16 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
     ...held(x.of('direct'), { label: 'Direct', limit: percent(x.limits, 'directPercent') }, x.nearPercent, 'least'),
     ...each(x.each('channel'), p => held(p, { label: `By ${nameOf(p)}`, limit: percent(x.limits, 'outsidePercent') }, x.nearPercent, 'most'))
   ] },
+  // A clock run out is a breach, one record is enough; so are too many late at once
+  R37: { trend: '', judge: x => [
+    ...held(x.of(''), { label: 'Running late', limit: num(x.limits, 'overdue') }, x.nearPercent, 'most'),
+    ...([['contain', 'Not contained in time', `Within ${num(x.limits, 'containHours')} hours`], ['cause', 'No cause found in time', `Within ${num(x.limits, 'causeDays')} days`], ['close', 'Not closed in time', `Within ${num(x.limits, 'closeDays')} days`], ['check', 'Not checked in time', `At ${num(x.limits, 'checkDays')} days`]] as const).flatMap(([clock, label, limitWords]) => {
+      const p = x.of(`late_${clock}`)
+      return p?.value ? held(p, { label, limit: 0, limitWords }, 0, 'most') : []
+    }),
+    ...x.parts.filter(p => p.part === 'open').map(p => bare(p, 'Open')),
+    ...x.parts.filter(p => p.part === 'recurred').map(p => bare(p, 'Came back after they were closed'))
+  ] },
   // A paper inside its days is due, and so is a review past its own; one with no date may have lapsed already
   R38: { trend: 'review', judge: (x) => {
     const [review, lapse] = [num(x.limits, 'reviewDays') ?? 0, num(x.limits, 'lapseDays') ?? 0]

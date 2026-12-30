@@ -59,6 +59,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 82. [Trip days: who is on duty, and what today's and tomorrow's trips need](manual/82-trip-days.md) (sys-admins)
 77. [The atlas: every experience we know of](manual/77-atlas.md) (sys-admins)
 76. [Playbooks and approvals: what the rules do, and what waits for a yes](manual/76-playbooks.md) (sys-admins)
+83. [Corrective actions: until it can't happen the same way again](manual/83-corrective-actions.md) (sys-admins)
 34. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
@@ -118,10 +119,12 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [76 Playbooks and approvals: what the app does when a rule is crossed, its levels, its actions and the undo; a partner's instant booking, paused; the inbox, its kinds and the seal](code/76-playbooks.md)
 - [71 The rulebook: business limits as numbered rules, reading one, adding one, levels and owners, the measures worked out for them, and the costs, cash and ad spend people enter](code/71-rulebook.md)
 - [73 The pipeline: leads, whose they are, a quote's time, winning one as a Company, the CSV](code/73-pipeline.md)
+- [81 The Sales desk: pages a person pastes, drafts held to the engine's price, the inbox, the hourly look, the week's batch](code/81-sales-desk.md)
 - [74 Scouts: a role refused by default, areas, prospects, packs and the phone](code/74-scouts.md)
 - [82 Trip days: the board, chasing a stop, the duty roster and its calls, drivers](code/82-trip-days.md)
 - [77 The atlas: entries, stages, merging, the grid, who may see a contact](code/77-atlas.md)
 - [75 The control room: each rule's number against its limit, the gates and stop rules, what is behind a figure, the week, the risk register and dated papers](code/75-control-room.md)
+- [83 Corrective actions: what opens one, its steps and clocks, what closes it, and what shows that a fix held](code/83-corrective-actions.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
 

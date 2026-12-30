@@ -203,6 +203,8 @@ jobs:
       NUXT_CONCIERGE_API_BASE: http://localhost:4013
       # Ask Help (#666, D269): on, with the concierge's key and stand-in; scripts/ask-help-check.mjs runs the model on 4013 in the admin group
       NUXT_HELP_ASK_ENABLED: 'true'
+      # GitHub (#1126, D478): a stand-in that scripts/corrective-actions-check.mjs runs on this port, for the security scan's issues; elsewhere nothing listens, and the page says they can't be read
+      NUXT_GITHUB_API_URL: http://localhost:4019
       PORT: '3000'
       # The build comes from this run's build job, made from the same commit before this
       # checkout, so its date is older than every checked-out file and the stale-build
@@ -1318,6 +1320,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/risk-check.mjs http://localhost:3000
 
+      - name: Corrective actions, from what fires one to showing that the fix held (#1126, D478, D479)
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/corrective-actions-check.mjs http://localhost:3000
+
       - name: Launch terms, Paystack's fee and the largest transfer as settings (#659, D272)
         if: matrix.group == 'money'
         run: |
@@ -1532,6 +1540,15 @@ jobs:
           echo "== the pipeline: a host's admin and a partner's owner refused, quotes timed, a lead won"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/pipeline-check.mjs http://localhost:3000
+
+      - name: The Sales desk drafts and never sends, at the engine's price, after a yes (#1096, D471 to D473)
+        if: matrix.group == 'company'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the Sales desk: off by default, pages as someone else's words, prices, approvals, what falls due"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/sales-desk-check.mjs http://localhost:3000
 
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
         if: matrix.group == 'people'

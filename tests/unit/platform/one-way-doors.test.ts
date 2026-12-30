@@ -516,12 +516,16 @@ describe('what the app may do by itself (#1089, D449)', () => {
     const kinds = at('approvals/kinds.ts').replace(/\/\*[\s\S]*?\*\//g, '')
     const reach = [...kinds.matchAll(/^import (?:type )?\{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|\.\/seal|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim()))
     expect(kinds.match(/^import /gm)!.length).toBe([...kinds.matchAll(/^import (?:type )?\{[^}]*\} from '[^']*'/gm)].length)
-    expect(reach.sort()).toEqual(['ACTIONS', 'ACTION_KEYS', 'BookingError', 'getAdminDB', 'nameOf', 'playbook', 'prepareRefund', 'RefundUnclear', 'rulesNow', 'sendRefund', 'approveRunFor', 'type ActionKey', 'type Door', 'type PreparedRefund'].sort())
+    expect(reach.sort()).toEqual(['ACTIONS', 'ACTION_KEYS', 'BookingError', 'getAdminDB', 'nameOf', 'playbook', 'prepareRefund', 'RefundUnclear', 'rulesNow', 'salesDraftKind', 'sendRefund', 'approveRunFor', 'type ActionKey', 'type Door', 'type PreparedRefund'].sort())
     expect(kinds.match(/sendRefund\(/g)).toHaveLength(1)
     expect(kinds).toMatch(/const refund: Kind = \{\n {2}label: '[^']*',\n {2}door: 'money',[\s\S]*sendRefund\(held!\.prepared/)
     expect(kinds).toMatch(/door: ACTIONS\[key\]\.door,/)
     // What was reserved is what was sealed, or the yes is given back
     expect(kinds).toMatch(/async hold\(tx, a, by\) \{\n[^\n]*reserve\(tx, a\.input,[^\n]*\n[^\n]*inOrder\(r\.now\) !== inOrder\(a\.now\)\) throw new ChangedSince\(\)/)
+    // A sales draft (#1096, D472) is a message to someone, so only ever level 3; a yes marks it ready, and everything it reaches is on this list
+    const sales = readFileSync(join(root, 'layers/pipeline/server/utils/salesDeskApproval.ts'), 'utf8')
+    expect([...sales.matchAll(/^import \{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim())).sort()).toEqual(['getAdminDB', 'priceRequest', 'rulesNow', 'trace'])
+    expect(sales).toMatch(/door: 'new_contact',/)
     // Failed only when the refund's own row says so
     expect(kinds).toMatch(/out\?\.status === 'failed' \? [^\n]* : \{ status: 'unsure'/)
   })

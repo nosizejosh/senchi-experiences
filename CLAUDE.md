@@ -180,7 +180,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`; a refun
 | `NUXT_DATABASE_URL` | Postgres (Supabase, London region) |
 | `NUXT_REDIS_URL` | Optional cache driver from the starter; falls back to in-memory. Not needed in Phase 0. pg-boss keeps its jobs in Postgres, not Redis |
 | `NUXT_BETTER_AUTH_SECRET` | Better-Auth JWT secret |
-| `NUXT_GITHUB_ISSUES_TOKEN` | Test Lab: opens GitHub issues for accepted tester failures (D64, #283); optional |
+| `NUXT_GITHUB_ISSUES_TOKEN` | Test Lab: opens GitHub issues for accepted tester failures (D64, #283), and corrective actions read the security scan's issues (D478); optional |
 | `NUXT_GROUP_JOIN_CODE` | Shared trip plans: an SMS code to start or join (D161); default `true`, `false` turns it off |
 | `NUXT_CONCIERGE_ENABLED`, `NUXT_CONCIERGE_API_KEY` | The AI concierge (D250): on only with both; off, the planner is unchanged |
 | `NUXT_CONCIERGE_PROVIDER`, `NUXT_CONCIERGE_MODEL` | `anthropic` and `claude-haiku-5-5` by default; set to the model test's winner (D252). `NUXT_CONCIERGE_API_BASE`: a stand-in model, localhost outside production only |

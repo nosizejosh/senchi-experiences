@@ -1,5 +1,5 @@
 {
-  "id": "351677f3-27de-4ba6-8b77-3dce4b784bf8",
+  "id": "36b03abd-5d67-4740-97c5-96a58ba91de4",
   "prevId": "9286a4a3-e571-4610-ab82-2d97b7624400",
   "version": "7",
   "dialect": "postgresql",
@@ -23807,6 +23807,436 @@
       },
       "isRLSEnabled": false
     },
+    "public.sales_batch": {
+      "name": "sales_batch",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "week": {
+          "name": "week",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quotes_out": {
+          "name": "quotes_out",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quotes_wanted": {
+          "name": "quotes_wanted",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lead_ids": {
+          "name": "lead_ids",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sales_batch_organization_id_organization_id_fk": {
+          "name": "sales_batch_organization_id_organization_id_fk",
+          "tableFrom": "sales_batch",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "sales_batch_organization_id_week_pk": {
+          "name": "sales_batch_organization_id_week_pk",
+          "columns": [
+            "organization_id",
+            "week"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sales_card": {
+      "name": "sales_card",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lead_id": {
+          "name": "lead_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "facts": {
+          "name": "facts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "read_by": {
+          "name": "read_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sales_card_organization_id_organization_id_fk": {
+          "name": "sales_card_organization_id_organization_id_fk",
+          "tableFrom": "sales_card",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "sales_card_read_by_user_id_fk": {
+          "name": "sales_card_read_by_user_id_fk",
+          "tableFrom": "sales_card",
+          "tableTo": "user",
+          "columnsFrom": [
+            "read_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "sales_card_lead_same_org_fk": {
+          "name": "sales_card_lead_same_org_fk",
+          "tableFrom": "sales_card",
+          "tableTo": "pipeline_lead",
+          "columnsFrom": [
+            "lead_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sales_card_lead_unique": {
+          "name": "sales_card_lead_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "lead_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sales_draft": {
+      "name": "sales_draft",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lead_id": {
+          "name": "lead_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "about": {
+          "name": "about",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "messages": {
+          "name": "messages",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "figures": {
+          "name": "figures",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'writing'"
+        },
+        "approval_id": {
+          "name": "approval_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "asked_by": {
+          "name": "asked_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ready_by": {
+          "name": "ready_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ready_at": {
+          "name": "ready_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "sales_draft_once_idx": {
+          "name": "sales_draft_once_idx",
+          "columns": [
+            {
+              "expression": "lead_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "about",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"sales_draft\".\"status\" <> 'dropped'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sales_draft_lead_idx": {
+          "name": "sales_draft_lead_idx",
+          "columns": [
+            {
+              "expression": "lead_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sales_draft_organization_id_organization_id_fk": {
+          "name": "sales_draft_organization_id_organization_id_fk",
+          "tableFrom": "sales_draft",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "sales_draft_booking_id_booking_id_fk": {
+          "name": "sales_draft_booking_id_booking_id_fk",
+          "tableFrom": "sales_draft",
+          "tableTo": "booking",
+          "columnsFrom": [
+            "booking_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sales_draft_approval_id_approval_id_fk": {
+          "name": "sales_draft_approval_id_approval_id_fk",
+          "tableFrom": "sales_draft",
+          "tableTo": "approval",
+          "columnsFrom": [
+            "approval_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "sales_draft_asked_by_user_id_fk": {
+          "name": "sales_draft_asked_by_user_id_fk",
+          "tableFrom": "sales_draft",
+          "tableTo": "user",
+          "columnsFrom": [
+            "asked_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "sales_draft_ready_by_user_id_fk": {
+          "name": "sales_draft_ready_by_user_id_fk",
+          "tableFrom": "sales_draft",
+          "tableTo": "user",
+          "columnsFrom": [
+            "ready_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "sales_draft_lead_same_org_fk": {
+          "name": "sales_draft_lead_same_org_fk",
+          "tableFrom": "sales_draft",
+          "tableTo": "pipeline_lead",
+          "columnsFrom": [
+            "lead_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sales_draft_kind_check": {
+          "name": "sales_draft_kind_check",
+          "value": "\"sales_draft\".\"kind\" in ('approach', 'follow_up', 'quote')"
+        },
+        "sales_draft_status_check": {
+          "name": "sales_draft_status_check",
+          "value": "\"sales_draft\".\"status\" in ('writing', 'written', 'ready', 'failed', 'dropped')"
+        },
+        "sales_draft_quote_check": {
+          "name": "sales_draft_quote_check",
+          "value": "(\"sales_draft\".\"kind\" = 'quote') = (\"sales_draft\".\"booking_id\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.risk": {
       "name": "risk",
       "schema": "",
@@ -24529,624 +24959,6 @@
         "risk_task_one_check": {
           "name": "risk_task_one_check",
           "value": "(\"risk_task\".\"risk_id\" is null) <> (\"risk_task\".\"obligation_id\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.duty_call": {
-      "name": "duty_call",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "subject": {
-          "name": "subject",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "booking_id": {
-          "name": "booking_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "what": {
-          "name": "what",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'calling'"
-        },
-        "people": {
-          "name": "people",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "wait_minutes": {
-          "name": "wait_minutes",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rounds": {
-          "name": "rounds",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "step": {
-          "name": "step",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "next_at": {
-          "name": "next_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "taken_by": {
-          "name": "taken_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "taken_at": {
-          "name": "taken_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "told_at": {
-          "name": "told_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "duty_call_once": {
-          "name": "duty_call_once",
-          "columns": [
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "subject",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"duty_call\".\"status\" = 'calling'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "duty_call_subject_idx": {
-          "name": "duty_call_subject_idx",
-          "columns": [
-            {
-              "expression": "subject",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "duty_call_organization_id_organization_id_fk": {
-          "name": "duty_call_organization_id_organization_id_fk",
-          "tableFrom": "duty_call",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "duty_call_booking_id_booking_id_fk": {
-          "name": "duty_call_booking_id_booking_id_fk",
-          "tableFrom": "duty_call",
-          "tableTo": "booking",
-          "columnsFrom": [
-            "booking_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "duty_call_taken_by_user_id_fk": {
-          "name": "duty_call_taken_by_user_id_fk",
-          "tableFrom": "duty_call",
-          "tableTo": "user",
-          "columnsFrom": [
-            "taken_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "duty_call_run_id_unique": {
-          "name": "duty_call_run_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "run_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "duty_call_kind_check": {
-          "name": "duty_call_kind_check",
-          "value": "\"duty_call\".\"kind\" in ('stop_unconfirmed', 'driver_missing', 'incident') and \"duty_call\".\"subject\" ~ '^(stop|incident):[0-9a-f-]{36}$'"
-        },
-        "duty_call_status_check": {
-          "name": "duty_call_status_check",
-          "value": "\"duty_call\".\"status\" in ('calling', 'taken', 'nobody', 'over') and (\"duty_call\".\"status\" = 'taken') = (\"duty_call\".\"taken_at\" is not null)"
-        },
-        "duty_call_counts_check": {
-          "name": "duty_call_counts_check",
-          "value": "\"duty_call\".\"wait_minutes\" between 1 and 240 and \"duty_call\".\"rounds\" between 1 and 20 and \"duty_call\".\"step\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.duty_day": {
-      "name": "duty_day",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "on_date": {
-          "name": "on_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "people": {
-          "name": "people",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "set_by": {
-          "name": "set_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "duty_day_organization_id_organization_id_fk": {
-          "name": "duty_day_organization_id_organization_id_fk",
-          "tableFrom": "duty_day",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "duty_day_set_by_user_id_fk": {
-          "name": "duty_day_set_by_user_id_fk",
-          "tableFrom": "duty_day",
-          "tableTo": "user",
-          "columnsFrom": [
-            "set_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "duty_day_once": {
-          "name": "duty_day_once",
-          "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "on_date"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "duty_day_people_check": {
-          "name": "duty_day_people_check",
-          "value": "jsonb_typeof(\"duty_day\".\"people\") = 'array' and jsonb_array_length(\"duty_day\".\"people\") between 1 and 50"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.duty_person": {
-      "name": "duty_person",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "position": {
-          "name": "position",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "weekdays": {
-          "name": "weekdays",
-          "type": "smallint[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{0,1,2,3,4,5,6}'::smallint[]"
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "duty_person_once": {
-          "name": "duty_person_once",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"duty_person\".\"ended_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "duty_person_organization_id_organization_id_fk": {
-          "name": "duty_person_organization_id_organization_id_fk",
-          "tableFrom": "duty_person",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "duty_person_user_id_user_id_fk": {
-          "name": "duty_person_user_id_user_id_fk",
-          "tableFrom": "duty_person",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "duty_person_check": {
-          "name": "duty_person_check",
-          "value": "char_length(\"duty_person\".\"name\") between 1 and 120 and (\"duty_person\".\"ended_at\" is not null or \"duty_person\".\"phone\" is not null) and (\"duty_person\".\"phone\" is null or \"duty_person\".\"phone\" ~ '^\\+[1-9][0-9]{7,14}$') and \"duty_person\".\"position\" between 1 and 50"
-        },
-        "duty_person_weekdays_check": {
-          "name": "duty_person_weekdays_check",
-          "value": "cardinality(\"duty_person\".\"weekdays\") between 1 and 7 and \"duty_person\".\"weekdays\" <@ array[0,1,2,3,4,5,6]::smallint[]"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.trip_driver": {
-      "name": "trip_driver",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "booking_line_id": {
-          "name": "booking_line_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "car": {
-          "name": "car",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "told_version": {
-          "name": "told_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "told_for": {
-          "name": "told_for",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "told_at": {
-          "name": "told_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "told_by_hand": {
-          "name": "told_by_hand",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "by_partner": {
-          "name": "by_partner",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "entered_by": {
-          "name": "entered_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "trip_driver_organization_id_organization_id_fk": {
-          "name": "trip_driver_organization_id_organization_id_fk",
-          "tableFrom": "trip_driver",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "trip_driver_entered_by_user_id_fk": {
-          "name": "trip_driver_entered_by_user_id_fk",
-          "tableFrom": "trip_driver",
-          "tableTo": "user",
-          "columnsFrom": [
-            "entered_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "trip_driver_line_same_org_fk": {
-          "name": "trip_driver_line_same_org_fk",
-          "tableFrom": "trip_driver",
-          "tableTo": "booking_line",
-          "columnsFrom": [
-            "booking_line_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "trip_driver_booking_line_id_unique": {
-          "name": "trip_driver_booking_line_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "booking_line_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "trip_driver_words_check": {
-          "name": "trip_driver_words_check",
-          "value": "char_length(\"trip_driver\".\"name\") between 2 and 80 and \"trip_driver\".\"phone\" ~ '^\\+[1-9][0-9]{7,14}$' and char_length(\"trip_driver\".\"car\") between 2 and 80"
         }
       },
       "isRLSEnabled": false

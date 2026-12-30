@@ -311,6 +311,15 @@ try {
     await client.query(`INSERT INTO risk_change (id, organization_id, risk_id, what) VALUES ($1, $2, $3, 'added')`, [id(), org, r])
     await client.query(`INSERT INTO risk_task (id, organization_id, obligation_id, days) VALUES ($1, $2, $3, 1)`, [id(), org, o])
   }
+  // The corrective actions (#1126, D478): 82Brands' own, and only the server reads them
+  for (const org of [A, B]) {
+    const a = id()
+    await client.query(`INSERT INTO corrective_action (id, organization_id, number, kind, title) VALUES ($1, $2, 999999, 'rule', 'RLS check')`, [a, org])
+    await client.query(`INSERT INTO corrective_action_event (id, organization_id, action_id, round, what) VALUES ($1, $2, $3, 1, 'opened')`, [id(), org, a])
+    await client.query(`INSERT INTO corrective_review (id, organization_id, cause, records) VALUES ($1, $2, 'partner', 3)`, [id(), org])
+    await client.query(`INSERT INTO corrective_rule_day (id, organization_id, rule_id, day, state) VALUES ($1, $2, 'R5', '1999-01-01', 'red')`, [id(), org])
+    await client.query('INSERT INTO corrective_look (organization_id) VALUES ($1)', [org])
+  }
   // A tour organiser's page (#892): only the server reads it
   for (const org of [A, B]) await client.query(`INSERT INTO organiser_profile (organization_id, line) VALUES ($1, 'RLS check')`, [org])
   // The pipeline (#1095, D439): 82Brands' own, whoever's id a row carried: only the server reads it
@@ -318,6 +327,10 @@ try {
     const lead = id()
     await client.query(`INSERT INTO pipeline_lead (id, organization_id, kind, name) VALUES ($1, $2, 'company', 'RLS check')`, [lead, org])
     await client.query(`INSERT INTO pipeline_quote (id, organization_id, lead_id, booking_id, asked_at) SELECT $1, $2, $3, b.id, now() FROM booking b WHERE b.organization_id = $2 LIMIT 1`, [id(), org, lead])
+    // …and its Sales desk's cards, drafts and batches (#1096, D471)
+    await client.query(`INSERT INTO sales_card (id, organization_id, lead_id, facts) VALUES ($1, $2, $3, '[]')`, [id(), org, lead])
+    await client.query(`INSERT INTO sales_draft (id, organization_id, lead_id, kind, about) VALUES ($1, $2, $3, 'approach', 'approach')`, [id(), org, lead])
+    await client.query(`INSERT INTO sales_batch (organization_id, week, quotes_out, quotes_wanted, lead_ids) VALUES ($1, '2027-01-04', 0, 1, '[]')`, [org])
   }
 
   // A partner's listings (#138, D292): both for the partner, only the sent one for the host
@@ -371,9 +384,17 @@ try {
     ['risk_obligation', 0, 0, 0, 0],
     ['risk_change', 0, 0, 0, 0],
     ['risk_task', 0, 0, 0, 0],
+    ['corrective_action', 0, 0, 0, 0],
+    ['corrective_action_event', 0, 0, 0, 0],
+    ['corrective_review', 0, 0, 0, 0],
+    ['corrective_rule_day', 0, 0, 0, 0],
+    ['corrective_look', 0, 0, 0, 0],
     ['organiser_profile', 0, 0, 0, 0],
     ['pipeline_lead', 0, 0, 0, 0],
     ['pipeline_quote', 0, 0, 0, 0],
+    ['sales_card', 0, 0, 0, 0],
+    ['sales_draft', 0, 0, 0, 0],
+    ['sales_batch', 0, 0, 0, 0],
     ['atlas_entry', 0, 0, 0, 0],
     ['atlas_apart', 0, 0, 0, 0],
     ['atlas_category', 0, 0, 0, 0],

@@ -20,6 +20,7 @@ import { RAISING_GROUP } from '../../shared/utils/rulebook'
 import { adsIn, cashOn, channelsIn, costOfWinning, costsByMonth, firstSpend, monthsIn, spendGaps, type Entry } from '../../shared/measures/entries'
 import { liveEntries } from '../entries/entries'
 import { riskReviewParts } from '../utils/riskMeasure'
+import { correctiveParts } from '../utils/correctiveActionMeasure'
 import { ruleLimitsOn, rulesOn } from '../utils/rulebook'
 import { is, LOOKS_BACK, lastDays, lastMonths, lastQuarter, monthOf, monthSoFar, no, refundsByPartner, share, sharesOf, tripKind, wholeMonths, type Dates, type Worked } from '../../shared/measures/sums'
 import { bookingsMoney, inDates, keptOn, moneyFor, notListedYet, type Money, type PaidBooking } from './money'
@@ -491,9 +492,9 @@ export async function personalData(_: Ask): Promise<Worked[]> {
 
 // ---------------------------------------------------------------- risks and fixes
 
-/** R37 */
+/** R37, now: corrective actions running late, and at which clock, from their own records (#1126, D478) */
 export async function capaClocks(_: Ask): Promise<Worked[]> {
-  return [no('', 'count', 'not_built')]
+  return correctiveParts()
 }
 /** R38, now: days since each open risk was reviewed, and until each open paper lapses, from the register (#1125, D448) */
 export async function riskReview(a: Ask): Promise<Worked[]> {
@@ -549,6 +550,6 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   agent_actions: { work: agentActions },
   personal_data: { work: personalData },
   channel_dependency: { work: channelDependency },
-  capa_clocks: { work: capaClocks },
+  capa_clocks: { work: capaClocks, now: true },
   risk_review: { work: riskReview, now: true }
 }

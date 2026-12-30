@@ -239,7 +239,7 @@ Back office → **System → AI desks**, on a laptop, with the model's key set (
 1. Open **System → AI desks**.
 2. Compare **Guests** with System → Concierge, and **Help** with Ask Help's card there.
 
-**Expected:** Guests, Help, Sales, Supply, Trip days, Growth and Finance, in that order. Guests and Help show the same spend and cap as System → Concierge and link to it. The other five say **Off** and "It is switched off. Its work goes to: A task for a person, below.", with GH₵0 of GH₵200.
+**Expected:** Guests, Help, Sales, Supply, Trip days, Growth and Finance, in that order. Guests and Help show the same spend and cap as System → Concierge and link to it. The other five say **Off** and "It is switched off. Its work goes to: A task for a person, below.", with GH₵0 of GH₵200, and of GH₵50 for Sales.
 
 ### H2. A desk that is off leaves its work for you · 3 min · sysadmin
 **Steps:**

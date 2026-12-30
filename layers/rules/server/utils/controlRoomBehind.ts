@@ -3,6 +3,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { onTheTeam } from '~~/server/utils/teamGate'
 import { unsentSql } from '../../../booking/server/utils/changesOwedBack'
 import { ruleLimitsOn, rulesOn } from './rulebook'
+import { correctiveBehind } from './correctiveActionMeasure'
 import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { daysBetween } from '../../../booking/shared/utils/payouts'
 import { countsAsUse } from '../../../catalogue/server/utils/planQuote'
@@ -294,6 +295,7 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const of = (paper: boolean) => rows.filter(r => r.paper === paper).map(row)
     return { sections: [...(a.kind === 'paper' ? [] : [section('Open risks, the oldest review first', of(false))]), ...(a.kind === 'risk' ? [] : [section('Papers and filings', of(true))])] }
   },
+  capa_clocks: async (a) => { const b = await correctiveBehind(a.part); return { sections: [section(b.title, b.rows)] } },
   channel_dependency: async (a) => {
     const dates = lastDays(a.day, 90)
     const mine = (await paidIn(dates)).filter(b => a.part === 'direct' ? !b.channel : a.id ? b.channel === a.id : !!b.channel)

@@ -66,7 +66,7 @@ describe('how long', () => {
 describe('money is kept as money', () => {
   // An amount said, not money moved: the payment, refund, invoice or payout it leads to has its own event
   const SAID = ['booking.company_removed', 'booking.company_set', 'booking.date_changed', 'booking.in_stay_refused', 'booking.quoted', 'booking.requoted', 'booking.submitted', 'booking.weather_change_asked',
-    'company.added', 'company.saved', 'group.budget_cleared', 'group.budget_set', 'pipeline.lead_added', 'pipeline.lead_won']
+    'company.added', 'company.saved', 'group.budget_cleared', 'group.budget_set', 'pipeline.draft_written', 'pipeline.lead_added', 'pipeline.lead_won']
 
   const withAmount = new Map<string, string>()
   for (const f of server) {
