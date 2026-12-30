@@ -128,7 +128,7 @@ Use a fresh Wednesday, W4, and F2 (one room a night). Don't pay anything in this
 ### B8. Nobody signed out can book before opening · 2 min · sysadmin
 **Steps:** During B1's 15 minutes, open a private window, go to `/api/bookings` signed out, or ask anyone not signed in to book
 
-**Expected:** Not possible: only a signed-in sys-admin can book until booking opens. (The smoke test checks the 403 on every pull request)
+**Expected:** Not possible: only a signed-in sys-admin can book until booking opens. (The smoke test checks the 403)
 
 ## C. Paying: deposit, balance, full payment, second taps
 
