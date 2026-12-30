@@ -6,6 +6,7 @@
   - **A spot is rounded to about a kilometre** before it is used, answered or passed to a provider, as the phone's is (D382). What was sent is never in a refusal's sentence, in what a tool is told, or in our log: it can be where somebody lives. (The site's error answer gives a caller back its own address, as on every route.)
   - **Each result has `travel`** (`minutes` and `km`, one way), rounded as the site shows it, and the limit is held against those minutes: "about 1 h" is within 60.
   - **Something with no place** comes last with `travel: null`, and is left out when there is a limit. We can't say it is inside one.
+  - **The answer names that place `near`,** not `from`. In the guest screens "from" is where the guest starts, and a public field can't be renamed later, so `from` is left free for it.
   - **Without `near`, both lists answer as they did.** Prices are the stored guest prices; a group's price for its dates is still `GET /availability`, from the engine (D35, D39).
 - **One door to places (`placeService()`):** `suggest`, `locate`, `reverse` and `roads`, with the built-in towns and D275's estimate behind it. The providers of D467 go behind the same four calls.
 - **JSON-LD says where each thing is (D34),** on the property schema.org gives its type: `geo` on a stay, a `Place` with `geo` as a trip's `itinerary`, and on a meal's offer (or its service while it has no price). A transfer or an add-on has none.

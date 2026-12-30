@@ -16,7 +16,7 @@ Type each address after the staging site's own.
 ### A1. From Accra, nearest first · 3 min · guest
 **Steps:** Open `/api/v1/stays?near=accra`, and `/near/accra` in another tab.
 
-**Expected:** `from` is Accra. The `minutes` in each `travel` never go down as you read on. With the seed: Senchi's flats and the riverside room 110, the hilltop chalet 120, and `/near/accra` says "about 1 h 50" and "about 2 h" for the same ones.
+**Expected:** `near` is Accra. The `minutes` in each `travel` never go down as you read on. With the seed: Senchi's flats and the riverside room 110, the hilltop chalet 120, and `/near/accra` says "about 1 h 50" and "about 2 h" for the same ones.
 
 ### A2. Only what is close · 3 min · guest
 **Steps:** Open `/api/v1/stays?near=akosombo&within_minutes=20`, then `/api/v1/stays?near=accra&within_minutes=60`.
@@ -26,7 +26,7 @@ Type each address after the staging site's own.
 ### A3. A town, however it is written · 3 min · guest
 **Steps:** Open `/api/v1/stays?near=Cape Coast`, then `?near=cape-coast`, then `?near=Cape Coast, Ghana`.
 
-**Expected:** The same answer each time, `from` Cape Coast.
+**Expected:** The same answer each time, `near` Cape Coast.
 
 ### A4. A name that fits two towns · 2 min · guest
 **Steps:** Open `/api/v1/stays?near=akim`.
@@ -36,7 +36,7 @@ Type each address after the staging site's own.
 ### A5. A spot on the map is rounded · 3 min · guest
 **Steps:** Open `/api/v1/stays?near=5.60371,-0.18702`.
 
-**Expected:** `from` has 5.6 and -0.19, and the longer numbers are nowhere in the answer. The stays are in the same order as from Accra.
+**Expected:** `near` has 5.6 and -0.19, and the longer numbers are nowhere in the answer. The stays are in the same order as from Accra.
 
 ### A6. What it can't use · 4 min · guest
 **Steps:** Open each: `?near=nowhere`, `?near=51.5,-0.12` (London), `?within_minutes=60`, `?near=accra&within_minutes=1h`, all after `/api/v1/stays`.
@@ -46,7 +46,7 @@ Type each address after the staging site's own.
 ### A7. Experiences too · 3 min · guest
 **Steps:** Open `/api/v1/experiences?near=accra&kind=experience`, then `/api/v1/experiences?kind=experience`.
 
-**Expected:** The first has `from` and a `travel` on each, nearest first. The second has neither, as before.
+**Expected:** The first has `near` and a `travel` on each, nearest first. The second has neither, as before.
 
 ## B. An AI assistant finds a stay
 
