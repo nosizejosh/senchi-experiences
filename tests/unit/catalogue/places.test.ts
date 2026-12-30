@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { builtinPlaces } from '../../../layers/catalogue/server/services/places/builtin'
 import type { PlaceService } from '../../../layers/catalogue/server/services/places/types'
+import { openApiSpec, v1Near } from '../../../layers/catalogue/shared/utils/apiV1'
 import { byRoad, readNear } from '../../../layers/catalogue/server/utils/nearQuery'
 import { START_PLACES, travelMinutes } from '../../../layers/catalogue/shared/utils/nearYou'
 import { ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
@@ -81,5 +82,17 @@ describe('nearest first by road', () => {
     const within = async (m: number) => (await byRoad(items, { lat: 1, lng: 0 }, m, service)).map(x => x.item.slug)
     expect(await within(60)).toEqual(['here', 'an-hour-closer', 'an-hour']) // "about 1 h" is within 60
     expect(await within(55)).toEqual(['here'])
+  })
+})
+
+describe('the answer', () => {
+  it('calls the place near, and leaves from free for where a guest starts (D469)', () => {
+    const spec = openApiSpec('', { name: '' })
+    for (const path of ['/stays', '/experiences'] as const) {
+      const keys = Object.keys((spec.paths[path].get.responses[200] as { content: { 'application/json': { schema: { properties: object } } } }).content['application/json'].schema.properties)
+      expect(keys).toContain('near')
+      expect(keys).not.toContain('from')
+    }
+    expect(v1Near({ name: 'Accra', lat: 5.6, lng: -0.19, typed: '14 Secret Close' } as never)).toEqual({ name: 'Accra', lat: 5.6, lng: -0.19 })
   })
 })

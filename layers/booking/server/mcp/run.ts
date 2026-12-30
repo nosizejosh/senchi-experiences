@@ -36,13 +36,13 @@ async function call(name: string, args: Record<string, unknown>, ctx: McpContext
       return v1ThemeBySlug(String(args.slug ?? ''), ctx.origin)
     case 'search_experiences': {
       checkSearch(args)
-      const { experiences, ...from } = await v1Experiences(args, ctx.origin)
-      return { ...from, experiences: searchExperiences(experiences, args) }
+      const { experiences, ...near } = await v1Experiences(args, ctx.origin)
+      return { ...near, experiences: searchExperiences(experiences, args) }
     }
     case 'search_stays': {
       checkSearch(args)
-      const { stays, ...from } = await v1Stays(args, ctx.origin)
-      return { ...from, stays: searchExperiences(stays, args) }
+      const { stays, ...near } = await v1Stays(args, ctx.origin)
+      return { ...near, stays: searchExperiences(stays, args) }
     }
     case 'get_experience':
       return v1ExperienceBySlug(String(args.slug ?? ''), ctx.origin)

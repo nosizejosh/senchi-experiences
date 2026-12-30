@@ -159,8 +159,8 @@ export function v1Experience(e: ExperienceIn, origin: string) {
   }
 }
 
-/** Where `near` counted from (#1270, D469): a spot sent as lat,lng comes back rounded to about a kilometre, named by the nearest town */
-export const v1From = (f: { name: string | null, lat: number, lng: number }) => ({ name: f.name, lat: f.lat, lng: f.lng })
+/** The place `near` meant (#1270, D469), under the same name in the answer: `from` stays free for where a guest starts. A spot sent as lat,lng comes back rounded to about a kilometre, named by the nearest town */
+export const v1Near = (f: { name: string | null, lat: number, lng: number }) => ({ name: f.name, lat: f.lat, lng: f.lng })
 /** By road from there, as the site shows it; null for something with no place */
 export const v1Travel = (t: { minutes: number, km: number } | null) => t ? { minutes: t.minutes, km: t.km } : null
 
@@ -420,7 +420,7 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
           operationId: 'listExperiences',
           summary: 'Published experiences and stays',
           parameters: [{ name: 'kind', in: 'query', required: false, description: 'Only this kind', schema: { type: 'string', enum: ['experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on'] } }, ...nearParams],
-          responses: { 200: json({ type: 'object', properties: { from: ref('From'), experiences: { type: 'array', items: ref('Experience') } }, required: ['experiences'] }, 'The published products'), 400: { $ref: '#/components/responses/BadRequest' }, 429: tooMany }
+          responses: { 200: json({ type: 'object', properties: { near: ref('NearPlace'), experiences: { type: 'array', items: ref('Experience') } }, required: ['experiences'] }, 'The published products'), 400: { $ref: '#/components/responses/BadRequest' }, 429: tooMany }
         }
       },
       '/experiences/{slug}': {
@@ -432,7 +432,7 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
           summary: 'Published stays, by travel time from a place',
           description: 'Every published stay. With `near`, nearest first by road, each with its `travel`; with `within_minutes` too, only those that close. `guestPricePesewas` is the lowest price a night: ask GET /availability for a group\'s price on its dates. Added in 1.8.0.',
           parameters: nearParams,
-          responses: { 200: json({ type: 'object', properties: { from: ref('From'), stays: { type: 'array', items: ref('Experience') } }, required: ['stays'] }, 'The stays'), 400: { $ref: '#/components/responses/BadRequest' }, 429: tooMany }
+          responses: { 200: json({ type: 'object', properties: { near: ref('NearPlace'), stays: { type: 'array', items: ref('Experience') } }, required: ['stays'] }, 'The stays'), 400: { $ref: '#/components/responses/BadRequest' }, 429: tooMany }
         }
       },
       '/partners': {
@@ -503,7 +503,7 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
       schemas: {
         Money: { type: ['integer', 'null'], description: 'Guest price in pesewas (GH₵ × 100); null when not set yet' },
         Photo: { type: 'object', properties: { src: str, alt: str, credit: str }, required: ['src', 'alt'] },
-        From: { type: 'object', description: 'Only with near: where travel is counted from. Name is null for a spot with no town near it. Added in 1.8.0', properties: { name: strN, lat: { type: 'number' }, lng: { type: 'number' } }, required: ['name', 'lat', 'lng'] },
+        NearPlace: { type: 'object', description: 'Only when near was sent: the place it meant, which travel is counted from. Name is null for a spot with no town near it. Added in 1.8.0', properties: { name: strN, lat: { type: 'number' }, lng: { type: 'number' } }, required: ['name', 'lat', 'lng'] },
         Partner: { type: 'object', properties: { slug: str, name: str, type: strN, rating: ratingSchema('From its products that show a rating of their own.'), url: str }, required: ['slug', 'name', 'url'] },
         Trip: {
           type: 'object',
