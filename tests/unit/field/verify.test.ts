@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { listingProblems } from '../../../layers/catalogue/shared/utils/partnerListing'
 import { emptyPack, type PackView } from '../../../layers/field/shared/utils/packs'
-import { askedOf, backWords, CALL_KEYS, callScript, CHECKLIST, hoursBetween, isLate, judgeTest, listingFromPack, listingRates, middle, packGaps, waitsFrom, waitWords, whyNotListed, type TestAnswer, type TestKey, type Waits } from '../../../layers/field/shared/utils/verify'
+import { askedOf, backWords, CALL_KEYS, callScript, CHECKLIST, hoursBetween, isPackLate, judgeTest, listingFromPack, listingRates, middle, packGaps, waitsFrom, waitWords, whyNotListed, type TestAnswer, type TestKey, type Waits } from '../../../layers/field/shared/utils/verify'
 import { VERIFY_RULES } from '../../../layers/field/shared/utils/verifyRules'
 
 const rules = VERIFY_RULES.defaults
@@ -76,10 +76,10 @@ describe('time waiting', () => {
     for (const done of [at({ stage: 'passed', endedAt: '2026-12-30T09:00:00Z', listed: true }), at({ stage: 'returned' }), at({ stage: 'taken_back' })]) expect(waitsFrom(done)).toBeNull()
   })
   it('is late once the days in the settings are up, to the hour', () => {
-    expect(isLate(at({}), rules, '2026-12-30T08:59:00Z')).toBe(false)
-    expect(isLate(at({}), rules, '2026-12-30T09:00:00Z')).toBe(true)
-    expect(isLate(at({ stage: 'test', calledAt: '2026-12-28T10:00:00Z' }), rules, '2027-01-11T09:00:00Z')).toBe(false)
-    expect(isLate(at({ stage: 'passed', endedAt: '2026-01-01T09:00:00Z' }), rules, '2026-12-30T09:00:00Z')).toBe(false)
+    expect(isPackLate(at({}), rules, '2026-12-30T08:59:00Z')).toBe(false)
+    expect(isPackLate(at({}), rules, '2026-12-30T09:00:00Z')).toBe(true)
+    expect(isPackLate(at({ stage: 'test', calledAt: '2026-12-28T10:00:00Z' }), rules, '2027-01-11T09:00:00Z')).toBe(false)
+    expect(isPackLate(at({ stage: 'passed', endedAt: '2026-01-01T09:00:00Z' }), rules, '2026-12-30T09:00:00Z')).toBe(false)
   })
   it('in words, and the middle of several', () => {
     expect([0, 1, 47, 48, 80].map(waitWords)).toEqual(['Less than an hour', '1 hour', '47 hours', '2 days', '3 days'])

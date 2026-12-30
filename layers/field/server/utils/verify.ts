@@ -8,7 +8,7 @@ import { onTheTeam } from '~~/server/utils/teamGate'
 import { trace } from '../../../activity/server/utils/trace'
 import { afterTakenOn, listingMoney, takeOnTested } from '../../../catalogue/server/utils/partnerListings'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
-import { askedOf, backWords, CALL_KEYS, callScript, hoursBetween, isLate, judgeTest, listingFromPack, middle, packGaps, VERIFY_LIMITS, waitsFrom, whyNotListed, type AskedItem, type CallPoint, type FailedAt, type ListingGiven, type TestAnswer, type TestKey, type VerifyStage, type Waits } from '../../shared/utils/verify'
+import { askedOf, backWords, CALL_KEYS, callScript, hoursBetween, isPackLate, judgeTest, listingFromPack, middle, packGaps, VERIFY_LIMITS, waitsFrom, whyNotListed, type AskedItem, type CallPoint, type FailedAt, type ListingGiven, type TestAnswer, type TestKey, type VerifyStage, type Waits } from '../../shared/utils/verify'
 import { VERIFY_RULES, type VerifyRules } from '../../shared/utils/verifyRules'
 import { deskState } from '../../../concierge/server/utils/aiGateway'
 import { AI_REFUSALS } from '../../../concierge/shared/utils/aiDesks'
@@ -49,7 +49,7 @@ async function lines(orgId: string, rules: VerifyRules, only: Parameters<typeof 
   return (await (limit ? q.limit(limit) : q)).map(({ r, status, ...x }) => {
     const w = waits(r)
     const from = waitsFrom(w)
-    return { id: r.id, prospectId: r.prospectId, ...x, stage: w.stage, waiting: from ? hoursBetween(from, now) : null, late: isLate(w, rules, now), tries: r.tries, testDay: r.testDay, saidNo: status === 'declined', endedAt: w.endedAt, listed: w.listed }
+    return { id: r.id, prospectId: r.prospectId, ...x, stage: w.stage, waiting: from ? hoursBetween(from, now) : null, late: isPackLate(w, rules, now), tries: r.tries, testDay: r.testDay, saidNo: status === 'declined', endedAt: w.endedAt, listed: w.listed }
   })
 }
 
