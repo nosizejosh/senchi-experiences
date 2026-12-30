@@ -71,7 +71,8 @@ export function namesSomeone(text: string, leadName = ''): boolean {
   const ok = new Set([...NOT_NAMES, ...leadName.toLowerCase().split(/[^\p{L}\p{N}'-]+/u)])
   const fine = (w: string) => ok.has(w.toLowerCase().replace(/'s$/, ''))
   if ([...text.matchAll(ROLES)].some(m => !fine(m[1]!))) return true
-  return text.split(/[^\p{L}\p{N}\s.'-]+|\.\s/u).some((part) => {
+  // An initial is part of a name: K. Mensah
+  return text.replace(/(?<!\p{L})(\p{Lu})\.\s?(?=\p{Lu})/gu, '$1x ').split(/[^\p{L}\p{N}\s.'-]+|\.\s/u).some((part) => {
     let run = 0
     return part.split(/\s+/).some((w) => {
       run = /^\p{Lu}[\p{L}'-]*\.?$/u.test(w) && !fine(w.replace(/\.$/, '')) ? run + 1 : 0
@@ -168,10 +169,10 @@ export const sameFigures = (a: QuoteFigures | null, b: QuoteFigures | null) => !
 /** The messages, from under their MESSAGE lines */
 export const readMessages = (reply: string): string[] => `\n${reply.replace(/\r/g, '')}`.split(/\n\s*\**MESSAGE\s+\d+\**\s*:?[ \t]*(?=\n|$)/i).slice(1).map(m => m.trim()).filter(Boolean)
 
-const CURRENCY = /GH₵|GH¢|\p{Sc}|¢|\b(?:GHS|GHC|USD|EUR|GBP|NGN|XOF|CFA)\b|\b(?:cedis?|pesewas?|dollars?|euros?|naira|quid)\b|\bpounds? (?:sterling|each|a |per )/iu
+const CURRENCY = /GH₵|GH¢|\p{Sc}|¢|\b(?:GHS|GHC|USD|EUR|GBP|NGN|XOF|CFA)\b|\b(?:cedis?|pesewas?|dollars?|euros?|naira|quid|bucks?)\b|\bpounds? (?:sterling|each|a |per )/iu
 const MONTH = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)'
 /** Days and times: their numbers aren't prices */
-const WHEN = new RegExp(`\\b20\\d\\d-\\d\\d-\\d\\d\\b|\\b\\d{1,2}(?:st|nd|rd|th)?(?: of)? ${MONTH}\\b(?:,? 20\\d\\d\\b)?|\\b${MONTH} \\d{1,2}(?:st|nd|rd|th)?\\b(?:,? 20\\d\\d\\b)?|\\b${MONTH} 20\\d\\d\\b|\\b\\d{1,2}(?:[:.]\\d\\d)\\s?(?:[ap]\\.?m\\b\\.?)?|\\b\\d{1,2}\\s?[ap]\\.?m\\b`, 'gi')
+const WHEN = new RegExp(`\\b20\\d\\d-\\d\\d-\\d\\d\\b|\\b\\d{1,2}(?:st|nd|rd|th)?(?: of)? ${MONTH}\\b(?:,? 20\\d\\d\\b)?|\\b${MONTH} \\d{1,2}(?:st|nd|rd|th)?\\b(?:,? 20\\d\\d\\b)?|\\b${MONTH} 20\\d\\d\\b|\\b(?:[01]?\\d|2[0-3]):[0-5]\\d\\b|\\b(?:0?\\d|1[0-2])(?:\\.[0-5]\\d)?\\s?[ap]\\.?m\\b`, 'gi')
 /** How long and how far */
 const MEASURE = /\b\d{1,3}(?:\s?(?:to|-|–)\s?\d{1,3})?[\s-]?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|km|kilomet(?:re|er)s?)\b/gi
 const WORD = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)'
@@ -194,10 +195,12 @@ export function priceProblem(text: string, known = ''): string | null {
   const priced = PRICED.exec(t.replace(/\bone (?:for )?(?=each|every)/gi, ''))
   if (priced) return `"${priced[0]}" reads as a price. A quote says [price], and the app puts the quote engine's in.`
   if (/\d\s?k\b|\b(?:hundred|thousand|million|grand)s?\b/i.test(t) && !/\b(?:hundred|thousand|million)s?\b/i.test(known)) return 'It has a large number in it that nothing gave it.'
-  const off = /\bper ?cent\b|%|\b(?:discounts?|half[- ]price|complimentary|cheaper|on the house|no charge)\b|(?<!\bfeel )(?<!\byou )(?<!\byou're )(?<!\bteam )\bfree\b(?! (?:to|on|next|this|that|in|at|for a (?:call|chat|quick))\b)/i.exec(t)
+  const off = /\bper ?cent\b|%|\b(?:discounts?|half[- ]price|complimentary|cheap(?:er|est)|gratis|waiv(?:e|ed|ing)|on the house|on us|half (?:off|the (?:price|cost))|(?:no|without|extra|additional) (?:extra |additional )?(?:charge|cost)|(?:two|three|four|five|\d+) for (?:one|two|three|four|\d+)|match (?:their|any|a|that|another) price)\b|(?<!\bfeel )(?<!\bhave a )(?<!\byou )(?<!\byou're )(?<!\bteam )\bfree\b(?! (?:to|on|next|this|that|in|at|for a (?:call|chat|quick))\b)/i.exec(t)
   if (off) return `It offers "${off[0]}". Only a person can, on the booking.`
   const given = new Set(numbersIn(known))
   const rest = t.replace(WHEN, ' ').replace(MEASURE, ' ')
+  const costs = /\b(?:costs?|prices?|rates?|fees?|charges?|deposits?|pays?|save)\b[^.!?\d]{0,16}\d[\d,.]*/i.exec(rest)
+  if (costs) return `"${costs[0].trim()}" reads as a price. A quote says [price], and the app puts the quote engine's in.`
   const bare = numbersIn(rest).find(n => !given.has(n) && !/^(?:\d|1[0-2])$/.test(n))
   return bare ? `It gives the number ${bare}, which nothing gave it.` : null
 }

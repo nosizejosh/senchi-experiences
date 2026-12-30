@@ -61,7 +61,7 @@ describe('the research card', () => {
     for (const x of ['NOTHING FOUND', '', 'I have sent it.']) expect(readCard(x, [PAGE], CEMENT)).toEqual({ facts: [], dropped: 0 })
   })
   it('knows a person\'s name by what is around it, and a business\'s isn\'t one', () => {
-    for (const x of ['Mr Mensah runs it', 'Dr. Ama Boateng spoke', 'Kofi Owusu, CEO, said', 'led by Abena Asante', 'Managing Director Kwame Addo', 'Yaw Darko is the new head of sales', 'Kwame Mensah joined in March', 'Ama Serwaa takes tour bookings', 'KOFI ADDO is the CEO', 'Their CEO Kofi won an award', 'Managing Director Ɛsi Ansah spoke']) expect(namesSomeone(x), x).toBe(true)
+    for (const x of ['Mr Mensah runs it', 'Dr. Ama Boateng spoke', 'Kofi Owusu, CEO, said', 'led by Abena Asante', 'Managing Director Kwame Addo', 'Yaw Darko is the new head of sales', 'Kwame Mensah joined in March', 'Ama Serwaa takes tour bookings', 'KOFI ADDO is the CEO', 'Their CEO Kofi won an award', 'Managing Director Ɛsi Ansah spoke', 'K. Mensah opened it', 'Mr. K. Mensah spoke']) expect(namesSomeone(x), x).toBe(true)
     for (const x of ['They opened a branch in Cape Coast', 'In March they turn 25', 'The Eastern Region office is new', 'They opened an office in Ho in January 2027', 'Akuse Senior High School has 74 teachers', 'their managing director opened it']) expect(namesSomeone(x), x).toBe(false)
     expect([namesSomeone('Kasapreko Distillers bottles drinks'), namesSomeone('Kasapreko Distillers bottles drinks', 'Kasapreko Distillers')]).toEqual([true, false])
   })
@@ -93,11 +93,12 @@ describe('a draft never gives a price the engine didn\'t (D472)', () => {
   it.each([
     'It is GH₵250.', 'It is 250 cedis each.', 'about 95 each', '95/person', '95 pp', 'from 95 per adult', 'USD 40 for each of you', '₦90 each', 'about 5k', '18k for everyone', '2050 for the whole team', '2000 each',
     'ninety a head', 'two thousand for the team', 'Two thousand a head', 'fifteen thousand for everyone', '10 off', 'ten percent off', 'I can take 10% off', 'a first cruise is free', 'The bus is free of charge.', '15,000.00 for the lot',
-    'price:15000', '15000 all in', '50 USD', '$1,500', '£40', 'forty-five each', 'with a discount', 'at half price', 'it is ４５０ in total', 'It is ٢٥٠ for the day', 'down from 21,500', '300 a person', 'one hundred and fifty a guest'
+    'price:15000', '15000 all in', '50 USD', '$1,500', '£40', 'forty-five each', 'with a discount', 'at half price', 'it is ４５０ in total', 'It is ٢٥٠ for the day', 'down from 21,500', '300 a person', 'one hundred and fifty a guest',
+    '95.00', '1.500', 'GH 95 each', '12 bucks', 'costs 11', 'the price is 12', 'save 12 today', 'three for two', 'half off', 'at no extra cost', 'gratis', 'I can waive the fee', 'we match any price', 'the cheapest there is'
   ])('no draft\'s own words may state one: "%s"', (s) => { expect(priceProblem(`We could do that. ${s}`, '40 people on 2027-03-13')).not.toBeNull() })
   it.each([
     'Senchi is about 90 minutes from Accra and 15 minutes\' drive from the lake.', 'Would 13 March or 20 March 2027 suit you?', 'Shall we talk on Tuesday at 10:30, or 2pm?', 'Your 40 people could come in 2 groups.', 'A cruise takes 2 hours, lunch 1.5 hours.',
-    'Feel free to change anything.', 'Are you free on Friday?', 'If the team is free next week, tell me.', 'I can send two dates, one for each plant.', 'You turn 25 in March.', 'The day is 2027-03-13.'
+    'Feel free to change anything.', 'Are you free on Friday?', 'Do you have a free afternoon?', 'We leave at 7am and are back by 18:30.', 'I can work out a price for your date and number.', 'It suits groups of 10 to 12.', 'If the team is free next week, tell me.', 'I can send two dates, one for each plant.', 'You turn 25 in March.', 'The day is 2027-03-13.'
   ])('and these aren\'t one: "%s"', (s) => { expect(priceProblem(s, '40 people on 2027-03-13, 25 years')).toBeNull() })
   it('a quote says [price] once, and nothing else has one', () => {
     const quote = (m: string) => draftProblem([m], { kind: 'quote', maxWords: 120, lead: CEMENT, known: '20 people' })
