@@ -146,10 +146,10 @@ async function numberFor (row: { bookingId: string | null, lineId: string | null
   const id = /^[0-9a-f-]{36}/.exec(row.subject)?.[0] ?? null
   const found: Array<string | null> = row.kind === 'team_alert'
     ? attentionPhones()
-    : (row.kind === 'duty_page'
+    : ((row.kind === 'duty_page'
         // Whoever was called, while they are still on the roster (#1112)
         ? await db.execute(sql`select phone from duty_person where ended_at is null`)
-        : (row.kind === 'occasion_open'
+        : row.kind === 'occasion_open'
         ? await db.execute(sql`select phone from interest_signup where id = ${id}::uuid and forgotten_at is null`)
         : row.kind.startsWith('plan_')
           ? await db.execute(sql`select phone from group_member where id::text = any(string_to_array(${row.subject}, ':')) and left_at is null union select phone from group_ask where id = ${id}::uuid`)

@@ -6,5 +6,5 @@ import { requireDuty, rosterView } from '../../../utils/dutyRoster'
 export default defineEventHandler(async (event) => {
   const me = await requireDuty(event)
   setHeader(event, 'cache-control', 'private, no-store')
-  return rosterView(accraDay(), isSystemAdmin(me.role))
+  return rosterView(accraDay(), isSystemAdmin((me as { role?: string | null }).role))
 })

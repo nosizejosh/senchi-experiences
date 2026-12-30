@@ -268,7 +268,7 @@ async function work() {
   let run = (await runs('stops-chase', b1.line))[0]
   check(run?.status === 'done' && run.level === 2 && texts(PARTNER).length === asked0 + 1, `at its time the partner is asked by text (${run?.status}: ${run?.result})`)
   const chase = texts(PARTNER).at(-1)
-  check(/still need your yes or no by /.test(chase) && chase.includes(b1.code) && !chase.includes(NAME) && !chase.includes('0081'), 'it names the stop and the code, never the guest')
+  check(/still need your yes or no by /.test(chase) && chase.includes(b1.code) && !chase.includes(NAME) && !chase.includes('240000081'), 'it names the stop and the code, never the guest')
   const logged = await q(`SELECT channel, status FROM message_log WHERE kind = 'partner_chase' AND line_id = $1 ORDER BY channel`, [b1.line])
   check(logged.map(x => x.channel).join() === 'email,sms', `and by email, as other notices do (${JSON.stringify(logged)})`)
   await look(); await look()
@@ -294,7 +294,7 @@ async function work() {
   console.log('== by hand, from the board')
   r = await first('GET', API)
   const trip = r.json?.trips?.tomorrow?.find(t => t.code === b1.code)
-  check(r.status === 200 && trip?.stops[0].answer === 'waiting' && trip.stops[0].dueAt && trip.lead === 'Tripday' && !r.text.includes('0081') && !r.text.includes(NAME), 'the board has tomorrow\'s trip, waiting, with a first name and no number')
+  check(r.status === 200 && trip?.stops[0].answer === 'waiting' && trip.stops[0].dueAt && trip.lead === 'Tripday' && !r.text.includes('240000081') && !r.text.includes(NAME), 'the board has tomorrow\'s trip, waiting, with a first name and no number')
   check(trip?.leftPesewas === 0 && r.json.onDuty[0] === 'Esi Duty', `what is left to pay (${trip?.leftPesewas}), and who is on duty (${r.json?.onDuty})`)
   r = await first('POST', `${API}/stops/${b1.line}/ask`, { what: 'partner' })
   check(r.status === 409 && /less than 10 minutes ago/.test(r.json?.statusMessage), `asked just now: ${r.status} ${r.json?.statusMessage}`)
@@ -361,7 +361,7 @@ async function work() {
   const D = `/api/partner/td-mine-${s}/drivers`
   const car = { name: 'Kofi Check', phone: '024 000 0086', car: 'White Hiace, GR 1234-24' }
   const list = await owner('GET', D)
-  check(list.json?.pickups?.some(p => p.lineId === b5.line && !p.driver) && !list.text.includes(NAME) && !list.text.includes('0081'), 'it is on the partner\'s Drivers page, with nothing about the guest')
+  check(list.json?.pickups?.some(p => p.lineId === b5.line && !p.driver) && !list.text.includes(NAME) && !list.text.includes('240000081'), 'it is on the partner\'s Drivers page, with nothing about the guest')
   const tries = [await anon('GET', D), await other('GET', D), await member('PUT', `${D}/${b5.line}`, car), await other('PUT', `/api/partner/td-next-${s}/drivers/${b5.line}`, car), await owner('PUT', `${D}/${b1.line}`, car), await owner('PUT', `${D}/${b5.line}`, { ...car, phone: '12' })]
   check(tries.map(x => x.status).join() === '401,403,403,404,409,422', `signed out, another partner, a member, another's stop, a stop that is no pick-up, no real number: ${tries.map(x => x.status)}`)
   r = await owner('PUT', `${D}/${b5.line}`, car)

@@ -38,7 +38,7 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
   const out: Board = { today, tomorrow, minute: accraMinute(now), trips: { today: [], tomorrow: [] }, onDuty: people.map(p => p.name), calls: calls.filter(c => c.status !== 'taken').map(({ subject: _, ...c }) => c), roster: anyone > 0, handMinutes, detailsBy: Number(detailsBy) }
   if (!ids.length) return out
   const [rows, weather, drivers, asked] = await Promise.all([
-    db.select({ b: booking, host: organization.name, hostSlug: organization.slug, occasion: theme.name }).from(booking).innerJoin(organization, eq(organization.id, booking.organizationId)).leftJoin(theme, eq(theme.id, booking.themeId)).where(inArray(booking.id, ids)),
+    db.select({ b: booking, host: organization.name, hostSlug: sql<string>`${organization.slug}`, occasion: theme.name }).from(booking).innerJoin(organization, eq(organization.id, booking.organizationId)).leftJoin(theme, eq(theme.id, booking.themeId)).where(inArray(booking.id, ids)),
     db.select({ id: bookingLine.id, weather: bookingLine.weather }).from(bookingLine).where(inArray(bookingLine.id, lineIds)),
     db.select().from(tripDriver).where(inArray(tripDriver.bookingLineId, lineIds)),
     db.execute(sql`select line_id, max(created_at) as at from message_log where kind in ('partner_chase', 'driver_ask') and line_id in (${sql.join(lineIds.map(i => sql`${i}::uuid`), sql`, `)}) group by line_id`)
