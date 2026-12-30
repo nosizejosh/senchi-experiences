@@ -275,6 +275,7 @@ finally {
   }
   if (made.length) {
     await db.query(`DELETE FROM help_question WHERE user_id = ANY($1::text[])`, [made])
+    await db.query(`DELETE FROM help_question WHERE question LIKE '%stops short%'`) // the admin's, who stays
     await db.query(`DELETE FROM member WHERE user_id = ANY($1::uuid[])`, [made])
     await db.query(`DELETE FROM tester WHERE user_id = ANY($1::uuid[])`, [made])
     await db.query(`DELETE FROM session WHERE user_id = ANY($1::uuid[])`, [made]).catch(() => {})
