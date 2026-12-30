@@ -4,7 +4,7 @@
  * leave the server even when the record carries them; every path in the
  * OpenAPI description has a route file; and the description is well formed.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { openApiSpec, v1AvailabilityDay, v1Booking, v1Experience, v1ExperienceDetail, v1Partner, v1Quote, v1ThemeDetail, v1ThemeSummary, v1Trip, V1_PATHS } from '../../../layers/catalogue/shared/utils/apiV1'
@@ -229,4 +229,9 @@ describe('ratings (#774, 1.7.0)', () => {
     expect(v1Experience(e as never, 'https://x.test').rating).toBeNull()
     expect(v1Partner({ slug: 'dodi-world', name: 'Dodi World', partnerType: 'cruise', rating: { average: 4.8, count: 45 } }, 'https://x.test').rating).toEqual({ average: 4.8, count: 45 })
   })
+})
+
+it('the smoke test expects as many paths as v1 serves: its number is written by hand (#1238)', () => {
+  const said = [...readFileSync(resolve(__dirname, '../../../.github/workflows/smoke.yml'), 'utf8').matchAll(/\(\.paths \| length\) == (\d+)/g)].map(m => Number(m[1]))
+  expect(said, 'the number in .github/workflows/smoke.yml').toEqual([V1_PATHS.length])
 })
