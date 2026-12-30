@@ -6,6 +6,7 @@
  *   node scripts/smoke-step.mjs --list                    every step, with its groups
  *   node scripts/smoke-step.mjs "Taxes as settings"       the step whose name has these words
  *   node scripts/smoke-step.mjs --print "Taxes as"        what would run, without running it
+ *   node scripts/smoke-step.mjs --env > /tmp/smoke.env    the smoke test's env, as lines for a shell to source
  *
  * The step gets the smoke test's own env (test values only, never .env), then
  * its own. A variable set in this shell wins over the smoke test's, so
@@ -40,6 +41,9 @@ export function smokeSteps(yaml) {
   return { env, steps }
 }
 
+/** The smoke test's env as lines a shell can source (#1149). Test values only: they are in the workflow, in a public file */
+export const exportLines = env => Object.entries(env).map(([k, v]) => `export ${k}='${String(v).replaceAll('\'', '\'\\\'\'')}'`)
+
 /** The one step meant: its whole name, else the only one with these words in it */
 export function findStep(steps, words) {
   const said = words.trim().toLowerCase()
@@ -67,6 +71,10 @@ export function checkDatabase(url) {
 
 function main(argv) {
   const { env, steps } = smokeSteps(readFileSync(join(root, '.github/workflows/smoke.yml'), 'utf8'))
+  if (argv.includes('--env')) {
+    console.log(exportLines(env).join('\n'))
+    return 0
+  }
   const words = argv.filter(a => !a.startsWith('--')).join(' ')
   if (argv.includes('--list') || !words) {
     for (const s of steps) console.log(`${(s.groups.join(', ') || 'every group').padEnd(18)} ${s.name}`)

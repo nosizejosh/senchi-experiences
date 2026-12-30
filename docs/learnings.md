@@ -602,6 +602,19 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | On a phone, tapping a cell of the atlas's grid slid the back office's own header away, with no way to scroll it back | Each cell's `sr-only` words are placed absolutely, and nothing between them and the app's fixed frame was `relative`, so they stretched the frame past the screen, below the panel that scrolls. `scrollIntoView()` then scrolled the frame. The page's own check and axe passed: neither looks at what else moved. It showed in a screenshot, and in `ui-sweep.mjs` | The cell is `relative` | `atlas-check.mjs` reads that nothing which can't be scrolled back has moved. `ui-sweep.mjs` at phone size finds the same on any page: run it before calling a dashboard page done |
 
+## What a review can miss and a scan can't (27 Dec 2026, #1047, #1061, #1074)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| A check's files with signed links to its own bookings were in the repository | `.gitignore` names them, but a file added once is kept | Taken out | `ignored-files.test.ts` |
+| A test said to tap **Send their booking**; the button is **Email their booking** | Nothing compared the plans with the app | The plan's words | `button-names.test.ts`: 776 names, 7 known exceptions |
+| Stopping the smoke server by its path stopped the shell that ran the step | `pkill -f` matches the shell's own command line | By its process number, in `server.pid` | `smoke-groups.test.ts` |
+| Sign-in's own routes and the in-stay money routes opened no one-way door, so no label and no review (#1177) | The guard's list of files was written by hand and these were never on it | Added | `pr-guard.test.ts` |
+| Fourteen smoke steps were named only up to the first " #" (#1149) | Unquoted in YAML, the rest is a comment | Quoted | `smoke-groups.test.ts` |
+| `guest-data-check` failed when run twice within ten minutes (#1238) | It read rows back by their age, so it read the last run's too | From the time the run started | `check-scripts.test.ts` |
+| A check failed with nothing wrong in 3 to 7% of runs (#1047) | A few digits looked for in a whole answer, which holds ids | The whole number | `check-scripts.test.ts` |
+| CI failed after "ready" on the public API's path count (#1238) | A number typed in `smoke.yml`, checked nowhere locally | None needed | `api-v1.test.ts` compares it with `V1_PATHS` |
+
 ## A gift card named the company, not the site (29 Dec 2026, #1162)
 
 | What happened | Why | Fix | Check |

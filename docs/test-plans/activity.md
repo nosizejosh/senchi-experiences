@@ -226,7 +226,7 @@ Tests for what happened and who did it (#989, D402, D403, D425, D426). Expected 
 
 ### F2. Two messages in a row · 4 min · backoffice
 **Steps:**
-1. On the same booking press **Send booking**, and at once press it again.
+1. On the same booking tap **Email their booking**, then **Send**, and at once do both again.
 2. Wait two minutes and send it once more.
 
 **Expected:** The first says it was sent (or held). The second says it was sent less than 2 minutes ago. The third is sent. **History** has two lines, not three.
