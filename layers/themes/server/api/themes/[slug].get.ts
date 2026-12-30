@@ -6,8 +6,7 @@ import { buildThemePage } from '../../utils/themePage'
 import { consentToken } from '../../utils/consentToken'
 import { groupSizeOf } from '../../../../catalogue/server/utils/planQuote'
 import { interestConsentSentence } from '../../../shared/utils/wording'
-import { rulesNow } from '~~/server/utils/ruleSettings'
-import { privacyVersion, RETENTION_RULES } from '../../../../booking/shared/utils/retentionRules'
+import { privacyVersionNow } from '../../../../booking/server/utils/privacyVersionNow'
 
 /**
  * GET /api/themes/:slug — public (#25). One bookable or interest-list theme
@@ -38,5 +37,5 @@ export default defineEventHandler(async (event) => {
   const page = await themePage(slug)
   if (!page) throw createError({ statusCode: 404, statusMessage: 'Theme not found' })
   const { sentence, ...rest } = page
-  return { ...rest, consentToken: consentToken(slug, sentence, privacyVersion(await rulesNow(RETENTION_RULES))) }
+  return { ...rest, consentToken: consentToken(slug, sentence, await privacyVersionNow()) }
 })
