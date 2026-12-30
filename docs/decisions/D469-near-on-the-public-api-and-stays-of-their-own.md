@@ -8,7 +8,7 @@
   - **Something with no place, a transfer and an add-on** (not somewhere to go, D262) come last with `travel: null`, and are left out when there is a limit. We can't say they are inside one.
   - **The answer names that place `near`,** not `from`. In the guest screens "from" is where the guest starts, and a public field can't be renamed later, so `from` is left free for it.
   - **Without `near`, both lists answer as they did.** Prices are the stored guest prices; a group's price for its dates is still `GET /availability`, from the engine (D35, D39).
-- **With a map company chosen (D467),** the road from a town is the company's, through `placeService()`, as on Home. What a caller typed isn't sent to it: names are read from our own list. Nor is a spot sent as `lat,lng`: it can be where somebody is, so it gets our own estimate (D382).
+- **Always our own estimate, whichever map company is chosen (D467),** as on the /near pages. The API is open to anyone and its answers are kept for five minutes on the way; a company would charge for each, and Google's and Mapbox's terms let nothing of their roads be kept. So no company hears what a caller sent, a town or a spot. With a company chosen, Home can differ from the API by some minutes.
 - **JSON-LD says where each thing is (D34),** on the property schema.org gives its type: `geo` on a stay, a `Place` with `geo`, named by the meeting point the page shows, as a trip's `itinerary` and on a meal's offer (or its service while it has no price). A transfer or an add-on has none.
 - **Why:** an assistant could read each `place` and work the distances out, but not in the site's words or by the site's estimate, and it couldn't ask "a stay within an hour of Accra".
 - **Adds to:** D55, D152, D182, D262.
