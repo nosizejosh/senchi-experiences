@@ -4,9 +4,10 @@ import { answerBy } from '../../../booking/shared/utils/partnerPortal'
 import { formatCedis } from '../../../catalogue/shared/utils/money'
 import { fetchProblem } from '../../../booking/shared/utils/staff'
 import { ruleClockWords } from '../../../shared/shared/utils/ruleSettings'
-import { stopAnswerWords, callWords, weatherLine, type BoardStop } from '../../shared/utils/tripBoard'
+import { stopAnswerWords, callWords, weatherLine, type Board, type BoardStop } from '../../shared/utils/tripBoard'
 
-const props = defineProps<{ stop: BoardStop, detailsBy: number }>()
+const props = defineProps<{ stop: BoardStop, detailsBy: number, board: Board }>()
+const wrong = ref(false)
 const emit = defineEmits<{ changed: [], take: [id: string] }>()
 const toast = useToast()
 const busy = ref('')
@@ -75,6 +76,7 @@ async function save() {
       <UButton v-if="stop.transfer && stop.answer === 'yes' && !stop.driver" size="sm" color="neutral" variant="outline" icon="i-lucide-send" label="Ask who is driving" :loading="busy === 'ask'" @click="ask('driver')" />
       <UButton v-if="stop.driver && !stop.driver.withGuest" size="sm" color="neutral" variant="outline" icon="i-lucide-phone-call" label="I told the guest" :loading="busy === 'told'" @click="told" />
       <UButton v-if="!stop.own && !others" size="sm" color="neutral" variant="ghost" icon="i-lucide-replace" label="Who could stand in" :loading="busy === 'others'" @click="lookForOthers" />
+      <UButton size="sm" color="error" variant="outline" icon="i-lucide-siren" label="Something's wrong" @click="wrong = true" />
     </div>
     <div v-if="others" class="rounded-lg border border-default p-3 text-sm">
       <p v-if="!others.length" class="text-muted">Nobody we've tried in person has room for this group that day.</p>
@@ -86,6 +88,7 @@ async function save() {
       </ul>
       <p v-if="others.length" class="pt-2 text-muted">They have room now; nothing is held. Ring first.</p>
     </div>
+    <TripTrouble v-model:open="wrong" :stop="stop" :board="board" @changed="emit('changed')" />
     <UModal v-model:open="editing" :title="stop.driver ? 'Change the driver' : 'Who is driving?'" description="The guest is sent the name, number and car.">
       <template #body>
         <form :id="`driver-${stop.lineId}`" class="space-y-3" @submit.prevent="save">

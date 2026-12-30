@@ -5,8 +5,8 @@
  * call's own link opens on it. Refused on the server to anyone who isn't a
  * sys-admin or on the roster. docs/manual/82-trip-days.md
  */
-import { fetchProblem } from '../../../../../booking/shared/utils/staff'
-import { callWords, tripNeeds, type Board, type BoardTrip } from '../../../../shared/utils/tripBoard'
+import { fetchProblem } from '../../../../../../booking/shared/utils/staff'
+import { callWords, tripNeeds, type Board, type BoardTrip } from '../../../../../shared/utils/tripBoard'
 
 const route = useRoute()
 const toast = useToast()
@@ -30,6 +30,7 @@ if (opened.value && board.value!.trips.tomorrow.some(t => t.stops.some(s => s.ca
 const busy = ref<string | null>(null)
 async function take(id: string) {
   busy.value = id
+  const about = board.value?.calls.find(c => c.id === id)?.incident
   try {
     const r = await $fetch<{ mine: boolean, by: string }>(`/api/trip-days/calls/${id}/take`, { method: 'POST' })
     toast.add({ title: r.mine ? 'It\'s yours. Nobody else is called.' : `${r.by} has it already.`, color: r.mine ? 'success' : 'neutral' })
@@ -39,6 +40,7 @@ async function take(id: string) {
   }
   await refresh()
   busy.value = null
+  if (about) await navigateTo(`/admin/${route.params.tenant_slug}/trip-days/incidents/${about}`)
 }
 const roster = ref(false)
 </script>
@@ -51,6 +53,7 @@ const roster = ref(false)
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
+          <UButton icon="i-lucide-book-open-check" label="Runbooks" color="neutral" variant="ghost" class="hidden sm:inline-flex" :to="`/admin/${route.params.tenant_slug}/trip-days/runbooks`" />
           <UButton icon="i-lucide-users" label="Roster" color="neutral" variant="outline" @click="roster = true" />
           <HelpButton />
         </template>
@@ -60,6 +63,9 @@ const roster = ref(false)
       <div class="flex w-full max-w-3xl flex-col gap-4">
         <UAlert v-if="error" color="error" variant="subtle" title="Could not load the trips" :description="error.statusMessage || error.message" />
         <template v-else-if="board">
+          <section v-if="board.incidents.length" class="flex flex-col gap-2" aria-label="What went wrong">
+            <IncidentRow v-for="i in board.incidents" :key="i.id" :incident="i" :within="board.within" />
+          </section>
           <section v-if="calls.length" class="flex flex-col gap-2" aria-label="Calls">
             <div v-for="c in calls" :key="c.id" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-error p-4">
               <div class="min-w-0">
@@ -75,7 +81,11 @@ const roster = ref(false)
           </p>
           <UTabs v-model="day" :items="tabs" :content="false" class="w-fit" />
           <p v-if="!trips.length" class="rounded-xl border border-dashed border-default p-6 text-sm text-muted">No trips {{ day }}.</p>
-          <TripDayTrip v-for="t in trips" :key="`${day}-${t.code}`" :trip="t" :staff="sysAdmin" :details-by="board.detailsBy" @changed="refresh()" @take="take" />
+          <TripDayTrip v-for="t in trips" :key="`${day}-${t.code}`" :trip="t" :staff="sysAdmin" :details-by="board.detailsBy" :board="board" @changed="refresh()" @take="take" />
+          <div class="flex flex-wrap gap-2">
+            <UButton color="neutral" variant="outline" icon="i-lucide-history" label="What went wrong before" :to="`/admin/${route.params.tenant_slug}/trip-days/incidents`" />
+            <UButton class="sm:hidden" color="neutral" variant="outline" icon="i-lucide-book-open-check" label="Runbooks" :to="`/admin/${route.params.tenant_slug}/trip-days/runbooks`" />
+          </div>
           <AdminRuleSettings v-if="sysAdmin" group="trip_days" @saved="refresh()" />
         </template>
       </div>

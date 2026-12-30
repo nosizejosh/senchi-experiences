@@ -2,9 +2,9 @@
 /** One trip on the board (#1112): what it needs, its stops in order, what is left to pay, and the guest's number, opened by itself */
 import { formatCedis } from '../../../catalogue/shared/utils/money'
 import { fetchProblem } from '../../../booking/shared/utils/staff'
-import { NEED_WORDS, tripNeeds, type BoardTrip } from '../../shared/utils/tripBoard'
+import { NEED_WORDS, tripNeeds, type Board, type BoardTrip } from '../../shared/utils/tripBoard'
 
-const props = defineProps<{ trip: BoardTrip, /** A sys-admin, who can open the host's booking */ staff: boolean, detailsBy: number }>()
+const props = defineProps<{ trip: BoardTrip, /** A sys-admin, who can open the host's booking */ staff: boolean, detailsBy: number, board: Board }>()
 const emit = defineEmits<{ changed: [], take: [id: string] }>()
 const toast = useToast()
 const needs = computed(() => tripNeeds(props.trip))
@@ -40,12 +40,12 @@ async function open() {
       </div>
     </header>
     <ul v-if="needs.length" class="flex flex-wrap gap-2" aria-label="What it needs">
-      <li v-for="n in needs" :key="n"><UBadge :color="n === 'money' ? 'neutral' : n === 'call' ? 'error' : 'warning'" variant="subtle" :label="n === 'money' ? `${formatCedis(trip.leftPesewas)} left to pay` : NEED_WORDS[n]" /></li>
+      <li v-for="n in needs" :key="n"><UBadge :color="n === 'money' ? 'neutral' : n === 'call' || n === 'trouble' ? 'error' : 'warning'" variant="subtle" :label="n === 'money' ? `${formatCedis(trip.leftPesewas)} left to pay` : NEED_WORDS[n]" /></li>
     </ul>
     <p v-else class="text-sm text-muted">All confirmed, and paid.</p>
     <p v-if="trip.leftPesewas > 0 && trip.onCredit" class="text-sm text-muted">{{ formatCedis(trip.leftPesewas) }} on the company's credit.</p>
     <ol class="flex flex-col divide-y divide-default">
-      <TripDayStop v-for="s in trip.stops" :key="s.lineId" :stop="s" :details-by="detailsBy" @changed="emit('changed')" @take="(id: string) => emit('take', id)" />
+      <TripDayStop v-for="s in trip.stops" :key="s.lineId" :stop="s" :details-by="detailsBy" :board="board" @changed="emit('changed')" @take="(id: string) => emit('take', id)" />
     </ol>
   </article>
 </template>
