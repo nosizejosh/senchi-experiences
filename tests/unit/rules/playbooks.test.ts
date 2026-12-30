@@ -31,7 +31,7 @@ describe('a playbook is data', () => {
   })
   it('the ones there are: R5 and R18 pause, R6 blocks credit, R2, R3 and R31 put up a banner, R26 and R27 chase and call', () => {
     expect(PLAYBOOKS.map(p => `${p.rule} ${p.action}`).sort()).toEqual([
-      'R18 pause_instant_booking', 'R2 raise_flag', 'R26 call_duty_partner', 'R26 chase_partner', 'R27 call_duty_driver', 'R27 chase_driver', 'R3 raise_flag', 'R31 raise_flag', 'R5 pause_instant_booking', 'R6 block_credit'])
+      'R18 pause_instant_booking', 'R2 raise_flag', 'R26 call_duty_partner', 'R26 chase_partner', 'R27 call_duty_driver', 'R27 chase_driver', 'R28 call_duty_incident', 'R3 raise_flag', 'R31 raise_flag', 'R5 pause_instant_booking', 'R6 block_credit'])
   })
   it('one held to a time of day counts from that minute, and names a time its rule has (#1112)', () => {
     const [chase, call] = [playbook('stops-chase')!, playbook('stops-call')!]

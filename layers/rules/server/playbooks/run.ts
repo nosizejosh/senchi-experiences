@@ -32,7 +32,7 @@ const CUT_OFF = sql`now() - interval '5 minutes'`
 const platformId = async () => (await getAdminDB().select({ id: organization.id }).from(organization).where(eq(organization.isPlatform, true)).limit(1))[0]?.id ?? null
 const factsOf = (r: Run, c: Run['crossed'][number] | undefined, more: Record<string, unknown> = {}) => {
   const [kind, id] = r.subject.split(':')
-  return { rule: r.ruleId.toLowerCase(), playbook: r.playbook, level: r.level, ...(c ? { measure: c.measure, value: c.value, reason: c.why, limit: c.limit, date: c.day } : {}), ...(kind === 'partner' ? { partner: id } : kind === 'stop' ? { line: id } : {}), ...more }
+  return { rule: r.ruleId.toLowerCase(), playbook: r.playbook, level: r.level, ...(c ? { measure: c.measure, value: c.value, reason: c.why, limit: c.limit, date: c.day } : {}), ...(kind === 'partner' ? { partner: id } : kind === 'stop' ? { line: id } : kind === 'incident' ? { incident: id } : {}), ...more }
 }
 type Said = 'task' | 'done' | 'failed' | 'declined' | 'undone' | 'over'
 /** One line in the event log for each number that was over, with its value: two limits crossed are two lines */
@@ -80,8 +80,8 @@ export async function lookAtPlaybooks(now = new Date()): Promise<Looked> {
       // Switched off it starts nothing, and what it started still ends when the number comes back
       if (on[p.id] !== 'on' && !open.length) continue
       const limits = await ruleLimits(p.rule)
-      // One held to a time of day is worked out as it is looked at: the hour's own answer may be from before the partner said yes
-      if (p.when.some(t => t.at)) for (const m of new Set(p.when.map(t => t.measure))) await workOutNow(m)
+      // One held to a time of day, or to minutes, is worked out as it is looked at: the hour's own answer may be from before the partner said yes
+      if (p.when.some(t => t.at || t.live)) for (const m of new Set(p.when.map(t => t.measure))) await workOutNow(m)
       const level = on[p.id] === 'on' ? runLevel(Number(limits[p.breach] ?? 0) as RuleLevel, ACTIONS[p.action].door) : 0
       for (const v of judge(p, await latest(org, [...new Set(p.when.map(t => t.measure))]), limits, open.map(r => r.subject), now.getUTCHours() * 60 + now.getUTCMinutes())) {
         const run = open.find(r => r.subject === v.subject)
@@ -106,6 +106,11 @@ export async function lookAtPlaybooks(now = new Date()): Promise<Looked> {
   return out
 }
 
+/** A look at that moment, once however often it is asked for: a rule held to minutes (R28) can't wait for the hour */
+export async function askForALook(at: Date) {
+  await (await usePgBoss()).send(PLAYBOOKS_QUEUE, { at: at.toISOString() }, { startAfter: at, singletonKey: `at ${at.toISOString()}`, singletonSeconds: 7200 })
+}
+
 /**
  * A playbook held to a time of day (#1112, R26's 18:00) is looked at in that
  * very minute, not up to an hour later: each look asks for those that fall
@@ -122,7 +127,7 @@ async function lookAtTheirTimes(playbooks: Playbook[], now: Date) {
       const at = Date.parse(`${accraToday(now)}T00:00:00Z`) + Number(limits[key]) * 60_000
       if (at <= now.getTime() || at > now.getTime() + LOOK_AHEAD_MS) continue
       // One for each time, however many looks ask for it
-      await (await usePgBoss()).send(PLAYBOOKS_QUEUE, { at: new Date(at).toISOString() }, { startAfter: new Date(at), singletonKey: `at ${new Date(at).toISOString()}`, singletonSeconds: 7200 })
+      await askForALook(new Date(at))
     }
   }
 }

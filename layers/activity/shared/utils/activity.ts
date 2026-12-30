@@ -87,6 +87,8 @@ const WORDS = new Set([
   'refunds_over_sales',
   // What whoever is on duty was called about, and how they took it (#1112)
   'stop_unconfirmed', 'driver_missing', 'incident', 'driver', 'page',
+  // What went wrong on a trip, and whose doing it was (#1113): INCIDENT_KINDS, INCIDENT_FAULTS
+  'medical', 'partner_no_show', 'vehicle_breakdown', 'weather', 'late_guest', 'complaint', 'partner', 'us', 'guest', 'nobody',
   // What needed a person (server/database/schema/alerts.ts)
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])
@@ -107,6 +109,8 @@ const FACTS: Record<string, FactKind[]> = {
   desk: ['slug'], prompt: ['slug'], promptVersion: ['count'], model: ['slug'], tool: ['slug'], calls: ['count'],
   // A rule's playbook and why it ran (#1089, D449): the rule and its measure by name, the number and the limit it was over, in the measure's own unit
   rule: ['slug'], playbook: ['slug'], measure: ['slug'], level: ['count'], value: ['amount'], limit: ['amount'],
+  // A trip-day incident: its step by its short name (#1113)
+  incident: ['id'], step: ['slug'], minutes: ['count'],
   // A scout's prospect: its area, and what it offers (#1102)
   area: ['id'], category: ['slug'], metres: ['count'],
   // An atlas entry: who told us, and the one it was merged into (#1109)
@@ -209,7 +213,7 @@ export function activityAction(action: string): string {
 const KIND_OF: Record<string, ActivityKind> = {
   booking: 'booking', company: 'booking', referral: 'booking', rating: 'booking',
   product: 'product', schedule: 'product', trail: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product',
-  tripdays: 'booking', rules: 'settings', risk: 'settings', corrective: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
+  tripdays: 'booking', incident: 'booking', rules: 'settings', risk: 'settings', corrective: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
   auth: 'team', brand: 'team', organiser: 'team', org: 'team', profile: 'team', user: 'team', application: 'team', created_by_platform: 'team', host_requested: 'team', kind_changed: 'team', change_email: 'team',
   reset_password: 'message', verification: 'message', change_email_link: 'message', change_email_notice: 'message', in_stay_order_late: 'message'
 }

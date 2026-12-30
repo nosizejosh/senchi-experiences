@@ -15,6 +15,8 @@ import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { TRIP_DAY_RULES } from '../../shared/utils/tripDayRules'
 import { dutyMessage } from '../../shared/utils/tripDayWords'
 import { accraDay, dayStop, isPickup, waitsForAnswer } from './dayStops'
+import { incidentUnanswered } from './incidentCalls'
+import { answerIncident } from './incidents'
 import { driverOf, withTheGuest } from './tripDrivers'
 import { next } from './followUps'
 import { mayBeOn, onDuty } from './dutyRoster'
@@ -40,8 +42,8 @@ const isNeeded: Record<CallKind, (id: string) => Promise<boolean>> = {
     // Moved to a later day meanwhile: that day has a look of its own
     return !!s && isPickup(s) && s.onDate >= accraDay() && s.onDate <= addDays(accraDay(), 1) && !withTheGuest(await driverOf(id), s.onDate)
   },
-  // The runbooks' (#1113)
-  incident: async () => false
+  // Until somebody takes it (#1113)
+  incident: incidentUnanswered
 }
 export const stillNeeded = (c: Pick<DutyCall, 'kind' | 'subject'>) => isNeeded[c.kind](c.subject.split(':')[1]!)
 
@@ -139,6 +141,8 @@ export async function takeCall(callId: string, userId: string, through: 'page' |
   const [c] = await db.update(dutyCall).set({ status: 'taken', takenBy: userId, takenAt: new Date(), nextAt: null }).where(and(eq(dutyCall.id, callId), inArray(dutyCall.status, ['calling', 'nobody']))).returning()
   if (c) {
     await trace({ action: 'tripdays.call_taken', level: 'platform', userId, subject: { type: 'duty_call', id: callId }, facts: { ...factsOf(c), through, calls: c.step } })
+    // Taking the call is the first response (R28)
+    if (c.kind === 'incident') await answerIncident(c.subject.split(':')[1]!, userId)
     return { mine: true, by: 'You', title: c.title }
   }
   const [was] = await db.select().from(dutyCall).where(eq(dutyCall.id, callId)).limit(1)

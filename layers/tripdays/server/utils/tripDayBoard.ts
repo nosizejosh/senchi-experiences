@@ -11,6 +11,8 @@ import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { boardOrder, type Board, type BoardCall, type BoardStop, type BoardTrip } from '../../shared/utils/tripBoard'
 import { TRIP_DAY_RULES } from '../../shared/utils/tripDayRules'
 import { accraDay, accraMinute, dayStops } from './dayStops'
+import { incidentLines, placesOf } from './incidents'
+import { runbookNow } from './runbookStore'
 import { stillNeeded } from './dutyCalls'
 import { onDuty } from './dutyRoster'
 import { driversOf, withTheGuest } from './tripDrivers'
@@ -28,7 +30,7 @@ const shownCalls = async (userId: string): Promise<Array<BoardCall & { subject: 
     .where(and(inArray(dutyCall.status, ['calling', 'taken', 'nobody']), sql`${dutyCall.createdAt} > now() - make_interval(days => ${CALL_SHOWN_DAYS})`)).orderBy(dutyCall.createdAt)
   // Sorted since: the calls stop by themselves when the next is due, and the board needn't wait for that
   const still = await Promise.all(rows.map(({ c }) => c.status === 'taken' || stillNeeded(c)))
-  return rows.filter((_, i) => still[i]).map(({ c, by }) => ({ id: c.id, subject: c.subject, title: c.title, status: c.status as BoardCall['status'], by: c.takenBy === userId ? 'You' : by ?? (c.status === 'taken' ? 'Someone' : null), calls: c.step, since: c.createdAt.toISOString() }))
+  return rows.filter((_, i) => still[i]).map(({ c, by }) => ({ id: c.id, subject: c.subject, title: c.title, status: c.status as BoardCall['status'], by: c.takenBy === userId ? 'You' : by ?? (c.status === 'taken' ? 'Someone' : null), calls: c.step, since: c.createdAt.toISOString(), incident: c.kind === 'incident' ? c.subject.split(':')[1]! : null }))
 }
 
 export async function tripDayBoard(userId: string, now = new Date()): Promise<Board> {
@@ -38,10 +40,13 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
   const lines = await dayStops(sql`l.on_date between ${today}::date and ${tomorrow}::date and l.status not in ('cancelled', 'declined') and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`)
   const ids = [...new Set(lines.map(l => l.bookingId))]
   const lineIds = lines.map(l => l.lineId)
-  const [{ handMinutes }, { by: detailsBy }, people, calls, anyone] = await Promise.all([rulesNow(TRIP_DAY_RULES), ruleLimits('R27'), onDuty(today), shownCalls(userId), db.$count(dutyPerson, isNull(dutyPerson.endedAt))])
-  const out: Board = { today, tomorrow, minute: accraMinute(now), trips: { today: [], tomorrow: [] }, onDuty: people.map(p => p.name), calls: calls.filter(c => c.status !== 'taken').map(({ subject: _, ...c }) => c), roster: anyone > 0, handMinutes, detailsBy: Number(detailsBy) }
+  const [{ handMinutes, numberDays, hospitalKm }, { by: detailsBy }, people, calls, anyone, incidents, { minutes: within }, { content: emergency }] = await Promise.all([
+    rulesNow(TRIP_DAY_RULES), ruleLimits('R27'), onDuty(today), shownCalls(userId), db.$count(dutyPerson, isNull(dutyPerson.endedAt)), incidentLines(0), ruleLimits('R28'), runbookNow('emergency')
+  ])
+  const out: Board = { today, tomorrow, minute: accraMinute(now), trips: { today: [], tomorrow: [] }, onDuty: people.map(p => p.name), calls: calls.filter(c => c.status !== 'taken').map(({ subject: _, ...c }) => c), roster: anyone > 0, handMinutes, detailsBy: Number(detailsBy), incidents: incidents.filter(i => !i.closedAt), within: Number(within), emergency, numberDays, hospitalKm }
   if (!ids.length) return out
-  const [rows, weather, drivers, asked] = await Promise.all([
+  const [places, rows, weather, drivers, asked] = await Promise.all([
+    placesOf([...new Set(lines.map(l => l.productId).filter(p => p != null))]),
     db.select({ b: booking, host: organization.name, hostSlug: sql<string>`${organization.slug}`, occasion: theme.name }).from(booking).innerJoin(organization, eq(organization.id, booking.organizationId)).leftJoin(theme, eq(theme.id, booking.themeId)).where(inArray(booking.id, ids)),
     db.select({ id: bookingLine.id, weather: bookingLine.weather }).from(bookingLine).where(inArray(bookingLine.id, lineIds)),
     driversOf(lineIds),
@@ -65,14 +70,14 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
           transfer: l.transfer, driver: d ? { name: d.name, phone: d.phone, car: d.car, version: d.version, withGuest: withTheGuest(d, l.onDate), byHand: d.toldByHand } : null,
           weather: w ? { rainMm: w.rainMm, windKmh: w.windKmh, tempC: w.tempC, over: w.over, checkedAt: w.checkedAt } : null,
           tapped: said && tap ? `${said} ${clock(tap.at)}` : null,
-          call: call ? (({ subject: _, ...c }) => c)(call) : null, askedAt: askedAt.get(l.lineId) ?? null
+          at: l.productId ? places.get(l.productId) ?? null : null, call: call ? (({ subject: _, ...c }) => c)(call) : null, askedAt: askedAt.get(l.lineId) ?? null
         }
       }).sort((x, y) => x.time.localeCompare(y.time))
       if (!stops.length) continue
       const trip: BoardTrip = {
         code: b.code, host, hostSlug, occasion: occasion ?? 'A day', guests: b.guests, date: b.onDate, days: (b.nights ?? 0) + 1,
         lead: b.forgottenAt ? 'Forgotten guest' : firstName(b.contactName), surprise: lines.some(l => l.bookingId === b.id && l.surprise), calm: isQuiet(b.themeSlug),
-        leftPesewas: left.get(b.id)?.leftPesewas ?? 0, onCredit: !!b.onCreditAt, stops
+        leftPesewas: left.get(b.id)?.leftPesewas ?? 0, onCredit: !!b.onCreditAt, trouble: out.incidents.some(i => i.code === b.code), stops
       }
       out.trips[day === today ? 'today' : 'tomorrow'].push(trip)
     }
@@ -83,7 +88,7 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
 
 /** The guest's name and number, to ring them about a trip today or tomorrow. The look is written down by its address (`looks.ts`) */
 export async function tripContact(code: string, now = new Date()): Promise<{ name: string, phone: string | null, email: string | null }> {
-  const lines = await dayStops(sql`b.code = ${code} and l.status not in ('cancelled', 'declined') and l.on_date between ${addDays(accraDay(now), -1)}::date and ${addDays(accraDay(now), 1)}::date and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`)
+  const lines = await dayStops(sql`b.code = ${code} and l.status not in ('cancelled', 'declined') and (l.on_date between ${addDays(accraDay(now), -1)}::date and ${addDays(accraDay(now), 1)}::date or exists (select 1 from trip_incident i where i.booking_id = b.id and i.closed_at is null)) and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed', 'cancelled', 'refunded')`)
   if (!lines.length) throw createError({ statusCode: 404, statusMessage: 'No trip with that code today or tomorrow' })
   const [b] = await getAdminDB().select().from(booking).where(eq(booking.id, lines[0]!.bookingId)).limit(1)
   if (!b || b.forgottenAt) throw createError({ statusCode: 410, statusMessage: 'This guest asked to be forgotten, so there is no number.' })

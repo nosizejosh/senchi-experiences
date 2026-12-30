@@ -19,7 +19,7 @@ export type Limits = Record<string, number | string | null>
 /** More went back than came in: worse than any share there could be, so it is over a most and under a least */
 const WORSE: string[] = ['refunds_over_sales'] satisfies WhyNot[]
 /** Nothing there to be over or under */
-const NOTHING: string[] = ['no_sales', 'no_stops', 'no_asks', 'no_companies'] satisfies WhyNot[]
+const NOTHING: string[] = ['no_sales', 'no_stops', 'no_asks', 'no_companies', 'no_incidents'] satisfies WhyNot[]
 
 /** The line a test is held to, in the measure's unit; null when nobody has chosen it, or the test doesn't count yet */
 function lineOf(t: Test, limits: Limits, day: string, minute: number): number | null {

@@ -70,7 +70,7 @@ export interface Ledger {
 /** The guest kinds: those SMS and email always carried, then the ones that came with WhatsApp (D300) */
 export type GuestMessageKind = 'payment_receipt' | 'refund_receipt' | 'weather_alert' | 'split_reminder' | 'weather_move_answer' | 'weather_change'
   | 'occasion_open' | 'booking_received' | 'booking_confirmed' | 'booking_cancelled' | 'balance_due' | 'trip_reminder' | 'trip_today' | 'review_request' | 'around_ask' | 'around_yes'
-  | 'plan_asked' | 'plan_let_in' | 'plan_not_this_time' | 'plan_opened' | 'driver_details'
+  | 'plan_asked' | 'plan_let_in' | 'plan_not_this_time' | 'plan_opened' | 'driver_details' | 'trip_news'
 
 export interface GuestMessage {
   kind: GuestMessageKind

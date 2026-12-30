@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { instantIsPaused, instantProducts, pauseInstant, resumeInstant } from '../../../catalogue/server/utils/instantPause'
 import { creditOf, setCreditTerms } from '../../../booking/server/utils/credit'
 import { callAbout, callReady, chaseNow, chaseReady, stopCalling, stopName } from '../../../tripdays/server/utils/chasers'
+import { callAboutIncident, incidentCallReady, incidentName, stopCallingAboutIncident } from '../../../tripdays/server/utils/incidentCalls'
 import { mustBeApproved } from './gate'
 import type { ActionKey, Door, Playbook } from './registry'
 
@@ -35,7 +36,7 @@ export interface Action {
   undo: (run: Run, by: string) => Promise<string>
 }
 
-export const idIn = (subject: string, kind: 'partner' | 'company' | 'stop'): string => {
+export const idIn = (subject: string, kind: 'partner' | 'company' | 'stop' | 'incident'): string => {
   const [is, id] = subject.split(':')
   if (is !== kind || !id) throw createError({ statusCode: 409, statusMessage: `This task isn't about a ${kind}.` })
   return id
@@ -45,6 +46,7 @@ export async function nameOf(subject: string): Promise<string> {
   const [kind, id] = subject.split(':')
   if (!id) return ''
   if (kind === 'stop') return stopName(id)
+  if (kind === 'incident') return incidentName(id)
   const db = getAdminDB()
   const [r] = kind === 'partner'
     ? await db.select({ name: organization.name }).from(organization).where(eq(organization.id, id)).limit(1)
@@ -177,6 +179,16 @@ export const ACTIONS: Record<ActionKey, Action> = {
     },
     act: run => callAbout(idIn(run.subject, 'stop'), 'driver', run.id),
     async undo(run) { return await stopCalling(idIn(run.subject, 'stop'), 'driver') ? 'Nobody else is called about it.' : 'Nobody was being called any more.' }
+  },
+  // #1113: 82Brands' own people again, about an incident nobody has taken
+  call_duty_incident: {
+    label: 'Call whoever is on duty about an incident',
+    door: null,
+    async ready(subject, _p, name) {
+      return { title: `Call whoever is on duty: ${name}`, ...await incidentCallReady(idIn(subject, 'incident')) }
+    },
+    act: run => callAboutIncident(idIn(run.subject, 'incident'), run.id),
+    async undo(run) { return await stopCallingAboutIncident(idIn(run.subject, 'incident')) ? 'Nobody else is called about it.' : 'Nobody was being called any more.' }
   }
 }
 const NO_MORE = 'Nothing more is sent about it. What was sent stays sent.'

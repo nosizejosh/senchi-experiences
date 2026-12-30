@@ -451,6 +451,8 @@ describe('what the app may do by itself (#1089, D449)', () => {
     '../../../catalogue/server/utils/instantPause': ['instantIsPaused', 'instantProducts', 'pauseInstant', 'resumeInstant'],
     '../../../booking/server/utils/credit': ['creditOf', 'setCreditTerms'],
     '../../../tripdays/server/utils/chasers': ['callAbout', 'callReady', 'chaseNow', 'chaseReady', 'stopCalling', 'stopName'],
+    // A call goes to 82Brands' own people on the roster, about an incident by its booking's code (#1113)
+    '../../../tripdays/server/utils/incidentCalls': ['callAboutIncident', 'incidentCallReady', 'incidentName', 'stopCallingAboutIncident'],
     './gate': ['mustBeApproved'],
     './registry': ['ActionKey', 'Door', 'Playbook']
   }
@@ -555,7 +557,7 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
 
   it('every send is one of these, and each says who by the server\'s own record', () => {
     const lines = files.flatMap(f => f.text.split('\n').filter(l => SENDS.test(l) && !/^\s*(\*|\/\/|import )/.test(l)).map(l => `${f.file.split('/').pop()}: ${SENDS.exec(l)![1]}`))
-    expect(lines.sort()).toEqual(['chasers.ts: oneEmail', 'chasers.ts: oneEmail', 'chasers.ts: sendToPhone', 'dutyCalls.ts: oneEmail', 'dutyCalls.ts: sendToPhone', 'dutyCalls.ts: tellTeam', 'tripDrivers.ts: notifyGuest'])
+    expect(lines.sort()).toEqual(['chasers.ts: oneEmail', 'chasers.ts: oneEmail', 'chasers.ts: sendToPhone', 'dutyCalls.ts: oneEmail', 'dutyCalls.ts: sendToPhone', 'dutyCalls.ts: tellTeam', 'incidents.ts: notifyGuest', 'tripDrivers.ts: notifyGuest'])
     // A partner: the number on its own page, its own owners, or the host's people who ring it
     const chasers = read('utils/chasers.ts')
     expect(chasers).toMatch(/sendToPhone\(target, s\.phone, /)
@@ -565,12 +567,17 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
     expect(read('utils/dutyCalls.ts')).toMatch(/const phone = await sendToPhone\(target, p\.phone, /)
     expect(read('utils/dutyCalls.ts')).toMatch(/oneEmail\(s, \[p\.email\], /)
     // A guest: the booking's own contact
+    expect(read('utils/incidents.ts')).toMatch(/contactEmail: b\.contactEmail, contactPhone: b\.contactPhone \}, payer: \{ isOrganiser: true, email: null, phone: null \}/)
+    expect(read('utils/incidents.ts')).toMatch(/from\(booking\)\.where\(eq\(booking\.id, i\.bookingId\)\)/)
     expect(read('utils/tripDrivers.ts')).toMatch(/contactEmail: b\.contactEmail, contactPhone: b\.contactPhone \}, payer: \{ isOrganiser: true, email: null, phone: null \}/)
   })
 
-  it('no route takes a number, an address or words for a message, but a driver\'s own details and the roster\'s', () => {
+  it('no route takes a number, an address or words for a message, but a driver\'s own details, the roster\'s, and what whoever is on duty writes about an incident', () => {
     const takes = files.filter(f => f.file.includes('/server/api/')).filter(f => /\b(phone|email|to|text|message|words)\s*:\s*z\./.test(f.text)).map(f => f.file.replace('layers/tripdays/server/api/', ''))
-    expect(takes).toEqual(['trip-days/roster/index.put.ts'])
+    // A message takes words and never who they go to; a runbook's numbers are shown, and nothing is sent to them
+    expect(takes.sort()).toEqual(['trip-days/incidents/[id]/message.post.ts', 'trip-days/roster/index.put.ts', 'trip-days/runbooks/[kind].put.ts'])
+    expect(read('api/trip-days/incidents/[id]/message.post.ts')).toMatch(/z\.object\(\{ words: z\.string\(\)\.max\(1000\), key: z\.uuid\(\) \}\)/)
+    expect(read('api/trip-days/runbooks/[kind].put.ts')).toMatch(/const me = await requireMoneyAdmin\(event\)/)
     expect(read('api/trip-days/roster/index.put.ts')).toMatch(/const me = await requireMoneyAdmin\(event\)/)
     expect(read('api/trip-days/roster/days/[date].put.ts')).toMatch(/const me = await requireMoneyAdmin\(event\)/)
     // Only 82Brands' own team can be put on it
@@ -606,8 +613,19 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
     expect(read('utils/dutyRoster.ts').match(/endedAt: (at|new Date\(\)), phone: null/g)).toHaveLength(2)
   })
 
+  it('an incident moves no money: what the terms give is done on the booking, and more is asked for in the approvals inbox (#1113, D477)', () => {
+    const code = ['incidents', 'remedies', 'incidentCalls', 'runbookStore'].map(f => read(`utils/${f}.ts`)).join('\n')
+    // The booking layer's own functions that only look, and the inbox's that only asks
+    const used = [...code.matchAll(/^import \{([^}]*)\} from '\.\.\/\.\.\/\.\.\/(booking\/server|payments|rules\/server\/approvals)[^']*'/gm)].flatMap(m => m[1]!.split(',').map(x => x.trim()))
+    expect(used.sort()).toEqual(['BookingError', 'askAsPerson', 'bookingToken', 'changeOffers', 'departuresWithRoom', 'linkKeep', 'previewCancel'])
+    expect(code).not.toMatch(/\b(cancelBooking|moveBooking|askChange|prepareRefund|sendRefund|createRefund|paymentRefund)\(|insert\(payment|update\(booking\)/)
+    // Asked for with an amount the booking still has, worked out here, whatever the request says
+    expect(read('utils/incidents.ts')).toMatch(/const parts = await refundParts\(row\.bookingCode, row\.organizationId, amountPesewas\)[\s\S]{0,700}askAsPerson\('refund', p, /)
+    expect(read('utils/remedies.ts')).toContain('if (amountPesewas > p.refundPesewas) throw')
+  })
+
   it('the docs guard labels the layer', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Messages to real people')!
-    for (const f of ['chasers', 'dutyCalls', 'dutyRoster', 'tripDrivers', 'followUps']) expect(paths.some(r => r.test(`layers/tripdays/server/utils/${f}.ts`)), f).toBe(true)
+    for (const f of ['chasers', 'dutyCalls', 'dutyRoster', 'tripDrivers', 'followUps', 'incidents', 'incidentCalls', 'runbookStore']) expect(paths.some(r => r.test(`layers/tripdays/server/utils/${f}.ts`)), f).toBe(true)
   })
 })

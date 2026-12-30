@@ -13,7 +13,7 @@ import type { RuleLevel } from '../../shared/utils/rulebook'
 import { businessRule } from '../../shared/utils/rulebook'
 
 /** The fixed list: nothing else can be named by a playbook, a desk or a request */
-export const ACTION_KEYS = ['pause_instant_booking', 'block_credit', 'raise_flag', 'chase_partner', 'chase_driver', 'call_duty_partner', 'call_duty_driver'] as const
+export const ACTION_KEYS = ['pause_instant_booking', 'block_credit', 'raise_flag', 'chase_partner', 'chase_driver', 'call_duty_partner', 'call_duty_driver', 'call_duty_incident'] as const
 export type ActionKey = typeof ACTION_KEYS[number]
 
 /**
@@ -40,6 +40,8 @@ export interface Test {
   fromLimit?: string
   /** It counts each day only from the time this limit holds (R26's 18:00). The look is made at that very minute (`lookAtTheirTimes()`) */
   at?: string
+  /** Its number changes by the minute (R28): worked out as it is looked at, never read from the hour's */
+  live?: true
   from?: string
   until?: string
   /** In words, with {name}, {value} and {limit} */
@@ -129,6 +131,11 @@ export const PLAYBOOKS: Playbook[] = [
       { measure: 'driver_details_by', part: 'early:*', about: 'stop', over: 'fixed', fixed: 0, at: 'eveCallAt', says: 'The guest still hasn\'t the driver for {name}, an early start.' },
       { measure: 'driver_details_by', part: 'late:*', about: 'stop', over: 'fixed', fixed: 0, says: 'The guest still hasn\'t the driver for {name}, an early start this morning.' }
     ]
+  },
+  // Something went wrong and nobody has taken it (#1113, D476). A look is asked for at that very minute, as it is reported
+  {
+    id: 'incident-call', name: 'Nobody has answered an incident: call whoever is on duty', rule: 'R28', breach: 'level', action: 'call_duty_incident',
+    when: [{ measure: 'incident_first_response', part: 'incident:*', over: 'minutes', live: true, says: '{name}: nobody has answered for {value} minutes. The most is {limit}.' }]
   }
 ]
 export const playbook = (id: string | undefined): Playbook | null => PLAYBOOKS.find(p => p.id === id) ?? null
