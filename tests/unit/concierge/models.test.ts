@@ -109,6 +109,22 @@ describe('a model that thinks (#1280)', () => {
     expect(r.reply).toBe('GH₵822.')
     expect(bodies[1]!.messages[1]).toEqual({ role: 'assistant', content })
   })
+  it('Gemini\'s signature goes back in the part it came in, and any end but STOP isn\'t whole', async () => {
+    const parts = [{ functionCall: { name: 'price_plan', args: { stops: ['a'] } }, thoughtSignature: 'sig-g' }]
+    const bodies: Array<{ contents: unknown[] }> = []
+    const answers = [{ candidates: [{ finishReason: 'STOP', content: { parts } }] }, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'GH₵822.' }] } }] }]
+    vi.stubGlobal('fetch', vi.fn(async (_: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)))
+      return new Response(JSON.stringify(answers.shift()))
+    }))
+    const call = modelCall({ provider: 'gemini', apiKey: 'k' })
+    expect((await runTurn({ ...ask, call, history: ask.messages, maxCalls: 6, exec: async () => '{}' })).reply).toBe('GH₵822.')
+    expect(bodies[1]!.contents[1]).toEqual({ role: 'model', parts })
+    for (const why of ['MALFORMED_FUNCTION_CALL', 'OTHER', 'LANGUAGE', 'RECITATION']) {
+      standIn({ candidates: [{ finishReason: why, content: { parts: [{ text: 'Half' }] } }] })
+      expect((await call(ask)).stopped, why).toBe('declined')
+    }
+  })
   it('a tool call cut off part way is never run', async () => {
     const exec = vi.fn(async () => '{}')
     standIn({ stop_reason: 'max_tokens', content: [{ type: 'tool_use', id: 't1', name: 'price_plan', input: {} }], usage: use })
