@@ -157,6 +157,13 @@ describe('each rule\'s own way', () => {
     expect(state('R26', one, { minute: 18 * 60 })).toBe('red')
     expect(state('R26', [p('', 0, 'count')], { minute: 1300 })).toBe('green')
   })
+  it('R27 is close until the morning\'s check, then crossed; an early start from the evening\'s (#1112)', () => {
+    const one = [p('', 1, 'count', { bottom: 2 })]
+    expect([state('R27', one, { minute: 449 }), state('R27', one, { minute: 450 })]).toEqual(['amber', 'red'])
+    const early = [p('', 0, 'count'), p('early:a', 1, 'count')]
+    expect([state('R27', early, { minute: 1079 }), state('R27', early, { minute: 1080 })]).toEqual(['amber', 'red'])
+    expect(state('R27', [p('', 0, 'count')], { minute: 1300 })).toBe('green')
+  })
   it('R32 is crossed at the cap, and a desk that may spend nothing isn\'t at it', () => {
     const caps = { concierge: 50_000, 'desk:sales': 0 }
     expect(state('R32', [p('concierge', 50_000, 'pesewas'), p('desk:sales', 0, 'pesewas')], { caps })).toBe('red')

@@ -10,8 +10,9 @@ export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('pgboss:ready' as never, async (boss: PgBoss) => {
     try {
       if (!(await boss.getQueue(PLAYBOOKS_QUEUE))) await boss.createQueue(PLAYBOOKS_QUEUE, { policy: 'singleton', expireInSeconds: 600 })
-      await boss.work(PLAYBOOKS_QUEUE, async () => {
-        const r = await lookAtPlaybooks()
+      await boss.work<{ at?: string }>(PLAYBOOKS_QUEUE, async (jobs) => {
+        // The database's clock woke it, and this server's may be a little behind: a look asked for at 18:00 is never made at 17:59
+        const r = await lookAtPlaybooks(new Date(Math.max(Date.now(), ...jobs.map(j => Date.parse(j.data?.at ?? '') || 0))))
         if (r.started || r.ended || r.failed) console.log(`[rules] playbooks: ${r.started} started, ${r.ended} over${r.failed ? `, ${r.failed} not looked at` : ''}`)
       })
       await boss.schedule(PLAYBOOKS_QUEUE, '52 * * * *', {}, { tz: 'Africa/Accra' })

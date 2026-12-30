@@ -88,6 +88,7 @@ As the owner, the day after P1's trip.
 | `hunts.md` | Senchi test plan: Go hunts | 39 |
 | `people-around.md` | Senchi test plan: People around | 26 |
 | `trip-companion.md` | Senchi test plan: trip companion | 21 |
+| `trip-days.md` | Senchi test plan: trip days | 21 |
 | `two-step-sign-in.md` | Senchi test plan: two-step sign-in | 31 |
 | `weather.md` | Senchi test plan: weather | 58 |
 | `whatsapp.md` | Senchi test plan: WhatsApp | 50 |

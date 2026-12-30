@@ -436,7 +436,9 @@ describe('what the app may do by itself (#1089, D449)', () => {
   const actions = readFileSync(join(dir, 'actions.ts'), 'utf8')
   /**
    * All that actions.ts may use from other files, each read and found to open
-   * no door: nothing here moves money, writes to anybody, deletes or publishes.
+   * no door: nothing here moves money, deletes, publishes, or writes to anybody new.
+   * The trip days' chasers (#1112) do write: to who is on the stop already and
+   * to 82Brands' own people on duty, which "trip days write only to…" below proves.
    * `setCreditTerms` changes what may be owed next, never what is; giving it
    * back is an undo, by a sys-admin with two-step sign-in. One more function is
    * a line here, read by Josh; one behind a door goes with `door` set, and its
@@ -448,6 +450,7 @@ describe('what the app may do by itself (#1089, D449)', () => {
     '~~/server/utils/db-admin': ['getAdminDB'],
     '../../../catalogue/server/utils/instantPause': ['instantIsPaused', 'instantProducts', 'pauseInstant', 'resumeInstant'],
     '../../../booking/server/utils/credit': ['creditOf', 'setCreditTerms'],
+    '../../../tripdays/server/utils/chasers': ['callAbout', 'callReady', 'chaseNow', 'chaseReady', 'stopCalling', 'stopName'],
     './gate': ['mustBeApproved'],
     './registry': ['ActionKey', 'Door', 'Playbook']
   }
@@ -534,5 +537,77 @@ describe('what the app may do by itself (#1089, D449)', () => {
   it('the docs guard labels it', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'The app acting by itself')!
     for (const f of ['layers/rules/server/playbooks/actions.ts', 'layers/rules/server/playbooks/registry.ts', 'layers/rules/server/api/admin/playbooks/runs/[id]/undo.post.ts', 'layers/rules/server/approvals/approvals.ts', 'layers/rules/server/api/admin/approvals/[id]/approve.post.ts', 'layers/catalogue/server/utils/instantPause.ts']) expect(paths.some(r => r.test(f)), f).toBe(true)
+  })
+})
+
+/**
+ * Trip days (#1112, D474, D475). A chaser goes out by itself, so who may get
+ * one is fixed in code: whoever runs that stop, that booking's own guest, and
+ * 82Brands' own people on duty. Nothing a request, a partner or a playbook
+ * says can name anybody else, or any words
+ */
+describe('trip days write only to who is already on the trip (#1112)', () => {
+  const dir = join(root, 'layers/tripdays/server')
+  const files = serverFiles().filter(f => f.file.startsWith('layers/tripdays/'))
+  const read = (f: string) => readFileSync(join(dir, f), 'utf8')
+  /** Every line that sends, in the layer's own code */
+  const SENDS = /\b(sendToPhone|sendTemplate|sendSms|sendWhatsApp|notifyGuest|oneEmail|alertTeam|tellTeam|emails\.send|emailAboutOrg)\(/
+
+  it('every send is one of these, and each says who by the server\'s own record', () => {
+    const lines = files.flatMap(f => f.text.split('\n').filter(l => SENDS.test(l) && !/^\s*(\*|\/\/|import )/.test(l)).map(l => `${f.file.split('/').pop()}: ${SENDS.exec(l)![1]}`))
+    expect(lines.sort()).toEqual(['chasers.ts: oneEmail', 'chasers.ts: oneEmail', 'chasers.ts: sendToPhone', 'dutyCalls.ts: oneEmail', 'dutyCalls.ts: sendToPhone', 'dutyCalls.ts: tellTeam', 'tripDrivers.ts: notifyGuest'])
+    // A partner: the number on its own page, its own owners, or the host's people who ring it
+    const chasers = read('utils/chasers.ts')
+    expect(chasers).toMatch(/sendToPhone\(target, s\.phone, /)
+    expect([...chasers.matchAll(/oneEmail\(r, await ownerEmails\((s\.\w+)\)/g)].map(m => m[1]).sort()).toEqual(['s.hostId', 's.runById'])
+    expect(read('utils/dayStops.ts')).toMatch(/pp\.whatsapp_contact as phone/)
+    // Whoever is on duty: the roster's row
+    expect(read('utils/dutyCalls.ts')).toMatch(/const phone = await sendToPhone\(target, p\.phone, /)
+    expect(read('utils/dutyCalls.ts')).toMatch(/oneEmail\(s, \[p\.email\], /)
+    // A guest: the booking's own contact
+    expect(read('utils/tripDrivers.ts')).toMatch(/contactEmail: b\.contactEmail, contactPhone: b\.contactPhone \}, payer: \{ isOrganiser: true, email: null, phone: null \}/)
+  })
+
+  it('no route takes a number, an address or words for a message, but a driver\'s own details and the roster\'s', () => {
+    const takes = files.filter(f => f.file.includes('/server/api/')).filter(f => /\b(phone|email|to|text|message|words)\s*:\s*z\./.test(f.text)).map(f => f.file.replace('layers/tripdays/server/api/', ''))
+    expect(takes).toEqual(['trip-days/roster/index.put.ts'])
+    expect(read('api/trip-days/roster/index.put.ts')).toMatch(/const me = await requireMoneyAdmin\(event\)/)
+    expect(read('api/trip-days/roster/days/[date].put.ts')).toMatch(/const me = await requireMoneyAdmin\(event\)/)
+    // Only 82Brands' own team can be put on it
+    expect(read('utils/dutyRoster.ts')).toMatch(/if \(!who\) throw problem\(422, 'Only 82Brands\\' own team can be on duty/)
+  })
+
+  it('every route asks who it is first: duty\'s own, a partner\'s own stop, or a sys-admin', () => {
+    const routes = files.filter(f => f.file.includes('/server/api/'))
+    expect(routes.length).toBeGreaterThan(10)
+    for (const f of routes) expect(f.text.split('defineEventHandler(async (event) => {\n')[1]?.split('\n')[0], f.file).toMatch(/await (requireDuty|requireMoneyAdmin|requirePickupAccess)\(event/)
+  })
+
+  it('a chaser stops when the answer is there, when its run is undone, and after as many as the settings say', () => {
+    const c = read('utils/chasers.ts')
+    // The next one asks whether its run still stands before anything else: undone, over, or its playbook off
+    expect(c).toMatch(/return r && await runStands\(runId\) \? chaseNow\(/)
+    expect(c).toMatch(/!r\.endedAt && \['acting', 'done'\]\.includes\(r\.status\) && \(!!r\.decidedBy \|\| \(await getRules\(PLAYBOOK_RULES, \{ fresh: true \}\)\)\.settings\[r\.playbook\] === 'on'\)/)
+    const now = c.slice(c.indexOf('export async function chaseNow('), c.indexOf('/** The same job, when its time comes'))
+    expect(now.indexOf('if (ready.nothing) return')).toBeGreaterThan(0)
+    expect(now.indexOf('await ask(')).toBeGreaterThan(now.indexOf('if (ready.nothing) return'))
+    expect(now.indexOf('await ask(')).toBeGreaterThan(now.indexOf('await nightLeft()'))
+    expect(now).toMatch(/if \(n < chaseTimes\) await next\(/)
+  })
+
+  it('a business says the driver of its own pick-ups alone, or as the host of one whose partner has nobody here to', () => {
+    const d = read('utils/tripDrivers.ts')
+    expect(d).toContain('s.runById === orgId || (s.hostId === orgId && !s.hasLogin)')
+    expect(d).toContain('(by.orgId && !entersDriver(s, by.orgId))')
+    expect(read('api/partner/[slug]/drivers/[id].put.ts')).toMatch(/requirePickupAccess\(event, \{ write: true \}\)[\s\S]*orgId: access\.org\.id/)
+  })
+
+  it('a number goes when somebody leaves the roster', () => {
+    expect(read('utils/dutyRoster.ts').match(/endedAt: (at|new Date\(\)), phone: null/g)).toHaveLength(2)
+  })
+
+  it('the docs guard labels the layer', () => {
+    const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Messages to real people')!
+    for (const f of ['chasers', 'dutyCalls', 'dutyRoster', 'tripDrivers', 'followUps']) expect(paths.some(r => r.test(`layers/tripdays/server/utils/${f}.ts`)), f).toBe(true)
   })
 })

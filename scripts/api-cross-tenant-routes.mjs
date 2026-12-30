@@ -65,6 +65,8 @@ export const COVERED = [
   'partner/[slug]/weather-changes/[id].post.ts',
   'partner/[slug]/lines/[id]/status.post.ts',
   'partner/[slug]/lines/[id]/contact.get.ts',
+  'partner/[slug]/drivers/index.get.ts',
+  'partner/[slug]/drivers/[id].put.ts',
   'partner/[slug]/photo-sets/index.get.ts',
   'partner/[slug]/photo-sets/[line].get.ts',
   'partner/[slug]/photo-sets/[line]/items.post.ts',

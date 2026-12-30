@@ -27,7 +27,7 @@ export const inTraceContext = <T>(c: TraceContext, fn: () => T): T => store.run(
 export const requestContext = (path: string, signedIn?: () => Promise<string | null>): TraceContext => ({ ...traceContext(), requestId: traceContext().requestId ?? randomUUID(), path: path.split('?')[0]!, ...(signedIn ? { signedIn } : {}) })
 
 /** Staff's and partners' own routes, and Better-Auth's for a team: nobody but someone signed in gets through them */
-export const isStaffRoute = (path: string | undefined) => /^\/api\/(?:(?:host|partner|admin|org)|auth\/organization)\//.test(path ?? '')
+export const isStaffRoute = (path: string | undefined) => /^\/api\/(?:(?:host|partner|admin|org|trip-days)|auth\/organization)\//.test(path ?? '')
 
 /** The queue whose jobs carry a stored Paystack notice (`payment_event.id`) */
 const NOTICE_QUEUE = 'payments.event'

@@ -139,14 +139,17 @@ export async function sendToPhone (t: LogTarget, phone: string | null, template:
  * Where a message that wasn't delivered goes now: the guest's number on the
  * booking or their own share; a partner's business number, for its stop or a
  * change it was asked for; for one about no booking, the sign-up's number
- * unless forgotten since, someone's on a shared plan or asking to join one, or the team's.
+ * unless forgotten since, someone's on a shared plan or asking to join one, whoever is on duty, or the team's.
  */
 async function numberFor (row: { bookingId: string | null, lineId: string | null, audience: string | null, toHash: string | null, kind: string, subject: string }): Promise<string | null> {
   const db = getAdminDB()
   const id = /^[0-9a-f-]{36}/.exec(row.subject)?.[0] ?? null
   const found: Array<string | null> = row.kind === 'team_alert'
     ? attentionPhones()
-    : ((row.kind === 'occasion_open'
+    : ((row.kind === 'duty_page'
+        // Whoever was called, while they are still on the roster (#1112)
+        ? await db.execute(sql`select phone from duty_person where ended_at is null`)
+        : row.kind === 'occasion_open'
         ? await db.execute(sql`select phone from interest_signup where id = ${id}::uuid and forgotten_at is null`)
         : row.kind.startsWith('plan_')
           ? await db.execute(sql`select phone from group_member where id::text = any(string_to_array(${row.subject}, ':')) and left_at is null union select phone from group_ask where id = ${id}::uuid`)
@@ -227,7 +230,7 @@ export async function applyStatus (e: { id: string, ref: string | null, status: 
 }
 
 /** Worth a text soon when it hasn't arrived: an ask's clock is running, or it is about today */
-export const URGENT_KINDS = ['partner_ask', 'trip_today', 'weather_alert', 'weather_move_answer', 'weather_change', 'partner_move', 'partner_change', 'team_alert'] as const
+export const URGENT_KINDS = ['partner_ask', 'trip_today', 'weather_alert', 'weather_move_answer', 'weather_change', 'partner_move', 'partner_change', 'team_alert', 'partner_chase', 'driver_ask', 'driver_details', 'duty_page'] as const
 
 export interface CoverTimes {
   /** Minutes an urgent message may wait to be delivered before its text goes */
@@ -243,7 +246,9 @@ export interface CoverTimes {
  * Meta; accepted but never delivered (a phone with no data: Meta keeps
  * trying and tells us nothing); and a text the provider refused, tried again
  * less and less often. An ask, a move or a change already answered or out of
- * time gets none, nor does an occasion that closed again.
+ * time, or a call to whoever is on duty that somebody took, gets none, nor does an
+ * occasion that closed again, a driver who changed since or one asked for and given.
+ * A call's text goes half way to the next person's turn, so it is still theirs to take.
  * Words kept for cover go after two days.
  */
 export async function sweepCovers (t: CoverTimes): Promise<string[]> {
@@ -253,13 +258,17 @@ export async function sweepCovers (t: CoverTimes): Promise<string[]> {
     select m.id from message_log m where m.channel = 'whatsapp' and m.cover_text is not null and (
       (m.cover is null and m.status = 'unclear' and m.updated_at < now() - make_interval(secs => ${STUCK_MS / 1000}))
       or (m.cover is null and m.status = 'sent' and ${urgent} and m.sent_at < now() - make_interval(mins => ${t.urgentMinutes}))
+      or (m.cover is null and m.status = 'sent' and m.kind = 'duty_page' and m.sent_at < now() - (select make_interval(secs => c.wait_minutes * 30) from duty_call c where c.id::text = split_part(m.subject, ':', 1)))
       or (m.cover is null and m.status = 'sent' and ${t.daytime} and m.sent_at < now() - make_interval(hours => ${t.laterHours}))
       or (m.cover is null and m.status = 'failed' and m.kind = 'occasion_open')
       or (m.cover = 'failed' and m.updated_at < now() - greatest(interval '5 minutes', (now() - m.created_at) / 4)))
-      and (m.kind <> 'partner_ask' or exists (select 1 from booking_line l where l.id = m.line_id and l.status = 'requested' and (l.partner_due_at is null or l.partner_due_at > now())))
+      and (m.kind not in ('partner_ask', 'partner_chase') or exists (select 1 from booking_line l where l.id = m.line_id and l.status = 'requested' and (l.partner_due_at is null or l.partner_due_at > now())))
       and (m.kind <> 'partner_move' or exists (select 1 from booking_line l join booking b on b.id = l.booking_id where l.id = m.line_id and l.move_answer is null and l.on_date > current_date and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid')
         and floor(extract(epoch from l.move_asked_at))::bigint::text = split_part(m.subject, ':', 2)))
       and (m.kind <> 'partner_change' or exists (select 1 from weather_change c, jsonb_array_elements(c.suppliers) s where c.id::text = split_part(m.subject, ':', 1) and c.status = 'asked' and s->>'organizationId' = split_part(m.subject, ':', 2) and s->>'answer' is null))
+      and (m.kind <> 'duty_page' or exists (select 1 from duty_call c where c.id::text = split_part(m.subject, ':', 1) and c.status in ('calling', 'nobody')))
+      and (m.kind <> 'driver_details' or exists (select 1 from trip_driver d join booking_line l on l.id = d.booking_line_id where m.subject = l.id::text || ':' || d.version::text || ':' || l.on_date::text))
+      and (m.kind <> 'driver_ask' or exists (select 1 from booking_line l where l.id = m.line_id and l.status in ('held', 'quoted', 'accepted') and not exists (select 1 from trip_driver d where d.booking_line_id = l.id)))
       and (m.kind <> 'occasion_open' or ${t.daytime} and exists (select 1 from interest_signup i join theme t on t.id = i.theme_id where i.id::text = split_part(m.subject, ':', 1) and i.forgotten_at is null and t.opened_at is not null))
     limit 50`)).rows as Array<{ id: string }>
   const out: string[] = []

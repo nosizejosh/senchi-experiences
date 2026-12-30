@@ -271,7 +271,18 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
     const p = x.of('')
     if (!p || p.value == null) return p ? [bare(p, 'Tomorrow\'s stops with no yes')] : []
     const by = num(x.limits, 'by') ?? 0
-    return [{ ...bare(p, 'Tomorrow\'s stops with no yes'), state: p.value === 0 ? 'green' : x.minute >= by ? 'red' : 'amber', value: `${p.value} of ${p.bottom ?? p.value}`, limit: `None by ${controlClock(by)}`, limitAt: 0 }]
+    const late = x.each('late').length
+    return [{ ...bare(p, 'Tomorrow\'s stops with no yes'), state: p.value === 0 ? 'green' : x.minute >= by ? 'red' : 'amber', value: `${p.value} of ${p.bottom ?? p.value}`, limit: `None by ${controlClock(by)}`, limitAt: 0 }, ...(late ? [{ ...bare(p, 'Today\'s stops with no yes'), part: 'late', state: 'red' as const, value: String(late), limit: 'None', limitAt: 0 }] : [])]
+  } },
+  // Until it is checked in the morning, a pick-up without its driver is only close; an early one from its evening's check (#1112)
+  R27: { trend: '', judge: (x) => {
+    const [p, early] = [x.of(''), x.each('early')]
+    if (!p || p.value == null) return p ? [bare(p, 'Today\'s pick-ups with no driver')] : []
+    const [checkAt, eveAt] = [num(x.limits, 'checkAt') ?? 0, num(x.limits, 'eveAt') ?? 0]
+    return [
+      { ...bare(p, 'Today\'s guests without their driver'), state: p.value === 0 ? 'green' as const : x.minute >= checkAt ? 'red' as const : 'amber' as const, value: `${p.value} of ${p.bottom ?? p.value}`, limit: `None by ${controlClock(num(x.limits, 'by') ?? 0)}`, limitAt: 0 },
+      ...(early.length ? [{ ...bare(p, 'Tomorrow\'s early starts without theirs'), part: 'early', state: x.minute >= eveAt ? 'red' as const : 'amber' as const, value: String(early.length), limit: `None by ${controlClock(eveAt)}`, limitAt: 0 }] : [])
+    ]
   } },
   // Switched off, or with no WhatsApp to go by, nobody is asked: that is a choice, not a guest missed. `reply` is the rule's other measure (D431)
   R29: { trend: '', judge: x => [

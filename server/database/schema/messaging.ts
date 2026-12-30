@@ -119,6 +119,8 @@ export type WhatsAppEventData =
   | { type: 'status', id: string, ref: string | null, status: string, code: number | null, title: string | null, at: string | null }
   | { type: 'guest', chatId: string, text: string | null, media: string | null, contextId: string | null, partnerIds: string[], stop: 'stop' | 'start' | null }
   | { type: 'partner', partnerIds: string[], payload: string | null, contextId: string | null, stop: 'stop' | 'start' | null }
+  /** I've got it, from someone on the duty roster (#1112): who, and which call */
+  | { type: 'duty', personId: string, callId: string }
 
 /**
  * A notice from Meta, stored after its signature is checked, answered 200 at

@@ -28,7 +28,8 @@ Decisions D449 and D450 (#1089) and D451 (#1090), epic #1085. The limits are the
 
 A row in `PLAYBOOKS`. `playbookProblems()` (run by `playbooks.test.ts`) names what doesn't fit: a rule or limit that isn't there, a measure that isn't the rule's. Its switch appears by itself, off.
 
-- `part: 'partner:*'` is a run for each partner. `about` names the subject when the part doesn't (`used:<id>` is a company).
+- `part: 'partner:*'` is a run for each partner, `'stop:*'` for each stop of a booking. `about` names the subject when the part doesn't (`used:<id>` is a company).
+- `at` names a limit that is a time of day: the line counts only from then. Each look asks for another at that very minute (`lookAtTheirTimes()`), and works the measure out as it looks (D474).
 - `times` takes the limit to the measure's unit (5% is 500 basis points).
 - `fromLimit`, `from` and `until` say on which days it counts.
 
@@ -42,6 +43,10 @@ A key in `ACTION_KEYS` and a row in `ACTIONS`:
 - **`undo()`** puts back what stood before, and leaves what somebody changed since.
 
 Call `perform()` and `putBack()`, never `act()` or `undo()`.
+
+## Trip days' four
+
+`chase_partner`, `chase_driver`, `call_duty_partner` and `call_duty_driver` (R26, R27, D474) are `layers/tripdays/`'s own functions: [82](82-trip-days.md). An undo stops what is still to be sent; it can't take back a message.
 
 ## A partner's instant booking, paused
 

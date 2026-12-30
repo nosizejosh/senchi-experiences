@@ -369,20 +369,23 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { by: 18 * 60, pageAt: 20 * 60 },
     cross: s => Number(s.pageAt) <= Number(s.by) ? 'The call comes after the time to confirm by.' : null,
     checked: 'daily', checkedWords: 'at the time to confirm by', response: 'Ask the partner again by message and by phone, and line up another.',
-    level: [on('level', 'A stop with no yes', 2)], owner: PLATFORM_OWNER
+    level: [on('level', 'A stop with no yes', 2)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Once their playbooks are switched on: the partner is asked again by message until it answers, and whoever is on duty is called, with who could stand in, at the rule\'s level', code: 'layers/tripdays/server/utils/chasers.ts', decision: 'D474' }]
   },
   {
     id: 'R27', area: 'days', name: 'Drivers\' details on the morning',
-    waits: '#1112',
-    measure: 'driver_details_by', measures: 'Today\'s pick-ups with no driver\'s name, phone or car.',
+    measure: 'driver_details_by', measures: 'Today\'s pick-ups still to come whose guest hasn\'t the driver\'s name, phone and car.',
     limits: [
       { key: 'by', kind: 'number', label: 'With the guest by', unit: 'time', min: 5 * 60, max: 12 * 60, step: 15 },
-      { key: 'checkAt', kind: 'number', label: 'Checked at', unit: 'time', min: 5 * 60, max: 12 * 60, step: 15 }
+      { key: 'checkAt', kind: 'number', label: 'Checked at', unit: 'time', min: 5 * 60, max: 12 * 60, step: 15 },
+      { key: 'eveAt', kind: 'number', label: 'For a start before then, checked the evening before at', unit: 'time', min: 12 * 60, max: 22 * 60, step: 15 },
+      { key: 'eveCallAt', kind: 'number', label: '…and whoever is on duty called at', unit: 'time', min: 12 * 60, max: 23 * 60, step: 15 }
     ],
-    defaults: { by: 8 * 60, checkAt: 7 * 60 + 30 },
-    cross: s => Number(s.checkAt) >= Number(s.by) ? 'It is checked before the details are due.' : null,
+    defaults: { by: 8 * 60, checkAt: 7 * 60 + 30, eveAt: 18 * 60, eveCallAt: 20 * 60 },
+    cross: s => Number(s.checkAt) >= Number(s.by) ? 'It is checked before the details are due.' : Number(s.eveCallAt) <= Number(s.eveAt) ? 'The call comes after the evening\'s check.' : null,
     checked: 'daily', checkedWords: 'at the time set', response: 'Ask the driver\'s company for them and tell the guest they are coming.',
-    level: [on('level', 'A pick-up without them', 2)], owner: PLATFORM_OWNER
+    level: [on('level', 'A pick-up without them', 2)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Once their playbooks are switched on: whoever runs the pick-up is asked, the guest is sent the details, and whoever is on duty is called when they don\'t come, at the rule\'s level', code: 'layers/tripdays/server/utils/chasers.ts', decision: 'D474' }]
   },
   {
     id: 'R28', area: 'days', name: 'Someone answers when it goes wrong',

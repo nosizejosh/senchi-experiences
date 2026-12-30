@@ -238,6 +238,14 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const on = addDays(a.day, 1)
     return { dates: { from: on, to: on }, sections: [await stops('Tomorrow\'s stops with no yes', sql`l.on_date = ${on}::date and l.status = 'requested' and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`, () => 'no yes yet')] }
   },
+  driver_details_by: async (a) => {
+    const on = addDays(a.day, 1)
+    const rows = await rowsOf<{ code: string, slug: string, by: string, on: string }>(sql`
+      select b.code, h.slug, o.name as by, l.on_date::text as on from booking_line l join booking b on b.id = l.booking_id join product p on p.id = l.product_id join organization h on h.id = b.organization_id join organization o on o.id = coalesce(l.supplier_organization_id, l.organization_id)
+      where p.kind = 'transfer' and l.on_date between ${a.day}::date and ${on}::date and l.status in ('held', 'quoted', 'accepted') and b.status in ('confirmed', 'balance_due', 'paid') and b.forgotten_at is null
+        and not exists (select 1 from trip_driver d where d.booking_line_id = l.id and d.told_version = d.version and d.told_for = l.on_date) order by l.on_date, b.code`)
+    return { dates: { from: a.day, to: on }, sections: [section('Pick-ups whose guest hasn\'t the driver', rows.map(r => ({ label: r.code, note: `${r.by} · ${r.on}`, pesewas: null, to: bookingAt(r.slug, r.code) })))], more: [{ label: 'Trip days', to: '/admin/82brands/trip-days' }] }
+  },
   review_asked: async (a) => {
     const { reviewDays } = await rulesOn(MESSAGE_RULES, a.day)
     const dates = lastDays(addDays(a.day, -Number(reviewDays)), LOOKS_BACK.asked)

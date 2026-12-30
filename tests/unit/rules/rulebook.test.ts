@@ -44,7 +44,7 @@ const SEED: Record<string, { limits: Record<string, number | string>, checked: s
   R24: { limits: { days: 7 }, checked: 'daily', level: [2] },
   R25: { limits: { maxPercent: 15, rewardCapCedis: 0 }, checked: 'event', level: [2] },
   R26: { limits: { by: 1080, pageAt: 1200 }, checked: 'daily', level: [2] },
-  R27: { limits: { by: 480, checkAt: 450 }, checked: 'daily', level: [2] },
+  R27: { limits: { by: 480, checkAt: 450, eveAt: 1080, eveCallAt: 1200 }, checked: 'daily', level: [2] },
   R28: { limits: { minutes: 15 }, checked: 'live', level: [2, 3] },
   R29: { limits: { replyHours: 48 }, checked: 'daily', level: [2, 3] },
   R30: { limits: { g1Bookings: 40, g1CompanyDays: 4, g1Ratings: 20, g1KeptPercent: 20, g2Months: 3, g2Partners: 25, g2Companies: 12, g3SalesCedis: 400000, g3DaysWithoutOwner: 30 }, checked: 'weekly', level: [0] },
@@ -178,12 +178,12 @@ describe('what the page says', () => {
     const by = (s: string) => RULEBOOK.filter(r => rulebookState(r) === s).map(r => r.id).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))
     expect(by('blocked')).toEqual(['R17', 'R33', 'R34'])
     expect(rule('R17').except).toMatch(/until they are next edited/)
-    expect(by('part')).toEqual(['R5', 'R6', 'R10', 'R14', 'R18', 'R29', 'R31', 'R35'])
+    expect(by('part')).toEqual(['R5', 'R6', 'R10', 'R14', 'R18', 'R26', 'R27', 'R29', 'R31', 'R35'])
     expect(by('built')).toEqual(['R32', 'R37'])
     expect(by('unbuilt')).toEqual(['R9'])
-    expect(by('pending')).toEqual(['R22', 'R23', 'R24', 'R25', 'R27', 'R28'])
+    expect(by('pending')).toEqual(['R22', 'R23', 'R24', 'R25', 'R28'])
     expect(by('partly')).toEqual(['R19', 'R30'])
-    expect(by('measured')).toHaveLength(16)
+    expect(by('measured')).toHaveLength(15)
   })
   it('says Not set where the plan names a limit and gives no figure', () => {
     const open = RULEBOOK.flatMap(r => (r.notSet ?? []).map(k => `${r.id}.${k}`))
