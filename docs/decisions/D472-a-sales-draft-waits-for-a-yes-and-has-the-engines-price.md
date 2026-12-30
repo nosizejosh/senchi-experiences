@@ -9,6 +9,6 @@
   - **What breaks a rule is asked for once more, then thrown away** and left as a task. It is never shown.
   - **Names stay here** (D239). The model writes `[contact]` and `[sender]`; they are filled in as a person reads or copies. The inbox, its emails and the event log never have them. An organiser's own name isn't sent either. A company's is.
 - **Not in this:** sending from the app; and the quote itself, which the host still sends on the booking. That is what stops R14's clock, so a draft for a request already quoted is withdrawn.
-- **What the inbox lacks:** it changes amounts, not words, so a draft is changed on the lead's page. Filed as a later issue.
+- **What the inbox lacks:** it changes amounts, not words, so a draft is changed on the lead's page. Filed as #1271.
 - **Why:** the one thing worse than a slow quote is a wrong one in writing.
 - **Builds on:** D35, D39, D88, D239, D414, D436, D440, D451.

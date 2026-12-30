@@ -62,7 +62,7 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 - `outcome()` reads what came of one whose answer was lost, from its own record. It does nothing.
 - `edit()` checks what an approver may change. It never makes money more.
 
-`sales_draft` (#1096, D472) is a kind whose input is words: `look()` puts all of them in `will`, `edit()` takes new ones, and its `act()` marks a draft ready to copy. The inbox's own page changes amounts only, so words are changed where they were written, through the same `/edit` route.
+`sales_draft` (#1096, D472) is a kind whose input is words: `look()` puts all of them in `will`, `edit()` takes new ones, and its `act()` marks a draft ready to copy. The inbox's own page changes amounts only (#1271), so words are changed where they were written, through the same `/edit` route.
 
 A playbook's action needs no kind of its own: `perform()` asks for the approval it is done under, claimed for that run (`claimedFor()`).
 
