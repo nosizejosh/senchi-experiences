@@ -27,7 +27,7 @@ Row-level security is on with no policy: only the server reads them.
 | `atlasCoverage()`, `coverageParts()` | the grid, and R23's measure |
 | `checkAtlas()` | what is typed, tidied, or what to put right |
 
-**The stage is never stored.** #1106's queue changes what `packIn` and `verifiedOn` mean in `atlasFacts()`, and nothing else.
+**The stage is never stored.** `packIn` is our call about a scout's pack, while it still holds, and the last test of one is `tried` on its prospect ([78](78-verify-and-test.md)). `tieProduct()` puts the product a pack became on its entry.
 
 **A new answer** is a column, a line in `AtlasOwn`, `AtlasFacts` and `atlasFacts()`, a key in `FIELDS` (`server/utils/atlas.ts`) and `atlasFields` (`atlasBody.ts`), and a box in `atlasDraft.ts` and the page.
 

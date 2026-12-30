@@ -1,6 +1,6 @@
 # Senchi test plan: Scouts
 
-Tests for scouts, their areas, the businesses they find and their packs (#1102, #1103, D441 to D444). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
+Tests for scouts, their areas, the businesses they find and their packs, and how a sent pack is checked (#1102, #1103, #1106, D441 to D444, D456). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
 
 ## 0. Test data
 
@@ -144,4 +144,63 @@ Do these on a phone, signed in as the scout, on an open area. Allow location whe
 1. Open the scout's page with signal and wait for "Up to date". Turn on flight mode, close the page and open it again.
 2. Tap the **?** at the top. Read it, then tap the arrow.
 
-**Expected:** 2: "In the field", with four steps and what each message means, and nothing about inviting scouts or settings. The arrow goes back to the list.
+**Expected:** 2: "In the field", with five steps and what each message means, and nothing about inviting scouts or settings. The arrow goes back to the list.
+
+### B9. A pack that came back · 3 min · sysadmin
+**Steps:**
+1. After C2, reload the scout's page and look at Test Canoes in the list. Open it, then its pack.
+2. Change the price and tap **Send the pack**.
+
+**Expected:** 1: the list says "pack sent back to you". The pack has a box, "We sent it back", with "The prices weren't right" and your words. **Send the pack** is at the bottom. 2: "Sent to us today. We'll ring them to check it."
+
+## C. System → Packs to check
+
+Do B4 first, so Test Canoes has a sent pack. You must not be the scout who sent it: use the scout's own email for that.
+
+### C1. In the queue · 2 min · sysadmin
+**Steps:**
+1. Open **System → Packs to check**. Tap Test Canoes.
+2. Signed in as the scout, open `/admin/82brands/system/verify`.
+
+**Expected:** 1: it is under **Ring them**, with its area, whose it is, "Not rung yet" and how long it has waited. Its page has the words to say with the pack's prices, days, places and notice, and no name or number until you tap **Show contact**. 2: they are taken to their own page.
+
+### C2. A no in the call · 3 min · sysadmin
+**Steps:**
+1. Tap **Nobody answered**.
+2. Tap **No** for the prices and **Yes** for the other two. Write "Ask again about children" and tap **Send it back**.
+
+**Expected:** 1: "Written down. It stays in the queue", and the card says "Rung once, nobody answered." 2: **Send it back** can't be tapped until something is written. Then the page says "Sent back to the scout" with why, and it is under **Finished lately** in the list.
+
+### C3. The call passes, and the test is booked · 3 min · sysadmin
+**Steps:**
+1. After B9, open Test Canoes again, tap **Yes** three times and tap **The call passed**.
+2. Under **Book the test** choose a day and look at **Who goes**. Choose yourself and tap **Book it**.
+
+**Expected:** 1: the page moves on to the test, and lists what went back under **Sent before**. In **System → Atlas** Test Canoes is Verified. 2: only 82Brands' team is in the list, and no scout. The queue says you go on that day.
+
+### C4. The checklist · 5 min · sysadmin
+**Steps:**
+1. On your phone, open Test Canoes. Under **How it went** choose who tried it and tap **Yes** for each line, but **No** for the life jackets.
+2. Change the life jackets to **Yes** and the clean toilet to **No**. Tap **It passed**.
+
+**Expected:** 1: eleven lines in four parts, seven marked "must". The button says **Send it back** and asks what the scout should put right. 2: the button says **It passed**, and it passes. The page shows each answer, and Test Canoes is Tried in the atlas.
+
+### C5. The draft product · 5 min · sysadmin
+**Steps:**
+1. Under **Make the draft product** choose an agreement for Senchi Retreat. Write a short line under **What guests do** and tap **Make the draft**.
+2. Write at least 40 characters, 1 hour, `9:00` for the start and tap it again.
+3. Tap **Open it** and try to publish it.
+
+**Expected:** 1: "Say what guests do, in at least 40 characters." 2: "The draft product is in Catalogue". 3: the product has the pack's price, days, places and what is included, and the day it was tried. It can't be published: the rate in writing is one of the reasons.
+
+### C6. Never whoever brought it · 3 min · sysadmin
+**Steps:**
+1. With an account that is both a scout and a sys-admin, send a pack. Open it in **Packs to check** with the same account, then with yours.
+
+**Expected:** with the scout's account: "You brought this partner", and no buttons to ring, test or send it back. With yours: the call as usual, and the scout isn't under **Who goes**.
+
+### C7. The settings · 3 min · sysadmin
+**Steps:**
+1. At the bottom of **Packs to check** set **The meeting place was easy to find** to **A no sends the pack back**, with a reason. Open a pack waiting for its test. Put it back.
+
+**Expected:** the line is marked "must" on the checklist. The four safety lines aren't in the settings.
