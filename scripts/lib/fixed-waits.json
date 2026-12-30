@@ -31,6 +31,7 @@
   "host-brand-check.mjs": 1,
   "in-stay-check.mjs": 2,
   "in-stay-flow-check.mjs": 6,
+  "incident-check.mjs": 1,
   "late-alert-check.mjs": 3,
   "lib/money-test.mjs": 3,
   "lib/new-day.mjs": 1,

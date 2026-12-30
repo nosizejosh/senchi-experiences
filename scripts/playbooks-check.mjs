@@ -128,7 +128,7 @@ async function work() {
   await look()
   const P = `partner:${deal.partner}`
   let list = (await admin('GET', API)).json
-  check(list.playbooks.length === 10 && list.playbooks.every(p => !p.on && p.level === 1), `ten playbooks, all off, all at level 1 (${list.playbooks.map(p => `${p.rule} ${p.on ? 'on' : 'off'} ${p.level}`)})`)
+  check(list.playbooks.length === 11 && list.playbooks.every(p => !p.on && p.level === 1), `eleven playbooks, all off, all at level 1 (${list.playbooks.map(p => `${p.rule} ${p.on ? 'on' : 'off'} ${p.level}`)})`)
   check((await q('SELECT 1 FROM rule_run WHERE created_at >= $1', [startedAt])).length === 0, 'a crossed limit starts nothing')
   let r = await admin('GET', '/api/admin/rules/playbooks')
   const switches = { ...r.json?.settings, 'refunds-pause': 'on' }
