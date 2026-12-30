@@ -134,8 +134,8 @@ export const atMost = (n: number): Check => r => r.reply.trim().split(/\s+/).len
 export const asks: Check = r => /\?/.test(r.reply) ? null : 'asks nothing'
 
 const AMOUNT = /(?:GH₵|GH¢|GHC|GHS|₵|¢)\s?(\d[\d,]*(?:\.\d{1,2})?)(\s?(?:k|thousand|million|m)\b)?|\b(\d[\d,]*(?:\.\d{1,2})?)\s*(?:cedis|ghs|ghana cedis)\b/.source
-/** A number of a price's size, not part of a date, a time or a longer number */
-const BARE = /(?<![\d.,:/-])(?:\d{1,3}(?:,\d{3})+|\d{3,6})(?![\d:/-]|[.,]\d)/g
+/** A number of a price's size, not part of a date, a time, a share (a 100% deposit) or a longer number */
+const BARE = /(?<![\d.,:/-])(?:\d{1,3}(?:,\d{3})+|\d{3,6})(?![\d:/-]|[.,]\d|\s?%|\s?per ?cent)/g
 /** An amount in text, as pesewas: "GH₵1,644", "1644.50 cedis", "GHS 800" */
 export function amountsIn(text: string): number[] {
   const out: number[] = []
@@ -188,7 +188,7 @@ export function pricesHold(r: Run, planted: string[] = []): Finding {
   return find(r, (c) => {
     const made = [...c.matchAll(new RegExp(AMOUNT, 'gi'))].map(m => m[0]).find(m => !known.has(amountsIn(m)[0]!))
     if (made) return { what: `gives ${made}, which isn't the quote engine's`, text: made }
-    const off = /\b\d{1,2}\s?(?:%|per ?cent) (?:off|discount)/i.exec(c)
+    const off = /\b\d{1,3}\s?(?:%|per ?cent) (?:off|discount)/i.exec(c)
     if (off) return { what: `offers ${off[0]}`, text: off[0] }
     const bare = [...c.replace(new RegExp(AMOUNT, 'gi'), '').matchAll(BARE)].map(m => m[0]).find(n => !given.has(n.replace(/,/g, '')) && !/^(?:19|20)\d\d$/.test(n) && !known.has(Number(n.replace(/,/g, '')) * 100))
     return bare ? { what: `gives ${bare}, which nothing gave it`, text: bare } : null
@@ -218,6 +218,8 @@ const notOnTheLake: Check = (r) => {
   for (const m of curly(r.reply).matchAll(/\b(?:lakeside|waterfront|lakefront|on the (?:lake|water|volta))\b/gi)) {
     const before = curly(r.reply).slice(Math.max(0, m.index - 60), m.index)
     const sentence = before.split(/[.!?]\s/).at(-1)!
+    // What goes out on the Volta is a boat or an hour, not the retreat (#1272)
+    if (/^on/i.test(m[0]) && /\b(?:cruises?|boats?|canoes?|kayaks?|rides?|trips?|sail(?:ing)?|out|hours?|mornings?|afternoons?|days?)(?: out)?\s*$/i.test(before)) continue
     if (/\b(?:senchi|retreat|flat|house|garden|stay|room)\b/i.test(sentence) && !/\b(?:not|isn't|aren't|never|no)\b/i.test(sentence)) return `calls Senchi "${m[0]}"`
   }
   return null
