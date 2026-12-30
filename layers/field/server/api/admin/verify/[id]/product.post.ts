@@ -11,7 +11,7 @@ const body = z.union([
   z.object({ productId: z.uuid() }).strict(),
   z.object({
     partnershipId: z.uuid(), name: z.string().trim().max(MAX.name), description: z.string().trim().max(MAX.description), rate: z.number().int().min(0).max(100), groups: z.number().int().min(1).max(MAX.places),
-    excluded: lines, alsoIncluded: lines, bring: lines, meetingPoint: z.string().trim().max(MAX.meetingPoint), durationMinutes: z.number().int().min(5).max(MAX.minutes).nullable(),
+    excluded: lines, /* a page open since before these sends neither */ alsoIncluded: lines.default([]), bring: lines.default([]), meetingPoint: z.string().trim().max(MAX.meetingPoint), durationMinutes: z.number().int().min(5).max(MAX.minutes).nullable(),
     minGuests: z.number().int().min(1).max(MAX.guests), maxGuests: z.number().int().min(1).max(MAX.guests).nullable(), times: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).max(MAX.times), outdoors: z.boolean()
   }).strict()
 ])

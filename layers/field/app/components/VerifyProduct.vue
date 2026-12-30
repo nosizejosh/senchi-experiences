@@ -27,12 +27,17 @@ const products = computed(() => (l.value?.products ?? []).filter(p => p.partners
 const productId = ref<string>()
 watch(agreement, () => { productId.value = undefined })
 const byLine = (v: string) => v.split('\n').map(x => x.trim()).filter(Boolean)
-/** The desk's words, in the form to be changed. A part it left empty keeps what is there */
+const wording = () => JSON.stringify([form.name, form.description, form.alsoIncluded, form.bring])
+/** The four parts as they were before anyone typed in them, or as the last draft left them */
+const untouched = ref(wording())
+const typed = computed(() => wording() !== untouched.value)
+/** The desk's words, in the form to be changed: all four parts, so nothing of an earlier draft is left among them */
 function use(d: ListingDraft) {
-  form.name = d.title.slice(0, LISTING_LIMITS.name) || form.name
-  form.description = d.what.slice(0, LISTING_LIMITS.description) || form.description
-  form.alsoIncluded = d.included.join('\n') || form.alsoIncluded
-  form.bring = d.bring.join('\n') || form.bring
+  form.name = d.title.slice(0, LISTING_LIMITS.name) || props.page.name
+  form.description = d.what.slice(0, LISTING_LIMITS.description)
+  form.alsoIncluded = d.included.join('\n')
+  form.bring = d.bring.join('\n')
+  untouched.value = wording()
 }
 const byHand = computed(() => !!stopped.value || existing.value)
 const make = () => send('product', 'product', { method: 'POST', body: byHand.value
@@ -57,7 +62,7 @@ const make = () => send('product', 'product', { method: 'POST', body: byHand.val
         <UAlert v-if="stopped" color="neutral" variant="subtle" :title="stopped" />
         <UCheckbox v-else v-model="existing" label="It is in Catalogue already" />
         <UFormField v-if="byHand" label="Its product"><USelectMenu v-model="productId" :items="products" value-key="value" :disabled="!agreement" :placeholder="!agreement ? 'Choose the agreement first' : products.length ? 'Choose' : 'None under this agreement'" class="w-full" /></UFormField>
-        <VerifyDraft v-if="!byHand" :page="page" @use="use" />
+        <VerifyDraft v-if="!byHand" :page="page" :typed="typed" @use="use" />
         <form v-if="!byHand" id="product-form" class="grid gap-4 sm:grid-cols-2" @submit.prevent="make">
           <UFormField label="Name" class="sm:col-span-2"><UInput v-model="form.name" :maxlength="LISTING_LIMITS.name" class="w-full" /></UFormField>
           <UFormField label="What guests do" :help="`At least ${LISTING_DESCRIPTION_MIN} characters. Only what you saw or they said.`" class="sm:col-span-2"><UTextarea v-model="form.description" :rows="4" autoresize :maxlength="LISTING_LIMITS.description" class="w-full" /></UFormField>

@@ -4,7 +4,7 @@ import { trace } from '../../../activity/server/utils/trace'
 import { AI_REFUSALS } from '../../../concierge/shared/utils/aiDesks'
 import { askDesk } from '../../../concierge/server/utils/aiGateway'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
-import { readDraftLines, writesPrice, type ListingDraft } from '../../shared/utils/packReading'
+import { packOutside, readDraftLines, writesPrice, type ListingDraft } from '../../shared/utils/packReading'
 import { act } from './verify'
 
 /**
@@ -29,7 +29,7 @@ export async function draftListing(by: string, id: string): Promise<Drafted> {
     prompt: 'supply.listing',
     context: { siteName: siteBrand().name, today: new Date().toISOString().slice(0, 10) },
     history: [{ role: 'user', text: 'Draft the five lines from what the partner said.' }],
-    outside: [{ what: 'the pack\'s own list of what is included', text: included.join('\n') || 'nothing yet' }, { what: 'what the partner said, as a scout wrote it down', text: words }],
+    outside: packOutside(included, words),
     tools: [],
     exec: async () => JSON.stringify({ refused: 'There are no tools here.' }),
     about: { type: 'field_prospect', id: prospectId }
@@ -41,7 +41,7 @@ export async function draftListing(by: string, id: string): Promise<Drafted> {
   if (answer.refused) return { why: `The Supply desk can't: ${AI_REFUSALS[answer.refused]} Write it yourself.`, task: !!answer.task }
   const draft = readDraftLines(answer.reply ?? '')
   if (!draft) return { why: 'Its answer couldn\'t be read as a listing. Try again, or write it yourself.', task: !!answer.task }
-  if (writesPrice(draft)) return { why: 'It wrote a price, so it isn\'t shown: the price is the pack\'s alone. Try again, or write it yourself.', task: false }
+  if (writesPrice(draft, words)) return { why: 'It wrote a price, so it isn\'t shown: the price is the pack\'s alone. Try again, or write it yourself.', task: false }
   await act(by, id, ['passed'], async (tx, { r }) => {
     if (r.listedAt) throw sold()
     await tx.update(fieldVerify).set({ draft, draftedAt: new Date() }).where(eq(fieldVerify.id, id))

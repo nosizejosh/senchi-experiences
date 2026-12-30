@@ -96,7 +96,7 @@ describe('the draft product', () => {
     expect(listingProblems(d, 'new')).toEqual([])
   })
   it('what else is included goes after the pack\'s own, once; what to bring ends what guests do (#1104)', () => {
-    const d = listingFromPack(boat, { ...given, alsoIncluded: ['A snack', 'Water'], bring: ['A hat', 'dry clothes'] })!
+    const d = listingFromPack(boat, { ...given, alsoIncluded: ['A snack', 'water', 'a snack'], bring: ['A hat', 'dry clothes'] })!
     expect(d.included).toEqual(['Life jackets', 'Water', 'A snack'])
     expect(d.description).toBe(`${given.description}\n\nBring: A hat, dry clothes.`)
     expect(listingFromPack(boat, given)!.description).toBe(given.description)

@@ -13,7 +13,7 @@ import { VERIFY_RULES, type VerifyRules } from '../../shared/utils/verifyRules'
 import { deskState } from '../../../concierge/server/utils/aiGateway'
 import { AI_REFUSALS } from '../../../concierge/shared/utils/aiDesks'
 import { toLookAt, type ListingDraft } from '../../shared/utils/packReading'
-import { LISTING_LIMITS } from '../../../catalogue/shared/utils/partnerListing'
+import { LISTING_DESCRIPTION_MIN, LISTING_LIMITS } from '../../../catalogue/shared/utils/partnerListing'
 import { atlasCategories, notToSell, sameBusiness, tieProduct } from './atlas'
 import { packView, prospectRest, type FieldTx } from './prospects'
 import { platformOrg } from './scoutAccess'
@@ -269,6 +269,8 @@ export async function makeProduct(by: string, id: string, given: ListingGiven & 
     if (no) throw refuse(422, no)
     const details = listingFromPack(x.pack, words)
     if (!details) throw refuse(422, 'Choose one of the pack\'s prices.')
+    // What to bring ends the description, so alone it could pass for one
+    if (words.description.trim().length < LISTING_DESCRIPTION_MIN) throw refuse(422, `Say what guests do, in at least ${LISTING_DESCRIPTION_MIN} characters.`)
     if (details.included.length > LISTING_LIMITS.lines) throw refuse(422, `Keep what is included to ${LISTING_LIMITS.lines} lines, the pack's own with it.`)
     if (details.description.length > LISTING_LIMITS.description) throw refuse(422, `Keep what guests do, with what to bring, under ${LISTING_LIMITS.description} characters.`)
     // What a person confirmed, kept beside what the desk had drafted

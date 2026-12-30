@@ -3,7 +3,7 @@
 import type { ListingDraft } from '../../shared/utils/packReading'
 import type { VerifyPage } from '../../server/utils/verify'
 
-const props = defineProps<{ page: VerifyPage }>()
+const props = defineProps<{ page: VerifyPage, /** Someone wrote in the form since */ typed: boolean }>()
 const emit = defineEmits<{ use: [draft: ListingDraft] }>()
 const { send, busy } = useVerifySend()
 const l = computed(() => props.page.listing!)
@@ -33,7 +33,7 @@ const parts = computed(() => l.value.draft
       </template>
       <UAlert v-if="why || l.deskOff" color="neutral" variant="subtle" :title="why || `The Supply desk can't draft now. ${l.deskOff}`" />
       <div class="flex flex-wrap gap-2">
-        <UButton v-if="parts.length" label="Put it in the form" @click="emit('use', l.draft!)" />
+        <UButton v-if="parts.length" :label="typed ? 'Replace what you wrote with it' : 'Put it in the form'" @click="emit('use', l.draft!)" />
         <UButton v-if="!l.deskOff" :label="l.draft ? 'Draft it again' : 'Draft it'" color="neutral" variant="subtle" :loading="busy === 'draft'" @click="ask" />
       </div>
       <p class="text-xs text-muted">Written by AI from their words alone. It is a suggestion: check it and change it. The price, days and places stay the pack's.</p>

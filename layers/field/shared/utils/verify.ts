@@ -146,7 +146,7 @@ export function listingFromPack(pack: PackView, g: ListingGiven): ListingDetails
   if (whyNotListed(pack) || packGaps(pack) || !rate || !sellable(rate.basis)) return null
   return {
     name: g.name.trim(), description: [g.description.trim(), g.bring.length && `Bring: ${g.bring.join(', ')}.`].filter(Boolean).join('\n\n'), kind: pack.kind as ListingDetails['kind'],
-    priceBasis: rate.basis as ListingDetails['priceBasis'], pricePesewas: rate.pesewas, included: [...new Set([...pack.included, ...g.alsoIncluded])], excluded: g.excluded,
+    priceBasis: rate.basis as ListingDetails['priceBasis'], pricePesewas: rate.pesewas, included: [...pack.included, ...g.alsoIncluded.filter((x, i, all) => ![...pack.included, ...all.slice(0, i)].some(y => y.toLowerCase() === x.toLowerCase()))], excluded: g.excluded,
     meetingPoint: g.meetingPoint.trim(), durationMinutes: g.durationMinutes, minGuests: g.minGuests, maxGuests: g.maxGuests,
     noticeHours: pack.noticeHours!, outdoors: g.outdoors, days: pack.days, times: [...new Set(g.times)].sort(), places: rate.basis === 'group' ? g.groups : pack.places, photos: []
   }

@@ -75,10 +75,10 @@ await new Promise(r => model.listen(Number(process.env.CONCIERGE_STANDIN_PORT ||
 const users = [], products = []
 let area, browser, ready = false, ip = 0
 const admin = person(H), anon = person(H)
-async function someone(name, slug, role) {
+async function someone(name, slug, role, platformRole = 'user') {
   const email = `draft-${name}-${s}@example.com`
   await admin('POST', '/api/auth/admin/create-user', { email, password, name: `Draft ${name}`, role: 'user' })
-  const u = await one(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [email])
+  const u = await one(`UPDATE "user" SET email_verified = true, role = $2 WHERE email = $1 RETURNING id`, [email, platformRole])
   users.push(u.id)
   await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT gen_random_uuid(), id, $2, $3, now() FROM organization WHERE slug = $1`, [slug, u.id, role])
   const who = person(H)
@@ -87,6 +87,7 @@ async function someone(name, slug, role) {
   return { who, id: u.id, email }
 }
 const NUMBER = '024 555 0190'
+const HELD = `+23355${String(Math.floor(Math.random() * 9_000_000) + 1_000_000)}`
 const WORDS = `We sit you at the wheel and you make a bowl.\nNinety minutes, it is safe. Call my sister on ${NUMBER}. For you I can do 77 cedis.`
 const PACK = { kind: 'experience', bookingMode: 'on_request', outing: 'neither', rates: [{ label: 'Adult', pesewas: 18_350, basis: 'per_person' }], included: ['Clay'], days: [2, 4], places: 8, noticeHours: 24, meeting: { lat: 6.72, lng: 0.34 }, meetingNote: 'The kiln by the road' }
 let north = 0
@@ -103,7 +104,9 @@ async function pack(scout, name, over = {}) {
 const send = async (scout, id) => { const r = await scout.who('POST', `${S}/${id}/pack/send`); if (r.status !== 200) throw new Error(`sending returned ${r.status} ${r.text}`) }
 const round = async prospect => (await one('SELECT id FROM field_verify WHERE prospect_id = $1 ORDER BY sent_at DESC LIMIT 1', [prospect]))?.id
 const page = async id => (await admin('GET', `${V}/${id}`)).json
-const draft = id => admin('POST', `${V}/${id}/draft`, {})
+// Its own sys-admin: one person may ask for ten drafts a minute, and the pages below ask as the other
+let asker = admin
+const draft = id => asker('POST', `${V}/${id}/draft`, {})
 async function pass(id, tester) {
   let r = await admin('POST', `${V}/${id}/call`, { answered: true, points: { rates: true, days: true, agreed: true } })
   if (r.status !== 200) throw new Error(`the call returned ${r.status} ${r.text}`)
@@ -118,6 +121,7 @@ try {
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
   const scout = await someone('scout', '82brands', 'scout')
   const staff = await someone('staff', '82brands', 'admin')
+  asker = (await someone('asker', '82brands', 'admin', 'sys-admin')).who
   area = (await admin('POST', '/api/admin/scouts/areas', { name: `Draft check ${s}`, lat: 6.72, lng: 0.34, radiusMetres: 20_000 })).json.id
   await admin('PUT', `/api/admin/scouts/areas/${area}/scouts`, { scouts: [scout.id] })
 
@@ -179,7 +183,7 @@ try {
   const said = asked.body.messages.at(-1).content
   const inside = String(typeof said === 'string' ? said : said.map(x => x.text).join('')).split(/<\/?outside-content[^>]*>/)
   check(inside[3]?.includes('We sit you at the wheel') && inside.at(-1).trim() === 'Draft the five lines from what the partner said.' && !inside.at(-1).includes('wheel'), 'the partner\'s words go between marks, apart from what we ask')
-  check(!asked.raw.includes(NUMBER) && asked.raw.includes('[number removed]') && !asked.raw.includes('183') && !asked.body.tools?.length, 'with no phone number, none of the pack\'s rates, and no tool')
+  check(!asked.raw.includes(NUMBER) && asked.raw.includes('[number removed]') && !/18350|183\.5/.test(asked.raw) && !asked.body.tools?.length, 'with no phone number, none of the pack\'s rates, and no tool')
   check(await state() === was, 'and nothing changed: not the pack, not a product, nothing confirmed')
   p = await page(id)
   check(p.listing.draft.look.join('|') === '"2" isn\'t a number they gave.|"safe" is their word. Leave it out unless you checked it.', `the page says what to look at in it (${p.listing.draft.look})`)
@@ -216,6 +220,16 @@ try {
     await looksFine(`${size}, the draft`, pg1)
     await pg1.getByRole('button', { name: 'Put it in the form' }).click()
     check(await name.inputValue() === 'Make your own clay bowl' && await pg1.getByLabel('What to bring').inputValue() === 'old clothes\na hat', `${size}: a tap puts it in the form`)
+    next = FIVE.replace('Bring: old clothes; a hat', 'Bring: none')
+    await pg1.getByLabel('What guests do').fill('My own words for it.')
+    await pg1.getByRole('button', { name: 'Draft it again' }).click()
+    await pg1.getByRole('button', { name: 'Replace what you wrote with it' }).waitFor()
+    await pg1.waitForFunction(() => !document.querySelector('[aria-labelledby="draft-h"] dl')?.textContent.includes('a hat'))
+    check(await pg1.getByLabel('What guests do').inputValue() === 'My own words for it.', `${size}: another draft leaves what a person typed, and says that using it replaces that`)
+    await pg1.getByRole('button', { name: 'Replace what you wrote with it' }).click()
+    check(await pg1.getByLabel('What to bring').inputValue() === '' && (await pg1.getByLabel('What guests do').inputValue()).startsWith('You sit at the wheel'), `${size}: used, it leaves nothing of the first draft behind`)
+    next = FIVE
+    await pg1.getByLabel('What to bring').fill('old clothes\na hat')
     await pg1.getByLabel('What to bring').scrollIntoViewIfNeeded()
     await looksFine(`${size}, the draft in the form`, pg1)
     check(!(await one('SELECT wording FROM field_verify WHERE id = $1', [id])).wording, `${size}: and still nothing is saved`)
@@ -238,6 +252,16 @@ try {
     }
     await c.close()
   }
+  const bareId = await round(bare)
+  const give = { partnershipId: deal.id, name: `Bare ${s}`, description: '', rate: 0, groups: 1, excluded: [], meetingPoint: 'By the road', durationMinutes: 60, minGuests: 1, maxGuests: 8, times: ['10:00'], outdoors: false }
+  r = await admin('POST', `${V}/${bareId}/product`, { ...give, bring: ['old clothes, a hat, water, and shoes you can walk in'] })
+  check(r.status === 422 && /at least 40/.test(r.json.statusMessage), `what to bring never stands in for what guests do → 422 (got ${r.status})`)
+  r = await admin('POST', `${V}/${bareId}/product`, { ...give, description: 'You walk to the kiln, see it fired and come back the same way.' })
+  if (r.json?.productId) products.push(r.json.productId)
+  check(r.status === 200, `a page open since before the new parts still makes its product (got ${r.status})`)
+  await q('UPDATE field_prospect SET contact_phone = $2 WHERE id = $1', [kiln, HELD])
+  const copy = await withTwoStep(db, adminEmail, async () => await admin('POST', '/api/admin/guests/export', { q: HELD }))
+  check(copy.status === 200 && copy.text.includes('Make your own clay bowl') && copy.text.includes(`Clay bowl ${s}`) && !copy.text.includes(adminEmail), `the person's own copy has the draft and what was confirmed, never who (${copy.status})`)
   r = await draft(id); check(r.status === 409, `once it is in Catalogue there is no more drafting → 409 (got ${r.status})`)
   check(!errors.length, `no errors on any page (${errors.join('; ') || 'none'})`)
 }
@@ -249,6 +273,7 @@ finally {
   await browser?.close().catch(() => {})
   model.close()
   if (area) await q('DELETE FROM field_prospect WHERE area_id = $1', [area]).catch(() => {})
+  await q('DELETE FROM atlas_entry WHERE name LIKE $1', [`Draft %${s}`]).catch(e => console.error(`left atlas entries: ${e.message}`))
   for (const g of products) await q('DELETE FROM product WHERE id = $1', [g]).catch(e => console.error(`left product ${g}: ${e.message}`))
   await q('DELETE FROM partner_listing WHERE details->>\'name\' LIKE $1', [`%${s}`]).catch(() => {})
   if (area) await q('DELETE FROM field_area WHERE id = $1', [area]).catch(() => {})
