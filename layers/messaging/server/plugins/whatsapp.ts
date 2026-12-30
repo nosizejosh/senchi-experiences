@@ -41,7 +41,7 @@ export default defineNitroPlugin((nitroApp) => {
       for (const q of [WHATSAPP_EVENT_QUEUE, WHATSAPP_CHAT_QUEUE]) if (!(await boss.getQueue(q))) await boss.createQueue(q, { policy: 'stately' })
       if (!(await boss.getQueue(WHATSAPP_SWEEP_QUEUE))) await boss.createQueue(WHATSAPP_SWEEP_QUEUE, { policy: 'singleton' })
       for (const q of [WHATSAPP_EVENT_QUEUE, WHATSAPP_CHAT_QUEUE]) {
-        await boss.work<{ id: string }>(q, { pollingIntervalSeconds: 1 }, async (jobs) => {
+        await boss.work<{ id: string }>(q, async (jobs) => {
           for (const job of jobs) console.log(`[whatsapp] ${await processEvent(job.data.id)}`)
         })
       }

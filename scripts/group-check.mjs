@@ -70,7 +70,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { person, runJob, waitFor } from './lib/money-test.mjs'
+import { person, runJob, waitFor, wakeWorker } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -604,7 +604,7 @@ try {
     }
     const heard = (words) => sms.filter(m => m.message.includes(words)).length
     /** The job that waits some minutes, brought forward */
-    const now = id => db.query("UPDATE pgboss.job SET start_after = now() WHERE name = 'groups.asks' AND data->>'group' = $1 AND state = 'created'", [id])
+    const now = id => db.query("UPDATE pgboss.job SET start_after = now() WHERE name = 'groups.asks' AND data->>'group' = $1 AND state = 'created'", [id]).then(() => wakeWorker(db, 'groups.asks'))
 
     r = await call('GET', '/api/groups')
     check(r.status === 200 && r.json?.joinBy === 'link', `a new plan starts as anyone with the link (${r.text})`)
@@ -669,6 +669,7 @@ try {
     // Asked again after that message: the next one waits its hour
     await db.query('UPDATE group_ask SET told_at = NULL WHERE group_id = $1', [id])
     await db.query("INSERT INTO pgboss.job (name, data, policy, singleton_key) SELECT 'groups.asks', jsonb_build_object('group', $1::text), 'short', $1::text ON CONFLICT DO NOTHING", [id])
+    await wakeWorker(db, 'groups.asks')
     await waitFor(async () => (await db.query("SELECT count(*)::int n FROM pgboss.job WHERE name = 'groups.asks' AND data->>'group' = $1 AND state = 'created' AND start_after > now() + interval '50 minutes'", [id])).rows[0].n, n => n === 1, { ceilingMs: 60_000 })
     const later = (await db.query("SELECT count(*)::int n FROM pgboss.job WHERE name = 'groups.asks' AND data->>'group' = $1 AND state = 'created' AND start_after > now() + interval '50 minutes'", [id])).rows[0].n
     check(later === 1 && heard('ask to join') + heard('asks to join') === 1, `the next word to the organiser waits an hour (${later})`)
