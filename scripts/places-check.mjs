@@ -10,6 +10,8 @@
  * - with OpenStreetMap chosen: landmarks and hotels come, a road is asked for
  *   once and then kept, stops at one place are one road, and a product that
  *   isn't on sale has none; when it fails or is slow, our own list answers;
+ * - the public API's `near` (D469): a town's roads are the company's, its name
+ *   isn't sent, and a caller's own spot is told to nobody;
  * - the most a month (R39) stops a company that charges, and is said on the page;
  * - on a phone: a landmark typed is found, chosen and on the cards; Near me
  *   sends nothing, even then; the privacy notice says which it is;
@@ -163,6 +165,17 @@ try {
   const tables = calls('/table')
   await ask({ do: 'roads', from: { lat: 5.6021, lng: -0.1893 }, to: [FAR, LUNCH] })
   same(calls('/table'), tables, 'from the next street: kept, not asked')
+
+  console.log('== near, on the public API (D469)')
+  const f2 = async (near) => {
+    const j = (await anon('GET', `/api/v1/stays?near=${near}`)).json
+    return j?.stays?.find(s => s.slug === 'senchi-f2')?.travel?.minutes ?? null
+  }
+  const before = asked.length
+  const byUs = await f2('5.6037,-0.187')
+  check(byUs > 60 && byUs !== 100 && asked.length === before, `a spot sent as lat,lng: our own estimate, and the map server hears nothing (${byUs} minutes, ${asked.length - before} questions)`)
+  const names = calls('/api')
+  same([await f2('tamale'), calls('/api') - names], [100, 0], 'a town: its real road, and what was typed isn\'t sent')
 
   console.log('== when it fails, is slow, or a month is used up')
   mode = 'down'
