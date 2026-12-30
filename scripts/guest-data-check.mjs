@@ -57,6 +57,8 @@ const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
 await readTheLog(db)
+// Rows are read back from this moment, not by their age: the run before this one made the same kinds (#1238)
+const started = (await db.query('SELECT now()::text AS t')).rows[0].t
 const admin = person(H)
 const suffix = randomUUID().slice(0, 6)
 const PHONE = '024 000 0011'
@@ -242,7 +244,7 @@ try {
   const c3 = r.json?.bookings?.find(b => b.code === b3.code)
   check(c3 && c3.role !== 'organiser' && c3.contactPhone === undefined && c3.payers.length === 1 && c3.payers[0].phone === '+233240000011' && c3.payments.length === 0 && !JSON.stringify(r.json).includes('Their Friend') && !JSON.stringify(r.json).includes('240000012'), `on the friend's booking their copy holds only their own payer row (${JSON.stringify(c3)?.slice(0, 160)})`)
   check(!JSON.stringify(r.json).includes('Co Payer') || JSON.stringify(r.json.bookings.find(b => b.code === b1.code)?.payers).includes('Co Payer'), 'a co-payer on their own booking shows only as one of its payers')
-  let audit = (await db.query(`SELECT action, target_id, details FROM audit_log WHERE action IN ('guest.exported', 'guest.forgotten') AND created_at > now() - interval '10 minutes'`)).rows
+  let audit = (await db.query(`SELECT action, target_id, details FROM audit_log WHERE action IN ('guest.exported', 'guest.forgotten') AND created_at >= $1::timestamptz`, [started])).rows
   check(audit.some(a => a.action === 'guest.exported' && a.target_id === b1.code) && !JSON.stringify(audit).includes(EMAIL) && !JSON.stringify(audit).includes('240000011'), 'audited with the booking codes, never the contact')
 
   console.log('== forgetting: not while a trip is still to come, not if what matches changed')
@@ -303,7 +305,7 @@ try {
   check(note.length === 1 && note[0].body === 'Cleared when the guest asked to be forgotten.' && note[0].author_id && note[0].created_at, `the note's words cleared, who wrote it and when kept (${note[0]?.body})`)
   r = await admin('POST', `/api/host/senchi/bookings/${b1.code}/notes`, { body: 'One more note' })
   check(r.status === 409, `no new notes on a forgotten guest's booking (${r.status})`)
-  const su = (await db.query(`SELECT name, phone, email, forgotten_at, consent_at FROM interest_signup WHERE theme_id = $1 AND forgotten_at > now() - interval '5 minutes'`, [theme.id])).rows
+  const su = (await db.query(`SELECT name, phone, email, forgotten_at, consent_at FROM interest_signup WHERE theme_id = $1 AND forgotten_at >= $2::timestamptz`, [theme.id, started])).rows
   check(su.length === 1 && su[0].phone === null && su[0].name === null && su[0].consent_at, 'their sign-up: cleared, kept for the count, consent date kept')
   const paymentsAfter = (await db.query(`SELECT count(*)::int AS n, sum(amount_pesewas)::int AS s FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[b1.code, b2.code, b3.code]])).rows[0]
   check(paymentsAfter.n === paymentsBefore.n && paymentsAfter.s === paymentsBefore.s && rows.length === 3, 'every booking and payment is still there')
@@ -316,7 +318,7 @@ try {
   check(r.status === 200 && f2.contact_email === null && f2.forgotten_at, 'forgotten by email too')
   after = allRow(await report())
   check(after.takingsPesewas - before.takingsPesewas === paid1 + paid2 && after.bookings - before.bookings === 2, 'the monthly totals are unchanged by forgetting')
-  audit = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND created_at > now() - interval '10 minutes'`)).rows.map(a => `${a.target_id} ${a.details}`).join(' ')
+  audit = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND created_at >= $1::timestamptz`, [started])).rows.map(a => `${a.target_id} ${a.details}`).join(' ')
   check(audit.includes(b1.code) && !audit.includes(EMAIL) && !audit.includes('240000011') && !audit.includes('Forget Me'), 'the log names the codes, never the contact')
 
   console.log('== shared trip plans: found by phone, in their copy, forgotten after the trip (#515, D231)')
@@ -385,7 +387,7 @@ try {
   check(ma.length === 2 && ma.every(x => x.user_id && !/240000031|Abena/.test(x.details)), `each destroyed item is audited with its id and the sys-admin, no contact or name (${ma.length})`)
   r = await admin('POST', '/api/admin/guests/find', { q: GPHONE })
   check(r.status === 200 && r.json?.plans?.length === 0, 'searching the phone again finds no plan')
-  const ga = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"plans":1,%' AND created_at > now() - interval '10 minutes'`)).rows
+  const ga = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"plans":1,%' AND created_at >= $1::timestamptz`, [started])).rows
   check(ga.length === 1 && ga[0].target_id === null && ga[0].details.includes('"bookings":0') && ga[0].details.includes('"photos":2') && !/240000031|Abena|GD/.test(ga[0].details + ga[0].target_id), `audited with how many plans and album items, no contact, name or link (${ga[0]?.details})`)
   await db.query(`DELETE FROM memory_item WHERE id = $1`, [albumK.id])
 
@@ -425,7 +427,7 @@ try {
   check((await db.query(`SELECT phone FROM group_member WHERE id = $1`, [yaa])).rows[0].phone === '+233240000034', 'the organiser keeps their number')
   r = await admin('POST', '/api/admin/guests/find', { q: HPHONE })
   check(r.status === 200 && r.json?.surprises?.length === 0, 'searching the number again finds no surprise')
-  const ha = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND details ~ '"surprises":1[,}]' AND created_at > now() - interval '10 minutes'`)).rows
+  const ha = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND details ~ '"surprises":1[,}]' AND created_at >= $1::timestamptz`, [started])).rows
   check(ha.length === 1 && !/240000033|Kojo|Keep Saturday|Water"/.test(ha[0].details), `audited, no number, name or words (${ha.length})`)
 }
 catch (err) {

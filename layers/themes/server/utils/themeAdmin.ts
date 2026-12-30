@@ -82,7 +82,7 @@ export function parseRecord(body: unknown): ThemeRecord {
 export async function bookableThemesMissingProducts() {
   // The bundle alone: a job asks every minute, and whole themes were 33 MB a day out of the database (#1241)
   const rows = await getAdminDB().select({ slug: theme.slug, status: theme.status, bundle: theme.defaultBundle }).from(theme).where(eq(theme.status, 'bookable'))
-  const records = rows.map(({ slug, status, bundle }) => ({ slug, record: { status: status as ThemeRecord['status'], defaultBundle: (bundle ?? []) as ThemeRecord['defaultBundle'] } }))
+  const records = rows.map(({ slug, status, bundle }) => ({ slug, record: { status: status as ThemeRecord['status'], defaultBundle: (bundle ?? []) as unknown as ThemeRecord['defaultBundle'] } }))
   const { known, published } = await bundleStates(records.flatMap(r => r.record.defaultBundle.map(b => b.product)))
   const out: Record<string, BundleBlocker[]> = {}
   for (const { slug, record } of records) {
