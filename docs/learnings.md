@@ -364,6 +364,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | The partner days check failed on a button's colour, on some runs only, in pull requests that touch nothing near it | It closed "today + 41 days", which on a Sunday, Monday or Tuesday was a date it had already had the host close. The page said "Already closed."; the check read the host's row as its own, and axe measured the button still under the pointer | Every date counts from the same Saturday, and the row must be the partner's | Reading the page's answers in a local run; on a date that is taken, the check now fails at the close |
 
+## Midnight fell while a check ran (29 Dec 2026, #1051, #1053)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| `in-stay-check.mjs` and `whatsapp-check.mjs` failed when midnight (UTC, which is Accra's clock) fell during or just before their run | Each settled "today", or a time some hours ahead, at its start, and the server answered for the day it was by then. WhatsApp's check also took a date from one moment and a time of day from another, which don't match once the gap to midnight is shorter than the offset | A check that needs one day throughout waits for the new day when little of this one is left (`sameDayFor()`, `scripts/lib/new-day.mjs`); a date and its time come from one moment | Run a check with the clock of the server, the database and the script pinned just before midnight (libfaketime). A new check that builds today's date does the same |
+
 ## A floor written into the pages and not the server (25 Dec 2026, #858)
 
 | Symptom | Cause | Fix | Caught by |
