@@ -6,11 +6,12 @@ import { plainNameProblem } from '~~/server/utils/plainText'
 import { linkProduct, makeProduct } from '../../../../utils/verify'
 
 /** POST /api/admin/verify/:id/product — a draft product out of a pack that passed, under an agreement (D292), or `productId` when it is in Catalogue already. The price is the pack's own, chosen by its place, never one that is sent */
+const lines = z.array(z.string().trim().min(1).max(MAX.line)).max(MAX.lines)
 const body = z.union([
   z.object({ productId: z.uuid() }).strict(),
   z.object({
     partnershipId: z.uuid(), name: z.string().trim().max(MAX.name), description: z.string().trim().max(MAX.description), rate: z.number().int().min(0).max(100), groups: z.number().int().min(1).max(MAX.places),
-    excluded: z.array(z.string().trim().min(1).max(MAX.line)).max(MAX.lines), meetingPoint: z.string().trim().max(MAX.meetingPoint), durationMinutes: z.number().int().min(5).max(MAX.minutes).nullable(),
+    excluded: lines, alsoIncluded: lines, bring: lines, meetingPoint: z.string().trim().max(MAX.meetingPoint), durationMinutes: z.number().int().min(5).max(MAX.minutes).nullable(),
     minGuests: z.number().int().min(1).max(MAX.guests), maxGuests: z.number().int().min(1).max(MAX.guests).nullable(), times: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).max(MAX.times), outdoors: z.boolean()
   }).strict()
 ])

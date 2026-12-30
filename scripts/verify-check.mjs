@@ -298,7 +298,7 @@ try {
   p = await page(id)
   const deal = await one(`SELECT ps.id, h.slug AS host, p.name FROM partnership ps JOIN organization h ON h.id = ps.host_organization_id JOIN organization p ON p.id = ps.partner_organization_id WHERE ps.status = 'active' AND h.is_host AND ps.rate_basis = 'net_rate' ORDER BY p.name LIMIT 1`)
   check(p.stage === 'passed' && p.listing.agreements.some(a => a.id === deal.id) && p.listing.no === null, 'passed, it can go under an agreement in force')
-  const give = { partnershipId: deal.id, name: `Verify sunset boat ${s}`, description: 'An hour on the water as the sun goes down, with a guide who knows the birds.', rate: 1, groups: 1, excluded: ['Drinks'], meetingPoint: 'By the blue gate', durationMinutes: 60, minGuests: 1, maxGuests: 12, times: ['16:30'], outdoors: true }
+  const give = { partnershipId: deal.id, name: `Verify sunset boat ${s}`, description: 'An hour on the water as the sun goes down, with a guide who knows the birds.', rate: 1, groups: 1, excluded: ['Drinks'], alsoIncluded: [], bring: [], meetingPoint: 'By the blue gate', durationMinutes: 60, minGuests: 1, maxGuests: 12, times: ['16:30'], outdoors: true }
   const make = body => admin('POST', `${V}/${id}/product`, body)
   r = await make({ ...give, pricePesewas: 100 }); check(r.status === 400, `a price that is sent → 400 (got ${r.status})`)
   r = await make({ ...give, rate: 0 }); check(r.status === 422, `the price for the whole boat trip by car can't be a listing's → 422 (got ${r.status})`)

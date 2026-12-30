@@ -89,11 +89,17 @@ describe('time waiting', () => {
 })
 
 describe('the draft product', () => {
-  const given = { name: ' Sunset boat ', description: 'An hour on the water as the sun goes down, with a guide who knows the birds.', rate: 1, groups: 1, excluded: ['Drinks'], meetingPoint: 'By the blue gate', durationMinutes: 60, minGuests: 1, maxGuests: 12, times: ['16:30', '09:00', '16:30'], outdoors: true }
+  const given = { name: ' Sunset boat ', description: 'An hour on the water as the sun goes down, with a guide who knows the birds.', rate: 1, groups: 1, excluded: ['Drinks'], alsoIncluded: [], bring: [], meetingPoint: 'By the blue gate', durationMinutes: 60, minGuests: 1, maxGuests: 12, times: ['16:30', '09:00', '16:30'], outdoors: true }
   it('keeps the pack\'s price, days, places, notice and what is included, to the letter', () => {
     const d = listingFromPack(boat, given)!
     expect(d).toMatchObject({ name: 'Sunset boat', pricePesewas: 15_050, priceBasis: 'per_person', included: boat.included, days: [0, 6], places: 12, noticeHours: 24, times: ['09:00', '16:30'], kind: 'experience' })
     expect(listingProblems(d, 'new')).toEqual([])
+  })
+  it('what else is included goes after the pack\'s own, once; what to bring ends what guests do (#1104)', () => {
+    const d = listingFromPack(boat, { ...given, alsoIncluded: ['A snack', 'Water'], bring: ['A hat', 'dry clothes'] })!
+    expect(d.included).toEqual(['Life jackets', 'Water', 'A snack'])
+    expect(d.description).toBe(`${given.description}\n\nBring: A hat, dry clothes.`)
+    expect(listingFromPack(boat, given)!.description).toBe(given.description)
   })
   it('a price a group sells groups: the boat once at each time, however many people it holds', () => {
     expect(listingFromPack(boat, { ...given, rate: 0 })).toMatchObject({ priceBasis: 'group', pricePesewas: 60_000, places: 1 })

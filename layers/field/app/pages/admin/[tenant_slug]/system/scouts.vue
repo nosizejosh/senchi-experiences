@@ -106,7 +106,7 @@ const answers = computed(() => {
   const said = (v: string | null | undefined) => v || 'Not said'
   return [
     { label: 'What a guest buys', value: said(k.kind && PACK_KINDS[k.kind]) }, { label: 'How it is booked', value: said(k.bookingMode && PACK_MODES[k.bookingMode].label) }, { label: 'Water or tour', value: said(k.outing && PACK_OUTINGS[k.outing]) },
-    { label: 'What they charge', value: said(k.rates.map(r => `${r.label}: ${rateWords(r)}`).join('\n')) }, { label: 'What is included', value: said(k.included.join('\n')) },
+    { label: 'What they charge', value: said(k.rates.map(r => `${r.label}: ${rateWords(r)}`).join('\n')) }, { label: 'What is included', value: said(k.included.join('\n')) }, { label: 'In their own words', value: said(k.words) },
     { label: 'Days', value: said(packDayWords(k.days)) }, { label: 'Places each time', value: said(k.places?.toString()) }, { label: 'Notice', value: k.noticeHours == null ? 'Not said' : noticeWords(k.noticeHours) }, { label: 'Where guests meet', value: k.meeting ? [k.meetingNote, pinWords(k.meeting)].filter(Boolean).join('\n') : 'Not said' }
   ]
 })

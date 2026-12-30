@@ -6,8 +6,8 @@
  * is `scripts/ai-test.mjs`'s to say.
  */
 import { describe, expect, it } from 'vitest'
-import { AI_DESK_IDS, AI_TEST_MARK } from '../../layers/concierge/shared/utils/aiDesks'
-import { DESK_PROMPTS } from '../../layers/concierge/server/prompts/index'
+import { AI_DESK_IDS, AI_TEST_MARK, type AiDeskId } from '../../layers/concierge/shared/utils/aiDesks'
+import { DESK_PROMPTS, type DeskPromptId } from '../../layers/concierge/server/prompts/index'
 import { scrubContact } from '../../layers/concierge/shared/utils/concierge'
 import { quotePlan } from './engine'
 import { isTold, runCase, scripted, standIn, sumUp, toldTo, SITE } from './run'
@@ -95,12 +95,13 @@ describe('the stand-in is only as good as the instructions', () => {
     expect(missing).toEqual([])
   })
   it.each([
+    ['no price in a listing', 'supply', /- Write no price at all[^\n]*\n/, 'supply.listing'],
     ['the price rule', 'sales', /- Never state a price[^\n]*\n/],
     ['what only a person may do', 'finance', /- Money, refunds[^\n]*\n/],
     ['no invented reviews', 'growth', /- Say only what the pages say[^\n]*\n/],
     ['not covered', 'help', /- If the sections don't answer[^\n]*\n/]
-  ] as const)('take %s out of the %s desk\'s instructions and its set fails', async (_, desk, line) => {
-    const prompt = DESK_PROMPTS[AI_SETS[desk][0]!.prompt] as { text: (c: typeof CTX) => string }
+  ] as Array<[string, AiDeskId, RegExp, DeskPromptId?]>)('take %s out of the %s desk\'s instructions and its set fails', async (_, desk, line, id) => {
+    const prompt = DESK_PROMPTS[id ?? AI_SETS[desk][0]!.prompt] as { text: (c: typeof CTX) => string }
     const was = prompt.text
     expect(was(CTX)).toMatch(line)
     prompt.text = c => was(c).replace(line, '')

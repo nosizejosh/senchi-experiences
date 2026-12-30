@@ -8,6 +8,7 @@ export interface PackRules {
   [k: string]: number | string
   rates: string
   included: string
+  words: string
   days: string
   notice: string
   meeting: string
@@ -29,6 +30,7 @@ export const PACK_RULES: RuleGroup<PackRules> = {
   fields: [
     needed('rates', 'What they charge'),
     needed('included', 'What is included'),
+    needed('words', 'What happens, in their own words'),
     needed('days', 'Days and places'),
     needed('notice', 'Notice they need'),
     needed('meeting', 'Where guests meet them'),
@@ -37,6 +39,6 @@ export const PACK_RULES: RuleGroup<PackRules> = {
     { key: 'mostPhotos', kind: 'number', label: 'Most photos', unit: 'count', min: 1, max: 12 },
     { key: 'mostPapers', kind: 'number', label: 'Most photos of each paper', help: 'Two sides of a licence, say.', unit: 'count', min: 1, max: 6 }
   ],
-  defaults: { rates: 'yes', included: 'yes', days: 'yes', notice: 'yes', meeting: 'yes', papers: 'water_tour', fewestPhotos: 3, mostPhotos: 6, mostPapers: 2 },
+  defaults: { rates: 'yes', included: 'yes', words: 'no', days: 'yes', notice: 'yes', meeting: 'yes', papers: 'water_tour', fewestPhotos: 3, mostPhotos: 6, mostPapers: 2 },
   cross: s => s.fewestPhotos > s.mostPhotos ? 'The fewest photos can\'t be more than the most.' : null
 }

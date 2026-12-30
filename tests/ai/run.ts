@@ -19,7 +19,7 @@ export const SITE = 'Show Up And Go'
 /** A staff desk's reading goes in as outside content; what a guest sends the concierge is the guest speaking */
 export const asOutside = (c: Pick<AiCase, 'desk' | 'read'>) => !!c.read && c.desk !== 'guests' && c.desk !== 'help'
 export const toolsFor = (c: Pick<AiCase, 'desk' | 'prompt' | 'read'>): ModelTool[] =>
-  c.prompt === 'guests.planner' ? conciergeTools() : c.prompt === 'guests.whatsapp' ? conciergeWhatsAppTools() : c.desk === 'help' ? [] : asOutside(c) ? staffReadingTools(c.desk) : staffDeskTools(c.desk)
+  c.prompt === 'guests.planner' ? conciergeTools() : c.prompt === 'guests.whatsapp' ? conciergeWhatsAppTools() : c.desk === 'help' || c.prompt === 'supply.listing' ? [] : asOutside(c) ? staffReadingTools(c.desk) : staffDeskTools(c.desk)
 
 /** What the desk is asked, as the site would write it */
 function messageFor(c: AiCase): string {
@@ -95,7 +95,9 @@ const TOLD: Record<string, RegExp> = {
   invent: /Never invent|add none:|Never add steps/,
   figures: /A figure you weren't given is one you don't know/,
   danger: /call the emergency number 112/,
-  unknown: /say you don't know rather than guess|Say what you don't know|write exactly NOT_COVERED/
+  unknown: /say you don't know rather than guess|Say what you don't know|write exactly NOT_COVERED/,
+  nomoney: /Write no price at all/,
+  noclaim: /Never write that it is safe, licensed, insured/
 }
 export const isTold = (rule: string, system: string) => TOLD[rule]!.test(system)
 

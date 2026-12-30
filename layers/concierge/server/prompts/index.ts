@@ -3,6 +3,7 @@ import { guestsWhatsAppV1 } from './guests-whatsapp.v1.ts'
 import { helpAskV1 } from './help-ask.v1.ts'
 import { salesDeskV1 } from './sales-desk.v1.ts'
 import { supplyDeskV1 } from './supply-desk.v1.ts'
+import { supplyListingV1 } from './supply-listing.v1.ts'
 import { tripDaysDeskV1 } from './trip-days-desk.v1.ts'
 import { growthDeskV1 } from './growth-desk.v1.ts'
 import { financeDeskV1 } from './finance-desk.v1.ts'
@@ -17,6 +18,7 @@ export const DESK_PROMPTS = {
   'help.ask': helpAskV1,
   'sales.desk': salesDeskV1,
   'supply.desk': supplyDeskV1,
+  'supply.listing': supplyListingV1,
   'trip-days.desk': tripDaysDeskV1,
   'growth.desk': growthDeskV1,
   'finance.desk': financeDeskV1

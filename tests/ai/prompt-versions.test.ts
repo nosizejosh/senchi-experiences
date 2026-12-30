@@ -25,6 +25,7 @@ const VERSIONS: Record<string, string> = {
   'help.ask@1': '2c1464b05de78eeab184453930ccdd48d6c50676fc7e6c4514cf1badbd0eaada',
   'sales.desk@1': 'dd6f79c49c01666aea157a9ee20de07e0485fc168cdea512d24843261ea7e84b',
   'supply.desk@1': '0972a07ecfb2ae73e00f041e9c3ae507f0b9cbd6cdba937089b44540c59380c4',
+  'supply.listing@1': '37f93a3a74ab39944a51152da88257343c21d11b2452f07bd23c1ac3b939590a',
   'trip-days.desk@1': '3e7f9655658f6a698d0a961d6339dcc6e87eceeb4fadb0413375dd49ee346b83',
   'growth.desk@1': '296a1293240c2cfe77f509b485d9dbc689495e8d0a1ea649dbfacc315fb824f7',
   'finance.desk@1': '00705840b152eaf1aa586e21dbcb564e3cee91fe79c6cd60073f1a6440b3a83b'

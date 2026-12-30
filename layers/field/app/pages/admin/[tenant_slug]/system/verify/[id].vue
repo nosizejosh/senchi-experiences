@@ -47,7 +47,7 @@ const steps = computed(() => {
 const k = computed(() => data.value?.pack ?? emptyPack())
 const answers = computed(() => [
   ['What a guest buys', k.value.kind && PACK_KINDS[k.value.kind]], ['How it is booked', k.value.bookingMode && PACK_MODES[k.value.bookingMode].label], ['Water or tour', k.value.outing && PACK_OUTINGS[k.value.outing]],
-  ['What they charge', k.value.rates.map(r => `${r.label}: ${rateWords(r)}`).join('\n')], ['What is included', k.value.included.join('\n')], ['Days', packDayWords(k.value.days)], ['Places each time', k.value.places?.toString()],
+  ['What they charge', k.value.rates.map(r => `${r.label}: ${rateWords(r)}`).join('\n')], ['What is included', k.value.included.join('\n')], ['In their own words', k.value.words], ['Days', packDayWords(k.value.days)], ['Places each time', k.value.places?.toString()],
   ['Notice', k.value.noticeHours == null ? '' : noticeWords(k.value.noticeHours)], ['Where guests meet', k.value.meeting ? [k.value.meetingNote, pinWords(k.value.meeting)].filter(Boolean).join('\n') : ''], ['The scout\'s last note', data.value?.note]
 ].map(([label, value]) => ({ label: label!, value: value || 'Not said' })))
 const way = computed(() => { const p = k.value.meeting ?? data.value?.pin; return p ? `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}` : '' })
