@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { RULE_GROUPS } from '~~/server/utils/ruleGroups'
 import { rulesHistory, saveRules } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
+import { runbookChanges } from '../../../tripdays/server/utils/runbookStore'
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
 import { rulesAsMade, rulesDiff } from '../../../shared/shared/utils/ruleSettings'
 import { workOutNow } from '../measures/series'
@@ -139,9 +140,10 @@ async function whatChanged(tx: CorrectiveTx, a: Row, input: StepInput, pr: strin
   return { kind, ref, says: ref }
 }
 
-/** What has really changed since a moment and still stands, of the kinds the app keeps: limits and settings from their history, partners paused or ended */
+/** What has really changed since a moment and still stands, of the kinds the app keeps: limits, settings and runbooks from their history, partners paused or ended */
 async function changesSince(db: Pick<CorrectiveTx, 'select'>, since: Date): Promise<Array<{ kind: LastingKind, ref: string, says: string, at: string }>> {
-  const [settings, partners] = await Promise.all([
+  const [runbooks, settings, partners] = await Promise.all([
+    runbookChanges(since),
     db.select().from(settingChange).where(and(gte(settingChange.createdAt, since), notLike(settingChange.key, '%-owner'), notLike(settingChange.key, '%-owners'))).orderBy(desc(settingChange.createdAt)).limit(100),
     db.select({ id: partnership.id, status: partnership.status, paused: partnership.instantPausedAt, name: organization.name, at: partnership.updatedAt }).from(partnership).innerJoin(organization, eq(organization.id, partnership.partnerOrganizationId))
       .where(sql`${partnership.instantPausedAt} >= ${since} or (${partnership.status} <> 'active' and ${partnership.updatedAt} at time zone 'UTC' >= ${since})`)
@@ -161,6 +163,7 @@ async function changesSince(db: Pick<CorrectiveTx, 'select'>, since: Date): Prom
       const limit = !!rule && diff.some(d => rule.limits.some(l => l.key === d.field))
       return [{ kind: limit ? 'rule_limit' as const : 'setting' as const, ref: s.id, at: s.createdAt.toISOString(), says: `${group?.title ?? key.replace(/[-_.]/g, ' ')}${host ? ', for one host' : ''}${diff.length ? `: ${diff.map(d => `${d.label} ${d.before} → ${d.after}`).join('; ')}` : ''}`.slice(0, 300) }]
     }),
+    ...runbooks.map(r => ({ kind: 'runbook_step' as const, ...r })),
     ...partners.map(p => ({ kind: 'partner_status' as const, ref: p.id, at: (p.paused ?? p.at).toISOString(), says: `${p.name}: ${p.status === 'active' ? 'instant booking paused' : p.status}` }))
   ]
 }

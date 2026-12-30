@@ -389,12 +389,12 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R28', area: 'days', name: 'Someone answers when it goes wrong',
-    waits: '#1113',
     measure: 'incident_first_response', measures: 'Minutes from an incident being reported to a person answering.',
     limits: [{ key: 'minutes', kind: 'number', label: 'Within', unit: 'minutes', min: 1, max: 120 }],
     defaults: { minutes: 15 },
     checked: 'live', response: 'Call the next person on the duty roster, and prepare any refund or make-good for approval.',
-    level: [on('level', 'Nobody has answered', 2), on('moneyLevel', 'Money to give back', 3)], owner: PLATFORM_OWNER
+    level: [on('level', 'Nobody has answered', 2), on('moneyLevel', 'Money to give back', 3)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Whoever is on duty is called as it is reported, and once its playbook is switched on again when nobody has answered in time, at the rule\'s level. A refund beyond the terms always waits in System → Approvals', code: 'layers/tripdays/server/utils/incidents.ts', decision: 'D476' }]
   },
   {
     id: 'R29', area: 'days', name: 'Ask how it was, and answer',

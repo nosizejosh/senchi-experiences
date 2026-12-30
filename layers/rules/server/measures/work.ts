@@ -384,9 +384,13 @@ export async function driverDetailsBy(_: Ask): Promise<Worked[]> {
   const w = await driversWaiting()
   return [{ ...is('', 'count', w.today.length), top: w.today.length, bottom: w.pickups }, ...w.today.filter(x => !w.late.includes(x)).map(x => is(`stop:${x.lineId}`, 'count', 1)), ...w.late.map(x => is(`late:${x.lineId}`, 'count', 1)), ...w.early.map(x => is(`early:${x.lineId}`, 'count', 1))]
 }
-/** R28: incidents aren't in the app yet */
-export async function incidentFirstResponse(_: Ask): Promise<Worked[]> {
-  return [no('', 'hours', 'not_built')]
+/** R28, now: minutes to a person answering, the slowest of those we were told of today or that somebody took today, so one told at 23:50 and taken at 00:40 counts; and each nobody has answered yet, by itself, whatever day it is from (#1113). `count`: a number of minutes */
+export async function incidentFirstResponse(a: Ask): Promise<Worked[]> {
+  const rows = await rowsOf<{ id: string, waiting: boolean, minutes: number }>(sql`
+    select id, answered_at is null as waiting, ceil(extract(epoch from coalesce(answered_at, now()) - told_at) / 60)::int as minutes
+    from trip_incident where ${a.day}::date in ((told_at at time zone 'UTC')::date, (answered_at at time zone 'UTC')::date) or (answered_at is null and closed_at is null)`)
+  if (!rows.length) return [no('', 'count', 'no_incidents')]
+  return [{ ...is('', 'count', Math.max(...rows.map(r => r.minutes))), bottom: rows.length }, ...rows.filter(r => r.waiting).map(r => is(`incident:${r.id}`, 'count', r.minutes))]
 }
 /** R29's ask: of the trips whose day to ask came in the last 30 days, quiet occasions aside, the share that got How was it? */
 export async function reviewAsked(a: Ask): Promise<Worked[]> {
@@ -540,7 +544,7 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   tip_bad_share: { work: tipBadShare },
   stops_confirmed_by: { work: stopsConfirmedBy, now: true },
   driver_details_by: { work: driverDetailsBy, now: true },
-  incident_first_response: { work: incidentFirstResponse },
+  incident_first_response: { work: incidentFirstResponse, now: true },
   review_asked: { work: reviewAsked },
   review_reply: { work: reviewReply },
   gates: { work: gates, once: ['g2_partners', 'g2_companies'] },

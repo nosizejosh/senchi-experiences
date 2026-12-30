@@ -130,7 +130,7 @@ const COUNTS = [['open', 'Open'], ['late', 'Late'], ['recurred', 'Came back'], [
       <details class="text-sm">
         <summary class="cursor-pointer text-muted">What opens one, and how long each step may take</summary>
         <div class="mt-2 space-y-3">
-          <dl class="space-y-1"><div v-for="(k, key) in CORRECTIVE_KINDS" :key="key"><dt class="inline font-medium">{{ k.label }}:</dt> <dd class="inline text-muted">{{ k.opens }}{{ key === 'incident' ? ' The trip-day log isn\'t built yet, so nothing opens one of these.' : '' }}</dd></div></dl>
+          <dl class="space-y-1"><div v-for="(k, key) in CORRECTIVE_KINDS" :key="key"><dt class="inline font-medium">{{ k.label }}:</dt> <dd class="inline text-muted">{{ k.opens }}</dd></div></dl>
           <p class="text-muted">Contain it in {{ data.clocks.containHours }} hours, find the cause in {{ data.clocks.causeDays }} days, close it in {{ data.clocks.closeDays }}. It is looked at again {{ data.clocks.heldAfterDays }} days after it closed. These are R37's limits: change them in <NuxtLink :to="`/admin/${route.params.tenant_slug}/system/rules`" class="text-primary underline">Rules</NuxtLink>.</p>
         </div>
       </details>

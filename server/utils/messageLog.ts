@@ -230,7 +230,7 @@ export async function applyStatus (e: { id: string, ref: string | null, status: 
 }
 
 /** Worth a text soon when it hasn't arrived: an ask's clock is running, or it is about today */
-export const URGENT_KINDS = ['partner_ask', 'trip_today', 'weather_alert', 'weather_move_answer', 'weather_change', 'partner_move', 'partner_change', 'team_alert', 'partner_chase', 'driver_ask', 'driver_details', 'duty_page'] as const
+export const URGENT_KINDS = ['partner_ask', 'trip_today', 'weather_alert', 'weather_move_answer', 'weather_change', 'partner_move', 'partner_change', 'team_alert', 'partner_chase', 'driver_ask', 'driver_details', 'duty_page', 'trip_news'] as const
 
 export interface CoverTimes {
   /** Minutes an urgent message may wait to be delivered before its text goes */

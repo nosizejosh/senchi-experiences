@@ -284,6 +284,15 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
       ...(early.length ? [{ ...bare(p, 'Tomorrow\'s early starts without theirs'), part: 'early', state: x.minute >= eveAt ? 'red' as const : 'amber' as const, value: String(early.length), limit: `None by ${controlClock(eveAt)}`, limitAt: 0 }] : [])
     ]
   } },
+  // Minutes, the slowest told or taken today; one nobody has answered is red once it is over (#1113)
+  R28: { trend: '', judge: (x) => {
+    const p = x.of('')
+    const within = num(x.limits, 'minutes') ?? 0
+    if (!p) return []
+    if (p.value == null) return [bare(p, 'The slowest first answer today', { limit: `Within ${within} minutes` })]
+    const waiting = x.each('incident').length
+    return [{ ...bare(p, 'The slowest first answer today'), state: p.value > within ? 'red' as const : waiting ? 'amber' as const : 'green' as const, value: `${p.value} ${p.value === 1 ? 'minute' : 'minutes'}${waiting ? `, ${waiting} still waiting` : ''}`, limit: `Within ${within} minutes`, limitAt: null }]
+  } },
   // Switched off, or with no WhatsApp to go by, nobody is asked: that is a choice, not a guest missed. `reply` is the rule's other measure (D431)
   R29: { trend: '', judge: x => [
     ...(x.asking === false ? x.parts.filter(p => p.part === '').map(p => bare(p, 'Guests asked how it was', { limit: 'Asking is switched off' })) : held(x.of(''), { label: 'Guests asked how it was', limit: WHOLE, limitWords: 'All of them' }, 0, 'least')),

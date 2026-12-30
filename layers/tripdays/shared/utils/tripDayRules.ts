@@ -18,6 +18,10 @@ export interface TripDayRules {
   handMinutes: number
   /** Partners to suggest in place of one that fell through */
   standIns: number
+  /** A hospital further than this from a stop isn't called near: the page says to ask 112 */
+  hospitalKm: number
+  /** An emergency number rung longer ago than this says to ring it again */
+  numberDays: number
   /** A driver's name, number and car are kept this long after the trip */
   driverDays: number
 }
@@ -38,7 +42,9 @@ export const TRIP_DAY_RULES: RuleGroup<TripDayRules> = {
     { key: 'nightTo', kind: 'number', label: '…and ends at', unit: 'time', min: 4 * 60, max: 9 * 60, step: 15 },
     { key: 'handMinutes', kind: 'number', label: 'Ask again by hand, at the soonest after', help: 'So two people on duty don\'t both write to a partner.', unit: 'minutes', min: 5, max: 120 },
     { key: 'standIns', kind: 'number', label: 'Partners to suggest in place of one that falls through', unit: 'count', min: 1, max: 10 },
+    { key: 'hospitalKm', kind: 'number', label: 'A hospital counts as near a stop within', help: 'Further away, the page says so, and to ask 112 for the nearest.', unit: 'count', min: 5, max: 200 },
+    { key: 'numberDays', kind: 'number', label: 'Ring the emergency numbers again after', unit: 'days', min: 7, max: 365 },
     { key: 'driverDays', kind: 'number', label: 'Keep a driver\'s details after the trip for', unit: 'days', min: 1, max: 365 }
   ],
-  defaults: { callMinutes: 10, callRounds: 3, chaseMinutes: 60, chaseTimes: 3, nights: 'rest', nightFrom: 21 * 60, nightTo: 6 * 60, handMinutes: 10, standIns: 3, driverDays: 30 }
+  defaults: { callMinutes: 10, callRounds: 3, chaseMinutes: 60, chaseTimes: 3, nights: 'rest', nightFrom: 21 * 60, nightTo: 6 * 60, handMinutes: 10, standIns: 3, hospitalKm: 40, numberDays: 90, driverDays: 30 }
 }

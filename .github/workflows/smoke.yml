@@ -1983,6 +1983,11 @@ jobs:
         # After the two above, which stop their own servers: this starts one with WhatsApp off, then one with it on
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/trip-days-check.mjs
 
+      - name: When a trip goes wrong, runbooks, remedies and the emergency screen (#1113, D476, D477)
+        if: matrix.group == 'people'
+        # The same: it starts its own server, with WhatsApp off
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/incident-check.mjs
+
       - name: No unhandled server errors
         if: ${{ !cancelled() }}
         run: |

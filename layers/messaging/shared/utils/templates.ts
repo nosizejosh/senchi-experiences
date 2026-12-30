@@ -234,6 +234,14 @@ export const WHATSAPP_TEMPLATES = {
     examples: ['Sat 13 Feb', 'Kofi', '+233 20 000 0000', 'a white Toyota Hiace, GR 1234-24', 'at 09:00, Kotoka Terminal 3', 'SNCH-7KQ2MD'],
     link: BOOKING_LINK
   },
+  trip_news: {
+    to: 'guest',
+    urgent: true,
+    when: 'Something went wrong on a trip day, and whoever is on duty writes to the guest',
+    body: 'News about your {{name}} trip, booking {{1}}: {{2}} A person is looking after it, and the details are on your booking page.',
+    examples: ['SNCH-7KQ2MD', 'Your car has broken down, and I\'m sorry. I\'m finding another one and will ring you with the driver and the time.'],
+    link: { text: 'Open your booking', path: '/booking/', example: 'SNCH-7KQ2MD?token=abc123.def456' }
+  },
   duty_page: {
     to: 'team',
     urgent: true,

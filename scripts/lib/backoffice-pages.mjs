@@ -11,7 +11,7 @@ export const BACKOFFICE_PAGES = [
   '/admin/82brands/system', '/admin/82brands/system/payments', '/admin/82brands/system/organizations', '/admin/82brands/system/users',
   '/admin/82brands/system/access-control', '/admin/82brands/system/activity', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/suggestions', '/admin/82brands/system/concierge', '/admin/82brands/system/ai-desks', '/admin/82brands/system/people-around', '/admin/82brands/system/control-room', '/admin/82brands/system/corrective-actions', '/admin/82brands/system/rules', '/admin/82brands/system/costs', '/admin/82brands/system/approvals', '/admin/82brands/system/scouts', '/admin/82brands/system/atlas', '/admin/82brands/system/verify',
   '/admin/82brands/system/themes', '/admin/82brands/system/themes/lake-day-out', '/admin/82brands/system/taxes', '/admin/82brands/system/gift-cards',
-  '/admin/82brands/system/split-payment', '/admin/82brands/system/host-payouts', '/admin/82brands/system/weather', '/admin/82brands/system/reminders', '/admin/82brands/system/planner', '/admin/82brands/system/hunts', '/admin/82brands/system/bookings', '/admin/82brands/system/guests', '/admin/82brands/system/test-lab', '/admin/82brands/system/pipeline', '/admin/82brands/trip-days'
+  '/admin/82brands/system/split-payment', '/admin/82brands/system/host-payouts', '/admin/82brands/system/weather', '/admin/82brands/system/reminders', '/admin/82brands/system/planner', '/admin/82brands/system/hunts', '/admin/82brands/system/bookings', '/admin/82brands/system/guests', '/admin/82brands/system/test-lab', '/admin/82brands/system/pipeline', '/admin/82brands/trip-days', '/admin/82brands/trip-days/incidents', '/admin/82brands/trip-days/runbooks'
 ]
 
 /** Pages for one record each, found in the database when the gate runs */
@@ -30,6 +30,7 @@ export const PARTNER_PAGES = [
 
 /** Pages the gate can't reach, with why */
 export const SKIPPED = {
+  '/admin/[tenant_slug]/trip-days/incidents/[id]': 'needs an incident; scripts/incident-check.mjs runs axe on one at both widths (#1113)',
   '/admin/[tenant_slug]/system/verify/[id]': 'needs a sent pack; scripts/verify-check.mjs runs axe on one at each step, at both widths (#1106)',
   '/admin/[tenant_slug]/system/atlas/[id]': 'needs an entry; scripts/atlas-check.mjs runs axe on one at both widths (#1109)',
   '/admin/[tenant_slug]/system/pipeline/[id]': 'needs a lead; scripts/pipeline-check.mjs runs axe on one at both widths (#1095)',

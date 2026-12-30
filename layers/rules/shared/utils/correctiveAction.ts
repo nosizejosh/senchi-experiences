@@ -61,7 +61,7 @@ export const LASTING = {
   setting: { label: 'A setting', picked: true, help: 'Change it on its page first, then choose it here.' },
   partner_status: { label: 'A partner\'s status', picked: true, help: 'Pause or end the agreement, or have its instant booking paused, then choose it here.' },
   test: { label: 'A test', picked: false, help: 'Its name, and the pull request that added it.' },
-  runbook_step: { label: 'A runbook step', picked: false, help: 'Which runbook, and which step.' },
+  runbook_step: { label: 'A runbook step', picked: true, help: 'Change it in Trip days → Runbooks first, then choose it here.' },
   checklist_item: { label: 'A checklist item', picked: false, help: 'Which checklist, and which item.' }
 } as const
 export type LastingKind = keyof typeof LASTING

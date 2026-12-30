@@ -62,6 +62,17 @@ export function driverMessage(s: { code: string, link: string, onDate: string, p
   }
 }
 
+/** News in the words of whoever is on duty, read before it went (#1113) */
+export function newsMessage(s: { code: string, link: string, words: string, brand: BrandNames }): Message {
+  const words = /[.!?]$/.test(s.words) ? s.words : `${s.words}.`
+  return {
+    template: template('trip_news', [s.code, words], { link: bookingSuffix(s.link) }),
+    sms: `${brandLead(s.brand)}: ${words} ${s.code}. ${s.link}`,
+    subject: `News about your trip (${s.code})`,
+    text: [words, '', `Your booking: ${s.link}`, '', brandSignOff(s.brand, null)].join('\n')
+  }
+}
+
 /** Whoever is on duty */
 export function dutyMessage(s: { id: string, title: string, what: string, minutes: number, base: string, brand: BrandNames }): Message {
   const path = `82brands/trip-days?call=${s.id}`
