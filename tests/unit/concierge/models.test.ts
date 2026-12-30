@@ -5,7 +5,7 @@
  * loop gives up (no reply) rather than run past its calls.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ModelError, TurnError, modelCall, runTurn, type ModelAnswer, type ModelCall } from '../../../layers/concierge/server/utils/conciergeModels'
+import { ModelError, THINKING_ROOM, TurnError, modelCall, runTurn, type ModelAnswer, type ModelCall } from '../../../layers/concierge/server/utils/conciergeModels'
 
 const tools = [{ name: 'price_plan', description: 'Prices', parameters: { type: 'object', properties: { stops: { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { product: { type: 'string' } }, additionalProperties: false }] } } } } }]
 const conversation = [
@@ -70,6 +70,70 @@ describe('Gemini', () => {
     expect(JSON.stringify(body.tools)).not.toContain('anyOf')
     expect(body.contents[2]).toEqual({ role: 'user', parts: [{ functionResponse: { name: 'price_plan', response: { content: '{"total":"GH₵822"}' } } }] })
     expect(a.text).toBe('GH₵822 for two.')
+  })
+})
+
+/** #1280: Haiku 5.5's thinking used up the Sales desk's 800 tokens, and nine first contacts and quotes came back with no words at all */
+describe('a model that thinks (#1280)', () => {
+  const ask = { model: 'm', system: 'S', messages: [{ role: 'user' as const, text: 'hi' }], tools, maxOutputTokens: 800, thinkingRoom: THINKING_ROOM }
+  const use = { input_tokens: 10, output_tokens: 800 }
+  const PROVIDERS = {
+    anthropic: { room: (b: Record<string, never>) => b.max_tokens, thoughtOnly: { stop_reason: 'max_tokens', content: [{ type: 'thinking', thinking: '', signature: 'sig' }], usage: use }, half: { stop_reason: 'max_tokens', content: [{ type: 'text', text: 'MESSAGE' }], usage: use }, declined: { stop_reason: 'refusal', content: [], usage: use }, whole: { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '', signature: 'sig' }, { type: 'text', text: 'Hello.' }], usage: use } },
+    openai: { room: (b: Record<string, never>) => b.max_completion_tokens, thoughtOnly: { choices: [{ finish_reason: 'length', message: { content: '' } }] }, half: { choices: [{ finish_reason: 'length', message: { content: 'MESSAGE' } }] }, declined: { choices: [{ finish_reason: 'content_filter', message: { content: null } }] }, whole: { choices: [{ finish_reason: 'stop', message: { content: 'Hello.' } }] } },
+    gemini: { room: (b: { generationConfig: { maxOutputTokens: number } }) => b.generationConfig.maxOutputTokens, thoughtOnly: { candidates: [{ finishReason: 'MAX_TOKENS', content: {} }] }, half: { candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'MESSAGE' }] } }] }, declined: { candidates: [{ finishReason: 'SAFETY' }] }, whole: { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Hello.' }] } }] } }
+  }
+  for (const [provider, p] of Object.entries(PROVIDERS) as Array<['anthropic' | 'openai' | 'gemini', typeof PROVIDERS['anthropic']]>) {
+    it(`${provider}: room to think on top of the words, and half an answer isn't one`, async () => {
+      const call = modelCall({ provider, apiKey: 'k' })
+      const calls = standIn(p.whole)
+      expect(await call(ask)).toMatchObject({ text: 'Hello.' })
+      expect((await call(ask)).stopped).toBeUndefined()
+      expect(p.room(JSON.parse(String(calls[0]!.init.body)))).toBe(4800)
+      for (const [answer, why] of [[p.thoughtOnly, 'cut_off'], [p.half, 'cut_off'], [p.declined, 'declined']] as const) {
+        standIn(answer)
+        expect((await call(ask)).stopped).toBe(why)
+        const r = await runTurn({ ...ask, call, history: ask.messages, maxCalls: 6, exec: async () => '' })
+        expect(r).toMatchObject({ reply: null, stopped: why, calls: 1 })
+      }
+    })
+  }
+  it('Anthropic\'s thinking goes back unchanged with the tool\'s answer', async () => {
+    const content = [{ type: 'thinking', thinking: '', signature: 'sig-1' }, { type: 'text', text: 'Let me price it.' }, { type: 'tool_use', id: 't1', name: 'price_plan', input: { stops: ['a'] } }]
+    const bodies: Array<{ messages: unknown[] }> = []
+    const answers = [{ stop_reason: 'tool_use', content, usage: use }, { stop_reason: 'end_turn', content: [{ type: 'text', text: 'GH₵822.' }], usage: use }]
+    vi.stubGlobal('fetch', vi.fn(async (_: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)))
+      return new Response(JSON.stringify(answers.shift()))
+    }))
+    const r = await runTurn({ ...ask, call: modelCall({ provider: 'anthropic', apiKey: 'k' }), history: ask.messages, maxCalls: 6, exec: async () => '{}' })
+    expect(r.reply).toBe('GH₵822.')
+    expect(bodies[1]!.messages[1]).toEqual({ role: 'assistant', content })
+  })
+  it('Gemini\'s signature goes back in the part it came in, and any end but STOP isn\'t whole', async () => {
+    const parts = [{ functionCall: { name: 'price_plan', args: { stops: ['a'] } }, thoughtSignature: 'sig-g' }]
+    const bodies: Array<{ contents: unknown[] }> = []
+    const answers = [{ candidates: [{ finishReason: 'STOP', content: { parts } }] }, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'GH₵822.' }] } }] }]
+    vi.stubGlobal('fetch', vi.fn(async (_: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)))
+      return new Response(JSON.stringify(answers.shift()))
+    }))
+    const call = modelCall({ provider: 'gemini', apiKey: 'k' })
+    expect((await runTurn({ ...ask, call, history: ask.messages, maxCalls: 6, exec: async () => '{}' })).reply).toBe('GH₵822.')
+    expect(bodies[1]!.contents[1]).toEqual({ role: 'model', parts })
+    for (const why of ['MALFORMED_FUNCTION_CALL', 'OTHER', 'LANGUAGE', 'RECITATION']) {
+      standIn({ candidates: [{ finishReason: why, content: { parts: [{ text: 'Half' }] } }] })
+      expect((await call(ask)).stopped, why).toBe('declined')
+    }
+  })
+  it('a tool call cut off part way is never run', async () => {
+    const exec = vi.fn(async () => '{}')
+    standIn({ stop_reason: 'max_tokens', content: [{ type: 'tool_use', id: 't1', name: 'price_plan', input: {} }], usage: use })
+    expect(await runTurn({ ...ask, call: modelCall({ provider: 'anthropic', apiKey: 'k' }), history: ask.messages, maxCalls: 6, exec })).toMatchObject({ reply: null, stopped: 'cut_off' })
+    expect(exec).not.toHaveBeenCalled()
+  })
+  it('Gemini\'s thinking is counted in what a call cost', async () => {
+    standIn({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Hi' }] } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 9, thoughtsTokenCount: 300 } })
+    expect((await modelCall({ provider: 'gemini', apiKey: 'k' })(ask)).usage.outputTokens).toBe(309)
   })
 })
 

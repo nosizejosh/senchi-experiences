@@ -626,3 +626,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Now |
 |---|---|---|
 | A low-rated product taken off sale, R19's own response, left the lowest average where it was | The measure averaged every product with ratings, and no check took one off sale | It counts only products on sale, and a day keeps its first answer. `measures-check.mjs` takes a low-rated product off sale and sees the lowest move on |
+
+## A model that thinks can use up its tokens and say nothing (30 Dec 2026, #1280)
+
+| What happened | Why | Now |
+|---|---|---|
+| In the Sales desk's first real run, nine of 67 cases came back empty and others stopped in the middle of a word; two of those passed | Haiku 5.5's thinking counts toward `max_tokens` (800), and the adapter never read `stop_reason`. The stand-in model never thinks, so every check was green | Room to think on top of the words; an answer that stopped part way is no answer (`models.test.ts`, three providers). A new model: read its migration guide, and run a set before relying on it |

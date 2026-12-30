@@ -10,6 +10,6 @@ export function staffState(rules: AiDeskRules, ready: { keySet: boolean, tested:
   return { on: !why, why, spentPesewas, capPesewas, near: spentPesewas >= capPesewas * rules.alertPercent / 100 }
 }
 
-/** Why a call gave no answer: it was still asking for tools at its last call, or the model said nothing */
-export const noAnswerReason = (r: { calls: number, messages: Array<{ role: string }> } | null, limit: number) =>
-  r && r.calls >= limit && r.messages.at(-1)?.role === 'tool' ? 'too_many' as const : 'failed' as const
+/** Why a call gave no answer: it ran out of tokens part way, the provider's safeguards stopped it, it was still asking for tools at its last call, or it said nothing */
+export const noAnswerReason = (r: { calls: number, messages: Array<{ role: string }>, stopped?: 'cut_off' | 'declined' } | null, limit: number) =>
+  r?.stopped ?? (r && r.calls >= limit && r.messages.at(-1)?.role === 'tool' ? 'too_many' as const : 'failed' as const)
