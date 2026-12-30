@@ -84,22 +84,18 @@ Design: the "Near you says where you are (#889)" row of the canvas, B.
 
 **Credits.** Natural Earth asks for none; GeoNames is CC BY 4.0. Both are named under the map.
 
-## The place service (#1270, D469)
+## Places and real roads (#1270, D467)
 
-One door to places and roads for the server, whichever provider is behind it.
+With a map company chosen in System → Planner, typing also finds landmarks, hotels and addresses, and Home's cards and the sheet's road use minutes by the real road. All of it is [79 Places and roads](79-places.md). What changes here:
 
-| File | What it does |
-| --- | --- |
-| `layers/catalogue/server/services/places/types.ts` | `PlaceService`: `suggest(typed, near?)`, `locate(id)`, `reverse(lat, lng)`, `roads(from, to[])` (minutes and km, one answer for each `to`, null where there is no road) |
-| `layers/catalogue/server/services/places/builtin.ts` | The towns above and `travelMinutes()`; no network and no key |
-| `layers/catalogue/server/utils/placeService.ts` | `placeService()`: the built-in one with System → Planner's travel estimates |
-| `layers/catalogue/server/utils/nearQuery.ts` | `near` and `within_minutes` on the public API and the MCP tools ([31](31-public-api.md)) |
-
-The Near you sheet and the /near pages still work it out in the browser from the same functions, so the API and the pages say the same time.
+- `NearFrom` gains `spot` (a landmark, hotel or address: "You, at Accra Mall") and `visit` (a place whose company doesn't let it be kept, or shown on our map: the phone remembers the nearest town instead).
+- `byTravel(…, known)` takes minutes by slug and falls back to `travelMinutes()`; `roadStops()` uses the minutes a card already has, so the road and the cards always agree.
+- The /near pages and the planner keep the estimate for now.
+- The public API and the MCP tools take the same places as `near` (D469, [31](31-public-api.md)): `layers/catalogue/server/utils/nearQuery.ts`.
 
 ## Privacy
 
-The phone's place never leaves the phone: it is rounded, named from our own list and kept in `localStorage` with that name, and the sorting happens in the browser. No maps or geocoding service is called; `scripts/flow-check.mjs` reads every request after **Near me** for the place or its name.
+The phone's place never leaves the phone: it is rounded, named from our own list and kept in `localStorage` with that name, and the sorting happens in the browser. No maps or geocoding service is told of it; `scripts/flow-check.mjs` reads every request after **Near me** for the place or its name. **A place that is typed** goes to our server only when a map company is chosen (D467), and the privacy notice then says so and names the company.
 
 ## Checks
 

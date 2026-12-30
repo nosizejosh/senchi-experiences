@@ -6,19 +6,23 @@
  * puts it right; typing finds any other, and the map takes a tap or a pin.
  *
  * Near me asks the phone for its place only when tapped, keeps it to about a
- * kilometre and names it from our own list, all on this phone: no place is
- * sent anywhere. Planning from abroad shows prices in pounds, dollars or euros
+ * kilometre and names it from our own list, all on this phone: that place is
+ * sent nowhere. **What is typed** is found in our own list here too; only when a
+ * map company is chosen in System → Planner (#1270, D467) is it also looked up,
+ * through our own server, for landmarks, hotels and addresses. Planning from abroad shows prices in pounds, dollars or euros
  * beside the cedis. Loaded only when opened. Guest page: no Nuxt UI.
  */
 import type { Foreign } from '../../shared/utils/fx'
 import type { NearFrom } from '../../shared/utils/nearYou'
+import { ghanaPostCode, PLACE_TERMS, type PlacesNow, type PlaceSuggestion } from '../../shared/utils/places'
 import type { RoadRules } from '../../shared/utils/plannerDefaults'
-import { fromTown, nameSpot, searchTowns, townsAround } from '../lib/ghanaTowns'
+import { fromTown, nameSpot, nearestTown, searchTowns, townsAround } from '../lib/ghanaTowns'
 import { MAP_TILES } from '../lib/nearMap'
 import { roadPath, roadStops, roadX } from '../lib/nearRoad'
 
-const props = defineProps<{ from: NearFrom | null, items: Array<{ name: string, place?: { lat: number, lng: number } | null }>, road: RoadRules }>()
-const emit = defineEmits<{ chose: [NearFrom | null], close: [] }>()
+const props = defineProps<{ from: NearFrom | null, items: Array<{ name: string, place?: { lat: number, lng: number } | null, minutes?: number | null }>, road: RoadRules, places: PlacesNow }>()
+/** The second: what the phone may remember, when that isn't the place itself */
+const emit = defineEmits<{ chose: [from: NearFrom | null, keep?: NearFrom | null], close: [] }>()
 const sheet = ref<{ close: () => void } | null>(null)
 const problem = ref<string | null>(null)
 const finding = ref(false)
@@ -45,8 +49,8 @@ const whyNot = (code?: number): string =>
 const currency = useState<Foreign | null>('fx-currency', () => null)
 
 /** Chosen in words or by a tap on a name: the guest has told me, so the sheet goes */
-function choose(f: NearFrom | null) {
-  emit('chose', f)
+function choose(f: NearFrom | null, keep: NearFrom | null = f) {
+  emit('chose', f, keep)
   sheet.value?.close()
 }
 const heading = computed(() => !props.from ? 'Where are you starting from?' : props.from.name === UNNAMED ? 'Your road from here' : `Your road from ${props.from.name}`)
@@ -71,6 +75,25 @@ const toPlace = (p: { slug: string, name: string, lat: number, lng: number }): N
 const nearby = computed(() => props.from ? [...townsAround(props.from, NEARBY).map(fromTown), ...(props.from.slug !== AIRPORT_SLUG && inAccra(props.from, props.road.accraKm) ? [toPlace(airport)] : [])] : START_PLACES.map(toPlace))
 const typed = ref('')
 const found = computed(() => searchTowns(typed.value, 6, props.from))
+
+/* Landmarks, hotels and addresses from a map company, under our own towns (#1270, D467) */
+const code = computed(() => ghanaPostCode(typed.value))
+const { more, looking, placing, place } = usePlaceSearch(typed, () => found.value.map(t => t.name), () => props.from, () => props.places)
+async function chooseFound(s: PlaceSuggestion) {
+  problem.value = null
+  const spot = await place(s)
+  if (spot === 'busy') return
+  if (!spot) {
+    problem.value = 'I couldn\'t put that place on the road just now. Try again, or pick a town.'
+    return
+  }
+  // Starting at Kotoka puts an airport pick-up on the plan, whoever's list it came from
+  if (s.kind === 'airport' && straightKm(spot, airport) < 3) return choose(toPlace(airport))
+  if (PLACE_TERMS[props.places.provider].onPhone) return choose(spot)
+  const town = nearestTown(spot, props.road.nameWithinKm)?.town
+  choose({ ...spot, visit: true }, town ? fromTown(town) : null)
+}
+const first = () => found.value[0] ? choose(fromTown(found.value[0])) : more.value[0] && chooseFound(more.value[0])
 
 const head = ref<HTMLElement | null>(null)
 const abroadOpen = ref(false)
@@ -110,8 +133,10 @@ const mapping = ref(false)
 const pinned = ref<NearFrom | null>(null)
 const mapHead = ref<HTMLElement | null>(null)
 const mapButton = ref<HTMLElement | null>(null)
+/** A map company's place isn't put on our own map (`visit`): its terms */
+const onMap = computed(() => props.from?.visit ? null : props.from)
 async function openMap() {
-  pinned.value = props.from
+  pinned.value = onMap.value
   mapping.value = true
   await nextTick()
   mapHead.value?.focus()
@@ -150,7 +175,7 @@ function cedisOnly() {
 
     <template v-if="mapping">
       <p class="px-5 pb-3 text-sm text-ds-ink-muted">Tap where you are, or drag the pin.</p>
-      <LazyNearYouMap v-model="pinned" :start="from" :within="road.nameWithinKm" />
+      <LazyNearYouMap v-model="pinned" :start="onMap" :within="road.nameWithinKm" />
       <p class="px-5 py-4 font-heading text-lg font-extrabold" role="status">{{ pinned ? placeWords(pinned, road.outKm) : 'No pin yet' }}</p>
       <p v-if="!MAP_TILES" class="px-5 pb-4 text-[0.8125rem] text-ds-ink-muted">The map is my own drawing, and roughly right. Shapes: <a class="underline" href="https://www.naturalearthdata.com" rel="noopener">Natural Earth</a>. Towns: <a class="underline" href="https://www.geonames.org" rel="noopener">GeoNames</a>.</p>
     </template>
@@ -193,11 +218,15 @@ function cedisOnly() {
       <div class="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="n-near">
         <button v-for="p in nearby" :key="p.name" type="button" class="n-chip" data-town @click="choose(p)">{{ p.name }}</button>
       </div>
-      <label class="sr-only" for="n-type">Another town</label>
-      <input id="n-type" v-model="typed" type="search" class="n-type mt-3" placeholder="Another town" autocomplete="off" enterkeyhint="search" maxlength="40" @keydown.enter.prevent="found[0] && choose(fromTown(found[0]))">
-      <div v-if="typed.trim()" class="mt-1" role="group" aria-label="Towns found">
+      <label class="sr-only" for="n-type">{{ places.on ? 'Another place' : 'Another town' }}</label>
+      <input id="n-type" v-model="typed" type="search" class="n-type mt-3" :placeholder="places.on ? 'A town, landmark, hotel or address' : 'Another town'" autocomplete="off" enterkeyhint="search" :maxlength="places.on ? 80 : 40" @keydown.enter.prevent="first">
+      <p v-if="places.name" class="mt-1 text-[0.8125rem] text-ds-ink-muted">What you type here is also looked up with {{ places.name }}.</p>
+      <div v-if="typed.trim()" class="mt-1" role="group" :aria-label="places.on ? 'Places found' : 'Towns found'">
         <button v-for="t in found" :key="t.name" type="button" class="n-found" data-found @click="choose(fromTown(t))"><b>{{ t.name }}</b> <span class="text-ds-ink-muted">{{ t.region }}</span></button>
-        <p v-if="!found.length" class="py-3 text-sm" role="status">I don't know that town yet. Try a bigger one nearby, or set it on the map.</p>
+        <button v-for="s in more" :key="s.id" type="button" class="n-found" data-place :disabled="placing" @click="chooseFound(s)"><b>{{ s.name }}</b> <span class="text-right text-ds-ink-muted">{{ s.area }}</span></button>
+        <p v-if="more.length && places.credit" class="pt-1 text-right text-[0.8125rem] text-ds-ink-muted" translate="no">{{ places.credit }}</p>
+        <p v-if="looking" class="py-3 text-sm" role="status">Looking…</p>
+        <p v-else-if="!found.length && !more.length" class="py-3 text-sm" role="status">{{ code ? 'I can\'t read a GhanaPost GPS address yet. Type the area, or set it on the map.' : places.on ? 'I can\'t find that place. Try the town, or set it on the map.' : 'I don\'t know that town yet. Try a bigger one nearby, or set it on the map.' }}</p>
       </div>
       <div class="mt-3 flex flex-wrap gap-2">
         <button ref="mapButton" type="button" class="n-chip" @click="openMap">

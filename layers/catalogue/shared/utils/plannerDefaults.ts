@@ -8,6 +8,7 @@
  *
  * Times of day are minutes after midnight, Ghana time (420 is 07:00).
  */
+import { PLACES_OFF, type PlacesNow } from './places'
 import { KEEP_DEFAULTS, type KeepRules } from '../../../themes/shared/utils/keepOnPhone'
 
 /** How the planner lays out a day (`dayLayout.ts`) */
@@ -120,6 +121,6 @@ export interface DeckRules {
 export const DECK_DEFAULTS: DeckRules = { deckMax: 10 }
 
 /** Everything a planner page needs, as `GET /api/planner-rules` sends it */
-export interface PlannerRules { day: DayRules, road: RoadRules, pickup: PickupRules, deck: DeckRules, /** When the app is offered (#980) */ keep: KeepRules }
+export interface PlannerRules { day: DayRules, road: RoadRules, pickup: PickupRules, deck: DeckRules, /** When the app is offered (#980) */ keep: KeepRules, /** Who finds places and roads (#1270, D467) */ places: PlacesNow }
 
-export const PLANNER_DEFAULTS: PlannerRules = { day: DAY_DEFAULTS, road: ROAD_DEFAULTS, pickup: PICKUP_DEFAULTS, deck: DECK_DEFAULTS, keep: KEEP_DEFAULTS }
+export const PLANNER_DEFAULTS: PlannerRules = { day: DAY_DEFAULTS, road: ROAD_DEFAULTS, pickup: PICKUP_DEFAULTS, deck: DECK_DEFAULTS, keep: KEEP_DEFAULTS, places: PLACES_OFF }

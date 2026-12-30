@@ -3,6 +3,7 @@ import { WEATHER_RULES } from '../../layers/booking/shared/utils/weatherRules'
 import { REMINDER_RULES } from '../../layers/booking/shared/utils/reminderRules'
 import { LIVE_DAY_RULES } from '../../layers/booking/shared/utils/liveDayRules'
 import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES } from '../../layers/catalogue/shared/utils/plannerRules'
+import { PLACE_RULES } from '../../layers/catalogue/shared/utils/placeRules'
 import { PERCENT_RULES } from '../../layers/catalogue/shared/utils/percentRules'
 import { PARTNER_SCHEDULE_RULES } from '../../layers/catalogue/shared/utils/partnerScheduleRules'
 import { GROUP_RULES } from '../../layers/groups/shared/utils/groupRules'
@@ -46,7 +47,7 @@ import { CORRECTIVE_RULES } from '../../layers/rules/shared/utils/correctiveActi
  * `/api/admin/rules/<key>` and the page's `<AdminRuleSettings group="…">`
  * name one of these. Add a group here when its area moves to settings.
  */
-export const RULE_GROUPS: Record<string, RuleGroup<RuleValues>> = Object.fromEntries(([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, KEEP_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, HUNT_RULES, AROUND_RULES, AROUND_HOST_RULES, ORGANISER_RULES, SCOUT_RULES, PACK_RULES, VERIFY_RULES, ATLAS_RULES, PIPELINE_RULES, SALES_DESK_RULES, TRIP_DAY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, PERCENT_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, HOST_CHARGE_RULES, COMPANY_RULES, REFUND_RULES, RETENTION_RULES, ACTIVITY_KEEP_RULES, ACTIVITY_ALERT_RULES, MESSAGE_RULES, IN_STAY_RULES, RATING_RULES, PLAYBOOK_RULES, APPROVAL_RULES, CONTROL_ROOM_RULES, CORRECTIVE_RULES, ...Object.values(AI_DESK_RULES)] as unknown as RuleGroup<RuleValues>[]).map(g => [g.key, g]))
+export const RULE_GROUPS: Record<string, RuleGroup<RuleValues>> = Object.fromEntries(([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PLACE_RULES, PICKUP_RULES, DECK_RULES, KEEP_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, HUNT_RULES, AROUND_RULES, AROUND_HOST_RULES, ORGANISER_RULES, SCOUT_RULES, PACK_RULES, VERIFY_RULES, ATLAS_RULES, PIPELINE_RULES, SALES_DESK_RULES, TRIP_DAY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, PERCENT_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, HOST_CHARGE_RULES, COMPANY_RULES, REFUND_RULES, RETENTION_RULES, ACTIVITY_KEEP_RULES, ACTIVITY_ALERT_RULES, MESSAGE_RULES, IN_STAY_RULES, RATING_RULES, PLAYBOOK_RULES, APPROVAL_RULES, CONTROL_ROOM_RULES, CORRECTIVE_RULES, ...Object.values(AI_DESK_RULES)] as unknown as RuleGroup<RuleValues>[]).map(g => [g.key, g]))
 
 export function ruleGroupOf(key: string | undefined): RuleGroup<RuleValues> {
   const g = key ? RULE_GROUPS[key] : undefined

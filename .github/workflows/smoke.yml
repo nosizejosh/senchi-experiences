@@ -195,6 +195,11 @@ jobs:
       NUXT_WEATHER_USER_AGENT: SenchiCI/1.0 ci@example.com
       # Channel calendars (#65, D316): a stand-in Airbnb that scripts/channel-check.mjs runs on this port; honoured only on localhost outside production
       NUXT_CHANNEL_TEST_BASE: http://localhost:4016
+      # Finding places and roads (#1270, D467): a stand-in Photon and OSRM that scripts/places-check.mjs runs on this port, and
+      # a made-up Google key it looks for where no key may be. Our own list answers until that check chooses otherwise
+      NUXT_PLACES_OSM_SEARCH_URL: http://localhost:4020
+      NUXT_PLACES_OSM_ROADS_URL: http://localhost:4020
+      NUXT_PLACES_GOOGLE_KEY: ci-places-google-dummy
       # The AI concierge (#61, D250): on, so guest pages are measured as guests will get them; its model is a
       # stand-in that scripts/concierge-check.mjs runs on this port, honoured only on localhost outside production.
       # Elsewhere nothing listens there, so the planner falls back to its own reply, as when a provider fails
@@ -1825,6 +1830,14 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           # Leaves it on, with five trips: the money group uses them in a browser, the lighthouse-trips group scores one's page (.around-page)
           KEEP_AROUND=1 SERVER_LOG=server.log NODE_ENV=test node scripts/around-check.mjs http://localhost:3000
+
+      - name: Finding places and roads, who may ask, what is kept and what is never sent (#1270, D467)
+        if: matrix.group == 'rules'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/places-check.mjs http://localhost:3000
 
       - name: People around on a phone (#935)
         if: matrix.group == 'money'

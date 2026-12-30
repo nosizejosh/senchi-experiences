@@ -7,6 +7,7 @@
  * quotes follow a change within a minute; a booking keeps the day it was
  * made with. docs/manual/04-platform-switches.md#the-planner
  */
+const status = ref<{ refresh: () => Promise<void> } | null>(null)
 </script>
 
 <template>
@@ -19,6 +20,10 @@
     </div>
     <AdminRuleSettings group="planner_day" />
     <AdminRuleSettings group="near_you" />
+    <div class="space-y-2">
+      <AdminRuleSettings group="places" @saved="status?.refresh()" />
+      <AdminPlacesStatus ref="status" />
+    </div>
     <AdminRuleSettings group="airport_pickup" />
     <AdminRuleSettings group="planner" />
     <AdminRuleSettings group="trails" />

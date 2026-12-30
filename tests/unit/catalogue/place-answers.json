@@ -1,0 +1,65 @@
+{
+  "mapboxForward": {
+    "_shape": "https://docs.mapbox.com/api/search/geocoding/#geocoding-response-object",
+    "type": "FeatureCollection",
+    "features": [
+      { "type": "Feature", "id": "dXJuOm1ieHN0cjox", "geometry": { "type": "Point", "coordinates": [-0.1824, 5.5571] }, "properties": { "mapbox_id": "dXJuOm1ieHN0cjox", "feature_type": "street", "name": "Oxford Street", "place_formatted": "Accra, Greater Accra Region, Ghana", "coordinates": { "longitude": -0.1824, "latitude": 5.5571 }, "context": { "neighborhood": { "name": "Osu" }, "place": { "name": "Accra" }, "region": { "name": "Greater Accra Region", "region_code": "AA" }, "country": { "name": "Ghana", "country_code": "GH" } } } },
+      { "type": "Feature", "id": "dXJuOm1ieGxvYzox", "geometry": { "type": "Point", "coordinates": [-1.6, 6.7] }, "properties": { "mapbox_id": "dXJuOm1ieGxvYzox", "feature_type": "locality", "name": "Oxford", "coordinates": { "longitude": -1.6, "latitude": 6.7 }, "context": { "place": { "name": "Kumasi" }, "region": { "name": "Ashanti Region" }, "country": { "name": "Ghana", "country_code": "GH" } } } }
+    ]
+  },
+  "mapboxMatrix": {
+    "_shape": "https://docs.mapbox.com/api/navigation/matrix/#matrix-response-object",
+    "code": "Ok",
+    "durations": [[5460.2, 6720.4, null]],
+    "distances": [[86412.3, 104020.1, null]]
+  },
+  "googleAutocomplete": {
+    "_shape": "https://developers.google.com/maps/documentation/places/web-service/place-autocomplete",
+    "suggestions": [
+      { "placePrediction": { "placeId": "ChIJexampleKempinski01", "text": { "text": "Kempinski Hotel Gold Coast City, Gamel Abdul Nasser Avenue, Accra, Ghana" }, "structuredFormat": { "mainText": { "text": "Kempinski Hotel Gold Coast City" }, "secondaryText": { "text": "Gamel Abdul Nasser Avenue, Accra, Ghana" } }, "types": ["hotel", "lodging", "point_of_interest", "establishment"] } },
+      { "placePrediction": { "placeId": "ChIJexampleKotoka0001", "structuredFormat": { "mainText": { "text": "Kotoka International Airport" }, "secondaryText": { "text": "Accra, Ghana" } }, "types": ["airport", "point_of_interest", "establishment"] } },
+      { "queryPrediction": { "text": { "text": "kempinski accra" } } }
+    ]
+  },
+  "googleDetails": {
+    "_shape": "https://developers.google.com/maps/documentation/places/web-service/place-details",
+    "location": { "latitude": 5.5566, "longitude": -0.1969 },
+    "addressComponents": [
+      { "longText": "Accra", "shortText": "Accra", "types": ["locality", "political"] },
+      { "longText": "Greater Accra Region", "shortText": "Greater Accra Region", "types": ["administrative_area_level_1", "political"] },
+      { "longText": "Ghana", "shortText": "GH", "types": ["country", "political"] }
+    ]
+  },
+  "googleMatrix": [
+    { "originIndex": 0, "destinationIndex": 2, "status": {}, "condition": "ROUTE_NOT_FOUND" },
+    { "originIndex": 0, "destinationIndex": 1, "status": {}, "distanceMeters": 104770, "duration": "7260s", "condition": "ROUTE_EXISTS" },
+    { "status": {}, "distanceMeters": 85920, "duration": "5880s", "condition": "ROUTE_EXISTS" }
+  ],
+  "photon": {
+    "_shape": "https://github.com/komoot/photon#search-results",
+    "type": "FeatureCollection",
+    "features": [
+      { "type": "Feature", "geometry": { "type": "Point", "coordinates": [-0.1422, 5.5606] }, "properties": { "osm_type": "W", "osm_id": 1, "osm_key": "natural", "osm_value": "beach", "name": "Labadi Beach", "city": "Accra", "state": "Greater Accra Region", "country": "Ghana", "countrycode": "GH" } },
+      { "type": "Feature", "geometry": { "type": "Point", "coordinates": [-0.1425, 5.5607] }, "properties": { "osm_type": "N", "osm_id": 2, "osm_key": "tourism", "osm_value": "attraction", "name": "Labadi Beach", "city": "Accra", "state": "Greater Accra Region", "country": "Ghana", "countrycode": "GH" } },
+      { "type": "Feature", "geometry": { "type": "Point", "coordinates": [-0.1437, 5.5627] }, "properties": { "osm_type": "W", "osm_id": 3, "osm_key": "tourism", "osm_value": "hotel", "name": "Labadi Beach Hotel", "city": "Accra", "state": "Greater Accra Region", "country": "Ghana", "countrycode": "GH" } },
+      { "type": "Feature", "geometry": { "type": "Point", "coordinates": [1.2, 6.2] }, "properties": { "osm_type": "N", "osm_id": 4, "osm_key": "place", "osm_value": "village", "name": "Labadi", "state": "Maritime Region", "country": "Togo", "countrycode": "TG" } },
+      { "type": "Feature", "geometry": { "type": "Point", "coordinates": [-0.15, 5.56] }, "properties": { "osm_type": "N", "osm_id": 5, "osm_key": "place", "osm_value": "suburb", "name": "La", "city": "Accra", "state": "Greater Accra Region", "country": "Ghana", "countrycode": "GH" } }
+    ]
+  },
+  "osrm": {
+    "_shape": "https://project-osrm.org/docs/v5.24.0/api/#table-service",
+    "code": "Ok",
+    "durations": [[5280.5, null]],
+    "distances": [[86104.2, null]]
+  },
+  "geoapify": {
+    "_shape": "https://apidocs.geoapify.com/docs/geocoding/address-autocomplete/",
+    "results": [
+      { "name": "Accra Mall", "country": "Ghana", "country_code": "gh", "state": "Greater Accra Region", "city": "Accra", "lon": -0.1735, "lat": 5.6212, "result_type": "amenity", "category": "commercial.shopping_mall", "formatted": "Accra Mall, Spintex Road, Accra, Ghana", "address_line1": "Accra Mall", "place_id": "51example" }
+    ]
+  },
+  "geoapifyMatrix": {
+    "_shape": "https://apidocs.geoapify.com/docs/route-matrix/",
+    "sources_to_targets": [[{ "distance": 86500, "time": 5580, "source_index": 0, "target_index": 0 }, { "distance": null, "time": null, "source_index": 0, "target_index": 1 }]]
+  }
+}

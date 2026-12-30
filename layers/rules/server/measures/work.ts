@@ -505,6 +505,13 @@ export async function riskReview(a: Ask): Promise<Worked[]> {
   return riskReviewParts(a.day)
 }
 
+// ---------------------------------------------------------------- places
+
+/** R39, now: look-ups a map company was asked this month, as the place service counted them before each (#1270, D467) */
+export async function placeLookups(a: Ask): Promise<Worked[]> {
+  return [is('', 'count', await count(sql`select coalesce(sum(count), 0) as n from place_use where month = ${`${monthOf(a.day)}-01`}::date`))]
+}
+
 /**
  * Every measure by its name in the rulebook. `now`: how things stand, so only
  * today can be asked about and it is read each hour; the rest are over dates,
@@ -555,5 +562,6 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   personal_data: { work: personalData },
   channel_dependency: { work: channelDependency },
   capa_clocks: { work: capaClocks, now: true },
-  risk_review: { work: riskReview, now: true }
+  risk_review: { work: riskReview, now: true },
+  place_lookups: { work: placeLookups, now: true }
 }

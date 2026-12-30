@@ -13,16 +13,19 @@ import { ROAD_DEFAULTS, type RoadRules } from './plannerDefaults'
 /**
  * Where the guest starts: a place they chose (with its slug when it has a
  * /near page), or a spot from their phone or the map (`found`), named by the
- * nearest town we know and how many kilometres that is (#889, D382).
+ * nearest town we know and how many kilometres that is (#889, D382). `spot`: a
+ * landmark, a hotel or an address, not a town. `visit`: a map company's own
+ * words and point, which its terms keep to this visit and off our own map: the
+ * phone remembers the nearest town on our list instead (#1270, D467).
  */
-export interface NearFrom { slug: string | null, name: string, lat: number, lng: number, found?: true, km?: number | null }
+export interface NearFrom { slug: string | null, name: string, lat: number, lng: number, found?: true, km?: number | null, spot?: true, visit?: true }
 /** What a spot is called when no town we know is near it */
 export const UNNAMED = 'your area'
 /** The chip: "Near Tema", "Near Dodowa, 7 km out" from `outKm` on, "From Tema" when they chose it */
 export const placeWords = (f: NearFrom, outKm: number): string =>
   !f.found || f.name === UNNAMED ? `From ${f.name}` : `Near ${f.name}${f.km != null && f.km >= outKm ? `, ${f.km} km out` : ''}`
 /** Inside a sentence: "You, near Tema", "You, in Tema" */
-export const startWords = (f: NearFrom): string => `${f.found && f.name !== UNNAMED ? 'near' : f.slug === AIRPORT_SLUG ? 'at' : 'in'} ${f.name}`
+export const startWords = (f: NearFrom): string => `${f.found && f.name !== UNNAMED ? 'near' : f.spot || f.slug === AIRPORT_SLUG ? 'at' : 'in'} ${f.name}`
 /** The starting place as the phone kept it, or null for anything else in its place */
 export function keptPlace(raw: string | null): NearFrom | null {
   let v: Record<string, unknown> | null
@@ -38,11 +41,17 @@ export function keptPlace(raw: string | null): NearFrom | null {
   if (!roadReaches(spot)) return null
   // Kept before places had names (#889): "where you are"
   const old = typeof v.name !== 'string' || v.name === 'where you are'
-  if (!old && v.found !== true) return { slug: null, name: (v.name as string).slice(0, 40), lat: Number(v.lat), lng: Number(v.lng) }
+  if (!old && v.found !== true) return { slug: null, name: (v.name as string).slice(0, 40), lat: Number(v.lat), lng: Number(v.lng), ...(v.spot === true ? { spot: true as const } : {}) }
   return { slug: null, name: old ? UNNAMED : (v.name as string).slice(0, 40), ...spot, found: true, km: typeof v.km === 'number' && v.km >= 0 ? Math.round(v.km) : null }
 }
 /** Close enough to drive from: Ghana and its neighbours' near sides (Abidjan to Cotonou, up to Ouagadougou). From London a time by road means nothing */
 export const roadReaches = (p: { lat: number, lng: number }) => p.lat > 4 && p.lat < 12.6 && p.lng > -4.5 && p.lng < 2.6
+
+/**
+ * What of a start may be sent to our server (#1270, D467): a place the guest
+ * chose by name. Where Near me or the map put them never is (D382): null.
+ */
+export const startToSend = (f: NearFrom | null): { lat: number, lng: number } | null => f && !f.found ? { lat: f.lat, lng: f.lng } : null
 
 /** The regions the starting places are in (#540, D262) */
 export type Region = 'Greater Accra' | 'Eastern' | 'Ashanti' | 'Volta'
@@ -146,10 +155,10 @@ export function roundSpot(lat: unknown, lng: unknown): { lat: number, lng: numbe
   return { lat: Math.round(a * 100) / 100, lng: Math.round(b * 100) / 100 }
 }
 
-/** Sorts things by travel time from a place, closest first; things with no place go last, in their order */
-export function byTravel<T extends { place?: { lat: number, lng: number } | null }>(items: T[], from: { lat: number, lng: number }, road: RoadRules = ROAD_DEFAULTS): Array<T & { minutes: number | null }> {
+/** Sorts things by travel time from a place, closest first; things with no place go last, in their order. `known`: minutes by the real road, by slug, where the place service gave them (#1270, D467) */
+export function byTravel<T extends { slug?: string, place?: { lat: number, lng: number } | null }>(items: T[], from: { lat: number, lng: number }, road: RoadRules = ROAD_DEFAULTS, known: Record<string, number> = {}): Array<T & { minutes: number | null }> {
   return items
-    .map((x, i) => ({ ...x, minutes: x.place ? travelMinutes(from, x.place, road) : null, i }))
+    .map((x, i) => ({ ...x, minutes: x.place ? known[x.slug ?? ''] ?? travelMinutes(from, x.place, road) : null, i }))
     .sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity) || a.i - b.i)
     .map(({ i: _i, ...x }) => x as T & { minutes: number | null })
 }

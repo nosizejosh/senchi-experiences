@@ -524,6 +524,15 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { reviewDays: 35, lapseDays: 30 },
     checked: 'daily', response: 'Open a task for the owner with the risk or the paper and its day.',
     level: [on('level', 'A review or a paper due', 1)], owner: PLATFORM_OWNER
+  },
+  {
+    id: 'R39', area: 'money', name: 'What finding places may cost',
+    measure: 'place_lookups', measures: 'Look-ups asked of a map company this month: what a guest typed, a place they chose, and each road.',
+    limits: [{ key: 'lookups', kind: 'number', label: 'A month, at most', unit: 'count', min: 0, max: 1_000_000 }],
+    defaults: { lookups: 10_000 },
+    checked: 'live', response: 'Our own list of towns and the straight line answer until next month or until the limit is raised, and the owner is told.',
+    level: [on('level', 'This month\'s look-ups used up', 1)], owner: PLATFORM_OWNER,
+    built: [{ what: 'No look-up past the limit reaches a map company: our own list answers. OpenStreetMap on our own server isn\'t counted', code: 'layers/catalogue/server/utils/placeService.ts', decision: 'D467', whole: true }]
   }
 ]
 

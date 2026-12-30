@@ -10,6 +10,8 @@ import { stayRateColumns } from './stayRateColumns'
 import { bookingModeNow } from './instantPause'
 import { loadGeoRecords } from './geoRecords'
 import { asksNear, byRoad, readNear, type NearQuery } from './nearQuery'
+import { ROAD_RULES } from '../../shared/utils/plannerRules'
+import { builtinPlaces } from '../places/builtin'
 import { NEAR_KINDS } from '../../shared/utils/nearYou'
 import { placeService } from './placeService'
 import { readDepartures, readStaySpace } from '../../../booking/server/utils/staySpace'
@@ -49,13 +51,15 @@ export async function v1ThemeBySlug(slug: string, origin: string) {
  * `near`, the list is as it was.
  */
 async function listed(q: NearQuery, origin: string, keep: (kind: string) => boolean) {
-  const places = asksNear(q) ? await placeService() : null
-  const start = places && await readNear(q, places)
+  const road = asksNear(q) ? await rulesNow(ROAD_RULES) : null
+  const start = road && readNear(q, road)
   const experiences = (await loadGeoRecords()).experiences.filter(e => keep(e.kind ?? 'experience'))
-  if (!places || !start) return { items: experiences.map(e => v1Experience(e, origin)) }
+  if (!road || !start) return { items: experiences.map(e => v1Experience(e, origin)) }
   // A car or a cake isn't somewhere to go (D262, as on the /near pages): with no travel it comes last, and a limit leaves it out
   const goTo = experiences.map(e => ({ e, ...(NEAR_KINDS.includes(e.kind ?? 'experience') ? { lat: e.lat, lng: e.lng } : {}) }))
-  const sorted = await byRoad<{ e: (typeof experiences)[number], lat?: number | null, lng?: number | null }>(goTo, start.from, start.within, places)
+  // From a town the place service answers, as Home's cards do; from a spot of somebody's own our estimate does, so no map company hears where they are (D382, D467)
+  const sorted = await byRoad<{ e: (typeof experiences)[number], lat?: number | null, lng?: number | null }>(goTo, start.within, async to =>
+    start.from.spot ? builtinPlaces(road).roads(start.from, to) : (await (await placeService()).roads(start.from, to)).answer)
   return { near: v1Near(start.from), items: sorted.map(x => ({ ...v1Experience(x.item.e, origin), travel: v1Travel(x.travel) })) }
 }
 
