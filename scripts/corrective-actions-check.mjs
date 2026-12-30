@@ -202,7 +202,9 @@ async function work() {
   await q(`UPDATE payment_refund SET status = 'failed' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [off.code])
   await look()
   same((await row(called.id)).step, 'void', 'Paystack refused it a day later, so nothing had gone back')
+  await q(`UPDATE payment_refund SET status = 'processed', amount_pesewas = 30000 WHERE reason = 'admin' AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [off.code])
   await gone('processed', 'cancelled', 0)
+  await q(`UPDATE payment_refund SET amount_pesewas = 30000 WHERE status = 'processed' AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [off.code])
   await look()
   same(`${await many('refund')} ${(await newest('refund')).step}`, '3 contain', 'and it does go in the end: a record of its own')
 

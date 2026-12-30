@@ -70,7 +70,7 @@ const rounds = computed(() => props.record.round > 1)
 </script>
 
 <template>
-  <USlideover :open="true" :title="`#${record.number} · ${record.title}`" :description="`${CORRECTIVE_KINDS[record.kind].label}. ${record.owner} has it.${record.round > 1 ? ` It has come back ${record.round === 2 ? 'once' : `${record.round - 1} times`}.` : ''}`" :ui="{ content: 'max-w-xl' }" @update:open="(v: boolean) => { if (!v) emit('close') }">
+  <USlideover :open="true" :title="`#${record.number} · ${record.title}`" :description="`${CORRECTIVE_KINDS[record.kind].label}. ${record.owner} has it.${record.round > 1 ? ` It has come back ${record.round === 2 ? 'once' : `${record.round - 1} times`}.` : ''}`" :ui="{ content: 'max-w-xl', header: 'pe-14' }" @update:open="(v: boolean) => { if (!v) emit('close') }">
     <template #body>
       <div class="space-y-6" :data-corrective-open="record.number">
         <p v-if="error" class="text-sm text-error">It didn't load: {{ error.statusMessage ?? 'try again in a moment' }}</p>

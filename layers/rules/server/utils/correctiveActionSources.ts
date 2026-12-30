@@ -53,7 +53,7 @@ const BACK_FOR = { declined: 'after a partner or the host said no', called_off: 
  * Dec 2026): goodwill given by hand, what a partner's no gave back, and a day
  * staff called off with a full refund, which is for a partner or the weather
  * stopping it. All of a booking's count together, or two halves would pass
- * under the amount; once they have, only what goes back after counts again. A
+ * under the amount; once they have, only what goes back after counts again, unless that record was about money that never went. A
  * guest who cancelled, a weather change, a cheaper day and money paid late or
  * twice aren't failures, and one Paystack refused didn't go.
  */
@@ -65,7 +65,7 @@ export async function moneyBack(since: Date): Promise<Trigger[]> {
       (select array_agg(distinct coalesce(l.supplier_organization_id, l.organization_id)::text) from booking_line l where l.booking_id = b.id and (l.status not in ('declined', 'cancelled') or b.status in ('cancelled', 'refunded'))) as only
     from (select r.id, r.booking_id, r.amount_pesewas, r.created_at, ${WENT_WRONG} as why from payment_refund r join booking b on b.id = r.booking_id where r.created_at >= ${since}) x join booking b on b.id = x.booking_id
     where x.why is not null and x.created_at > coalesce((
-      select max(c.created_at) from payment_refund c join corrective_action_event counted on counted.trigger_key = 'refund:' || c.id where c.booking_id = b.id), '-infinity')
+      select max(c.created_at) from payment_refund c join corrective_action_event counted on counted.trigger_key = 'refund:' || c.id join corrective_action kept on kept.id = counted.action_id where c.booking_id = b.id and kept.step <> 'void'), '-infinity')
     group by b.id order by max(x.created_at)`)
   const host = new Set((await rowsOf<{ id: string }>(sql`select id::text as id from organization where is_host or is_platform`)).map(r => r.id))
   return rows.filter(r => Number(r.pesewas) >= Number(then(r.at).refundCedis) * 100).map((r) => {
