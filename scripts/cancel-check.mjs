@@ -137,7 +137,7 @@ try {
   check(r.json?.keptPesewas === keptOwn + keptPlain && r.json?.refundPesewas === expectRefund, `kept ${r.json?.keptPesewas} = ${keptOwn} (own terms) + ${keptPlain} (policy); refund ${r.json?.refundPesewas} = ${expectRefund}`)
   const balanceRef = v.payments.findLast(p => p.status === 'success').reference
   check(r.json?.perPayment?.[0]?.reference === balanceRef && r.json.perPayment.reduce((n, p) => n + p.amountPesewas, 0) === expectRefund, `taken from the balance first (${JSON.stringify(r.json?.perPayment)})`)
-  check(!JSON.stringify(r.json).includes('024') && !JSON.stringify(r.json).includes('Cancel check guest'), 'the preview carries no contact details')
+  check(!JSON.stringify(r.json).includes('024 000 0003') && !JSON.stringify(r.json).includes('240000003') && !JSON.stringify(r.json).includes('Cancel check guest'), 'the preview carries no contact details')
 
   console.log('== who may cancel: signed out 401, a member 403, an owner without two-step sign-in 403')
   const anon = person(H)

@@ -14,6 +14,8 @@ import { describe, expect, it } from 'vitest'
 const dir = join(__dirname, '../../../scripts')
 const FIXED = /\bsleep\(|new Promise\(\s*\(?\w*\)?\s*=>\s*setTimeout\(|\.waitForTimeout\(/g
 export const fixedWaits = (code: string) => (code.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '').match(FIXED) ?? []).length
+/** The scripts and what they import, as the names fixed-waits.json uses */
+const scripts = ['', 'lib/'].flatMap(sub => readdirSync(join(dir, sub)).filter(f => f.endsWith('.mjs')).map(f => sub + f))
 const most = JSON.parse(readFileSync(join(dir, 'lib/fixed-waits.json'), 'utf8')) as Record<string, number>
 
 describe('fixed waits in scripts/ (#850)', () => {
@@ -25,11 +27,12 @@ describe('fixed waits in scripts/ (#850)', () => {
   it('no script waits with an async test in the page: Playwright takes its promise for a yes and goes straight on (#980)', () => {
     const early = (code: string) => /\.waitForFunction\(\s*async\b/.test(code)
     expect([early('page.waitForFunction(async u => u)'), early('page.waitForFunction(u => u)')]).toEqual([true, false])
-    expect(readdirSync(dir).filter(f => f.endsWith('.mjs') && early(readFileSync(join(dir, f), 'utf8')))).toEqual([])
+    expect(scripts.filter(f => early(readFileSync(join(dir, f), 'utf8')))).toEqual([])
   })
 
   it('no script has more than it had', () => {
-    const risen = readdirSync(dir).filter(f => f.endsWith('.mjs')).map(f => ({ f, n: fixedWaits(readFileSync(join(dir, f), 'utf8')), max: most[f] ?? 0 })).filter(x => x.n > x.max)
+    expect(scripts).toContain('lib/scout-phone.mjs')
+    const risen = scripts.map(f => ({ f, n: fixedWaits(readFileSync(join(dir, f), 'utf8')), max: most[f] ?? 0 })).filter(x => x.n > x.max)
       .map(x => `scripts/${x.f}: ${x.n} fixed waits, at most ${x.max}. Use waitFor() or runJob() from lib/money-test.mjs; if nothing can be observed, say why beside it and raise its number in scripts/lib/fixed-waits.json`)
     expect(risen).toEqual([])
   })

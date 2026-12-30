@@ -7,8 +7,8 @@ Tests for the atlas: every experience we know of, how far each has come, and wha
 ### 0. Two areas and a scout · 5 min · sysadmin
 **Steps:**
 1. **System → Scouts** lists **Senchi to Akosombo**, open. If it doesn't, open it: pin `6.25, 0.075`, 8 km.
-2. Open another, **Atlas test**: pin `6.45, 0.21`, 3 km. Nothing is there, so its numbers are only yours.
-3. Put a scout of your own on **Atlas test** (Scouts test plan, 0).
+2. Open another, `Atlas test`: pin `6.45, 0.21`, 3 km. Nothing is there, so its numbers are only yours.
+3. Put a scout of your own on `Atlas test` (Scouts test plan, 0).
 
 ## A. The grid and the list
 
@@ -16,18 +16,18 @@ Tests for the atlas: every experience we know of, how far each has come, and wha
 **Steps:**
 1. Open **System → Atlas**.
 
-**Expected:** a row for each of the eight kinds, from **On the water** to **Play**, and a column for each open area. Under **Atlas test** every cell reads "0 located · 0 bookable" and "3 more to find", and is coloured.
+**Expected:** a row for each of the eight kinds, from **On the water** to **Play**, and a column for each open area. Under `Atlas test` every cell reads "0 located · 0 bookable" and "3 more to find", and is coloured.
 
 ### A2. Add one from a name · 3 min · sysadmin
 **Steps:**
 1. Tap **Add an experience** and then **Add** with nothing typed.
-2. Name `Test Loom House`, kind **Craft**, where we heard of it `A driver`, and under **Or roughly where** choose **Atlas test**. Tap **Add**.
+2. Name `Test Loom House`, kind **Craft**, where we heard of it `A driver`, and under **Or roughly where** choose `Atlas test`. Tap **Add**.
 
-**Expected:** 1: "Give it a name." 2: "Test Loom House is in the atlas". Its line says **Heard of** and "Needs a pin and a contact.". Craft under **Atlas test** now also says "1 heard of", still with 0 located.
+**Expected:** 1: "Give it a name." 2: "Test Loom House is in the atlas". Its line says **Heard of** and "Needs a pin and a contact.". Craft under `Atlas test` now also says "1 heard of", still with 0 located.
 
 ### A3. A cell opens what is in it · 2 min · sysadmin
 **Steps:**
-1. Tap Craft under **Atlas test**. Copy the address into a new tab. Then tap **Clear**.
+1. Tap Craft under `Atlas test`. Copy the address into a new tab. Then tap **Clear**.
 
 **Expected:** the list shows Test Loom House alone, and so does the new tab. Clear shows everything again.
 
@@ -45,7 +45,7 @@ Tests for the atlas: every experience we know of, how far each has come, and wha
 2. Tap **Add a contact**: `Abena`, `024 123 4567`. Save.
 3. Set **Checked with them on** to today and save. Then **Tried in person on** today with **Try it again**, and save. Then change it to **Good to sell** and save.
 
-**Expected:** 1: still **Heard of**, "Needs a contact." 2: **Located**, "Needs a visit and its pack, or the day you checked it." 3: **Verified**, "Needs somebody to try it."; then still Verified, "Tried once. Needs trying again."; then **Tried**, "Needs a listing guests can book." On the grid, Craft under **Atlas test** says "1 located" and "2 more to find".
+**Expected:** 1: still **Heard of**, "Needs a contact." 2: **Located**, "Needs a visit and its pack, or the day you checked it." 3: **Verified**, "Needs somebody to try it."; then still Verified, "Tried once. Needs trying again."; then **Tried**, "Needs a listing guests can book." On the grid, Craft under `Atlas test` says "1 located" and "2 more to find".
 
 ### B2. What can't be saved · 3 min · sysadmin
 **Steps:**
@@ -67,11 +67,11 @@ Tests for the atlas: every experience we know of, how far each has come, and wha
 **Steps:**
 1. Turn on **None of it is for sale** and save. Look at the grid. Turn it off again and save.
 
-**Expected:** it says "Not for sale." and "Not counted in its area", and Craft under **Atlas test** is back to 0 located. Turned off, it is 1 again.
+**Expected:** it says "Not for sale." and "Not counted in its area", and Craft under `Atlas test` is back to 0 located. Turned off, it is 1 again.
 
 ### B5. A scout's prospect · 5 min · sysadmin
 **Steps:**
-1. As the scout, in **Atlas test**, add a prospect `Test Pottery`, kind Craft, with a contact.
+1. As the scout, in `Atlas test`, add a prospect `Test Pottery`, kind Craft, with a contact.
 2. As yourself, open it in the atlas. Change its name to `Test Clay House` and save. Look at the scout's phone.
 3. Empty the name and save.
 
@@ -113,13 +113,13 @@ Tests for the atlas: every experience we know of, how far each has come, and wha
 
 ### D2. The download · 3 min · sysadmin
 **Steps:**
-1. Choose **Atlas test** as the area. Tap **Download**, type `Testing`, and tap **Download**.
+1. Choose `Atlas test` as the area. Tap **Download**, type `Testing`, and tap **Download**.
 2. In **System → Activity** look for it.
 
 **Expected:** 1: a file named Atlas and today's day, with a line for each entry shown and their contacts. Without two-step sign-in: "Two-step sign-in required". 2: "Atlas downloaded", with your name, how many and "Testing".
 
 ### D3. Tidy up · 2 min · sysadmin
 **Steps:**
-1. In **System → Scouts** close **Atlas test**.
+1. In **System → Scouts** close `Atlas test`.
 
 **Expected:** its column leaves the grid. Its entries are still in the list, and under **In no open area**.

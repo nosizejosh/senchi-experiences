@@ -11,7 +11,7 @@ Use Claude Code's `/code-review` if this session has it. Otherwise:
 
 ## 1. Package what the reviewer may see
 
-Fetch first: `git fetch origin develop`, and merge it if it moved. Another chat may have merged the same fix while you built yours (#772).
+Fetch first: `git fetch origin develop`, and merge it if it moved. A session's clone follows `develop` alone, so a stacked branch's base isn't there after a push and the diff comes out empty: `git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'`, fetch, and look at the diff's size before starting a reviewer (#1047). Another chat may have merged the same fix while you built yours (#772).
 
 ```bash
 mkdir -p /tmp/review-<n>
@@ -40,6 +40,22 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A second try after a lost answer: a refusal of the second doesn't prove the first never landed (#778).
   - A "taken for good" rule names each status it covers, and a check tries each (#806: a payout Paystack had refused counted as sent).
   - A new CSV column: search `scripts/` for every check that compares the whole line (#802: `guest-data-check` would have failed in CI).
+  - A smallest payment, or any floor on paying out: can someone who is leaving still be settled? (#1237: removal said "pay them first" and nothing could pay less than GH₵50.)
+  - A cut-off by age ("older than 7 days is settled"): name what can still be open after it, such as a trip on credit or a refund waiting. (#1237)
+
+- **Standards, more lines** (add new ones here):
+  - Two things open on one record, and one is applied: what happens to the other? List what is still open: can it still be paid, does it still hold a place? (#901: a second weather change held for the same night could still be paid for.)
+  - A retry that gives up after some hours, on something that ends sooner: who is told in between? (#949: an ask about tomorrow ends at midnight, before a day of tries is up.)
+  - A helper that never throws, such as `raiseAttention()`, says nothing about whether it worked: work isn't marked done after calling it without looking. (#949)
+  - "Who counts as the same person" can be good enough to count people and not to keep somebody away. Where a ban or a block hangs off a contact: what does a second booking, or being forgotten, do to it? (#982)
+  - A price shown to a stranger says how many people it is worked out for, and that group is the one the booking would make. (#1070: an open trip was priced for the plan's size, with another number of places.)
+  - A check that counts calls to a stand-in, or rows a job writes, says what else may call it meanwhile (the server's scheduled jobs run during every check): it reads the record it is about, or compares before and after, never an exact total. (#1142: the five-minute sweep made a third ask; it passed locally every time.)
+  - A check that reports "nothing found" says what it didn't look at, and is tried on a merge commit, a shallow clone and something it is unsure of. (#1167: "none found", with our own setting names never looked at.)
+  - A route that asks for something new: find every page and check on the newest `develop` that posts to it, ones merged since the branch was cut too. (#1003: a won lead's rate card, merged meanwhile, could no longer be saved.)
+  - A figure made of other figures: can the published ones be taken away from it, leaving one person's? (#774: a partner's rating gave away the only guest of a product whose own rating was held back.)
+  - Work called off after a send that may have gone: ask who may have heard, not who is marked as told. (#1007: a partner reached just before the server stopped wasn't told of the cancellation.)
+  - Money that arrives late for a change that has since moved: is what it changes still where it was when it was priced? (#1008)
+  - A check that works dates out two ways ("today + 41" and "the Saturday after next month + 7") is run for the weekdays where they meet. (#1050)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
