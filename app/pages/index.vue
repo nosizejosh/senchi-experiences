@@ -52,8 +52,9 @@ const route = useRoute()
 const door = computed(() => route.query.start === 'stays' ? 'stays' : 'experiences')
 /*
  * Near you, from where the guest starts (#131, D182): a place they chose or
- * their phone's area, kept on this phone only, read after the page loads so
- * the first paint is the same for everyone; closest first once chosen.
+ * their phone's area, kept on this phone, read after the page loads so the
+ * first paint is the same for everyone (it goes to our server only for the
+ * road, `roadStart()`, D468); closest first once chosen.
  */
 const from = useState<NearFrom | null>('near-from', () => null)
 const nearOpen = ref(false)

@@ -227,7 +227,7 @@ function cedisOnly() {
       </div>
       <label class="sr-only" for="n-type">{{ places.on ? 'Another place' : 'Another town' }}</label>
       <input id="n-type" v-model="typed" type="search" class="n-type mt-3" :placeholder="places.on ? 'A town, landmark, hotel or address' : 'Another town'" autocomplete="off" enterkeyhint="search" :maxlength="places.on ? 80 : 40" @keydown.enter.prevent="first">
-      <p v-if="places.name" class="mt-1 text-[0.8125rem] text-ds-ink-muted">What you type here is also looked up with {{ places.name }}.</p>
+      <p v-if="places.on" class="mt-1 text-[0.8125rem] text-ds-ink-muted">What you type here is also looked up {{ places.name ? `with ${places.name}` : 'on my own map server' }}, and so is the road from a place you choose.</p>
       <div v-if="typed.trim()" class="mt-1" role="group" :aria-label="places.on ? 'Places found' : 'Towns found'">
         <button v-for="t in found" :key="t.name" type="button" class="n-found" data-found @click="choose(fromTown(t))"><b>{{ t.name }}</b> <span class="text-ds-ink-muted">{{ t.region }}</span></button>
         <button v-for="s in more" :key="s.id" type="button" class="n-found" data-place :disabled="placing" @click="chooseFound(s)"><b>{{ s.name }}</b> <span class="text-right text-ds-ink-muted">{{ s.area }}</span></button>

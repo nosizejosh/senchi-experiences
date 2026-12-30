@@ -92,6 +92,8 @@ const askedAgain = async () => await waitFor(async () => (await ask({ do: 'sugge
 let twoStepWas = null
 const settingsWere = (await db.query(`SELECT * FROM platform_setting WHERE key IN ('rules.places', 'rules.r39')`)).rows
 const useWas = (await db.query('SELECT * FROM place_use')).rows
+// Counted from nought, and put back at the end
+await db.query('DELETE FROM place_use')
 const setTo = async (key, value) => db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()`, [key, value])
 /** What the stand-in answered, this run's and any that was stopped half way: a road kept from it would be read as the real one */
 const began = new Date().toISOString()
@@ -219,6 +221,9 @@ try {
   const chip = page.locator('.near-chip')
   const sheet = page.locator('dialog.near-sheet')
   await chip.tap()
+  const NEAR_SAYS = /I keep only the area, to about a kilometre, and work out the road from it on my own map server/
+  const says = async () => (await sheet.innerText()).replace(/\s+/g, ' ')
+  check(NEAR_SAYS.test(await says()), 'under Near me, before any tap: who hears the area (D468)')
   await sheet.locator('#n-type').fill('zebra')
   await sheet.locator('[data-place]').first().waitFor()
   same(await sheet.locator('[data-place] b').allInnerTexts(), ['Zebra Mall', 'Zebra Mall Hotel'], 'typing finds a landmark and a hotel')
@@ -240,6 +245,7 @@ try {
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'places-road-phone.png') })
   sent.length = 0
   const asksRoad = () => page.waitForRequest(q => q.url().endsWith('/api/places') && q.postDataJSON().do === 'roads', { timeout: 10_000 }).catch(() => null)
+  check(NEAR_SAYS.test(await says()), 'and beside it once a place is chosen')
   let road = asksRoad()
   await sheet.getByRole('button', { name: 'Near me' }).tap()
   await page.waitForFunction(() => document.querySelector('.near-chip')?.innerText.includes('Near Tema'))
@@ -265,6 +271,16 @@ try {
   await sheet.getByRole('button', { name: 'Use this place' }).tap()
   await road
   same(sent.map(q => [q.do, q.from]), [['roads', { lat: 5.67, lng: -0.02 }]], 'and then the road is asked for')
+  await setTo('rules.places', { provider: 'google' })
+  await answersNow('google')
+  await page.evaluate(k => localStorage.removeItem(k), 'senchi:near-from')
+  await page.reload({ waitUntil: 'networkidle' })
+  await chip.tap()
+  const named = await says()
+  check(/look up the road from it with Google\./.test(named) && /also looked up with Google, and so is the road from a place you choose/.test(named), 'with Google chosen, the sheet names Google at both')
+  // A trial tap waits for the sheet to stop moving
+  await sheet.getByRole('button', { name: 'Near me' }).tap({ trial: true })
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'places-google-phone.png') })
   same(errors, [], 'no script error')
 
   console.log('== what is past its time goes at night')
@@ -285,7 +301,7 @@ try {
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
     check(log.includes('[places] osm: failed 500') && log.includes('[places] osm: timeout'), 'the server\'s log says a company failed, and the code')
-    check(![TYPED, 'zebra', 'kumasi zoo', '5.6037', '-0.19,5.6', '5.6712', ...SECRETS].some(s => log.toLowerCase().includes(s)), 'and never what was typed, a place or a key')
+    check(![TYPED, 'zebra', 'kumasi zoo', '5.6037', '-0.19,5.6', '5.6712', '5.67,', '"lat":5.67', ...SECRETS].some(s => log.toLowerCase().includes(s)), 'and never what was typed, a place or a key')
   }
 }
 catch (e) {
@@ -298,6 +314,8 @@ finally {
   await db.query('DELETE FROM product WHERE slug = ANY($1)', [[LUNCH, WALK, FAR, DRAFT]])
   await db.query(`DELETE FROM platform_setting WHERE key IN ('rules.places', 'rules.r39')`)
   for (const s of settingsWere) await db.query('INSERT INTO platform_setting SELECT * FROM jsonb_populate_record(null::platform_setting, $1)', [s])
+  // The server remembers a setting for a while: the next check must not meet this one's map company
+  await answersNow(settingsWere.find(s => s.key === 'rules.places')?.value?.provider ?? 'builtin')
   await db.query(`DELETE FROM setting_change WHERE key = 'rules.places' AND reason = 'Places check'`)
   await forget()
   await db.query('DELETE FROM place_use')
