@@ -187,7 +187,7 @@ try {
   r = await ask(tester, 'how do I report when it will break', '10.66.1.1')
   check(r.status === 200 && r.json?.ended === 'error' && /couldn't answer/.test(r.json.message), `a fixed line, not an error page (got ${r.text})`)
 
-  r = await ask(tester, 'how do I report when it stops short', '10.66.1.1')
+  r = await ask(admin, 'how do I report when it stops short', '10.66.0.1') // not the tester: six questions a minute each
   check(r.status === 200 && r.json?.ended === 'error', `an answer that stopped part way is no answer, and doesn't say the manual lacks it (#1280) (got ${r.text})`)
 
   console.log('== the day\'s limit and the month\'s cap')
