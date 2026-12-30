@@ -14,7 +14,7 @@ import {
 } from '../../shared/utils/correctiveAction'
 import { repoPage } from './correctiveActionScan'
 import { again, correctiveOrg, openCorrectiveAction, type CorrectiveTx } from './correctiveActionOpen'
-import { causesFound, ownersNow, reviewCauses } from './correctiveActionLook'
+import { causesFound, ownersNow, reviewCauses, sinceClosed } from './correctiveActionLook'
 import { ruleLimits } from './rulebook'
 
 /**
@@ -112,7 +112,7 @@ export async function takeStep(id: string, input: StepInput, by: string) {
       step: next, updatedAt: now,
       ...(input.step === 'contain' ? { containedAt: now } : input.step === 'cause' ? { causeAt: now, cause: input.cause } : input.step === 'correct' ? { correctedAt: now } : { closedAt: now, changedKind: lasting!.kind, changedRef: lasting!.ref, checkFrom: new Date(now.getTime() + heldAfterDays(clocks) * DAY_MS) })
     }).where(eq(correctiveAction.id, id))
-    await tx.insert(correctiveActionEvent).values({ organizationId: mine, actionId: id, round: a.round, what: EVENT[input.step], words, pullRequest: input.step === 'correct' && !input.code ? null : pr, facts: { ...(input.cause && input.step === 'cause' ? { cause: input.cause } : {}), ...(lasting ? { changed: lasting.kind, says: lasting.says } : {}) }, doneBy: by })
+    await tx.insert(correctiveActionEvent).values({ organizationId: mine, actionId: id, round: a.round, what: EVENT[input.step], words, pullRequest: input.step === 'correct' && !input.code ? null : pr, facts: { ...(input.cause && input.step === 'cause' ? { cause: input.cause } : {}), ...(lasting ? { changed: lasting.kind, ref: lasting.ref, says: lasting.says } : {}) }, doneBy: by })
     await trace({ action: `corrective.${EVENT[input.step] === 'cause' ? 'cause_found' : EVENT[input.step]}`, level: 'platform', userId: by, subject: { type: 'corrective_action', id } }, tx)
     return next
   })
@@ -153,10 +153,10 @@ async function changesSince(db: Pick<CorrectiveTx, 'select'>, since: Date): Prom
       if (key === CORRECTIVE_RULES.key) return []
       const rule = /^r\d+$/.test(key) ? businessRule(key.toUpperCase()) : null
       const group = rule ? ruleGroupFor(rule) : RULE_GROUPS[key] ?? null
-      // Newest first, so the first with this key is how it is now: one that was put back didn't last
-      const now = settings.find(x => x.key === s.key)!.after
-      const diff = group ? rulesDiff(group, rulesAsMade(group, s.before), rulesAsMade(group, s.after)).filter(d => rulesAsMade(group, now)[d.field] === rulesAsMade(group, s.after)[d.field]) : []
-      if (group ? !diff.length : JSON.stringify(now) !== JSON.stringify(s.after)) return []
+      // Newest first: how it is now, and how it was when the record opened. One that was put back didn't last, nor did putting it back change anything
+      const [now, first] = [settings.find(x => x.key === s.key)!.after, settings.findLast(x => x.key === s.key)!.before]
+      const diff = group ? rulesDiff(group, rulesAsMade(group, s.before), rulesAsMade(group, s.after)).filter(d => rulesAsMade(group, now)[d.field] === rulesAsMade(group, s.after)[d.field] && rulesAsMade(group, now)[d.field] !== rulesAsMade(group, first)[d.field]) : []
+      if (group ? !diff.length : JSON.stringify(now) !== JSON.stringify(s.after) || JSON.stringify(now) === JSON.stringify(first)) return []
       // A rule's level is a setting; its limit is the number itself
       const limit = !!rule && diff.some(d => rule.limits.some(l => l.key === d.field))
       return [{ kind: limit ? 'rule_limit' as const : 'setting' as const, ref: s.id, at: s.createdAt.toISOString(), says: `${group?.title ?? key.replace(/[-_.]/g, ' ')}${host ? ', for one host' : ''}${diff.length ? `: ${diff.map(d => `${d.label} ${d.before} → ${d.after}`).join('; ')}` : ''}`.slice(0, 300) }]
@@ -169,12 +169,16 @@ async function changesSince(db: Pick<CorrectiveTx, 'select'>, since: Date): Prom
 export async function answerCheck(id: string, input: { held: boolean, words: string, basedOn: string }, by: string) {
   const mine = await org()
   const words = checked(input.words, await namesOn([id]))
+  // It may have been asked while a rule's colour wasn't known, and be over its limit now
+  const [was] = input.held ? await getAdminDB().select().from(correctiveAction).where(and(eq(correctiveAction.id, id), eq(correctiveAction.organizationId, mine), eq(correctiveAction.step, 'check'))).limit(1) : []
+  const waits = was?.askedAt ? (await sinceClosed(was)).answer === 'wait' : false
   await getAdminDB().transaction(async (tx) => {
     const a = await held(tx, id, mine, input.basedOn)
     if (a.step !== 'check') throw new CorrectiveError(409, isOpen(a.step) ? 'It is open. There is nothing to check yet.' : 'It was checked already.')
     if (input.held && a.checkFrom! > new Date()) throw new CorrectiveError(409, `Too soon to say. Look again on ${a.checkFrom!.toISOString().slice(0, 10)}.`)
     // Where something is measured the app says so itself, and a rule still over its limit waits (D479)
     if (input.held && !a.askedAt) throw new CorrectiveError(409, 'The app is still looking at this one. It asks you when it can\'t say.')
+    if (waits) throw new CorrectiveError(409, a.kind === 'rule' ? 'The rule is over its limit again, so it can\'t have held yet.' : 'The same thing was seen again. It is looked at within the hour.')
     if (input.held) await tx.update(correctiveAction).set({ step: 'held', heldAt: new Date(), updatedAt: new Date() }).where(eq(correctiveAction.id, id))
     else await again(tx, a)
     await tx.insert(correctiveActionEvent).values({ organizationId: mine, actionId: id, round: a.round + (input.held ? 0 : 1), what: input.held ? 'held' : 'recurred', words, doneBy: by })

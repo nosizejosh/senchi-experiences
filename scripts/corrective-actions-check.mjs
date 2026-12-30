@@ -208,6 +208,20 @@ async function work() {
   await look()
   same(`${await many('refund')} ${(await newest('refund')).step}`, '3 contain', 'and it does go in the end: a record of its own')
 
+  // Refused after it opened one, and sent again before the next look: the same failure, not a second
+  const twiceSent = await trip(walk)
+  await refund(twiceSent, 700)
+  await look()
+  const sent = await newest('refund')
+  const n = await many('refund')
+  await q(`UPDATE payment_refund SET status = 'failed' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [twiceSent.code])
+  await q(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status, created_at) SELECT gen_random_uuid(), organization_id, booking_id, id, 70000, 'admin', 'pending', now() FROM payment WHERE reference = $1`, [twiceSent.reference])
+  await look()
+  same(`${await many('refund') - n} ${(await row(sent.id)).step}`, '0 contain', 'refused and sent again: still one record, and it stands')
+  await q(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status, created_at) SELECT gen_random_uuid(), organization_id, booking_id, id, 70000, 'admin', 'pending', now() FROM payment WHERE reference = $1`, [twiceSent.reference])
+  await look()
+  same(await many('refund') - n, 1, 'the same amount given once more is a second')
+
   console.log('== a chargeback')
   const dispute = Math.floor(Date.now() / 1000)
   const notice = { id: dispute, refund_amount: 62000, currency: 'GHS', status: 'awaiting-merchant-feedback', resolution: null, transaction: { id: first.charge, reference: first.reference, amount: first.amount, authorization: { last4: '4081', bin: '408408' } }, customer: { first_name: 'Adwoa', last_name: 'Fixcheck', email: GUEST.email, phone: GUEST.phone }, bin: '408408', last4: '4081' }
@@ -311,6 +325,7 @@ async function work() {
   const twice = async (n) => { const r = (await admin('GET', '/api/admin/rulebook/R12')).json; await admin('PUT', '/api/admin/rulebook/R12', { settings: { ...r.settings, per10Trips: n }, reason: 'A check of what lasted', basedOn: r.updatedAt }) }
   const first12 = sheet.changes.find(c => c.kind === 'rule_limit')
   await twice(3)
+  same((await admin('GET', `${API}/${id}`)).json.changes.length, 0, 'put back, nothing is different: neither change is offered')
   same((await step(id, { changedKind: 'rule_limit', changedRef: first12.ref })).status, 422, 'put back since, it didn\'t last')
   await twice(4)
   sheet = (await admin('GET', `${API}/${id}`)).json
@@ -375,6 +390,8 @@ async function work() {
   await look()
   same((await row(long.id)).step, 'check', 'over it for 13 days since the fix: it waits')
   same(said(await answer(long.id, true)), '409 The app is still looking at this one. It asks you when it can\'t say.', 'and nobody can say it held meanwhile')
+  await q(`UPDATE corrective_action SET asked_at = now() WHERE id = $1`, [long.id])
+  same(said(await answer(long.id, true)), '409 The rule is over its limit again, so it can\'t have held yet.', 'nor when they had been asked before it crossed again')
   await closedAgo(long.id, 14)
   await look()
   same(`${(await row(long.id)).step} ${(await row(long.id)).round}`, 'contain 2', 'for 14: it came back')
@@ -429,6 +446,25 @@ async function work() {
   await q(`UPDATE trip_rating SET left_out_at = NULL, left_out_reason = NULL WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [lab.code])
   await look()
   same((await row(fake.id)).step, 'contain', 'counted again, it is open again')
+  await q(`UPDATE trip_rating SET left_out_at = now(), left_out_reason = 'A test booking' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [lab.code])
+  await look()
+  same((await row(fake.id)).step, 'void', 'and left out once more')
+  // A real one, closed; then a test booking's low rating opens it again, and is left out
+  const real = await trip(cruise, 1)
+  await rate(real, 1)
+  await look()
+  const wasReal = await newest('rating')
+  await close(wasReal.id)
+  await closedAgo(wasReal.id, 3)
+  const closed = await row(wasReal.id)
+  const pretend = await trip(cruise, 1)
+  await rate(pretend, 1)
+  await look()
+  same(`${(await row(wasReal.id)).step} ${(await row(wasReal.id)).round}`, 'contain 2', 'a test booking\'s rating opens a closed one again')
+  await q(`UPDATE trip_rating SET left_out_at = now(), left_out_reason = 'A test booking' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [pretend.code])
+  await look()
+  const now = await row(wasReal.id)
+  same(`${now.step} ${now.round} ${now.cause} ${now.changed_ref} ${(await events(wasReal.id)).split(' ').at(-1)}`, `check 1 ${closed.cause} ${closed.changed_ref} void`, 'left out, it is closed again as it was, and its fix is still checked')
 
   console.log('== the settings')
   const set = (await admin('GET', '/api/admin/rules/corrective-actions')).json
@@ -436,7 +472,7 @@ async function work() {
   await refund(small, 300)
   same((await admin('PUT', '/api/admin/rules/corrective-actions', { settings: { ...set.settings, refundCedis: 200 }, reason: 'A check of the amount', basedOn: set.updatedAt })).status, 200, 'the amount down to GH₵200')
   await look()
-  same(await many('refund'), 3, 'GH₵300 that went back before isn\'t one now')
+  same(await many('refund'), 5, 'GH₵300 that went back before isn\'t one now')
   const owners = (await admin('GET', `${API}/owners`)).json
   same([...new Set(owners.kinds.map(k => k.owner))].join(), 'platform-owner', 'the platform\'s owner has them all')
   const mine = Object.fromEntries(owners.kinds.map(k => [k.kind, k.owner]))
