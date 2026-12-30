@@ -3,12 +3,14 @@ import { z } from 'zod'
 import { product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { addDaysIso, isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
-import { v1AvailabilityDay, v1Experience, v1ExperienceDetail, v1ThemeDetail, v1ThemeSummary } from '../../shared/utils/apiV1'
+import { v1AvailabilityDay, v1Experience, v1ExperienceDetail, v1From, v1ThemeDetail, v1ThemeSummary, v1Travel } from '../../shared/utils/apiV1'
 import { PUBLIC_SLUG } from './catalogue'
 import { stayRatesOf } from '../../shared/utils/stayRates'
 import { stayRateColumns } from './stayRateColumns'
 import { bookingModeNow } from './instantPause'
 import { loadGeoRecords } from './geoRecords'
+import { byRoad, readNear, type NearQuery } from './nearQuery'
+import { placeService } from './placeService'
 import { readDepartures, readStaySpace } from '../../../booking/server/utils/staySpace'
 import { takenByNight } from '../../../booking/shared/utils/staySpace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -40,13 +42,34 @@ export async function v1ThemeBySlug(slug: string, origin: string) {
   return v1ThemeDetail(t, origin)
 }
 
-/** Published products, optionally of one kind */
-export async function v1Experiences(kind: unknown, origin: string) {
+/**
+ * Published products, by road from `near` when it is sent (#1270, D469): then
+ * each has its `travel` and the answer says where it counted `from`. Without
+ * `near`, the list is as it was.
+ */
+async function listed(q: NearQuery, origin: string, keep: (kind: string) => boolean) {
+  const places = await placeService()
+  const start = await readNear(q, places)
+  const experiences = (await loadGeoRecords()).experiences.filter(e => keep(e.kind ?? 'experience'))
+  if (!start) return { items: experiences.map(e => v1Experience(e, origin)) }
+  const near = await byRoad(experiences, start.from, start.within, places)
+  return { from: v1From(start.from), items: near.map(x => ({ ...v1Experience(x.item, origin), travel: v1Travel(x.travel) })) }
+}
+
+/** Published stays, nearest first from `near` */
+export async function v1Stays(q: NearQuery, origin: string) {
+  const { items: stays, ...from } = await listed(q, origin, k => k === 'stay_night')
+  return { ...from, stays }
+}
+
+/** Published products, optionally of one kind and by road from `near` */
+export async function v1Experiences(q: NearQuery & { kind?: unknown }, origin: string) {
+  const { kind } = q
   if (kind !== undefined && (typeof kind !== 'string' || !(V1_KINDS as readonly string[]).includes(kind))) {
     throw createError({ statusCode: 400, statusMessage: 'kind is one of experience, meal, day_pass, stay_night, transfer or add_on.' })
   }
-  const { experiences } = await loadGeoRecords()
-  return { experiences: experiences.filter(e => !kind || (e.kind ?? 'experience') === kind).map(e => v1Experience(e, origin)) }
+  const { items: experiences, ...from } = await listed(q, origin, k => !kind || k === kind)
+  return { ...from, experiences }
 }
 
 /** One published product with its schedule and trust; a draft is 404 */

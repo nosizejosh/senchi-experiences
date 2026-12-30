@@ -252,6 +252,7 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | `layers/booking/server/utils/lateAlerts.ts` | 1 | `RETRY_MS` (technical) |
 | `layers/booking/server/utils/themeBundleAlerts.ts` | 1 | the same |
 | `layers/booking/server/utils/stayClashes.ts` | 1 | the same |
+| `layers/catalogue/server/utils/nearQuery.ts` | 0 | `WITHIN_MINUTES`: what `within_minutes` may be on the public API, 5 to 720 (technical: a request's bounds, D469) |
 | `layers/catalogue/server/utils/listingPhotos.ts` | 1 | `SWEEP_AFTER`: an upload not saved yet is left alone for a day (technical, D324) |
 | `layers/catalogue/server/utils/checkReminders.ts` | 1 | the same |
 | `layers/booking/server/utils/companyReminders.ts` | 1 | the same |
