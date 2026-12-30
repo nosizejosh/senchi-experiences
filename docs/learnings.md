@@ -632,3 +632,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Now |
 |---|---|---|
 | In the Sales desk's first real run, nine of 67 cases came back empty and others stopped in the middle of a word; two of those passed | Haiku 5.5's thinking counts toward `max_tokens` (800), and the adapter never read `stop_reason`. The stand-in model never thinks, so every check was green | Room to think on top of the words; an answer that stopped part way is no answer (`models.test.ts`, three providers). A new model: read its migration guide, and run a set before relying on it |
+
+## A check script killed before its end leaves the admin on two-step sign-in (30 Dec 2026, #1113)
+
+| What happened | Why | Now |
+|---|---|---|
+| After one check was cut off by a time limit, the next nine all failed with 401 on sign-in | Checks that change settings turn two-step sign-in on for the admin and put it back at the end. A killed one never gets there | Give a check time to finish: `trip-days-check.mjs` takes about five minutes. If one was killed, drop the database and seed it again before the next, and read nothing into the failures in between |
