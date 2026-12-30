@@ -49,6 +49,26 @@ export type MoveBody = z.infer<typeof moveBody>
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
+type Movable = Pick<typeof booking.$inferSelect, 'id' | 'status' | 'onCreditAt' | 'split'>
+/** Why this booking's day can't change, whatever the new day; null when it can. `planMove()` refuses with it, and nobody is offered another day it would refuse (#1113) */
+export async function moveRefusal(b: Movable): Promise<string | null> {
+  const why = cantMove(b.status)
+  if (why) return why
+  // A booking on credit (#583, D254): its total, due day and invoice were agreed with the company
+  if (b.onCreditAt) return 'This booking is on credit with its company, so its day can\'t change here. Cancel it and book the new day, or ask 82Brands.'
+  // A quote whose group is paying it in shares (#534, D222): its day and price stay as split
+  if (b.split && b.status === 'quoted') return 'The group is paying this quote in shares, so its day can\'t change until it\'s paid. Cancel it to start again.'
+  const db = getAdminDB()
+  const lines = (await db.select({ id: bookingLine.id, status: bookingLine.status }).from(bookingLine).where(eq(bookingLine.bookingId, b.id))).filter(l => l.status !== 'cancelled').map(l => l.id)
+  const paidOut = lines.length ? await db.select({ id: payoutItem.id }).from(payoutItem).where(inArray(payoutItem.bookingLineId, lines)).limit(1) : []
+  // Or its share went to a partner at checkout, or may have (#67): the new day's terms could give the guest back what the partner has
+  const atCheckout = lines.length ? await db.select({ id: paymentSplit.id }).from(paymentSplit).where(and(inArray(paymentSplit.bookingLineId, lines), inArray(paymentSplit.status, ['pending', 'settled', 'unclear']))).limit(1) : []
+  if (paidOut.length || atCheckout.length) return 'A partner has already been paid for part of this booking, so its day can\'t change.'
+  // A weather change waiting for answers or payment (#590, D261) holds places for the old days: it ends first
+  const changing = await db.select({ id: weatherChange.id }).from(weatherChange).where(and(eq(weatherChange.bookingId, b.id), inArray(weatherChange.status, ['asked', 'held']))).limit(1)
+  return changing.length ? 'A weather change is waiting on this booking. Record the partners\' answers, or let it run out, before changing the date.' : null
+}
+
 /**
  * What moving a booking to `date` would do (#377, D145), without changing
  * anything: the new total from the server (the catalogue's price for the
@@ -59,12 +79,8 @@ export async function planMove(organizationId: string, code: string, input: { da
   const db = getAdminDB()
   const [b] = await db.select().from(booking).where(and(eq(booking.code, code), eq(booking.organizationId, organizationId))).limit(1)
   if (!b) throw new BookingError(404, 'Booking not found')
-  const why = cantMove(b.status)
+  const why = await moveRefusal(b)
   if (why) throw new BookingError(409, why)
-  // A quote whose group is paying it in shares (#534, D222): its day and price stay as split
-  // A booking on credit (#583, D254): its total, due day and invoice were agreed with the company
-  if (b.onCreditAt) throw new BookingError(409, 'This booking is on credit with its company, so its day can\'t change here. Cancel it and book the new day, or ask 82Brands.')
-  if (b.split && b.status === 'quoted') throw new BookingError(409, 'The group is paying this quote in shares, so its day can\'t change until it\'s paid. Cancel it to start again.')
   const today = new Date().toISOString().slice(0, 10)
   if (input.date === b.onDate) throw new BookingError(400, 'That is already the booking\'s day.')
   if (input.date < today) throw new BookingError(400, 'The new day has passed.')
@@ -75,13 +91,6 @@ export async function planMove(organizationId: string, code: string, input: { da
   const all = (await db.select().from(bookingLine).where(eq(bookingLine.bookingId, b.id))).filter(l => l.status !== 'cancelled').sort(inOrder)
   // The trip's own stops; what the guest ordered in the flat moves by its own rules (D310)
   const lines = all.filter(l => !l.stayOrderId)
-  const paidOut = all.length ? await db.select({ id: payoutItem.id }).from(payoutItem).where(inArray(payoutItem.bookingLineId, all.map(l => l.id))).limit(1) : []
-  // Or its share went to a partner at checkout, or may have (#67): the new day's terms could give the guest back what the partner has
-  const atCheckout = all.length ? await db.select({ id: paymentSplit.id }).from(paymentSplit).where(and(inArray(paymentSplit.bookingLineId, all.map(l => l.id)), inArray(paymentSplit.status, ['pending', 'settled', 'unclear']))).limit(1) : []
-  if (paidOut.length || atCheckout.length) throw new BookingError(409, 'A partner has already been paid for part of this booking, so its day can\'t change.')
-  // A weather change waiting for answers or payment (#590, D261) holds places for the old days: it ends first
-  const changing = await db.select({ id: weatherChange.id }).from(weatherChange).where(and(eq(weatherChange.bookingId, b.id), inArray(weatherChange.status, ['asked', 'held']))).limit(1)
-  if (changing.length) throw new BookingError(409, 'A weather change is waiting on this booking. Record the partners\' answers, or let it run out, before changing the date.')
 
   const booked = b.status !== 'requested' && b.status !== 'quoted'
   const keepPrice = staffPriced(b) || !!input.keepPrice
