@@ -302,8 +302,37 @@ export async function decideListing(host: { id: string, slug: string | null, nam
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
-/** A draft product from a new listing: sold on request, so the partner answers each booking, with its days as the schedule */
-async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetails, rateBasis: string, needsLicence: boolean, fee: number, markupStart: number) {
+/** What the money rules say now, for `takeOnTested()`: read before its transaction, never inside it */
+export const listingMoney = async () => ({ fee: feeRate(await rulesNow(PAYSTACK_RULES)), markupStart: (await rulesNow(PERCENT_RULES)).markupStart })
+
+/**
+ * A partner's listing written and taken on in one go by 82Brands, for
+ * something it checked by phone and tried in person (#1106, D456): the same
+ * row and the same draft product a partner's own listing gives (D292), inside
+ * the caller's transaction. The rate was said, not written, so it stays an
+ * estimate, and the product can't be published until it is in writing (D2).
+ * Nobody is emailed. Call `afterTakenOn()` once the transaction is done.
+ */
+export async function takeOnTested(tx: Tx, o: { partnershipId: string, details: ListingDetails, needsLicence: boolean, testedOn: string, testedBy: string | null, pin: { lat: number, lng: number } | null, by: string, money: { fee: number, markupStart: number } }) {
+  const [deal] = await tx.select({ id: partnership.id, hostId: partnership.hostOrganizationId, partnerId: partnership.partnerOrganizationId, rateBasis: partnership.rateBasis, status: partnership.status }).from(partnership)
+    .innerJoin(organization, eq(organization.id, partnership.hostOrganizationId)).where(and(eq(partnership.id, o.partnershipId), eq(organization.isHost, true))).limit(1)
+  if (deal?.status !== 'active') throw fail(409, 'That agreement isn\'t in force.')
+  const problems = listingProblems(o.details, 'new')
+  if (problems.length) throw fail(422, problems[0]!.message, { problems })
+  const now = new Date()
+  const [l] = await tx.insert(partnerListing).values({ organizationId: deal.hostId, partnerOrganizationId: deal.partnerId, partnershipId: deal.id, kind: 'new', status: 'accepted', details: o.details, rateBasis: deal.rateBasis, createdBy: o.by, submittedAt: now, decidedAt: now, decidedBy: o.by }).returning()
+  const made = await createFrom(tx, deal.hostId, l!, o.details, deal.rateBasis, o.needsLicence, o.money.fee, o.money.markupStart, { testedOn: o.testedOn, testedBy: o.testedBy, rateIsEstimate: true, rateInWriting: false, lat: o.pin?.lat ?? null, lng: o.pin?.lng ?? null })
+  await tx.update(partnerListing).set({ productId: made.id }).where(eq(partnerListing.id, l!.id))
+  await trace({ action: 'listing.accepted', userId: o.by, subject: { type: 'product', id: made.id }, facts: { listing: l!.id, kind: 'new' } }, tx)
+  return { productId: made.id, listingId: l!.id }
+}
+export async function afterTakenOn(productId: string) {
+  await clearPublicCaches()
+  await queueSlotSync(productId)
+}
+
+/** A draft product from a new listing: sold on request, so the partner answers each booking, with its days as the schedule. `over`: what whoever took it on knows better */
+async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetails, rateBasis: string, needsLicence: boolean, fee: number, markupStart: number, over: Partial<Pick<ProductRow, 'testedOn' | 'testedBy' | 'rateIsEstimate' | 'rateInWriting' | 'lat' | 'lng'>> = {}) {
   // Guests open /experiences/<address> whoever the host is, so no other product may have it; two answers at once can't take the same one
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('listing-slug'))`)
   const taken = (await tx.select({ slug: product.slug }).from(product)).map(p => p.slug)
@@ -315,7 +344,7 @@ async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetai
     rateIsEstimate: false, rateInWriting: true, included: x.included, excluded: x.excluded, meetingPoint: x.meetingPoint,
     durationMinutes: x.durationMinutes, minGuests: x.minGuests, maxGuests: x.maxGuests, noticeHours: x.noticeHours, outdoors: x.outdoors, ...(x.photos?.length ? { photos: x.photos } : {}),
     // On water or a guided tour: insurance and a licence on file before it can go on sale (D7), as the product page starts them
-    needsLicence, requiredChecks: needsLicence ? ['gta_licence', 'insurance'] : []
+    needsLicence, requiredChecks: needsLicence ? ['gta_licence', 'insurance'] : [], ...over
   }).returning({ id: product.id, guestPricePesewas: product.guestPricePesewas })
   await tx.insert(scheduleRule).values({ organizationId: hostId, productId: p!.id, daysOfWeek: x.days, startTimes: x.times, capacityPerSlot: x.places!, validFrom: ghanaToday() })
   return p!

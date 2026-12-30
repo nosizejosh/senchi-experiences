@@ -194,7 +194,7 @@ const mapLink = computed(() => data.value?.pin ? `https://www.google.com/maps/se
           <UCard>
             <template #header><h2 class="font-semibold text-highlighted">Checked, tried, on sale</h2></template>
             <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField label="Checked with them on" :help="data.facts.packIn ? 'A scout\'s visit and pack count as this.' : data.by.verified ? `By ${data.by.verified}.` : 'A visit or a call: the rates, the days, and that they agree.'"><UInput v-model="draft.verifiedOn" type="date" :max="today" class="w-full" /></UFormField>
+              <UFormField label="Checked with them on" :help="data.facts.packIn ? 'Our call about a scout\'s pack counts as this.' : data.by.verified ? `By ${data.by.verified}.` : 'A visit or a call: the rates, the days, and that they agree.'"><UInput v-model="draft.verifiedOn" type="date" :max="today" class="w-full" /></UFormField>
               <UFormField label="Guests book it as" help="Only what is published makes it bookable."><USelectMenu :model-value="draft.productId" :items="[{ value: 'none', label: 'Nothing yet' }, ...data.products.map(p => ({ value: p.id, label: p.status === 'published' ? p.name : `${p.name} (not published)` }))]" value-key="value" class="w-full" @update:model-value="v => { draft!.productId = v }" /></UFormField>
               <UFormField label="Tried in person on" :help="data.by.tried ? `By ${data.by.tried}.` : undefined"><UInput v-model="draft.triedOn" type="date" :max="today" class="w-full" /></UFormField>
               <UFormField label="Verdict"><USelect v-model="draft.triedResult" :items="[{ value: 'none', label: 'Not tried' }, ...items(ATLAS_TRIED)]" class="w-full" /></UFormField>

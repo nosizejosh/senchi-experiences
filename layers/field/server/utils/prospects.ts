@@ -7,6 +7,7 @@ import { trace } from '../../../activity/server/utils/trace'
 import { SCOUT_RULES, type ScoutRules } from '../../shared/utils/scoutRules'
 import { clashes, sameAnswer, type FieldPhotoView, type PackView } from '../../shared/utils/packs'
 import { atlasCategories, atlasSettings, settleProspect } from './atlas'
+import { checksFor } from './verifyRead'
 import { areaFor, checkProspect, phoneTime, sameProspect, statusAfter, type ProspectInput, type ProspectStatus, type ProspectView, type ProspectVisit, type ScoutArea, type VisitOutcome } from '../../shared/utils/scouts'
 
 /**
@@ -44,13 +45,14 @@ export const packView = (p: typeof fieldPack.$inferSelect): PackView => ({
   meeting: p.meetingLat != null && p.meetingLng != null ? { lat: p.meetingLat, lng: p.meetingLng } : null, meetingNote: p.meetingNote, status: p.status as PackView['status'], submittedAt: p.submittedAt?.toISOString() ?? null
 })
 
-/** The visits, pack and photos of these prospects, each by its prospect */
+/** The visits, pack and photos of these prospects, and where each pack stands with us, each by its prospect */
 export async function prospectRest(ids: string[], db: Pick<FieldTx, 'select'> = getAdminDB()) {
   const visits = ids.length ? await db.select().from(fieldVisit).where(inArray(fieldVisit.prospectId, ids)).orderBy(desc(fieldVisit.visitedAt), desc(fieldVisit.id)) : []
   const packs = ids.length ? await db.select().from(fieldPack).where(inArray(fieldPack.prospectId, ids)) : []
   const photos = ids.length ? await db.select().from(fieldPhoto).where(inArray(fieldPhoto.prospectId, ids)).orderBy(asc(fieldPhoto.createdAt), asc(fieldPhoto.id)) : []
+  const checks = await checksFor(ids, db)
   const [v, k, f] = [Map.groupBy(visits, x => x.prospectId), new Map(packs.map(x => [x.prospectId, packView(x)])), Map.groupBy(photos, x => x.prospectId)]
-  return (id: string) => ({ visits: (v.get(id) ?? []).map(visitView), pack: k.get(id) ?? null, photos: (f.get(id) ?? []).map((x): FieldPhotoView => ({ id: x.id, kind: x.kind as FieldPhotoView['kind'], takenBy: x.takenBy })) })
+  return (id: string) => ({ visits: (v.get(id) ?? []).map(visitView), pack: k.get(id) ?? null, photos: (f.get(id) ?? []).map((x): FieldPhotoView => ({ id: x.id, kind: x.kind as FieldPhotoView['kind'], takenBy: x.takenBy })), check: checks.get(id) ?? null })
 }
 const view = (p: Row & { area: string }, rest: ReturnType<Awaited<ReturnType<typeof prospectRest>>>): ProspectView => ({
   id: p.id, areaId: p.areaId, area: p.area, name: p.name, category: p.category as ProspectView['category'], lat: p.lat, lng: p.lng, contactName: p.contactName, contactPhone: p.contactPhone, note: p.note,

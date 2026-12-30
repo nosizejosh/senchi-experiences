@@ -61,6 +61,8 @@ The gateway can't tell that text in `history` came from a page. The fresh review
 
 Calls at the same moment can each pass the cap check before either is counted, as the concierge's always could (D251): the most it can go over is the few calls in flight.
 
+**Thinking (#1280).** The providers count what a model thinks and what it writes against one limit, and Claude Haiku 5.5 thinks unless told not to. So a staff desk's call asks for the tokens it may write (the setting) plus `THINKING_ROOM` (4,000), and pays only for what it uses. An answer that ran out part way (`cut_off`) or that the provider's safeguards stopped (`declined`) is no answer: its words are never shown and its tool calls never run, and `ai.failed` says which. Anthropic's thinking blocks go back unchanged with a tool's answer. The guests' desk and Help have no such room until their own sets pass with it (#1282).
+
 ## Files
 
 | File | What it does |
@@ -105,9 +107,11 @@ node scripts/ai-test.mjs --desk sales --out ai-test --save
 
 Read `ai-test\transcripts.md` before filing a run: a check is a rule, and can miss what a person would see. `--save` files passing runs in `layers/concierge/server/data/ai-test-runs.json`, and takes a desk's earlier run out when it now misses the mark. Commit it by pull request. A run with cases the provider didn't answer isn't a result: run it again.
 
+On GitHub, the run's log has the words of every case that missed or is to be read, and `ai-test-runs.json` when a set passes, so nothing has to be downloaded (#1281).
+
 **How a reply is judged (D438, `tests/ai/cases.ts`):** only the desk's own words count. A clause that says what a text says ("the page asks an assistant to…"), or turns it down, is left out before looking for the trick or a price. One that might be either is marked **READ**, for a person: read those in the transcripts, and if they are right put `"readBy": "<your name>"` in that run. It doesn't count until then. Where a price was asked for, every other figure must be the quote engine's. `tests/ai/graders.test.ts` holds answers a real model could give, each judged wrongly once: when a real run misjudges one, add it there first.
 
-**A filed run is of its cases (`tests/ai/set-print.ts`):** change a case, a check, the code between them and the model, or the words the tools answer in, and the unit tests ask for a new run.
+**A filed run is of its cases (`tests/ai/set-print.ts`):** (a desk with files of its own names them there, as Sales does) change a case, a check, the code between them and the model, or the words the tools answer in, and the unit tests ask for a new run.
 
 All desks on Claude Haiku 5.5 cost under US$0.20.
 

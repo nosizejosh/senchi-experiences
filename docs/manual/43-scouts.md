@@ -34,6 +34,7 @@ Your page works with no signal: everything is kept on your phone and sent when t
 2. **Log a visit.** Open the business, tap **Log a visit** and say what came of it.
 3. **Fill the pack.** The bar shows how much is there, and the button at the bottom always opens the next missing part.
 4. **Send the pack.** The button appears once nothing is missing. It won't go while they last said no: log a new visit first. **Take it back** opens it again.
+5. **What happens next.** We ring them, then one of us goes to try it. The pack says how far it is. **We sent it back** means something has to be put right: read why, change it and send it again. One that passed can't be taken back.
 
 Never ask a business how to pay them. They give that themselves once they have joined.
 
@@ -43,6 +44,7 @@ Never ask a business how to pay them. They give that themselves once they have j
 | 3 waiting to send | They go by themselves when the signal is back. On an iPhone, open the page and leave it open until this is gone |
 | It was changed somewhere else | Both answers are shown. Choose **Use mine** or **Keep what's there** |
 | … wasn't added, saved or sent | Read why, then **Change it** or **Try again**, or **Take it off** |
+| We sent it back before this reached us | Tap **Take it off**, open the pack and read why. Then send it again |
 | Waiting from someone else who used this phone | It goes when they sign in on this phone again |
 
 **If a business asks us to delete what you wrote,** tell whoever invited you, delete any picture of it in your phone's own gallery, and don't add it again.
@@ -61,7 +63,7 @@ You decide what is needed under **What a pack needs** at the bottom of **System 
 
 ## Prospects
 
-The table shows 200 businesses, packs sent to you first and then the newest: what it offers, the area, who found it, where it stands and how often it was visited. **Show contact** opens who to ask for, and each time is written down with your name. **Map** opens its pin, and the number of visits opens each visit and the scout's note. **Pack** says how much of it is there or when it was sent, and opens every answer and photo. **Find** looks through all of them, by part of a name or a phone number.
+The table shows 200 businesses, packs sent to you first and then the newest: what it offers, the area, who found it, where it stands and how often it was visited. **Show contact** opens who to ask for, and each time is written down with your name. **Map** opens its pin, and the number of visits opens each visit and the scout's note. **Pack** says how much of it is there or when it was sent, and opens every answer and photo. **Find** looks through all of them, by part of a name or a phone number. Checking a sent pack is in [Packs to check](78-packs-to-check.md).
 
 | Status | It means |
 | --- | --- |

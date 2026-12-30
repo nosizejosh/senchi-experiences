@@ -29,6 +29,7 @@ const value = (n, otherwise) => {
   const i = args.indexOf(`--${n}`)
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : otherwise
 }
+const harmless = s => s.replace(/^\s*::/gm, ' : :').replaceAll('##[', '# # [')
 const list = s => s.split(',').map(x => x.trim()).filter(Boolean)
 
 mkdirSync('node_modules/.cache', { recursive: true })
@@ -44,7 +45,7 @@ try {
     keys: { anthropic: process.env.ANTHROPIC_API_KEY, openai: process.env.OPENAI_API_KEY, gemini: process.env.GEMINI_API_KEY },
     standIn: has('stand-in'),
     today: new Date().toISOString().slice(0, 10)
-  }, l => console.log(l))
+  }, l => console.log(harmless(l)))
   const out = value('out', null)
   const before = JSON.parse(readFileSync(FILE, 'utf8'))
   const filed = fileRuns(before, r.runs)
@@ -54,6 +55,12 @@ try {
     writeFileSync(join(out, 'transcripts.md'), r.transcripts)
     writeFileSync(join(out, 'ai-test-runs.json'), `${JSON.stringify(filed, null, 2)}\n`)
     console.log(`Written to ${out}`)
+  }
+  // On GitHub the log is enough to see what missed, and to file what passed: the cases are made up, so nobody's words are in it.
+  // A model wrote these, and GitHub obeys a line with :: at its start or ##[ in it
+  if (process.env.GITHUB_ACTIONS && !has('stand-in')) {
+    if (r.missed) console.log(`::group::What the cases that missed, or are to be read, said\n${harmless(r.missed.replace(/^/gm, '| '))}\n::endgroup::`)
+    if (r.runs.some(x => x.passes)) console.log(`::group::ai-test-runs.json, with the passing runs\n${JSON.stringify(filed, null, 2)}\n::endgroup::`)
   }
   if (has('save') && !has('stand-in')) {
     writeFileSync(FILE, `${JSON.stringify(filed, null, 2)}\n`)

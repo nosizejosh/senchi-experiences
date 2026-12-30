@@ -12,9 +12,10 @@
  * event. See docs/code/74-scouts.md.
  */
 import { sql } from 'drizzle-orm'
-import { check, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
+import { product } from './catalogue'
 import { organization } from './organization'
 
 export const fieldArea = pgTable('field_area', {
@@ -128,6 +129,8 @@ export const fieldPack = pgTable('field_pack', {
   meetingLat: doublePrecision('meeting_lat'),
   meetingLng: doublePrecision('meeting_lng'),
   meetingNote: text('meeting_note'),
+  /** What the partner says happens, in their own words, typed by the scout (#1104) */
+  words: text('words'),
   /** draft | submitted */
   status: text('status').notNull().default('draft'),
   submittedAt: timestamp('submitted_at', { withTimezone: true }),
@@ -163,4 +166,74 @@ export const fieldPhoto = pgTable('field_photo', {
   foreignKey({ name: 'field_photo_prospect_same_org_fk', columns: [t.prospectId, t.organizationId], foreignColumns: [fieldProspect.id, fieldProspect.organizationId] }).onDelete('cascade'),
   index('field_photo_prospect_idx').on(t.prospectId),
   check('field_photo_kind_check', sql`${t.kind} in ('photo', 'licence', 'insurance')`)
+])
+
+/** What a desk drafted from the partner's words, or a person confirmed of it (#1104) */
+export interface PackWording { title: string, what: string, included: string[], bring: string[] }
+
+/**
+ * One time a pack was sent to us, and what we made of it (#1106, D456): a
+ * call, then a test in person. The database makes the row when a pack is
+ * sent and ends it when the scout takes the pack back, so whatever sends one,
+ * it is in the queue. Docs: docs/code/78-verify-and-test.md.
+ */
+export const fieldVerify = pgTable('field_verify', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  prospectId: uuid('prospect_id').notNull(),
+  /** Who brought the partner, as it was when the pack was sent: never the one who checks or tries it */
+  scoutId: uuid('scout_id').references(() => user.id, { onDelete: 'set null' }),
+  /** call | test | passed | returned | taken_back */
+  stage: text('stage').notNull().default('call'),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
+  /** Calls nobody answered */
+  tries: integer('tries').notNull().default(0),
+  lastTryAt: timestamp('last_try_at', { withTimezone: true }),
+  calledAt: timestamp('called_at', { withTimezone: true }),
+  calledBy: uuid('called_by').references(() => user.id, { onDelete: 'set null' }),
+  /** The day booked for the test, and who goes */
+  testDay: date('test_day'),
+  testerId: uuid('tester_id').references(() => user.id, { onDelete: 'set null' }),
+  /** The day it was tried, which can be before it was written down */
+  testedOn: date('tested_on'),
+  testedAt: timestamp('tested_at', { withTimezone: true }),
+  /** Who wrote down how it went */
+  recordedBy: uuid('recorded_by').references(() => user.id, { onDelete: 'set null' }),
+  /** The checklist as it was asked that day: its words, and which lines a no sends back. A later setting or pack never rewrites it */
+  asked: jsonb('asked').$type<Array<{ key: string, part: string, ask: string, must: boolean, na: boolean }>>().notNull().default([]),
+  /** The checklist's answers, by its items' keys: yes | no | na */
+  answers: jsonb('answers').$type<Record<string, 'yes' | 'no' | 'na'>>().notNull().default({}),
+  testNote: text('test_note'),
+  /** Sent back to the scout: from which check, what failed by its key, and what we wrote to them */
+  failedAt: text('failed_at'),
+  failed: jsonb('failed').$type<string[]>().notNull().default([]),
+  failedNote: text('failed_note'),
+  /** When it passed, went back or was taken back */
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  /** When the scout's fee for this partner was earned (#1107 pays it): once a prospect */
+  feeEarnedAt: timestamp('fee_earned_at', { withTimezone: true }),
+  /** The host's product it became */
+  productId: uuid('product_id').references(() => product.id, { onDelete: 'set null' }),
+  listedAt: timestamp('listed_at', { withTimezone: true }),
+  listedBy: uuid('listed_by').references(() => user.id, { onDelete: 'set null' }),
+  /** What the Supply desk drafted, and what a person confirmed of it (#1104). A draft is never used by itself */
+  draft: jsonb('draft').$type<PackWording>(),
+  draftedAt: timestamp('drafted_at', { withTimezone: true }),
+  wording: jsonb('wording').$type<PackWording>(),
+  wordingAt: timestamp('wording_at', { withTimezone: true }),
+  wordingBy: uuid('wording_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  foreignKey({ name: 'field_verify_prospect_same_org_fk', columns: [t.prospectId, t.organizationId], foreignColumns: [fieldProspect.id, fieldProspect.organizationId] }).onDelete('cascade'),
+  index('field_verify_prospect_idx').on(t.prospectId, t.sentAt),
+  index('field_verify_stage_idx').on(t.organizationId, t.stage),
+  uniqueIndex('field_verify_open_idx').on(t.prospectId).where(sql`${t.stage} in ('call', 'test')`),
+  uniqueIndex('field_verify_fee_idx').on(t.prospectId).where(sql`${t.feeEarnedAt} is not null`),
+  check('field_verify_stage_check', sql`${t.stage} in ('call', 'test', 'passed', 'returned', 'taken_back') and (${t.stage} in ('call', 'test')) = (${t.endedAt} is null)`),
+  // Whoever brought the partner never tests it, nor writes down that it passed (D456)
+  check('field_verify_tester_check', sql`${t.scoutId} is null or ((${t.testerId} is null or ${t.testerId} <> ${t.scoutId}) and (${t.calledBy} is null or ${t.calledBy} <> ${t.scoutId}) and (${t.recordedBy} is null or ${t.recordedBy} <> ${t.scoutId}))`),
+  // Nothing passes without both checks
+  check('field_verify_passed_check', sql`${t.stage} <> 'passed' or (${t.calledAt} is not null and ${t.testedOn} is not null)`),
+  check('field_verify_failed_check', sql`(${t.stage} = 'returned') = (${t.failedAt} is not null) and (${t.failedAt} is null or ${t.failedAt} in ('call', 'test', 'passed'))`)
 ])

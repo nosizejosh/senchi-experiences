@@ -134,6 +134,8 @@ export async function askHelp(event: H3Event, readers: Set<Audience>, rawQuestio
       else {
         reply = a.reply
         usage = a.usage
+        // No answer, or one that stopped part way, says nothing about what the manual covers (#1280)
+        if (!a.reply) failed = true
       }
     }
     catch (e) {

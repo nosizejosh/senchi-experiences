@@ -43,5 +43,7 @@ describe('why there was no answer', () => {
     expect(noAnswerReason({ calls: 1, messages: said('assistant') }, 1)).toBe('failed')
     expect(noAnswerReason({ calls: 2, messages: said('assistant') }, 6)).toBe('failed')
     expect(noAnswerReason(null, 6)).toBe('failed')
+    expect(noAnswerReason({ calls: 1, messages: said('assistant'), stopped: 'cut_off' }, 6)).toBe('cut_off')
+    expect(noAnswerReason({ calls: 1, messages: said('assistant'), stopped: 'declined' }, 6)).toBe('declined')
   })
 })

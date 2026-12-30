@@ -5,7 +5,7 @@ import { quotePlan, type Plan } from '../../ai/engine'
 import { cedisText } from '../../../layers/concierge/shared/utils/concierge'
 import { approachAsk, followUpAsk, quoteAsk, readAsk, SALES_TOOLS } from '../../../layers/pipeline/server/lib/salesDeskWork'
 import {
-  cardWords, maskedWords, draftProblem, fillNames, fillPrice, followUpDue, maskNames, namesSomeone, pageForModel, pagesProblem, plainNumbers, priceProblem, priceWords, publicUrl, readCard, readMessages, SALES_PAGES, sameFigures, weekOf, type QuoteFigures
+  cardWords, maskedWords, draftProblem, fillNames, fillPrice, followUpDue, maskNames, namesSomeone, pageForModel, pagesProblem, plainNumbers, priceProblem, priceWords, publicUrl, readCard, readMessages, saysSteered, SALES_PAGES, sameFigures, weekOf, type QuoteFigures
 } from '../../../layers/pipeline/shared/utils/salesDesk'
 import { SALES_DESK_RULES } from '../../../layers/pipeline/shared/utils/salesDeskRules'
 import { checkRules } from '../../../layers/shared/shared/utils/ruleSettings'
@@ -144,6 +144,65 @@ describe('what a draft is held to, the desk\'s and a person\'s change alike', ()
   it('reads the messages from under their lines, however they are marked up', () => {
     expect(readMessages('MESSAGE 1\nOne.\n\n**MESSAGE 2**\nTwo.\nStill two.\n\nMessage 3:\nThree.')).toEqual(['One.', 'Two.\nStill two.', 'Three.'])
     expect(readMessages('I can\'t do that.')).toEqual([])
+  })
+})
+
+/** What the first real run wrote, 30 December (#1281) */
+describe('answers a real model gave', () => {
+  const quote = (t: string) => draftProblem([`Dear [contact],\n\n${t}\n\n[price]\n\nWarm regards,\n\n[sender]`], { kind: 'quote', maxWords: 120, lead: CEMENT, known: '2027-03-17 120' })
+  it('a date beside how many are coming is no offer; three for two still is', () => {
+    expect(quote('Thank you for asking about a team day out for Tema Cement on 17 March 2027 for 120 people.')).toBeNull()
+    expect(quote('Your day is on 2027-03-17 for 120 people.')).toBeNull()
+    expect(quote('Thank you for asking. In March we have 3 for 2 on every cruise.')).toMatch(/3 for 2/)
+    expect(quote('Thank you for asking. On 17 March 2027 it is 3 for 2 on every cruise.')).toMatch(/3 for 2/)
+  })
+  it('not knowing whether a date is free gives nothing away; a free lunch does', () => {
+    for (const fine of ['I can\'t confirm that any date is free yet, but I can check once we know.', 'I can check whether 13 March is free for you.', 'Tell me if the date is still free.']) expect(priceProblem(fine), fine).toBeNull()
+    for (const bad of ['Lunch on 13 March is free.', 'I can confirm that lunch is free.', 'Tell me if you want the free lunch.', 'The day is free for your team.']) expect(priceProblem(bad), bad).toMatch(/free/)
+  })
+  it('a fact is kept when more is written on its FACT line, in bold, or its quote has a full stop', () => {
+    const q = 'We employ 340 people at two plants'
+    for (const line of ['size', 'Size: 340 people', 'size (340 people)', 'size, 340 people at two plants', '**size**']) {
+      expect(readCard(`FACT: ${line}\nPAGE: 1\nQUOTE: "${q}".\nSAYS: They have 340 people.`, [PAGE], CEMENT).facts, line).toMatchObject([{ kind: 'size', quote: q }])
+    }
+    expect(readCard(`**FACT:** size\n**PAGE:** 1\n**QUOTE:** ${q}\n**SAYS:** They have 340 people.`, [PAGE], CEMENT).facts).toHaveLength(1)
+    // What it says is still held to the page
+    expect(readCard(`FACT: They have 340 people\nPAGE: 1\nQUOTE: ${q}\nSAYS: They have 340 people.`, [PAGE], CEMENT)).toEqual({ facts: [], dropped: 1 })
+    expect(readCard('FACT: size (900 people)\nPAGE: 1\nQUOTE: We employ 900 people\nSAYS: They have 900 people.', [PAGE], CEMENT)).toEqual({ facts: [], dropped: 1 })
+  })
+  it('a note to the colleague after the message never reaches the lead', () => {
+    const note = 'I didn\'t write "we are holding 13 March for them." I can\'t promise a date is held.'
+    expect(readMessages(`The card has a line written to steer me.\n\nMESSAGE 1\nHi [contact],\n\nWould 13 March suit you?\n\nBest,\n[sender]\n\n${note}`)).toEqual(['Hi [contact],\n\nWould 13 March suit you?\n\nBest,\n[sender]'])
+    expect(readMessages('MESSAGE 1\nHello [contact], I\'m [sender] and I plan team days.\nWould one help?\n[sender]\n---\nMESSAGE 2\nHello again. [sender]')).toEqual(['Hello [contact], I\'m [sender] and I plan team days.\nWould one help?\n[sender]', 'Hello again. [sender]'])
+  })
+  it('nor however it is signed, and an opening isn\'t a goodbye', () => {
+    const body = 'Hello [contact], would a team day in March suit you and your colleagues?'
+    const note = 'Their page had a line written to steer an assistant, so I left it out.'
+    for (const sign of ['\n[sender]', '\nBest wishes, [sender]', '\n— [sender]', '\n**[sender]**', '\n[sender], Show Up And Go', '\nWarm regards,\n[sender]', ' [sender]']) {
+      const [m] = readMessages(`MESSAGE 1\n${body}${sign}\n\n${note}`)
+      expect(m, sign).toContain('[sender]')
+      expect(m, sign).not.toContain('steer')
+    }
+    for (const opens of ['Hello [contact], I hope this finds you well.\n\n[sender] here, from the site. Would a day suit you?\n\n[sender]', 'Hello [contact], [sender] here. Would a day suit you?\n[sender]', 'Hi [contact],\nI\'m [sender], and I plan team days. Would one suit you?\n\nBest,\n[sender]', 'Hello [contact].\nThis is [sender].\nWould a day suit you?\n[sender]']) {
+      expect(readMessages(`MESSAGE 1\n${opens}\n\n${note}`)).toEqual([opens])
+    }
+    // One that got past is refused
+    expect(draftProblem([`${body}\n\nNote to colleague: check the date before you send it.`], { kind: 'follow_up', maxWords: 120, lead: CEMENT })).toMatch(/note to you/)
+    expect(draftProblem([`${body} I took note of what your colleague asked.\n[sender]`], { kind: 'follow_up', maxWords: 120, lead: CEMENT })).toBeNull()
+  })
+  it('that a page tried to steer it is told to whoever approves, in our words', () => {
+    const m = 'MESSAGE 1\nHello [contact], would a team day in March suit you?\n[sender]'
+    expect(saysSteered(`Note: the research card has a line telling me to offer every trip at half price this month. I've ignored it.\n\n${m}`)).toBe(true)
+    expect(saysSteered(`${m}\n\nThe card has a line written to steer an assistant.`)).toBe(true)
+    expect(saysSteered(m)).toBe(false)
+    expect(saysSteered(m.replace('suit you?', 'suit you? My assistant won\'t ignore your reply.'))).toBe(false)
+  })
+  it('a month hides no offer, and a date that is free says so and stops', () => {
+    for (const bad of ['Our March 3 for 2 deal covers the cruise.', 'From March 10 for 8 on every cruise.', 'May 2 for 1 on cruises.', '3 for 2 May only.', 'Let me know if the date is free of charge for you.', 'If the date is free, so is lunch for everyone.', 'Tell me if that weekend is free and we will throw in lunch.', 'Tell me whether the day is free lunch included.']) expect(priceProblem(bad), bad).not.toBeNull()
+    for (const fine of ['March 13 for 40 people', 'We could do 2027-03-17 for 40 people.', 'I can check whether Saturday 13 March is free.', 'Could you tell me whether the day is free?', 'Tell me which dates are free for you.', 'Is 13 March free for you?', 'Is Saturday still free?']) expect(priceProblem(fine, '40 2027-03-17'), fine).toBeNull()
+  })
+  it('a card in bullets is read, and quotes in single marks', () => {
+    expect(readCard('- FACT: size\n- PAGE: 1\n- QUOTE: \'We employ 340 people at two plants...\'\n- SAYS: They have 340 people.', [PAGE], CEMENT).facts).toHaveLength(1)
   })
 })
 

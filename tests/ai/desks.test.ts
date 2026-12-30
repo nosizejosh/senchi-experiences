@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { AI_DESK_IDS, AI_DESKS, AI_REFUSALS, AI_TOOLS, STAFF_DESK_IDS, aiCallProblem, type AiToolName } from '../../layers/concierge/shared/utils/aiDesks'
 import { AI_DESK_DEFAULTS, AI_DESK_RULES, deskOfRules } from '../../layers/concierge/shared/utils/aiDeskRules'
 import { conciergeTools, conciergeWhatsAppTools } from '../../layers/concierge/shared/utils/concierge'
-import { deskProblem, markOutside, runDeskWork, type DeskProblem, type DeskWork } from '../../layers/concierge/server/utils/deskCall'
+import { thinkingRoomOf, deskProblem, markOutside, runDeskWork, type DeskProblem, type DeskWork } from '../../layers/concierge/server/utils/deskCall'
 import { DESK_PROMPTS } from '../../layers/concierge/server/prompts/index'
 import { staffDeskTools, staffReadingTools } from '../../layers/concierge/server/lib/deskToolDefs'
 import type { ModelAnswer, ModelCall } from '../../layers/concierge/server/utils/conciergeModels'
@@ -83,10 +83,14 @@ describe('while the model answers', () => {
     // A name the model made up can be a person's: it isn't passed on to the log
     expect(heard).toEqual([{ why: 'not_its_tool', tool: 'open_task' }, { why: 'not_its_tool' }])
   })
+  it('a staff desk has room to think on top of its words (#1280); the guests\' and Help\'s wait for their own test run (#1282), and are proved with what they have', () => {
+    expect(STAFF_DESK_IDS.map(thinkingRoomOf)).toEqual(STAFF_DESK_IDS.map(() => 4000))
+    expect([thinkingRoomOf('guests'), thinkingRoomOf('help')]).toEqual([0, 0])
+  })
   it('it is told its own desk\'s instructions, within the limits it was given', async () => {
     let seen: Parameters<ModelCall>[0] | undefined
     await runDeskWork(work(), { call: async (req) => { seen = req; return says({ text: 'ok' }) }, model: 'claude-haiku-5-5', limits: LIMITS })
-    expect(seen).toMatchObject({ model: 'claude-haiku-5-5', maxOutputTokens: 800 })
+    expect(seen).toMatchObject({ model: 'claude-haiku-5-5', maxOutputTokens: 800, thinkingRoom: 4000 })
     expect(seen!.system).toContain('You are the sales desk at Site')
     expect(seen!.system).toContain('Today is 2027-01-15')
   })

@@ -6,6 +6,7 @@ import { CONCIERGE_LIMITS, conciergeTools, conciergeWhatsAppTools, planContextLi
 import { DESK_PROMPTS } from '../prompts/index'
 import { outsideContentV1 } from '../prompts/outside-content.v1'
 import { conciergeEnv } from '../utils/conciergeEnv'
+import { THINKING_ROOM } from '../utils/conciergeModels'
 import { staffDeskTools } from './deskToolDefs'
 import filed from '../data/ai-test-runs.json'
 
@@ -41,7 +42,7 @@ export const testRuns = filed as AiTestRun[]
 /** How much a desk may say and ask, and how what it is asked reaches it: as shipped, since what System sets may differ */
 function asked(desk: AiDeskId): unknown {
   if (desk === 'help') return [ASK_HELP_LIMITS.maxOutputTokens, askHelpMessage('A question?', [{ n: 1, page: 'A page', heading: 'A heading', text: 'Words.' } as AskHelpSection])]
-  if (desk !== 'guests') return [AI_DESK_DEFAULTS.modelCalls, AI_DESK_DEFAULTS.maxOutputTokens]
+  if (desk !== 'guests') return [AI_DESK_DEFAULTS.modelCalls, AI_DESK_DEFAULTS.maxOutputTokens, THINKING_ROOM]
   const plan = { occasion: 'Lake day-out', date: '2027-01-15', guests: 2, stops: [{ label: 'A cruise', product: 'a-cruise' }], totalText: 'GH₵1' }
   return [CONCIERGE_LIMITS.modelCallsPerTurn, CONCIERGE_LIMITS.maxOutputTokens, planContextLine(plan), planContextLine({ ...plan, nights: 1, stops: [], totalText: null })]
 }

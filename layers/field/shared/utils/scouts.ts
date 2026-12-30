@@ -6,6 +6,7 @@
 import { distanceMetres } from '../../../booking/shared/utils/liveDay'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import type { FieldPhotoView, PackView } from './packs'
+import type { ScoutCheck } from './verify'
 
 /**
  * What a prospect offers. The kinds are data (`atlas_category`, #1109, D454):
@@ -101,4 +102,4 @@ export function phoneTime(iso: string | null | undefined, now = new Date()): Dat
 }
 
 export interface ProspectVisit { id: string, outcome: VisitOutcome, note: string | null, visitedAt: string }
-export interface ProspectView extends ProspectFields { id: string, areaId: string, /** The area's name, there too once the scout is off it */ area: string, status: ProspectStatus, version: number, foundAt: string, updatedAt: string, visits: ProspectVisit[], /** Null until something is written in it */ pack: PackView | null, photos: FieldPhotoView[] }
+export interface ProspectView extends ProspectFields { id: string, areaId: string, /** The area's name, there too once the scout is off it */ area: string, status: ProspectStatus, version: number, foundAt: string, updatedAt: string, visits: ProspectVisit[], /** Null until something is written in it */ pack: PackView | null, photos: FieldPhotoView[], /** Where its pack stands with us (#1106); missing from a list a phone kept before it */ check?: ScoutCheck | null }

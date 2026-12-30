@@ -56,6 +56,7 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - Work called off after a send that may have gone: ask who may have heard, not who is marked as told. (#1007: a partner reached just before the server stopped wasn't told of the cancellation.)
   - Money that arrives late for a change that has since moved: is what it changes still where it was when it was priced? (#1008)
   - A check that works dates out two ways ("today + 41" and "the Saturday after next month + 7") is run for the weekdays where they meet. (#1050)
+  - A rule that refuses words by their pattern (a price, a name, a link): write ten ways round it and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
