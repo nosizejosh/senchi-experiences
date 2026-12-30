@@ -31,7 +31,7 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { chromium } from 'playwright-core'
-import { checker, person, runJob, sleep, waitFor } from './lib/money-test.mjs'
+import { checker, person, runJob, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { readTheLog } from './lib/the-log.mjs'
 
