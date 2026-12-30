@@ -6,6 +6,10 @@ import { describe, expect, it } from 'vitest'
 import { layoutDay } from '../../../layers/catalogue/shared/utils/dayLayout'
 import { mapsLink } from '../../../layers/catalogue/shared/utils/maps'
 import { buildIcs, calendarEvents, planShareUrl, readPlanLink } from '../../../layers/catalogue/shared/utils/tripShare'
+import { DAY_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
+
+// These days are laid out around a 90-minute drive, so their times stay round; the site's own default is held to the travel estimate in trip-place.test.ts (D470)
+DAY_DEFAULTS.driveMinutes = 90
 
 const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
 

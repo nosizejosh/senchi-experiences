@@ -52,7 +52,7 @@ export interface DayRules {
 }
 
 export const DAY_DEFAULTS: DayRules = {
-  driveMinutes: 90,
+  driveMinutes: 110, // the travel estimate to Senchi, so a day with nothing on the map says the time the rest of the site does (D470)
   pickup: 420,
   returnNotBefore: 1020,
   homeLate: 1260,

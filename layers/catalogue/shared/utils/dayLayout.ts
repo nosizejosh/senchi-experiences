@@ -34,7 +34,7 @@
  *   landing time. The first day's arrivals open the day, earliest first; each
  *   arrival's car leaves after the partner's wait (System → Planner's when
  *   not set) and drives for the travel estimate to the day's first stop with
- *   a place (D182), or about 90 minutes when none has one; the day goes on
+ *   a place (D182), or the setting (1 h 50) when none has one; the day goes on
  *   once the last car is in. An arrival on a later day sits at its landing
  *   time on that day.
  * - Airport drop-offs (#644, D298): each departure is its own stop at the

@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { DAY_DEFAULTS, ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
 import { driveByRoad, guessKind, insertStop, layoutDay, moveStop, moveToDay, nudgeStop, previewStart, roundUpClock, startOptions, toClock, toMinutes, type LayoutItem, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
 
+// These days are laid out around a 90-minute drive, so their times stay round; the site's own default is held to the travel estimate in trip-place.test.ts (D470)
+DAY_DEFAULTS.driveMinutes = 90
+
 const transfer: LayoutStop = { product: 'transfer-accra-return', label: 'Return transfer from Accra', kind: 'transfer', durationMinutes: 120 }
 const cruise: LayoutStop = { product: 'dodi-island-cruise', label: 'Island cruise on the Volta', kind: 'experience', durationMinutes: 300 }
 const lunch: LayoutStop = { product: 'afrikiko-riverside-lunch', label: 'Riverside lunch', kind: 'meal', durationMinutes: null }

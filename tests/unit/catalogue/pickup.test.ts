@@ -10,6 +10,10 @@ import { quoteDay, type QuoteStop } from '../../../layers/catalogue/shared/utils
 import { expandArrivals, layoutDay, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
 import { AIRPORT_SLUG, HOMECOMING_THEME, START_PLACES, startsAtAirport } from '../../../layers/catalogue/shared/utils/nearYou'
 import { quotePrefill, quoteRows, shareAmount } from '../../../layers/booking/shared/utils/staff'
+import { DAY_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
+
+// These days are laid out around a 90-minute drive, so their times stay round; the site's own default is held to the travel estimate in trip-place.test.ts (D470)
+DAY_DEFAULTS.driveMinutes = 90
 
 const FRI = '2027-03-12'
 const pickup: QuoteStop = { product: 'kotoka-pickup', label: 'Kotoka arrivals to Senchi', priceBasis: 'car', guestPricePesewas: 140800, minGuests: 1, maxGuests: 4, bookingMode: 'instant', rules: [], exceptions: [], kind: 'transfer' }

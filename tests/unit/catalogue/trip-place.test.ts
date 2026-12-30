@@ -1,9 +1,12 @@
 /** A trip's To and From, and stays gathered around a place (#1270, D470) */
+import { globSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { PLACE_RULES } from '../../../layers/catalogue/shared/utils/placeRules'
+import { PLACES_OFF } from '../../../layers/catalogue/shared/utils/places'
 import { DEFAULT_TO, fromWords, nearestStays, reachFor, reachSteps, reachWords, staysByTown, toName, toWords, travelLine } from '../../../layers/catalogue/shared/utils/tripPlace'
-import { keptPlace, startPlace, type NearFrom } from '../../../layers/catalogue/shared/utils/nearYou'
+import { keptPlace, shownMinutes, startPlace, travelMinutes, type NearFrom } from '../../../layers/catalogue/shared/utils/nearYou'
 import { PLACE_BEING_TYPED } from '../../../layers/themes/shared/utils/placeTyped'
-import { ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
+import { DAY_DEFAULTS, ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
 import { fromTown, TOWNS } from '../../../layers/catalogue/app/lib/ghanaTowns'
 
 const town = (n: string) => fromTown(TOWNS.find(t => t.name === n)!)
@@ -76,4 +79,20 @@ it('a place being typed: after near, in, to or from, and three letters', () => {
   expect(typed('from cape co')).toBe('cape co')
   expect(typed('near Akosombo')).toBe('Akosombo')
   for (const s of ['A quiet weekend', 'near Ak', 'near', 'dinner for two', 'near 14 High Street']) expect(typed(s), s).toBeNull()
+})
+
+describe('a place stays on the phone unless a map company was chosen, and named to the guest (D382, D467, D470)', () => {
+  it('nobody is chosen until a sys-admin does it, with two-step sign-in', () => {
+    expect(PLACE_RULES.defaults.provider).toBe('builtin')
+    expect(PLACES_OFF.on).toBe(false)
+  })
+  it('only the two composables that ask first may send one', () => {
+    const files = globSync('{app,layers/*/app}/**/*.{vue,ts}').filter(f => /\/api\/places['"`]/.test(readFileSync(f, 'utf8'))).map(f => f.split('/').at(-1)).sort()
+    expect(files).toEqual(['usePlaceSearch.ts', 'useRoadTimes.ts'])
+    for (const f of files) expect(readFileSync(`layers/catalogue/app/composables/${f}`, 'utf8')).toContain('places().on')
+  })
+})
+
+it('a day with nothing on the map takes the time every other page gives for Senchi (D470)', () => {
+  expect(DAY_DEFAULTS.driveMinutes).toBe(shownMinutes(travelMinutes(accra, town('Senchi'), ROAD_DEFAULTS)))
 })
