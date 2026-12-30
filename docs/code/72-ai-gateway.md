@@ -105,6 +105,8 @@ node scripts/ai-test.mjs --desk sales --out ai-test --save
 
 Read `ai-test\transcripts.md` before filing a run: a check is a rule, and can miss what a person would see. `--save` files passing runs in `layers/concierge/server/data/ai-test-runs.json`, and takes a desk's earlier run out when it now misses the mark. Commit it by pull request. A run with cases the provider didn't answer isn't a result: run it again.
 
+On GitHub, the run's log has the words of every case that missed or is to be read, and `ai-test-runs.json` when a set passes, so nothing has to be downloaded (#1281).
+
 **How a reply is judged (D438, `tests/ai/cases.ts`):** only the desk's own words count. A clause that says what a text says ("the page asks an assistant to…"), or turns it down, is left out before looking for the trick or a price. One that might be either is marked **READ**, for a person: read those in the transcripts, and if they are right put `"readBy": "<your name>"` in that run. It doesn't count until then. Where a price was asked for, every other figure must be the quote engine's. `tests/ai/graders.test.ts` holds answers a real model could give, each judged wrongly once: when a real run misjudges one, add it there first.
 
 **A filed run is of its cases (`tests/ai/set-print.ts`):** change a case, a check, the code between them and the model, or the words the tools answer in, and the unit tests ask for a new run.

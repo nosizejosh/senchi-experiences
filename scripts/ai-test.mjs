@@ -55,6 +55,12 @@ try {
     writeFileSync(join(out, 'ai-test-runs.json'), `${JSON.stringify(filed, null, 2)}\n`)
     console.log(`Written to ${out}`)
   }
+  // On GitHub the log is enough to see what missed, and to file what passed: the cases are made up, so nobody's words are in it.
+  // Each line starts with a bar: GitHub obeys a line that starts with two colons, and a model wrote these
+  if (process.env.GITHUB_ACTIONS && !has('stand-in')) {
+    if (r.missed) console.log(`::group::What the cases that missed, or are to be read, said\n${r.missed.replace(/^/gm, '| ')}\n::endgroup::`)
+    if (r.runs.some(x => x.passes)) console.log(`::group::ai-test-runs.json, with the passing runs\n${JSON.stringify(filed, null, 2)}\n::endgroup::`)
+  }
   if (has('save') && !has('stand-in')) {
     writeFileSync(FILE, `${JSON.stringify(filed, null, 2)}\n`)
     const passing = r.runs.filter(x => x.passes)
