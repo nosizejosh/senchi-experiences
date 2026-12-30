@@ -13,7 +13,7 @@ const address = (v: unknown) => /^https?:\/\/[^\s?#]+$/.test(text(v)) ? text(v).
 
 /** The company chosen in System → Planner, ready to ask; null for our own list, and for one with no key */
 export function placeCompany(provider: PlaceProviderId, keys: PlaceKeys, fetcher?: PlaceFetch): PlaceCompany | null {
-  const ready = (adapter: PlaceAdapter, company: keyof typeof PLACE_COMPANIES): PlaceCompany => ({ adapter, ours: PLACE_COMPANIES[company].name === null, now: { on: true, provider, ...PLACE_COMPANIES[company] } })
+  const ready = (adapter: PlaceAdapter, company: keyof typeof PLACE_COMPANIES): PlaceCompany => ({ adapter, ours: PLACE_COMPANIES[company].name === null, now: { on: true, provider, company, ...PLACE_COMPANIES[company] } })
   if (provider === 'mapbox' && text(keys.mapboxToken)) return ready(mapboxPlaces({ token: text(keys.mapboxToken), fetcher }), 'mapbox')
   if (provider === 'google' && text(keys.googleKey)) return ready(googlePlaces({ key: text(keys.googleKey), fetcher }), 'google')
   if (provider === 'osm') {

@@ -17,7 +17,7 @@ export function usePlaceSearch(typed: Ref<string>, ours: () => string[], from: (
   const placing = ref(false)
   /** One for a whole search, however many letters: Google charges by it. Random, so it says nothing about anyone */
   let session = ''
-  const ask = <T>(body: Record<string, unknown>) => $fetch<T>('/api/places', { method: 'POST', body: { ...body, session }, retry: 0, timeout: 8000 }).catch(() => null)
+  const ask = <T>(body: Record<string, unknown>) => $fetch<T>('/api/places', { method: 'POST', body: { ...body, session: session || undefined, told: places().company }, retry: 0, timeout: 8000 }).catch(() => null)
 
   let later: ReturnType<typeof setTimeout> | undefined
   watch(typed, () => {
@@ -43,8 +43,9 @@ export function usePlaceSearch(typed: Ref<string>, ours: () => string[], from: (
     placing.value = true
     const r = await ask<{ place: FoundPlace }>({ do: 'locate', id: s.id })
     placing.value = false
-    session = ''
     if (!r || !roadReaches(r.place)) return null
+    // The place chosen ends the search; one that failed can be tapped again
+    session = ''
     return { slug: null, name: s.name.slice(0, 40), ...roughly(r.place), ...(s.kind === 'town' ? {} : { spot: true as const }) }
   }
   return { more, looking, placing, place }

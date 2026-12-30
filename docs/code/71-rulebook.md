@@ -81,7 +81,7 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R36 | Leaning on one channel | `channel_dependency` | One outside channel, at most: 30% (5% to 100%); Direct, at least: 60% (0% to 100%) | Every week | 1 | Measured |
 | R37 | Fixes finished on time | `capa_clocks` | Contained within: 24 hours (1 hour to 168 hours); Cause found within: 7 days (1 day to 60 days); Closed within: 30 days (1 day to 180 days); Checked again at: 60 days (1 day to 365 days); Late at once, at most: 5 (0 to 100) | Every day | 1 | Built |
 | R38 | Risks looked at, papers renewed | `risk_review` | Every risk reviewed in the last: 35 days (7 days to 365 days); Say so before one lapses by: 30 days (1 day to 180 days) | Every day | 1 | Measured |
-| R39 | What finding places may cost | `place_lookups` | A month, at most: 10,000 (0 to 1,000,000) | As it happens | 1 | Built |
+| R39 | What finding places may cost | `place_lookups` | A month, at most: 10,000 (0 to 1,000,000); From one address in a day, at most: 500 (10 to 100,000) | As it happens | 1 | Built |
 
 ## The measures (D431)
 

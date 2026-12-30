@@ -16,7 +16,7 @@ export function builtinPlaces(road: RoadRules): PlaceAdapter {
   const all = [...TOWNS, ...START_PLACES.filter(p => p.airport)]
   const found = (t: { name: string, region: string, lat: number, lng: number }): FoundPlace => ({ id: slug(t.name), name: t.name, lat: t.lat, lng: t.lng, town: t.name, region: t.region, country: 'GH' })
   return {
-    id: 'builtin', locateAsks: false, roadsMost: Infinity,
+    id: 'builtin', locateAsks: false, isId: () => true, roadsMost: Infinity,
     async suggest(typed, { near } = {}) {
       return searchTowns(typed, SUGGESTIONS_MOST, near).map(t => ({ id: slug(t.name), name: t.name, area: t.region, kind: START_PLACES.some(p => p.airport && p.name === t.name) ? 'airport' as const : 'town' as const }))
     },

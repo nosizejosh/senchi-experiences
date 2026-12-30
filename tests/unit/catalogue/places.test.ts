@@ -106,6 +106,7 @@ describe('Google', () => {
     expect(await a.locate('ChIJexampleKempinski01', { session: 'session-1234' })).toEqual({ id: 'ChIJexampleKempinski01', name: null, lat: 5.5566, lng: -0.1969, town: 'Accra', region: 'Greater Accra', country: 'GH' })
     expect(s.asked[0]!.headers['x-goog-fieldmask']).toBe('location,addressComponents')
     expect(s.asked[0]!.url.searchParams.get('sessionToken')).toBe('session-1234')
+    expect([a.isId('ChIJexampleKempinski01'), a.isId('../places?x'), a.isId('x')]).toEqual([true, false, false])
     expect(await a.locate('../places?x', {})).toBeNull()
     expect(s.asked).toHaveLength(1)
   })
@@ -114,6 +115,14 @@ describe('Google', () => {
     expect(await googlePlaces({ key: KEY, fetcher: s.fetcher }).roads(accra, [senchi, ada, { lat: 0, lng: 0 }])).toEqual([{ minutes: 98, km: 85.9 }, { minutes: 121, km: 104.8 }, null])
     // Any other preference is the Pro price
     expect(s.asked[0]!.body).toMatchObject({ travelMode: 'DRIVE', routingPreference: 'TRAFFIC_UNAWARE' })
+  })
+})
+
+describe('Google\'s reverse', () => {
+  it('takes a refusal sent with a 200 for a refusal, and nothing there for nothing', async () => {
+    const at = (answer: unknown) => googlePlaces({ key: KEY, fetcher: saying(answer).fetcher }).reverse(5.6, -0.2)
+    await expect(at({ status: 'REQUEST_DENIED', results: [] })).rejects.toMatchObject({ code: 'failed', status: 403 })
+    expect(await at({ status: 'ZERO_RESULTS', results: [] })).toBeNull()
   })
 })
 
@@ -208,17 +217,17 @@ describe('who answers', () => {
     expect(placeCompany('google', { mapboxToken: KEY })).toBeNull()
     expect(placeCompany('osm', { osmSearchUrl: 'http://photon.internal' })).toBeNull()
     expect(placeCompany('osm', { osmSearchUrl: 'file:///etc', osmRoadsUrl: 'http://osrm.internal' })).toBeNull()
-    expect(placesNowOf(null)).toEqual({ on: false, provider: 'builtin', name: null, credit: null })
+    expect(placesNowOf(null)).toEqual({ on: false, provider: 'builtin', company: null, name: null, credit: null })
   })
   it('names the company that hears what is typed, and nobody when the server is ours', () => {
     const now = (...a: Parameters<typeof placeCompany>) => placesNowOf(placeCompany(...a))
-    expect(now('google', { googleKey: KEY })).toEqual({ on: true, provider: 'google', name: 'Google', credit: 'Google Maps' })
+    expect(now('google', { googleKey: KEY })).toEqual({ on: true, provider: 'google', company: 'google', name: 'Google', credit: 'Google Maps' })
     expect(now('osm', { geoapifyKey: KEY }).name).toBe('Geoapify')
     expect(placeCompany('osm', { osmSearchUrl: 'http://photon.internal/', osmRoadsUrl: 'http://osrm.internal', geoapifyKey: KEY })).toMatchObject({ ours: true, now: { on: true, name: null } })
     expect(JSON.stringify(now('mapbox', { mapboxToken: KEY }))).not.toContain(KEY)
   })
   it('keeps only what each company\'s terms allow (read 30 December 2026)', () => {
-    expect(PLACE_TERMS.google).toEqual({ suggestions: 0, points: 30, roads: 0, onPhone: false })
+    expect(PLACE_TERMS.google).toEqual({ suggestions: 0, points: 29, roads: 0, onPhone: false })
     expect(PLACE_TERMS.mapbox).toMatchObject({ suggestions: 0, points: 0, roads: 0, onPhone: false })
     expect(PLACE_TERMS.osm).toMatchObject({ suggestions: null, points: null, roads: null, onPhone: true })
   })

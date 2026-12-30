@@ -6,8 +6,9 @@ import type { PlaceProviderId, RoadTime } from '../../shared/utils/places'
 
 /**
  * What the place service keeps (#1270, D467), and for how long: `days` comes
- * from `PLACE_TERMS`, 0 keeps nothing and null has no end. No guest, phone or
- * address is written with it, and what was typed only as a hash.
+ * from `PLACE_TERMS`, 0 keeps nothing and null has no end. Nothing says who
+ * asked, and what was typed is there only as a hash; the places found are there
+ * as the map has them, a street address among them.
  */
 type Company = Exclude<PlaceProviderId, 'builtin'>
 type AnswerKind = 'suggest' | 'locate' | 'reverse'
@@ -66,9 +67,13 @@ export async function takeLookups(provider: Company, kind: PlaceUseKind, n: numb
 
 /** The nightly clear-out: what a company's terms no longer let us keep goes for good, whichever company answers now. Counts only */
 export const PLACE_KEEP_QUEUE = 'places.keep'
-export async function clearPastPlaces(now = new Date()): Promise<{ answers: number, roads: number }> {
+/** OpenStreetMap's have no end, and the route is open to anyone: past this many in a table, the oldest go */
+export const PLACES_KEPT_MOST = 200_000
+export async function clearPastPlaces(now = new Date(), most = PLACES_KEPT_MOST): Promise<{ answers: number, roads: number }> {
   const db = getAdminDB()
   const answers = await db.delete(placeAnswer).where(lte(placeAnswer.expiresAt, now))
   const roads = await db.delete(roadTime).where(lte(roadTime.expiresAt, now))
-  return { answers: answers.rowCount ?? 0, roads: roads.rowCount ?? 0 }
+  const oldAnswers = await db.execute(sql`delete from place_answer where ctid in (select ctid from place_answer order by created_at desc offset ${most})`)
+  const oldRoads = await db.execute(sql`delete from road_time where ctid in (select ctid from road_time order by created_at desc offset ${most})`)
+  return { answers: (answers.rowCount ?? 0) + (oldAnswers.rowCount ?? 0), roads: (roads.rowCount ?? 0) + (oldRoads.rowCount ?? 0) }
 }

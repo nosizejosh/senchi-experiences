@@ -15,7 +15,8 @@
  *   node scripts/place-providers.mjs
  * …or NUXT_PLACES_OSM_SEARCH_URL and NUXT_PLACES_OSM_ROADS_URL for our own
  * OpenStreetMap server. One without a key is left out of the first table and
- * said to be. About 25 look-ups a company, inside every free allowance.
+ * said to be. About 25 look-ups a company, and up to
+ * about 120 for Google, inside every free allowance.
  * --each prints what each found, line by line. --stops 3: how many different
  * places a whole search works out roads to (three in the catalogue today). Keys are never printed, and a
  * company's answers are never written to a file: its terms don't allow it.

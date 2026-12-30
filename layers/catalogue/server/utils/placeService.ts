@@ -1,7 +1,8 @@
+import { allowRequest } from '~~/server/utils/rateLimit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { ruleLimits } from '../../../rules/server/utils/rulebook'
-import { nearlySame, PLACE_TERMS, pointKey, roughly, tidyTyped, type FoundPlace, type MapPoint, type PlaceProviderId, type PlacesNow, type PlaceSuggestion, type RoadTime } from '../../shared/utils/places'
+import { nearlySame, PLACE_TERMS, pointKey, roughly, tidyTyped, type FoundPlace, type MapPoint, type PlaceCompanyId, type PlaceProviderId, type PlacesNow, type PlaceSuggestion, type RoadTime } from '../../shared/utils/places'
 import { PLACE_RULES } from '../../shared/utils/placeRules'
 import { ROAD_RULES } from '../../shared/utils/plannerRules'
 import { builtinPlaces } from '../places/builtin'
@@ -18,8 +19,9 @@ import { placeCompany, placesNowOf, type PlaceCompany } from './placeEnv'
  * - **It never throws for a company's failure,** and says who answered (`by`).
  * - **What is typed, and where anyone is, is never logged or traced:** only the
  *   company and a code.
- * - **A company hears as little as does the job:** the words, a start to about
- *   a kilometre (`roughly()`), and never who asked.
+ * - **A company hears as little as does the job:** the words, which of its
+ *   places was chosen, a start to about a kilometre (`roughly()`), and never
+ *   who asked.
  */
 export interface PlaceAnswer<T> { by: PlaceProviderId, answer: T }
 
@@ -27,10 +29,11 @@ export interface PlaceAnswer<T> { by: PlaceProviderId, answer: T }
 export const PLACE_REST_MS = 30_000
 /** One event an hour for each company and reason: a bad afternoon is a few lines, not thousands */
 const TELL_AGAIN_MS = 3_600_000
+const DAY_MS = 86_400_000
 const restUntil = new Map<string, number>()
 const told = new Map<string, number>()
 
-type Reason = 'timeout' | 'failed' | 'over_cap'
+type Reason = 'timeout' | 'failed' | 'over_cap' | 'too_many'
 function fellBack(provider: string, reason: Reason, status: number | null = null) {
   const key = `${provider}:${reason}`
   if (Date.now() - (told.get(key) ?? 0) < TELL_AGAIN_MS) return
@@ -49,8 +52,13 @@ export async function placesCompany(): Promise<PlaceCompany | null> {
 /** For a guest's page: whether to ask the server at all, and whom to name */
 export const placesNow = async (): Promise<PlacesNow> => placesNowOf(await placesCompany())
 
-export async function placeService() {
-  const [company, road] = await Promise.all([placesCompany(), rulesNow(ROAD_RULES)])
+/** For a guest's question: the company their page named to them, or null when it named none, and their address's key, never kept or passed on. Server code asking for the business gives neither */
+export interface ForGuest { told: PlaceCompanyId | null, address: string }
+
+export async function placeService(guest?: ForGuest) {
+  const [chosen, road] = await Promise.all([placesCompany(), rulesNow(ROAD_RULES)])
+  // Switched since their page loaded: a company they weren't told of hears nothing, and no credit or keeping rule is the wrong one's
+  const company = guest && chosen?.now.company !== guest.told ? null : chosen
   const own = builtinPlaces(road)
   const provider = company?.adapter.id as Exclude<PlaceProviderId, 'builtin'> | undefined
   const terms = PLACE_TERMS[provider ?? 'builtin']
@@ -60,9 +68,17 @@ export async function placeService() {
     if (!company || !provider || (restUntil.get(provider) ?? 0) > Date.now()) return null
     try {
       // Our own server costs nothing a look-up, so there is nothing for R39 to count or hold back
-      if (!company.ours && !await takeLookups(provider, kind, n, Number((await ruleLimits('R39')).lookups))) {
-        fellBack(provider, 'over_cap')
-        return null
+      if (!company.ours) {
+        const most = await ruleLimits('R39')
+        // One address can't use up everyone's month in an afternoon
+        if (guest && !Array.from({ length: n }).every(() => allowRequest(`places-day:${guest.address}`, Number(most.address), DAY_MS))) {
+          fellBack(provider, 'too_many')
+          return null
+        }
+        if (!await takeLookups(provider, kind, n, Number(most.lookups))) {
+          fellBack(provider, 'over_cap')
+          return null
+        }
       }
       return { answer: await question(company.adapter) }
     }
@@ -105,7 +121,7 @@ export async function placeService() {
         const p = await own.locate(rest)
         return { by: 'builtin', answer: p && { ...p, id } }
       }
-      if (!company || !provider || who !== provider) return { by: 'builtin', answer: null }
+      if (!company || !provider || who !== provider || !company.adapter.isId(rest)) return { by: 'builtin', answer: null }
       // The id holds the place: nobody is asked
       if (!company.adapter.locateAsks) {
         const p = await company.adapter.locate(rest)

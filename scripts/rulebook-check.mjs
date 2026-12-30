@@ -3,7 +3,7 @@
  * The rulebook in System → Rules (#1086, D430), against a running server and
  * its database:
  *
- * - all 38 rules are listed with the plan's limits, at level 1 (the gates at
+ * - all 39 rules are listed with the plan's limits, at level 1 (the gates at
  *   0), owned by the first admin address; signed out is 401 and a signed-in
  *   non-admin 403, on every route;
  * - a change needs two-step sign-in, a reason, every value inside its bounds
@@ -80,7 +80,7 @@ try {
   console.log('== the list is the plan\'s')
   const book = (await admin('GET', API)).json
   const at = id => book.rules.find(x => x.id === id)
-  check(book.rules.length === 38 && new Set(book.rules.map(x => x.id)).size === 38, `38 rules (${book.rules.length})`)
+  check(book.rules.length === 39 && new Set(book.rules.map(x => x.id)).size === 39, `39 rules (${book.rules.length})`)
   check(at('R1').limits.map(l => l.value).join() === '20%,18%' && at('R5').limits.map(l => l.value).join() === '1.50%,5%' && at('R4').limits[0].value === 'GH₵750,000', `R1, R4 and R5 as seeded (${at('R1').limits.map(l => l.value)}; ${at('R5').limits.map(l => l.value)})`)
   check(at('R10').limits[0].value === 'Not set', `R10 has no budget yet: ${at('R10').limits[0].value}`)
   check(book.rules.every(x => x.levels.every(l => l.now === (x.id === 'R30' ? 0 : 1))), 'every level starts at 1, the gates at 0')
@@ -159,7 +159,7 @@ try {
 
   console.log('== the page')
   r = await admin('GET', '/admin/82brands/system/rules')
-  check(r.status === 200 && (r.text.match(/data-rule="R\d+"/g) ?? []).length === 38 && r.text.includes('Not enforced yet'), `System → Rules renders all of them (${r.status})`)
+  check(r.status === 200 && (r.text.match(/data-rule="R\d+"/g) ?? []).length === 39 && r.text.includes('Not enforced yet'), `System → Rules renders all of them (${r.status})`)
   r = await plain('GET', '/admin/82brands/system/rules')
   check(!/data-rule="R1"/.test(r.text), `and not for anyone else (${r.status})`)
 }

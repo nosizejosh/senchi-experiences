@@ -29,7 +29,7 @@ export function mapboxPlaces({ token, fetcher = fetch as PlaceFetch, base = 'htt
   }
   const geocode = (path: string, q: Record<string, string>) => askCompany<{ features?: Feature[] }>(fetcher, `${base}/search/geocode/v6/${path}?${new URLSearchParams({ ...q, access_token: token })}`)
   return {
-    id: 'mapbox', locateAsks: false, roadsMost: 24,
+    id: 'mapbox', locateAsks: false, isId: () => true, roadsMost: 24,
     async suggest(typed, { near } = {}) {
       // A semicolon means a batch to it, and more than 20 words are refused
       const q = typed.replace(/;/g, ' ').split(/\s+/).slice(0, 20).join(' ')
