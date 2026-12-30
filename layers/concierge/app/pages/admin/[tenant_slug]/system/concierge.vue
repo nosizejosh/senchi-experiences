@@ -191,6 +191,7 @@ async function read(id: string) {
           <li v-for="(m, i) in open.messages" :key="i" :class="m.from === 'guest' ? 'font-medium' : m.from === 'tool' ? 'font-mono text-xs text-muted' : ''">
             <span class="text-xs uppercase text-muted">{{ m.from === 'tool' ? `tool · ${m.tool}` : m.from }}</span>
             <p class="whitespace-pre-wrap break-words">{{ m.text }}</p>
+            <CorrectiveWrongAnswer v-if="m.from === 'concierge'" :conversation="open.id" :message="i" />
           </li>
         </ol>
       </template>
