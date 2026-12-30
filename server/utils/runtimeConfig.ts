@@ -27,6 +27,9 @@ export const generateRuntimeConfig = () => ({
   // DB
   redisUrl: process.env.NUXT_REDIS_URL,
   databaseUrl: process.env.NUXT_DATABASE_URL,
+  // Finding places and roads (#1270, D467): NUXT_PLACES_MAPBOX_TOKEN and so on. Empty here on purpose, so a
+  // build never holds a key: Nitro reads the variable when the server starts
+  places: { mapboxToken: '', googleKey: '', osmSearchUrl: '', osmRoadsUrl: '', geoapifyKey: '' },
   // File Manager
   fileManager: {
     storage: {
