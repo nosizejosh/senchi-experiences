@@ -7,6 +7,7 @@ import { prepareRefund, sendRefund, type PreparedRefund } from '../../../booking
 import { BookingError } from '../../../booking/server/utils/submitBooking'
 import { NEVER_OWNED, paymentNet } from '../../../booking/shared/utils/payments'
 import { MIN_REFUND_PESEWAS, REFUND_RULES, sentPesewas, type RefundFor } from '../../../booking/shared/utils/refundRules'
+import { salesDraftKind } from '../../../pipeline/server/utils/salesDeskApproval'
 import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { ACTIONS, nameOf } from '../playbooks/actions'
 import { ACTION_KEYS, playbook, type ActionKey, type Door } from '../playbooks/registry'
@@ -150,9 +151,9 @@ async function outcomeOf(refundId: string): Promise<{ status: 'approved' | 'fail
   return r.status === 'processed' ? { status: 'approved', result: `${amount} went back.` } : r.paystackRefundId ? { status: 'approved', result: `${amount} is on its way back.` } : null
 }
 
-export const KIND_KEYS = [...ACTION_KEYS, 'refund'] as const
+export const KIND_KEYS = [...ACTION_KEYS, 'refund', 'sales_draft'] as const
 export type KindKey = typeof KIND_KEYS[number]
-export const KINDS: Record<KindKey, Kind> = { ...Object.fromEntries(ACTION_KEYS.map(k => [k, ofRun(k)])) as Record<ActionKey, Kind>, refund }
+export const KINDS: Record<KindKey, Kind> = { ...Object.fromEntries(ACTION_KEYS.map(k => [k, ofRun(k)])) as Record<ActionKey, Kind>, refund, sales_draft: salesDraftKind }
 export const kindOf = (key: string): Kind => {
   const k = Object.hasOwn(KINDS, key) ? KINDS[key as KindKey] : undefined
   if (!k) throw no(409, 'The app can\'t do this any more.')

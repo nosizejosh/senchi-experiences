@@ -312,6 +312,10 @@ try {
     const lead = id()
     await client.query(`INSERT INTO pipeline_lead (id, organization_id, kind, name) VALUES ($1, $2, 'company', 'RLS check')`, [lead, org])
     await client.query(`INSERT INTO pipeline_quote (id, organization_id, lead_id, booking_id, asked_at) SELECT $1, $2, $3, b.id, now() FROM booking b WHERE b.organization_id = $2 LIMIT 1`, [id(), org, lead])
+    // …and its Sales desk's cards, drafts and batches (#1096, D471)
+    await client.query(`INSERT INTO sales_card (id, organization_id, lead_id, facts) VALUES ($1, $2, $3, '[]')`, [id(), org, lead])
+    await client.query(`INSERT INTO sales_draft (id, organization_id, lead_id, kind, about) VALUES ($1, $2, $3, 'approach', 'approach')`, [id(), org, lead])
+    await client.query(`INSERT INTO sales_batch (organization_id, week, quotes_out, quotes_wanted, lead_ids) VALUES ($1, '2027-01-04', 0, 1, '[]')`, [org])
   }
 
   // A partner's listings (#138, D292): both for the partner, only the sent one for the host
@@ -364,6 +368,9 @@ try {
     ['organiser_profile', 0, 0, 0, 0],
     ['pipeline_lead', 0, 0, 0, 0],
     ['pipeline_quote', 0, 0, 0, 0],
+    ['sales_card', 0, 0, 0, 0],
+    ['sales_draft', 0, 0, 0, 0],
+    ['sales_batch', 0, 0, 0, 0],
     ['atlas_entry', 0, 0, 0, 0],
     ['atlas_apart', 0, 0, 0, 0],
     ['atlas_category', 0, 0, 0, 0],
