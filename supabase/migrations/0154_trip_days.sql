@@ -4,6 +4,7 @@ CREATE TABLE "duty_call" (
 	"kind" text NOT NULL,
 	"subject" text NOT NULL,
 	"booking_id" uuid,
+	"run_id" uuid,
 	"title" text NOT NULL,
 	"what" text NOT NULL,
 	"status" text DEFAULT 'calling' NOT NULL,
@@ -16,6 +17,7 @@ CREATE TABLE "duty_call" (
 	"taken_at" timestamp with time zone,
 	"told_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "duty_call_run_id_unique" UNIQUE("run_id"),
 	CONSTRAINT "duty_call_kind_check" CHECK ("duty_call"."kind" in ('stop_unconfirmed', 'driver_missing', 'incident') and "duty_call"."subject" ~ '^(stop|incident):[0-9a-f-]{36}$'),
 	CONSTRAINT "duty_call_status_check" CHECK ("duty_call"."status" in ('calling', 'taken', 'nobody', 'over') and ("duty_call"."status" = 'taken') = ("duty_call"."taken_at" is not null)),
 	CONSTRAINT "duty_call_counts_check" CHECK ("duty_call"."wait_minutes" between 1 and 240 and "duty_call"."rounds" between 1 and 20 and "duty_call"."step" >= 0)
@@ -37,13 +39,13 @@ CREATE TABLE "duty_person" (
 	"organization_id" uuid NOT NULL,
 	"user_id" uuid,
 	"name" text NOT NULL,
-	"phone" text NOT NULL,
+	"phone" text,
 	"position" smallint NOT NULL,
 	"weekdays" smallint[] DEFAULT '{0,1,2,3,4,5,6}'::smallint[] NOT NULL,
 	"ended_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "duty_person_check" CHECK (char_length("duty_person"."name") between 1 and 120 and "duty_person"."phone" ~ '^\+[1-9][0-9]{7,14}$' and "duty_person"."position" between 1 and 50),
+	CONSTRAINT "duty_person_check" CHECK (char_length("duty_person"."name") between 1 and 120 and ("duty_person"."ended_at" is not null or "duty_person"."phone" is not null) and ("duty_person"."phone" is null or "duty_person"."phone" ~ '^\+[1-9][0-9]{7,14}$') and "duty_person"."position" between 1 and 50),
 	CONSTRAINT "duty_person_weekdays_check" CHECK (cardinality("duty_person"."weekdays") between 1 and 7 and "duty_person"."weekdays" <@ array[0,1,2,3,4,5,6]::smallint[])
 );
 --> statement-breakpoint
@@ -56,6 +58,7 @@ CREATE TABLE "trip_driver" (
 	"car" text NOT NULL,
 	"version" integer DEFAULT 1 NOT NULL,
 	"told_version" integer,
+	"told_for" date,
 	"told_at" timestamp with time zone,
 	"told_by_hand" boolean DEFAULT false NOT NULL,
 	"by_partner" boolean DEFAULT false NOT NULL,

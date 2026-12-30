@@ -112,7 +112,15 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   onSelect: () => {
     open.value = false
   }
-}, {
+}, ...(isPartnerOrg.value ? [] : [{
+  // Who drives its own pick-ups, and those of partners with no login (#1112)
+  label: 'Drivers',
+  icon: 'i-lucide-car',
+  to: `/admin/${tenantSlug.value}/partner/drivers`,
+  onSelect: () => {
+    open.value = false
+  }
+}]), {
   // Every stay by night, from this site and every channel (#145, D317)
   label: 'Calendar',
   icon: 'i-lucide-calendar-range',

@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
-import { booking, bookingLine, dutyCall, dutyPerson, organization, theme, tripDriver, user as userTable } from '~~/server/database/schema'
+import { booking, bookingLine, dutyCall, dutyPerson, organization, theme, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { addDays } from '../../../catalogue/shared/utils/stayDates'
@@ -11,7 +11,9 @@ import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { boardOrder, type Board, type BoardCall, type BoardStop, type BoardTrip } from '../../shared/utils/tripBoard'
 import { TRIP_DAY_RULES } from '../../shared/utils/tripDayRules'
 import { accraDay, accraMinute, dayStops } from './dayStops'
+import { stillNeeded } from './dutyCalls'
 import { onDuty } from './dutyRoster'
+import { driversOf, withTheGuest } from './tripDrivers'
 
 /**
  * Today's and tomorrow's trips for whoever is on duty (#1112, D474), across
@@ -24,7 +26,9 @@ const CALL_SHOWN_DAYS = 2
 const shownCalls = async (userId: string): Promise<Array<BoardCall & { subject: string }>> => {
   const rows = await getAdminDB().select({ c: dutyCall, by: userTable.name }).from(dutyCall).leftJoin(userTable, eq(userTable.id, dutyCall.takenBy))
     .where(and(inArray(dutyCall.status, ['calling', 'taken', 'nobody']), sql`${dutyCall.createdAt} > now() - make_interval(days => ${CALL_SHOWN_DAYS})`)).orderBy(dutyCall.createdAt)
-  return rows.map(({ c, by }) => ({ id: c.id, subject: c.subject, title: c.title, status: c.status as BoardCall['status'], by: c.takenBy === userId ? 'You' : by ?? (c.status === 'taken' ? 'Someone' : null), calls: c.step, since: c.createdAt.toISOString() }))
+  // Sorted since: the calls stop by themselves when the next is due, and the board needn't wait for that
+  const still = await Promise.all(rows.map(({ c }) => c.status === 'taken' || stillNeeded(c)))
+  return rows.filter((_, i) => still[i]).map(({ c, by }) => ({ id: c.id, subject: c.subject, title: c.title, status: c.status as BoardCall['status'], by: c.takenBy === userId ? 'You' : by ?? (c.status === 'taken' ? 'Someone' : null), calls: c.step, since: c.createdAt.toISOString() }))
 }
 
 export async function tripDayBoard(userId: string, now = new Date()): Promise<Board> {
@@ -40,7 +44,7 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
   const [rows, weather, drivers, asked] = await Promise.all([
     db.select({ b: booking, host: organization.name, hostSlug: sql<string>`${organization.slug}`, occasion: theme.name }).from(booking).innerJoin(organization, eq(organization.id, booking.organizationId)).leftJoin(theme, eq(theme.id, booking.themeId)).where(inArray(booking.id, ids)),
     db.select({ id: bookingLine.id, weather: bookingLine.weather }).from(bookingLine).where(inArray(bookingLine.id, lineIds)),
-    db.select().from(tripDriver).where(inArray(tripDriver.bookingLineId, lineIds)),
+    driversOf(lineIds),
     db.execute(sql`select line_id, max(created_at) as at from message_log where kind in ('partner_chase', 'driver_ask') and line_id in (${sql.join(lineIds.map(i => sql`${i}::uuid`), sql`, `)}) group by line_id`)
   ])
   const left = await leftForMany(db, rows.map(r => r.b))
@@ -58,7 +62,7 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
         return {
           lineId: l.lineId, label: l.label, date: day, time: at?.time || l.startTime, place: at?.place ?? null, runBy: l.runBy, own: l.own, phone: l.phone,
           answer: l.status === 'requested' ? 'waiting' : l.status === 'to_price' ? 'to_price' : 'yes', dueAt: l.status === 'requested' ? l.dueAt : null,
-          transfer: l.transfer, driver: d ? { name: d.name, phone: d.phone, car: d.car, version: d.version, withGuest: d.toldVersion === d.version, byHand: d.toldByHand } : null,
+          transfer: l.transfer, driver: d ? { name: d.name, phone: d.phone, car: d.car, version: d.version, withGuest: withTheGuest(d, l.onDate), byHand: d.toldByHand } : null,
           weather: w ? { rainMm: w.rainMm, windKmh: w.windKmh, tempC: w.tempC, over: w.over, checkedAt: w.checkedAt } : null,
           tapped: said && tap ? `${said} ${clock(tap.at)}` : null,
           call: call ? (({ subject: _, ...c }) => c)(call) : null, askedAt: askedAt.get(l.lineId) ?? null

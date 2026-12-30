@@ -121,7 +121,7 @@ async function stop() {
   await exited
 }
 
-const [admin, first, plain, anon, owner, member, other] = Array.from({ length: 7 }, () => person(H))
+const [admin, first, plain, anon, owner, member, other, hostAdmin] = Array.from({ length: 8 }, () => person(H))
 const made = { users: [], orgs: [], products: [], codes: [], eventKeys: [] }
 let ip = 0
 const API = '/api/trip-days'
@@ -129,6 +129,13 @@ const API = '/api/trip-days'
 /** Straight into the settings: who may save them is rulebook-check's. A time past midnight never comes */
 const setting = (key, value) => q('INSERT INTO platform_setting (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()', [key, JSON.stringify(value)])
 const NEVER = 1500
+/** As they ship, but that partners are asked at any hour: this check may run at night */
+const DAYS = { callMinutes: 10, callRounds: 3, chaseMinutes: 60, chaseTimes: 3, nights: 'any', nightFrom: 1260, nightTo: 360, handMinutes: 10, standIns: 3, driverDays: 30 }
+/** Its partner was first asked two hours ago */
+const askedBefore = async (line) => {
+  await waitFor(async () => (await one('SELECT partner_notified_at AS at FROM booking_line WHERE id = $1', [line])).at, x => x, { ceilingMs: 90_000 })
+  await q(`UPDATE booking_line SET partner_notified_at = now() - interval '2 hours' WHERE id = $1`, [line])
+}
 const switches = on => setting('rules.playbooks', { 'refunds-pause': 'off', 'answers-pause': 'off', 'overdue-credit': 'off', 'fixed-costs-freeze': 'off', 'reserve-freeze': 'off', 'stop-rule': 'off', 'stops-chase': 'off', 'stops-call': 'off', 'drivers-chase': 'off', 'drivers-call': 'off', ...Object.fromEntries(on.map(k => [k, 'on'])) })
 /** The server keeps a rule it read for 15 seconds, and nothing outside it can see that copy go: the one fixed wait here */
 const settle = () => sleep(16_000)
@@ -138,7 +145,8 @@ async function look() {
   const state = await waitFor(async () => (await one('SELECT state FROM pgboss.job WHERE id = $1', [r.json.job]))?.state, x => ['completed', 'failed'].includes(x), { ceilingMs: 60_000 })
   if (state !== 'completed') throw new Error(`the look: ${state}`)
 }
-const runs = (playbook, line) => q('SELECT * FROM rule_run WHERE playbook = $1 AND subject = $2 AND created_at >= $3 ORDER BY created_at', [playbook, `stop:${line}`, startedAt])
+/** Those that did something: one that found nothing to do is looked at again */
+const runs = (playbook, line, nothing = false) => q(`SELECT * FROM rule_run WHERE playbook = $1 AND subject = $2 AND created_at >= $3 AND (status = 'nothing') = ${nothing} ORDER BY created_at`, [playbook, `stop:${line}`, startedAt])
 /** What waits for its time is due now */
 async function due(what) {
   const jobs = await q(`UPDATE pgboss.job SET start_after = now() WHERE name = 'tripdays.next' AND state IN ('created', 'retry') AND start_after > now() AND data->>'do' = $1 RETURNING id`, [what])
@@ -164,7 +172,7 @@ async function book(stops, date) {
 }
 const statusOf = async code => (await one('SELECT status FROM booking WHERE code = $1', [code])).status
 const events = (action, code) => q('SELECT * FROM activity_event WHERE action = $1 AND at >= $2 AND ($3::text IS NULL OR booking_code = $3) ORDER BY at', [action, startedAt, code ?? null])
-const SLUG = { ask: `td-ask-${s}`, other: `td-other-${s}`, untried: `td-untried-${s}`, car: `td-car-${s}` }
+const SLUG = { own: `td-own-${s}`, ask: `td-ask-${s}`, other: `td-other-${s}`, untried: `td-untried-${s}`, car: `td-car-${s}` }
 
 async function makePartner(slug, name, phone) {
   const id = randomUUID()
@@ -214,6 +222,7 @@ async function work() {
   await makeProduct(next, SLUG.other, 'Check canoe', { mode: 'instant', times: ['13:00'] })
   await makeProduct(next, SLUG.untried, 'Check raft', { status: 'draft', tested: false })
   await makeProduct(mine, SLUG.car, 'Check pick-up', { kind: 'transfer', basis: 'car', seats: 4, mode: 'instant', times: ['23:59'] })
+  await makeProduct({ id: host, deal: null }, SLUG.own, 'Check own car', { kind: 'transfer', basis: 'car', seats: 4, mode: 'instant', times: ['23:59'] })
   const firstId = await makeUser(first, platform, 'member', 'Esi Duty')
   await makeUser(plain, null, null, 'Nobody Here')
   await makeUser(owner, mine.id, 'owner', 'Boat Owner')
@@ -257,6 +266,7 @@ async function work() {
   await waitFor(async () => (await one('SELECT partner_notified_at AS at FROM booking_line WHERE id = $1', [b1.line])).at, x => x, { ceilingMs: 90_000 })
   const asked0 = texts(PARTNER).length
   await setting('rules.r26', { by: 0, pageAt: 1, level: 2 })
+  await setting('rules.trip_days', DAYS)
   await settle(); await look()
   check((await runs('stops-chase', b1.line)).length === 0 && texts(PARTNER).length === asked0, 'every playbook off: nothing')
   await setting('rules.r26', late)
@@ -265,8 +275,10 @@ async function work() {
   check((await runs('stops-chase', b1.line)).length === 0 && texts(PARTNER).length === asked0, 'on, and before the time to confirm by: nothing')
   await setting('rules.r26', { ...late, by: 0 })
   await settle(); await look()
+  check((await runs('stops-chase', b1.line, true)).length === 1 && (await runs('stops-chase', b1.line)).length === 0 && texts(PARTNER).length === asked0, 'at its time, and first asked a minute ago: not again yet')
+  await askedBefore(b1.line); await look()
   let run = (await runs('stops-chase', b1.line))[0]
-  check(run?.status === 'done' && run.level === 2 && texts(PARTNER).length === asked0 + 1, `at its time the partner is asked by text (${run?.status}: ${run?.result})`)
+  check(run?.status === 'done' && run.level === 2 && texts(PARTNER).length === asked0 + 1, `asked long enough ago: the partner is asked by text (${run?.status}: ${run?.result})`)
   const chase = texts(PARTNER).at(-1)
   check(/still need your yes or no by /.test(chase) && chase.includes(b1.code) && !chase.includes(NAME) && !chase.includes('240000081'), 'it names the stop and the code, never the guest')
   const logged = await q(`SELECT channel, status FROM message_log WHERE kind = 'partner_chase' AND line_id = $1 ORDER BY channel`, [b1.line])
@@ -281,15 +293,29 @@ async function work() {
   await due('chase'); await look()
   check(texts(PARTNER).length === asked0 + 2, 'nothing more is sent')
   const b2 = await book([SLUG.ask], inDays(1))
-  await waitFor(async () => (await one('SELECT partner_notified_at AS at FROM booking_line WHERE id = $1', [b2.line])).at, x => x, { ceilingMs: 90_000 })
+  await askedBefore(b2.line)
   await look()
   const asked2 = texts(PARTNER).length
   check((await runs('stops-chase', b2.line))[0]?.status === 'done', 'another booking\'s stop is a run of its own')
+  // Midnight: it is today's now, with a time to confirm by that hasn't come yet today
+  await q('UPDATE booking SET on_date = current_date WHERE code = $1', [b2.code])
+  await q('UPDATE booking_line SET on_date = current_date WHERE id = $1', [b2.line])
+  await switches(['stops-chase'])
+  await setting('rules.r26', late)
+  await settle(); await look()
+  check(!(await runs('stops-chase', b2.line))[0].ended_at, 'its day comes with no answer: that isn\'t the end of it')
+  await setting('rules.r26', { ...late, by: 0 })
+  await switches([])
+  await due('chase')
+  check(texts(PARTNER).length === asked2, 'switched off meanwhile: nothing more goes')
+  await switches(['stops-chase'])
   r = await owner('POST', `/api/partner/td-mine-${s}/lines/${b2.line}/answer`, { answer: 'accept' })
   check(r.status === 200 && await statusOf(b2.code) !== 'awaiting_partner', `the partner says yes (${r.status}, ${await statusOf(b2.code)})`)
   await due('chase'); await look()
   run = (await runs('stops-chase', b2.line))[0]
   check(texts(PARTNER).length === asked2 && !!run.ended_at, `and hears no more; the breach is over (${texts(PARTNER).length - asked2}, ended ${!!run.ended_at})`)
+
+  await switches(['stops-chase', 'stops-call'])
 
   console.log('== by hand, from the board')
   r = await first('GET', API)
@@ -320,9 +346,10 @@ async function work() {
   check(texts(FIRST).length === 1 && texts(SECOND).length === 1, 'and nobody else is called')
 
   console.log('== nobody answers')
-  await setting('rules.trip_days', { callMinutes: 10, callRounds: 1, chaseMinutes: 60, chaseTimes: 3, handMinutes: 10, standIns: 3, driverDays: 30 })
+  await setting('rules.trip_days', { ...DAYS, callRounds: 1 })
   await settle()
   const b3 = await book([SLUG.ask], inDays(1))
+  await askedBefore(b3.line)
   await look(); await idle()
   await due('call'); await idle(); await due('call'); await idle()
   call = await one('SELECT * FROM duty_call WHERE subject = $1', [`stop:${b3.line}`])
@@ -335,6 +362,7 @@ async function work() {
   r = await admin('PUT', `${API}/roster/days/${inDays(0)}`, { people: [adminId] })
   check(r.status === 200, `today is set (${r.status})`)
   const b4 = await book([SLUG.ask], inDays(1))
+  await askedBefore(b4.line)
   const [f0, s0] = [texts(FIRST).length, texts(SECOND).length]
   await look(); await idle()
   check(r.status === 200 && texts(SECOND).length === s0 + 1 && texts(FIRST).length === f0, 'today\'s own order is who is called')
@@ -383,9 +411,32 @@ async function work() {
   r = await owner('PUT', `${D}/${b8.line}`, { ...car, name: 'Ato Check' }); await idle()
   const job = await one(`SELECT start_after FROM pgboss.job WHERE name = 'tripdays.next' AND data->>'line' = $1`, [b8.line])
   check(r.status === 200 && !driverTexts().some(t => t.includes('Ato Check')) && Math.abs(job.start_after - (Date.parse(`${inDays(2)}T00:00:00Z`) + 1080 * 60_000)) < 5000, `entered three days ahead: the guest hears the evening before (${job?.start_after?.toISOString()})`)
-  await q('UPDATE booking_line SET on_date = current_date + 1 WHERE id = $1', [b8.line])
+  const moved8 = async (day) => {
+    await q(`UPDATE booking SET on_date = ${day} WHERE code = $1`, [b8.code])
+    await q(`UPDATE booking_line SET on_date = ${day} WHERE id = $1`, [b8.line])
+  }
+  await moved8('current_date + 1')
   await due('tell-driver')
   check(driverTexts().filter(t => t.includes('Ato Check')).length === 1, 'and does, with every playbook off or on')
+
+  // Moved by the booking layer, which knows nothing of drivers
+  await moved8('current_date + 2')
+  let mine8 = (await owner('GET', D)).json.pickups.find(p => p.lineId === b8.line)
+  await moved8('current_date')
+  await q(`INSERT INTO pgboss.job (name, data) VALUES ('tripdays.tidy', '{}')`)
+  await wakeWorker(db, 'tripdays.tidy')
+  await waitFor(async () => (await one(`SELECT count(*) AS n FROM pgboss.job WHERE name = 'tripdays.next' AND state = 'created' AND data->>'line' = $1`, [b8.line])).n > 0 || driverTexts().filter(t => t.includes('Ato Check')).length > 1, x => x)
+  await due('tell-driver'); await idle()
+  const again = driverTexts().filter(t => t.includes('Ato Check'))
+  mine8 = { before: mine8?.driver.withGuest, after: (await owner('GET', D)).json.pickups.find(p => p.lineId === b8.line)?.driver.withGuest }
+  check(mine8.before === false && again.length === 2 && again[0] !== again[1] && mine8.after, `moved to another day: the guest hasn't it, and is told the new day (${JSON.stringify(mine8)}, ${again.length})`)
+
+  const b9 = await book([SLUG.own], inDays(1))
+  await makeUser(hostAdmin, host, 'admin', 'Host Admin')
+  const HD = '/api/partner/senchi/drivers'
+  const hosts = await hostAdmin('GET', HD)
+  r = await hostAdmin('PUT', `${HD}/${b9.line}`, { ...car, name: 'Host Driver' }); await idle()
+  check(hosts.json?.pickups?.some(p => p.lineId === b9.line) && !hosts.json.pickups.some(p => p.lineId === b5.line) && r.status === 200 && driverTexts().some(t => t.includes('Host Driver')) && (await hostAdmin('PUT', `${HD}/${b5.line}`, car)).status === 404, `a host says who drives its own pick-ups, and not a partner's that has a login (${hosts.status}, ${r.status})`)
 
   console.log('== the guest\'s number is a look')
   r = await first('GET', `${API}/bookings/${b5.code}/contact`)
@@ -399,10 +450,11 @@ async function work() {
   console.log('== the same with WhatsApp on')
   await stop()
   await switches(['stops-chase', 'stops-call'])
-  await setting('rules.trip_days', { callMinutes: 10, callRounds: 3, chaseMinutes: 60, chaseTimes: 3, handMinutes: 10, standIns: 3, driverDays: 30 })
+  await setting('rules.trip_days', DAYS)
   await start(true)
   const smsWere = [texts(PARTNER).length, texts(FIRST).length]
   const b7 = await book([SLUG.ask], inDays(1))
+  await askedBefore(b7.line)
   await look(); await idle()
   const tpl = sent(PARTNER, 'partner_chase').find(m => words(m).includes(b7.code))
   const buttons = tpl?.template.components.filter(c => c.type === 'button').map(c => c.parameters[0].payload ?? c.parameters[0].text)
@@ -411,6 +463,15 @@ async function work() {
   const call7 = await one('SELECT * FROM duty_call WHERE subject = $1', [`stop:${b7.line}`])
   check(!!page7 && page7.template.components.find(c => c.type === 'button').parameters[0].payload === `duty:take:${call7.id}`, 'whoever is on duty is called by the template, with I\'ve got it')
   check(texts(PARTNER).length === smsWere[0] && texts(FIRST).length === smsWere[1], 'and no text beside them')
+  // No word from Meta that it arrived: a text at half the wait, while it is still hers to take
+  const sweep = async (minutes) => {
+    await q(`UPDATE message_log SET sent_at = now() - make_interval(mins => $2) WHERE kind = 'duty_page' AND subject LIKE $1 AND channel = 'whatsapp'`, [`${call7.id}:%`, minutes])
+    const { id } = await one(`INSERT INTO pgboss.job (name, data) VALUES ('whatsapp.sweep', '{}') RETURNING id`)
+    await wakeWorker(db, 'whatsapp.sweep')
+    await waitFor(async () => (await one('SELECT state FROM pgboss.job WHERE id = $1', [id]))?.state, x => ['completed', 'failed'].includes(x))
+    return texts(FIRST).length - smsWere[1]
+  }
+  check(await sweep(4) === 0 && await sweep(6) === 1, 'not delivered: a text follows after five of the ten minutes')
   await taps(GUEST, `duty:take:${call7.id}`); await taps(PARTNER, `duty:take:${call7.id}`)
   await waitFor(async () => Number((await one(`SELECT count(*) AS n FROM whatsapp_event WHERE state = 'received'`)).n), n => n === 0)
   check((await one('SELECT status FROM duty_call WHERE id = $1', [call7.id])).status === 'calling', 'the guest\'s tap, and the partner\'s, take nothing')

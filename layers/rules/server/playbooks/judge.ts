@@ -55,7 +55,12 @@ export function judge(p: Playbook, parts: Part[], limits: Limits, open: string[]
     const mine = t.part.endsWith(':*') ? all.filter(x => x.part.startsWith(t.part.slice(0, -1))) : all.filter(x => x.part === t.part)
     for (const x of mine) {
       const line = lineOf(t, limits, x.day, minute)
-      if (line == null) continue
+      if (line == null) {
+        // Over still, with its time of day not come yet today: a run already open waits, it isn't over
+        const later = t.at && open.includes(subjectOf(t, x.part)) ? lineOf({ ...t, at: undefined }, limits, x.day, minute) : null
+        if (later != null && look(t, x, later) === 'crossed') at(subjectOf(t, x.part)).states.push('unknown')
+        continue
+      }
       const state = look(t, x, line)
       const s = at(subjectOf(t, x.part))
       s.states.push(state)

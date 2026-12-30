@@ -373,14 +373,15 @@ export async function stopsConfirmedBy(a: Ask): Promise<Worked[]> {
     select count(*) as stops, count(*) filter (where l.status = 'requested') as waiting from booking_line l join booking b on b.id = l.booking_id
     where ${PARTNER} is not null and l.on_date = ${addDays(a.day, 1)}::date and ${STANDS}`)
   // Each stop by itself: it is asked about, and is over when it is answered (#1112)
-  const each = await rowsOf<{ id: string }>(sql`
-    select l.id from booking_line l join booking b on b.id = l.booking_id where ${PARTNER} is not null and l.on_date = ${addDays(a.day, 1)}::date and l.status = 'requested' and b.status = 'awaiting_partner' order by l.id`)
-  return [{ ...is('', 'count', Number(r!.waiting)), top: Number(r!.waiting), bottom: Number(r!.stops) }, ...each.map(x => is(`stop:${x.id}`, 'count', 1))]
+  // One still waiting on the day itself is `late:`, held to no time of day: midnight ends nothing
+  const each = await rowsOf<{ id: string, late: boolean }>(sql`
+    select l.id, l.on_date = ${a.day}::date as late from booking_line l join booking b on b.id = l.booking_id where ${PARTNER} is not null and l.on_date between ${a.day}::date and ${addDays(a.day, 1)}::date and l.status = 'requested' and b.status = 'awaiting_partner' order by l.id`)
+  return [{ ...is('', 'count', Number(r!.waiting)), top: Number(r!.waiting), bottom: Number(r!.stops) }, ...each.map(x => is(`${x.late ? 'late' : 'stop'}:${x.id}`, 'count', 1))]
 }
-/** R27, now: today's pick-ups still to come whose guest hasn't their driver, and tomorrow's early ones (`early:`), asked for the evening before (#1112) */
+/** R27, now: today's pick-ups still to come whose guest hasn't their driver, and tomorrow's early ones (`early:`), asked for the evening before, which are `late:` once their day is here (#1112) */
 export async function driverDetailsBy(_: Ask): Promise<Worked[]> {
   const w = await driversWaiting()
-  return [{ ...is('', 'count', w.today.length), top: w.today.length, bottom: w.pickups }, ...w.today.map(x => is(`stop:${x.lineId}`, 'count', 1)), ...w.early.map(x => is(`early:${x.lineId}`, 'count', 1))]
+  return [{ ...is('', 'count', w.today.length), top: w.today.length, bottom: w.pickups }, ...w.today.filter(x => !w.late.includes(x)).map(x => is(`stop:${x.lineId}`, 'count', 1)), ...w.late.map(x => is(`late:${x.lineId}`, 'count', 1)), ...w.early.map(x => is(`early:${x.lineId}`, 'count', 1))]
 }
 /** R28: incidents aren't in the app yet */
 export async function incidentFirstResponse(_: Ask): Promise<Worked[]> {

@@ -10,6 +10,10 @@ export interface TripDayRules {
   /** A partner who hasn't answered is asked again after this long, this many times in all */
   chaseMinutes: number
   chaseTimes: number
+  /** Whether the app asks partners again at night, between these minutes of the day. Whoever is on duty is called at any hour */
+  nights: 'rest' | 'any'
+  nightFrom: number
+  nightTo: number
   /** Someone on duty can ask again by hand this long after the last time */
   handMinutes: number
   /** Partners to suggest in place of one that fell through */
@@ -29,9 +33,12 @@ export const TRIP_DAY_RULES: RuleGroup<TripDayRules> = {
     { key: 'callRounds', kind: 'number', label: 'Call everyone on duty, times', help: 'Then the attention addresses are told that nobody answered.', unit: 'count', min: 1, max: 10 },
     { key: 'chaseMinutes', kind: 'number', label: 'Ask a partner again after', unit: 'minutes', min: 15, max: 240 },
     { key: 'chaseTimes', kind: 'number', label: 'Ask again, times in all', unit: 'count', min: 1, max: 6 },
+    { key: 'nights', kind: 'choice', label: 'Partners at night', help: 'Whoever is on duty is called at any hour.', options: [{ value: 'rest', label: 'Asked again in the morning' }, { value: 'any', label: 'Asked again at any hour' }] },
+    { key: 'nightFrom', kind: 'number', label: 'Night starts at', unit: 'time', min: 18 * 60, max: 23 * 60 + 45, step: 15 },
+    { key: 'nightTo', kind: 'number', label: '…and ends at', unit: 'time', min: 4 * 60, max: 9 * 60, step: 15 },
     { key: 'handMinutes', kind: 'number', label: 'Ask again by hand, at the soonest after', help: 'So two people on duty don\'t both write to a partner.', unit: 'minutes', min: 5, max: 120 },
     { key: 'standIns', kind: 'number', label: 'Partners to suggest in place of one that falls through', unit: 'count', min: 1, max: 10 },
     { key: 'driverDays', kind: 'number', label: 'Keep a driver\'s details after the trip for', unit: 'days', min: 1, max: 365 }
   ],
-  defaults: { callMinutes: 10, callRounds: 3, chaseMinutes: 60, chaseTimes: 3, handMinutes: 10, standIns: 3, driverDays: 30 }
+  defaults: { callMinutes: 10, callRounds: 3, chaseMinutes: 60, chaseTimes: 3, nights: 'rest', nightFrom: 21 * 60, nightTo: 6 * 60, handMinutes: 10, standIns: 3, driverDays: 30 }
 }

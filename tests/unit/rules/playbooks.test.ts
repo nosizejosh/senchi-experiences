@@ -50,6 +50,13 @@ describe('a playbook is data', () => {
     expect([on('stop', 449), on('stop', 450)]).toEqual([[], [`stop:${C1} crossed`]])
     expect([on('early', 1079), on('early', 1080)]).toEqual([[], [`stop:${C1} crossed`]])
   })
+  it('midnight ends nothing: on its own day a stop counts at any minute, and an open run before its hour waits (#1112)', () => {
+    const total = part({ measure: 'stops_confirmed_by', part: '', value: 0, unit: 'count' })
+    const at = (which: string, minute: number, open: string[]) => judge(playbook('stops-chase')!, [total, part({ measure: 'stops_confirmed_by', part: `${which}:${C1}`, value: 1, unit: 'count' })], limits('R26'), open, minute).map(v => `${v.subject} ${v.state}`)
+    expect(at('late', 52, [])).toEqual([`stop:${C1} crossed`])
+    expect(at('stop', 52, [`stop:${C1}`])).toEqual([`stop:${C1} unknown`])
+    expect(at('stop', 52, [])).toEqual([])
+  })
   it('the runner has no branch for a playbook, a rule or an action', () => {
     const run = readFileSync(join(__dirname, '../../../layers/rules/server/playbooks/run.ts'), 'utf8')
     for (const p of PLAYBOOKS) expect(run).not.toContain(`'${p.id}'`)

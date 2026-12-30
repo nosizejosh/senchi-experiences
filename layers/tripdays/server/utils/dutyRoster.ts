@@ -91,7 +91,7 @@ export async function saveRoster(input: RosterInput, by: string) {
     const now = await onRoster(tx)
     if (versionOf(now) !== input.basedOn) throw problem(409, 'Someone changed the roster since you opened it. Open it again to see their change.')
     const at = new Date()
-    for (const p of now.filter(x => !people.some(n => n.userId === x.userId))) await tx.update(dutyPerson).set({ endedAt: at }).where(eq(dutyPerson.id, p.id))
+    for (const p of now.filter(x => !people.some(n => n.userId === x.userId))) await tx.update(dutyPerson).set({ endedAt: at, phone: null }).where(eq(dutyPerson.id, p.id))
     for (const p of people) {
       const had = now.find(x => x.userId === p.userId)
       if (had) await tx.update(dutyPerson).set({ ...p, updatedAt: at }).where(eq(dutyPerson.id, had.id))
@@ -99,6 +99,12 @@ export async function saveRoster(input: RosterInput, by: string) {
     }
     await trace({ action: 'tripdays.roster_changed', level: 'platform', userId: by, subject: { type: 'duty_roster' }, facts: { items: people.length, itemsBefore: now.length }, words: { reason } }, tx)
   })
+}
+
+/** An account that is gone is on nobody's roster: its row ends, and its number goes */
+export async function clearLeavers(): Promise<number> {
+  const gone = await getAdminDB().update(dutyPerson).set({ endedAt: new Date(), phone: null }).where(and(isNull(dutyPerson.endedAt), isNull(dutyPerson.userId))).returning({ id: dutyPerson.id })
+  return gone.length
 }
 
 /** One day's own order, by user; an empty list goes back to the usual one */

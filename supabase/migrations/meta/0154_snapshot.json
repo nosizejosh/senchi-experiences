@@ -1,5 +1,5 @@
 {
-  "id": "80efc3c7-0bb5-4eef-bbed-f52acef05040",
+  "id": "351677f3-27de-4ba6-8b77-3dce4b784bf8",
   "prevId": "9286a4a3-e571-4610-ab82-2d97b7624400",
   "version": "7",
   "dialect": "postgresql",
@@ -24567,6 +24567,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "title": {
           "name": "title",
           "type": "text",
@@ -24730,7 +24736,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "duty_call_run_id_unique": {
+          "name": "duty_call_run_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "run_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "duty_call_kind_check": {
@@ -24871,7 +24885,7 @@
           "name": "phone",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "position": {
           "name": "position",
@@ -24965,7 +24979,7 @@
       "checkConstraints": {
         "duty_person_check": {
           "name": "duty_person_check",
-          "value": "char_length(\"duty_person\".\"name\") between 1 and 120 and \"duty_person\".\"phone\" ~ '^\\+[1-9][0-9]{7,14}$' and \"duty_person\".\"position\" between 1 and 50"
+          "value": "char_length(\"duty_person\".\"name\") between 1 and 120 and (\"duty_person\".\"ended_at\" is not null or \"duty_person\".\"phone\" is not null) and (\"duty_person\".\"phone\" is null or \"duty_person\".\"phone\" ~ '^\\+[1-9][0-9]{7,14}$') and \"duty_person\".\"position\" between 1 and 50"
         },
         "duty_person_weekdays_check": {
           "name": "duty_person_weekdays_check",
@@ -25024,6 +25038,12 @@
         "told_version": {
           "name": "told_version",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "told_for": {
+          "name": "told_for",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
         },

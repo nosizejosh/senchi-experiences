@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { dutyCall, dutyPerson, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { messageWent } from '../../../booking/shared/utils/tryAgain'
@@ -11,6 +11,7 @@ import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { logLedger } from '../../../messaging/server/utils/notices'
 import { tellTeam } from '../../../rules/server/playbooks/tell'
 import { dutyNext } from '../../shared/utils/dutyOrder'
+import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { TRIP_DAY_RULES } from '../../shared/utils/tripDayRules'
 import { dutyMessage } from '../../shared/utils/tripDayWords'
 import { accraDay, dayStop, isPickup, waitsForAnswer } from './dayStops'
@@ -26,22 +27,23 @@ import { mayBeOn, onDuty } from './dutyRoster'
  */
 export type DutyCall = typeof dutyCall.$inferSelect
 export type CallKind = DutyCall['kind']
-export interface CallAbout { kind: CallKind, subject: string, bookingId: string | null, title: string, what: string }
+export interface CallAbout { kind: CallKind, subject: string, bookingId: string | null, title: string, what: string, /** The playbook's run that asked: one call for a run, however often it is taken up again */ runId?: string }
 
 /** Whether what a call is about still needs somebody. A stop answered, or a driver sent, ends the call by itself */
-const STILL_NEEDED: Record<CallKind, (id: string) => Promise<boolean>> = {
+const isNeeded: Record<CallKind, (id: string) => Promise<boolean>> = {
   async stop_unconfirmed(id) {
     const s = await dayStop(id)
     return !!s && waitsForAnswer(s)
   },
   async driver_missing(id) {
     const s = await dayStop(id)
-    return !!s && isPickup(s) && s.onDate >= accraDay() && !withTheGuest(await driverOf(id))
+    // Moved to a later day meanwhile: that day has a look of its own
+    return !!s && isPickup(s) && s.onDate >= accraDay() && s.onDate <= addDays(accraDay(), 1) && !withTheGuest(await driverOf(id), s.onDate)
   },
   // The runbooks' (#1113)
   incident: async () => false
 }
-export const stillNeeded = (c: Pick<DutyCall, 'kind' | 'subject'>) => STILL_NEEDED[c.kind](c.subject.split(':')[1]!)
+export const stillNeeded = (c: Pick<DutyCall, 'kind' | 'subject'>) => isNeeded[c.kind](c.subject.split(':')[1]!)
 
 /** Starts calling, once for what it is about however often it is asked for. The call and its first job are kept together or not at all */
 export async function startCall(a: CallAbout): Promise<{ id: string, started: boolean }> {
@@ -51,7 +53,7 @@ export async function startCall(a: CallAbout): Promise<{ id: string, started: bo
   return getAdminDB().transaction(async (tx) => {
     const [c] = await tx.insert(dutyCall).values({ organizationId: org, ...a, people: people.map(p => p.id), waitMinutes: callMinutes, rounds: callRounds }).onConflictDoNothing().returning()
     if (!c) {
-      const [open] = await tx.select({ id: dutyCall.id }).from(dutyCall).where(and(eq(dutyCall.kind, a.kind), eq(dutyCall.subject, a.subject), eq(dutyCall.status, 'calling'))).limit(1)
+      const [open] = await tx.select({ id: dutyCall.id }).from(dutyCall).where(and(eq(dutyCall.kind, a.kind), eq(dutyCall.subject, a.subject), or(eq(dutyCall.status, 'calling'), a.runId ? eq(dutyCall.runId, a.runId) : sql`false`))).limit(1)
       return { id: open?.id ?? '', started: false }
     }
     await next({ do: 'call', call: c.id, step: 0 }, 0, tx)
@@ -100,7 +102,7 @@ export async function callNext(callId: string, step: number, now = new Date()): 
 async function sendCall(c: DutyCall, personId: string, step: number): Promise<boolean> {
   const db = getAdminDB()
   const [p] = await db.select({ phone: dutyPerson.phone, endedAt: dutyPerson.endedAt, email: userTable.email }).from(dutyPerson).leftJoin(userTable, eq(userTable.id, dutyPerson.userId)).where(eq(dutyPerson.id, personId)).limit(1)
-  if (!p || p.endedAt) return false
+  if (!p?.phone || p.endedAt) return false
   const s = receiptSettings()
   const m = dutyMessage({ id: c.id, title: c.title, what: c.what, minutes: c.waitMinutes, base: s.base, brand: s.brand })
   const target: LogTarget = { bookingId: null, code: '', audience: null, kind: 'duty_page', subject: `${c.id}:${step}` }
@@ -154,7 +156,7 @@ export async function dutyPersonAt(phone: string): Promise<string | null> {
 /** The same from a tap in WhatsApp: whose number it came from, as the roster has it */
 export async function takeByTap(personId: string, callId: string): Promise<{ phone: string, text: string } | null> {
   const [p] = await getAdminDB().select().from(dutyPerson).where(eq(dutyPerson.id, personId)).limit(1)
-  if (!p?.userId || p.endedAt || !(await mayBeOn()).some(x => x.id === p.userId)) return null
+  if (!p?.userId || !p.phone || p.endedAt || !(await mayBeOn()).some(x => x.id === p.userId)) return null
   try {
     const r = await takeCall(callId, p.userId, 'whatsapp')
     return { phone: p.phone, text: r.mine ? `Thank you, it's yours: ${r.title}. Nobody else is called.` : `${r.by} has it already. Thank you.` }
@@ -164,9 +166,9 @@ export async function takeByTap(personId: string, callId: string): Promise<{ pho
   }
 }
 
-/** What it was about is sorted: nobody else is called */
+/** What it was about is sorted: nobody else is called, and one nobody answered is off the board */
 export async function endCalls(subject: string, kind?: CallKind): Promise<number> {
-  const rows = await getAdminDB().update(dutyCall).set({ status: 'over', nextAt: null }).where(and(eq(dutyCall.subject, subject), eq(dutyCall.status, 'calling'), ...(kind ? [eq(dutyCall.kind, kind)] : []))).returning()
+  const rows = await getAdminDB().update(dutyCall).set({ status: 'over', nextAt: null }).where(and(eq(dutyCall.subject, subject), inArray(dutyCall.status, ['calling', 'nobody']), ...(kind ? [eq(dutyCall.kind, kind)] : []))).returning()
   for (const c of rows) await trace({ action: 'tripdays.call_over', level: 'platform', subject: { type: 'duty_call', id: c.id }, facts: { ...factsOf(c), calls: c.step } })
   return rows.length
 }

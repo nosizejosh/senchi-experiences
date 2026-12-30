@@ -271,7 +271,8 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
     const p = x.of('')
     if (!p || p.value == null) return p ? [bare(p, 'Tomorrow\'s stops with no yes')] : []
     const by = num(x.limits, 'by') ?? 0
-    return [{ ...bare(p, 'Tomorrow\'s stops with no yes'), state: p.value === 0 ? 'green' : x.minute >= by ? 'red' : 'amber', value: `${p.value} of ${p.bottom ?? p.value}`, limit: `None by ${controlClock(by)}`, limitAt: 0 }]
+    const late = x.each('late').length
+    return [{ ...bare(p, 'Tomorrow\'s stops with no yes'), state: p.value === 0 ? 'green' : x.minute >= by ? 'red' : 'amber', value: `${p.value} of ${p.bottom ?? p.value}`, limit: `None by ${controlClock(by)}`, limitAt: 0 }, ...(late ? [{ ...bare(p, 'Today\'s stops with no yes'), part: 'late', state: 'red' as const, value: String(late), limit: 'None', limitAt: 0 }] : [])]
   } },
   // Until it is checked in the morning, a pick-up without its driver is only close; an early one from its evening's check (#1112)
   R27: { trend: '', judge: (x) => {

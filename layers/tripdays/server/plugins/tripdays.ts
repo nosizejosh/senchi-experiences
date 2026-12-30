@@ -1,8 +1,9 @@
 import type { PgBoss } from 'pg-boss'
 import { chaseAgain } from '../utils/chasers'
+import { clearLeavers } from '../utils/dutyRoster'
 import { callNext } from '../utils/dutyCalls'
 import { FOLLOW_UPS_QUEUE, type FollowUp } from '../utils/followUps'
-import { clearOldDrivers, tellGuestOfDriver } from '../utils/tripDrivers'
+import { clearOldDrivers, tellGuestOfDriver, tellMovedDrivers } from '../utils/tripDrivers'
 
 const TIDY_QUEUE = 'tripdays.tidy'
 
@@ -23,6 +24,9 @@ export default defineNitroPlugin((nitroApp) => {
         }
       })
       await boss.work(TIDY_QUEUE, async () => {
+        const moved = await tellMovedDrivers()
+        if (moved) console.log(`[tripdays] ${moved} guests to be told their driver again`)
+        await clearLeavers()
         const n = await clearOldDrivers()
         if (n) console.log(`[tripdays] ${n} drivers' details taken away`)
       })

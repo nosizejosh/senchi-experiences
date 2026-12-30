@@ -246,7 +246,9 @@ export interface CoverTimes {
  * Meta; accepted but never delivered (a phone with no data: Meta keeps
  * trying and tells us nothing); and a text the provider refused, tried again
  * less and less often. An ask, a move or a change already answered or out of
- * time, or a call to whoever is on duty that somebody took, gets none, nor does an occasion that closed again.
+ * time, or a call to whoever is on duty that somebody took, gets none, nor does an
+ * occasion that closed again, a driver who changed since or one asked for and given.
+ * A call's text goes half way to the next person's turn, so it is still theirs to take.
  * Words kept for cover go after two days.
  */
 export async function sweepCovers (t: CoverTimes): Promise<string[]> {
@@ -256,6 +258,7 @@ export async function sweepCovers (t: CoverTimes): Promise<string[]> {
     select m.id from message_log m where m.channel = 'whatsapp' and m.cover_text is not null and (
       (m.cover is null and m.status = 'unclear' and m.updated_at < now() - make_interval(secs => ${STUCK_MS / 1000}))
       or (m.cover is null and m.status = 'sent' and ${urgent} and m.sent_at < now() - make_interval(mins => ${t.urgentMinutes}))
+      or (m.cover is null and m.status = 'sent' and m.kind = 'duty_page' and m.sent_at < now() - (select make_interval(secs => c.wait_minutes * 30) from duty_call c where c.id::text = split_part(m.subject, ':', 1)))
       or (m.cover is null and m.status = 'sent' and ${t.daytime} and m.sent_at < now() - make_interval(hours => ${t.laterHours}))
       or (m.cover is null and m.status = 'failed' and m.kind = 'occasion_open')
       or (m.cover = 'failed' and m.updated_at < now() - greatest(interval '5 minutes', (now() - m.created_at) / 4)))
@@ -263,7 +266,9 @@ export async function sweepCovers (t: CoverTimes): Promise<string[]> {
       and (m.kind <> 'partner_move' or exists (select 1 from booking_line l join booking b on b.id = l.booking_id where l.id = m.line_id and l.move_answer is null and l.on_date > current_date and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid')
         and floor(extract(epoch from l.move_asked_at))::bigint::text = split_part(m.subject, ':', 2)))
       and (m.kind <> 'partner_change' or exists (select 1 from weather_change c, jsonb_array_elements(c.suppliers) s where c.id::text = split_part(m.subject, ':', 1) and c.status = 'asked' and s->>'organizationId' = split_part(m.subject, ':', 2) and s->>'answer' is null))
-      and (m.kind <> 'duty_page' or exists (select 1 from duty_call c where c.id::text = split_part(m.subject, ':', 1) and c.status = 'calling'))
+      and (m.kind <> 'duty_page' or exists (select 1 from duty_call c where c.id::text = split_part(m.subject, ':', 1) and c.status in ('calling', 'nobody')))
+      and (m.kind <> 'driver_details' or exists (select 1 from trip_driver d join booking_line l on l.id = d.booking_line_id where m.subject = l.id::text || ':' || d.version::text || ':' || l.on_date::text))
+      and (m.kind <> 'driver_ask' or exists (select 1 from booking_line l where l.id = m.line_id and l.status in ('held', 'quoted', 'accepted') and not exists (select 1 from trip_driver d where d.booking_line_id = l.id)))
       and (m.kind <> 'occasion_open' or ${t.daytime} and exists (select 1 from interest_signup i join theme t on t.id = i.theme_id where i.id::text = split_part(m.subject, ':', 1) and i.forgotten_at is null and t.opened_at is not null))
     limit 50`)).rows as Array<{ id: string }>
   const out: string[] = []

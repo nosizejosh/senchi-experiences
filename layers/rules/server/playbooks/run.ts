@@ -122,7 +122,7 @@ async function lookAtTheirTimes(playbooks: Playbook[], now: Date) {
       const at = Date.parse(`${accraToday(now)}T00:00:00Z`) + Number(limits[key]) * 60_000
       if (at <= now.getTime() || at > now.getTime() + LOOK_AHEAD_MS) continue
       // One for each time, however many looks ask for it
-      await (await usePgBoss()).send(PLAYBOOKS_QUEUE, {}, { startAfter: new Date(at), singletonKey: `at ${new Date(at).toISOString()}`, singletonSeconds: 7200 })
+      await (await usePgBoss()).send(PLAYBOOKS_QUEUE, { at: new Date(at).toISOString() }, { startAfter: new Date(at), singletonKey: `at ${new Date(at).toISOString()}`, singletonSeconds: 7200 })
     }
   }
 }

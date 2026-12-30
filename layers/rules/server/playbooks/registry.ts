@@ -102,24 +102,32 @@ export const PLAYBOOKS: Playbook[] = [
   // Trip days (#1112, D474): a run for each stop, over as soon as the answer is there
   {
     id: 'stops-chase', name: 'Tomorrow\'s stop has no yes: ask the partner again', rule: 'R26', breach: 'level', action: 'chase_partner',
-    when: [{ measure: 'stops_confirmed_by', part: 'stop:*', over: 'fixed', fixed: 0, at: 'by', says: '{name} has no yes or no yet.' }]
+    when: [
+      { measure: 'stops_confirmed_by', part: 'stop:*', over: 'fixed', fixed: 0, at: 'by', says: '{name} has no yes or no yet.' },
+      { measure: 'stops_confirmed_by', part: 'late:*', about: 'stop', over: 'fixed', fixed: 0, says: '{name} is today, and has no yes or no yet.' }
+    ]
   },
   {
     id: 'stops-call', name: 'Still no yes: call whoever is on duty', rule: 'R26', breach: 'level', action: 'call_duty_partner',
-    when: [{ measure: 'stops_confirmed_by', part: 'stop:*', over: 'fixed', fixed: 0, at: 'pageAt', says: '{name} still has no yes or no.' }]
+    when: [
+      { measure: 'stops_confirmed_by', part: 'stop:*', over: 'fixed', fixed: 0, at: 'pageAt', says: '{name} still has no yes or no.' },
+      { measure: 'stops_confirmed_by', part: 'late:*', about: 'stop', over: 'fixed', fixed: 0, says: '{name} is today, and still has no yes or no.' }
+    ]
   },
   {
     id: 'drivers-chase', name: 'A guest hasn\'t their driver: send it, or ask who is driving', rule: 'R27', breach: 'level', action: 'chase_driver',
     when: [
       { measure: 'driver_details_by', part: 'stop:*', over: 'fixed', fixed: 0, at: 'checkAt', says: 'The guest hasn\'t the driver for {name}.' },
-      { measure: 'driver_details_by', part: 'early:*', about: 'stop', over: 'fixed', fixed: 0, at: 'eveAt', says: 'The guest hasn\'t the driver for {name}, an early start.' }
+      { measure: 'driver_details_by', part: 'early:*', about: 'stop', over: 'fixed', fixed: 0, at: 'eveAt', says: 'The guest hasn\'t the driver for {name}, an early start.' },
+      { measure: 'driver_details_by', part: 'late:*', about: 'stop', over: 'fixed', fixed: 0, says: 'The guest hasn\'t the driver for {name}, an early start this morning.' }
     ]
   },
   {
     id: 'drivers-call', name: 'Still no driver: call whoever is on duty', rule: 'R27', breach: 'level', action: 'call_duty_driver',
     when: [
       { measure: 'driver_details_by', part: 'stop:*', over: 'fixed', fixed: 0, at: 'by', says: 'The guest still hasn\'t the driver for {name}.' },
-      { measure: 'driver_details_by', part: 'early:*', about: 'stop', over: 'fixed', fixed: 0, at: 'eveCallAt', says: 'The guest still hasn\'t the driver for {name}, an early start.' }
+      { measure: 'driver_details_by', part: 'early:*', about: 'stop', over: 'fixed', fixed: 0, at: 'eveCallAt', says: 'The guest still hasn\'t the driver for {name}, an early start.' },
+      { measure: 'driver_details_by', part: 'late:*', about: 'stop', over: 'fixed', fixed: 0, says: 'The guest still hasn\'t the driver for {name}, an early start this morning.' }
     ]
   }
 ]

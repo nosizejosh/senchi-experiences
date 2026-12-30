@@ -166,7 +166,7 @@ export const ACTIONS: Record<ActionKey, Action> = {
     async ready(subject, _p, name) {
       return { title: `Call whoever is on duty: ${name}`, ...await callReady(idIn(subject, 'stop'), 'partner') }
     },
-    act: run => callAbout(idIn(run.subject, 'stop'), 'partner'),
+    act: run => callAbout(idIn(run.subject, 'stop'), 'partner', run.id),
     async undo(run) { return await stopCalling(idIn(run.subject, 'stop'), 'partner') ? 'Nobody else is called about it.' : 'Nobody was being called any more.' }
   },
   call_duty_driver: {
@@ -175,7 +175,7 @@ export const ACTIONS: Record<ActionKey, Action> = {
     async ready(subject, _p, name) {
       return { title: `Call whoever is on duty: driver for ${name}`, ...await callReady(idIn(subject, 'stop'), 'driver') }
     },
-    act: run => callAbout(idIn(run.subject, 'stop'), 'driver'),
+    act: run => callAbout(idIn(run.subject, 'stop'), 'driver', run.id),
     async undo(run) { return await stopCalling(idIn(run.subject, 'stop'), 'driver') ? 'Nobody else is called about it.' : 'Nobody was being called any more.' }
   }
 }

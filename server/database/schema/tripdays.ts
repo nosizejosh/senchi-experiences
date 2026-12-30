@@ -20,8 +20,8 @@ export const dutyPerson = pgTable('duty_person', {
   organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
   userId: uuid('user_id').references(() => user.id, { onDelete: 'set null' }),
   name: text('name').notNull(),
-  /** Where a call goes, as +233…; never logged */
-  phone: text('phone').notNull(),
+  /** Where a call goes, as +233…; never logged, and gone once they are off the roster */
+  phone: text('phone'),
   /** 1 is called first */
   position: smallint('position').notNull(),
   /** 0 = Sunday … 6 = Saturday */
@@ -31,7 +31,7 @@ export const dutyPerson = pgTable('duty_person', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   uniqueIndex('duty_person_once').on(t.organizationId, t.userId).where(sql`${t.endedAt} is null`),
-  check('duty_person_check', sql`char_length(${t.name}) between 1 and 120 and ${t.phone} ~ '^\\+[1-9][0-9]{7,14}$' and ${t.position} between 1 and 50`),
+  check('duty_person_check', sql`char_length(${t.name}) between 1 and 120 and (${t.endedAt} is not null or ${t.phone} is not null) and (${t.phone} is null or ${t.phone} ~ '^\\+[1-9][0-9]{7,14}$') and ${t.position} between 1 and 50`),
   check('duty_person_weekdays_check', sql`cardinality(${t.weekdays}) between 1 and 7 and ${t.weekdays} <@ array[0,1,2,3,4,5,6]::smallint[]`)
 ])
 
@@ -65,6 +65,8 @@ export const dutyCall = pgTable('duty_call', {
   /** What it is about: stop:<line id>, incident:<id> */
   subject: text('subject').notNull(),
   bookingId: uuid('booking_id').references(() => booking.id, { onDelete: 'set null' }),
+  /** The playbook's run that asked for it (`rule_run.id`); null when a person did */
+  runId: uuid('run_id').unique(),
   /** What the call says: the stop and the booking's code, never a guest */
   title: text('title').notNull(),
   what: text('what').notNull(),
@@ -103,6 +105,8 @@ export const tripDriver = pgTable('trip_driver', {
   version: integer('version').notNull().default(1),
   /** The version the guest has, and how: sent, or a person said it */
   toldVersion: integer('told_version'),
+  /** The day of the pick-up they were told: a trip that has moved since needs telling again */
+  toldFor: date('told_for'),
   toldAt: timestamp('told_at', { withTimezone: true }),
   toldByHand: boolean('told_by_hand').notNull().default(false),
   byPartner: boolean('by_partner').notNull().default(false),

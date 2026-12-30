@@ -576,17 +576,30 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
   it('every route asks who it is first: duty\'s own, a partner\'s own stop, or a sys-admin', () => {
     const routes = files.filter(f => f.file.includes('/server/api/'))
     expect(routes.length).toBeGreaterThan(10)
-    for (const f of routes) expect(f.text.split('defineEventHandler(async (event) => {\n')[1]?.split('\n')[0], f.file).toMatch(/await (requireDuty|requireMoneyAdmin|requirePartnerAccess)\(event/)
+    for (const f of routes) expect(f.text.split('defineEventHandler(async (event) => {\n')[1]?.split('\n')[0], f.file).toMatch(/await (requireDuty|requireMoneyAdmin|requirePickupAccess)\(event/)
   })
 
   it('a chaser stops when the answer is there, when its run is undone, and after as many as the settings say', () => {
     const c = read('utils/chasers.ts')
+    // The next one asks whether its run still stands before anything else: undone, over, or its playbook off
+    expect(c).toMatch(/return r && await runStands\(runId\) \? chaseNow\(/)
+    expect(c).toMatch(/!r\.endedAt && \['acting', 'done'\]\.includes\(r\.status\) && \(!!r\.decidedBy \|\| \(await getRules\(PLAYBOOK_RULES, \{ fresh: true \}\)\)\.settings\[r\.playbook\] === 'on'\)/)
     const now = c.slice(c.indexOf('export async function chaseNow('), c.indexOf('/** The same job, when its time comes'))
-    // Asked again each time, before anything is sent
-    expect(now.indexOf('runStands(runId)')).toBeGreaterThan(0)
-    expect(now.indexOf('if (ready.nothing) return')).toBeGreaterThan(now.indexOf('runStands(runId)'))
+    expect(now.indexOf('if (ready.nothing) return')).toBeGreaterThan(0)
     expect(now.indexOf('await ask(')).toBeGreaterThan(now.indexOf('if (ready.nothing) return'))
+    expect(now.indexOf('await ask(')).toBeGreaterThan(now.indexOf('await nightLeft()'))
     expect(now).toMatch(/if \(n < chaseTimes\) await next\(/)
+  })
+
+  it('a business says the driver of its own pick-ups alone, or as the host of one whose partner has nobody here to', () => {
+    const d = read('utils/tripDrivers.ts')
+    expect(d).toContain('s.runById === orgId || (s.hostId === orgId && !s.hasLogin)')
+    expect(d).toContain('(by.orgId && !entersDriver(s, by.orgId))')
+    expect(read('api/partner/[slug]/drivers/[id].put.ts')).toMatch(/requirePickupAccess\(event, \{ write: true \}\)[\s\S]*orgId: access\.org\.id/)
+  })
+
+  it('a number goes when somebody leaves the roster', () => {
+    expect(read('utils/dutyRoster.ts').match(/endedAt: (at|new Date\(\)), phone: null/g)).toHaveLength(2)
   })
 
   it('the docs guard labels the layer', () => {

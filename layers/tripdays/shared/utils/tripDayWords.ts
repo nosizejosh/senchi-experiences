@@ -46,7 +46,7 @@ export function staffRingMessage(s: ChaseWords & { hostSlug: string, base: strin
   const need = s.what === 'answer' ? 'a yes or a no' : 'the driver\'s name, phone number and car'
   return {
     subject: `Ring ${s.partner} by ${s.by}: ${s.label}, ${when(s)} (${s.code})`,
-    text: [`${s.partner} hasn't given us ${need} for ${s.label}, ${when(s)}, and has no login of its own.`, `Please ring them and record it by ${s.by}, Ghana time.`, '', `${s.base}/admin/${s.hostSlug}/bookings/${s.code}`].join('\n')
+    text: [`${s.partner} hasn't given us ${need} for ${s.label}, ${when(s)}, and has no login of its own.`, `Please ring them and record it by ${s.by}, Ghana time.`, '', s.what === 'driver' ? `${s.base}/admin/${s.hostSlug}/partner/drivers` : `${s.base}/admin/${s.hostSlug}/bookings/${s.code}`].join('\n')
   }
 }
 

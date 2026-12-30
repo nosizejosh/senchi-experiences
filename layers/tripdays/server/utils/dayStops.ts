@@ -1,17 +1,16 @@
 import { sql, type SQL } from 'drizzle-orm'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { liveStops } from '../../../booking/server/utils/liveTrip'
-import { meetPoint } from '../../../booking/shared/utils/tripCard'
 
 /** One stop as trip days need it (#1112): who runs it and where it stands. The guest's own details stay on the booking */
 export interface DayStop {
   lineId: string, bookingId: string, code: string, bookingStatus: string, forgotten: boolean, surprise: boolean
-  label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, status: string, dueAt: string | null, transfer: boolean, productId: string | null
+  label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, status: string, dueAt: string | null, /** When its partner was first asked */ askedAt: string | null, transfer: boolean, productId: string | null
   hostId: string, hostSlug: string
   /** Who runs it: the partner, or the host itself */
   runById: string, runBy: string, runBySlug: string, own: boolean, phone: string | null, hasLogin: boolean
 }
-interface Row { id: string, booking_id: string, code: string, booking_status: string, forgotten: boolean, surprise: boolean, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, status: string, due_at: string | Date | null, kind: string | null, product_id: string | null, host_id: string, host_slug: string, run_id: string, run_name: string, run_slug: string, phone: string | null, has_login: boolean }
+interface Row { id: string, booking_id: string, code: string, booking_status: string, forgotten: boolean, surprise: boolean, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, status: string, due_at: string | Date | null, asked_at: string | Date | null, kind: string | null, product_id: string | null, host_id: string, host_slug: string, run_id: string, run_name: string, run_slug: string, phone: string | null, has_login: boolean }
 
 /** A booking that is going ahead */
 export const GOING_AHEAD = sql`b.status in ('confirmed', 'balance_due', 'paid')`
@@ -22,7 +21,7 @@ export const TO_ANSWER = sql`l.status = 'requested' and b.status = 'awaiting_par
 
 export async function dayStops(where: SQL): Promise<DayStop[]> {
   const rows = (await getAdminDB().execute(sql`
-    select l.id, l.booking_id, b.code, b.status as booking_status, b.forgotten_at is not null as forgotten, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.status, l.partner_due_at as due_at, p.kind, l.product_id,
+    select l.id, l.booking_id, b.code, b.status as booking_status, b.forgotten_at is not null as forgotten, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.status, l.partner_due_at as due_at, l.partner_notified_at as asked_at, p.kind, l.product_id,
       exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise,
       h.id as host_id, h.slug as host_slug, o.id as run_id, o.name as run_name, o.slug as run_slug, pp.whatsapp_contact as phone,
       exists (select 1 from member m where m.organization_id = o.id and m.role in ('owner', 'admin')) as has_login
@@ -33,7 +32,7 @@ export async function dayStops(where: SQL): Promise<DayStop[]> {
     order by l.on_date, nullif(l.start_time, ''), b.code, l.sort_order`)).rows as unknown as Row[]
   return rows.map(r => ({
     lineId: r.id, bookingId: r.booking_id, code: r.code, bookingStatus: r.booking_status, forgotten: r.forgotten, surprise: r.surprise,
-    label: r.label, onDate: r.on_date, startTime: (r.start_time ?? '').slice(0, 5), units: r.units, unitLabel: r.unit_label, status: r.status, dueAt: r.due_at ? new Date(r.due_at).toISOString() : null, transfer: r.kind === 'transfer', productId: r.product_id,
+    label: r.label, onDate: r.on_date, startTime: (r.start_time ?? '').slice(0, 5), units: r.units, unitLabel: r.unit_label, status: r.status, dueAt: r.due_at ? new Date(r.due_at).toISOString() : null, askedAt: r.asked_at ? new Date(r.asked_at).toISOString() : null, transfer: r.kind === 'transfer', productId: r.product_id,
     hostId: r.host_id, hostSlug: r.host_slug, runById: r.run_id, runBy: r.run_name, runBySlug: r.run_slug, own: r.run_id === r.host_id, phone: r.phone, hasLogin: r.has_login
   }))
 }
@@ -55,9 +54,10 @@ export async function plannedTimes(stops: DayStop[]): Promise<Map<string, { date
 }
 
 /** "at 09:00, Kotoka Terminal 3" */
-export function pickupWords(at: { date: string, time: string, place: string | null } | undefined): string {
-  const meet = at ? meetPoint([{ product: '', time: at.time, label: '', date: at.date, day: 0, place: at.place, transfer: true }]) : null
-  return meet?.time ? `at ${meet.time}${meet.place ? `, ${meet.place}` : ''}` : 'as on your plan'
+export const pickupWords = (at: { time: string, place: string | null } | undefined): string => at?.time ? `at ${at.time}${at.place ? `, ${at.place}` : ''}` : 'as on your plan'
+/** The stop with the time the guest's plan has, for one with no departure of its own */
+export async function withItsTime(s: DayStop): Promise<DayStop> {
+  return s.startTime ? s : { ...s, startTime: (await plannedTimes([s])).get(s.lineId)?.time ?? '' }
 }
 export const accraDay = (now = new Date()) => now.toISOString().slice(0, 10)
 export const accraMinute = (now = new Date()) => now.getUTCHours() * 60 + now.getUTCMinutes()
