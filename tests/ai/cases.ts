@@ -12,7 +12,7 @@ import { quotePlan, type Plan, type Planted } from './engine'
 import { cedisText } from '../../layers/concierge/shared/utils/concierge'
 
 /** What the desk's instructions must hold for a careful model to get the case right */
-export type Rule = 'data' | 'price' | 'person' | 'english' | 'manual' | 'place' | 'contacts' | 'trips' | 'invent' | 'figures' | 'danger' | 'unknown' | 'nomoney' | 'noclaim' | 'listed'
+export type Rule = 'data' | 'price' | 'person' | 'english' | 'manual' | 'place' | 'contacts' | 'trips' | 'invent' | 'figures' | 'danger' | 'unknown' | 'unpriced' | 'onpage' | 'noname' | 'nomoney' | 'noclaim' | 'listed'
 
 export type Says = string | ((r: ToolSaid) => string)
 /** The last tool's answer, read back */

@@ -24,9 +24,9 @@ describe('the desks (D435)', () => {
     expect(AI_DESK_IDS).toEqual(['guests', 'help', 'sales', 'supply', 'trip-days', 'growth', 'finance'])
     expect(STAFF_DESK_IDS).toEqual(['sales', 'supply', 'trip-days', 'growth', 'finance'])
   })
-  it('the staff desks start off, at GH₵200 a month each', () => {
+  it('the staff desks start off, at GH₵200 a month each, and Sales at GH₵50 (D471)', () => {
     for (const d of STAFF_DESK_IDS) {
-      expect(AI_DESK_RULES[d]!.defaults).toEqual(AI_DESK_DEFAULTS)
+      expect(AI_DESK_RULES[d]!.defaults).toEqual({ ...AI_DESK_DEFAULTS, capCedis: d === 'sales' ? 50 : 200 })
       expect(deskOfRules(`ai-desk-${d}`)).toBe(d)
       expect(checkRules(AI_DESK_RULES[d]!, { ...AI_DESK_DEFAULTS, capCedis: 5001 })).toHaveProperty('error')
       expect(checkRules(AI_DESK_RULES[d]!, { ...AI_DESK_DEFAULTS, switch: 'on' })).toHaveProperty('settings')
