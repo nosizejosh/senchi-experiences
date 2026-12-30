@@ -12,14 +12,26 @@ const NAMES = [...TOWNS.map(t => ({ ...t })), ...START_PLACES.filter(p => p.airp
   // The longest first, so Tema New Town isn't read as Tema
   .sort((a, b) => b.name.length - a.name.length)
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** Words that say where to; "from" says where they start */
+/** Words that say where to, and where they start: "from", or where they live */
 const TO = 'near to|close to|near|in|at|around|by|to|towards'
+const WANT = 'visit(?:ing)?|see(?:ing)?|explor(?:e|ing)|want|love'
+const FROM = '(?:(?:starting|coming|leaving|driving)\\s+)?from|(?:(?:we|i)\\s+)?(?:(?:are|am)\\s+)?(?:live|living|based)\\s+in|(?:we(?:[\'’]?re|\\s+are)|i(?:[\'’]?m|\\s+am))\\s+in'
+/** A town first, then what sort of trip: "Akosombo weekend for two", but not "my Kumasi colleagues" */
+const LEADS = '(?=\\s*(?:$|[,.!?]|(?:weekend|trip|getaway|break|stay|day|for|this|next|on|in|with|from)(?!\\p{L})))'
 /** So short that on their own they are more often another word */
 const SHORT = 3
+const words = (name: string) => esc(name).replace(/ /g, '[\\s-]+')
+const [LONG, FEW] = [NAMES.filter(t => t.name.length > SHORT), NAMES.filter(t => t.name.length <= SHORT)].map(l => l.map(t => words(t.name)).join('|')) as [string, string]
+const END = '(?=$|[^\\p{L}])'
+const LINK = `(?:(?:${TO}|from|and|or|&)\\s+)`
+/** "Accra to Akosombo": the first is where they start */
+const ROUTE = new RegExp(`(?<!(?:near|in|at|around|by)\\s+)(?<![\\p{L}])(?:from\\s+)?(${LONG}|${FEW})(?=\\s+to\\s+(?:${LONG}|${FEW})${END})`, 'iu')
+/** Every town out of the words, however it was said: these are what an address may carry. Ho, Wa and Ada go when "in" or "to" is before them, or written as a name */
+const LEFT = [new RegExp(`(?<![\\p{L}])${LINK}*(?:${LONG})${END}`, 'giu'), new RegExp(`(?<![\\p{L}])${LINK}+(?:${FEW})${END}`, 'giu'), new RegExp(`(?<![\\p{L}])(?:${FEW})${END}`, 'gu')]
 
-export interface PlaceSaid { to: NearFrom | null, from: NearFrom | null, /** The words said for each, to put another in their place */ toWas: string | null, fromWas: string | null, /** The words with the places taken out, for the days and who, and for an address: no place goes in one */ rest: string }
+export interface PlaceSaid { to: NearFrom | null, from: NearFrom | null, /** The words said for each, to put another in their place */ toWas: string | null, fromWas: string | null, /** The words with every town taken out, for the days and who, and for an address: no place goes in one */ rest: string }
 
-/** `bare`: a town's name by itself counts too ("Akosombo, from Friday"), as in a box that asks where */
+/** `bare`: a town's name counts wherever it stands, as in a box that asks where. Without it, by itself only as the first words ("Akosombo weekend for two") */
 export function placeSaid(text: string, o: { bare?: boolean } = {}): PlaceSaid {
   let rest = text.normalize('NFC')
   const out: PlaceSaid = { to: null, from: null, toWas: null, fromWas: null, rest }
@@ -29,17 +41,20 @@ export function placeSaid(text: string, o: { bare?: boolean } = {}): PlaceSaid {
     rest = `${rest.slice(0, m.index)} ${rest.slice(m.index + m[0].length)}`
     return m[0]
   }
+  const start = ROUTE.exec(rest)?.[1]
+  if (start && (out.fromWas = take(ROUTE))) out.from = fromTown(NAMES.find(t => new RegExp(`^${words(t.name)}$`, 'iu').test(start))!)
   for (const t of NAMES) {
-    const name = esc(t.name).replace(/ /g, '[\\s-]+')
-    const end = '(?=$|[^\\p{L}])'
-    if (!out.from && (out.fromWas = take(new RegExp(`(?<![\\p{L}])(?:(?:starting|coming|leaving|driving)\\s+)?from\\s+${name}${end}`, 'iu')))) out.from = fromTown(t)
-    if (!out.to && (out.toWas = take(new RegExp(`(?<![\\p{L}])(?:${TO})\\s+${name}${end}`, 'iu')))) out.to = fromTown(t)
+    const name = `${words(t.name)}${END}`
+    if (!out.from && (out.fromWas = take(new RegExp(`(?<![\\p{L}])(?:${FROM})\\s+${name}`, 'iu')))) out.from = fromTown(t)
+    if (!out.to && (out.toWas = take(new RegExp(`(?<![\\p{L}])(?:${t.name.length > SHORT ? `${TO}|${WANT}` : TO})\\s+${name}`, 'iu')))) out.to = fromTown(t)
   }
-  if (o.bare && !out.to) {
-    const t = NAMES.find(t => t.name.length > SHORT && !!(out.toWas = take(new RegExp(`(?<![\\p{L}])${esc(t.name).replace(/ /g, '[\\s-]+')}(?=$|[^\\p{L}])`, 'iu'))))
+  if (!out.to) {
+    const alone = (t: { name: string }) => o.bare ? new RegExp(`(?<![\\p{L}])${words(t.name)}${END}`, 'iu') : new RegExp(`(?<=^\\s*(?:(?:an?|the|our|my)\\s+)?)${words(t.name)}${LEADS}`, 'iu')
+    const t = NAMES.find(t => t.name.length > SHORT && !!(out.toWas = take(alone(t))))
     if (t) out.to = fromTown(t)
   }
-  out.rest = rest.replace(/\s+([,.])/g, '$1').replace(/^[\s,.]+|[\s,]+$/g, '').replace(/\s+/g, ' ')
+  for (const re of LEFT) rest = rest.replace(re, ' ')
+  out.rest = rest.replace(/\s+([,.])/g, '$1').replace(/^[\s,.]+|[\s,]+$/g, '').replace(/^and(?:\s+|$)/i, '').replace(/\s+/g, ' ')
   return out
 }
 

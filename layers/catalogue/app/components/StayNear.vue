@@ -33,6 +33,12 @@ const list = computed(() => {
 const place = computed(() => props.stops[0]?.product === '' ? props.stops[0].noun : null)
 const apart = computed(() => stopsApart(props.stops, props.road))
 const line = computed(() => props.stops.slice(0, 4))
+/** The stay on the plan leads the list whatever its distance, and the words say so */
+const order = computed(() => {
+  const [first, next] = list.value
+  const far = (o?: Choice) => o ? nearScore(o.picks[0]!.place, props.stops, props.road) : Infinity
+  return first?.key === props.current && next && far(next) < far(first) ? `come right after ${props.mine ? 'my pick' : 'yours'}` : 'come first'
+})
 const caps = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const mapping = ref(false)
 const placed = computed(() => list.value.flatMap(o => o.picks.slice(0, 1).map(p => ({ slug: o.key, name: names(o), town: p.town, place: p.place }))).filter(p => p.place))
@@ -41,7 +47,7 @@ const placed = computed(() => list.value.flatMap(o => o.picks.slice(0, 1).map(p 
 <template>
   <div class="mt-4" data-stay-near>
     <h3 class="font-heading text-lg font-extrabold">{{ place ? `Stay near ${place}` : stops.length ? 'Stay near what you\'re doing' : 'Places that sleep all of you' }}</h3>
-    <p v-if="stops.length" class="mt-1 text-sm text-theme-muted">{{ place ? 'The nearest come first.' : apart ? apart.words : `Your day is ${stops[0]!.town ? `in ${stops[0]!.town}` : `at ${stops[0]!.noun}`}, so the nearest come first.` }}</p>
+    <p v-if="stops.length" class="mt-1 text-sm text-theme-muted">{{ place ? `The nearest ${order}.` : apart ? apart.words.replace('come first', order) : `Your day is ${stops[0]!.town ? `in ${stops[0]!.town}` : `at ${stops[0]!.noun}`}, so the nearest ${order}.` }}</p>
     <ol v-if="line.length > 1 && apart" class="sn-line" aria-label="Your stops, in order">
       <li v-for="(s, i) in line" :key="s.product">
         <span class="sn-dot" aria-hidden="true" />

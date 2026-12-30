@@ -138,6 +138,16 @@ Do C on a phone, in a new private window, with places set on the products (Near 
 
 **Expected:** The same chips and the same Stays row as D2.
 
+### D7. Said other ways · 4 min · guest
+**Steps:** Send each: `we live in Tema and want Senchi`; `Akosombo weekend for two`; `Accra to Ho`; `A quiet weekend near Akosombo for four of us in March`; `a party for my Kumasi colleagues`.
+
+**Expected:** **Near Senchi** and **From Tema**; **Near Akosombo** and **This weekend**; **Near Ho** and **From Accra**; **Near Akosombo**, the first weekend of March and **Quiet**, and the Stays row counts for four and those nights. The last has no place: **Where?**. No town is in the address of any tile.
+
+### D8. Far from everything I have · 2 min · guest
+**Steps:** Send `near Kumasi`, close the sheet and look at Home. Then tap **Romantic weekend** from the sheet.
+
+**Expected:** The heading says **Closest to Kumasi**. The planner says "This day is about 4 h 20 from Kumasi." with **See stays near Kumasi**.
+
 ## E. The planner: a bed near what you're doing
 
 ### E1. The towns on the pass · 2 min · guest
@@ -159,6 +169,11 @@ Do C on a phone, in a new private window, with places set on the products (Near 
 **Steps:** Book E1's plan and pay. As a sys-admin set **Average speed on the way** to 30 km/h in System → Planner. Open the trip's card from the booking page, and a new plan. Put the speed back.
 
 **Expected:** The card's times are what you booked. The new plan's drive is longer ("About 3 h 50 to Akosombo").
+
+### E5. Near, but not the bed · 2 min · guest
+**Steps:** In the talk box send `add lunch near the cruise`, then `move dinner to 7pm`.
+
+**Expected:** The lunch is added and the dinner moves. The bed doesn't change.
 
 ## F. The pages search engines read
 

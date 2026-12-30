@@ -64,6 +64,12 @@ export function legWords(a: { place?: Spot | null, town?: string | null } | null
 }
 
 const NEARER = /\b(?:closer|nearer|nearest|closest|near|close)(?:\s+to)?\s+(?:(?:the|my|our)\s+)?(.+?)[.!?]*$/i
+/** Is it the bed they mean? "Somewhere closer to the cruise", "a room near dinner", "closer please"; never "add lunch near the cruise" or "move dinner closer" */
+export const asksForBed = (text: string): boolean => !/^\s*(?:please\s+)?(?:move|skip|drop|remove|cancel)\b/i.test(text)
+  && (/\b(?:sleep|stay(?:ing)?|bed|room|lodge|flat|chalet|cabin|studio|hotel)\b/i.test(text)
+    || (!/^\s*(?:please\s+)?(?:add|include|plus|and)\b/i.test(text) && /\b(?:somewhere|anywhere|place)\b/i.test(text))
+    || /^\s*(?:(?:something|a bit|much|even|can (?:we|i) be)\s+)?(?:closer|nearer|closest|nearest)\b/i.test(text))
+
 /** "Somewhere closer to the cruise": which stop, or a town that has a stay; null when it names neither */
 export function nearerTo(text: string, stops: StopToDo[], stays: Array<{ place?: Spot | null, town?: string | null }>): { words: string, place: Spot } | null {
   const said = NEARER.exec(text)?.[1]?.toLowerCase()

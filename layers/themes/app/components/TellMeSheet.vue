@@ -47,7 +47,7 @@ watch(() => speech.heard.value, (h) => { if (speech.listening.value && h) said.v
 const changed = computed(() => said.value.trim() !== asked.value)
 
 /* Said back: where, when and the feel; a place said is where they are going from then on, on this phone (#1270, D470) */
-const { heard, usual } = useHeard(() => asked.value)
+const { heard, usual, usualWords } = useHeard(() => asked.value)
 const { to, setTo, setFrom } = useTrip()
 watch(() => heard.value, (h, was) => {
   if (h.to && h.to.name !== was?.to?.name) setTo(h.to)
@@ -61,7 +61,7 @@ function change(text: string) {
   ask()
 }
 /** The nights the Stays row is for, and how it says them */
-const nights = computed(() => ({ range: heard.value.range ?? usual.value, words: heard.value.when && heard.value.when !== 'days' ? heard.value.when : heard.value.whenWords ?? 'this weekend' }))
+const nights = computed(() => ({ range: heard.value.range ?? usual.value, words: heard.value.when && heard.value.when !== 'days' ? heard.value.when : heard.value.whenWords ?? usualWords.value }))
 
 const suggestions = computed(() => {
   const list = props.themes.filter(t => t.slug !== props.exclude)

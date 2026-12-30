@@ -58,6 +58,8 @@ function goTo(place: NearFrom | null, keep: NearFrom | null = place) {
   to.value = place
   keepTo = keep
   moved = true
+  // The field goes with the choice: focus moves to the place chosen
+  if (elsewhere.value) nextTick(() => document.querySelector<HTMLElement>('[data-where] [aria-pressed="true"]')?.focus())
   elsewhere.value = false
   note.value = null
 }

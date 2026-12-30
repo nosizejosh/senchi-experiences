@@ -40,13 +40,13 @@ useSeoMeta({
   title: `${title} · ${appName}`,
   description: `${answer}${low ? ` From ${low} a night.` : ''} Times are estimates by road.`,
   ogTitle: title,
-  robots: shown.length ? 'index, follow' : 'noindex, follow'
+  robots: inside.length ? 'index, follow' : 'noindex, follow'
 })
 useHead({
   titleTemplate: null,
   link: [{ rel: 'canonical', href: staysNearUrl(site, near.slug) }],
   script: ldScript([
-    ...(shown.length ? [{ '@type': 'ItemList', 'name': title, 'description': answer, 'itemListElement': shown.map((s, i) => ({ '@type': 'ListItem', 'position': i + 1, 'url': experienceUrl(site, s.slug), 'name': s.name })) }] : []),
+    ...(inside.length ? [{ '@type': 'ItemList', 'name': title, 'description': answer, 'itemListElement': shown.map((s, i) => ({ '@type': 'ListItem', 'position': i + 1, 'url': experienceUrl(site, s.slug), 'name': s.name })) }] : []),
     breadcrumbLd(site, [{ name: 'Stays', path: '/stays' }, { name: title, path: `/stays/near/${near.slug}` }])
   ]) as never
 })

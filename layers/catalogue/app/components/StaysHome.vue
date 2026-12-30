@@ -124,8 +124,9 @@ const spend = ref<StayBand | ''>('')
 const feel = ref<StayFeel | ''>('')
 watch(to, () => { reach.value = null })
 const liked = computed(() => fitting.value.filter(s => (!spend.value || s.band === spend.value) && (!feel.value || s.feel?.includes(feel.value))))
-/** As near as shows something, until they say how far */
-const within = computed(() => reach.value ?? (to.value ? reachFor(fitting.value, to.value, road.value) : road.value.reachMinutes))
+/** As near as has something free, until they say how far */
+const free = computed(() => fitting.value.filter(s => s.availability === 'open' || s.availability === 'on_request'))
+const within = computed(() => reach.value ?? (to.value ? reachFor(free.value.length ? free.value : fitting.value, to.value, road.value) : road.value.reachMinutes))
 const bands = computed(() => STAY_BANDS.filter(b => fitting.value.some(s => s.band === b.value)))
 const feels = computed(() => STAY_FEELS.filter(f => fitting.value.some(s => s.feel?.includes(f.value))))
 const near = computed(() => to.value ? staysByTown(liked.value, to.value, road.value, within.value) : null)
@@ -144,6 +145,12 @@ const openTowns = ref(new Set<string | null>())
 const row = ref(1)
 onMounted(() => { row.value = window.matchMedia('(min-width: 1024px)').matches ? 4 : window.matchMedia('(min-width: 768px)').matches ? 3 : window.matchMedia('(min-width: 480px)').matches ? 2 : 1 })
 const cardsOf = (t: TownStays<StayResult>, i: number) => openTowns.value.has(t.town) ? t.stays : t.stays.slice(0, i ? row.value : Math.max(4, row.value))
+/** The button goes, so focus moves to the first stay it showed */
+function showAll(t: TownStays<StayResult>, i: number, ev: MouseEvent) {
+  const [had, list] = [cardsOf(t, i).length, (ev.currentTarget as HTMLElement).previousElementSibling]
+  openTowns.value = new Set([...openTowns.value, t.town])
+  nextTick(() => list?.children[had]?.querySelector<HTMLElement>('a')?.focus())
+}
 async function goToTown(name: string) {
   const { fromTown, TOWNS } = await import('../lib/ghanaTowns')
   const town = TOWNS.find(t => t.name === name)
@@ -279,7 +286,7 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
                 <ul class="stay-grid mt-4">
                   <LazyStayCard v-for="s in cardsOf(t, i)" :key="s.slug" :stay="s" :where="lineOf(s)" :to="listingLink(s)" :nights="nights" :guests="guests" :first-day="firstDay" @nights="setNights" />
                 </ul>
-                <button v-if="t.stays.length > cardsOf(t, i).length" type="button" class="more-in" @click="openTowns = new Set([...openTowns, t.town])">
+                <button v-if="t.stays.length > cardsOf(t, i).length" type="button" class="more-in" @click="showAll(t, i, $event)">
                   Show {{ t.stays.length - cardsOf(t, i).length }} more<template v-if="t.town"> in {{ t.town }}</template>
                 </button>
               </section>

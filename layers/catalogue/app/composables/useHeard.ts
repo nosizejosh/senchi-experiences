@@ -12,6 +12,7 @@ export interface Heard extends PlaceSaid {
   feel: 'quiet' | 'lively' | null
   who: StayWho | null
 }
+const MONTH = /(?<!\p{L})(?:in|of) (january|february|march|april|may|june|july|august|september|october|november|december)(?!\p{L})/iu
 
 /** Imported by the Tell me sheet alone: it brings the towns and the word readers */
 export function useHeard(words: () => string) {
@@ -19,14 +20,23 @@ export function useHeard(words: () => string) {
   const { today, earliest, latest } = useBookableDays()
   const o = () => ({ today: today.value, earliest: earliest.value, latest: latest.value, weekend: w.weekendNights, midweek: w.midweekNights })
   const NAMES = { 'this-weekend': 'this weekend', 'next-weekend': 'next weekend', 'midweek': 'midweek' } as const
-  /** The nights asked about when they said no day: this weekend, as on the Stays door */
-  const usual = computed(() => quickAnswers(o())[0]!.options[0]!)
+  const rangeOf = (said: ReturnType<typeof parseStayWords>): StayRange | null => said?.date ? { date: said.date, nights: said.nights ?? 1 } : null
+  /** The nights asked about when they said no day: this weekend, as on the Stays door, or the first in the month they said, for as long as they said */
+  const usual = computed<StayRange>(() => {
+    const { rest } = placeSaid(words())
+    const month = MONTH.exec(rest)?.[1]
+    const first = (month && rangeOf(parseStayWords(`a weekend in ${month}`, o()))) || quickAnswers(o())[0]!.options[0]!
+    return { date: first.date, nights: parseStayWords(rest, o())?.nights ?? first.nights }
+  })
+  const usualWords = computed(() => rangeKey(usual.value) === rangeKey(quickAnswers(o())[0]!.options[0]!) ? 'this weekend' : rangeWords(usual.value, 'to'))
   const heard = computed<Heard>(() => {
     const place = placeSaid(words())
-    const said = parseStayWords(place.rest, o())
-      // "A quiet weekend" with no other day is this one
-      ?? (/(?<!\p{L})weekend(?!\p{L})/iu.test(place.rest) && !/(?:in|of) \p{L}+/iu.test(place.rest) ? parseStayWords(`this weekend, ${place.rest}`, o()) : null)
-    const range = said?.date ? { date: said.date, nights: said.nights ?? 1 } : null
+    const read = parseStayWords(place.rest, o())
+    const month = MONTH.exec(place.rest)?.[1]
+    // "A quiet weekend for four" with no other day is this one; "… in March", that month's first
+    const weekend = !read?.date && /(?<!\p{L})weekend(?!\p{L})/iu.test(place.rest) ? parseStayWords(month ? `a weekend in ${month}, ${place.rest.replace(MONTH, '')}` : `this weekend, ${place.rest}`, o()) : null
+    const said = weekend?.date ? weekend : read
+    const range = rangeOf(said)
     const quick = range && quickAnswers(o()).find(q => rangeKey(q.options[0]!) === rangeKey(range))
     const when = range ? quick ? NAMES[quick.key] : 'days' as const : null
     return {
@@ -36,5 +46,5 @@ export function useHeard(words: () => string) {
       who: said?.adults || said?.children || said?.cot ? { adults: said.adults ?? 2, children: said.children ?? 0, cot: said.cot ?? false } : null
     }
   })
-  return { heard, usual }
+  return { heard, usual, usualWords }
 }

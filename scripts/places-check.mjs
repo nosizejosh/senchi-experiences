@@ -306,7 +306,7 @@ try {
   await page.locator('dialog.slide-sheet .use').tap()
   await page.locator('[data-nowhere]').waitFor()
   await page.goto(H, { waitUntil: 'networkidle' })
-  await page.locator('#exp-heading', { hasText: 'Near Kumasi' }).waitFor()
+  await page.locator('#exp-heading', { hasText: 'Closest to Kumasi' }).waitFor()
   same(sent, [], 'and neither the words nor the place is sent, on the Stays door or Home')
   same(errors, [], 'no script error')
 

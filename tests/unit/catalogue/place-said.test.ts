@@ -15,9 +15,25 @@ describe('where to, and where from', () => {
     expect(read('coming from Tema New Town')).toEqual([null, 'Tema New Town', ''])
     expect(read('a day out from Kotoka airport')).toEqual([null, 'Kotoka airport', 'a day out'])
   })
-  it('a town by itself only where the box asks where', () => {
-    expect(read('Akosombo, from Friday', true)).toEqual(['Akosombo', null, 'from Friday'])
-    expect(read('Akosombo, from Friday')).toEqual([null, null, 'Akosombo, from Friday'])
+  it('a town by itself first, or anywhere where the box asks where', () => {
+    for (const bare of [true, false]) expect(read('Akosombo, from Friday', bare)).toEqual(['Akosombo', null, 'from Friday'])
+    expect(read('Akosombo weekend for two')).toEqual(['Akosombo', null, 'weekend for two'])
+    expect(read('two of us, Akosombo please', true)[0]).toBe('Akosombo')
+    // Someone's colleagues aren't where they are going
+    expect(read('a party for my Kumasi colleagues').slice(0, 2)).toEqual([null, null])
+  })
+  it('the ways people say where they start and want to go', () => {
+    expect(read('we live in Tema and want Senchi')).toEqual(['Senchi', 'Tema', ''])
+    expect(read('visit Akosombo next weekend')).toEqual(['Akosombo', null, 'next weekend'])
+    expect(read('Accra to Akosombo for two')).toEqual(['Akosombo', 'Accra', 'for two'])
+    expect(read('from Accra to Ho')).toEqual(['Ho', 'Accra', ''])
+    expect(read('We\'re in Kumasi, a day out near Senchi')).toEqual(['Senchi', 'Kumasi', 'a day out'])
+  })
+  it('no town is left in the words an address carries, said however', () => {
+    for (const s of ['Weekend at Akosombo or Ho', 'near Akosombo or Senchi', 'a party for my Kumasi colleagues', 'Ho or Wa, you pick', 'Cape Coast and Elmina in March', 'Tema New Town to Senchi, then Ada']) {
+      const { rest } = placeSaid(s)
+      expect(TOWNS.filter(t => new RegExp(`(?<!\\p{L})${t.name}(?!\\p{L})`, t.name.length > 3 ? 'iu' : 'u').test(rest)).map(t => t.name), `${s} → ${rest}`).toEqual([])
+    }
   })
   it('never makes a place of another word', () => {
     for (const s of ['dinner by the lake', 'in May', 'from Friday', 'going home to mum', 'in total', 'what for', 'near me', 'a boat to nowhere']) expect(read(s, true).slice(0, 2), s).toEqual([null, null])

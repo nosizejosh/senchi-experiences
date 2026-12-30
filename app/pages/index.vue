@@ -92,12 +92,21 @@ const onTheRoad = computed(() => {
   const list = experiences.value.filter(e => e.kind !== 'transfer')
   return from.value ? byTravel(list, from.value, road.value, known.value) : list
 })
+/** What is hours away isn't near: it is only the closest I have */
+const nearTitle = computed(() => !to.value ? 'Near you' : `${shownMinutes(nearYou.value[0]?.minutes ?? 0) > road.value.reachMinutes ? 'Closest to' : 'Near'} ${to.value.name}`)
+const nearHeading = ref<HTMLElement | null>(null)
+function dropTo() {
+  setTo(null)
+  nextTick(() => nearHeading.value?.focus({ preventScroll: true }))
+}
 /** "From Accra, about 1 h 50": the journey, once both ends are known */
 const journey = computed(() => {
   if (!from.value) return 'Where are you starting from?'
   const words = placeWords(from.value, road.value.outKm)
   if (!to.value) return words
-  const m = travelMinutes(from.value, to.value, road.value)
+  // The same minutes as the cards there: a map company's road when there is one
+  const there = experiences.value.filter(e => e.town === to.value!.name).map(e => known.value[e.slug]).filter((m): m is number => m != null)
+  const m = there.length ? Math.min(...there) : travelMinutes(from.value, to.value, road.value)
   return shownMinutes(m) === 0 ? words : `${words}, ${travelWords(m)}`
 })
 /**
@@ -302,15 +311,15 @@ useHead(() => ({ titleTemplate: null, link: [{ rel: 'canonical', href: `${site.o
 
     <section v-if="nearYou.length" class="mt-14" aria-labelledby="exp-heading">
       <div class="mx-auto flex max-w-5xl flex-col gap-1 px-4 sm:flex-row sm:items-baseline sm:justify-between">
-        <h2 id="exp-heading" class="font-heading text-xl font-bold tracking-[-0.01em]">
-          {{ to ? `Near ${to.name}` : 'Near you' }}
+        <h2 id="exp-heading" ref="nearHeading" tabindex="-1" class="font-heading text-xl font-bold tracking-[-0.01em]">
+          {{ nearTitle }}
         </h2>
         <div class="flex flex-wrap gap-2">
         <button type="button" class="near-chip" aria-haspopup="dialog" @click="nearOpen = true">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>
           {{ journey }}
         </button>
-        <button v-if="to" type="button" class="near-chip" data-drop-to @click="setTo(null)">
+        <button v-if="to" type="button" class="near-chip" data-drop-to @click="dropTo">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           <span><span class="sr-only">Show everywhere, not only near </span>{{ to.name }}</span>
         </button>

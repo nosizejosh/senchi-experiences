@@ -22,6 +22,13 @@ const rules = computed(() => props.rules ?? PLANNER_DEFAULTS)
 const open = ref<'to' | 'when' | 'feel' | 'from' | null>(null)
 const toggle = (which: 'to' | 'when' | 'feel' | 'from') => { open.value = open.value === which ? null : which }
 
+const root = ref<HTMLElement | null>(null)
+/** What they tapped has gone: the keyboard and the screen reader go back to the chip it was under */
+function close() {
+  const was = open.value
+  open.value = null
+  nextTick(() => (root.value?.querySelector<HTMLElement>(`[data-chip="${was}"]`) ?? root.value?.querySelector<HTMLElement>('[data-chip]'))?.focus())
+}
 /** The place said is changed where it stands; one that was only kept has no words to change */
 function put(was: string | null, now: string) {
   if (was) emit('words', props.words.replace(was, now).replace(/\s+/g, ' ').trim())
@@ -29,23 +36,23 @@ function put(was: string | null, now: string) {
 function going(place: NearFrom | null, keep: NearFrom | null = place) {
   setTo(place, keep)
   put(props.heard.toWas, place ? `near ${place.name}` : '')
-  open.value = null
+  close()
 }
 function starting(place: NearFrom | null, keep: NearFrom | null = place) {
   setFrom(place, keep)
   put(props.heard.fromWas, place ? `from ${place.name}` : '')
-  open.value = null
+  close()
 }
 const WHENS = ['this weekend', 'next weekend', 'midweek'] as const
 const title = (s: string) => s[0]!.toUpperCase() + s.slice(1)
 function say(text: string) {
   emit('words', text)
-  open.value = null
+  close()
 }
 </script>
 
 <template>
-  <div class="mx-4 mt-3" data-heard>
+  <div ref="root" class="mx-4 mt-3" data-heard>
     <div class="flex flex-wrap gap-2" role="group" aria-label="What I understood. Tap one to change it">
       <button type="button" class="h-chip" :class="{ 'is-ask': !to }" :aria-expanded="open === 'to'" data-chip="to" @click="toggle('to')"><i aria-hidden="true" />{{ to ? `Near ${to.name}` : 'Where?' }}</button>
       <button type="button" class="h-chip" :class="{ 'is-ask': !heard.when }" :aria-expanded="open === 'when'" data-chip="when" @click="toggle('when')"><i aria-hidden="true" />{{ heard.whenWords ?? 'When?' }}</button>

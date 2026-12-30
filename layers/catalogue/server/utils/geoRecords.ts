@@ -15,7 +15,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PICKUP_RULES, ROAD_RULES } from '../../shared/utils/plannerRules'
 import { BOOKING_RULES } from '../../../booking/shared/utils/bookingRules'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
-import { stayPlaces } from './staysNear'
+import { listedPlaces } from './staysNear'
 
 /**
  * Everything the sitemap, robots.txt and llms.txt may show (#27, #117):
@@ -126,7 +126,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       had.noPage &&= noPage
     }
   }
-  return { themes, experiences, stayPlaces: stayPlaces(experiences, await rulesNow(ROAD_RULES)).map(({ slug, name }) => ({ slug, name })), partners: [...partners.values()].map(p => ({ ...p, rating: partnerRating(ratedBy.get(p.slug) ?? []) })).sort((a, b) => a.name.localeCompare(b.name)) }
+  return { themes, experiences, stayPlaces: listedPlaces(experiences, await rulesNow(ROAD_RULES)).map(({ slug, name }) => ({ slug, name })), partners: [...partners.values()].map(p => ({ ...p, rating: partnerRating(ratedBy.get(p.slug) ?? []) })).sort((a, b) => a.name.localeCompare(b.name)) }
 }, { name: 'geo-records', maxAge: 600, swr: true, getKey: publicVersion })
 
 /**

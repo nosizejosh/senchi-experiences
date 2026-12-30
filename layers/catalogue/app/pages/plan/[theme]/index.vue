@@ -584,6 +584,14 @@ function carOf(product: string, a: Arrival) {
   return carHome(layoutStops.value, { at: a.at, day: homeDay(a) }, optionFor(product)?.dropoff?.leadMinutes ?? r.pickup.leadMinutes, lastDay.value, r.day, r.road)
 }
 const day = computed(() => layoutDay(layoutStops.value, layoutOpts.value))
+/** They said they are going somewhere this day isn't near: say so, with the way to what is (D470) */
+const awayFromTo = computed(() => {
+  const going = goingTo.value
+  const spots = [...onMap.value.map(s => s.place), ...stayStops.value.map(s => whereOf(s.product).place)].filter(p => !!p)
+  if (!going || !spots.length) return null
+  const m = Math.min(...spots.map(p => travelMinutes(going, p, plannerRules.value.road)))
+  return shownMinutes(m) > reachSteps(plannerRules.value.road.reachMinutes)[0]! ? { town: going.name, words: `This day is ${travelWords(m)} from ${going.name}.` } : null
+})
 /** The towns the trip goes through, in order (P1): where the car starts, then each once */
 const towns = computed(() => {
   const start = day.value.some(i => i.type === 'stop' && i.arrival != null && !i.out) ? 'Kotoka airport' : stops.value.some(s => fromAccraStop(s)) ? 'Accra' : null
@@ -1064,12 +1072,14 @@ if (linked.value.read && !route.query.g) openLink(linked.value.list)
 /* The night I'd offer after a link's day comes with the page as well: it would push down what's under a short day (#808). Asked on the server only; `suggest` asks again on the phone */
 const { data: linkNight } = useAsyncData<StayOptionOut | null>(`${linkedKey}-night:${link?.date}:${link?.guests}`, () => $fetch<{ options: StayOptionOut[] }>('/api/stays/suggest', { query: { date: date.value, nights: 1, guests: guests.value, ...(fromDoor.length ? { children: childrenIn(fromDoor) } : {}), occasion: slug.value } }).then(r => r.options[0] ?? null).catch(() => null), { default: () => null, immediate: import.meta.server && linkOpen && bookable.value && !hasStay.value })
 function applyChange(text: string) {
-  if (sleepNearer(text)) {
+  const parts: string[] = []
+  const stopChange = parseStopChange(text, stops.value)
+  // About the bed alone: a stop, a day or a number said with it is what they came to change
+  const plain = parsePlanChange(text, todayIso())
+  if (!stopChange && Object.values(plain).every(v => v == null) && asksForBed(text) && sleepNearer(text)) {
     said.value = ''
     return
   }
-  const parts: string[] = []
-  const stopChange = parseStopChange(text, stops.value)
   if (stopChange && 'remove' in stopChange) {
     remove(stopChange.remove)
   }
@@ -1722,6 +1732,7 @@ useHead({ titleTemplate: null })
         <li v-if="!stops.length" class="slot is-empty">Nothing yet: your answers fill it</li>
       </ol>
       </div>
+      <p v-if="awayFromTo" class="mt-3 text-sm" data-away>{{ awayFromTo.words }} <NuxtLink to="/stays" class="inline-flex min-h-11 items-center font-bold underline underline-offset-2">See stays near {{ awayFromTo.town }}</NuxtLink></p>
       <template v-if="chatting">
         <PlanChat :thread="thread" :tiles="chatTiles" :question="thread.at(-1)?.text ?? ''" :typing="typing" :exact="exact" @pick="pickTile" @step="exactStep" @exact="exactDone" />
       </template>

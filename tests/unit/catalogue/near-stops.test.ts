@@ -1,6 +1,6 @@
 /** Where to sleep, by the day's stops (#1270, D470) */
 import { describe, expect, it } from 'vitest'
-import { fromStops, legWords, nearerTo, nearScore, nearWords, stopNoun, stopsApart, stopsToBeNear } from '../../../layers/catalogue/shared/utils/nearStops'
+import { asksForBed, fromStops, legWords, nearerTo, nearScore, nearWords, stopNoun, stopsApart, stopsToBeNear } from '../../../layers/catalogue/shared/utils/nearStops'
 import { ROAD_DEFAULTS as road } from '../../../layers/catalogue/shared/utils/plannerDefaults'
 
 const senchi = { lat: 6.221, lng: 0.087 }
@@ -51,5 +51,7 @@ it('hears "somewhere closer to the cruise", and nothing else', () => {
   expect(nearerTo('Somewhere closer to the cruise', day, stays)).toEqual({ words: 'the cruise', place: akosombo })
   expect(nearerTo('a bed near dinner please', day, stays)?.words).toBe('dinner')
   expect(nearerTo('sleep near Akosombo', day, stays)?.words).toBe('Akosombo')
+  for (const s of ['add lunch near the cruise', 'skip the dinner near Senchi', 'move dinner closer to the cruise', 'Add a massage somewhere near Akosombo', 'a boat trip near Akosombo']) expect(asksForBed(s), s).toBe(false)
+  for (const s of ['Somewhere closer to the cruise', 'a bed near dinner please', 'sleep near Akosombo', 'closer please', 'add a room near the cruise', 'a place near Senchi']) expect(asksForBed(s), s).toBe(true)
   for (const s of ['Move lunch to 3pm', 'skip the cruise', 'closer to the moon', 'a boat cruise, then lunch', 'quiet, on a budget']) expect(nearerTo(s, day, stays), s).toBeNull()
 })

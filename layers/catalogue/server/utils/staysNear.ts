@@ -25,6 +25,10 @@ export function stayPlaces(records: StayRecord[], road: RoadRules): NearPage[] {
   ]
 }
 
+/** Those with a stay within reach: the pages search engines are told about. The rest answer a guest who comes, and say where the nearest is */
+export const listedPlaces = (records: StayRecord[], road: RoadRules): NearPage[] =>
+  stayPlaces(records, road).filter(p => (staysFrom(records, p, road)[0]?.minutes ?? Infinity) <= road.reachMinutes)
+
 /** Every placed stay with its shown minutes from a place, nearest first */
 export function staysFrom<T extends StayRecord>(records: T[], from: NearPage, road: RoadRules): Array<{ stay: T, town: string | null, minutes: number }> {
   return records.filter(isStay).flatMap((stay) => {

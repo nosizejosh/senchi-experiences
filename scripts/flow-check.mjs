@@ -302,6 +302,15 @@ try {
     const far = (await v1('kumasi'))[0]
     expect(/^I have nowhere within 2 h of Kumasi yet\./.test(nowhere) && nowhere.includes(`${words(far.travel.minutes)} by road`), `Where to: nothing near Kumasi, and where the nearest is (${nowhere})`)
     await axeOn(pp, 'Stays door, nothing near')
+    await pp.goto(`${base}/`, { waitUntil: 'networkidle' })
+    await settled()
+    expect((await pp.locator('#exp-heading').innerText()).trim() === 'Closest to Kumasi', `Where to: what is hours away isn't called near (${await pp.locator('#exp-heading').innerText()})`)
+    await pp.goto(`${base}/plan/romantic-weekend`, { waitUntil: 'networkidle' })
+    await settled()
+    const away = (await pp.locator('[data-away]').innerText().catch(() => '')).replace(/\s+/g, ' ')
+    expect(/^This day is about \d h.* from Kumasi\. See stays near Kumasi$/.test(away), `Planner: a day that isn't near where they are going says so (${away})`)
+    await pp.goto(`${base}/stays`, { waitUntil: 'networkidle' })
+    await settled()
     await pp.locator('[data-nowhere] .big').tap()
     await settled()
     expect(await box() !== 'Kumasi' && await pp.locator('.stay-card').count() > 0, `Where to: its button shows that town (${await box()})`)
@@ -323,9 +332,13 @@ try {
     expect(heard.join() === 'Near Senchi,This weekend,Quiet,Starting from?' && /near Senchi\. Pick one and I'll plan it\.$/.test(await pp.locator('#tell-reply').innerText()), `Tell me: says back what it understood (${heard.join(' | ')})`)
     expect(links.filter(l => /^\/(plan|stays)/.test(l)).length >= 2 && links.every(l => !/said=[^&]*senchi/i.test(l) && !/near=|to=/.test(l)), `Tell me: no way on carries the place (${links.join(' ')})`)
     await axeOn(pp, 'Tell me, the chips')
+    // The day goes with Make it yours too, through /plan's own redirect
+    const ownDay = await (await fetch(`${base}${links.find(l => l.startsWith('/plan?')).replaceAll(' ', '%20')}`, { redirect: 'manual' })).headers.get('location')
+    expect(/[?&]on=\d{4}-\d\d-\d\d/.test(ownDay ?? ''), `Tell me: Make it yours keeps the day (${ownDay})`)
     await pp.locator('[data-chip="when"]').tap()
     await pp.getByRole('button', { name: 'Next weekend' }).tap()
     await settled()
+    expect(await pp.evaluate(() => document.activeElement?.getAttribute('data-chip')) === 'when', 'Tell me: after a choice, focus is back on its chip')
     expect(/, next weekend$/.test(await pp.locator('#tell-again').inputValue()) && (await pp.locator('[data-chip="when"]').innerText()).trim() === 'Next weekend', `Tell me: a chip changes the words (${await pp.locator('#tell-again').inputValue()})`)
     await pp.locator('[data-chip="from"]').tap()
     await pp.locator('#heard-from').fill('tema')
@@ -443,14 +456,35 @@ try {
     expect(await sheet.count() === 1 && Math.abs((await sheet.boundingBox()).y + (await sheet.boundingBox()).height - 844) < 2, 'Tell me: a short pull on the handle springs back')
     await pull(260)
     expect(await sheet.count() === 0, 'Tell me: pulling the handle down closes it')
-    await ph.locator('#tell-me').fill('A quiet weekend for two in March')
-    await ph.keyboard.press('Enter')
-    await sheet.waitFor({ timeout: 8000 }).catch(() => {})
-    await settled()
-    await sheet.locator('[data-tile="romantic-weekend"]').tap()
-    await ph.waitForURL(/\/plan\/romantic-weekend/, { timeout: 8000 }).catch(() => {})
-    await ph.getByText('Which day?').first().waitFor({ timeout: 8000 }).catch(() => {})
-    expect(await ph.getByText('A quiet weekend for two in March').count() > 0 && await ph.getByText('Which day?').count() > 0, 'Tell me: the first tile hands over to the planner, which has the words and asks which day')
+    // A day that was understood goes with them (#1270), on a phone with no plan yet
+    {
+      const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' })
+      await fresh.route(/images\.unsplash\.com/, r => r.abort())
+      const q = await fresh.newPage()
+      q.on('pageerror', e => errors.push(e.message))
+      await q.goto(`${base}/`, { waitUntil: 'networkidle' })
+      await q.locator('#tell-me').fill('A quiet weekend for two in March')
+      await q.keyboard.press('Enter')
+      await q.locator('[data-tile="romantic-weekend"]').click()
+      const date = q.locator('[aria-label="Choose the date"]')
+      await q.getByText('A quiet weekend for two in March').first().waitFor({ timeout: 8000 }).catch(() => {})
+      await q.waitForFunction(() => document.querySelector('[aria-label="Choose the date"]')?.value.slice(5, 7) === '03', null, { timeout: 8000 }).catch(() => {})
+      const day = await date.inputValue()
+      expect(day.slice(5, 7) === '03' && new Date(day).getUTCDay() === 5 && await q.getByText('Which day?').count() === 0, `Tell me: a weekend in March goes with the words, and the day isn't asked again (${day})`)
+      await fresh.close()
+    }
+    {
+      const words = 'Something romantic for two'
+      await ph.locator('#tell-me').fill(words)
+      await ph.keyboard.press('Enter')
+      await sheet.waitFor({ timeout: 8000 }).catch(() => {})
+      await settled()
+      await sheet.locator('[data-tile="romantic-weekend"]').tap()
+      await ph.waitForURL(/\/plan\/romantic-weekend/, { timeout: 8000 }).catch(() => {})
+      await ph.getByText(words).first().waitFor({ timeout: 8000 }).catch(() => {})
+      await settled()
+      expect(await ph.getByText(words).count() > 0 && await ph.getByText('Which day?').count() > 0, 'Tell me: the first tile hands over to the planner, which has the words and asks which day')
+    }
     {
       // The ticket stands alone: the day so far sits clear of it, in an outline and not the ticket's own colour
       const look = await ph.evaluate(() => {

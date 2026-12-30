@@ -88,10 +88,11 @@ export interface BookingRuleSnapshot { planner_day?: unknown, near_you?: unknown
 /**
  * The layout a booking was made with (forward only, D267): its own rules, or
  * for a booking made before they were settings (none kept), the defaults,
- * which were the code's values then.
+ * which were the code's values then. The drive's default has moved since
+ * (D470), so a booking with no drive kept has the 90 minutes it was shown.
  */
 export function layoutRulesOf(snapshot: unknown): { rules: DayRules, road: RoadRules, airportWait: number, airportLead: number } {
   const r = (snapshot && typeof snapshot === 'object' ? snapshot : {}) as BookingRuleSnapshot
   const airport = rulesAsMade(PICKUP_RULES, r.airport_pickup)
-  return { rules: rulesAsMade(DAY_RULES, r.planner_day), road: rulesAsMade(ROAD_RULES, r.near_you), airportWait: airport.waitMinutes, airportLead: airport.leadMinutes }
+  return { rules: rulesAsMade(DAY_RULES, { driveMinutes: 90, ...(r.planner_day as object | undefined) }), road: rulesAsMade(ROAD_RULES, r.near_you), airportWait: airport.waitMinutes, airportLead: airport.leadMinutes }
 }
