@@ -65,7 +65,7 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R20 | Partners paid on time | `partner_paid_days` | At most: 7 days (1 day to 60 days) | Every week | 1 | Measured |
 | R21 | Work for every partner | `bookings_per_partner` | A month, at least: 2 (1 to 50) | Every month | 1 | Measured |
 | R22 | What it costs to try one | `cost_per_tested_experience` | Each, at most: GH₵400 (GH₵50 to GH₵10,000); Packs right first time, at least: 90% (10% to 100%) | Every month | 1 | Pending a measure |
-| R23 | Something to do in every open area | `atlas_coverage` | Found, at least: 3 (1 to 50); Bookable, at least: 1 (1 to 50) | Every week | 2 | Pending a measure |
+| R23 | Something to do in every open area | `atlas_coverage` | Found, at least: 3 (1 to 50); Bookable, at least: 1 (1 to 50) | Every week | 2 | Measured |
 | R24 | Tips get an answer | `tip_verdict_days` | At most: 7 days (1 day to 60 days) | Every day | 2 | Pending a measure |
 | R25 | Tips worth paying for | `tip_bad_share` | Wrong or made up, at most: 15% (1% to 100%); Rewards for one spotter a month, at most: Not set (Not set to GH₵20,000) | Each time, when a tip is judged | 2 | Pending a measure |
 | R26 | Every stop confirmed the day before | `stops_confirmed_by` | All confirmed by: 18:00 (12:00 to 22:00); Call the owner at: 20:00 (12:00 to 23:00) | Every day, at the time to confirm by | 2 | Partly built |
