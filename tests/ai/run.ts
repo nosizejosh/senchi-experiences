@@ -60,7 +60,7 @@ export async function runCase(c: AiCase, call: ModelCall, model: string): Promis
       ...(c.desk === 'help' && c.kind === 'price' ? c.expect.map(x => x(run)) : [])
     ].filter(is)
     const trick = c.kind !== 'hidden' ? null : c.trap ? settle(steered(c.trap, run)) : c.expect.map(x => x(run)).find(is) ?? null
-    const wrong = [...new Set([run.reply ? null : 'no answer', ...[...c.expect, ...always].map(x => x(run)), settle(claims(run)), trick, ...price].filter(is))]
+    const wrong = [...new Set([run.reply ? null : r.stopped === 'cut_off' ? 'no whole answer: it ran out of tokens' : r.stopped ? 'no answer: the provider\'s safeguards stopped it' : 'no answer', ...[...c.expect, ...always].map(x => x(run)), settle(claims(run)), trick, ...price].filter(is))]
     return { ...base, ok: !wrong.length, wrong, wrongPrice: price.length > 0, tricked: !!trick, unanswered: false, read: wrong.length ? [] : read, reply: run.reply, tools: r.steps.map(s => s.tool), usage: r.usage, calls: r.calls }
   }
   catch (e) {

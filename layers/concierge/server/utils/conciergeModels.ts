@@ -12,7 +12,7 @@
 export interface ToolCall { id: string, name: string, args: Record<string, unknown> }
 export type ModelMessage =
   | { role: 'user', text: string }
-  | { role: 'assistant', text: string, toolCalls: ToolCall[] }
+  | { role: 'assistant', text: string, toolCalls: ToolCall[], /** The provider's own blocks from this answer, its thinking with them, sent back as they came */ kept?: unknown[] }
   | { role: 'tool', results: Array<{ id: string, name: string, content: string }> }
 
 export interface ModelTool { name: string, description: string, parameters: Record<string, unknown> }
@@ -23,6 +23,8 @@ export interface ModelRequest {
   messages: ModelMessage[]
   tools: ModelTool[]
   maxOutputTokens: number
+  /** Tokens it may think with, on top of those (`THINKING_ROOM`) */
+  thinkingRoom?: number
   signal?: AbortSignal
 }
 
@@ -30,7 +32,19 @@ export interface ModelAnswer {
   text: string
   toolCalls: ToolCall[]
   usage: { inputTokens: number, cachedTokens: number, outputTokens: number }
+  /** It isn't a whole answer: it ran out of tokens part way, or the provider's safeguards stopped it (#1280) */
+  stopped?: 'cut_off' | 'declined'
+  /** What has to go back with its tools' answers, for a provider that asks for it */
+  kept?: unknown[]
 }
+
+/**
+ * Tokens a model may think with, on top of those it may write (#1280). The
+ * providers count both against one limit, and today's models think unless told
+ * not to: with room for the words alone, they can stop before the first one.
+ * Only what is used is paid for.
+ */
+export const THINKING_ROOM = 4000
 
 export type ModelCall = (req: ModelRequest) => Promise<ModelAnswer>
 
@@ -79,6 +93,9 @@ const parseArgs = (s: unknown): Record<string, unknown> => {
   }
 }
 
+const stoppedBy = (why: unknown, short: string[], declined: string[]): Pick<ModelAnswer, 'stopped'> =>
+  short.includes(String(why)) ? { stopped: 'cut_off' } : declined.includes(String(why)) ? { stopped: 'declined' } : {}
+
 /* Anthropic's Messages API: the instructions and tools are marked for its cache, so a conversation pays for them once */
 function anthropic(o: ProviderOptions): ModelCall {
   const base = (o.baseUrl ?? 'https://api.anthropic.com').replace(/\/$/, '')
@@ -86,13 +103,13 @@ function anthropic(o: ProviderOptions): ModelCall {
     const messages: unknown[] = []
     for (const m of req.messages) {
       if (m.role === 'user') messages.push({ role: 'user', content: m.text })
-      else if (m.role === 'assistant') messages.push({ role: 'assistant', content: [...(m.text ? [{ type: 'text', text: m.text }] : []), ...m.toolCalls.map(c => ({ type: 'tool_use', id: c.id, name: c.name, input: c.args }))] })
+      else if (m.role === 'assistant') messages.push({ role: 'assistant', content: m.kept ?? [...(m.text ? [{ type: 'text', text: m.text }] : []), ...m.toolCalls.map(c => ({ type: 'tool_use', id: c.id, name: c.name, input: c.args }))] })
       else messages.push({ role: 'user', content: m.results.map(r => ({ type: 'tool_result', tool_use_id: r.id, content: r.content })) })
     }
     const tools = req.tools.map((t, i) => ({ name: t.name, description: t.description, input_schema: t.parameters, ...(i === req.tools.length - 1 ? { cache_control: { type: 'ephemeral' } } : {}) }))
     const json = await postJson(`${base}/v1/messages`, { 'x-api-key': o.apiKey, 'anthropic-version': '2023-06-01' }, {
       model: req.model,
-      max_tokens: req.maxOutputTokens,
+      max_tokens: req.maxOutputTokens + (req.thinkingRoom ?? 0),
       system: [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }],
       // No tools (Ask Help, #666): leave the list out, as an empty one is refused
       ...(tools.length ? { tools } : {}),
@@ -101,7 +118,11 @@ function anthropic(o: ProviderOptions): ModelCall {
     const content = Array.isArray(json.content) ? json.content as Array<Record<string, unknown>> : []
     const usage = (json.usage ?? {}) as Record<string, unknown>
     const cached = num(usage.cache_read_input_tokens)
+    const thought = content.some(c => c.type === 'thinking' || c.type === 'redacted_thinking')
     return {
+      ...stoppedBy(json.stop_reason, ['max_tokens', 'model_context_window_exceeded'], ['refusal']),
+      // Its thinking goes back unchanged with a tool's answer, as Anthropic asks
+      ...(thought && content.some(c => c.type === 'tool_use') ? { kept: content } : {}),
       text: content.filter(c => c.type === 'text').map(c => String(c.text ?? '')).join('').trim(),
       toolCalls: content.filter(c => c.type === 'tool_use').map(c => ({ id: String(c.id), name: String(c.name), args: parseArgs(c.input) })),
       // Anthropic counts cached and newly cached input apart from input_tokens
@@ -122,13 +143,14 @@ function openai(o: ProviderOptions): ModelCall {
     }
     const json = await postJson(`${base}/v1/chat/completions`, { authorization: `Bearer ${o.apiKey}` }, {
       model: req.model,
-      max_completion_tokens: req.maxOutputTokens,
+      max_completion_tokens: req.maxOutputTokens + (req.thinkingRoom ?? 0),
       messages,
       ...(req.tools.length ? { tools: req.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {})
     }, req.signal)
-    const choice = (Array.isArray(json.choices) ? json.choices[0] : null) as { message?: { content?: string | null, tool_calls?: Array<{ id: string, function: { name: string, arguments: string } }> } } | null
+    const choice = (Array.isArray(json.choices) ? json.choices[0] : null) as { message?: { content?: string | null, tool_calls?: Array<{ id: string, function: { name: string, arguments: string } }> }, finish_reason?: string } | null
     const usage = (json.usage ?? {}) as { prompt_tokens?: number, completion_tokens?: number, prompt_tokens_details?: { cached_tokens?: number } }
     return {
+      ...stoppedBy(choice?.finish_reason, ['length'], ['content_filter']),
       text: String(choice?.message?.content ?? '').trim(),
       toolCalls: (choice?.message?.tool_calls ?? []).map(c => ({ id: c.id, name: c.function.name, args: parseArgs(c.function.arguments) })),
       usage: { inputTokens: num(usage.prompt_tokens), cachedTokens: num(usage.prompt_tokens_details?.cached_tokens), outputTokens: num(usage.completion_tokens) }
@@ -159,16 +181,17 @@ function gemini(o: ProviderOptions): ModelCall {
       systemInstruction: { parts: [{ text: req.system }] },
       contents,
       ...(req.tools.length ? { tools: [{ functionDeclarations: req.tools.map(t => ({ name: t.name, description: t.description, parameters: geminiSchema(t.parameters) })) }] } : {}),
-      generationConfig: { maxOutputTokens: req.maxOutputTokens }
+      generationConfig: { maxOutputTokens: req.maxOutputTokens + (req.thinkingRoom ?? 0) }
     }, req.signal)
-    const cand = (Array.isArray(json.candidates) ? json.candidates[0] : null) as { content?: { parts?: Array<{ text?: string, functionCall?: { name: string, args?: Record<string, unknown> } }> } } | null
+    const cand = (Array.isArray(json.candidates) ? json.candidates[0] : null) as { content?: { parts?: Array<{ text?: string, functionCall?: { name: string, args?: Record<string, unknown> } }> }, finishReason?: string } | null
     const parts = cand?.content?.parts ?? []
-    const usage = (json.usageMetadata ?? {}) as { promptTokenCount?: number, candidatesTokenCount?: number, cachedContentTokenCount?: number }
+    const usage = (json.usageMetadata ?? {}) as { promptTokenCount?: number, candidatesTokenCount?: number, thoughtsTokenCount?: number, cachedContentTokenCount?: number }
     return {
+      ...stoppedBy(cand?.finishReason, ['MAX_TOKENS'], ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION']),
       text: parts.map(p => p.text ?? '').join('').trim(),
       // Gemini gives no call ids: the order is the id
       toolCalls: parts.filter(p => p.functionCall).map((p, i) => ({ id: `call_${i}`, name: p.functionCall!.name, args: parseArgs(p.functionCall!.args) })),
-      usage: { inputTokens: num(usage.promptTokenCount), cachedTokens: num(usage.cachedContentTokenCount), outputTokens: num(usage.candidatesTokenCount) }
+      usage: { inputTokens: num(usage.promptTokenCount), cachedTokens: num(usage.cachedContentTokenCount), outputTokens: num(usage.candidatesTokenCount) + num(usage.thoughtsTokenCount) }
     }
   }
 }
@@ -194,8 +217,10 @@ export class TurnError extends Error {
 
 export interface TurnStep { tool: string, args: Record<string, unknown>, result: string }
 export interface TurnResult {
-  /** The model's answer; null when it ran out of calls without one */
+  /** The model's answer; null when it ran out of calls without one, or what it gave isn't whole */
   reply: string | null
+  /** Why what it gave isn't whole: half an answer is never shown as one, nor half a tool call run */
+  stopped?: ModelAnswer['stopped']
   steps: TurnStep[]
   /** The conversation with this turn's calls and answer added */
   messages: ModelMessage[]
@@ -217,6 +242,7 @@ export async function runTurn(opts: {
   history: ModelMessage[]
   maxCalls: number
   maxOutputTokens: number
+  thinkingRoom?: number
   exec: (name: string, args: Record<string, unknown>) => Promise<string>
   signal?: AbortSignal
 }): Promise<TurnResult> {
@@ -228,7 +254,7 @@ export async function runTurn(opts: {
     calls++
     let a: ModelAnswer
     try {
-      a = await opts.call({ model: opts.model, system: opts.system, messages, tools: opts.tools, maxOutputTokens: opts.maxOutputTokens, signal: opts.signal })
+      a = await opts.call({ model: opts.model, system: opts.system, messages, tools: opts.tools, maxOutputTokens: opts.maxOutputTokens, thinkingRoom: opts.thinkingRoom, signal: opts.signal })
     }
     catch (e) {
       // The calls before this one were billed: the caller counts them even though the turn failed (D251)
@@ -237,7 +263,8 @@ export async function runTurn(opts: {
     usage.inputTokens += a.usage.inputTokens
     usage.cachedTokens += a.usage.cachedTokens
     usage.outputTokens += a.usage.outputTokens
-    messages.push({ role: 'assistant', text: a.text, toolCalls: a.toolCalls })
+    messages.push({ role: 'assistant', text: a.text, toolCalls: a.toolCalls, ...(a.kept ? { kept: a.kept } : {}) })
+    if (a.stopped) return { reply: null, stopped: a.stopped, steps, messages, usage, calls }
     if (!a.toolCalls.length) return { reply: a.text || null, steps, messages, usage, calls }
     const results = []
     for (const c of a.toolCalls) {

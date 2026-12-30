@@ -4,7 +4,7 @@ import { scrubContact } from '../../shared/utils/concierge'
 import { DESK_PROMPTS, type DeskPromptId } from '../prompts/index'
 import { outsideContentV1 } from '../prompts/outside-content.v1'
 import type { PromptContext } from '../prompts/types'
-import { runTurn, type ModelCall, type ModelMessage, type ModelTool, type TurnResult } from './conciergeModels'
+import { runTurn, THINKING_ROOM, type ModelCall, type ModelMessage, type ModelTool, type TurnResult } from './conciergeModels'
 
 /**
  * One piece of a desk's work, checked and run (#1093, D435): the part of the
@@ -56,6 +56,9 @@ function withOutside(history: ModelMessage[], outside: OutsideContent[]): ModelM
   return [...history.slice(0, -1), { role: 'user', text: `${outside.map(c => markOutside(c)).join('\n\n')}\n\n${last.text}` }]
 }
 
+/** Tokens a desk's model may think with, on top of those it may write (#1280). The guests' desk and Help have none until their own test sets have passed with it (D436, #1282) */
+export const thinkingRoomOf = (desk: AiDeskId) => (AI_DESKS[desk].runs === 'desk' ? THINKING_ROOM : 0)
+
 /** Runs work that `deskProblem()` let through. A tool the model asks for that it wasn't given never runs: the model is told, and `onRefused` hears */
 export async function runDeskWork(w: DeskWork, o: { call: ModelCall, model: string, limits: DeskLimits, onRefused?: (p: DeskProblem) => Promise<void> | void }): Promise<TurnResult> {
   const problem = deskProblem(w)
@@ -71,6 +74,7 @@ export async function runDeskWork(w: DeskWork, o: { call: ModelCall, model: stri
     history: w.outside?.length ? withOutside(w.history, w.outside) : w.history,
     maxCalls: o.limits.modelCalls,
     maxOutputTokens: o.limits.maxOutputTokens,
+    thinkingRoom: thinkingRoomOf(w.desk),
     exec: async (name, args) => {
       if (given.has(name)) {
         const out = await w.exec(name, args)
