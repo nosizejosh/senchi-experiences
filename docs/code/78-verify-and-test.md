@@ -13,9 +13,15 @@ The files are `verify*` and `Verify*` in `layers/field/`; the table is `field_ve
 | `field_verify_open_idx` | one open row a prospect |
 | `field_verify_tester_check` | the scout who sent it is never `called_by`, `tester_id` or `recorded_by` |
 | `field_verify_passed_check` | nothing passes without a call and a test |
-| `field_verify_fee_idx` | one fee a prospect, over all its rows |
+| `field_verify_fee_idx` | one fee a prospect, over all its rows. `earnFee()` holds it to one an experience, under its own lock |
 
 Row-level security is on with no policy: only the server reads it.
+
+`asked` keeps the checklist's lines as they were asked that day, so a later setting or pack never rewrites a test. `draft`, `wording` and `field_pack.words` are for the listing drafted from the partner's words (#1104): one migration was reserved for both issues.
+
+## A send that arrives late
+
+A phone keeps a send until it has an answer, and tries again. `POST …/pack/send` carries `seen`: the last time we sent the pack back that the scout had read. When we sent it back since, it is refused (409 `returned`) and the scout reads why first. A phone from before this sends no `seen`, and is taken at its word.
 
 ## Files
 
@@ -27,7 +33,7 @@ Row-level security is on with no policy: only the server reads it.
 | `server/utils/verifyRead.ts` | What the scout reads (`checksFor()`), and the person's own copy (`checksHeld()`) |
 | `app/pages/…/system/verify/`, `app/components/Verify*.vue` | The queue, the pack's page and its three cards |
 
-`act()` locks the prospect's row, reads the pack's row again, and refuses whoever brought the partner (`broughtBy()`: today's scout and everyone who ever sent it). Settings are read before the transaction ([74](74-scouts.md)).
+`act()` locks the prospect's row, reads the pack's row again, and refuses whoever brought the partner (`broughtBy()`: today's scout and everyone who ever sent it, for every prospect that is the same experience in the atlas). Settings are read before the transaction ([74](74-scouts.md)).
 
 ## Routes (sys-admins)
 
@@ -44,7 +50,7 @@ Row-level security is on with no policy: only the server reads it.
 
 ## The draft product
 
-`takeOnTested()` (`layers/catalogue/server/utils/partnerListings.ts`) writes an accepted `partner_listing` and calls the same `createFrom()` a host's yes does, in the caller's transaction. It sets `tested_on`, and leaves `rate_in_writing` false and `rate_is_estimate` true. `tieProduct()` (`atlas.ts`) puts the product on the atlas entry. Nobody is emailed.
+`takeOnTested()` (`layers/catalogue/server/utils/partnerListings.ts`) writes an accepted `partner_listing` and calls the same `createFrom()` a host's yes does, in the caller's transaction. It sets `tested_on`, and leaves `rate_in_writing` false and `rate_is_estimate` true. `tieProduct()` (`atlas.ts`) puts the product on the atlas entry; `notToSell()` refuses first what the atlas says isn't for sale or is a product already. Nobody is emailed.
 
 ## To change something
 

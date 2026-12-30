@@ -44,10 +44,10 @@ You can change the last four rows, and how late is still on time, at the bottom 
 ## Make the draft product
 
 1. Choose the partner's agreement. Not there? Add the partner in **System → Organisations** first. The pack waits.
-2. Write what guests do, and add how long it takes, the start times and the group size. The price, days, places, notice and what is included come from the pack.
+2. Write what guests do, and add how long it takes, the start times and the group size. The price, days, places, notice and what is included come from the pack. For a price a group, say how many groups they take at once: one boat is one group.
 3. Tap **Make the draft**. It is in the host's Catalogue, with the day it was tried, and guests can't see it.
 
-It can't go on sale until **the rate is in writing**, the terms are on file and any papers are in. A rate said on the phone isn't in writing yet.
+It can't go on sale until **the rate is in writing**, the terms are on file and any papers are in. A rate said on the phone isn't in writing yet. The pack holds what a guest pays them today. Under a commission that is what our guests pay; otherwise it stands in until you have their rate to us in writing.
 
 A stay, a day pass or a ride has terms of its own. Add it in Catalogue, then choose it here. Do the same when the partner wrote its own listing.
 
@@ -55,6 +55,9 @@ A stay, a day pass or a ride has terms of its own. Add it in Catalogue, then cho
 
 - **They told the scout no since it was sent.** Send it back, or ask the scout to log a new visit.
 - **The scout took it back.** It comes again when they send it.
+- **The pack doesn't say the days, how many they take or the notice.** Send it back for that.
+- **The atlas says it isn't for sale.** Nothing can be made of it until that is changed there.
+- **Whoever found it isn't a scout any more.** Nobody can put it right on a phone. Invite them again first.
 - **Something changed after it passed.** **Send it back to the scout** works until it is a product.
 
 ## The scout's fee

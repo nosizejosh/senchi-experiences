@@ -44,6 +44,7 @@ Never ask a business how to pay them. They give that themselves once they have j
 | 3 waiting to send | They go by themselves when the signal is back. On an iPhone, open the page and leave it open until this is gone |
 | It was changed somewhere else | Both answers are shown. Choose **Use mine** or **Keep what's there** |
 | … wasn't added, saved or sent | Read why, then **Change it** or **Try again**, or **Take it off** |
+| We sent it back before this reached us | Tap **Take it off**, open the pack and read why. Then send it again |
 | Waiting from someone else who used this phone | It goes when they sign in on this phone again |
 
 **If a business asks us to delete what you wrote,** tell whoever invited you, delete any picture of it in your phone's own gallery, and don't add it again.
