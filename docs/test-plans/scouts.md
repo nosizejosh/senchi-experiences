@@ -153,6 +153,14 @@ Do these on a phone, signed in as the scout, on an open area. Allow location whe
 
 **Expected:** 1: the list says "pack sent back to you". The pack has a box, "We sent it back", with "The prices weren't right" and your words. **Send the pack** is at the bottom. 2: "Sent to us today. We'll ring them to check it."
 
+### B10. In their own words · 3 min · sysadmin
+**Steps:**
+1. As the scout, open a pack that isn't sent and tap **In their own words**. Type two lines about what happens there and tap **Save**.
+2. Tap it again, tap the microphone on your phone's keyboard, say one more sentence and tap **Save**.
+3. Empty it and tap **Save**.
+
+**Expected:** 1: the part says "Written down", and both lines are there when you open it. 2: what you said is added as text. 3: it says "What happens there, as they say it" again, and the pack can still be sent without it.
+
 ## C. System → Packs to check
 
 Do B4 first, so Test Canoes has a sent pack. You must not be the scout who sent it: use the scout's own email for that.
@@ -204,3 +212,12 @@ Do B4 first, so Test Canoes has a sent pack. You must not be the scout who sent 
 1. At the bottom of **Packs to check** set **The meeting place was easy to find** to **A no sends the pack back**, with a reason. Open a pack waiting for its test. Put it back.
 
 **Expected:** the line is marked "must" on the checklist. The four safety lines aren't in the settings.
+
+### C8. A draft from their words · 6 min · sysadmin
+**Steps:**
+1. Open a pack that passed and has **In their own words**, with the Supply desk off in **System → AI desks**.
+2. With the desk on, tap **Draft it**. Look at **Name** and **What guests do** in the form.
+3. Tap **Put it in the form**. Change a word, choose the agreement, fill in the hours and the start time, and tap **Make the draft**. Open the product.
+4. Open a passed pack with nothing in **In their own words**.
+
+**Expected:** 1: "The Supply desk can't draft now. It is switched off.", and the form can be filled in by hand. 2: a draft with **Look at these first** when something needs a look, and the form isn't changed by it. 3: the form has the draft's words. The product has yours, ends with "Bring:" and what to bring, and its price is the pack's. 4: it says there is nothing to draft from. The desk can only be switched on once its test set has passed with the real model.

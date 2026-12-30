@@ -57,6 +57,8 @@ Never ask a business how to pay them. They give that themselves once they have j
 
 What a guest would buy and how it is booked, every price, what is included, the days and how many they take, the notice they need, where guests meet them, and photos with who took them: three to six by default. For something on the water, or a tour, photos of the licence and the insurance as well, by default.
 
+**In their own words** is what happens there, as the partner tells it: start to end, how long, what to bring or wear. Type it, or say it into your keyboard's microphone. No recording is kept. It may be left out by default; with it, 82Brands can start the listing from what they said (#1104).
+
 A scout never asks how to pay a partner. They give that themselves once they have joined.
 
 You decide what is needed under **What a pack needs** at the bottom of **System → Scouts**.
