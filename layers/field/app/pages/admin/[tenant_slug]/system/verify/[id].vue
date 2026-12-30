@@ -19,11 +19,11 @@ const day = (iso: string) => formatDate(new Date(iso.length === 10 ? `${iso}T00:
 
 const busy = ref('')
 /** Sends one thing. Refused because it moved meanwhile, the page shows where it is now */
-async function send(key: string, path: string, options: { method: 'POST' | 'PUT', body: Record<string, unknown> }, done: string): Promise<boolean> {
+async function send(key: string, path: string, options: { method: 'POST' | 'PUT', body: Record<string, unknown> }, done: Parameters<VerifySend>[3]): Promise<boolean> {
   busy.value = key
   try {
-    await $fetch(`/api/admin/verify/${id.value}/${path}`, options)
-    toast.add({ title: done, color: 'success' })
+    const answer = await $fetch<Record<string, unknown>>(`/api/admin/verify/${id.value}/${path}`, options)
+    toast.add({ title: typeof done === 'string' ? done : done(answer), color: 'success' })
     await refresh()
     return true
   }
@@ -75,6 +75,7 @@ async function giveBack() {
       </div>
 
       <UAlert v-if="data.saidNo && canReturn" color="error" variant="subtle" icon="i-lucide-circle-alert" title="They told the scout no since this was sent" description="It can't pass. Send it back, or ask the scout to log a new visit first." />
+      <UAlert v-if="!data.scoutHere && canReturn" color="warning" variant="subtle" icon="i-lucide-user-round-x" title="Whoever found them isn't a scout any more" description="A pack sent back waits until you invite them again in System → Scouts." />
       <UAlert v-if="data.mine && ['call', 'test', 'passed'].includes(data.stage) && !data.listed" color="warning" variant="subtle" icon="i-lucide-user-round-x" title="You brought this partner" description="You can read it here. Somebody else rings them and tries it." />
       <UAlert v-if="data.stage === 'returned'" color="warning" variant="subtle" icon="i-lucide-undo-2" title="Sent back to the scout">
         <template #description><ul v-if="data.why.length" class="list-disc pl-5"><li v-for="w in data.why" :key="w">{{ w }}</li></ul><p v-if="data.failedNote" class="mt-1 whitespace-pre-line">{{ data.failedNote }}</p></template>
@@ -111,7 +112,7 @@ async function giveBack() {
     </template>
 
     <UModal v-model:open="returning" title="Send it back to the scout?" description="The pack opens again on their phone. Sent again, it starts from the call.">
-      <template #body><UFormField label="What they should put right" help="The scout reads this."><UTextarea v-model="why" :rows="3" autoresize :maxlength="VERIFY_LIMITS.note" class="w-full" /></UFormField></template>
+      <template #body><UAlert v-if="data && !data.scoutHere" color="warning" variant="subtle" class="mb-4" title="Whoever found them isn't a scout any more" description="Nobody can put it right on a phone until you invite them again in System → Scouts." /><UFormField label="What they should put right" help="The scout reads this."><UTextarea v-model="why" :rows="3" autoresize :maxlength="VERIFY_LIMITS.note" class="w-full" /></UFormField></template>
       <template #footer><UButton label="Send it back" :disabled="!why.trim()" :loading="busy === 'back'" @click="giveBack" /><UButton label="Keep it" color="neutral" variant="ghost" @click="returning = false" /></template>
     </UModal>
   </div>

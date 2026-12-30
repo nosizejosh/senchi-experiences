@@ -1,5 +1,5 @@
 {
-  "id": "b49462bb-52ef-4ecf-9371-3a41c28a7649",
+  "id": "fd935706-7647-4091-9a77-3d96fac61fae",
   "prevId": "9286a4a3-e571-4610-ab82-2d97b7624400",
   "version": "7",
   "dialect": "postgresql",
@@ -21699,6 +21699,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "asked": {
+          "name": "asked",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "answers": {
           "name": "answers",

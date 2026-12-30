@@ -28,7 +28,6 @@ const save = () => send('call', 'call', { method: 'POST', body: { answered: true
       <li v-for="s in page.script" :key="s.key" class="space-y-2">
         <p class="text-highlighted">“{{ s.say }}”</p>
         <ul v-if="s.read.length" class="space-y-0.5 border-l-2 border-accented pl-3 font-medium text-highlighted"><li v-for="r in s.read" :key="r">{{ r }}</li></ul>
-        <p v-else-if="s.key === 'rates' || s.key === 'days'" class="border-l-2 border-accented pl-3 text-muted">The pack doesn't say. Ask them.</p>
         <fieldset v-if="isPoint(s.key)" class="flex flex-wrap items-center gap-2">
           <legend class="sr-only">{{ CALL_POINTS[s.key].ask }}</legend>
           <span class="min-w-0 grow basis-56 text-sm text-muted" aria-hidden="true">{{ CALL_POINTS[s.key].ask }}</span>

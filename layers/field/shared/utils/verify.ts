@@ -29,8 +29,8 @@ export function callScript(o: { site: string, business: string, scout: string | 
   const k = o.pack
   return [
     { key: 'hello', say: `Hello, I'm calling from ${o.site}. ${o.scout ? `${o.scout} visited you` : 'One of us visited you'} at ${o.business} and wrote down what you offer. May I check three things with you? It takes about three minutes.`, read: [] },
-    { key: 'rates', say: 'These are the prices I have. Are they what you charge us, with nothing to add?', read: k.rates.map(r => `${r.label}: ${rateWords(r)}`) },
-    { key: 'days', say: 'And this is when you do it. Is that right?', read: [k.days.length && packDayWords(k.days), k.places != null && `${k.places} each time`, k.noticeHours != null && `${noticeWords(k.noticeHours)}${k.noticeHours === 0 ? '' : ' before'}`].filter((x): x is string => !!x) },
+    { key: 'rates', say: 'These are the prices I have. Are they what a guest pays you today, with nothing to add?', read: k.rates.length ? k.rates.map(r => `${r.label}: ${rateWords(r)}`) : ['Prices: not in the pack. Ask them.'] },
+    { key: 'days', say: 'And this is when you do it. Is that right?', read: [k.days.length ? packDayWords(k.days) : 'Days: not in the pack. Ask them.', k.places != null ? `${k.places} people each time` : 'Places: not in the pack. Ask them.', k.noticeHours != null ? `${noticeWords(k.noticeHours)}${k.noticeHours === 0 ? '' : ' before'}` : 'Notice: not in the pack. Ask them.'] },
     { key: 'agreed', say: 'Are you happy for us to sell this to our guests? One of us would come and try it first, like a guest would.', read: [] },
     { key: 'bye', say: 'Thank you. We\'ll ring again to agree a day for the visit.', read: [] }
   ]
@@ -115,7 +115,7 @@ export function middle(hours: number[]): number | null {
 
 /* ---- what the scout reads ---- */
 
-export interface ScoutCheck { stage: VerifyStage, /** Sent back: why, line by line */ why: string[], note: string | null, at: string }
+export interface ScoutCheck { /** Which sending of the pack this is about */ id: string, stage: VerifyStage, /** Sent back: why, line by line */ why: string[], note: string | null, at: string }
 /** What becomes of a pack that was sent, and hasn't come back */
 export const scoutCheckWords = (c: Pick<ScoutCheck, 'stage'>) =>
   c.stage === 'call' ? 'We\'ll ring them to check it.' : c.stage === 'test' ? 'The call went well. One of us goes to try it next.' : c.stage === 'passed' ? 'It passed. Well done.' : ''
@@ -123,7 +123,7 @@ export const scoutCheckWords = (c: Pick<ScoutCheck, 'stage'>) =>
 /* ---- the draft product ---- */
 
 /** What the pack doesn't say and a listing needs */
-export interface ListingGiven { name: string, description: string, /** Which of the pack's prices, from 0 */ rate: number, excluded: string[], meetingPoint: string, durationMinutes: number | null, minGuests: number, maxGuests: number | null, times: string[], outdoors: boolean }
+export interface ListingGiven { name: string, description: string, /** Which of the pack's prices, from 0 */ rate: number, /** How many groups they take at each time, for a price a group: the pack counts people */ groups: number, excluded: string[], meetingPoint: string, durationMinutes: number | null, minGuests: number, maxGuests: number | null, times: string[], outdoors: boolean }
 
 const sellable = (basis: string) => basis === 'per_person' || basis === 'group'
 /** The prices a listing can carry, each with its place in the pack */
@@ -134,14 +134,20 @@ export function whyNotListed(pack: Pick<PackFields, 'kind' | 'rates'>): string |
   return listingRates(pack).length ? null : 'It has no price for a person or a group. Add it in Catalogue, then choose it here.'
 }
 
+/** What a listing can't do without and only the partner can say: a pack may be sent without it when the settings let it */
+export function packGaps(pack: Pick<PackFields, 'days' | 'places' | 'noticeHours'>): string | null {
+  const gaps = [!pack.days.length && 'the days', pack.places == null && 'how many they take', pack.noticeHours == null && 'the notice they need'].filter((g): g is string => !!g)
+  return gaps.length ? `The pack doesn't say ${gaps.join(', or ')}. Send it back to the scout for that.` : null
+}
+
 /** The partner's listing out of its pack: price, days, places, notice and what is included are the pack's, to the letter */
 export function listingFromPack(pack: PackView, g: ListingGiven): ListingDetails | null {
   const rate = pack.rates[g.rate]
-  if (whyNotListed(pack) || !rate || !sellable(rate.basis)) return null
+  if (whyNotListed(pack) || packGaps(pack) || !rate || !sellable(rate.basis)) return null
   return {
     name: g.name.trim(), description: g.description.trim(), kind: pack.kind as ListingDetails['kind'],
     priceBasis: rate.basis as ListingDetails['priceBasis'], pricePesewas: rate.pesewas, included: pack.included, excluded: g.excluded,
     meetingPoint: g.meetingPoint.trim(), durationMinutes: g.durationMinutes, minGuests: g.minGuests, maxGuests: g.maxGuests,
-    noticeHours: pack.noticeHours ?? 0, outdoors: g.outdoors, days: pack.days, times: [...new Set(g.times)].sort(), places: pack.places, photos: []
+    noticeHours: pack.noticeHours!, outdoors: g.outdoors, days: pack.days, times: [...new Set(g.times)].sort(), places: rate.basis === 'group' ? g.groups : pack.places, photos: []
   }
 }

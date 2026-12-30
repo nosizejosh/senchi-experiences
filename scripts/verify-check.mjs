@@ -121,7 +121,7 @@ try {
   check(l?.stage === 'call' && l.waiting === 0 && !l.late && l.scout === 'Verify scout-ama' && l.area === `Verify check ${s}`, `a sent pack waits for its call, with whose it is (${l?.stage}, ${l?.waiting} hours)`)
   check((await mine(ama, boat)).check?.stage === 'call', 'and its scout reads that we\'ll ring')
   let p = await page(id)
-  check(p.script.find(x => x.key === 'rates').read.includes('Adult: GH₵150.50 a person') && p.script.find(x => x.key === 'days').read.join() === 'Sat, Sun,12 each time,1 day before' && p.asked.length === 11, `the script reads out the pack, and a boat is asked all eleven lines (${p.asked.length})`)
+  check(p.script.find(x => x.key === 'rates').read.includes('Adult: GH₵150.50 a person') && p.script.find(x => x.key === 'days').read.join() === 'Sat, Sun,12 people each time,1 day before' && p.asked.length === 11, `the script reads out the pack, and a boat is asked all eleven lines (${p.asked.length})`)
   const lists = [await admin('GET', V), await admin('GET', `${V}/${id}`), await admin('GET', '/admin/82brands/system/verify'), await admin('GET', `/admin/82brands/system/verify/${id}`)]
   check(lists.every(x => x.status === 200 && x.text.includes(`Verify boat ${s}`) && ![WHO, PHONE].some(w => x.text.includes(w))), `its contact is on no list, page or answer (${lists.map(x => x.status)})`)
   await db.query('BEGIN')
@@ -153,8 +153,9 @@ try {
   check(r.status === 200 && m.check.stage === 'returned' && m.check.why.join() === 'The prices weren\'t right' && m.check.note === TOLD && m.pack.status === 'draft', `a no goes back to the scout with why, and the pack is open again (${m.check.stage}: ${m.check.why})`)
   check((await one('SELECT count(*)::int AS n FROM field_verify WHERE prospect_id = $1 AND fee_earned_at IS NOT NULL', [boat])).n === 0, 'and no fee is earned')
   r = await call(id); check(r.status === 409, `what went back can't pass → 409 (got ${r.status})`)
+  r = await ama.who('POST', `${S}/${boat}/pack/send`, { seen: null }); check(r.status === 409 && r.json.data.reason === 'returned' && (await mine(ama, boat)).check.note === TOLD, `the phone sending it again, its answer lost, doesn't bring it back unread → 409 (got ${r.status} ${r.json?.data?.reason})`)
   r = await ama.who('PATCH', `${S}/${boat}/pack`, { change: { rates: [...PACK.rates, { label: 'Child', pesewas: 8000, basis: 'per_person' }] }, was: { rates: PACK.rates } }); check(r.status === 200, `the scout puts it right (${r.status})`)
-  await ama.who('POST', `${S}/${boat}/pack/send`)
+  r = await ama.who('POST', `${S}/${boat}/pack/send`, { seen: id }); check(r.status === 200, `once she has read why, it goes (${r.status})`)
   const again = await round(boat)
   p = await page(again)
   check(again !== id && p.stage === 'call' && p.past.length === 1 && p.past[0].note === TOLD && p.script.find(x => x.key === 'rates').read.length === 3, 'sent again, it starts from the call, with what went back before')
@@ -183,6 +184,18 @@ try {
   r = await admin('PUT', `${V}/${ownId}/test`, { day: later(3), tester: both.id }); check(r.status === 422, `handed to another scout, whoever brought them still can't → 422 (got ${r.status})`)
   await q('UPDATE field_prospect SET scout_id = $2 WHERE id = $1', [own, both.id])
 
+  // Two scouts, one experience: hers without a phone, theirs with one; the atlas makes them one by itself (D453)
+  const hers = await sent(ama, 'Verify twin'), theirs = randomUUID()
+  const at = await one('SELECT name, lat, lng FROM field_prospect WHERE id = $1', [hers])
+  await both.who('POST', S, { id: theirs, name: at.name, category: 'water', lat: at.lat, lng: at.lng, contactName: WHO, contactPhone: '0209991234' })
+  await both.who('PATCH', `${S}/${theirs}/pack`, { change: PACK, was: { outing: 'water', rates: [], included: [], days: [] } })
+  await q(`INSERT INTO field_photo (id, organization_id, prospect_id, kind) SELECT gen_random_uuid(), organization_id, id, k FROM field_prospect, unnest(array['photo', 'photo', 'photo', 'licence', 'insurance']) k WHERE id = $1`, [theirs])
+  await both.who('POST', `${S}/${theirs}/pack/send`, { seen: null })
+  const herId = await round(hers), theirId = await round(theirs)
+  r = await call(herId, YES, both.who); check(r.status === 403, `another scout who found the same one can't check hers → 403 (got ${r.status})`)
+  await call(herId); await call(theirId)
+  check((await one('SELECT count(*)::int AS n FROM field_verify WHERE prospect_id = ANY($1) AND fee_earned_at IS NOT NULL', [[hers, theirs]])).n === 1 && !!(await row(herId)).fee_earned_at, 'and the partner earns one fee, for whoever\'s pack passed first')
+
   console.log('== the test')
   r = await admin('PUT', `${V}/${id}/test`, { day: '2020-01-01', tester: staff.id }); check(r.status === 422, `booked in the past → 422 (got ${r.status})`)
   r = await admin('PUT', `${V}/${id}/test`, { day: later(3), tester: ama.id }); check(r.status === 422, `a scout isn't on the team → 422 (got ${r.status})`)
@@ -203,7 +216,7 @@ try {
   const atlasOf = async prospect => (await admin('GET', `/api/admin/atlas/${(await one('SELECT id FROM atlas_entry WHERE prospect_id = $1', [prospect])).id}`)).json
   let e = await atlasOf(boat)
   check(e.stage === 'located' && e.facts.triedResult === 'again', `the atlas says try it again (${e.stage}, ${e.facts.triedResult})`)
-  await ama.who('POST', `${S}/${boat}/pack/send`)
+  r = await ama.who('POST', `${S}/${boat}/pack/send`); check(r.status === 200, `a phone from before this, which says nothing, still sends (${r.status})`)
   id = await round(boat)
   check((await atlasOf(boat)).stage === 'located', 'sent again isn\'t verified yet')
   await call(id)
@@ -223,6 +236,7 @@ try {
   check(waited && r.status === 200 && (await row(id)).stage === 'passed', `no clean toilet is written down and it passes, after waiting for whoever held it (${r.status})`)
   check((await atlasOf(boat)).stage === 'tried', 'tried and good in the atlas')
   r = await ama.who('POST', `${S}/${boat}/pack/take-back`); check(r.status === 409 && r.json.data.reason === 'passed' && (await one('SELECT status FROM field_pack WHERE prospect_id = $1', [boat])).status === 'submitted', `what passed can't be taken back → 409 (got ${r.status})`)
+  r = await ama.who('PATCH', `${S}/${boat}/pack`, { change: { places: 9 }, was: { places: 12 } }); check(r.status === 409 && r.json.data.reason === 'passed', `nor changed, and it isn't told to take it back → 409 (got ${r.status} ${r.json?.data?.reason})`)
   check(String((await events('prospect.test_passed', boat)).map(x => [x.facts.person, x.facts.onDate])) === `${staff.id},${today}`, 'the event says who tested and when')
 
   console.log('== taken back, and a no')
@@ -244,9 +258,24 @@ try {
   l = o.waiting.find(x => x.id === ownId)
   check(l.late && l.waiting === 14 * 24 + 1 && o.waiting.indexOf(l) <= o.waiting.findIndex(x => !x.late), `a test that waited 14 days is late, and first (${l.waiting} hours)`)
   check(o.middle.call != null && o.middle.test != null, `the middle wait for each check (${o.middle.call} and ${o.middle.test} hours)`)
+  await q(`INSERT INTO field_verify (organization_id, prospect_id, scout_id, stage, sent_at, failed_at, failed, ended_at) SELECT organization_id, id, scout_id, 'returned', now() - interval '110 hours', 'call', '["rates"]', now() - interval '10 hours' FROM field_prospect, generate_series(1, 60) WHERE id = $1`, [back])
+  check((await queue()).middle.call === 100, `a call that sent the pack back counts as well (${(await queue()).middle.call} hours)`)
+  await q(`DELETE FROM field_verify WHERE prospect_id = $1 AND sent_at < now() - interval '100 hours'`, [back])
   await withTwoStep(db, adminEmail, async () => {
     const now = (await admin('GET', '/api/admin/rules/pack-checks')).json
     r = await admin('PUT', '/api/admin/rules/pack-checks', { settings: { ...now.settings, testDays: 400 }, reason: 'verify-check', basedOn: now.updatedAt }); check(r.status === 422, `a setting past its bounds → 422 (got ${r.status})`)
+    const put = async (settings, reason) => admin('PUT', '/api/admin/rules/pack-checks', { settings: { ...now.settings, ...settings }, reason, basedOn: (await admin('GET', '/api/admin/rules/pack-checks')).json.updatedAt })
+    try {
+      r = await put({ feeAt: 'test', lateMinutes: 60 }, 'verify-check')
+      const slowFee = await sent(ama, 'Verify fee')
+      const feeId = await round(slowFee)
+      await call(feeId)
+      const afterCall = !!(await row(feeId)).fee_earned_at
+      await admin('POST', `${V}/${feeId}/test`, { on: today, tester: staff.id, answers: ALL })
+      check(r.status === 200 && !afterCall && !!(await row(feeId)).fee_earned_at, `with the fee set to the test, the call earns none and the test does (${r.status})`)
+      check((await page(id)).asked.some(i => i.ask.includes('15 minutes')) && (await page(feeId)).asked.some(i => i.ask.includes('60 minutes')), 'a test already written down keeps the lines it was asked, whatever the settings say now')
+    }
+    finally { check((await put({}, 'verify-check, put back')).status === 200, 'put back') }
   })
   boss = new PgBoss({ connectionString: url, schedule: false, supervise: false })
   boss.on('error', () => {})
@@ -269,7 +298,7 @@ try {
   p = await page(id)
   const deal = await one(`SELECT ps.id, h.slug AS host, p.name FROM partnership ps JOIN organization h ON h.id = ps.host_organization_id JOIN organization p ON p.id = ps.partner_organization_id WHERE ps.status = 'active' AND h.is_host AND ps.rate_basis = 'net_rate' ORDER BY p.name LIMIT 1`)
   check(p.stage === 'passed' && p.listing.agreements.some(a => a.id === deal.id) && p.listing.no === null, 'passed, it can go under an agreement in force')
-  const give = { partnershipId: deal.id, name: `Verify sunset boat ${s}`, description: 'An hour on the water as the sun goes down, with a guide who knows the birds.', rate: 1, excluded: ['Drinks'], meetingPoint: 'By the blue gate', durationMinutes: 60, minGuests: 1, maxGuests: 12, times: ['16:30'], outdoors: true }
+  const give = { partnershipId: deal.id, name: `Verify sunset boat ${s}`, description: 'An hour on the water as the sun goes down, with a guide who knows the birds.', rate: 1, groups: 1, excluded: ['Drinks'], meetingPoint: 'By the blue gate', durationMinutes: 60, minGuests: 1, maxGuests: 12, times: ['16:30'], outdoors: true }
   const make = body => admin('POST', `${V}/${id}/product`, body)
   r = await make({ ...give, pricePesewas: 100 }); check(r.status === 400, `a price that is sent → 400 (got ${r.status})`)
   r = await make({ ...give, rate: 0 }); check(r.status === 422, `the price for the whole boat trip by car can't be a listing's → 422 (got ${r.status})`)
@@ -285,6 +314,7 @@ try {
   const publish = await q(`UPDATE product SET status = 'published', terms_on_file = true, licence_on_file = true WHERE id = $1`, [made]).then(() => 'taken', x => x.constraint)
   check(publish === 'product_publish_check', `so it can't be published until it is in writing (${publish})`)
   check((await anon('GET', `/experiences/${g.slug}`)).status === 404, 'and no guest can open it')
+  check(g.tested_by === staff.id, 'with who tried it')
   const told = [...await events('listing.host_told'), ...await events('listing.partner_told')]
   check(!told.length && (await events('listing.accepted', made)).length === 1, `the listing is on record, and nobody was emailed about it (${told.length})`)
   p = await page(id)
@@ -298,8 +328,31 @@ try {
   p = await page(rideId)
   check(r.status === 200 && p.listing.no?.includes('Add it in Catalogue'), `a ride passes, and is added in Catalogue by hand (${p.listing?.no})`)
   r = await admin('POST', `${V}/${rideId}/product`, give); check(r.status === 422, `never through a listing → 422 (got ${r.status})`)
-  r = await admin('POST', `${V}/${rideId}/product`, { productId: made }); check(r.status === 200 && (await row(rideId)).product_id === made, `then tied to its product (${r.status})`)
+  await q('UPDATE product SET tested_on = NULL, tested_by = NULL WHERE id = $1', [made])
+  r = await admin('POST', `${V}/${rideId}/product`, { productId: made })
+  check(r.status === 200 && r.json.tied === false && (await row(rideId)).product_id === made, `then it is that product, and the page is told the atlas has it elsewhere (${r.status}, ${r.json?.tied})`)
+  check(String(Object.values(await one('SELECT tested_on::text, tested_by FROM product WHERE id = $1', [made]))) === `${today},${staff.id}`, 'which gets the day it was tried, and by whom')
   check((await one('SELECT product_id FROM atlas_entry WHERE prospect_id = $1', [ride])).product_id === null, 'which stays one atlas entry\'s alone')
+
+  /** One that passed, ready for its product */
+  const passed = async (name, over = {}) => { const p1 = await sent(ama, name, over); const r1 = await round(p1); await call(r1); await admin('POST', `${V}/${r1}/test`, { on: today, tester: staff.id, answers: ALL }); return [p1, r1] }
+  const [never, neverId] = await passed('Verify shrine')
+  const neverEntry = (await one('SELECT id FROM atlas_entry WHERE prospect_id = $1', [never])).id
+  await admin('PATCH', `/api/admin/atlas/${neverEntry}`, { notForSale: true })
+  r = await admin('POST', `${V}/${neverId}/product`, { ...give, name: `Verify shrine ${s}` })
+  check(r.status === 422 && /for sale/.test(r.json.statusMessage) && !(await one('SELECT 1 FROM product WHERE name = $1', [`Verify shrine ${s}`])) && !(await row(neverId)).listed_at, `what the atlas says isn't for sale makes no product → 422 (got ${r.status})`)
+  r = await admin('POST', `${V}/${neverId}/product`, { productId: made }); check(r.status === 422, `nor is it tied to one → 422 (got ${r.status})`)
+  const [, whole] = await passed('Verify whole boat', { rates: [{ label: 'The boat', pesewas: 60_000, basis: 'group' }] })
+  const was = await one('SELECT rate_basis, commission_percent FROM partnership WHERE id = $1', [deal.id])
+  let sold
+  try {
+    await q(`UPDATE partnership SET rate_basis = 'commission', commission_percent = 15 WHERE id = $1`, [deal.id])
+    r = await admin('POST', `${V}/${whole}/product`, { ...give, name: `Verify whole boat ${s}`, rate: 0, groups: 2 })
+    if (r.json?.productId) products.push(r.json.productId)
+    sold = await one('SELECT p.public_price_pesewas AS public, p.net_rate_pesewas AS net, p.price_basis AS basis, (SELECT capacity_per_slot FROM schedule_rule x WHERE x.product_id = p.id) AS each FROM product p WHERE p.id = $1', [r.json?.productId])
+  }
+  finally { await q('UPDATE partnership SET rate_basis = $2, commission_percent = $3 WHERE id = $1', [deal.id, was.rate_basis, was.commission_percent]) }
+  check(sold?.public === 60_000 && sold.net === null && sold.basis === 'group' && sold.each === 2, `the whole boat, on commission: what a guest pays them is the public price, and two boats go each time, not twelve (${JSON.stringify(sold)})`)
 
   console.log('== what is written down')
   const log = await q(`SELECT e.action, e.facts::text || coalesce(e.change::text, '') || coalesce(w.reason, '') || coalesce(w.about, '') AS said FROM activity_event e LEFT JOIN activity_words w ON w.event_id = e.id WHERE e.at >= $1 AND e.action LIKE 'prospect.%'`, [started])

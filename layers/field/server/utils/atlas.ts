@@ -135,6 +135,21 @@ export async function settleProspect(tx: FieldTx, orgId: string, prospectId: str
   if (e) await settle(tx, orgId, e.id, by, { ...settings, corrected })
 }
 
+/** The prospects that are one experience with this one, itself among them, however many scouts found it (D453) */
+export async function sameBusiness(tx: Db, orgId: string, prospectId: string): Promise<string[]> {
+  const group = groupAtlas(await readRows(orgId, tx)).find(g => g.some(r => r.prospect?.id === prospectId))
+  return [...new Set([prospectId, ...(group ?? []).flatMap(r => r.prospect ? [r.prospect.id] : [])])]
+}
+/** Why nothing may be sold of what this pack is about, or that it is a product already; null when it may be */
+export async function notToSell(tx: Db, orgId: string, prospectId: string): Promise<{ why: string, productId: string | null } | null> {
+  const group = groupAtlas(await readRows(orgId, tx)).find(g => g.some(r => r.prospect?.id === prospectId))
+  if (!group) return null
+  const f = atlasFacts(group)
+  if (f.product) return { why: `The atlas has it as ${f.product.name} already. Choose that under "It is in Catalogue already".`, productId: f.product.id }
+  if (f.notForSale) return { why: 'The atlas says none of it is for sale.', productId: null }
+  return f.consent === 'no' ? { why: 'The atlas says whoever may say yes said no.', productId: null } : null
+}
+
 /**
  * The product a scout's pack became (#1106): its entry is that product from
  * now on. Inside the caller's transaction, after the prospect's row. False

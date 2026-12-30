@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { listingProblems } from '../../../layers/catalogue/shared/utils/partnerListing'
 import { emptyPack, type PackView } from '../../../layers/field/shared/utils/packs'
-import { askedOf, backWords, CALL_KEYS, callScript, CHECKLIST, hoursBetween, isLate, judgeTest, listingFromPack, listingRates, middle, waitsFrom, waitWords, whyNotListed, type TestAnswer, type TestKey, type Waits } from '../../../layers/field/shared/utils/verify'
+import { askedOf, backWords, CALL_KEYS, callScript, CHECKLIST, hoursBetween, isLate, judgeTest, listingFromPack, listingRates, middle, packGaps, waitsFrom, waitWords, whyNotListed, type TestAnswer, type TestKey, type Waits } from '../../../layers/field/shared/utils/verify'
 import { VERIFY_RULES } from '../../../layers/field/shared/utils/verifyRules'
 
 const rules = VERIFY_RULES.defaults
@@ -14,13 +14,16 @@ describe('the call (#1106, D456)', () => {
     expect(s.map(p => p.key)).toEqual(['hello', 'rates', 'days', 'agreed', 'bye'])
     expect(s[0]!.say).toContain('Ama visited you at Volta Boats')
     expect(s[1]!.read).toEqual(['The boat: GH₵600 a group', 'Adult: GH₵150.50 a person', 'Pick-up: GH₵90 a car'])
-    expect(s[2]!.read).toEqual(['Sat, Sun', '12 each time', '1 day before'])
+    expect(s[2]!.read).toEqual(['Sat, Sun', '12 people each time', '1 day before'])
   })
   it('asks for a yes to each point it keeps, and a pack that says nothing has nothing to read', () => {
     const s = callScript({ site: 'Site', business: 'X', scout: null, pack: emptyPack() })
     expect(s.filter(p => (CALL_KEYS as string[]).includes(p.key)).map(p => p.key)).toEqual(CALL_KEYS)
-    expect(s.flatMap(p => p.read)).toEqual([])
-    expect(callScript({ site: 'Site', business: 'X', scout: null, pack: { ...emptyPack(), noticeHours: 0 } })[2]!.read).toEqual(['Same day'])
+    expect(s.flatMap(p => p.read)).toEqual(['Prices', 'Days', 'Places', 'Notice'].map(w => `${w}: not in the pack. Ask them.`))
+    expect(callScript({ site: 'Site', business: 'X', scout: null, pack: { ...boat, noticeHours: 0 } })[2]!.read[2]).toBe('Same day')
+  })
+  it('asks about the price the scout wrote down: what a guest pays them, not what they charge us', () => {
+    expect(callScript({ site: 'Site', business: 'X', scout: null, pack: boat })[1]!.say).toContain('what a guest pays you today')
   })
 })
 
@@ -86,11 +89,22 @@ describe('time waiting', () => {
 })
 
 describe('the draft product', () => {
-  const given = { name: ' Sunset boat ', description: 'An hour on the water as the sun goes down, with a guide who knows the birds.', rate: 1, excluded: ['Drinks'], meetingPoint: 'By the blue gate', durationMinutes: 60, minGuests: 1, maxGuests: 12, times: ['16:30', '09:00', '16:30'], outdoors: true }
+  const given = { name: ' Sunset boat ', description: 'An hour on the water as the sun goes down, with a guide who knows the birds.', rate: 1, groups: 1, excluded: ['Drinks'], meetingPoint: 'By the blue gate', durationMinutes: 60, minGuests: 1, maxGuests: 12, times: ['16:30', '09:00', '16:30'], outdoors: true }
   it('keeps the pack\'s price, days, places, notice and what is included, to the letter', () => {
     const d = listingFromPack(boat, given)!
     expect(d).toMatchObject({ name: 'Sunset boat', pricePesewas: 15_050, priceBasis: 'per_person', included: boat.included, days: [0, 6], places: 12, noticeHours: 24, times: ['09:00', '16:30'], kind: 'experience' })
     expect(listingProblems(d, 'new')).toEqual([])
+  })
+  it('a price a group sells groups: the boat once at each time, however many people it holds', () => {
+    expect(listingFromPack(boat, { ...given, rate: 0 })).toMatchObject({ priceBasis: 'group', pricePesewas: 60_000, places: 1 })
+    expect(listingFromPack(boat, { ...given, rate: 0, groups: 3 })!.places).toBe(3)
+    expect(listingFromPack(boat, { ...given, groups: 3 })!.places).toBe(12)
+  })
+  it('a pack that doesn\'t say the days, places or notice makes no draft: nothing is filled in for them', () => {
+    expect(packGaps(boat)).toBeNull()
+    expect(packGaps({ ...boat, noticeHours: 0 })).toBeNull()
+    expect(packGaps({ ...boat, noticeHours: null, days: [] })).toBe('The pack doesn\'t say the days, or the notice they need. Send it back to the scout for that.')
+    expect(listingFromPack({ ...boat, noticeHours: null }, given)).toBeNull()
   })
   it('offers only prices a listing can carry', () => {
     expect(listingRates(boat).map(r => r.at)).toEqual([0, 1])

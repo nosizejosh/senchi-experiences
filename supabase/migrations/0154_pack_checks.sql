@@ -14,6 +14,7 @@ CREATE TABLE "field_verify" (
 	"tested_on" date,
 	"tested_at" timestamp with time zone,
 	"recorded_by" uuid,
+	"asked" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"answers" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"test_note" text,
 	"failed_at" text,

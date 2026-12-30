@@ -129,7 +129,7 @@ function answer(a: Partial<PackFields>) {
 async function takePhotoOff(v: FieldPhotoView) {
   if (window.confirm('Take this photo off?')) await keep(() => photoOff(shown.value!, v), 'The photo is off.', false)
 }
-const sendPack = () => keep(() => act(shown.value!, [DO.send(shown.value!.id)]), 'The pack is on its way to us.', false)
+const sendPack = () => keep(() => act(shown.value!, [DO.send(shown.value!.id, shown.value!.check?.stage === 'returned' ? shown.value!.check.id : null)]), 'The pack is on its way to us.', false)
 const takeBack = () => keep(() => act(shown.value!, [DO.back(shown.value!.id)]), 'You can change it again.', false)
 
 /* ---- what the server didn't take ---- */

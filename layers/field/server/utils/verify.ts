@@ -1,15 +1,16 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { fieldArea, fieldPack, fieldProspect, fieldVerify, member, organization, partnership, product, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { isScoutRole } from '~~/server/utils/permissions'
 import { onTheTeam } from '~~/server/utils/teamGate'
 import { trace } from '../../../activity/server/utils/trace'
 import { afterTakenOn, listingMoney, takeOnTested } from '../../../catalogue/server/utils/partnerListings'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
-import { askedOf, backWords, CALL_KEYS, callScript, hoursBetween, isLate, judgeTest, listingFromPack, middle, VERIFY_LIMITS, waitsFrom, whyNotListed, type CallPoint, type FailedAt, type ListingGiven, type TestAnswer, type TestKey, type VerifyStage, type Waits } from '../../shared/utils/verify'
+import { askedOf, backWords, CALL_KEYS, callScript, hoursBetween, isLate, judgeTest, listingFromPack, middle, packGaps, VERIFY_LIMITS, waitsFrom, whyNotListed, type AskedItem, type CallPoint, type FailedAt, type ListingGiven, type TestAnswer, type TestKey, type VerifyStage, type Waits } from '../../shared/utils/verify'
 import { VERIFY_RULES, type VerifyRules } from '../../shared/utils/verifyRules'
-import { atlasCategories, tieProduct } from './atlas'
+import { atlasCategories, notToSell, sameBusiness, tieProduct } from './atlas'
 import { packView, prospectRest, type FieldTx } from './prospects'
 import { platformOrg } from './scoutAccess'
 
@@ -57,22 +58,23 @@ export async function verifyOffice() {
   const [open, done, timed, categories] = [
     await lines(org.id, rules, or(inArray(fieldVerify.stage, ['call', 'test']), and(eq(fieldVerify.stage, 'passed'), isNull(fieldVerify.listedAt)))),
     await lines(org.id, rules, or(inArray(fieldVerify.stage, ['returned', 'taken_back']), and(eq(fieldVerify.stage, 'passed'), isNotNull(fieldVerify.listedAt))), DONE_SHOWN),
-    await db.select({ sentAt: fieldVerify.sentAt, calledAt: fieldVerify.calledAt, testedAt: fieldVerify.testedAt }).from(fieldVerify).where(and(eq(fieldVerify.organizationId, org.id), gte(fieldVerify.calledAt, since))),
+    await db.select({ sentAt: fieldVerify.sentAt, calledAt: sql<Date | null>`case when ${fieldVerify.failedAt} = 'call' then ${fieldVerify.endedAt} else ${fieldVerify.calledAt} end`.mapWith(fieldVerify.calledAt), testedAt: fieldVerify.testedAt }).from(fieldVerify).where(and(eq(fieldVerify.organizationId, org.id), or(gte(fieldVerify.calledAt, since), and(eq(fieldVerify.failedAt, 'call'), gte(fieldVerify.endedAt, since))))),
     await atlasCategories(db)
   ]
   return {
     waiting: open.sort((a, b) => Number(b.late) - Number(a.late) || (b.waiting ?? 0) - (a.waiting ?? 0)), done, categories,
-    /** The middle wait for each check done in the last 90 days, in hours */
+    /** The middle wait for each check done in the last 90 days, passed or not, in hours */
     middle: { days: WAIT_DAYS, call: middle(timed.map(t => hoursBetween(t.sentAt.toISOString(), t.calledAt!.toISOString()))), test: middle(timed.filter(t => t.testedAt).map(t => hoursBetween(t.calledAt!.toISOString(), t.testedAt!.toISOString()))) }
   }
 }
 export type VerifyOffice = Awaited<ReturnType<typeof verifyOffice>>
 
-/** Everyone who brought this partner: whose prospect it is now, and whoever sent a pack of it */
-async function broughtBy(tx: Pick<FieldTx, 'select'>, prospectId: string) {
-  const sent = await tx.select({ id: fieldVerify.scoutId }).from(fieldVerify).where(eq(fieldVerify.prospectId, prospectId))
-  const [now] = await tx.select({ id: fieldProspect.scoutId }).from(fieldProspect).where(eq(fieldProspect.id, prospectId)).limit(1)
-  return new Set([now?.id, ...sent.map(s => s.id)].filter(Boolean))
+/** Everyone who brought this partner: whose prospect it is now, whoever sent a pack of it, and the same for another scout's prospect that is the same experience */
+async function broughtBy(tx: Pick<FieldTx, 'select'>, orgId: string, prospectId: string) {
+  const ids = await sameBusiness(tx, orgId, prospectId)
+  const sent = await tx.select({ id: fieldVerify.scoutId }).from(fieldVerify).where(inArray(fieldVerify.prospectId, ids))
+  const now = await tx.select({ id: fieldProspect.scoutId }).from(fieldProspect).where(inArray(fieldProspect.id, ids))
+  return new Set([...now, ...sent].map(s => s.id).filter(Boolean))
 }
 const team = (orgId: string, db: Pick<FieldTx, 'select'>) => db.select({ id: user.id, name: user.name }).from(member).innerJoin(user, eq(user.id, member.userId)).where(and(eq(member.organizationId, orgId), onTheTeam)).orderBy(asc(user.name))
 
@@ -86,7 +88,8 @@ export async function verifyPage(id: string, me: string) {
   const [r] = await db.select().from(fieldVerify).where(eq(fieldVerify.id, id)).limit(1)
   const { pack, photos, visits } = (await prospectRest([line.prospectId], db))(line.prospectId)
   if (!r || !pack) throw refuse(404, 'No such pack')
-  const brought = await broughtBy(db, line.prospectId)
+  const brought = await broughtBy(db, org.id, line.prospectId)
+  const [here] = r.scoutId ? await db.select({ role: member.role }).from(member).where(and(eq(member.organizationId, org.id), eq(member.userId, r.scoutId))).limit(1) : []
   const past = await db.select({ id: fieldVerify.id, sentAt: fieldVerify.sentAt, stage: fieldVerify.stage, failed: fieldVerify.failed, note: fieldVerify.failedNote }).from(fieldVerify).where(eq(fieldVerify.prospectId, line.prospectId)).orderBy(desc(fieldVerify.sentAt))
   const [p] = await db.select({ lat: fieldProspect.lat, lng: fieldProspect.lng, hasPhone: fieldProspect.contactPhone, hasName: fieldProspect.contactName }).from(fieldProspect).where(eq(fieldProspect.id, line.prospectId)).limit(1)
   const listing = line.stage === 'passed' && !line.listed ? await canBeListed(db) : null
@@ -96,9 +99,11 @@ export async function verifyPage(id: string, me: string) {
     pin: { lat: p!.lat, lng: p!.lng }, hasContact: !!(p!.hasPhone || p!.hasName), pack, photos, note: visits[0]?.note ?? null,
     /** They brought this partner, so they can read it and do none of it */
     mine: brought.has(me),
-    script: callScript({ site: siteBrand().name, business: line.name, scout: line.scout, pack }), asked: askedOf(pack.outing, rules), team: (await team(org.id, db)).filter(t => !brought.has(t.id)),
+    /** Whoever would put it right can still open it on their phone */
+    scoutHere: isScoutRole(here?.role),
+    script: callScript({ site: siteBrand().name, business: line.name, scout: line.scout, pack }), asked: r.testedAt ? r.asked as AskedItem[] : askedOf(pack.outing, rules), team: (await team(org.id, db)).filter(t => !brought.has(t.id)),
     past: past.filter(x => x.id !== id).map(x => ({ id: x.id, sentAt: x.sentAt.toISOString(), stage: x.stage as VerifyStage, why: backWords(x.failed), note: x.note })),
-    listing: listing && { ...listing, no: whyNotListed(pack) }, product: made ?? null
+    listing: listing && { ...listing, no: whyNotListed(pack), gaps: packGaps(pack), atlas: await notToSell(db, org.id, line.prospectId) }, product: made ?? null
   }
 }
 export type VerifyPage = Awaited<ReturnType<typeof verifyPage>>
@@ -126,7 +131,7 @@ async function act<T>(by: string, id: string, stages: VerifyStage[], work: (tx: 
     if (!p || !r || !k) throw refuse(404, 'No such pack')
     if (r.stage === 'taken_back') throw refuse(409, 'The scout took it back to change something. It comes again when they send it.', { reason: 'moved' })
     if (!stages.includes(r.stage as VerifyStage)) throw refuse(409, 'Somebody did this already. Reload the page.', { reason: 'moved' })
-    const brought = await broughtBy(tx, at.prospectId)
+    const brought = await broughtBy(tx, org.id, at.prospectId)
     if (brought.has(by)) throw refuse(403, 'You brought this partner, so somebody else checks it.', { reason: 'own' })
     return await work(tx, { r, orgId: org.id, pack: packView(k), brought, saidNo: p.status === 'declined' })
   })
@@ -143,9 +148,11 @@ async function back(tx: FieldTx, r: Row, by: string, from: FailedAt, failed: str
   await trace({ action: 'prospect.sent_back', ...about(r, by), facts: { from, items: failed.length } }, tx)
 }
 
-/** The scout's fee for this partner, once whatever happens to the pack later (#1107 pays it) */
-async function earnFee(tx: FieldTx, r: Row, by: string) {
-  if (!r.scoutId || (await tx.select({ id: fieldVerify.id }).from(fieldVerify).where(and(eq(fieldVerify.prospectId, r.prospectId), isNotNull(fieldVerify.feeEarnedAt))).limit(1)).length) return
+/** The scout's fee for this partner, once whatever happens to the pack later (#1107 pays it), and once when two scouts found the same one: whoever's passed first */
+async function earnFee(tx: FieldTx, orgId: string, r: Row, by: string) {
+  if (!r.scoutId) return
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`field_fee:${orgId}`}))`)
+  if ((await tx.select({ id: fieldVerify.id }).from(fieldVerify).where(and(inArray(fieldVerify.prospectId, await sameBusiness(tx, orgId, r.prospectId)), isNotNull(fieldVerify.feeEarnedAt))).limit(1)).length) return
   await tx.update(fieldVerify).set({ feeEarnedAt: new Date() }).where(eq(fieldVerify.id, r.id))
   await trace({ action: 'prospect.fee_earned', ...about(r, by), facts: { person: r.scoutId } }, tx)
 }
@@ -170,7 +177,7 @@ export async function recordCall(by: string, id: string, call: { answered: false
     willing(x)
     await tx.update(fieldVerify).set({ stage: 'test', calledAt: new Date(), calledBy: by }).where(eq(fieldVerify.id, id))
     await trace({ action: 'prospect.call_passed', ...about(r, by) }, tx)
-    if (rules.feeAt === 'call') await earnFee(tx, r, by)
+    if (rules.feeAt === 'call') await earnFee(tx, x.orgId, r, by)
     return { stage: 'test' as VerifyStage }
   })
 }
@@ -205,8 +212,9 @@ export async function recordTest(by: string, id: string, test: { on: string, tes
     const { missing, failed } = judgeTest(pack.outing, rules, test.answers)
     if (missing.length) throw refuse(422, `Answer every line. ${missing.length} left.`, { missing })
     // Only the lines that were asked, so nothing else a request holds is kept
-    const answers = Object.fromEntries(askedOf(pack.outing, rules).map(i => [i.key, test.answers[i.key]!]))
-    const done = { testedOn: test.on, testedAt: new Date(), testerId: test.tester, recordedBy: by, answers, testNote: note(test.note) }
+    const asked = askedOf(pack.outing, rules)
+    const answers = Object.fromEntries(asked.map(i => [i.key, test.answers[i.key]!]))
+    const done = { testedOn: test.on, testedAt: new Date(), testerId: test.tester, recordedBy: by, asked, answers, testNote: note(test.note) }
     if (failed.length) {
       const words = note(test.back)
       if (!words) throw refuse(422, 'Tell the scout what to put right.')
@@ -218,7 +226,7 @@ export async function recordTest(by: string, id: string, test: { on: string, tes
     await tx.update(fieldVerify).set({ ...done, stage: 'passed', endedAt: new Date() }).where(eq(fieldVerify.id, id))
     await trace({ action: 'prospect.test_passed', ...about(r, by), facts: { onDate: test.on, person: test.tester } }, tx)
     // Whichever check earns it, both have passed now
-    await earnFee(tx, r, by)
+    await earnFee(tx, x.orgId, r, by)
     return { stage: 'passed' as VerifyStage }
   })
 }
@@ -237,8 +245,9 @@ export async function sendBack(by: string, id: string, words: string) {
 /** Marks a passed pack as the product it became, and its atlas entry with it */
 async function listed(tx: FieldTx, x: At, by: string, productId: string) {
   await tx.update(fieldVerify).set({ productId, listedAt: new Date(), listedBy: by }).where(eq(fieldVerify.id, x.r.id))
-  await tieProduct(tx, x.orgId, x.r.prospectId, productId, by)
+  const tied = await tieProduct(tx, x.orgId, x.r.prospectId, productId, by)
   await trace({ action: 'prospect.listed', ...about(x.r, by), facts: { item: productId } }, tx)
+  return tied
 }
 
 /** A draft product out of a pack that passed, by the partner's listing path (D292): the pack's own prices, days and words, and what only the test could say */
@@ -248,11 +257,11 @@ export async function makeProduct(by: string, id: string, given: ListingGiven & 
   const productId = await act(by, id, ['passed'], async (tx, x) => {
     if (x.r.listedAt) throw refuse(409, 'It is in Catalogue already.', { reason: 'moved' })
     willing(x)
-    const no = whyNotListed(x.pack)
+    const no = whyNotListed(x.pack) ?? packGaps(x.pack) ?? (await notToSell(tx, x.orgId, x.r.prospectId))?.why
     if (no) throw refuse(422, no)
     const details = listingFromPack(x.pack, words)
     if (!details) throw refuse(422, 'Choose one of the pack\'s prices.')
-    const made = await takeOnTested(tx, { partnershipId, details, needsLicence: x.pack.outing !== 'neither', testedOn: x.r.testedOn!, pin: x.pack.meeting, by, money })
+    const made = await takeOnTested(tx, { partnershipId, details, needsLicence: x.pack.outing !== 'neither', testedOn: x.r.testedOn!, testedBy: x.r.testerId, pin: x.pack.meeting, by, money })
     await listed(tx, x, by, made.productId)
     return made.productId
   })
@@ -260,13 +269,16 @@ export async function makeProduct(by: string, id: string, given: ListingGiven & 
   return { productId }
 }
 
-/** A pack whose product is in Catalogue already: a stay, a car, or one the partner wrote itself. The product isn't changed */
+/** A pack whose product is in Catalogue already: a stay, a car, or one the partner wrote itself. The product gets the day it was tried when it has none, and nothing else. `tied`: whether its atlas entry is that product too */
 export async function linkProduct(by: string, id: string, productId: string) {
   return await act(by, id, ['passed'], async (tx, x) => {
     if (x.r.listedAt) throw refuse(409, 'It is in Catalogue already.', { reason: 'moved' })
     const [p] = await tx.select({ id: product.id }).from(product).innerJoin(partnership, eq(partnership.id, product.partnershipId)).where(and(eq(product.id, productId), eq(partnership.status, 'active'))).limit(1)
     if (!p) throw refuse(422, 'Choose a product of a partner with an agreement.')
-    await listed(tx, x, by, productId)
-    return { productId }
+    const no = await notToSell(tx, x.orgId, x.r.prospectId)
+    if (no && no.productId !== productId) throw refuse(422, no.why)
+    await tx.update(product).set({ testedOn: x.r.testedOn, testedBy: x.r.testerId }).where(and(eq(product.id, productId), isNull(product.testedOn)))
+    const tied = await listed(tx, x, by, productId)
+    return { productId, tied: tied || no?.productId === productId }
   })
 }

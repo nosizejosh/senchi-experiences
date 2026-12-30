@@ -12,18 +12,24 @@ const l = computed(() => props.page.listing)
 const agreements = computed(() => (l.value?.agreements ?? []).map(a => ({ value: a.id, label: `${a.partner}, for ${a.host}` })))
 const agreement = ref<string>()
 const rates = computed(() => listingRates(props.page.pack).map(r => ({ value: r.at, label: `${r.label}: ${rateWords(r)}` })))
-const form = reactive({ name: props.page.name, description: '', rate: rates.value[0]?.value, excluded: '', meetingPoint: props.page.pack.meetingNote ?? '', hours: undefined as number | undefined, minGuests: 1, maxGuests: props.page.pack.places ?? undefined as number | undefined, times: '', outdoors: props.page.pack.outing !== 'neither' })
+const form = reactive({ name: props.page.name, description: '', rate: rates.value[0]?.value, excluded: '', groups: 1, meetingPoint: props.page.pack.meetingNote ?? '', hours: undefined as number | undefined, minGuests: 1, maxGuests: props.page.pack.places ?? undefined as number | undefined, times: '', outdoors: props.page.pack.outing !== 'neither' })
 const times = computed(() => form.times.split(/[\s,;]+/).filter(Boolean).map(t => t.replace(/^(\d):/, '0$1:')))
 const badTime = computed(() => times.value.find(t => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))
 const existing = ref(false)
+const perGroup = computed(() => props.page.pack.rates[form.rate ?? -1]?.basis === 'group')
+const deal = computed(() => l.value?.agreements.find(a => a.id === agreement.value))
+/** What the pack's price becomes: a scout writes down what a guest pays them today */
+const priceMeans = computed(() => !deal.value ? 'What a guest pays them today, as in the pack.' : deal.value.commission ? 'Guests pay this, and our commission comes out of it.' : 'It goes in as an estimate of their rate to us, until you have that in writing. Guests pay our markup on top.')
+/** What stops a draft whatever is filled in */
+const stopped = computed(() => l.value?.no ?? l.value?.gaps ?? l.value?.atlas?.why ?? null)
 const products = computed(() => (l.value?.products ?? []).filter(p => p.partnershipId === agreement.value).map(p => ({ value: p.id, label: p.name })))
 const productId = ref<string>()
 watch(agreement, () => { productId.value = undefined })
-const byHand = computed(() => !!l.value?.no || existing.value)
+const byHand = computed(() => !!stopped.value || existing.value)
 const make = () => send('product', 'product', { method: 'POST', body: byHand.value
   ? { productId: productId.value }
-  : { partnershipId: agreement.value, name: form.name, description: form.description, rate: form.rate, excluded: form.excluded.split('\n').map(x => x.trim()).filter(Boolean), meetingPoint: form.meetingPoint, durationMinutes: form.hours ? Math.round(form.hours * 60) : null, minGuests: form.minGuests || 1, maxGuests: form.maxGuests || null, times: times.value, outdoors: form.outdoors }
-}, byHand.value ? 'Tied to the product' : 'The draft product is in Catalogue')
+  : { partnershipId: agreement.value, name: form.name, description: form.description, rate: form.rate, groups: form.groups || 1, excluded: form.excluded.split('\n').map(x => x.trim()).filter(Boolean), meetingPoint: form.meetingPoint, durationMinutes: form.hours ? Math.round(form.hours * 60) : null, minGuests: form.minGuests || 1, maxGuests: form.maxGuests || null, times: times.value, outdoors: form.outdoors }
+}, answer => !byHand.value ? 'The draft product is in Catalogue' : answer.tied ? 'This is its product now' : 'This is its product now. The atlas has the product under another entry: merge the two there')
 </script>
 
 <template>
@@ -39,18 +45,19 @@ const make = () => send('product', 'product', { method: 'POST', body: byHand.val
       <p v-if="!agreements.length" class="text-highlighted">No partner has an agreement yet. Add this one in <ULink :to="`/admin/${route.params.tenant_slug}/system/organizations`" class="underline">System → Organisations</ULink> first. The pack waits here.</p>
       <template v-else>
         <UFormField label="The partner's agreement" help="Not there? Add the partner in System → Organisations first."><USelectMenu v-model="agreement" :items="agreements" value-key="value" placeholder="Choose" class="w-full" /></UFormField>
-        <UAlert v-if="l.no" color="neutral" variant="subtle" :title="l.no" />
+        <UAlert v-if="stopped" color="neutral" variant="subtle" :title="stopped" />
         <UCheckbox v-else v-model="existing" label="It is in Catalogue already" />
         <UFormField v-if="byHand" label="Its product"><USelectMenu v-model="productId" :items="products" value-key="value" :disabled="!agreement" :placeholder="!agreement ? 'Choose the agreement first' : products.length ? 'Choose' : 'None under this agreement'" class="w-full" /></UFormField>
         <form v-else id="product-form" class="grid gap-4 sm:grid-cols-2" @submit.prevent="make">
           <UFormField label="Name" class="sm:col-span-2"><UInput v-model="form.name" :maxlength="LISTING_LIMITS.name" class="w-full" /></UFormField>
           <UFormField label="What guests do" :help="`At least ${LISTING_DESCRIPTION_MIN} characters. Only what you saw or they said.`" class="sm:col-span-2"><UTextarea v-model="form.description" :rows="4" autoresize :maxlength="LISTING_LIMITS.description" class="w-full" /></UFormField>
-          <UFormField label="Which price" help="The partner's own, as in the pack."><USelect v-model="form.rate" :items="rates" class="w-full" /></UFormField>
+          <UFormField label="Which price" :help="priceMeans"><USelect v-model="form.rate" :items="rates" class="w-full" /></UFormField>
           <UFormField label="How many hours it takes"><UInputNumber v-model="form.hours" :min="0.25" :max="336" :step="0.25" :step-snapping="false" class="w-full" /></UFormField>
           <UFormField label="Start times" help="Like 09:00, 14:30." :error="badTime ? `${badTime} isn't a time. Write it like 09:00.` : undefined"><UInput v-model="form.times" class="w-full" /></UFormField>
           <UFormField label="Where guests meet them"><UInput v-model="form.meetingPoint" :maxlength="LISTING_LIMITS.meetingPoint" class="w-full" /></UFormField>
           <UFormField label="Fewest guests in a booking"><UInputNumber v-model="form.minGuests" :min="1" :max="LISTING_LIMITS.guests" class="w-full" /></UFormField>
           <UFormField label="Most guests in a booking"><UInputNumber v-model="form.maxGuests" :min="1" :max="LISTING_LIMITS.guests" class="w-full" /></UFormField>
+          <UFormField v-if="perGroup" label="Groups they take at each start time" help="The pack counts people. One boat is one group."><UInputNumber v-model="form.groups" :min="1" :max="LISTING_LIMITS.places" class="w-full" /></UFormField>
           <UFormField label="Not included" help="One on each line." class="sm:col-span-2"><UTextarea v-model="form.excluded" :rows="2" autoresize class="w-full" /></UFormField>
           <USwitch v-model="form.outdoors" label="Outdoors" description="Rain can move it." class="sm:col-span-2" />
         </form>

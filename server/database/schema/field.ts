@@ -199,6 +199,8 @@ export const fieldVerify = pgTable('field_verify', {
   testedAt: timestamp('tested_at', { withTimezone: true }),
   /** Who wrote down how it went */
   recordedBy: uuid('recorded_by').references(() => user.id, { onDelete: 'set null' }),
+  /** The checklist as it was asked that day: its words, and which lines a no sends back. A later setting or pack never rewrites it */
+  asked: jsonb('asked').$type<Array<{ key: string, part: string, ask: string, must: boolean, na: boolean }>>().notNull().default([]),
   /** The checklist's answers, by its items' keys: yes | no | na */
   answers: jsonb('answers').$type<Record<string, 'yes' | 'no' | 'na'>>().notNull().default({}),
   testNote: text('test_note'),
