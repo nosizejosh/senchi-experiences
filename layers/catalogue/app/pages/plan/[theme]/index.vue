@@ -195,6 +195,8 @@ function setWho(said: SaidWho): string | null {
 }
 /** The words from Tell me's sheet (#111, #827), read before the address is cleared */
 const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120).trim() : ''
+/** What was said, with the day the sheet read in it (`on`, #1270): "a quiet weekend" names no date by itself */
+const readTellMe = () => { const c = parsePlanChange(fromTellMe, todayIso()); return c.date || typeof route.query.on !== 'string' || !isIsoDate(route.query.on) ? c : { ...c, date: route.query.on } }
 
 // The occasion's own stay is my pick until the guest picks one: I swap it for the stay that fits best (#207)
 const ownDay = (): PlanStop[] => own ? [] : t.value.bundle.map(s => ({ product: s.product, label: s.label, ...(s.kind === 'stay_night' ? { auto: true } : {}) }))
@@ -407,7 +409,7 @@ onMounted(async () => {
   freshPlan.value = !fromG && !door && !(p && p.date >= todayIso())
   // The chat start (#111) is for a fresh plan: a plan already on the phone opens on the sky
   // Words from Tell me aren't lost to it (#827, D351): their day and number go on the saved plan, and I say which it is
-  const told = chatting.value && fromTellMe ? parsePlanChange(fromTellMe, todayIso()) : null
+  const told = chatting.value && fromTellMe ? readTellMe() : null
   // An occasion's plan nobody has shaped yet holds nothing to go back to
   const kept = !!p && (!!p.stops?.length || (!own && !(told && !p.wishes?.length)))
   if (chatting.value && kept) endChat(false)
@@ -1302,7 +1304,7 @@ if (chatting.value) {
       ownName.value = dayName(fromTellMe)
       answered.value = ['what']
     }
-    const change = parsePlanChange(fromTellMe, todayIso())
+    const change = readTellMe()
     if (change.date && change.date >= earliestIso() && change.date <= latestIso()) {
       date.value = change.date
       answered.value = [...answered.value, 'when']

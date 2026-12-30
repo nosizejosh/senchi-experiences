@@ -6,7 +6,13 @@
  * planner with the words; the questions after that (which day, how many) are
  * the planner's. An occasion that is coming soon can't be planned, so it
  * opens its own page. Loaded with the first answer, never before.
+ *
+ * What I understood comes back as chips they can change (`TellMeHeard`), and
+ * with a place, a way into the other door: Stays near it (#1270, D470).
  */
+import { useHeard } from '../../../catalogue/app/composables/useHeard'
+import type { PlannerRules } from '../../../catalogue/shared/utils/plannerDefaults'
+
 interface ThemeTile {
   slug: string
   name: string
@@ -40,24 +46,49 @@ const speech = useSpeech((text) => {
 watch(() => speech.heard.value, (h) => { if (speech.listening.value && h) said.value = h })
 const changed = computed(() => said.value.trim() !== asked.value)
 
+/* Said back: where, when and the feel; a place said is where they are going from then on, on this phone (#1270, D470) */
+const { heard, usual } = useHeard(() => asked.value)
+const { to, setTo, setFrom } = useTrip()
+watch(() => heard.value, (h, was) => {
+  if (h.to && h.to.name !== was?.to?.name) setTo(h.to)
+  if (h.from && h.from.name !== was?.from?.name) setFrom(h.from)
+}, { immediate: true })
+// The travel settings, which some pages with a box haven't asked for
+const { data: rules } = useNuxtData<PlannerRules>('planner-rules')
+onMounted(async () => { rules.value ??= await $fetch<PlannerRules>('/api/planner-rules').catch(() => undefined) })
+function change(text: string) {
+  said.value = text
+  ask()
+}
+/** The nights the Stays row is for, and how it says them */
+const nights = computed(() => ({ range: heard.value.range ?? usual.value, words: heard.value.when && heard.value.when !== 'days' ? heard.value.when : heard.value.whenWords ?? 'this weekend' }))
+
 const suggestions = computed(() => {
   const list = props.themes.filter(t => t.slug !== props.exclude)
-  return suggestOccasions(asked.value, list.map(t => t.slug)).map(slug => list.find(t => t.slug === slug)).filter((t): t is ThemeTile => !!t)
+  const slugs = list.map(t => t.slug)
+  // By what they said beside the place: "near Akosombo" is where, not a boat day; with nothing else to go by, the place too
+  const found = suggestOccasions(heard.value.rest, slugs)
+  return (found.length ? found : suggestOccasions(asked.value, slugs)).map(slug => list.find(t => t.slug === slug)).filter((t): t is ThemeTile => !!t)
 })
 const reply = computed(() => {
   if (props.thinking) return 'Let me think…'
   const first = suggestions.value[0]
   if (!first) return 'I don\'t have a ready plan for that, so let\'s build one. Which is it closer to?'
   const m = moodOf(first.slug)
-  if (m === 'events') return 'I can help with that. Pick one and we\'ll plan it.'
-  if (m === 'work') return 'Sounds like a work trip. Pick one and we\'ll plan it.'
-  return m === 'celebrating' ? 'Sounds like a celebration. Pick one and we\'ll plan it.' : 'Sounds like a proper break. Pick one and we\'ll plan it.'
+  const h = heard.value
+  if (h.to && m !== 'events') {
+    const what = m === 'work' ? 'work trip' : m === 'celebrating' ? 'celebration' : h.when === 'midweek' ? 'midweek break' : /weekend/i.test(asked.value) ? 'weekend' : 'break'
+    return `A ${h.feel ? `${h.feel} ` : ''}${what} near ${h.to.name}. Pick one and I'll plan it.`
+  }
+  if (m === 'events') return 'I can help with that. Pick one and I\'ll plan it.'
+  if (m === 'work') return 'Sounds like a work trip. Pick one and I\'ll plan it.'
+  return m === 'celebrating' ? 'Sounds like a celebration. Pick one and I\'ll plan it.' : 'Sounds like a proper break. Pick one and I\'ll plan it.'
 })
 
-/* Where each tile goes; the planner takes up to 120 characters of the words */
-const carry = computed(() => encodeURIComponent(asked.value.slice(0, 120)))
-const occasionLink = (t: ThemeTile) => t.status === 'bookable' ? `${planPath(t.slug)}?chat=1&said=${carry.value}` : occasionPath(t.slug)
-const ownLinkTo = (mood: Mood) => `/plan?mood=${mood}&said=${carry.value}`
+/* Where each tile goes; the planner takes up to 120 characters of the words. The day I understood goes with them, so it isn't asked again. A place never goes in an address: the planner reads it from the phone */
+const carry = computed(() => { const words = heard.value.rest.slice(0, 120).trim(); return `${words ? `&said=${encodeURIComponent(words)}` : ''}${heard.value.range ? `&on=${heard.value.range.date}` : ''}` })
+const occasionLink = (t: ThemeTile) => t.status === 'bookable' ? `${planPath(t.slug)}?chat=1${carry.value}` : occasionPath(t.slug)
+const ownLinkTo = (mood: Mood) => `/plan?mood=${mood}${carry.value}`
 const ownMood = computed<Mood>(() => suggestions.value[0] ? moodOf(suggestions.value[0].slug) : 'escaping')
 const config = useRuntimeConfig().public
 const route = useRoute()
@@ -85,6 +116,7 @@ onMounted(() => nextTick(() => heading.value?.focus({ preventScroll: true })))
       </div>
       <TalkButton :has-text="changed && !!said.trim()" :listening="speech.listening.value" :supported="speech.supported.value" send-label="Ask again" @listen="speech.toggle()" />
     </form>
+    <TellMeHeard :words="asked" :heard="heard" :rules="rules ?? null" @words="change" />
     <h2 id="tell-reply" ref="heading" tabindex="-1" class="tell-reply" aria-live="polite">{{ reply }}</h2>
     <ul v-if="!thinking" class="ways">
       <template v-if="suggestions.length">
@@ -101,6 +133,7 @@ onMounted(() => nextTick(() => heading.value?.focus({ preventScroll: true })))
             <svg class="flex-none" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
           </NuxtLink>
         </li>
+        <li v-if="to"><TellMeStays :to="to" :range="nights.range" :when-words="nights.words" :who="heard.who" :rules="rules ?? null" /></li>
         <!-- Build your own (#111): an empty day in the first answer's mood -->
         <li>
           <NuxtLink :to="ownLinkTo(ownMood)" class="way" data-tile="own">
@@ -111,6 +144,7 @@ onMounted(() => nextTick(() => heading.value?.focus({ preventScroll: true })))
         </li>
       </template>
       <template v-else>
+        <li v-if="to"><TellMeStays :to="to" :range="nights.range" :when-words="nights.words" :who="heard.who" :rules="rules ?? null" /></li>
         <li>
           <NuxtLink :to="ownLinkTo('celebrating')" class="way" data-tile="celebrating">
             <span class="swatch bg-ds-surface-tint" aria-hidden="true"><svg width="54" height="40" viewBox="0 0 54 40"><circle cx="10" cy="10" r="5" fill="var(--ds-hibiscus)" /><rect x="24" y="2" width="8" height="8" rx="2" fill="var(--ds-mango)" transform="rotate(20 28 6)" /><circle cx="44" cy="18" r="6" fill="var(--ds-sun)" /><path d="M6 34l10-8 6 10z" fill="var(--ds-lagoon)" /></svg></span>
@@ -147,12 +181,12 @@ onMounted(() => nextTick(() => heading.value?.focus({ preventScroll: true })))
 .tell-reply { margin: 1.5rem 1.25rem 0.875rem; font-size: 1.5rem; line-height: 1.8125rem; font-weight: 800; letter-spacing: -0.025em; outline: none; }
 .ways { padding: 0 1.25rem max(1.25rem, env(safe-area-inset-bottom)); }
 .ways > li { border-top: 1px solid var(--ds-line); }
-.way { display: flex; align-items: center; gap: 0.875rem; padding: 0.75rem 0; color: var(--ds-ink); text-decoration: none; }
-.way:hover .way-name { text-decoration: underline; text-underline-offset: 3px; }
-.way:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 2px; border-radius: var(--ds-radius-m); }
-.way-words { flex: 1; min-width: 0; }
-.way-name { display: block; font-size: 1.125rem; line-height: 1.4375rem; font-weight: 800; letter-spacing: -0.01em; }
-.way-line { display: block; margin-top: 2px; font-size: 0.875rem; line-height: 1.1875rem; color: var(--ds-ink-muted); }
-.swatch { display: grid; flex: none; place-items: center; width: 72px; height: 64px; overflow: hidden; border-radius: var(--ds-radius-l); }
-.swatch.is-own { border: 2px dashed var(--ds-line-strong); color: var(--ds-lagoon-deep); }
+.ways :deep(.way) { display: flex; align-items: center; gap: 0.875rem; padding: 0.75rem 0; color: var(--ds-ink); text-decoration: none; }
+.ways :deep(.way:hover .way-name) { text-decoration: underline; text-underline-offset: 3px; }
+.ways :deep(.way:focus-visible) { outline: 3px solid var(--ds-ink); outline-offset: 2px; border-radius: var(--ds-radius-m); }
+.ways :deep(.way-words) { flex: 1; min-width: 0; }
+.ways :deep(.way-name) { display: block; font-size: 1.125rem; line-height: 1.4375rem; font-weight: 800; letter-spacing: -0.01em; }
+.ways :deep(.way-line) { display: block; margin-top: 2px; font-size: 0.875rem; line-height: 1.1875rem; color: var(--ds-ink-muted); }
+.ways :deep(.swatch) { display: grid; flex: none; place-items: center; width: 72px; height: 64px; overflow: hidden; border-radius: var(--ds-radius-l); }
+.ways :deep(.swatch.is-own) { border: 2px dashed var(--ds-line-strong); color: var(--ds-lagoon-deep); }
 </style>

@@ -1,7 +1,8 @@
 /** A trip's To and From, and stays gathered around a place (#1270, D470) */
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_TO, fromWords, nearestStays, PLACE_BEING_TYPED, reachFor, reachSteps, reachWords, staysByTown, toName, toWords, travelLine } from '../../../layers/catalogue/shared/utils/tripPlace'
+import { DEFAULT_TO, fromWords, nearestStays, reachFor, reachSteps, reachWords, staysByTown, toName, toWords, travelLine } from '../../../layers/catalogue/shared/utils/tripPlace'
 import { keptPlace, startPlace, type NearFrom } from '../../../layers/catalogue/shared/utils/nearYou'
+import { PLACE_BEING_TYPED } from '../../../layers/themes/shared/utils/placeTyped'
 import { ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
 import { fromTown, TOWNS } from '../../../layers/catalogue/app/lib/ghanaTowns'
 

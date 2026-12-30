@@ -68,5 +68,3 @@ export function reachFor<T extends Placed>(stays: T[], to: NearFrom, road: RoadR
 }
 /** "30 min", "1 h", "2 h", "1 h 30" */
 export const reachWords = (minutes: number): string => travelWords(minutes).replace('about ', '')
-/** A place being typed at the end of what a guest is telling me: after "near", "in", "to" or "from", three letters or more. Here, not with the towns, so the page only loads those once it matches */
-export const PLACE_BEING_TYPED = /(?:^|[\s,])(?:near|in|at|around|by|to|from)\s+(\p{L}[\p{L}'-]{2,}(?:\s\p{L}*)?)$/iu
