@@ -176,7 +176,7 @@ try {
 
   console.log('== near, on the public API (D469)')
   const f2 = async (near) => {
-    const j = (await anon('GET', `/api/v1/stays?near=${near}`)).json
+    const j = (await anon('GET', `/api/v1/stays?near=${near}`, undefined, `10.97.0.${++ip}`)).json
     return j?.stays?.find(s => s.slug === 'senchi-f2')?.travel?.minutes ?? null
   }
   const before = asked.length
