@@ -248,10 +248,11 @@ The day each occasion's plans start on is the occasion's own, in **System → Th
 
 With our own list, a guest can type any of about 130 towns, and times by road are an estimate. A map company also finds landmarks, hotels and addresses, and knows the real road.
 
+- **A page already open** keeps to our own list until it is loaded again.
 - **Before you choose one,** its key has to be in Railway. With no key our own list goes on answering, and the line under the card says so.
 - **If it is slow or down,** our own list answers. Guests see nothing wrong.
-- **What it may cost** is rule R39 in [System → Rules](71-rules.md): 10,000 look-ups a month to start. One search is about eight: a few while the guest types, one for the place, and one for each different place on Home. At the limit our own list answers until the next month.
-- **What the company hears:** the words the guest types, and the place they choose to about a kilometre, never who asked. The privacy notice names it by itself. Where **Near me** or the map puts a guest never leaves their phone.
+- **What it may cost** is rule R39 in [System → Rules](71-rules.md): 10,000 look-ups a month to start. One search is about eight: a few while the guest types, one for the place, and one for each different place on Home. Coming back to Home with a place remembered costs its roads again. At the limit our own list answers until the next month. One address can use 500 a day.
+- **What the company hears:** the words the guest types, which place they choose, and the start of the road to about a kilometre, never who asked. The privacy notice names it by itself. Where **Near me** or the map puts a guest never leaves their phone.
 - What each company finds in Ghana and costs is compared in `docs/code/79-places.md`.
 
 Times are chosen in quarter hours. A plan never starts sooner than three days from today, whatever the day.

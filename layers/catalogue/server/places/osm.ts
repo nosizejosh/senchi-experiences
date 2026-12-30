@@ -58,7 +58,7 @@ export function osmPlaces(host: OsmHost, fetcher: PlaceFetch = fetch as PlaceFet
   const place = ({ kind: _kind, area: _area, ...p }: Named) => p
 
   return {
-    id: 'osm', locateAsks: false, roadsMost: 100,
+    id: 'osm', locateAsks: false, isId: () => true, roadsMost: 100,
     async suggest(typed, { near } = {}) {
       // A road or a town is often several pieces with one name in one place: said once
       const seen = new Set<string>()

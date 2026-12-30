@@ -16,7 +16,7 @@ export function useRoadTimes(from: Ref<NearFrom | null>, slugs: () => string[], 
     if (!import.meta.client || !f || !start || !places().on || times.value?.from === key(f)) return
     const to = slugs().slice(0, 100)
     if (!to.length) return
-    const r = await $fetch<{ roads: Record<string, RoadTime> }>('/api/places', { method: 'POST', body: { do: 'roads', from: start, to }, retry: 0, timeout: 8000 }).catch(() => null)
+    const r = await $fetch<{ roads: Record<string, RoadTime> }>('/api/places', { method: 'POST', body: { do: 'roads', from: start, to, told: places().company }, retry: 0, timeout: 8000 }).catch(() => null)
     // They may have chosen another place meanwhile
     if (r && from.value && key(from.value) === key(f)) times.value = { from: key(f), minutes: Object.fromEntries(Object.entries(r.roads).map(([slug, t]) => [slug, t.minutes])) }
   }, { immediate: true })

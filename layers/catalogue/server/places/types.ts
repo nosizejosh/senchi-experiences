@@ -19,6 +19,8 @@ export interface PlaceAdapter {
   roads: (from: MapPoint, to: MapPoint[]) => Promise<Array<RoadTime | null>>
   /** Does `locate()` ask the company? Where the id holds the point, it doesn't, and it costs nothing */
   locateAsks: boolean
+  /** Could this be one of its ids? Asked before a look-up is counted, as anyone can send anything */
+  isId: (id: string) => boolean
   /** The most places one question about roads may have */
   roadsMost: number
 }

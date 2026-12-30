@@ -56,7 +56,7 @@ const SEED: Record<string, { limits: Record<string, number | string>, checked: s
   R36: { limits: { outsidePercent: 30, directPercent: 60 }, checked: 'weekly', level: [1] },
   R37: { limits: { containHours: 24, causeDays: 7, closeDays: 30, checkDays: 60, overdue: 5 }, checked: 'daily', level: [1] },
   R38: { limits: { reviewDays: 35, lapseDays: 30 }, checked: 'daily', level: [1] },
-  R39: { limits: { lookups: 10000 }, checked: 'live', level: [1] }
+  R39: { limits: { lookups: 10000, address: 500 }, checked: 'live', level: [1] }
 }
 
 /** The plan's names for the measures, R1 to R39; R29 has two */

@@ -3,7 +3,8 @@ import { product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../shared/app/utils/zod'
-import { isPoint } from '../../shared/utils/places'
+import { roadReaches } from '../../shared/utils/nearYou'
+import { isPoint, PLACE_COMPANY_IDS } from '../../shared/utils/places'
 import { placeService } from '../utils/placeService'
 
 /**
@@ -16,16 +17,20 @@ import { placeService } from '../utils/placeService'
  *   products, named by slug: the places are the hosts' own pins, read here, so
  *   this can't be used to work out anyone else's roads at our cost.
  *
+ * `told`: the company the page named to the guest (`PlacesNow.company`). Only
+ * that one is asked; without it, or once another is chosen, our own list answers.
+ *
  * A POST, so nothing typed and nobody's place is in an address, a log or a
  * cache on the way. Nothing of it is logged here either, and the answer holds
- * no key. The most a month can cost is R39.
+ * no key. The most a month can cost, and one address can use in a day, is R39.
  */
 const point = z.object({ lat: z.number(), lng: z.number() }).strict().refine(p => isPoint(p.lat, p.lng))
 const session = z.string().regex(/^[\w-]{8,64}$/).optional()
+const told = z.enum(PLACE_COMPANY_IDS).nullish()
 const body = z.discriminatedUnion('do', [
-  z.object({ do: z.literal('suggest'), typed: z.string().trim().min(1).max(80), near: point.nullish(), session }).strict(),
-  z.object({ do: z.literal('locate'), id: z.string().regex(/^(?:builtin|osm|mapbox|google):[\w-]{1,600}$/), session }).strict(),
-  z.object({ do: z.literal('roads'), from: point, to: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,119}$/)).min(1).max(100) }).strict()
+  z.object({ do: z.literal('suggest'), typed: z.string().trim().min(1).max(80), near: point.nullish(), session, told }).strict(),
+  z.object({ do: z.literal('locate'), id: z.string().regex(/^(?:builtin|osm|mapbox|google):[\w-]{1,600}$/), session, told }).strict(),
+  z.object({ do: z.literal('roads'), from: point.refine(roadReaches), to: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,119}$/)).min(1).max(100), told }).strict()
 ])
 
 export default defineEventHandler(async (event) => {
@@ -37,7 +42,7 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Send what was typed, a place\'s id, or a start and where to.' })
   const q = parsed.data
-  const service = await placeService()
+  const service = await placeService({ told: q.told ?? null, address: clientIp(event) })
   if (q.do === 'suggest') {
     const { by, answer } = await service.suggest(q.typed, q.near, q.session)
     return { by, places: answer }

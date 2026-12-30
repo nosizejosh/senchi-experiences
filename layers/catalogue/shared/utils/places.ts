@@ -22,6 +22,7 @@ export interface RoadTime { minutes: number, km: number }
  * What a company lets us keep, in days: 0 nothing, null no limit. Read in its
  * terms on 30 December 2026 (docs/code/79-places.md says where). A fixed
  * guarantee, not a setting (D193): a longer time would break the terms.
+ * Google's point is 29 days, not its 30: what is past its time goes that night.
  */
 export interface PlaceTerms {
   /** What it suggested for some words */
@@ -37,11 +38,13 @@ export const PLACE_TERMS: Record<PlaceProviderId, PlaceTerms> = {
   builtin: { suggestions: null, points: null, roads: null, onPhone: true },
   osm: { suggestions: null, points: null, roads: null, onPhone: true },
   mapbox: { suggestions: 0, points: 0, roads: 0, onPhone: false },
-  google: { suggestions: 0, points: 30, roads: 0, onPhone: false }
+  google: { suggestions: 0, points: 29, roads: 0, onPhone: false }
 }
 
 /** Who hears what is typed, named in the privacy notice (null: nobody but us), and the credit its terms ask to see under its places */
-export const PLACE_COMPANIES: Record<'osm' | 'geoapify' | 'mapbox' | 'google', { name: string | null, credit: string }> = {
+export const PLACE_COMPANY_IDS = ['osm', 'geoapify', 'mapbox', 'google'] as const
+export type PlaceCompanyId = typeof PLACE_COMPANY_IDS[number]
+export const PLACE_COMPANIES: Record<PlaceCompanyId, { name: string | null, credit: string }> = {
   osm: { name: null, credit: '© OpenStreetMap contributors' },
   geoapify: { name: 'Geoapify', credit: 'Powered by Geoapify © OpenStreetMap contributors' },
   mapbox: { name: 'Mapbox', credit: '© Mapbox © OpenStreetMap' },
@@ -49,8 +52,8 @@ export const PLACE_COMPANIES: Record<'osm' | 'geoapify' | 'mapbox' | 'google', {
 }
 
 /** What a guest's page needs to know of it: never the key, nor why it is off */
-export interface PlacesNow { /** What is typed is looked up on the server; off, everything is worked out on the phone */ on: boolean, provider: PlaceProviderId, /** The company that hears it; null: our own copy of OpenStreetMap, or nobody */ name: string | null, credit: string | null }
-export const PLACES_OFF: PlacesNow = { on: false, provider: 'builtin', name: null, credit: null }
+export interface PlacesNow { /** What is typed is looked up on the server; off, everything is worked out on the phone */ on: boolean, provider: PlaceProviderId, /** Which of `PLACE_COMPANIES`: the page sends it back with each question, and only the one the guest was told of is asked */ company: PlaceCompanyId | null, /** The company that hears it; null: our own copy of OpenStreetMap, or nobody */ name: string | null, credit: string | null }
+export const PLACES_OFF: PlacesNow = { on: false, provider: 'builtin', company: null, name: null, credit: null }
 
 /** A GhanaPost GPS address: GA-183-8164, typed with or without its dashes. Two letters (a region, a district; the second may be a digit), then three or four digits, then four */
 export const ghanaPostCode = (typed: string): string | null => {

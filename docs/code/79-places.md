@@ -9,7 +9,7 @@ Decision D467 (#1270). A guest types a place to start from; the service finds it
 | `layers/catalogue/server/utils/placeService.ts` | **The one door.** `placeService()` gives `suggest(typed, near?, session?)`, `locate(id, session?)`, `reverse(lat, lng)` and `roads(from, to[])`, each answering `{ by, answer }`; `placesNow()` for pages |
 | `layers/catalogue/server/places/` | An adapter each: `builtin.ts`, `osm.ts`, `mapbox.ts`, `google.ts`, all `PlaceAdapter` (`types.ts`); `ask.ts` asks a company and turns any failure into a code |
 | `layers/catalogue/server/utils/placeEnv.ts` | Which adapter, from the setting and the keys (`runtimeConfig.places`) |
-| `layers/catalogue/server/utils/placeCache.ts` | What is kept, the month's count, the nightly clear-out (04:23) |
+| `layers/catalogue/server/utils/placeCache.ts` | What is kept, the month's count, the nightly clear-out (04:23), and the most rows a table may have |
 | `layers/catalogue/shared/utils/places.ts` | The shapes, `PLACE_TERMS`, the companies' names and credits, `ghanaPostCode()` |
 | `layers/catalogue/server/api/places.post.ts` | `POST /api/places`, the guest pages' one way in |
 | `layers/catalogue/app/composables/usePlaceSearch.ts`, `useRoadTimes.ts` | What the sheet and Home ask, and when they don't |
@@ -17,7 +17,7 @@ Decision D467 (#1270). A guest types a place to start from; the service finds it
 ## Use it on the server
 
 ```ts
-const places = await placeService()
+const places = await placeService()   // for the business; a guest's question passes { told, address }
 const { by, answer } = await places.roads(start, stops)   // [{ minutes, km }], in the order of `stops`
 ```
 
@@ -34,7 +34,9 @@ const { by, answer } = await places.roads(start, stops)   // [{ minutes, km }], 
 
 **Ids** start with who gave them (`osm:…`). OpenStreetMap's and Mapbox's hold the place itself, so choosing one costs nothing; it comes back from the page, so it is read as something a stranger wrote.
 
-**When the page asks.** Never with our own list. Otherwise from the third letter, after a pause of 0.3 seconds, and not for one of our towns typed whole. Roads only for a start chosen by name (`startToSend()`): Near me and the map send nothing (D382).
+**Only the company the guest was told of.** The page sends `told`, the company it named; if another is chosen since, our own list answers.
+
+**When the page asks.** Never with our own list. Otherwise from the third letter, after a pause of 0.3 seconds, and not for one of our towns typed whole. Roads only for a start chosen by name (`startToSend()`): Near me and the map send nothing (D382). They are asked again on each load of Home, as Google's and Mapbox's can't be kept.
 
 ## What their terms allow
 
@@ -44,7 +46,7 @@ Read on 30 December 2026. `PLACE_TERMS` is this table in code. **A person should
 | --- | --- | --- | --- | --- |
 | OpenStreetMap, our server or Geoapify | no limit | no limit | no limit | [Geoapify](https://geoapify.com/products-and-services) lets its results be cached and stored. Credit OpenStreetMap |
 | Mapbox | nothing | nothing | nothing | [Temporary geocoding](https://docs.mapbox.com/help/dive-deeper/understand-temporary-vs-permanent-geocoding/) is for the session; keeping needs the permanent kind, at $5 a thousand |
-| Google | nothing | its point, 30 days; its id, longer | nothing | [Service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms), Places API and Routes API: only latitude and longitude, and not with another company's map |
+| Google | nothing | its point, 30 days (we keep 29: the clear-out is nightly); its id, longer | nothing | [Service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms), Places API and Routes API: only latitude and longitude, and not with another company's map |
 
 **Google's map rule matters for slice 4:** with Google chosen, its places can't go on our drawing or on Mapbox's or OpenStreetMap's map.
 
@@ -59,7 +61,7 @@ $env:NUXT_PLACES_GEOAPIFY_KEY = Read-Host "Geoapify key"
 node scripts/place-providers.mjs --each
 ```
 
-It makes about 25 look-ups a company, inside every free allowance.
+It makes about 25 look-ups a company, and up to about 120 for Google, where each line's place is a look-up too. All are inside the free allowances.
 
 **What each finds** (2026-12-30)
 
@@ -89,6 +91,8 @@ It makes about 25 look-ups a company, inside every free allowance.
 | 200,000 | about 4,873 | about 1,440 | about 1,534 | about 179 | about 10 | 0 |
 
 - **The first cost table is #1270's sum; the second is what the site does.** A guest's search is several look-ups while they type, then a road to each different place on Home. There are 3 such places today, and each new area adds one.
+- **Not in either table:** someone who comes back with a place remembered costs its roads again (3 today) on each load of Home, unless OpenStreetMap answers.
+- **R39 starts at 10,000 look-ups a month:** about 1,250 searches at 8 look-ups each. For 10,000 searches, set it to about 80,000.
 - Mapbox's matrix charges for at least two roads a question, so "one road" costs two there.
 - Geoapify's look-ups are one credit each. One credit a road is our reading, to check in its dashboard.
 - Our own server is #1270's US$5 to 10 a month and our hours, not a quote.

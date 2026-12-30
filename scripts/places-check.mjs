@@ -28,8 +28,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import pg from 'pg'
+import { PgBoss } from 'pg-boss'
 import { chromium } from 'playwright-core'
-import { checker, person, sleep, waitFor } from './lib/money-test.mjs'
+import { checker, person, runJob, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { readTheLog } from './lib/the-log.mjs'
 
@@ -79,7 +80,9 @@ const SECRETS = [googleKey]
 /** Words nobody else would type, to look for afterwards */
 const TYPED = 'zebra mall 7731'
 let ip = 0
-const ask = (body, from = `10.97.0.${++ip}`) => anon('POST', '/api/places', body, from)
+/** What the page a guest has open named to them */
+let told = null
+const ask = (body, from = `10.97.0.${++ip}`) => anon('POST', '/api/places', { told, ...body }, from)
 const accra = { lat: 5.6037, lng: -0.187 }
 /** Settings are kept 15 seconds in each process (D268): until the pages are told of this one */
 const answersNow = provider => waitFor(async () => (await anon('GET', '/api/planner-rules')).json?.places?.provider, p => p === provider)
@@ -90,8 +93,11 @@ const settingsWere = (await db.query(`SELECT * FROM platform_setting WHERE key I
 const useWas = (await db.query('SELECT * FROM place_use')).rows
 const setTo = async (key, value) => db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()`, [key, value])
 /** What the stand-in answered, this run's and any that was stopped half way: a road kept from it would be read as the real one */
-const forget = async () => { for (const t of ['place_answer', 'road_time']) await db.query(`DELETE FROM ${t} WHERE provider = 'osm'`) }
+const began = new Date().toISOString()
+const forget = async () => { for (const t of ['place_answer', 'road_time']) await db.query(`DELETE FROM ${t} WHERE provider = 'osm' OR created_at > '${began}'`) }
 let browser = null
+const boss = new PgBoss({ connectionString: url, schema: 'pgboss', max: 1, supervise: false, schedule: false, migrate: false })
+await boss.start()
 
 try {
   const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
@@ -118,12 +124,12 @@ try {
   const ours = r.json?.roads
   check(r.status === 200 && r.json.by === 'builtin' && Object.keys(ours).sort().join() === [LUNCH, FAR].sort().join() && ours[LUNCH].minutes > 60, `roads by our estimate, to what is on sale only (${r.text})`)
   r = await anon('GET', '/api/planner-rules')
-  same(r.json?.places, { on: false, provider: 'builtin', name: null, credit: null }, 'the pages are told so')
+  same(r.json?.places, { on: false, provider: 'builtin', company: null, name: null, credit: null }, 'the pages are told so')
   check(/nothing you type there is sent to us/.test((await anon('GET', '/privacy')).text), 'and so is the privacy notice')
   same(asked.length, 0, 'the map server was asked nothing')
 
   console.log('== who may ask, and how much')
-  for (const [bad, what] of [[{}, 'nothing'], [{ do: 'suggest', typed: '' }, 'no words'], [{ do: 'suggest', typed: 'x'.repeat(81) }, 'too many words'], [{ do: 'locate', id: 'https://example.com' }, 'an address for an id'], [{ do: 'roads', from: { lat: 95, lng: 0 }, to: [LUNCH] }, 'nowhere on earth'], [{ do: 'roads', from: accra, to: [{ lat: 1, lng: 1 }] }, 'somewhere that isn\'t a product'], [{ do: 'suggest', typed: 'ada', provider: 'google' }, 'a company of its own']]) {
+  for (const [bad, what] of [[{}, 'nothing'], [{ do: 'suggest', typed: '' }, 'no words'], [{ do: 'suggest', typed: 'x'.repeat(81) }, 'too many words'], [{ do: 'locate', id: 'https://example.com' }, 'an address for an id'], [{ do: 'roads', from: { lat: 95, lng: 0 }, to: [LUNCH] }, 'nowhere on earth'], [{ do: 'roads', from: { lat: 51.5, lng: -0.12 }, to: [LUNCH] }, 'a start no road here reaches'], [{ do: 'roads', from: accra, to: [{ lat: 1, lng: 1 }] }, 'somewhere that isn\'t a product'], [{ do: 'suggest', typed: 'ada', provider: 'google' }, 'a company of its own']]) {
     r = await ask(bad)
     check(r.status === 400, `${what} → 400 (${r.status})`)
   }
@@ -146,9 +152,12 @@ try {
   await answersNow('osm')
   r = await admin('GET', '/api/admin/places')
   check(r.status === 200 && r.json.provider === 'osm' && r.json.ready && r.json.ours && r.json.most === 10_000 && Object.keys(r.json).sort().join() === 'most,ours,provider,ready,used', `the page's status: ready, ours, and no key (${r.text})`)
-  same((await anon('GET', '/api/planner-rules')).json?.places, { on: true, provider: 'osm', name: null, credit: '© OpenStreetMap contributors' }, 'the pages are told who answers')
+  same((await anon('GET', '/api/planner-rules')).json?.places, { on: true, provider: 'osm', company: 'osm', name: null, credit: '© OpenStreetMap contributors' }, 'the pages are told who answers')
 
   console.log('== landmarks, hotels and real roads')
+  r = await ask({ do: 'suggest', typed: TYPED, near: accra })
+  same([r.json?.by, asked.length], ['builtin', 0], 'a page opened before the switch, whose guest wasn\'t told: nobody new is asked')
+  told = 'osm'
   r = await ask({ do: 'suggest', typed: TYPED, near: accra })
   same(r.json?.places?.map(p => [p.name, p.kind]), [['Zebra Mall', 'landmark'], ['Zebra Mall Hotel', 'hotel']], 'a landmark and a hotel')
   r = await ask({ do: 'locate', id: r.json.places[0].id })
@@ -174,15 +183,16 @@ try {
   mode = 'ok'
   check(await askedAgain(), 'then it is asked again')
   mode = 'slow'
-  const began = Date.now()
+  const slowFrom = Date.now()
   r = await ask({ do: 'suggest', typed: 'kumasi zoo' })
-  check(r.json?.by === 'builtin' && Date.now() - began < 4500, `slow: answered in ${Date.now() - began} ms`)
+  check(r.json?.by === 'builtin' && Date.now() - slowFrom < 4500, `slow: answered in ${Date.now() - slowFrom} ms`)
   mode = 'ok'
   same(Number((await db.query(`SELECT count(*) FROM place_use WHERE provider = 'osm'`)).rows[0].count), 0, 'our own server\'s look-ups aren\'t counted')
   // Google charges, so R39 is counted first; at nought it is never asked, which is as well with a made-up key
   await setTo('rules.places', { provider: 'google' })
-  await setTo('rules.r39', { lookups: 0 })
+  await setTo('rules.r39', { lookups: 0, address: 500 })
   await answersNow('google')
+  told = 'google'
   r = await ask({ do: 'suggest', typed: 'zebra crossing' })
   const status = (await admin('GET', '/api/admin/places')).json
   check(r.json?.by === 'builtin' && status.most === 0 && status.used === 0 && status.ready, `nothing left this month: our own list, and nothing counted (${JSON.stringify(status)})`)
@@ -191,6 +201,7 @@ try {
   console.log('== on a phone')
   await setTo('rules.places', { provider: 'osm' })
   await answersNow('osm')
+  told = 'osm'
   check(await askedAgain(), 'OpenStreetMap again')
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] })
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, geolocation: { latitude: 5.6712, longitude: -0.0189 }, permissions: ['geolocation'], serviceWorkers: 'block' })
@@ -210,6 +221,10 @@ try {
   same(await sheet.locator('[data-place] b').allInnerTexts(), ['Zebra Mall', 'Zebra Mall Hotel'], 'typing finds a landmark and a hotel')
   check((await sheet.innerText()).includes('© OpenStreetMap contributors'), 'with its credit')
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'places-typed-phone.png') })
+  // The first try fails on the way; the same line is tapped again, as the sheet says to
+  await page.route('**/api/places', x => x.abort(), { times: 1 })
+  await sheet.locator('[data-place]').first().tap()
+  await sheet.getByText('I couldn\'t put that place on the road just now').waitFor()
   await sheet.locator('[data-place]').first().tap()
   await sheet.waitFor({ state: 'detached' })
   const card = page.locator('li', { has: page.locator(`a[href="/experiences/${LUNCH}"]`) }).last()
@@ -228,10 +243,16 @@ try {
   same(sent, [], 'Near me still sends nothing (D382)')
   await sheet.locator('#n-type').fill('GA-183-8164')
   await sheet.getByText('I can\'t read a GhanaPost GPS address yet').waitFor()
-  check(sent.at(-1)?.near == null, 'and what is typed after it goes without where they are')
+  check(sent.length > 0 && sent.at(-1).typed === 'GA-183-8164' && sent.at(-1).near === null, `and what is typed after it goes without where they are (${JSON.stringify(sent.at(-1))})`)
   await page.reload({ waitUntil: 'networkidle' })
   same((await chip.innerText()).trim(), 'Near Tema', 'kept after a reload')
   same(errors, [], 'no script error')
+
+  console.log('== what is past its time goes at night')
+  const hash = n => String(n).repeat(64)
+  await db.query(`INSERT INTO place_answer (provider, kind, key, answer, expires_at) VALUES ('google', 'locate', $1, '{}', now() - interval '1 minute'), ('google', 'locate', $2, '{}', now() + interval '1 day'), ('osm', 'suggest', $3, '[]', null)`, [hash(1), hash(2), hash(3)])
+  await runJob(db, boss, 'places.keep')
+  same((await db.query('SELECT key FROM place_answer WHERE key = ANY($1) ORDER BY key', [[hash(1), hash(2), hash(3)]])).rows.map(x => x.key[0]), ['2', '3'], 'Google\'s past place is deleted, the others stay')
 
   console.log('== nothing that shouldn\'t be anywhere is')
   const pages = await Promise.all(['/', '/privacy', '/api/planner-rules', '/api/version'].map(async p => (await anon('GET', p)).text))
@@ -254,6 +275,7 @@ catch (e) {
 finally {
   await browser?.close()
   osm.close()
+  await boss.stop({ graceful: false })
   await db.query('DELETE FROM product WHERE slug = ANY($1)', [[LUNCH, WALK, FAR, DRAFT]])
   await db.query(`DELETE FROM platform_setting WHERE key IN ('rules.places', 'rules.r39')`)
   for (const s of settingsWere) await db.query('INSERT INTO platform_setting SELECT * FROM jsonb_populate_record(null::platform_setting, $1)', [s])

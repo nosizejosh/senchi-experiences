@@ -1,6 +1,6 @@
 import type { PlaceKind } from '../../shared/utils/places'
 import { askCompany, kmOf, minutesOf, regionWords, SUGGESTIONS_MOST } from './ask'
-import type { PlaceAdapter, PlaceFetch } from './types'
+import { PlaceProblem, type PlaceAdapter, type PlaceFetch } from './types'
 
 /**
  * Google: Places Autocomplete (New) with a session token, Place Details for
@@ -35,7 +35,7 @@ export function googlePlaces({ key, fetcher = fetch as PlaceFetch, places = 'htt
     region: regionWords(named(all, 'administrative_area_level_1')?.longText), country: named(all, 'country')?.shortText ?? null
   })
   return {
-    id: 'google', locateAsks: true, roadsMost: 625,
+    id: 'google', locateAsks: true, isId: id => PLACE_ID.test(id), roadsMost: 625,
     async suggest(typed, { near, session } = {}) {
       const r = await askCompany<{ suggestions?: Prediction[] }>(fetcher, `${places}/v1/places:autocomplete`, {
         method: 'POST',
@@ -55,7 +55,9 @@ export function googlePlaces({ key, fetcher = fetch as PlaceFetch, places = 'htt
     },
     async reverse(lat, lng) {
       // The Geocoding API (v3): the only one of the three that takes its key in the address, which askCompany() never lets out
-      const r = await askCompany<{ results?: Array<{ place_id?: string, address_components?: Array<{ long_name?: string, short_name?: string, types?: string[] }> }> }>(fetcher, `https://maps.googleapis.com/maps/api/geocode/json?${new URLSearchParams({ latlng: `${lat},${lng}`, language: 'en', key })}`)
+      const r = await askCompany<{ status?: string, results?: Array<{ place_id?: string, address_components?: Array<{ long_name?: string, short_name?: string, types?: string[] }> }> }>(fetcher, `https://maps.googleapis.com/maps/api/geocode/json?${new URLSearchParams({ latlng: `${lat},${lng}`, language: 'en', key })}`)
+      // This one says no with a 200
+      if (r.status && r.status !== 'OK' && r.status !== 'ZERO_RESULTS') throw new PlaceProblem('failed', r.status === 'INVALID_REQUEST' ? 400 : 403)
       const best = r.results?.[0]
       if (!best?.place_id) return null
       const p = parts(best.address_components?.map(c => ({ longText: c.long_name, shortText: c.short_name, types: c.types })))
