@@ -8,6 +8,9 @@ import { priceVaries } from '../../../catalogue/shared/utils/stayRates'
 import { keptChecks } from '../../../catalogue/server/utils/partnerChecks'
 import { instantPaused } from '../../../catalogue/server/utils/instantPause'
 import { modeNow } from '../../../catalogue/shared/utils/instantPause'
+import { townOf } from '../../../catalogue/server/utils/townOf'
+import { ROAD_RULES } from '../../../catalogue/shared/utils/plannerRules'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 
 /**
  * Everything an occasion's page needs from one theme row (#25, #112): tokens,
@@ -33,7 +36,7 @@ export async function buildThemePage(row: ThemePageRow) {
   const published = slugs.length
     ? await getAdminDB()
       .select({
-        slug: product.slug, kind: product.kind, partnerName: organization.name, partnerSlug: organization.slug, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, durationMinutes: product.durationMinutes, photos: product.photos,
+        slug: product.slug, kind: product.kind, partnerName: organization.name, partnerSlug: organization.slug, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, durationMinutes: product.durationMinutes, photos: product.photos, lat: product.lat, lng: product.lng,
         // The trust layer on each ticket (#136)
         hostId: product.organizationId, supplierId: product.supplierOrganizationId, testedOn: product.testedOn, needsLicence: product.needsLicence, requiredChecks: product.requiredChecks, partnerType: partnerProfile.partnerType,
         // Its partner's instant booking is paused (#1089, D450)
@@ -73,6 +76,7 @@ export async function buildThemePage(row: ThemePageRow) {
     ? new Set((await getAdminDB().select({ slug: product.slug }).from(product).where(and(inArray(product.slug, row.addOns), eq(product.status, 'published')))).map(p => p.slug))
     : new Set<string>()
 
+  const road = await rulesNow(ROAD_RULES)
   return {
     slug: row.slug,
     name: row.name,
@@ -100,6 +104,9 @@ export async function buildThemePage(row: ThemePageRow) {
         // A stay whose weekend or peak nights cost more: "from" (#209)
         priceFrom: !!p && priceVaries(p),
         durationMinutes: p?.durationMinutes ?? null,
+        // Where a published stop is, so the planner's first page has the drive and the towns (#1270, D470)
+        place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null,
+        town: p ? townOf(p, road) : null,
         // The cover of a published product (#193)
         photo: p?.photos?.[0] ?? null,
         // Up to three short facts on file and the safety note's setting (#136)

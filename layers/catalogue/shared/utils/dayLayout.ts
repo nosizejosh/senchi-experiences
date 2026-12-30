@@ -7,8 +7,9 @@
  *
  * Rules:
  * - A transfer from Accra means a day from Accra: pick-up at 07:00 (or the
- *   departure the booking holds, #566), about 90 minutes
- *   each way (the brief's Accra–Senchi time), and the drive back no earlier
+ *   departure the booking holds, #566), then the travel estimate to the day's
+ *   first stop with a place, each way (`driveByRoad()`, #1270, D470: about 1 h 50 to
+ *   Senchi), or System → Planner's own minutes when none has one, and the drive back no earlier
  *   than 17:00, leaving any spare hour as free time before it.
  * - Experiences and day passes follow each other with 15 minutes between,
  *   starting on the half hour, or at the stop's first scheduled start time
@@ -61,6 +62,8 @@ export interface LayoutOpts {
   airportWait?: number
   /** Minutes a drop-off gets to the airport before the flight when the partner doesn't say (#644) */
   airportLead?: number
+  /** The town the drive from Accra goes to, for its words (#1270) */
+  driveTo?: string | null
 }
 
 export type StopKind = 'experience' | 'meal' | 'day_pass' | 'stay_night' | 'transfer' | 'add_on'
@@ -131,6 +134,8 @@ export const toClock = (minutes: number) => {
   const m = Math.max(0, Math.round(minutes)) % (24 * 60)
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 }
+/** "About 1 h 50", as every other time by road is said; a setting that isn't in tens is said to the minute */
+const aboutWords = (m: number) => shownMinutes(m) === m ? travelWords(m).replace(/^a/, 'A') : `About ${m} minutes`
 const upToHalfHour = (m: number) => Math.ceil(m / 30) * 30
 
 /** A stop's length when the product doesn't give one: experiences, meals and day passes by the rules; the rest take none */
@@ -166,6 +171,22 @@ export function expandArrivals(input: LayoutStop[]): LayoutStop[] {
     const { arrivals, ...rest } = s
     return arrivals.map((a, i) => ({ ...rest, kind: 'transfer' as const, arrival: i, at: a.at || undefined, day: a.day ?? s.day, ...(a.carAt ? { carAt: a.carAt, nextDay: a.nextDay } : {}), ...(a.ride != null ? { ride: a.ride } : {}) }))
   })
+}
+
+const ACCRA = START_PLACES.find(p => p.slug === 'accra')!
+
+/**
+ * The rules with the drive from Accra as the site says it everywhere else
+ * (#1270, D470): the travel estimate to the first day's first stop with a
+ * place, else to the stay. A day with nothing on the map keeps System →
+ * Planner's own minutes. Called where a plan is laid out and once when it is
+ * booked, so a booking keeps the drive it was made with (D267, D275).
+ */
+export function driveByRoad(R: DayRules, stops: LayoutStop[], road: RoadRules): DayRules {
+  const typed = stops.map(s => s.kind ? s : { ...s, kind: guessKind(s.product, s.label) }).filter(s => s.place && !s.out && s.kind !== 'transfer' && s.kind !== 'add_on')
+  const first = typed.filter(s => s.kind !== 'stay_night' && !s.day).sort((a, b) => Number(isDinner(a)) - Number(isDinner(b)))[0] ?? typed.find(s => s.kind === 'stay_night')
+  // A stop in Accra itself is still a drive across town
+  return first?.place ? { ...R, driveMinutes: Math.max(15, shownMinutes(travelMinutes(ACCRA, first.place, road))) } : R
 }
 
 /**
@@ -277,7 +298,7 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
     // The departure the booking holds wins over the layout's 07:00 (#566)
     const pickup = transfer.at ? toMinutes(transfer.at) : R.pickup
     items.push({ type: 'stop', product: transfer.product, label: transfer.label, kind: 'transfer', start: toClock(pickup), end: null, day: 0 })
-    items.push({ type: 'travel', label: `About ${R.driveMinutes} minutes on the Akosombo road`, start: toClock(pickup), minutes: R.driveMinutes })
+    items.push({ type: 'travel', label: `${aboutWords(R.driveMinutes)} ${opts.driveTo ? `to ${opts.driveTo}` : 'on the Akosombo road'}`, start: toClock(pickup), minutes: R.driveMinutes })
     cursor = pickup + R.driveMinutes + buffer
   }
 

@@ -31,6 +31,7 @@ import { planEarnsFor } from '../../../organisers/server/utils/organiserShare'
 import { affiliateTerms, linkedAffiliate, referralRefusal } from './referrals'
 import { affiliateCodeOf } from '../../shared/utils/codes'
 import { arrivalMissing } from '../../../catalogue/shared/utils/pickup'
+import { driveByRoad, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
 import { DAY_RULES, PICKUP_RULES, ROAD_RULES } from '../../../catalogue/shared/utils/plannerRules'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
@@ -145,6 +146,11 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
     const gap = list.map(arrivalMissing).find(Boolean)
     if (gap) throw new BookingError(400, `${gap} for ${quote.lines.find(l => l.product === slug)?.label ?? 'the airport car'}.`, { arrival: slug })
   }
+  // The drive from Accra as the planner showed it (#1270, D470): kept with the rules, so the booked day never moves
+  const madeWith = driveByRoad(plannerDay, plan.stops.map((s) => {
+    const p = plan.products.get(s.product)
+    return { product: s.product, label: s.label ?? p?.name ?? s.product, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: null, day: s.day ?? 0, out: !!p?.airportDropoff, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null }
+  }), nearYou)
   const hosts = new Set([...plan.products.values()].filter(p => quote.lines.some(l => l.product === p.slug)).map(p => p.organizationId))
   if (hosts.size === 0) {
     // A day of stops nobody has published yet can still be asked for (quote path): the host listing them takes it
@@ -223,7 +229,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           balanceDueDate: quote.balanceDueDate,
           // The occasion's way of paying a split goes with the policy, as it was when booked (T7, #548); with no policy there's no deposit, so all at once
           policy: plan.policy ? { ...plan.policy, splitPays: plan.theme.splitPays } : null,
-          rules: { planner_day: plannerDay, near_you: nearYou, airport_pickup: airportPickup },
+          rules: { planner_day: madeWith, near_you: nearYou, airport_pickup: airportPickup },
           launchTerms,
           holdExpiresAt: status === 'awaiting_payment' ? holdUntil : null,
           contactName: body.contact.name,

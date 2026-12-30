@@ -15,7 +15,7 @@ export const DAY_RULES: RuleGroup<DayRules> = {
   title: 'The planner\'s day',
   intro: 'How the planner lays out a day against the sky (D40): times are suggestions until each partner confirms theirs, and a schedule\'s start times win. A booking keeps the day it was made with; plans and quotes follow these.',
   fields: [
-    minutes('driveMinutes', 'Accra to Senchi by road, each way', 30, 240, 'The brief\'s 90 minutes; a pick-up\'s own travel estimate wins where it has one.'),
+    minutes('driveMinutes', 'Accra to Senchi by road, each way', 30, 240, 'Only for a day with nothing on the map. With a stop on the map, the drive is the travel estimate below, as everywhere else on the site.'),
     time('pickup', 'A transfer from Accra picks up at', 300, 600),
     time('returnNotBefore', '…and drives back no earlier than', 840, 1200, 'Spare time before it shows as free time.'),
     time('homeLate', 'Home after this is late, and the planner says so', 1140, 1380),

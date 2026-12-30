@@ -25,7 +25,7 @@ describe('calendarEvents', () => {
   it('a day out: the pick-up, the drives and each stop at its time', () => {
     expect(calendarEvents(dayOut, '2026-12-12', { places: { 'dodi-island-cruise': 'Akosombo port' } })).toEqual([
       { date: '2026-12-12', start: '07:00', end: '07:15', title: 'Pick-up: Return transfer from Accra', location: null },
-      { date: '2026-12-12', start: '07:00', end: '08:30', title: 'On the road: About 90 minutes on the Akosombo road' },
+      { date: '2026-12-12', start: '07:00', end: '08:30', title: 'On the road: About 1 h 30 on the Akosombo road' },
       { date: '2026-12-12', start: '09:00', end: '14:00', title: 'Island cruise on the Volta', location: 'Akosombo port' },
       { date: '2026-12-12', start: '14:30', end: '16:00', title: 'Riverside lunch', location: null },
       { date: '2026-12-12', start: '17:00', end: '18:30', title: 'Drive back to Accra' }

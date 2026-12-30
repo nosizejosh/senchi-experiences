@@ -84,6 +84,10 @@ export interface PlannedProduct {
   supplierOrganizationId: string
   slug: string
   name: string
+  kind: string
+  /** Where it happens, for the drive a booking keeps (#1270, D470) */
+  lat: number | null
+  lng: number | null
   priceBasis: PriceBasis
   guestPricePesewas: number | null
   maxGuests: number | null
@@ -417,6 +421,9 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       organizationId: p.organizationId,
       supplierOrganizationId: p.supplierOrganizationId,
       slug,
+      kind: p.kind,
+      lat: p.lat,
+      lng: p.lng,
       name: p.name,
       priceBasis: p.priceBasis as PriceBasis,
       guestPricePesewas: priceOf(p),
