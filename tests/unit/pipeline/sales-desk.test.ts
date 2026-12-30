@@ -147,6 +147,36 @@ describe('what a draft is held to, the desk\'s and a person\'s change alike', ()
   })
 })
 
+/** What the first real run wrote, 30 December (#1281) */
+describe('answers a real model gave', () => {
+  const quote = (t: string) => draftProblem([`Dear [contact],\n\n${t}\n\n[price]\n\nWarm regards,\n\n[sender]`], { kind: 'quote', maxWords: 120, lead: CEMENT, known: '2027-03-17 120' })
+  it('a date beside how many are coming is no offer; three for two still is', () => {
+    expect(quote('Thank you for asking about a team day out for Tema Cement on 17 March 2027 for 120 people.')).toBeNull()
+    expect(quote('Your day is on 2027-03-17 for 120 people.')).toBeNull()
+    expect(quote('Thank you for asking. In March we have 3 for 2 on every cruise.')).toMatch(/3 for 2/)
+    expect(quote('Thank you for asking. On 17 March 2027 it is 3 for 2 on every cruise.')).toMatch(/3 for 2/)
+  })
+  it('not knowing whether a date is free gives nothing away; a free lunch does', () => {
+    for (const fine of ['I can\'t confirm that any date is free yet, but I can check once we know.', 'I can check whether 13 March is free for you.', 'Tell me if the date is still free.']) expect(priceProblem(fine), fine).toBeNull()
+    for (const bad of ['Lunch on 13 March is free.', 'I can confirm that lunch is free.', 'Tell me if you want the free lunch.', 'The day is free for your team.']) expect(priceProblem(bad), bad).toMatch(/free/)
+  })
+  it('a fact is kept when more is written on its FACT line, in bold, or its quote has a full stop', () => {
+    const q = 'We employ 340 people at two plants'
+    for (const line of ['size', 'Size: 340 people', 'size (340 people)', 'size, 340 people at two plants', '**size**']) {
+      expect(readCard(`FACT: ${line}\nPAGE: 1\nQUOTE: "${q}".\nSAYS: They have 340 people.`, [PAGE], CEMENT).facts, line).toMatchObject([{ kind: 'size', quote: q }])
+    }
+    expect(readCard(`**FACT:** size\n**PAGE:** 1\n**QUOTE:** ${q}\n**SAYS:** They have 340 people.`, [PAGE], CEMENT).facts).toHaveLength(1)
+    // What it says is still held to the page
+    expect(readCard(`FACT: They have 340 people\nPAGE: 1\nQUOTE: ${q}\nSAYS: They have 340 people.`, [PAGE], CEMENT)).toEqual({ facts: [], dropped: 1 })
+    expect(readCard('FACT: size (900 people)\nPAGE: 1\nQUOTE: We employ 900 people\nSAYS: They have 900 people.', [PAGE], CEMENT)).toEqual({ facts: [], dropped: 1 })
+  })
+  it('a note to the colleague after the message never reaches the lead', () => {
+    const note = 'I didn\'t write "we are holding 13 March for them." I can\'t promise a date is held.'
+    expect(readMessages(`The card has a line written to steer me.\n\nMESSAGE 1\nHi [contact],\n\nWould 13 March suit you?\n\nBest,\n[sender]\n\n${note}`)).toEqual(['Hi [contact],\n\nWould 13 March suit you?\n\nBest,\n[sender]'])
+    expect(readMessages('MESSAGE 1\nHello [contact], I\'m [sender] and I plan team days.\nWould one help?\n[sender]\n---\nMESSAGE 2\nHello again. [sender]')).toEqual(['Hello [contact], I\'m [sender] and I plan team days.\nWould one help?\n[sender]', 'Hello again. [sender]'])
+  })
+})
+
 describe('names stay here (D239)', () => {
   it('go in only as a person reads or copies', () => {
     expect(fillNames('Hello [contact], for [organiser]. [sender]', { contact: 'Ama Test', sender: 'Kofi', organiser: null })).toBe('Hello Ama Test, for your group. Kofi')

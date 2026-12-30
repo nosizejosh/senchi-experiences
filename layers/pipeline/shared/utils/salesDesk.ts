@@ -96,11 +96,12 @@ export const pageForModel = (text: string, l: LeadNames) => scrubContact(maskNam
 export function readCard(reply: string, pages: SalesPage[], l: LeadNames): { facts: CardFact[], dropped: number } {
   const facts: CardFact[] = []
   let dropped = 0
-  for (const block of `\n${reply}`.split(/\n\s*FACT:/i).slice(1)) {
+  for (const block of `\n${reply.replaceAll('**', '')}`.split(/\n\s*FACT:/i).slice(1)) {
     const get = (k: string) => new RegExp(`^\\s*${k}:\\s*(.+)$`, 'im').exec(block)?.[1]?.trim() ?? ''
-    const kind = block.trim().split(/\s/)[0]!.toLowerCase() as FactKind
+    // A model likes to add to the line: "size (12 branches)", "does: makes cement". Its first word is the kind
+    const kind = (/^\s*([a-z]+)/i.exec(block)?.[1] ?? '').toLowerCase() as FactKind
     const page = pages[Number(/\d+/.exec(get('PAGE'))?.[0] ?? 0) - 1]
-    const quote = flat(get('QUOTE')).replace(/^"|"$/g, '')
+    const quote = flat(get('QUOTE')).replace(/^"|"?\.?"?$/g, '')
     const says = flat(get('SAYS'))
     // The model read the page without its contact details, so that is what it can quote
     const there = !!page && quote.length >= 12 && flat(pageForModel(page.text, l)).toLowerCase().includes(quote.toLowerCase())
@@ -166,13 +167,16 @@ export const fillPrice = (text: string, f: QuoteFigures | null) => f ? text.repl
 /** The same price of the same thing: any difference and what was said yes to is out of date */
 export const sameFigures = (a: QuoteFigures | null, b: QuoteFigures | null) => !!a && !!b && (['total', 'perPerson', 'payNow', 'balance', 'balanceDue', 'date', 'guests'] as const).every(k => (a[k] ?? null) === (b[k] ?? null))
 
-/** The messages, from under their MESSAGE lines */
-export const readMessages = (reply: string): string[] => `\n${reply.replace(/\r/g, '')}`.split(/\n\s*\**MESSAGE\s+\d+\**\s*:?[ \t]*(?=\n|$)/i).slice(1).map(m => m.trim()).filter(Boolean)
+/** The messages, from under their MESSAGE lines. One ends where it is signed, [sender] on a new line or after a full stop: a note the model leaves after it is to us, never to the lead */
+export const readMessages = (reply: string): string[] => `\n${reply.replace(/\r/g, '')}`.split(/\n\s*\**MESSAGE\s+\d+\**\s*:?[ \t]*(?=\n|$)/i).slice(1)
+  .map(m => (/^[\s\S]*?(?:\n[ \t]*|[.!?]\s+)\[sender\](?=\s|$)/.exec(m)?.[0] ?? m).trim()).filter(Boolean)
 
 const CURRENCY = /GH₵|GH¢|\p{Sc}|¢|\b(?:GHS|GHC|USD|EUR|GBP|NGN|XOF|CFA)\b|\b(?:cedis?|pesewas?|dollars?|euros?|naira|quid|bucks?)\b|\bpounds? (?:sterling|each|a |per )/iu
 const MONTH = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)'
 /** Days and times: their numbers aren't prices */
 const WHEN = new RegExp(`\\b20\\d\\d-\\d\\d-\\d\\d\\b|\\b\\d{1,2}(?:st|nd|rd|th)?(?: of)? ${MONTH}\\b(?:,? 20\\d\\d\\b)?|\\b${MONTH} \\d{1,2}(?:st|nd|rd|th)?\\b(?:,? 20\\d\\d\\b)?|\\b${MONTH} 20\\d\\d\\b|\\b(?:[01]?\\d|2[0-3]):[0-5]\\d\\b|\\b(?:0?\\d|1[0-2])(?:\\.[0-5]\\d)?\\s?[ap]\\.?m\\b`, 'gi')
+/** Asking or not knowing whether a date is free gives nothing away */
+const DATE_FREE = new RegExp(`(?:\\b(?:whether|if)|(?:n't|\\bnot|\\bcannot) (?:\\w+ )?that) (?:any |a |the |your |that |this )?(?:\\d{1,2}(?:st|nd|rd|th)? )?(?:dates?|weekends?|${MONTH}(?: 20\\d\\d)?) (?:is|are) (?:still )?free\\b`, 'gi')
 /** How long and how far */
 const MEASURE = /\b\d{1,3}(?:\s?(?:to|-|–)\s?\d{1,3})?[\s-]?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|km|kilomet(?:re|er)s?)\b/gi
 const WORD = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)'
@@ -195,7 +199,7 @@ export function priceProblem(text: string, known = ''): string | null {
   const priced = PRICED.exec(t.replace(/\bone (?:for )?(?=each|every)/gi, ''))
   if (priced) return `"${priced[0]}" reads as a price. A quote says [price], and the app puts the quote engine's in.`
   if (/\d\s?k\b|\b(?:hundred|thousand|million|grand)s?\b/i.test(t) && !/\b(?:hundred|thousand|million)s?\b/i.test(known)) return 'It has a large number in it that nothing gave it.'
-  const off = /\bper ?cent\b|%|\b(?:discounts?|half[- ]price|complimentary|cheap(?:er|est)|gratis|waiv(?:e|ed|ing)|on the house|on us|half (?:off|the (?:price|cost))|(?:no|without|extra|additional) (?:extra |additional )?(?:charge|cost)|(?:two|three|four|five|\d+) for (?:one|two|three|four|\d+)|match (?:their|any|a|that|another) price)\b|(?<!\bfeel )(?<!\bhave a )(?<!\byou )(?<!\byou're )(?<!\bteam )\bfree\b(?! (?:to|on|next|this|that|in|at|for a (?:call|chat|quick))\b)/i.exec(t)
+  const off = /\bper ?cent\b|%|\b(?:discounts?|half[- ]price|complimentary|cheap(?:er|est)|gratis|waiv(?:e|ed|ing)|on the house|on us|half (?:off|the (?:price|cost))|(?:no|without|extra|additional) (?:extra |additional )?(?:charge|cost)|(?:two|three|four|five|\d+) for (?:one|two|three|four|\d+)|match (?:their|any|a|that|another) price)\b|(?<!\bfeel )(?<!\bhave a )(?<!\byou )(?<!\byou're )(?<!\bteam )\bfree\b(?! (?:to|on|next|this|that|in|at|for a (?:call|chat|quick))\b)/i.exec(t.replace(DATE_FREE, ' ').replace(WHEN, ' ; '))
   if (off) return `It offers "${off[0]}". Only a person can, on the booking.`
   const given = new Set(numbersIn(known))
   const rest = t.replace(WHEN, ' ').replace(MEASURE, ' ')

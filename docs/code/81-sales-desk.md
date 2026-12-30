@@ -13,7 +13,7 @@ The AI Sales desk's work on 82Brands' pipeline (#1096, D471 to D473): it reads p
 | `layers/pipeline/server/utils/salesDeskQuote.ts` | `priceRequest()`: a linked request priced by the engine now |
 | `layers/pipeline/server/utils/salesDeskApproval.ts` | The inbox's kind `sales_draft`: `look`, `edit`, `act`, `outcome` |
 | `layers/pipeline/app/components/SalesDesk*.vue` | The card on the lead's page, and Look now on the pipeline |
-| `layers/concierge/server/prompts/sales-{read,write,quote}.v1.ts` | Its instructions |
+| `layers/concierge/server/prompts/sales-{read,write,quote}.v<n>.ts` | Its instructions, a file a version |
 
 Outside the desk's own files, each in the one place its page says to add to: the kind in `layers/rules/server/approvals/kinds.ts`, the prompts in `prompts/index.ts`, and its cap in `aiDeskRules.ts` (`AI_DESK_CAPS`).
 
@@ -79,4 +79,5 @@ Approve and change are the inbox's own routes, with two-step sign-in.
 
 - `tests/unit/pipeline/sales-desk.test.ts`; "a yes does what was shown" in `one-way-doors.test.ts`; `tests/ai/sets/salesWork.ts` in the Sales desk's test set.
 - `scripts/sales-desk-check.mjs` (smoke, company group), with a stand-in model that breaks each rule in turn; also axe on the page at both widths.
+- **What a real model adds (#1281).** More on the `FACT:` line than its kind (the first word is read), and a note to the colleague after a message (a message ends where it is signed). Neither reaches a lead. The days are at partners' places, never at the retreat: version 2 of the instructions says so, and the test set holds it to that.
 - **Before it can be switched on,** its test set has to pass with the real model and be filed ([72](72-ai-gateway.md#the-test-sets-1094-d436)).
