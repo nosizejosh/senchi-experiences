@@ -28,10 +28,10 @@ Type each address after the staging site's own.
 
 **Expected:** The same answer each time, `near` Cape Coast.
 
-### A4. A name that fits two towns · 2 min · guest
-**Steps:** Open `/api/v1/stays?near=akim`.
+### A4. Part of a name · 2 min · guest
+**Steps:** Open `/api/v1/stays?near=akim`, then `?near=nkwanta`.
 
-**Expected:** An error 400: "near fits more than one place: Akim Oda, Akim Swedru. Send one of them."
+**Expected:** Error 400 both times: "near could be more than one place: Akim Oda (Eastern), Akim Swedru (Eastern). Send the whole name of one.", then "near isn't a place we know by that name. Did you mean Duayaw Nkwanta (Ahafo)? Send its whole name."
 
 ### A5. A spot on the map is rounded · 3 min · guest
 **Steps:** Open `/api/v1/stays?near=5.60371,-0.18702`.
@@ -46,7 +46,7 @@ Type each address after the staging site's own.
 ### A7. Experiences too · 3 min · guest
 **Steps:** Open `/api/v1/experiences?near=accra&kind=experience`, then `/api/v1/experiences?kind=experience`.
 
-**Expected:** The first has `near` and a `travel` on each, nearest first. The second has neither, as before.
+**Expected:** The first has `near` and a `travel` on each with a place, nearest first. The second has neither, as before.
 
 ## B. An AI assistant finds a stay
 
@@ -65,4 +65,4 @@ In a new chat with the connector on.
 ### B3. A place it must ask about · 3 min · guest
 **Steps:** Ask: "Stays near Akim, please."
 
-**Expected:** The tool answers that Akim fits Akim Oda and Akim Swedru. Claude asks which one, or says which it chose.
+**Expected:** The tool answers that Akim could be Akim Oda or Akim Swedru. Claude asks which one, or says which it chose.
