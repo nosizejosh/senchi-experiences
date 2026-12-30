@@ -11,8 +11,9 @@
  *   once and then kept, stops at one place are one road, and a product that
  *   isn't on sale has none; when it fails or is slow, our own list answers;
  * - the most a month (R39) stops a company that charges, and is said on the page;
- * - on a phone: a landmark typed is found, chosen and on the cards; Near me
- *   sends nothing, even then; the privacy notice says which it is;
+ * - on a phone: a landmark typed is found, chosen and on the cards; Near me and
+ *   the map ask for the road from about a kilometre, only once the sheet has named
+ *   who hears it (D468); the privacy notice says which it is, as its own version;
  * - no key, nothing typed and nobody's place is in an answer, a page, the
  *   built files, the database or the server's log.
  *
@@ -197,6 +198,8 @@ try {
   const status = (await admin('GET', '/api/admin/places')).json
   check(r.json?.by === 'builtin' && status.most === 0 && status.used === 0 && status.ready, `nothing left this month: our own list, and nothing counted (${JSON.stringify(status)})`)
   check(/look it up with Google, a map company/.test((await anon('GET', '/privacy')).text), 'the privacy notice names Google')
+  const versions = [(await anon('GET', '/api/privacy-periods')).json?.version, (await anon('GET', '/api/themes/lake-day-out')).json?.consentToken?.split('.')[1]]
+  check(/^privacy-.*-google$/.test(versions[0]) && versions[0] === versions[1], `as its own version, which a sign-up's page carries too (${versions.join(', ')})`)
 
   console.log('== on a phone')
   await setTo('rules.places', { provider: 'osm' })
@@ -236,16 +239,32 @@ try {
   same(await sheet.locator('.n-stop').last().locator('.font-bold').innerText(), 'You, at Zebra Mall', 'the road in the sheet starts at it')
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'places-road-phone.png') })
   sent.length = 0
+  const asksRoad = () => page.waitForRequest(q => q.url().endsWith('/api/places') && q.postDataJSON().do === 'roads', { timeout: 10_000 }).catch(() => null)
+  let road = asksRoad()
   await sheet.getByRole('button', { name: 'Near me' }).tap()
   await page.waitForFunction(() => document.querySelector('.near-chip')?.innerText.includes('Near Tema'))
-  // Nothing to wait for: it is a request that must not come
-  await sleep(800)
-  same(sent, [], 'Near me still sends nothing (D382)')
+  await road
   await sheet.locator('#n-type').fill('GA-183-8164')
   await sheet.getByText('I can\'t read a GhanaPost GPS address yet').waitFor()
-  check(sent.length > 0 && sent.at(-1).typed === 'GA-183-8164' && sent.at(-1).near === null, `and what is typed after it goes without where they are (${JSON.stringify(sent.at(-1))})`)
+  check(sent.length > 0 && sent.at(-1).typed === 'GA-183-8164' && sent.at(-1).near === null, `but what is typed after it goes without where they are (${JSON.stringify(sent.at(-1))})`)
+  same(sent.filter(q => q.do !== 'suggest').map(q => [q.do, q.from, q.told]), [['roads', { lat: 5.67, lng: -0.02 }, 'osm']], 'Near me asked for the road once, from about a kilometre (D468)')
   await page.reload({ waitUntil: 'networkidle' })
   same((await chip.innerText()).trim(), 'Near Tema', 'kept after a reload')
+  // Kept from under another company, or from before there was one: the guest was told of neither
+  for (const told of ['google', undefined]) {
+    await page.evaluate(([k, t]) => localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), told: t })), ['senchi:near-from', told])
+    sent.length = 0
+    await page.reload({ waitUntil: 'networkidle' })
+    check((await chip.innerText()).trim() === 'Near Tema' && sent.length === 0, `kept with ${told ?? 'no company'} named: still Near Tema, and nothing is sent (${JSON.stringify(sent)})`)
+  }
+  await chip.tap()
+  await sheet.getByRole('button', { name: 'Set it on the map' }).tap()
+  check(/to about a kilometre, and work out the road from it on my own map server/.test(await sheet.innerText()), 'the map says who hears the area before Use this place')
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'places-map-phone.png') })
+  road = asksRoad()
+  await sheet.getByRole('button', { name: 'Use this place' }).tap()
+  await road
+  same(sent.map(q => [q.do, q.from]), [['roads', { lat: 5.67, lng: -0.02 }]], 'and then the road is asked for')
   same(errors, [], 'no script error')
 
   console.log('== what is past its time goes at night')

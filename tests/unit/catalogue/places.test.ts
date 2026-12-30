@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { nearestTown, searchTowns } from '../../../layers/catalogue/app/lib/ghanaTowns'
-import { byTravel, keptPlace, START_PLACES, startToSend, startWords, straightKm, travelMinutes } from '../../../layers/catalogue/shared/utils/nearYou'
+import { byTravel, chosenStart, keptPlace, roadStart, START_PLACES, startWords, straightKm, travelMinutes } from '../../../layers/catalogue/shared/utils/nearYou'
 import { ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
 import { ghanaPostCode, nearlySame, PLACE_PROVIDERS, PLACE_TERMS, roughly, tidyTyped } from '../../../layers/catalogue/shared/utils/places'
 import { PLACE_RULES } from '../../../layers/catalogue/shared/utils/placeRules'
@@ -191,10 +191,20 @@ describe('what comes back from the guest\'s page', () => {
 })
 
 describe('the Near you sheet and Home', () => {
-  it('send a start the guest chose by name, and never where their phone or the map put them (D382)', () => {
-    expect(startToSend({ slug: null, name: 'Accra Mall', lat: 5.62, lng: -0.17, spot: true })).toEqual({ lat: 5.62, lng: -0.17 })
-    expect(startToSend({ slug: null, name: 'Tema', lat: 5.67, lng: -0.02, found: true, km: 1 })).toBeNull()
-    expect(startToSend(null)).toBeNull()
+  const mall = { slug: null, name: 'Accra Mall', lat: 5.62, lng: -0.17, spot: true as const }
+  const tema = { slug: null, name: 'Tema', lat: 5.67, lng: -0.02, found: true as const, km: 1 }
+  it('ask for the road from a start chosen by name, and from Near me only with the company the sheet named (D468)', () => {
+    expect(roadStart(mall, 'google')).toEqual({ lat: 5.62, lng: -0.17 })
+    expect(roadStart({ ...tema, told: 'google' }, 'google')).toEqual({ lat: 5.67, lng: -0.02 })
+    // Kept from before a company was chosen, from under another one, and with our own list
+    expect([roadStart(tema, 'google'), roadStart({ ...tema, told: 'google' }, 'mapbox'), roadStart({ ...tema, told: 'google' }, null), roadStart(tema, null), roadStart(null, 'google')]).toEqual([null, null, null, null, null])
+  })
+  it('send no phone\'s place with the words typed', () => {
+    expect([chosenStart(mall), chosenStart({ ...tema, told: 'google' }), chosenStart(null)]).toEqual([{ lat: 5.62, lng: -0.17 }, null, null])
+  })
+  it('the phone keeps which company was named, and nothing else in its place', () => {
+    expect(keptPlace(JSON.stringify({ ...tema, told: 'google' }))).toEqual({ ...tema, told: 'google' })
+    expect([keptPlace(JSON.stringify(tema)), keptPlace(JSON.stringify({ ...tema, told: '<b>' })), keptPlace(JSON.stringify({ ...tema, told: 1 }))]).toEqual([tema, tema, tema])
   })
   it('order things by the real road where it is known, and by our estimate where it isn\'t', () => {
     const items = [{ slug: 'ada', place: ada }, { slug: 'senchi', place: senchi }, { slug: 'nowhere', place: null }]
@@ -203,7 +213,6 @@ describe('the Near you sheet and Home', () => {
     expect(byTravel(items, accra, ROAD_DEFAULTS, { ada: 60 }).map(x => x.minutes)).toEqual([60, travelMinutes(accra, senchi), null])
   })
   it('say "at" a landmark, and the phone keeps that it is one', () => {
-    const mall = { slug: null, name: 'Accra Mall', lat: 5.62, lng: -0.17, spot: true as const }
     expect(startWords(mall)).toBe('at Accra Mall')
     expect(keptPlace(JSON.stringify(mall))).toEqual(mall)
   })
