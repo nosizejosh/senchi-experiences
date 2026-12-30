@@ -360,7 +360,7 @@ export function credentialsLd(checks: LdCheck[] | null | undefined): Ld[] {
 
 export function experienceLd(
   site: GeoSite,
-  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'ownProduct' | 'kind' | 'priceBasis' | 'maxGuests' | 'rates'>> & { trust?: { checks?: LdCheck[] } | null, /** From guests who went, once enough have rated it (#742) */ rating?: { average: number, count: number } | null },
+  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'ownProduct' | 'kind' | 'priceBasis' | 'maxGuests' | 'rates' | 'lat' | 'lng'>> & { trust?: { checks?: LdCheck[] } | null, /** From guests who went, once enough have rated it (#742) */ rating?: { average: number, count: number } | null },
   faqs: { q: string, a: string }[] = []
 ): Ld[] {
   const page = experienceUrl(site, e.slug)
@@ -404,6 +404,15 @@ export function experienceLd(
       'availability': site.bookingOpen ? 'https://schema.org/InStock' : 'https://schema.org/PreOrder',
       'seller': { '@id': `${url(site, '/')}#agency` }
     }
+  }
+  // Where it happens (#1270, D34, D469), on the property schema.org gives each type. A transfer or an
+  // add-on has none: a car's place isn't somewhere to go
+  if (e.lat != null && e.lng != null && (stay || trip || e.kind === 'meal')) {
+    const geo = { '@type': 'GeoCoordinates', 'latitude': e.lat, 'longitude': e.lng }
+    if (stay) node.geo = geo
+    else if (trip) node.itinerary = { '@type': 'Place', geo }
+    else if (node.offers) (node.offers as Ld).availableAtOrFrom = { '@type': 'Place', geo }
+    else node.areaServed = { '@type': 'Place', geo }
   }
   const crumbs = stay
     ? [{ name: 'Stays', path: '/?start=stays' }, { name: e.name, path: `/experiences/${e.slug}` }]
