@@ -22,7 +22,7 @@ Tests for the trip-day board, the duty roster and its calls, and drivers (#1112,
 
 ### A2. Ring the guest · 2 min · sysadmin
 **Steps:**
-1. On T1 tap **Ring Ama**.
+1. On T1 tap the phone button, **Ring Ama**.
 2. Open **System → Activity** and find T1's code.
 
 **Expected:** The full name and number show. Activity has **Guest's number opened on the trip-day board**, with your name, once, however often you tapped within the hour.
