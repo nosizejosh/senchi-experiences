@@ -339,7 +339,7 @@ For these, have a paid test booking whose trip was yesterday (the Test Lab's too
 **Steps:**
 1. Open **System → Corrective actions**. Open **What opens one, and how long each step may take**.
 
-**Expected:** Four counts: Open, Late, Came back and To check. If nothing has gone wrong since the app started looking, all are 0 and it says from which day it looks. There is no button to add one. The steps are 24 hours, 7 days and 30, and it is looked at again 30 days after it closed.
+**Expected:** Four counts: Open, Late, Came back and To check. If nothing has gone wrong since the app started looking, all are 0 and it says from which day it looks. There is no button to add one. By default the steps are 24 hours, 7 days and 30, and it is looked at again 30 days after it closed.
 
 ### H2. A low rating opens one · 4 min · sysadmin
 **Steps:**
@@ -399,3 +399,10 @@ For these, have a paid test booking whose trip was yesterday (the Test Lab's too
 1. At the bottom of Corrective actions, give **Low rating** to another sys-admin, with a reason, and save.
 
 **Expected:** The open low rating has their name. Without two-step sign-in it is refused.
+
+### H10. A day called off · 4 min · sysadmin
+**Steps:**
+1. In System → Payments' test console, or as a guest, pay for a new test booking of GH₵600 or more. Cancel it as the guest. **Look now**, and refresh.
+2. Pay for another one like it. In Bookings open it, and cancel it with a full refund. **Look now**, and refresh.
+
+**Expected:** Nothing after the first: a guest's own cancellation is no failure. After the second, one record whose title ends "went back when the day was called off", with the booking's code.

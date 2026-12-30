@@ -15,7 +15,7 @@ Decisions D478 and D479 (#1126), epic #1085. The clocks are R37's limits ([71](7
 
 ## How one goes
 
-`contain` → `cause` → `correct` → `prevent` → `check` → `held`. The first four are done by a person, in order (`takeStep()`). `prevent` closes it. `void` is a test booking's.
+`contain` → `cause` → `correct` → `prevent` → `check` → `held`. The first four are done by a person, in order (`takeStep()`). `prevent` closes it. `void` is what never happened: a test booking's rating, or money Paystack refused to send.
 
 - **Coming back** is the same row with `round` one higher and the round's columns empty. The earlier round is in `corrective_action_event`, which is never edited.
 - **`corrective_action_closed_check`** is the rule of the whole table: `check` and `held` need every step's time, a cause, and something lasting by name.
@@ -30,13 +30,13 @@ Call `openCorrectiveAction({ key, kind, title, subjects, bookingCode, on, facts 
 - **`title`** is ours: no guest, nothing typed.
 - **`on`** is the day it happened, not the day it was seen.
 
-A kind that fires by itself is a function in `correctiveActionSources.ts` and a line in `lookForFailures()`. Read a setting through `setThen()`, as it was when the thing happened. In its SQL, give every column its table: `fresh()` is a subquery, and a bare `id` there is its own. If something can show that a fix held, add it to `sinceClosed()`; otherwise mark the kind `asks`.
+A kind that fires by itself is a function in `correctiveActionSources.ts` and a line in `lookForFailures()` named by its kind: when it fails, none of that kind is checked that hour. Read a setting through `setThen()`, as it was when the thing happened. In its SQL, give every column its table: `fresh()` is a subquery, and a bare `id` there is its own. If something can show that a fix held, add it to `sinceClosed()`; otherwise mark the kind `asks`.
 
 ## The look
 
 `rules.corrective-actions`, 57 minutes past each hour, after the measures and the playbooks. Doing it twice changes nothing. A source that fails is named in the log and the others go on.
 
-- **The rules' colours and GitHub** are read about every four hours, since both are large answers (D465). `corrective_rule_day` keeps each rule's worst colour of the day. Red stays red that day, and a day nobody could say about neither starts, breaks nor adds to a run.
+- **The rules' colours and GitHub** are read about every four hours, since both are large answers (D465). `corrective_rule_day` keeps each rule's worst colour of the day. Red stays red that day, and a day nobody could say about neither starts, breaks nor adds to a run. `rulesInTrouble()` reads every red day there is, not a window of them: a run cut off by a window would begin on another day each day, and fire each day.
 - **`corrective_look.started_at`** is when the app began. Nothing from before it opens a record.
 - **GitHub** is asked for issues labelled `security-scan`, and only the marks at their end are read. An issue closed as **not planned** is no danger and opens nothing. The repository is public, so no key is needed; the Test Lab's is sent when it is there. When it can't be read, the page says so.
 - **Telling** goes through `tellTeam()`, so the outbox and its allowlist hold (D88). `told` keeps the last news of a record, so each goes once.
