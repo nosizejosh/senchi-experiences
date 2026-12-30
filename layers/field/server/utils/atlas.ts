@@ -5,7 +5,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { fieldsChanged } from '../../../activity/shared/utils/activity'
 import { ruleLimits } from '../../../rules/server/utils/rulebook'
-import { ATLAS_TEXT, atlasCoverage, atlasFacts, atlasNext, atlasOff, atlasStage, checkAtlas, coverageParts, groupAtlas, sameExperience, type AtlasCategory, type AtlasChange, type AtlasConsent, type AtlasFacts, type AtlasGroup, type AtlasPhotoRights, type AtlasRow, type AtlasSource, type AtlasStage, type AtlasTried } from '../../shared/utils/atlas'
+import { ATLAS_TEXT, atlasCoverage, atlasFacts, atlasNext, atlasOff, atlasStage, checkAtlas, countsAs, coverageParts, groupAtlas, sameExperience, type AtlasCategory, type AtlasChange, type AtlasConsent, type AtlasFacts, type AtlasGroup, type AtlasPhotoRights, type AtlasRow, type AtlasSource, type AtlasStage, type AtlasTried } from '../../shared/utils/atlas'
 import { ATLAS_RULES } from '../../shared/utils/atlasRules'
 import type { ProspectStatus, ScoutArea } from '../../shared/utils/scouts'
 import { SCOUT_RULES } from '../../shared/utils/scoutRules'
@@ -214,13 +214,39 @@ const coverLimits = async () => {
   return { located: located == null ? null : Number(located), bookable: bookable == null ? null : Number(bookable) }
 }
 
-/** What R23 is measured by (`atlas_coverage`), worked out in this one place; the measures' job reads it (#1087) */
-export async function atlasMeasure() {
+/** The grid R23 is judged by: retired kinds aren't asked for */
+async function measured() {
   const org = await platformOrg()
   const db = getAdminDB()
   const { edgeMetres } = await atlasSettings()
-  const [{ known, areas }, categories, limits] = await Promise.all([readAtlas(org.id, edgeMetres, db), atlasCategories(db), coverLimits()])
-  return coverageParts(atlasCoverage(coverEntries(known), areas, categories.filter(c => !c.retired), limits))
+  const [{ known, areas }, all, limits] = await Promise.all([readAtlas(org.id, edgeMetres, db), atlasCategories(db), coverLimits()])
+  const categories = all.filter(c => !c.retired)
+  return { known, categories, coverage: atlasCoverage(coverEntries(known), areas, categories, limits) }
+}
+/** What R23 is measured by (`atlas_coverage`), worked out in this one place; the measures' job reads it (#1087) */
+export async function atlasMeasure() {
+  return coverageParts((await measured()).coverage)
+}
+
+/**
+ * What is behind R23's figure in the control room (#1246), from the atlas as
+ * it is now: for the share, each open area and kind, short or not; for one
+ * count (`located:<area>:<kind>`), the experiences in it. A name and a stage,
+ * never a contact, a rate or a note (D455).
+ */
+export async function atlasBehind(part: string) {
+  const { known, categories, coverage } = await measured()
+  const kindName = new Map(categories.map(c => [c.key, c.name]))
+  const [what, areaId, category] = part.split(':')
+  if (what === 'located' || what === 'bookable') {
+    const row = coverage.rows.find(r => r.areaId === areaId)
+    const inCell = row && category && kindName.has(category) ? known.filter(k => k.facts.areaId === areaId && k.facts.category === category && countsAs(k, what)) : []
+    return {
+      cell: row ? `${row.area} · ${kindName.get(category!) ?? category}` : null,
+      experiences: inCell.map(k => ({ id: k.id, name: k.facts.name, stage: k.stage })).sort((a, b) => a.name.localeCompare(b.name))
+    }
+  }
+  return { cells: coverage.rows.flatMap(r => r.cells.map(c => ({ label: `${r.area} · ${kindName.get(c.category)}`, located: c.located, bookable: c.bookable, gap: c.gap }))) }
 }
 
 /** The organisation is asked for first, outside any transaction: with a second connection inside one, a few people at once would hold them all */

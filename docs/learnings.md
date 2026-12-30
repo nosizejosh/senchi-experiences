@@ -638,3 +638,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Now |
 |---|---|---|
 | After one check was cut off by a time limit, the next nine all failed with 401 on sign-in | Checks that change settings turn two-step sign-in on for the admin and put it back at the end. A killed one never gets there | Give a check time to finish: `trip-days-check.mjs` takes about five minutes. If one was killed, drop the database and seed it again before the next, and read nothing into the failures in between |
+
+## A figure with no number in CI was never checked (30 Dec 2026, #1246)
+
+| What happened | Why | Now |
+|---|---|---|
+| Once a scout area was open, "what's behind" R23's atlas coverage was a 404 | `control-room-check.mjs` asks behind every figure that has a number. CI opens no area, so R23 had none and was skipped. It showed on a reused local database | The check opens an area and puts some of the atlas in it. A measure that has no number on a fresh database needs the check to make it one |
