@@ -41,6 +41,8 @@ const LABELS: Record<string, string> = {
   // Partner pages (#64)
   'partner': 'To answer',
   'trips': 'Trips',
+  'drivers': 'Drivers',
+  'trip-days': 'Trip days',
   'money': 'Your money'
 }
 

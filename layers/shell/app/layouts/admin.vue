@@ -48,6 +48,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   onSelect: () => {
     open.value = false
   }
+}] : []), ...(orgProfile.value?.tripDays ? [{
+  // Today's and tomorrow's trips for whoever is on duty (#1112, D474)
+  label: 'Trip days',
+  icon: 'i-lucide-route',
+  to: `/admin/${tenantSlug.value}/trip-days`,
+  onSelect: () => {
+    open.value = false
+  }
 }] : []), ...(isPartnerOrg.value ? [
   ...(partnerOnly.value ? [] : [{
     label: 'To answer',
@@ -70,6 +78,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     label: partnerOnly.value ? 'Trips' : 'Partner trips',
     icon: 'i-lucide-calendar-days',
     to: `/admin/${tenantSlug.value}/partner/trips`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
+    // Who drives each of its pick-ups (#1112, R27)
+    label: partnerOnly.value ? 'Drivers' : 'Partner drivers',
+    icon: 'i-lucide-car',
+    to: `/admin/${tenantSlug.value}/partner/drivers`,
     onSelect: () => {
       open.value = false
     }
