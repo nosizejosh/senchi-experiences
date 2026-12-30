@@ -28,14 +28,15 @@ let retryAfter = 0
 export async function runThemeBundleAlerts(now = new Date()): Promise<{ raised: number, cleared: number, told: number, notSent: number }> {
   const db = getAdminDB()
   const missing = Object.entries(await bookableThemesMissingProducts()).flatMap(([theme, list]) => list.map(b => ({ theme, product: b.product, label: b.label, reason: b.reason })))
-  const rows = await db.select().from(themeBundleAlert).where(isNull(themeBundleAlert.clearedAt))
-  const open: OpenGap[] = rows.map(r => ({ id: r.id, themeSlug: r.themeSlug, productSlug: r.productSlug, label: r.label, reason: r.reason, notifiedAt: r.notifiedAt, notifiedVia: r.notifiedVia, remindedAt: r.remindedAt }))
+  const readOpen = async (): Promise<OpenGap[]> => (await db.select().from(themeBundleAlert).where(isNull(themeBundleAlert.clearedAt)).orderBy(themeBundleAlert.firstSeenAt)).map(r => ({ id: r.id, themeSlug: r.themeSlug, productSlug: r.productSlug, label: r.label, reason: r.reason, notifiedAt: r.notifiedAt, notifiedVia: r.notifiedVia, remindedAt: r.remindedAt }))
+  const open = await readOpen()
   const plan = planGaps(missing, open)
   if (plan.raise.length) {
     await db.insert(themeBundleAlert).values(plan.raise.map(g => ({ themeSlug: g.theme, productSlug: g.product, label: g.label.slice(0, 200), reason: g.reason.slice(0, 200) }))).onConflictDoNothing()
   }
   if (plan.clear.length) await db.update(themeBundleAlert).set({ clearedAt: now }).where(and(inArray(themeBundleAlert.id, plan.clear), isNull(themeBundleAlert.clearedAt)))
-  const stillOpen = (await db.select().from(themeBundleAlert).where(isNull(themeBundleAlert.clearedAt)).orderBy(themeBundleAlert.firstSeenAt)).map(r => ({ id: r.id, themeSlug: r.themeSlug, productSlug: r.productSlug, label: r.label, reason: r.reason, notifiedAt: r.notifiedAt, notifiedVia: r.notifiedVia, remindedAt: r.remindedAt }))
+  // Read again only when this run changed them: it runs every minute (#1241)
+  const stillOpen = plan.raise.length || plan.clear.length ? await readOpen() : open
   const { themeBundleAgainDays } = await rulesNow(REMINDER_RULES)
   const { first, again } = dueGaps(stillOpen, now, themeBundleAgainDays)
   if (!first.length && !again.length) return { raised: plan.raise.length, cleared: plan.clear.length, told: 0, notSent: 0 }

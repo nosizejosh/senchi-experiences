@@ -4,7 +4,7 @@ import type { H3Event } from 'h3'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireAuth } from '~~/server/utils/auth'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
-import { bookableBlockers, rowToRecord, statusOrBundleChanged, themeRecordSchema, type BundleBlocker, type ThemeRecord } from '../../shared/utils/themeRules'
+import { bookableBlockers, statusOrBundleChanged, themeRecordSchema, type BundleBlocker, type ThemeRecord } from '../../shared/utils/themeRules'
 
 /**
  * System → Themes editing (#124, D120–D122). The live theme is the `theme`
@@ -80,9 +80,9 @@ export function parseRecord(body: unknown): ThemeRecord {
  * Catalogue warns before a product in a bookable bundle is unpublished.
  */
 export async function bookableThemesMissingProducts() {
-  const rows = await getAdminDB().select().from(theme).where(eq(theme.status, 'bookable'))
-  // A record has no slug: keep the row's beside it
-  const records = rows.map(row => ({ slug: row.slug, record: rowToRecord(row) }))
+  // The bundle alone: a job asks every minute, and whole themes were 33 MB a day out of the database (#1241)
+  const rows = await getAdminDB().select({ slug: theme.slug, status: theme.status, bundle: theme.defaultBundle }).from(theme).where(eq(theme.status, 'bookable'))
+  const records = rows.map(({ slug, status, bundle }) => ({ slug, record: { status: status as ThemeRecord['status'], defaultBundle: (bundle ?? []) as unknown as ThemeRecord['defaultBundle'] } }))
   const { known, published } = await bundleStates(records.flatMap(r => r.record.defaultBundle.map(b => b.product)))
   const out: Record<string, BundleBlocker[]> = {}
   for (const { slug, record } of records) {

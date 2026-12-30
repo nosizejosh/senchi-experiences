@@ -74,6 +74,17 @@ export function withLines(body, lines) {
   return String(body).replace(/^- Commands run, with their result lines:[^\r\n]*/m, label => [label, ...lines].join('\n'))
 }
 
+/**
+ * A migration this branch adds with a number below the base's newest: db:generate
+ * reads the highest file as the newest, so it fails until the chain renumbers it (#1133)
+ */
+export function behindNewest(added, onBase) {
+  const numbers = files => files.map(f => f.match(/(?:^|\/)(\d{4})_[^/]*\.sql$/)?.[1]).filter(Boolean).sort()
+  const mine = numbers(added)[0]
+  const newest = numbers(onBase).at(-1)
+  return mine && newest && mine < newest ? `migration ${mine} is below the base's newest, ${newest}: leave the pull request a draft until the chain has renumbered it` : ''
+}
+
 function run(cmd, args, opts = {}) {
   // npm and gh are .cmd files on Windows, which need a shell
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' && cmd === 'npm', stdio: ['ignore', 'pipe', 'pipe'], ...opts })
@@ -120,6 +131,9 @@ async function main(number) {
   const summary = stripVTControlCharacters(l.out).match(/\d+ problems? \([^)]*\)/)?.[0] ?? (l.status === 0 ? '0 problems' : 'it failed')
   note(l.status === 0, `\`npm run lint\`: ${summary}`, l.status === 0 ? [] : stripVTControlCharacters(l.out).trim().split(/\r?\n/).slice(-15))
 
+  const base = pr.base.ref
+  git('fetch', '-q', 'origin', base)
+
   const g = run('npm', ['run', 'db:generate'], { env, timeout: 120_000 })
   const written = git('status', '--porcelain', MIGRATIONS)
   if (written) {
@@ -127,10 +141,9 @@ async function main(number) {
     git('clean', '-fdq', '--', MIGRATIONS)
   }
   const none = g.status === 0 && !written && /No schema changes/.test(g.out)
-  note(none, `\`npm run db:generate\`: ${none ? 'No schema changes' : 'the schema and the newest snapshot differ (undone again here)'}`, none ? [] : [...written.split('\n').filter(Boolean), ...g.out.trim().split(/\r?\n/).slice(-8)])
+  const behind = none ? '' : behindNewest(git('diff', '--name-only', '--diff-filter=A', `origin/${base}...HEAD`, '--', MIGRATIONS).split('\n'), git('ls-tree', '--name-only', `origin/${base}`, `${MIGRATIONS}/`).split('\n'))
+  note(none, `\`npm run db:generate\`: ${none ? 'No schema changes' : behind || 'the schema and the newest snapshot differ (undone again here)'}`, none ? [] : [...written.split('\n').filter(Boolean), ...g.out.trim().split(/\r?\n/).slice(-8)])
 
-  const base = pr.base.ref
-  git('fetch', '-q', 'origin', base)
   for (const { ok, line, more } of readyLines(scan({ since: `origin/${base}` }))) note(ok, line, more)
 
 

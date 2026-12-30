@@ -318,22 +318,27 @@ for (const path of ['/', `/trail/${SLUG}`, '/plan/lake-day-out']) {
 const albumCode = /\/g\/([a-z0-9]{12})\/memories/.exec(process.env.ALBUM_PAGE ?? '')?.[1]
 if (process.env.ALBUM_PAGE !== undefined || process.env.ALBUM_KEY !== undefined) {
   const key = (process.env.ALBUM_KEY ?? '').trim()
-  expect(!!albumCode && !!key, 'an album and its key to add to')
+  const leaves = 'run the smoke step "Memories, a group trip\'s private album" first, on this database (it leaves .memories-page and .memories-key)'
+  expect(!!albumCode && !!key, albumCode && key ? 'an album and its key to add to' : `an album and its key to add to: ${leaves}`)
   const { ctx, page } = await phone()
   await ctx.addInitScript(([c, k]) => localStorage.setItem(`senchi:album:${c}`, JSON.stringify({ key: k, keptUntil: '2099-01-01' })), [albumCode, key])
   const count = async () => (await (await fetch(`${base}/api/memories/${albumCode}`, { headers: { 'x-memory-key': key } })).json()).items?.filter(i => i.kind === 'clip').length ?? -1
   const had = await count()
-  await open(page)
-  await page.getByRole('button', { name: /Practise where you are/ }).click()
-  await page.locator('video.feed').waitFor()
-  await face(page, 40)
-  await page.getByRole('button', { name: /^Record a clip/ }).click()
-  await page.getByText(/Recording 0:0[2-9]/).waitFor({ timeout: 15_000 })
-  await page.getByRole('button', { name: 'Stop recording' }).click()
-  await page.getByRole('button', { name: 'Add to our album' }).click()
-  await page.getByText(/^(It's in your group's album|The album didn't take it|It couldn't be added|No signal yet)/).waitFor({ timeout: 20_000 })
-  const said = await page.locator('.clip [role=status]').innerText()
-  expect(said.startsWith('It\'s in your group\'s album') && (await count()) === had + 1, `Add to our album puts it there (${said}; clips ${had} to ${await count()})`)
+  expect(had >= 0, had >= 0 ? 'that album answers' : `that album doesn't answer: its files may be from another database, so ${leaves}`)
+  // Without an album there is no button to wait for: say why above, and walk on
+  if (had >= 0) {
+    await open(page)
+    await page.getByRole('button', { name: /Practise where you are/ }).click()
+    await page.locator('video.feed').waitFor()
+    await face(page, 40)
+    await page.getByRole('button', { name: /^Record a clip/ }).click()
+    await page.getByText(/Recording 0:0[2-9]/).waitFor({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Stop recording' }).click()
+    await page.getByRole('button', { name: 'Add to our album' }).click()
+    await page.getByText(/^(It's in your group's album|The album didn't take it|It couldn't be added|No signal yet)/).waitFor({ timeout: 20_000 })
+    const said = await page.locator('.clip [role=status]').innerText()
+    expect(said.startsWith('It\'s in your group\'s album') && (await count()) === had + 1, `Add to our album puts it there (${said}; clips ${had} to ${await count()})`)
+  }
   await ctx.close()
 }
 else console.log('not run: a clip into an album (give ALBUM_PAGE and ALBUM_KEY)')

@@ -38,6 +38,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, notify, person, refundNotice, runJob, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { sameDayFor } from './lib/new-day.mjs'
 import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -67,6 +68,8 @@ const tells = (text, words = /Instay|0066/) => {
   return at < 0 ? null : plain.slice(Math.max(0, at - 40), at + 20)
 }
 const NOTE = `No fish ${suffix}`
+// The stay, its orders and the host's Today are all for the day the check starts on (#1051)
+await sameDayFor(3)
 const today = new Date().toISOString().slice(0, 10)
 const plus = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'

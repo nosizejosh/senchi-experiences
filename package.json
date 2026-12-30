@@ -91,6 +91,9 @@
     "@mapbox/node-pre-gyp": {
       "tar": "^8.1.8"
     },
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.12"
+    },
     "js-beautify": {
       "glob": "^14.0.9"
     }

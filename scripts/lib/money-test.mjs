@@ -249,6 +249,9 @@ export async function runJob(db, boss, queue, data = {}, { ends = ['completed'],
   return state
 }
 
+/** Wakes the server's worker for a job written or changed with SQL, as pg-boss's own `send()` does: left alone it is asked for every 25 seconds, or five minutes for a night's job (D465) */
+export const wakeWorker = (db, queue) => db.query(`SELECT pg_notify('pgboss_' || left(encode(sha224('pgboss'::bytea), 'hex'), 24), $1)`, [queue])
+
 export const inDays = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 
 /** Saves a product as its page does when the price changes (#710): the version just read, and a reason. The caller has two-step sign-in on */

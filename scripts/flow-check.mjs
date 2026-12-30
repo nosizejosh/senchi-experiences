@@ -254,8 +254,10 @@ try {
     expect((await sheet.locator('[data-tile]').evaluateAll(els => els.map(e => e.dataset.tile))).slice(0, 2).join() === 'celebrating,escaping', 'Tell me: other words, another answer: nothing fits, so a celebration or a getaway')
     await axeOn(ph, 'Tell me, nothing fits')
     await ph.keyboard.press('Escape')
-    await settled()
-    expect(await sheet.count() === 0 && await ph.evaluate(() => document.activeElement?.id) === 'tell-me' && await ph.evaluate(() => scrollY) === wasAt && new URL(ph.url()).pathname === '/', 'Tell me: Escape closes it, back in the box, the page where it was')
+    // The sheet slides away before it closes: wait for that, not for a fixed time (#1032, #980)
+    await ph.waitForFunction(y => !document.querySelector('dialog.slide-sheet') && document.activeElement?.id === 'tell-me' && scrollY === y && location.pathname === '/', wasAt, { timeout: 8000 }).catch(() => {})
+    const after = await ph.evaluate(() => ({ sheets: document.querySelectorAll('dialog.slide-sheet').length, focus: document.activeElement?.id || document.activeElement?.tagName, y: scrollY, path: location.pathname }))
+    expect(after.sheets === 0 && after.focus === 'tell-me' && after.y === wasAt && after.path === '/', `Tell me: Escape closes it, back in the box, the page where it was (${JSON.stringify(after)}, was at ${wasAt})`)
     // The mic: what was heard opens the sheet too
     await ph.locator('#tell-me').fill('')
     await ph.evaluate(() => { window.__say = 'a birthday for my wife' })
