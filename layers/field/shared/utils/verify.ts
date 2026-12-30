@@ -100,7 +100,7 @@ export const waitsFrom = (r: Waits): string | null => r.stage === 'call' ? r.sen
 export const hoursBetween = (from: string, to: string) => Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 3_600_000))
 export const waitWords = (hours: number) => hours < 1 ? 'Less than an hour' : hours < 48 ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : `${Math.floor(hours / 24)} days`
 /** Waiting longer than the settings allow. A passed one has no limit: it waits for an agreement */
-export function isLate(r: Waits, rules: Pick<VerifyRules, 'callDays' | 'testDays'>, now: string): boolean {
+export function isPackLate(r: Waits, rules: Pick<VerifyRules, 'callDays' | 'testDays'>, now: string): boolean {
   const from = waitsFrom(r)
   if (!from || r.stage === 'passed') return false
   return hoursBetween(from, now) >= Number(r.stage === 'call' ? rules.callDays : rules.testDays) * 24

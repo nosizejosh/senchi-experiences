@@ -497,7 +497,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R37', area: 'risk', name: 'Fixes finished on time',
-    waits: '#1126',
     measure: 'capa_clocks', measures: 'Each fix against its clocks: contained, cause found, closed, checked again.',
     limits: [
       { key: 'containHours', kind: 'number', label: 'Contained within', unit: 'hours', min: 1, max: 168 },
@@ -509,7 +508,8 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { containHours: 24, causeDays: 7, closeDays: 30, checkDays: 60, overdue: 5 },
     cross: s => Number(s.causeDays) > Number(s.closeDays) || Number(s.closeDays) > Number(s.checkDays) ? 'The clocks run in order: cause, closed, checked again.' : null,
     checked: 'daily', response: 'Tell the owner which fixes are late and at which step.',
-    level: [on('level', 'A clock run out, or too many late', 1)], owner: PLATFORM_OWNER
+    level: [on('level', 'A clock run out, or too many late', 1)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Every corrective action keeps to these clocks, and its owner is told once when it runs past one.', code: 'layers/rules/server/utils/correctiveActionLook.ts', decision: 'D478', whole: true }]
   },
   {
     id: 'R38', area: 'risk', name: 'Risks looked at, papers renewed',

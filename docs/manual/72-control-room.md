@@ -61,6 +61,10 @@ Licences, registrations, cover and tax filings, with the day each lapses.
 
 A review or a paper that is due is a task for its owner: R38 has a button that leads to them. Doing it ends the task. Both numbers of days are R38's, in **System → Rules**.
 
+## Fixes
+
+R37 says how many corrective actions run late, and at which step. Its button says how many are open, late and came back, and leads to them ([83](83-corrective-actions.md)).
+
 ## Change how it reads
 
 At the bottom: how close counts as **Close**, how many days a trend shows, how old a number may be, how old one read each hour may be, when a stop date counts as close, and the day the week's summary ends on. It needs two-step sign-in and a reason. The limits themselves are in **System → Rules** ([71](71-rules.md)).

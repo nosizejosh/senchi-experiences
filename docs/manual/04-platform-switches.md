@@ -19,7 +19,7 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 | --- | --- | --- |
 | `NUXT_TENANT_SIGNUP_ENABLED` | `false` | `true` lets any business make an account and apply to sell. It is no host until a sys-admin approves its application in System → Organisations ([02 Organisations](02-organisations.md#businesses-that-signed-themselves-up-82brands)). `false`: invitation only. |
 | `NUXT_PAYOUTS_ENABLED` | `false` | `true` lets sys-admins send partner payouts, lets partners set where they're paid, and lets System → Payments' **Partner payouts** pay partners at checkout (#67). Leave `false` except while paying or testing. |
-| `NUXT_GITHUB_ISSUES_TOKEN` | not set | The Test Lab opens a GitHub issue when a tester's failure is accepted (D64, #283 for how to make the token). Not set: reports can still be accepted, with no issue or linked by number. |
+| `NUXT_GITHUB_ISSUES_TOKEN` | not set | The Test Lab opens a GitHub issue when a tester's failure is accepted (D64, #283 for how to make the token). Not set: reports can still be accepted, with no issue or linked by number. Corrective actions use it to read the security scan's issues, and do without it when it isn't set ([83](83-corrective-actions.md)). |
 | `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET` | unset | Both set: "Continue with Google" appears on sign-in. Invitations still apply. |
 | `NUXT_PAYSTACK_SECRET_KEY` | test key | `sk_test_…` until go-live, then `sk_live_…` (slice 5). |
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | unset | Set once Paystack shows a webhook signing secret; until then the older signature is checked. |

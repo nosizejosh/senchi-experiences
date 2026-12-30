@@ -1,6 +1,6 @@
 # Senchi test plan: rules
 
-Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432) and System → Control room with its risks (#1088, #1125, D446 to D448). Expected results were worked out by running the code: `scripts/rulebook-check.mjs`, `scripts/rule-entries-check.mjs`, `scripts/control-room-check.mjs`, `scripts/risk-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
+Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432), System → Control room with its risks (#1088, #1125, D446 to D448) and System → Corrective actions (#1126, D478, D479). Expected results were worked out by running the code: `scripts/rulebook-check.mjs`, `scripts/rule-entries-check.mjs`, `scripts/control-room-check.mjs`, `scripts/risk-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
 
 ## 0. Test data
 
@@ -41,7 +41,7 @@ Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432
 **Steps:**
 1. Choose **Pending a measure**, then **Measured**.
 
-**Expected:** Seven wait: R22, R23, R24, R25, R27, R28 and R37. Eighteen are measured, R1, R2, R3, R8 and R38 among them. **Partly measured** has R19 and R30, and each says which part when opened.
+**Expected:** Six wait: R22, R23, R24, R25, R27 and R28. Eighteen are measured, R1, R2, R3, R8 and R38 among them. **Partly measured** has R19 and R30, and each says which part when opened.
 
 ## B. Changing one
 
@@ -330,3 +330,79 @@ What the numbers are depends on the bookings there are. These check that the pag
 1. As a sys-admin without two-step sign-in, press **Approve** on somebody else's request.
 
 **Expected:** "Two-step sign-in required", and it still waits.
+
+## H. Corrective actions
+
+For these, have a paid test booking whose trip was yesterday (the Test Lab's tools make one), and another paid one of GH₵600 or more.
+
+### H1. Nothing to do yet · 2 min · sysadmin
+**Steps:**
+1. Open **System → Corrective actions**. Open **What opens one, and how long each step may take**.
+
+**Expected:** Four counts: Open, Late, Came back and To check. If nothing has gone wrong since the app started looking, all are 0 and it says from which day it looks. There is no button to add one. By default the steps are 24 hours, 7 days and 30, and it is looked at again 30 days after it closed.
+
+### H2. A low rating opens one · 4 min · sysadmin
+**Steps:**
+1. As the guest of yesterday's booking, give a stop 2 stars on the booking page.
+2. In System → Corrective actions press **Look now**, wait a few seconds and refresh.
+3. Press **Look now** again and refresh.
+
+**Expected:** One record, "2 stars for" and the stop's name, at **Contain it**, by this time tomorrow, with the booking's code and no guest's name. The second look adds nothing.
+
+### H3. Goodwill, under and at the amount · 4 min · sysadmin
+**Steps:**
+1. In System → Payments refund GH₵499 of the larger booking as a goodwill. **Look now**, and refresh.
+2. Refund GH₵1 more of it. **Look now**, and refresh.
+
+**Expected:** Nothing after the first. After the second, one record: "GH₵500 went back as goodwill".
+
+### H4. The guest's name is refused · 2 min · sysadmin
+**Steps:**
+1. Open H2's record. Write a sentence with the guest's name and press **It is contained**.
+2. Put a phone number in its place, and try again.
+3. Use the booking's code instead.
+
+**Expected:** "Leave the guest's name out. The booking's code is enough." Then "Leave phone numbers and email addresses out. The booking's code is enough." Then it is contained, and asks for the cause.
+
+### H5. It can't close without something lasting · 6 min · sysadmin
+**Steps:**
+1. On the same record choose a cause and say why. On **Put it right** tick **It changed the app's code** and leave the pull request empty.
+2. Untick it, and save the step.
+3. On **Stop it coming back** choose **A rule's limit**.
+4. In System → Rules change R12's limit to 4, with a reason. Open the record again, choose **A rule's limit**, and choose the change.
+5. Say what changed and press **Close it**.
+
+**Expected:** With the box ticked the button waits for a pull request. Before the change the list says "Nothing of this kind has changed since this opened". After it, the list has R12's change from 3 to 4. The record closes and is under **Closed, and being watched**, looked at again 30 days from today. Put R12's limit back to 3 after.
+
+### H6. It came back · 3 min · sysadmin
+**Steps:**
+1. Open the record you closed. Read the box under the steps.
+2. Write how you know, and press **It came back**.
+
+**Expected:** There is no **It held** yet: it is too soon. After **It came back** the record is at **Contain it** again, with **Came back** beside it, **Came back** counts 1, and what you did the first time is under **What happened**, round 1.
+
+### H7. A wrong AI answer · 3 min · sysadmin
+**Steps:**
+1. In System → Concierge open a saved chat. Under one of the concierge's answers press **This answer was wrong**, say what it should have said, and press **Open a corrective action**.
+2. Press the link that takes its place.
+
+**Expected:** "Corrective action #" and its number "opened". The guest's own messages have no such button. The link opens that record.
+
+### H8. The control room · 2 min · sysadmin
+**Steps:**
+1. Open **System → Control room** and find R37.
+
+**Expected:** **Inside** when none is late, with **Running late** 0. Its button says how many are open, late and came back, and opens the page.
+
+### H9. Whose they are · 3 min · sysadmin
+**Steps:**
+1. At the bottom of Corrective actions, give **Low rating** to another sys-admin, with a reason, and save.
+
+**Expected:** The open low rating has their name. Without two-step sign-in it is refused.
+
+### H10. A day called off · 4 min · sysadmin
+**Steps:**
+1. In System → Payments' test console, or as a guest, pay for a new test booking of GH₵600 or more. Cancel it as the guest. **Look now**, and refresh.
+2. Pay for another one like it. In Bookings open it, and cancel it with a full refund. **Look now**, and refresh.
+
+**Expected:** Nothing after the first: a guest's own cancellation is no failure. After the second, one record whose title ends "went back when the day was called off", with the booking's code.
