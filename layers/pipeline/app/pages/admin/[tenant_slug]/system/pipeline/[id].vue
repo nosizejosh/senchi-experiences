@@ -146,14 +146,17 @@ const took = (q: Quote) => q.quotedAt ? `Quoted in ${hoursInWords(quoteHours(q.a
       </div>
 
       <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <UCard>
-          <form class="space-y-4" @submit.prevent="save">
-            <PipelineFields v-model="draft" :owners="data.owners" :owner-name="data.lead.ownerName" />
-            <div class="flex justify-end">
-              <UButton type="submit" label="Save" :loading="saving" :disabled="!changed.length || draft.name.trim().length < 2" />
-            </div>
-          </form>
-        </UCard>
+        <div class="space-y-4">
+          <UCard>
+            <form class="space-y-4" @submit.prevent="save">
+              <PipelineFields v-model="draft" :owners="data.owners" :owner-name="data.lead.ownerName" />
+              <div class="flex justify-end">
+                <UButton type="submit" label="Save" :loading="saving" :disabled="!changed.length || draft.name.trim().length < 2" />
+              </div>
+            </form>
+          </UCard>
+          <SalesDeskPanel :id="id" :name="data.lead.name" @changed="refresh" />
+        </div>
 
         <div class="space-y-4">
           <UCard v-if="becomesCompany(data.lead.kind) && (data.company || data.lead.stage === 'won')">
