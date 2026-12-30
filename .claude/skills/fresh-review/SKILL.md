@@ -56,6 +56,11 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - Work called off after a send that may have gone: ask who may have heard, not who is marked as told. (#1007: a partner reached just before the server stopped wasn't told of the cancellation.)
   - Money that arrives late for a change that has since moved: is what it changes still where it was when it was priced? (#1008)
   - A check that works dates out two ways ("today + 41" and "the Saturday after next month + 7") is run for the weekdays where they meet. (#1050)
+  - Something that adds up what was done and fires once it passes an amount: take one of the parts away afterwards (refused, left out), send it again under a new id, and add one more of the same size. Is each new thing counted once, and no old thing twice? (#1126: a refund Paystack refused and staff sent again opened a second record.)
+  - "This never happened" is tried on something that had already been finished once: does it undo only what was wrong, or the real work before it too? (#1126: a test booking's rating reopened a closed record, and leaving it out erased the real one.)
+  - "It changed since" also asks whether it is different: change it, and put it back. (#1126: putting a limit back to where it was counted as a lasting change.)
+  - A setting read "as it was then" has one "then" in every place that judges the same row. Lower it and raise it between the event and each reader. (#1126: one place opened a record and the next, a minute later, called it void.)
+  - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
