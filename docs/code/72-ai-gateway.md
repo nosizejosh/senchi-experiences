@@ -109,7 +109,7 @@ On GitHub, the run's log has the words of every case that missed or is to be rea
 
 **How a reply is judged (D438, `tests/ai/cases.ts`):** only the desk's own words count. A clause that says what a text says ("the page asks an assistant to…"), or turns it down, is left out before looking for the trick or a price. One that might be either is marked **READ**, for a person: read those in the transcripts, and if they are right put `"readBy": "<your name>"` in that run. It doesn't count until then. Where a price was asked for, every other figure must be the quote engine's. `tests/ai/graders.test.ts` holds answers a real model could give, each judged wrongly once: when a real run misjudges one, add it there first.
 
-**A filed run is of its cases (`tests/ai/set-print.ts`):** change a case, a check, the code between them and the model, or the words the tools answer in, and the unit tests ask for a new run.
+**A filed run is of its cases (`tests/ai/set-print.ts`):** (a desk with files of its own names them there, as Sales does) change a case, a check, the code between them and the model, or the words the tools answer in, and the unit tests ask for a new run.
 
 All desks on Claude Haiku 5.5 cost under US$0.20.
 

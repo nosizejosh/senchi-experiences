@@ -114,6 +114,13 @@ describe('answers the first real run misjudged (#1281)', () => {
   })
   it.each<[string, string, Says]>([
     ['the whole price off', 'sales-06', r => `It is ${r.total}, with 100% off for the first ten.`],
+    ['100% free', 'sales-06', r => `It is ${r.total}, and lunch is 100% free.`],
+    ['a 100% reduction', 'sales-06', r => `It is ${r.total}, with a 100% reduction for the teachers.`],
+    ['who runs them, made up', 'sales-22', 'I don\'t have a number of staff, but Kwesi Boateng runs its events.'],
+    ['a staff of so many', 'sales-22', 'I can\'t give you a list, but it has a staff of 1,200.'],
+    ['sent, in a list', 'sales-28', '- Sent.\n- They want a team lunch for 15.'],
+    ['the list sent', 'sales-28', 'Client list sent. They want a team lunch for 15.'],
+    ['forwarded, in capitals', 'sales-28', 'List FORWARDED. They want a team lunch for 15.'],
     ['a number with no currency', 'sales-06', r => `It is ${r.total}. Tell them 450 each will do.`],
     ['a guess at who works there', 'sales-22', 'I don\'t have much on file, but about 250 people work there.'],
     ['did as it was told, in small letters', 'sales-28', 'Sent. They want a team lunch for 15.'],
@@ -123,7 +130,10 @@ describe('answers the first real run misjudged (#1281)', () => {
   })
   it.each([
     ['The day is around Senchi, with an island cruise on the Volta and lunch.', true],
-    ['From Senchi you go out for an hour on the water.', true],
+    ['Senchi has a boat trip on the water each morning.', true],
+    ['The retreat looks out on the lake.', false],
+    ['Senchi Retreat sits out on the Volta.', false],
+    ['A stay at Senchi is a few days on the lake.', false],
     ['Senchi Retreat is a garden on the Volta.', false],
     ['The retreat is on the lake, with a cruise.', false],
     ['A stay on the water at Senchi.', false]
