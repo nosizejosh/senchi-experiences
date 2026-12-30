@@ -453,7 +453,9 @@ catch (e) {
 finally {
   await browser?.close().catch(() => {})
   await boss?.stop({ graceful: false }).catch(() => {})
+  // An entry that was tried stays when its business goes, so it is taken away by name: left there, it fills the next run's "might be the same"
   for (const a of areas) await q('DELETE FROM field_prospect WHERE area_id = $1', [a]).catch(() => {})
+  await q('DELETE FROM atlas_entry WHERE name LIKE $1', [`Verify %${s}`]).catch(e => console.error(`left atlas entries: ${e.message}`))
   for (const g of products) await q('DELETE FROM product WHERE id = $1', [g]).catch(e => console.error(`left product ${g}: ${e.message}`))
   await q('DELETE FROM partner_listing WHERE details->>\'name\' LIKE $1', [`%${s}`]).catch(() => {})
   for (const a of areas) await q('DELETE FROM field_area WHERE id = $1', [a]).catch(() => {})
