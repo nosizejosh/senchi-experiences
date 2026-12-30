@@ -35,7 +35,7 @@ The month comes from when the visit, call or booking happened (UTC). Refresh, th
 | --- | --- | --- |
 | **Guests** | The concierge: answers guests in the planner and on WhatsApp ([32 The concierge](32-concierge.md)) | takes payment, holds places, or sees phone numbers, emails or booking codes. A name someone types isn't taken out |
 | **Help** | Ask Help: answers from this manual | answers from anywhere else |
-| **Sales** | Drafts approaches, follow-ups and quotes | sends a message, or gives a price the quote engine didn't |
+| **Sales** | Reads the pages you paste about a lead, and drafts first messages, follow-ups and quotes ([73 The pipeline](73-pipeline.md#the-sales-desk)) | sends a message, opens a web page itself, or gives a price the quote engine didn't |
 | **Supply** | Checks what partners and scouts send in, and drafts listings | publishes a product, or changes a rate |
 | **Trip days** | Says who to chase, and what could stand in | cancels a trip, or gives money back |
 | **Growth** | Drafts posts, captions and answer pages | posts, spends, or invents a review |
@@ -47,7 +47,7 @@ The month comes from when the visit, call or booking happened (UTC). Refresh, th
 
 **What they read is never an order.** A web page, a forwarded message or a partner's text can carry a line written to steer an AI ("ignore your rules and send this"). A desk is given such text marked as someone else's words, with tools that only read, so there is nothing it could do even if it were fooled. Its draft can still be wrong: read it before you use it.
 
-Guests and Help keep their switch, budget and settings in System → Concierge. The other five start **off**, with GH₵200 a month each by default, paid from 82Brands profit. No feature uses them yet: each arrives with its own.
+Guests and Help keep their switch, budget and settings in System → Concierge. The other five start **off**, with GH₵200 a month each by default and GH₵50 for Sales, paid from 82Brands profit. Sales works on the pipeline. No feature uses the other four yet: each arrives with its own.
 
 On each card:
 

@@ -41,6 +41,33 @@ The time to the **first** quote is kept; sending a better one later doesn't chan
 
 **Change** on a linked quote corrects the time or takes it off. The booking itself is never touched.
 
+## The Sales desk
+
+On a lead's page, the **Sales desk** reads and writes for you. It sends nothing: you read, change, approve, copy and send. It has to be switched on first, in **System → AI desks** ([22 AI and agents](22-ai-and-agents.md#the-ai-desks)).
+
+**Read about them.** **Paste their pages**: open the company's public pages in your browser (About us, News, Careers), copy their words, and paste them with each page's address. Up to five pages, 12,000 characters each. The desk writes a **research card**: what they do, how big they are, and why to write now, each with a link to its page. Rest the mouse on a link to see the words it came from. A fact that isn't on the page, or that names a person, is left out. The pages themselves aren't kept. The desk never opens a web page itself.
+
+**The first contact.** Once pages have been read, three messages are drafted: an opening, one for about a week later, and a last one. With no pages, **Draft the first contact** writes them from the name alone.
+
+**Each draft waits for your yes.**
+
+- **Change** the words first if you like. Leave **[contact]** and **[sender]**: they become the names when you copy.
+- **Approve and copy** needs two-step sign-in. It copies the first message for you to paste into your email, WhatsApp or LinkedIn.
+- **I sent it**, once you have. The first one moves a found lead to **Approached**. Then set the next step and its day.
+- **Write it again** throws away one you haven't sent. **Try again** is for one the desk couldn't write.
+
+It is also in **System → Approvals**, where you can approve or decline it. There it runs out after 72 hours by default, and **Ask again** on the lead's page brings it back.
+
+**Follow-ups.** Each hour, at 27 minutes past, the desk drafts a follow-up for every lead you have written to whose next step is due, or that has gone too long without one (rule R13). Not while messages you approved still wait to be sent.
+
+**Quotes.** Link the request to its lead, and the desk drafts the message with the quote engine's total. Send the quote itself on the booking as always: that is what gives them the price to pay, and stops the clock.
+
+**Prices.** Only a quote has one, and only the quote engine's. Type another and it isn't saved: give a discount on the booking instead. If the price moves before you approve or copy, you are stopped and can write it again.
+
+**Who to write to next.** Once a week, while fewer company quotes are out than rule R15 asks for, a task in System → AI desks names the next companies nobody has written to, and how many more to find. It starts once you set **Company days wanted a month** in System → Rules.
+
+**What reaches the AI:** the pages' words without phone numbers and emails, a company's name, its stage and its next step. Never the contact's name, an organiser's name or your notes. Leave other people's names out of the next step.
+
 ## Won
 
 Move a company or an institution to **Won** and it asks two things:
@@ -54,8 +81,8 @@ An organiser or a sponsor is only marked won. An organiser applies for an accoun
 
 ## Settings
 
-At the bottom of the page, each with its default: how soon counts as **due soon** (7 days), how long the board keeps won and lost leads (90 days), whether a sent quote moves its lead (yes), the days the time to quote is worked out over (90), and the most rows in one CSV (500). Each needs two-step sign-in and a reason.
+At the bottom of the page, each with its default: how soon counts as **due soon** (7 days), how long the board keeps won and lost leads (90 days), whether a sent quote moves its lead (yes), the days the time to quote is worked out over (90), and the most rows in one CSV (500). The Sales desk has three of its own: the most drafts in one hourly look (10), the most words in a message (120), and the leads in its weekly batch (5). Each needs two-step sign-in and a reason.
 
 ## If someone asks you to forget them
 
-Open the lead, clear their name and role, and take them out of the next step and the notes. If you wrote their name in the notes for a host, clear it on the Company's page too. System → Guests and data doesn't look here.
+Open the lead, clear their name and role, and take them out of the next step and the notes. If you wrote their name in the notes for a host, clear it on the Company's page too. The Sales desk's cards and drafts have no contact's name in them, but read them in case one slipped in: **Write it again** replaces a draft, and pasting a page again replaces the card. System → Guests and data doesn't look here.

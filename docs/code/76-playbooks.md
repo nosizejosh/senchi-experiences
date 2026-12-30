@@ -62,6 +62,8 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 - `outcome()` reads what came of one whose answer was lost, from its own record. It does nothing.
 - `edit()` checks what an approver may change. It never makes money more.
 
+`sales_draft` (#1096, D472) is a kind whose input is words: `look()` puts all of them in `will`, `edit()` takes new ones, and its `act()` marks a draft ready to copy. The inbox's own page changes amounts only, so words are changed where they were written, through the same `/edit` route.
+
 A playbook's action needs no kind of its own: `perform()` asks for the approval it is done under, claimed for that run (`claimedFor()`).
 
 **The run and its approval move together.** Declined, run out or withdrawn closes both in one transaction. One cut off by a stop is finished by the playbooks' look when it had begun, and asked for again when it hadn't. One with nothing to do by the time it is asked for ends as **Nothing to do**, so it can't hold a later breach back. Another line of its rule crossed while it waits is added to the approval, and the team is told.
