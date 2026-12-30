@@ -29,8 +29,26 @@ describe('a playbook is data', () => {
     expect(playbookProblems({ ...p, when: [{ ...p.when[0]!, over: 'days' }] })).toEqual(['refunds-pause: R5 has no limit days'])
     expect(playbookProblems({ ...p, when: [{ ...p.when[0]!, measure: 'cash_reserve' }] })).toEqual(['refunds-pause: cash_reserve isn\'t R5\'s measure'])
   })
-  it('the first ones are the batch\'s: R5 and R18 pause, R6 blocks credit, R2, R3 and R31 put up a banner', () => {
-    expect(PLAYBOOKS.map(p => `${p.rule} ${p.action}`).sort()).toEqual(['R18 pause_instant_booking', 'R2 raise_flag', 'R3 raise_flag', 'R31 raise_flag', 'R5 pause_instant_booking', 'R6 block_credit'])
+  it('the ones there are: R5 and R18 pause, R6 blocks credit, R2, R3 and R31 put up a banner, R26 and R27 chase and call', () => {
+    expect(PLAYBOOKS.map(p => `${p.rule} ${p.action}`).sort()).toEqual([
+      'R18 pause_instant_booking', 'R2 raise_flag', 'R26 call_duty_partner', 'R26 chase_partner', 'R27 call_duty_driver', 'R27 chase_driver', 'R3 raise_flag', 'R31 raise_flag', 'R5 pause_instant_booking', 'R6 block_credit'])
+  })
+  it('one held to a time of day counts from that minute, and names a time its rule has (#1112)', () => {
+    const [chase, call] = [playbook('stops-chase')!, playbook('stops-call')!]
+    const waiting = [part({ measure: 'stops_confirmed_by', part: '', value: 1, unit: 'count' }), part({ measure: 'stops_confirmed_by', part: `stop:${C1}`, value: 1, unit: 'count' })]
+    const at = (p: Playbook, minute: number, parts = waiting, open: string[] = []) => judge(p, parts, limits('R26'), open, minute).map(v => `${v.subject} ${v.state}`)
+    expect(at(chase, 18 * 60 - 1)).toEqual([])
+    expect(at(chase, 18 * 60)).toEqual([`stop:${C1} crossed`])
+    expect([at(call, 20 * 60 - 1), at(call, 20 * 60)]).toEqual([[], [`stop:${C1} crossed`]])
+    // Answered: gone from the measure, so its run is over
+    expect(at(chase, 18 * 60 + 30, [part({ measure: 'stops_confirmed_by', part: '', value: 0, unit: 'count' })], [`stop:${C1}`])).toEqual([`stop:${C1} clear`])
+    expect(playbookProblems({ ...chase, when: [{ ...chase.when[0]!, at: 'noon' }] })).toEqual(['stops-chase: R26 has no time noon'])
+  })
+  it('a pick-up is looked at on the morning, an early one the evening before, and both are the same stop', () => {
+    const p = playbook('drivers-chase')!
+    const on = (which: string, minute: number) => judge(p, [part({ measure: 'driver_details_by', part: '', value: 0, unit: 'count' }), part({ measure: 'driver_details_by', part: `${which}:${C1}`, value: 1, unit: 'count' })], limits('R27'), [], minute).map(v => `${v.subject} ${v.state}`)
+    expect([on('stop', 449), on('stop', 450)]).toEqual([[], [`stop:${C1} crossed`]])
+    expect([on('early', 1079), on('early', 1080)]).toEqual([[], [`stop:${C1} crossed`]])
   })
   it('the runner has no branch for a playbook, a rule or an action', () => {
     const run = readFileSync(join(__dirname, '../../../layers/rules/server/playbooks/run.ts'), 'utf8')

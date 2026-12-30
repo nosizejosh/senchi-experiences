@@ -22,9 +22,10 @@ const WORSE: string[] = ['refunds_over_sales'] satisfies WhyNot[]
 const NOTHING: string[] = ['no_sales', 'no_stops', 'no_asks', 'no_companies'] satisfies WhyNot[]
 
 /** The line a test is held to, in the measure's unit; null when nobody has chosen it, or the test doesn't count yet */
-function lineOf(t: Test, limits: Limits, day: string): number | null {
+function lineOf(t: Test, limits: Limits, day: string, minute: number): number | null {
   if ((t.from && day < t.from) || (t.until && day > t.until)) return null
   if (t.fromLimit && !(typeof limits[t.fromLimit] === 'string' && day >= String(limits[t.fromLimit]))) return null
+  if (t.at && !(typeof limits[t.at] === 'number' && minute >= Number(limits[t.at]))) return null
   const key = (t.over ?? t.under)!
   const line = key === 'fixed' ? t.fixed! : limits[key]
   return typeof line === 'number' ? line * (t.times ?? 1) : null
@@ -41,8 +42,9 @@ const subjectOf = (t: Test, part: string) => t.part.endsWith(':*') ? `${t.about 
 /**
  * Every subject the measure has today, and those of `open` runs it no longer
  * has. One subject with two limits crossed is one breach, with both reasons.
+ * `minute` is the time of day in Accra, for a line that counts from a time.
  */
-export function judge(p: Playbook, parts: Part[], limits: Limits, open: string[] = []): Verdict[] {
+export function judge(p: Playbook, parts: Part[], limits: Limits, open: string[] = [], minute = 24 * 60): Verdict[] {
   const seen = new Map<string, { states: Array<'crossed' | 'clear' | 'unknown'>, crossed: Crossed[] }>()
   const at = (s: string) => seen.get(s) ?? seen.set(s, { states: [], crossed: [] }).get(s)!
   let missing = false
@@ -52,7 +54,7 @@ export function judge(p: Playbook, parts: Part[], limits: Limits, open: string[]
     if (!all.length) { missing = true; continue }
     const mine = t.part.endsWith(':*') ? all.filter(x => x.part.startsWith(t.part.slice(0, -1))) : all.filter(x => x.part === t.part)
     for (const x of mine) {
-      const line = lineOf(t, limits, x.day)
+      const line = lineOf(t, limits, x.day, minute)
       if (line == null) continue
       const state = look(t, x, line)
       const s = at(subjectOf(t, x.part))

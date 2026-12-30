@@ -12,6 +12,7 @@ import { ACTIVITY_KINDS, activityFacts, activityKind, activityPartnerSees, activ
 import { ACTIVITY_CLASSES, ACTIVITY_FLOORS, ACTIVITY_KEEP_DEFAULTS, ACTIVITY_KEEP_RULES, activityClass, goesOn, monthsKept } from '../../../layers/activity/shared/utils/activityRules'
 import { activityAlertWords } from '../../../layers/activity/shared/utils/activityAlerts'
 import { lookAt, LOOKS } from '../../../layers/activity/server/utils/looks'
+import { isStaffRoute } from '../../../layers/activity/server/utils/traceContext'
 import { checkRules, type NumberField } from '../../../layers/shared/shared/utils/ruleSettings'
 
 vi.mock('../../../server/utils/db-admin', () => ({ getAdminDB: () => { throw new Error('no database here') } }))
@@ -132,6 +133,10 @@ describe('who looked', () => {
       expect(words, action).toContain(`'${action}': '`)
     }
     expect(activityPartnerSees('booking.contact_opened')).toBe(true)
+  })
+
+  it('and each is an address where somebody signed in is known: anywhere else a look has nobody\'s name, so nothing is written', () => {
+    expect(LOOKS.map(l => String(l.path).replace(/^\/\^|\\/g, '')).filter(p => !isStaffRoute(p))).toEqual([])
   })
 
   // A staff route's address, from its file: [slug] is anything

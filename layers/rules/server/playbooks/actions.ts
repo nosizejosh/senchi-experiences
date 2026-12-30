@@ -3,6 +3,7 @@ import { approval, corporateAccount, organization, ruleRun } from '~~/server/dat
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { instantIsPaused, instantProducts, pauseInstant, resumeInstant } from '../../../catalogue/server/utils/instantPause'
 import { creditOf, setCreditTerms } from '../../../booking/server/utils/credit'
+import { callAbout, callReady, chaseNow, chaseReady, stopCalling, stopName } from '../../../tripdays/server/utils/chasers'
 import { mustBeApproved } from './gate'
 import type { ActionKey, Door, Playbook } from './registry'
 
@@ -34,15 +35,16 @@ export interface Action {
   undo: (run: Run, by: string) => Promise<string>
 }
 
-export const idIn = (subject: string, kind: 'partner' | 'company'): string => {
+export const idIn = (subject: string, kind: 'partner' | 'company' | 'stop'): string => {
   const [is, id] = subject.split(':')
   if (is !== kind || !id) throw createError({ statusCode: 409, statusMessage: `This task isn't about a ${kind}.` })
   return id
 }
-/** The business a task is about, as we know it now; '' for the platform's own */
+/** What a task is about, as we know it now: a business, or a stop by its booking's code; '' for the platform's own */
 export async function nameOf(subject: string): Promise<string> {
   const [kind, id] = subject.split(':')
   if (!id) return ''
+  if (kind === 'stop') return stopName(id)
   const db = getAdminDB()
   const [r] = kind === 'partner'
     ? await db.select({ name: organization.name }).from(organization).where(eq(organization.id, id)).limit(1)
@@ -138,8 +140,46 @@ export const ACTIONS: Record<ActionKey, Action> = {
     // The run is the flag: while it is done and its breach goes on, it is up (`flagsUp()`)
     async act() { return 'The banner is up.' },
     async undo() { return 'The banner is down.' }
+  },
+  // Trip days (#1112, D474). Each writes only to who is on that stop already, or to 82Brands' own people on duty; who, the trip days' own functions decide
+  chase_partner: {
+    label: 'Ask a partner again',
+    door: null,
+    async ready(subject, _p, name) {
+      return { title: `Ask again: ${name}`, ...await chaseReady(idIn(subject, 'stop'), 'partner') }
+    },
+    act: run => chaseNow(idIn(run.subject, 'stop'), 'partner', run.id),
+    async undo() { return NO_MORE }
+  },
+  chase_driver: {
+    label: 'Get a driver\'s details to the guest',
+    door: null,
+    async ready(subject, _p, name) {
+      return { title: `Driver for ${name}`, ...await chaseReady(idIn(subject, 'stop'), 'driver') }
+    },
+    act: run => chaseNow(idIn(run.subject, 'stop'), 'driver', run.id),
+    async undo() { return NO_MORE }
+  },
+  call_duty_partner: {
+    label: 'Call whoever is on duty about a partner',
+    door: null,
+    async ready(subject, _p, name) {
+      return { title: `Call whoever is on duty: ${name}`, ...await callReady(idIn(subject, 'stop'), 'partner') }
+    },
+    act: run => callAbout(idIn(run.subject, 'stop'), 'partner'),
+    async undo(run) { return await stopCalling(idIn(run.subject, 'stop'), 'partner') ? 'Nobody else is called about it.' : 'Nobody was being called any more.' }
+  },
+  call_duty_driver: {
+    label: 'Call whoever is on duty about a driver',
+    door: null,
+    async ready(subject, _p, name) {
+      return { title: `Call whoever is on duty: driver for ${name}`, ...await callReady(idIn(subject, 'stop'), 'driver') }
+    },
+    act: run => callAbout(idIn(run.subject, 'stop'), 'driver'),
+    async undo(run) { return await stopCalling(idIn(run.subject, 'stop'), 'driver') ? 'Nobody else is called about it.' : 'Nobody was being called any more.' }
   }
 }
+const NO_MORE = 'Nothing more is sent about it. What was sent stays sent.'
 
 /** The approval this run is being done under: claimed by a yes, for this run and no other */
 async function claimedFor(runId: string, approvalId: string | null): Promise<string | null> {

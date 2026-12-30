@@ -35,6 +35,7 @@ export default defineNuxtConfig({
     './layers/organisers',
     './layers/field',
     './layers/pipeline',
+    './layers/tripdays',
     './layers/concierge',
     './layers/messaging',
     './layers/manual',
