@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
-import { corporateAccount, organization, product, ruleMeasure } from '~~/server/database/schema'
+import { atlasCategory, corporateAccount, fieldArea, organization, product, ruleMeasure } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
@@ -154,10 +154,16 @@ export async function namesOf(parts: string[]): Promise<Map<string, string>> {
     products.length ? db.select({ id: product.id, name: product.name }).from(product).where(inArray(product.id, products)) : [],
     companies.length ? db.select({ id: corporateAccount.id, name: corporateAccount.name }).from(corporateAccount).where(inArray(corporateAccount.id, companies)) : []
   ])).flat()
-  return new Map(rows.map(r => [r.id, r.name]))
+  // R23's counts are of an open area and a kind, named by both (`located:<area>:<kind>`)
+  const cells = parts.filter(p => /^(?:located|bookable):/.test(p))
+  const [areas, kinds] = cells.length
+    ? await Promise.all([db.select({ id: fieldArea.id, name: fieldArea.name }).from(fieldArea), db.select({ key: atlasCategory.key, name: atlasCategory.name }).from(atlasCategory)])
+    : [[], []]
+  const named = cells.map((p): [string, string] => { const [, area, kind] = p.split(':'); return [p, `${areas.find(a => a.id === area)?.name ?? area} · ${kinds.find(k => k.key === kind)?.name ?? kind}`] })
+  return new Map([...rows.map((r): [string, string] => [r.id, r.name]), ...named])
 }
 
-export const shown = (r: Row, names: Map<string, string>) => ({ part: r.part, name: names.get(r.part.split(':')[1] ?? '') ?? null, value: r.value, unit: r.unit, top: r.top, bottom: r.bottom, why: r.why, words: measureWords({ value: r.value, unit: r.unit as Worked['unit'], why: (r.why ?? undefined) as WhyNot | undefined }) })
+export const shown = (r: Row, names: Map<string, string>) => ({ part: r.part, name: names.get(r.part) ?? names.get(r.part.split(':')[1] ?? '') ?? null, value: r.value, unit: r.unit, top: r.top, bottom: r.bottom, why: r.why, words: measureWords({ value: r.value, unit: r.unit as Worked['unit'], why: (r.why ?? undefined) as WhyNot | undefined }) })
 const ruleOf = (measure: string) => RULEBOOK.find(r => r.measure === measure || r.also === measure)?.id ?? null
 export const platformId = async () => (await whose())[0]?.id ?? null
 

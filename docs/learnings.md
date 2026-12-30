@@ -644,3 +644,7 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Now |
 |---|---|---|
 | Once a scout area was open, "what's behind" R23's atlas coverage was a 404 | `control-room-check.mjs` asks behind every figure that has a number. CI opens no area, so R23 had none and was skipped. It showed on a reused local database | The check opens an area and puts some of the atlas in it. A measure that has no number on a fresh database needs the check to make it one |
+
+## A rule that waits can be left waiting (30 Dec 2026, #1298)
+
+R23 said it waited for the atlas after the atlas answered it. The test for that read any function declared `(_: Ask)` as having nothing to give, and `atlasCoverage(_: Ask)` returns a figure: the name of an argument is not what a function does. It now reads "nothing" only from a body that returns `no()` lines and no more.

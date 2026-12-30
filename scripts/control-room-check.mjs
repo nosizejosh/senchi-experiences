@@ -304,6 +304,16 @@ try {
   same(b.sections[0].rows.map(x => x.label.replace(` ${s}`, '')).sort().join(), 'Control forge,Control kiln,Control loom', 'neither one only heard of nor one nobody may sell')
   opened = await admin('GET', b.sections[0].rows[0].to)
   check(opened.status === 200 && /\/system\/atlas\/[0-9a-f-]{36}$/.test(b.sections[0].rows[0].to), `and each opens its page in the atlas: ${b.sections[0].rows[0].to} ${opened.status}`)
+  // R23's tile: judged, red on a gap, each gap by its area and kind (#1298). The measures' day here is years old, so bring it to yesterday's
+  await q(`UPDATE rule_measure SET day = $1 WHERE measure = 'atlas_coverage'`, [day(-1)])
+  const tile = (await admin('GET', API)).json.rules.find(x => x.id === 'R23')
+  const kindOf = async key => (await one('SELECT name FROM atlas_category WHERE key = $1', [key])).name
+  const [water, craft] = [await kindOf('water'), await kindOf('craft')]
+  const gap = tile.lines.find(l => l.part === `bookable:${made.area}:craft`)
+  same(`${tile.state} ${gap?.label} ${gap?.value} ${gap?.limit}`, `red Control area ${s} · ${craft} 0 bookable At least 1`, 'R23 names a gap')
+  check(!tile.lines.some(l => l.label === `Control area ${s} · ${water}`), 'and no line for a kind with enough')
+  same(`${tile.lines[0].label} ${tile.lines[0].value} ${tile.lines[0].limit}`, `Open areas and kinds with enough to do ${m.top} of ${m.bottom} All of them`, 'its share first')
+  await q(`UPDATE rule_measure SET day = $1 WHERE measure = 'atlas_coverage'`, [D])
   // Every other figure answers too, for its whole
   const every = (await q('SELECT DISTINCT measure, part FROM rule_measure WHERE day = $1 AND organization_id = $2 AND value IS NOT NULL', [D, platform]))
   for (const e of every) await behind(e.measure, e.part)

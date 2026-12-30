@@ -327,7 +327,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R23', area: 'atlas', name: 'Something to do in every open area',
-    waits: '#1109',
     measure: 'atlas_coverage', measures: 'Experiences found, and experiences a guest can book, for each open area and kind.',
     limits: [
       { key: 'located', kind: 'number', label: 'Found, at least', unit: 'count', min: 1, max: 50 },

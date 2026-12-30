@@ -26,7 +26,7 @@ The ops API (#1092) calls `controlRoomWeek()` for the last one. All answer 401 s
 
 ## Judge a rule
 
-`CONTROL_JUDGES` has one entry a rule. When a rule's measure stops waiting (its `waits` goes), add its entry: `control-room.test.ts` fails a measured rule without one, and one whose measure has nothing in `SOURCES`.
+`CONTROL_JUDGES` has one entry a rule. When a rule's measure stops waiting (its `waits` goes), add its entry: `control-room.test.ts` fails a measured rule without one, and one whose measure has nothing in `SOURCES`. R23's lines are the gaps alone: the share, then one line for each open area and kind short of enough, named by `namesOf()`; a count at its least is enough, not close (#1298).
 
 - `held(part, { label, limit }, near, 'most' | 'least')` gives a line its state. A limit of null is "Not set" and only watched. `atIsOver` when reaching the limit is already past it.
 - The worst line is the rule's colour, its tile's number and its trend. `ruleControl()` puts a line nobody can say about (`cantSay`) before the ones inside.
