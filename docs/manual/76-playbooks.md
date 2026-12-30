@@ -18,6 +18,8 @@ When a rule's number crosses its limit, its playbook runs: it writes you a task,
 | --- | --- |
 | R5, R18 | Pauses one partner's instant booking: its stops are sold on request until you undo it |
 | R6 | Takes a company's credit terms off, so new bookings are paid like anyone's |
+| R26 | Asks a partner again about a stop tomorrow with no answer, then calls whoever is on duty ([82 Trip days](82-trip-days.md)) |
+| R27 | Sends a guest their driver, or asks who is driving, then calls whoever is on duty |
 | R2, R3 | Puts up a banner: hiring and new fixed costs, or spending that can wait, on hold |
 | R31 | Puts up a banner: a stop rule is met |
 
@@ -39,6 +41,7 @@ What was done stays under **Done, and still in force**, also after the number co
 
 - **A partner** is booked at once again, unless another rule paused it too. It says so, and you undo that one as well.
 - **A company** gets the same credit terms back, unless another task holds them off too. If somebody has given it new ones since, those stay. If System → Bookings allows less by now, it says what the company had, and you give it new terms on its own page.
+- **A partner asked again, or a call:** nothing more is sent about it. What was sent stays sent.
 - **A banner** comes down. It also comes down by itself when the number is back.
 
 ## Levels

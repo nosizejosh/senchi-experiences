@@ -38,7 +38,10 @@ When a guest asks to move or change a stop because of the weather, the partner g
 | Someone waiting | An occasion they asked to hear about can be booked: an hour after it opens, once |
 | Someone joining a shared plan | Their 6-digit code; a second one always comes by text |
 | Partner | An ask with Yes and No, a new booking, a reminder 24 hours before, a cancellation |
+| Partner | An ask again when a stop tomorrow has no answer; who is driving a pick-up. Only once 82Brands switches these on |
+| Guest | Their driver's name, number and car: at 18:00 the day before, or as soon as it is entered after that |
 | Partner | A guest asks to move or change their stop for the weather, with Yes and No |
+| Whoever is on duty | A call about a trip, with **I've got it** |
 | Your team | Alerts, to the numbers 82Brands sets |
 
 News about the weather that WhatsApp says to send later is tried again every 10 minutes while it still matters, since no text of ours reaches a number outside Ghana. When WhatsApp takes a message but the phone doesn't get it, a text goes after 30 minutes for an ask, weather news, an alert or the morning message, and after 12 hours for the rest. These times are by default; change them in System → Reminders → **WhatsApp messages**. A guest who replies **STOP** gets no more WhatsApp messages, only texts and emails; **START** turns it back on.

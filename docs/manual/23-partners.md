@@ -59,6 +59,12 @@ Write an experience of your own, or change one you supply, under **Your experien
 
 Questions about a trip go to 82Brands.
 
+## Drivers
+
+If you run pick-ups, **Drivers** in the menu lists yours from today on. **Add the driver** with a name, phone number and car, colour and plate included, by 08:00 on the day at the latest. For a pick-up before 08:00, do it the evening before.
+
+We send the guest the details at 18:00 the day before, or at once if you add them after that. **Guest told** shows when they have them. **Change the driver** sends the new ones. Owners and admins can add them; members can read them.
+
 ## Photos for the group
 
 If you are the trip's photographer, the group can have your photos in their trip's album (#587). A stop shows **Photos for the group** on **Trips** when its product **delivers photos to the group's album** (the host sets this on the product) and it was booked by a group planning together. From the trip's first day, owners and admins tap it, then **Add photos and clips**: photos are made smaller (2048 px on the long side) and lose their hidden details before they leave your device; clips up to 30 seconds and 40 MB; up to 200 a trip (the limits 82Brands sets; your page says them). They go on a shelf of their own in the group's album, **From your photographer**, credited to your business; the group can save the set and choose to show it in their main album, but can't remove your photos. **Take back** deletes one for good, from the album too. You never see the group's own photos, their names or their numbers, and the set is deleted with the album 13 months (by default) after the trip. Members of your team can look but not add.
