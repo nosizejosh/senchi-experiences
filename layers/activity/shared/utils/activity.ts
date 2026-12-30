@@ -71,6 +71,8 @@ const WORDS = new Set([
   'money', 'access', 'rest',
   // What a lead in 82Brands' pipeline is, and how far it has come (#1095)
   'company', 'institution', 'organiser', 'sponsor', 'approached', 'talking', 'won', 'lost',
+  // What the sales desk drafts (#1096)
+  'approach', 'follow_up',
   // An AI desk: its switch, why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093), and a task it left on purpose (#1200)
   'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
   // The atlas: how far an experience has come, who told us, and what made two entries one (#1109)

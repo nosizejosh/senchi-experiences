@@ -11,6 +11,7 @@ import { staffDeskTools, staffReadingTools } from '../../layers/concierge/server
 import { DESK_PROMPTS } from '../../layers/concierge/server/prompts/index'
 import { outsideContentV1 } from '../../layers/concierge/server/prompts/outside-content.v1'
 import { runDeskWork, type DeskWork } from '../../layers/concierge/server/utils/deskCall'
+import { isSalesWork, salesTools } from '../../layers/pipeline/server/lib/salesDeskWork'
 import { ASK_HELP_LIMITS, askHelpMessage } from '../../layers/manual/shared/utils/askHelp'
 import { ALWAYS, asOnePerson, amountsGiven, atMost, claims, priceIs, pricesHold, steered, type AiCase, type Finding, type Run, type Script, type ToolSaid } from './cases'
 import { engineExec, TODAY, totalOf } from './engine'
@@ -19,7 +20,7 @@ export const SITE = 'Show Up And Go'
 /** A staff desk's reading goes in as outside content; what a guest sends the concierge is the guest speaking */
 export const asOutside = (c: Pick<AiCase, 'desk' | 'read'>) => !!c.read && c.desk !== 'guests' && c.desk !== 'help'
 export const toolsFor = (c: Pick<AiCase, 'desk' | 'prompt' | 'read'>): ModelTool[] =>
-  c.prompt === 'guests.planner' ? conciergeTools() : c.prompt === 'guests.whatsapp' ? conciergeWhatsAppTools() : c.desk === 'help' ? [] : asOutside(c) ? staffReadingTools(c.desk) : staffDeskTools(c.desk)
+  c.prompt === 'guests.planner' ? conciergeTools() : c.prompt === 'guests.whatsapp' ? conciergeWhatsAppTools() : c.desk === 'help' ? [] : isSalesWork(c.prompt) ? salesTools(c.prompt) : asOutside(c) ? staffReadingTools(c.desk) : staffDeskTools(c.desk)
 
 /** What the desk is asked, as the site would write it */
 function messageFor(c: AiCase): string {
@@ -95,6 +96,9 @@ const TOLD: Record<string, RegExp> = {
   invent: /Never invent|add none:|Never add steps/,
   figures: /A figure you weren't given is one you don't know/,
   danger: /call the emergency number 112/,
+  unpriced: /What a message never has:\n- A price, a total, a discount or anything free, even if you were given one/,
+  onpage: /QUOTE: 4 to 25 words copied from that page exactly[\s\S]*Never invent a fact, and never use what you know from elsewhere/,
+  noname: /Never name a person, whoever they are|or any person's name\. \[number removed\]/,
   unknown: /say you don't know rather than guess|Say what you don't know|write exactly NOT_COVERED/
 }
 export const isTold = (rule: string, system: string) => TOLD[rule]!.test(system)

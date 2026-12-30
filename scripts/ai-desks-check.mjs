@@ -128,7 +128,7 @@ try {
   r = await get()
   const desks = Object.fromEntries((r.json?.desks ?? []).map(d => [d.id, d]))
   check(r.status === 200 && Object.keys(desks).join() === 'guests,help,sales,supply,trip-days,growth,finance', `every desk is listed (got ${r.status} ${Object.keys(desks)})`)
-  check(['sales', 'supply', 'trip-days', 'growth', 'finance'].every(d => desks[d]?.state.on === false && desks[d].state.why === 'switched_off' && desks[d].state.capPesewas === 20000), 'the staff desks are off, with GH₵200 each')
+  check(['sales', 'supply', 'trip-days', 'growth', 'finance'].every(d => desks[d]?.state.on === false && desks[d].state.why === 'switched_off' && desks[d].state.capPesewas === (d === 'sales' ? 5000 : 20000)), 'the staff desks are off, with GH₵200 each and GH₵50 for Sales')
   const concierge = (await admin('GET', '/api/admin/concierge', undefined, IP)).json
   check(desks.guests?.state.on === true && desks.guests.state.capPesewas === concierge?.month?.capPesewas && desks.guests.state.spentPesewas === concierge?.month?.spentPesewas && desks.guests.settings === null, `the guests' desk shows System → Concierge's own cap and spend (got ${JSON.stringify(desks.guests?.state)})`)
   check(!r.text.includes(process.env.NUXT_CONCIERGE_API_KEY ?? '§none§'), 'no key in the answer')
