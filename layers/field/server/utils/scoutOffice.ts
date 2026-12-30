@@ -9,15 +9,17 @@ import { fieldsChanged } from '../../../activity/shared/utils/activity'
 import { AREA_LIMITS, isPin, type ProspectCategory, type ProspectStatus, type ProspectVisit } from '../../shared/utils/scouts'
 import { PACK_RULES } from '../../shared/utils/packRules'
 import type { FieldPhotoView, PackView } from '../../shared/utils/packs'
+import type { ScoutCheck } from '../../shared/utils/verify'
 import { atlasCategories } from './atlas'
 import { prospectRest } from './prospects'
+import { checksHeld } from './verifyRead'
 import { keptDays, prospectLast } from './prospectClear'
 import { platformOrg } from './scoutAccess'
 
 /** System → Scouts (#1102, D441, D442): the areas, who scouts them, who is invited, and every prospect. Sys-admins only: the routes check */
 export interface OfficeArea { id: string, name: string, lat: number, lng: number, radiusMetres: number, open: boolean, scouts: string[], prospects: number }
 export interface OfficeScout { id: string, name: string, email: string, prospects: number, lastVisit: string | null }
-export interface OfficeProspect { id: string, name: string, category: ProspectCategory, area: string, scout: string | null, status: ProspectStatus, /** Whether there is one: it is shown by a tap that is written down (D455) */ hasContact: boolean, note: string | null, visits: ProspectVisit[], pack: PackView | null, photos: FieldPhotoView[], lat: number, lng: number, foundAt: string, keptUntil: string }
+export interface OfficeProspect { id: string, name: string, category: ProspectCategory, area: string, scout: string | null, status: ProspectStatus, /** Whether there is one: it is shown by a tap that is written down (D455) */ hasContact: boolean, note: string | null, visits: ProspectVisit[], pack: PackView | null, photos: FieldPhotoView[], check: ScoutCheck | null, lat: number, lng: number, foundAt: string, keptUntil: string }
 
 const PROSPECTS_SHOWN = 200
 
@@ -48,7 +50,8 @@ export async function findProspects(q: string): Promise<OfficeProspect[]> {
 
 /** What we hold about the businesses with this number, for the person's own copy (Guests and data): the scout's words as they are, never who the scout was */
 export async function prospectsHeld(phone: string) {
-  return (await officeProspects((await platformOrg()).id, eq(fieldProspect.contactPhone, phone))).map(({ id: _id, scout: _s, photos, visits, ...p }) => ({ ...p, visits: visits.map(({ id: _v, ...v }) => v), photos: photos.map(({ id: _x, ...x }) => x) }))
+  const db = getAdminDB()
+  return await Promise.all((await officeProspects((await platformOrg()).id, eq(fieldProspect.contactPhone, phone))).map(async ({ id, scout: _s, photos, visits, check: _c, ...p }) => ({ ...p, checks: await checksHeld(id, db), visits: visits.map(({ id: _v, ...v }) => v), photos: photos.map(({ id: _x, ...x }) => x) })))
 }
 
 export async function scoutOffice() {

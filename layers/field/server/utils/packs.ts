@@ -9,6 +9,7 @@ import { PACK_RULES, type PackRules } from '../../shared/utils/packRules'
 import { checkPack, clashes, emptyPack, PACK_LIMITS, packItems, sameAnswer, type FieldPhotoKind, type PackField } from '../../shared/utils/packs'
 import type { ProspectView } from '../../shared/utils/scouts'
 import { queueCopies } from './photoCopies'
+import { checksFor } from './verifyRead'
 import { noProspect, ownProspect, oneProspect, packView, scoutRefusal, type ScoutMe, type FieldTx } from './prospects'
 
 /**
@@ -23,7 +24,12 @@ async function theirs(tx: FieldTx, me: ScoutMe, id: string) {
   const [pack] = await tx.select().from(fieldPack).where(eq(fieldPack.prospectId, id)).limit(1)
   return { p, pack }
 }
-const SENT = 'You\'ve sent this pack. Take it back to change it.'
+/** Sent, so it stays as it is: until they take it back, or for good once it passed (#1106) */
+async function sentRefusal(tx: FieldTx, id: string) {
+  return (await checksFor([id], tx)).get(id)?.stage === 'passed'
+    ? scoutRefusal(409, 'We tried it and it passed, so it can\'t be changed here. If something is different now, tell us.', { reason: 'passed' })
+    : scoutRefusal(409, 'You\'ve sent this pack. Take it back to change it.', { reason: 'sent' })
+}
 
 /** Changes some answers. An answer another phone changed meanwhile is refused with what it is now (`clashes()`) */
 export async function changePack(me: ScoutMe, id: string, change: Partial<Record<PackField, unknown>>, was: Partial<Record<PackField, unknown>>): Promise<ProspectView> {
@@ -35,7 +41,7 @@ export async function changePack(me: ScoutMe, id: string, change: Partial<Record
     const set = checked.fields
     const changed = (Object.keys(set) as PackField[]).filter(k => !sameAnswer(now[k], set[k]))
     if (!changed.length && pack) return await oneProspect(me, id, tx)
-    if (now.status === 'submitted') throw scoutRefusal(409, SENT, { reason: 'sent' })
+    if (now.status === 'submitted') throw await sentRefusal(tx, id)
     const clash = clashes({ ...now }, Object.fromEntries(changed.map(k => [k, set[k]])), was)
     if (clash.length) throw scoutRefusal(409, 'This changed since you opened it.', { reason: 'changed', now: Object.fromEntries(clash.map(k => [k, now[k as PackField]])) })
     const { meeting, status: _s, submittedAt: _at, ...rest } = { ...now, ...set }
@@ -48,11 +54,13 @@ export async function changePack(me: ScoutMe, id: string, change: Partial<Record
 }
 
 /** Sends the pack to us, once everything the settings ask for is in it: the same list the phone's meter shows */
-export async function sendPack(me: ScoutMe, id: string): Promise<ProspectView> {
+export async function sendPack(me: ScoutMe, id: string, /** The last time we sent it back that they had read; undefined from a phone that doesn't say */ seen?: string | null): Promise<ProspectView> {
   const rules = await rulesNow(PACK_RULES)
   return await getAdminDB().transaction(async (tx) => {
     const { p, pack } = await theirs(tx, me, id)
     if (pack?.status === 'submitted') return await oneProspect(me, id, tx)
+    const last = (await checksFor([id], tx)).get(id)
+    if (seen !== undefined && last?.stage === 'returned' && last.id !== seen) throw scoutRefusal(409, 'We sent it back before this reached us. Take this off, read why on the pack, then send it again.', { reason: 'returned' })
     const photos = await tx.select({ kind: fieldPhoto.kind }).from(fieldPhoto).where(eq(fieldPhoto.prospectId, id))
     const missing = packItems(pack ? packView(pack) : emptyPack(p.category), photos as Array<{ kind: FieldPhotoKind }>, rules).filter(i => i.needed && !i.done)
     if (missing.length || !pack) throw scoutRefusal(422, `Not ready to send. Still missing: ${missing.map(i => i.label.toLowerCase()).join(', ')}.`, { reason: 'incomplete', missing: missing.map(i => i.key) })
@@ -63,11 +71,12 @@ export async function sendPack(me: ScoutMe, id: string): Promise<ProspectView> {
   })
 }
 
-/** Takes a sent pack back to change it */
+/** Takes a sent pack back to change it, and out of our queue (the database does that, #1106). One that passed stays: it is what was tried */
 export async function takePackBack(me: ScoutMe, id: string): Promise<ProspectView> {
   return await getAdminDB().transaction(async (tx) => {
     const { pack } = await theirs(tx, me, id)
     if (pack?.status === 'submitted') {
+      if ((await checksFor([id], tx)).get(id)?.stage === 'passed') throw await sentRefusal(tx, id)
       await tx.update(fieldPack).set({ status: 'draft', submittedAt: null }).where(eq(fieldPack.id, pack.id))
       await trace({ action: 'prospect.pack_taken_back', subject: { type: 'field_prospect', id }, userId: me.userId }, tx)
     }
@@ -85,7 +94,7 @@ async function roomFor(tx: FieldTx, me: ScoutMe, id: string, photo: PhotoInput, 
     if (there.prospectId !== id) throw scoutRefusal(409, 'That photo didn\'t save. Add it again.', { reason: 'id' })
     return true
   }
-  if (pack?.status === 'submitted') throw scoutRefusal(409, SENT, { reason: 'sent' })
+  if (pack?.status === 'submitted') throw await sentRefusal(tx, id)
   const most = photo.kind === 'photo' ? rules.mostPhotos : rules.mostPapers
   if (await tx.$count(fieldPhoto, and(eq(fieldPhoto.prospectId, id), eq(fieldPhoto.kind, photo.kind))) >= most) throw scoutRefusal(409, `There ${most === 1 ? 'is a photo' : `are ${most} photos`} already, the most there can be. Take one off first.`, { reason: 'many' })
   return false
@@ -118,7 +127,7 @@ export async function removeFieldPhoto(me: ScoutMe, id: string, photoId: string)
     const { pack } = await theirs(tx, me, id)
     const [row] = await tx.select().from(fieldPhoto).where(and(eq(fieldPhoto.id, photoId), eq(fieldPhoto.prospectId, id))).limit(1)
     if (!row) return
-    if (pack?.status === 'submitted') throw scoutRefusal(409, SENT, { reason: 'sent' })
+    if (pack?.status === 'submitted') throw await sentRefusal(tx, id)
     await tx.delete(fieldPhoto).where(eq(fieldPhoto.id, photoId))
     await tx.update(fieldProspect).set({ updatedAt: new Date() }).where(eq(fieldProspect.id, id))
     await queueCopies({ organizationId: row.organizationId, prospectId: id, ids: [row.id] }, tx)

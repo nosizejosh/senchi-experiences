@@ -3,6 +3,7 @@
 import { emptyPack, packItems } from '../../shared/utils/packs'
 import { categoryName, FIRST_CATEGORIES, PROSPECT_STATUSES, VISIT_OUTCOMES } from '../../shared/utils/scouts'
 import type { ShownProspect } from '../../shared/utils/phoneQueue'
+import { scoutCheckWords } from '../../shared/utils/verify'
 import type { ScoutHome } from '../utils/scoutStore'
 
 const props = defineProps<{ prospect: ShownProspect, home: ScoutHome, slug: string, today: string }>()
@@ -11,6 +12,7 @@ const items = computed(() => packItems(props.prospect.pack ?? emptyPack(props.pr
 const done = computed(() => items.value.filter(i => i.done).length)
 const next = computed(() => items.value.find(i => !i.done))
 const sent = computed(() => props.prospect.pack?.status === 'submitted')
+const check = computed(() => props.prospect.check && ['call', 'test', 'passed'].includes(props.prospect.check.stage) ? props.prospect.check : null)
 const first = computed(() => props.prospect.photos.find(p => p.kind === 'photo'))
 const way = computed(() => `https://www.google.com/maps/dir/?api=1&destination=${props.prospect.lat},${props.prospect.lng}`)
 </script>
@@ -38,7 +40,8 @@ const way = computed(() => `https://www.google.com/maps/dir/?api=1&destination=$
       <h2 id="pack-h">The pack</h2>
       <button type="button" class="card pack" @click="$emit('pack')">
         <span class="grow">
-          <template v-if="sent"><b>Sent to us</b><span class="sub">You can take it back to change it.</span></template>
+          <template v-if="sent"><b>{{ check?.stage === 'passed' ? 'Passed' : 'Sent to us' }}</b><span class="sub">{{ check ? scoutCheckWords(check) : 'You can take it back to change it.' }}</span></template>
+          <template v-else-if="prospect.check?.stage === 'returned'"><b class="is-waiting">We sent it back</b><span class="sub">{{ [...prospect.check.why, prospect.check.note].filter(Boolean)[0] }}</span></template>
           <template v-else><b>{{ done }} of {{ items.length }} there</b><span class="meter" aria-hidden="true"><span :style="{ width: `${items.length ? done / items.length * 100 : 100}%` }" /></span><span class="sub">{{ next ? `Next: ${next.label.toLowerCase()}` : 'Ready to send' }}</span></template>
         </span>
         <ScoutIcon name="next" class="go" />

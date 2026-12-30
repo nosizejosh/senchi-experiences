@@ -77,6 +77,8 @@ const WORDS = new Set([
   'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
   // The atlas: how far an experience has come, who told us, and what made two entries one (#1109)
   'heard', 'located', 'verified', 'tried', 'bookable', 'tip', 'lead', 'office', 'catalogue', 'phone', 'name', 'person',
+  // Which check a scout's pack was sent back from (#1106); `passed` is below
+  'call', 'test',
   // What became of a rule's task (#1089): RUN_STATUSES in server/database/schema/rules.ts
   'open', 'waiting', 'acting', 'done', 'passed', 'nothing', 'undone',
   // …and of what waited for a yes (#1090): APPROVAL_STATUSES beside it
