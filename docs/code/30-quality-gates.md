@@ -91,6 +91,14 @@ Pitfalls found on the way: `hydrate-on-visible` drops a tap made before the comp
 - The occasion page's "Tell me in your own words" button pointed `aria-controls` at a box that wasn't there yet.
 - The privacy page's draft note used Nuxt UI's subtle warning alert (1.7:1); it's a plain note now. The same alert in the back office is #238.
 
+## A check leaves no rows behind (#1290)
+
+The next check on the same database finds what the last one left, and fails for no reason of its own. So every smoke step loads `scripts/lib/leftovers.mjs` into node (`BASH_ENV`, `scripts/lib/smoke-env.sh`), in CI and under `smoke-step.mjs`: a check (`scripts/*-check.mjs` or `*-cross-tenant*.mjs`) fails, naming the rows, when `product`, `atlas_entry` or `field_prospect` holds one it didn't hold when it started. Delete what a check makes in its `finally`. A check that hands rows to a later one reads a `KEEP_…` variable, and while that is on it isn't looked at. Shell commands in a step aren't watched: a step that makes rows deletes them itself. To run one check by hand with the same guard:
+
+```bash
+NODE_OPTIONS="--import ./scripts/lib/leftovers.mjs" node scripts/<name>-check.mjs
+```
+
 ## Check scripts refuse a stale local build (#442, D138)
 
 Every `scripts/*-check.mjs` starts with `requireFreshBuild(baseUrl)` from `scripts/lib/fresh-build.mjs`. Against localhost it compares `.output/nitro.json`'s build date with the newest file under `layers/`, `server/`, `shared/`, `app/` and `seeds/` (docs and tests don't count) and stops with `the build is older than <file>: run npm run build`. A dev server has no `.output`, so it isn't checked. The smoke test's groups set `FRESH_BUILD_SKIP=1`: their build comes from the run's build job, so it always looks older than the checkout, and its commit is checked against the run's when it's unpacked (D233). `FRESH_BUILD_SKIP=1` runs the check anyway. A unit test fails any new `*-check.mjs` that doesn't call it.
