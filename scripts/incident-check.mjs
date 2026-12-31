@@ -325,14 +325,16 @@ async function work() {
   const half = Math.floor(p1.amount_pesewas / 2)
   const payer = (await one(`INSERT INTO booking_payer (id, organization_id, booking_id, number, name) VALUES (gen_random_uuid(), $1, $2, 2, $3) RETURNING id`, [host, p1.b, NAME])).id
   await q('UPDATE payment SET amount_pesewas = $2 WHERE id = $1', [p1.id, p1.amount_pesewas - half])
-  await q(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at) VALUES (gen_random_uuid(), $1, $2, $3, 'share', 1, $4, $5, 'success', now())`, [host, p1.b, payer, `${pair.code}-2-1`, half])
+  // The friend paid first, though their row was written second: whose refund is asked for first follows who paid, not how the rows are kept (#1310)
+  await q(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at, paystack_transaction_id) SELECT gen_random_uuid(), $1, $2, $3, 'share', 1, $4, $5, 'success', paid_at - interval '1 minute', $7 FROM payment WHERE id = $6`, [host, p1.b, payer, `${pair.code}-2-1`, half, p1.id, paystack.state.nextId++])
+  await q('UPDATE payment SET paystack_transaction_id = NULL WHERE id = $1', [p1.id])
   const theirsToo = (await report(first, pair.line, 'complaint')).json.id
   const splitKey = randomUUID()
   // Paystack never took the second one, it seems: the first half is asked for, the second refused
   const refused = await ask(theirsToo, 20_000, splitKey, admin)
   const halves = () => q(`SELECT input->>'reference' AS ref, (input->>'amountPesewas')::int AS n FROM approval WHERE input->>'reference' LIKE $1`, [`${pair.code}%`])
   const onlyOne = (await halves()).length
-  await q('UPDATE payment SET paystack_transaction_id = $2 WHERE payer_id = $1', [payer, paystack.state.nextId++])
+  await q('UPDATE payment SET paystack_transaction_id = $2 WHERE id = $1', [p1.id, p1.paystack_transaction_id])
   const whole = await ask(theirsToo, 20_000, splitKey, admin)
   const both = await halves()
   check(refused.status === 409 && onlyOne === 1 && whole.status === 201 && whole.json.asked === 2, `half of it refused says so, and pressed again only the rest is asked for (${refused.status}, ${onlyOne}, then ${whole.status}, ${whole.json?.asked})`)
