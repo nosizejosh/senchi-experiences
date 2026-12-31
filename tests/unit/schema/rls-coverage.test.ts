@@ -136,6 +136,12 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
+  it.each(['ops_token', 'ops_draft'])('the ops API\'s table %s has RLS on and no policy: what opens it, and what desks left, are the server\'s to read (D498)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
   it.each(['tester', 'test_plan', 'test_case'])('Test Lab table %s has RLS on and no policy (server only, D64)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)

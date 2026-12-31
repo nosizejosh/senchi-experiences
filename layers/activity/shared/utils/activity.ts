@@ -270,7 +270,7 @@ export function withoutTyped(details: string | null): string | null {
 }
 
 /** Kept from the tenant even on its own booking or organisation: 82Brands' own checks and tools */
-const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.|pipeline\.|atlas\.|starter\.)/
+const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.|pipeline\.|atlas\.|starter\.|ops\.)/
 export const activityPlatformOnly = (action: string) => PLATFORM_ONLY.test(action)
 
 /** What a supplying partner may see of a host's events: what it was asked, what it answered, its own days, listings and payouts */
