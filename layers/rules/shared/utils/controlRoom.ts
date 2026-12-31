@@ -235,7 +235,10 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
     ...held(x.of('guests'), { label: 'Guests who came back', limit: percent(x.limits, 'guestsPercent') }, x.nearPercent, 'least'),
     ...held(x.of('companies'), { label: 'Companies who came back', limit: percent(x.limits, 'companiesPercent') }, x.nearPercent, 'least')
   ] },
-  R12: { trend: '', judge: x => held(x.of(''), { label: 'New organisers', limit: (num(x.limits, 'per10Trips') ?? 0) * 10, words: perTen }, x.nearPercent, 'least') },
+  R12: { trend: '', judge: x => [
+    ...held(x.of(''), { label: 'New organisers', limit: (num(x.limits, 'per10Trips') ?? 0) * 10, words: perTen }, x.nearPercent, 'least'),
+    ...x.parts.filter(p => p.part === 'people').map(p => bare(p, 'Of the people who went on one, the share who then planned their own'))
+  ] },
   R13: { trend: '', judge: x => held(x.of(''), { label: 'The longest a lead has gone without one', limit: num(x.limits, 'days') }, x.nearPercent, 'most') },
   R14: { trend: 'waiting', judge: x => held(x.of('waiting'), { label: 'The longest anyone has waited for a quote', limit: num(x.limits, 'alertHours'), atIsOver: true }, x.nearPercent, 'most') },
   // Held to the part of the month that has gone, or it would be red on the 1st of every month

@@ -203,7 +203,7 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
   codes_budget: async (a) => {
     const dates = monthSoFar(a.day)
     const rows = await rowsOf<{ id: string, code: string, off: number }>(sql`
-      select id, promo_code as code, discount_pesewas as off from booking where promo_code is not null and exists (select 1 from promo_code p where p.code = booking.promo_code and p.kind = 'offer' and not p.founding) and ${countsAsUse}
+      select id, promo_code as code, discount_pesewas - organiser_reward_pesewas as off from booking where promo_code is not null and exists (select 1 from promo_code p where p.code = booking.promo_code and p.kind = 'offer' and not p.founding) and ${countsAsUse}
         and (created_at at time zone 'UTC')::date between ${dates.from}::date and ${dates.to}::date`)
     const by = new Map(rows.map(r => [r.id, r]))
     return { dates, sections: [await bookings('Bookings with an offer code', rows.map(r => r.id), id => ({ note: by.get(id)!.code, pesewas: Number(by.get(id)!.off) }), 'Given away')], more: [{ label: 'Gift cards and codes', to: `${SYSTEM}/gift-cards?tab=offers` }] }
