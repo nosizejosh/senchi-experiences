@@ -54,7 +54,9 @@ The level is the rule's own: open the rule to change it. **1** writes a task. **
 **System → Approvals** is one list of what waits for a yes: from a rule at level 3, an AI desk, or somebody on the team. Each says what will happen, why, who asked and when it runs out.
 
 - **Approve** does what is written, and nothing else. It needs two-step sign-in. If something has changed since the page showed it, nothing is done and you read it again.
-- **Change** is there for an amount: you can make it less, not more. Then approve it as it is now.
+- **Change** is there for an amount: you can make it less, not more. For a draft it is the words, with a box for each message. Leave marks like **[contact]** as they are. Then approve it as it is now. If somebody else changed it while you were typing, you see theirs, and what you typed stays: press **Change it** again to put yours in its place.
+- **Open the lead** takes you to what a draft is about.
+- **Copy** is there once a draft is approved, under **Answered**. The names go in as you copy. Nothing is sent: paste it where you write to them, then say on the lead's page that you sent it. A quote whose price has moved since can't be copied.
 - **Decline** asks why, and keeps it.
 - **Nothing left to do** closes a refund request or a Sales desk draft by itself, within about ten minutes: a payment already refunded in full, or a draft to a lead that is lost. Nobody is emailed about it. While an earlier refund is still on its way, the request waits.
 - **It runs out** after 72 hours, or 48 for money, by default. Nothing is done after that. **How long they wait** changes it, for what is asked from then on.
