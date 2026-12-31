@@ -39,7 +39,7 @@ Your page works with no signal: everything is kept on your phone and sent when t
 **Places to check** is a list of places in your area that nobody has been to. Some are wrong or gone. It works with no signal.
 
 1. Tap **Nearest to me first**, choose one and tap **Directions**.
-2. Stand at its gate and say what you found. If it could sell with us, it becomes one of your prospects. If not, put it on our map. If it isn't there, say so.
+2. Stand at its gate and say what you found. If it could sell with us, it becomes one of your prospects; from a hotel, guest house or resort, **Places to stay** is chosen already. If not, put it on our map. If it isn't there, say so.
 3. Write the name as people there say it, and tap **I'm standing here**. The pin comes from your phone, so do it there and not at home.
 
 **On our map** has the ones already proved: tap one to check it again. **Add a place that's missing** is for one no list has.

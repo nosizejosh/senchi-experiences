@@ -8,7 +8,7 @@
 import { MAX_WORDS, starsWords, type WordsState } from '../../shared/utils/ratings'
 
 interface Stop { product: string, label: string, stars: number | null, words: string | null, wordsState: WordsState }
-interface Ratings { open: boolean, until: string, minRatings: number, stops: Stop[] }
+interface Ratings { open: boolean, until: string, minRatings: number, stops: Stop[], google: { url: string, host: string } | null }
 const props = defineProps<{ code: string, token: string }>()
 
 const data = ref<Ratings | null>(null)
@@ -81,6 +81,11 @@ const WORDS: Record<WordsState, string | null> = { none: null, waiting: 'A perso
     </form>
     <p v-if="said" class="mt-2 text-sm font-semibold" role="status">{{ said }}</p>
     <p v-if="problem" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
+    <div v-if="data.google" class="hw-more">
+      <p class="font-bold">One more step, if you like</p>
+      <p class="mt-0.5 text-sm">Tell people looking on Google about {{ data.google.host }} too. You write it there yourself, in your own name: I send Google nothing.</p>
+      <a :href="data.google.url" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer" class="hw-link">Review {{ data.google.host }} on Google<span class="sr-only"> (opens a new tab)</span></a>
+    </div>
     <p class="mt-3 text-[0.8125rem] text-theme-muted">Open until {{ until }}. Everyone sees a stop's average, on its page and in our lists, once {{ data.minRatings }} bookings have rated it.</p>
   </section>
 </template>
@@ -97,5 +102,8 @@ const WORDS: Record<WordsState, string | null> = { none: null, waiting: 'A perso
 .hw-words { display: block; width: 100%; margin-top: 0.25rem; padding: 0.625rem 0.75rem; border: 1px solid var(--ds-line-strong); border-radius: 12px; background: #fff; color: var(--ds-ink); font-size: 1rem; }
 .hw-words:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 1px; }
 .hw-btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 3.25rem; border-radius: 999px; background: var(--theme-accent); color: var(--theme-accent-ink); font-weight: 800; }
+.hw-more { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--ds-line); }
+.hw-link { display: flex; align-items: center; justify-content: center; min-height: 3rem; margin-top: 0.625rem; padding: 0.5rem 1rem; border: 2px solid var(--ds-ink); border-radius: 999px; color: var(--ds-ink); font-weight: 800; text-align: center; }
+.hw-link:focus-visible { outline: 3px solid var(--ds-focus); outline-offset: 2px; }
 .hw-btn:disabled { opacity: 0.7; }
 </style>

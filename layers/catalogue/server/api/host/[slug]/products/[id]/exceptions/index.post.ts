@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
 import { product, scheduleException } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { keepHuntDay } from '~~/layers/trails/server/utils/huntTicketGuard'
 import { trace } from '~~/layers/activity/server/utils/trace'
 
 /** POST /api/host/:slug/products/:id/exceptions — a closed date or changed capacity (#28) */
@@ -22,6 +23,7 @@ export default defineEventHandler(async (event) => {
   const db = getAdminDB()
   const [p] = await db.select({ id: product.id }).from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).limit(1)
   if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
+  if (!x.closed) await keepHuntDay(db, p.id, x.onDate, 'places')
   // The host's now, whoever closed it before (#745)
   const values = { closed: x.closed, capacity: x.closed ? null : x.capacity, note: x.note, closedByOrganizationId: null }
   const [row] = await db.insert(scheduleException)

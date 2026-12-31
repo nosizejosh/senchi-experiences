@@ -8,7 +8,7 @@ import { DOOR_WORDS } from '../playbooks/registry'
 import { runNotApproved } from '../playbooks/run'
 import { tellTeam } from '../playbooks/tell'
 import { ruleOwnerEmail } from '../utils/rulebook'
-import { ASKED_BY_PEOPLE, ChangedSince, kindOf, type Approval, type KindKey, type Looked } from './kinds'
+import { ASKED_BY_PEOPLE, ChangedSince, KINDS, kindOf, type Approval, type Beside, type KindField, type KindKey, type Looked } from './kinds'
 import { cannotApprove, sealOf } from './seal'
 import { APPROVAL_RULES } from './settings'
 
@@ -206,10 +206,23 @@ export async function edit(id: string, seal: string, change: unknown, userId: st
   return { seal: next }
 }
 
+/** The words of an approved one, as they go out, for a person to send by hand (#1271, D491). Nothing is sent, kept or logged */
+export async function wordsToCopy(id: string, userId: string): Promise<{ messages: string[] }> {
+  const a = await read(id)
+  const kind = kindOf(a.kind)
+  if (!kind.copy) throw no(409, 'There are no words to copy in this one.')
+  if (a.status !== 'approved') throw no(409, a.status === 'waiting' ? 'Approve it first: only approved words are copied.' : SAID[a.status])
+  const words = await kind.copy(a, userId)
+  if ('cant' in words) throw no(409, words.cant)
+  return { messages: words }
+}
+
 export async function decline(id: string, reason: string, userId: string) {
   const why = reason.trim()
   if (why.length < 3 || why.length > 300) throw no(400, 'Say why, in a few words (up to 300 characters).')
-  if (!await close(await open(id), 'declined', null, { userId, reason: why })) throw no(409, SAID[(await read(id)).status] || AGAIN)
+  const done = await close(await open(id), 'declined', null, { userId, reason: why })
+  if (!done) throw no(409, SAID[(await read(id)).status] || AGAIN)
+  await kindOf(done.kind).declined?.(done).catch(() => {})
   return { status: 'declined' as const }
 }
 
@@ -286,6 +299,23 @@ export async function lookAtApprovals() {
   return { expired, cut, withdrawn }
 }
 
+/** One field as the inbox shows it, with what it was first asked as when somebody changed it */
+type Shown<F extends KindField, V> = F & { value: V, was: V | null }
+export type ShownField = Shown<Extract<KindField, { unit: 'pesewas' }>, number> | Shown<Extract<KindField, { unit: 'words' }>, string[]>
+const texts = (v: unknown) => Array.isArray(v) ? v.map(String) : []
+const shownField = (f: KindField, a: Approval): ShownField => f.unit === 'words'
+  ? { ...f, value: texts(a.input[f.key]), was: a.firstInput ? texts(a.firstInput[f.key]) : null }
+  : { ...f, value: Number(a.input[f.key]), was: a.firstInput ? Number(a.firstInput[f.key]) : null }
+/** What each kind says beside its own. One that can't be read costs its link, never the inbox */
+async function besideAll(list: Approval[]): Promise<Map<string, Beside>> {
+  const out = new Map<string, Beside>()
+  await Promise.all([...Map.groupBy(list, a => a.kind)].map(async ([key, mine]) => {
+    try { for (const [id, b] of await (Object.hasOwn(KINDS, key) ? KINDS[key as KindKey].beside?.(mine) : undefined) ?? []) out.set(id, b) }
+    catch (e) { console.error(`[approvals] ${key}: nothing beside it: ${(e as { cause?: { code?: string } })?.cause?.code ?? (e as Error)?.name}`) }
+  }))
+  return out
+}
+
 export const APPROVAL_WORDS: Record<Approval['status'], string> = { waiting: 'Waits for a yes', doing: 'Being done', approved: 'Approved', failed: 'Didn\'t work', unsure: 'May have been done', declined: 'Declined', expired: 'Ran out', withdrawn: 'Nothing left to do' }
 /** The inbox for one person: what waits, soonest to run out first, and the last answers */
 export async function inbox(userId: string) {
@@ -295,16 +325,17 @@ export async function inbox(userId: string) {
     db.select({ a: approval, rule: ruleRun.ruleId }).from(approval).leftJoin(ruleRun, eq(ruleRun.id, approval.runId)).where(inArray(approval.status, [...ENDED])).orderBy(desc(approval.decidedAt)).limit(50),
     db.select({ id: userTable.id, name: userTable.name }).from(userTable).where(eq(userTable.role, 'sys-admin'))
   ])
+  const beside = await besideAll([...waiting, ...before].map(x => x.a))
   const who = (id: string | null) => id ? people.find(p => p.id === id)?.name ?? 'Someone who has left' : null
   const shown = ({ a, rule }: typeof waiting[number]) => {
     const k = kindOf(a.kind)
     const over = a.status === 'waiting' && a.expiresAt <= new Date()
     return {
-      id: a.id, seal: a.seal, title: a.title, will: a.will, why: a.why, kind: k.label, door: k.door ? DOOR_WORDS[k.door] : null,
-      from: a.source === 'playbook' ? `${rule}'s playbook` : a.source === 'desk' ? `The ${a.desk} desk` : who(a.requestedBy) ?? 'Someone who has left',
-      status: over ? 'expired' as const : a.status, words: APPROVAL_WORDS[over ? 'expired' : a.status], result: over ? SAID.expired : a.result, reason: a.reason, by: who(a.decidedBy), editedBy: who(a.editedBy),
-      fields: (k.fields ?? []).map(f => ({ ...f, value: Number(a.input[f.key]), was: a.firstInput ? Number(a.firstInput[f.key]) : null })),
-      cannot: cannotApprove({ door: k.door, requestedBy: a.requestedBy, editedBy: a.editedBy }, userId) ?? (a.now?.short ? 'It can\'t go as it is.' : null), mine: a.requestedBy === userId,
+      id: a.id, seal: a.seal, title: a.title, will: a.will, why: a.why, kind: k.label, door: k.doorSays ?? (k.door ? DOOR_WORDS[k.door] : null),
+      from: a.source === 'playbook' ? `${rule}'s playbook` : a.source === 'desk' ? a.desk === 'app' ? 'The app' : `The ${a.desk} desk` : who(a.requestedBy) ?? 'Someone who has left',
+      status: over ? 'expired' as const : a.status, words: APPROVAL_WORDS[over ? 'expired' : a.status], result: over ? SAID.expired : beside.get(a.id)?.note ?? a.result, reason: a.reason, by: who(a.decidedBy), editedBy: who(a.editedBy),
+      fields: (k.fields ?? []).map(f => shownField(f, a)), link: beside.get(a.id)?.link ?? null, said: beside.get(a.id)?.said ?? [], due: beside.get(a.id)?.due ?? null, copies: a.status === 'approved' ? beside.get(a.id)?.copies ?? [] : [],
+      cannot: cannotApprove({ door: k.door, requestedBy: a.requestedBy, editedBy: a.editedBy }, userId) ?? k.there ?? (a.now?.short ? 'It can\'t go as it is.' : null), mine: a.requestedBy === userId,
       at: a.createdAt.toISOString(), expiresAt: a.expiresAt.toISOString(), decidedAt: a.decidedAt?.toISOString() ?? null
     }
   }

@@ -91,7 +91,7 @@ Do these on a phone, signed in as the scout, on an open area. Allow location whe
 2. Tap **Add a prospect** and **Save** with nothing filled in.
 3. Add one with a pin outside the area: tap **I'm not there now: paste a pin** and paste `5.6037, -0.1870`.
 
-**Expected:** 1: under a minute, and Test Canoes is in the list under **Found**. If you aren't near the area, the pin says "Outside your open areas": paste a pin inside it instead. 2: "Give it a name." 3: "That pin is outside your open areas."
+**Expected:** 1: the form offers nine kinds, from **On the water** to **Places to stay**; it takes under a minute, and Test Canoes is in the list under **Found**. If you aren't near the area, the pin says "Outside your open areas": paste a pin inside it instead. 2: "Give it a name." 3: "That pin is outside your open areas."
 
 ### B2. A day with no signal · 6 min · sysadmin
 **Steps:**

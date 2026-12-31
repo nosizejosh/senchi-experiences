@@ -131,7 +131,8 @@ async function mustOwn(ownerId: string | null | undefined, db: Pick<Db, 'select'
 const twice = (err: unknown) => ((err as { code?: string }).code ?? (err as { cause?: { code?: string } }).cause?.code) === '23505'
 const clash = (l: { name: string }) => new PipelineError(409, `${l.name} is already in the pipeline.`)
 
-export async function addLead(input: LeadInput, ownerId: string | null | undefined, by: string) {
+/** `by`: whoever adds it; null when a desk outside the app leaves it (#1092), which then has no owner */
+export async function addLead(input: LeadInput, ownerId: string | null | undefined, by: string | null) {
   const lead = tidyLead(input)
   const problem = leadProblem(lead)
   if (problem) throw new PipelineError(422, problem)

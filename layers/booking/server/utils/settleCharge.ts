@@ -8,7 +8,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace, tracePaymentIn } from '../../../activity/server/utils/trace'
 import { settleTransfer } from './payoutList'
 import { RefundUnclear, verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
-import { bookingMoney, notGivenBack, ownedAmounts, paidForTrip, towardTotal, tripMoney } from '../../shared/utils/payments'
+import { bookingMoney, notGivenBack, ownedAmounts, paidForTrip, paymentNet, towardTotal, tripMoney } from '../../shared/utils/payments'
 import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split'
 import { splitPaysOf } from './splitPayment'
 import { outcomeOfCharge } from '../../shared/utils/settle'
@@ -16,7 +16,7 @@ import { isOwnRefundReference, matchRefund } from '../../shared/utils/refundNoti
 import { startPartnerClocks } from './partnerClock'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PARTNER_ANSWER_RULES, type PartnerAnswerRules } from '../../shared/utils/partnerAnswerRules'
-import { prepareRefund, refundTooSmall, sendRefund, type RefundReason } from './refundPayment'
+import { prepareRefund, refundTooSmall, sendRefund, type PreparedRefund, type RefundReason } from './refundPayment'
 import { neverGoes, TOO_SMALL } from '../../shared/utils/refundRules'
 import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
@@ -27,6 +27,7 @@ import { orderPaymentRefund, settleOrderPayment, tellHostOrders } from './inStay
 import { changesGaveBack, changesOwedBack, changesUnsent } from './changesOwedBack'
 import { receivedFor, transfersPesewas } from './transfers'
 import { settleShares } from './splitCheckout'
+import { applyOrganiserReward } from '../../../organisers/server/utils/organiserReward'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -115,6 +116,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   // The host's partner answer window (#658), read before the transaction so it never waits on a second connection
   const answerWindow = p.host ? await rulesNow(PARTNER_ANSWER_RULES, p.host) : undefined
 
+  let arrived = null as PreparedRefund | null
   const result = await db.transaction(async (tx) => {
     // Booking first, then payment: the same order everywhere that locks both
     const [{ booking_id: bookingId }] = (await tx.execute(sql`select booking_id from payment where id = ${p.id}::uuid`)).rows as Array<{ booking_id: string }>
@@ -139,6 +141,10 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
     if (pay.weatherChangeId) return await settleChangePayment(tx, b, { id: pay.id, payerId: pay.payerId, amountPesewas: pay.amountPesewas, coversRest: pay.coversRest, weatherChangeId: pay.weatherChangeId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
     // An order from the flat (#66, D310): it joins the booking only here, after Paystack's own record agreed
     if (pay.stayOrderId) return await settleOrderPayment(tx, b, { id: pay.id, stayOrderId: pay.stayOrderId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
+    // Paid before a cancellation that never saw it (its notice came after, #1114): `refundIfOwed()` takes the cancellation to have
+    // counted it, so all of it is put down to go back here. On credit the charge, or Finance, settles it
+    const unseen = ['cancelled', 'refunded'].includes(b.status) && !b.onCreditAt && !!b.cancelledAt && !!verified.paidAt && new Date(verified.paidAt).getTime() <= b.cancelledAt.getTime()
+    if (unseen) arrived = await prepareRefund(tx, pay.id, { amountPesewas: pay.amountPesewas, reason: 'cancelled' })
     return await advanceAfterPayment(tx, b, answerWindow)
   })
   if (!('audit' in result && result.audit)) await tracePaymentIn(reference, verified) // #990
@@ -161,7 +167,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   // No clear answer (#752): the refund is pending and raised for a person, so the rest of this goes on and nothing is sent again
   let unclear = false
   let small = false
-  const back = await refundIfOwed(p.id).catch(async (err) => {
+  const back = await (arrived ? sendUnseen(arrived, reference) : refundIfOwed(p.id)).catch(async (err) => {
     // Under what Paystack sends (#981, D390): a person's from now on, so the rest of this goes on and nothing asks again
     const tiny = refundTooSmall(err)
     if (tiny) {
@@ -177,9 +183,27 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   if (result.note === 'in-stay order paid') await tellHostOrders().catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
   // The guest's receipt, once Paystack has confirmed the money (#41, D101); sent once whatever the retries
   if (result.note === 'already applied' || ('code' in result && result.code && !('audit' in result && result.audit))) await queueReceipt('payment', p.id)
+  await refundOrganiserPlace(p.id)
   if (small) return `${result.note}; its refund is under GH₵1, which Paystack doesn't send, see card 8`
   if (unclear) return `${result.note}; Paystack gave no clear answer to its refund, see card 8`
   return back ? `${result.note}; refund of ${back.reason} started` : result.note
+}
+
+/** Sends back a payment its booking's cancellation never saw, reserved as the payment was applied */
+async function sendUnseen(prepared: PreparedRefund, reference: string): Promise<{ reason: RefundReason } | null> {
+  const code = reference.replace(/-(P\d+-)?\d+$/, '')
+  try {
+    await sendRefund(prepared, { reason: 'cancelled' })
+  }
+  catch (err) {
+    if (err instanceof RefundUnclear || refundTooSmall(err)) throw err
+    // Refused: a person's now. Trying the notice again would find a payment the cancellation is taken to have counted, and send nothing
+    await raiseAttention({ kind: 'refund_not_started', key: `refund_unseen:${reference}`, bookingCode: code, reference, amountPesewas: prepared.amount, detail: 'It was paid just before its booking was cancelled and reached us after, so all of it goes back. Paystack refused the refund: send it again from the booking.' })
+    return null
+  }
+  await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: code }, outcome: 'pending', facts: { reference, reason: 'cancelled', late: true } })
+  await raiseAttention({ kind: 'payment_refunded', key: `refund_unseen:${reference}`, bookingCode: code, reference, amountPesewas: prepared.amount, detail: 'It was paid just before its booking was cancelled and reached us after, so it was refunded in full (cancelled).' })
+  return { reason: 'cancelled' }
 }
 
 type PaymentRow = typeof payment.$inferSelect
@@ -217,6 +241,56 @@ async function refundExtraOnce(paymentId: string, reason: RefundReason, extraOf:
  * that sends the notice round again (#1255). Whether this run sent it.
  */
 const refundWholeOnce = async (pay: PaymentRow, reason: RefundReason) => await refundExtraOnce(pay.id, reason, async () => pay.amountPesewas) > 0
+
+/**
+ * Sends the organiser back what they had paid of a place that is now free
+ * (#1100, D493): what is over their share, from their newest payment first,
+ * never more than is left to refund of each, so one with a goodwill on it
+ * still gives the rest. Worked out and reserved in one transaction under the
+ * booking's lock, so any number of notices send it once. Asked after every
+ * payment of a rewarded booking, so a stop half way is finished by the next.
+ * Never throws: one that doesn't go is raised for a person, never sent again
+ * from here (D83), and whoever's payment led here still gets their receipt.
+ */
+export async function refundOrganiserPlace(paymentId: string): Promise<void> {
+  const db = getAdminDB()
+  const done = await db.transaction(async (tx) => {
+    const [pay] = await tx.select({ bookingId: payment.bookingId }).from(payment).where(eq(payment.id, paymentId)).limit(1)
+    if (!pay) return null
+    await tx.execute(sql`select id from booking where id = ${pay.bookingId}::uuid for update`)
+    const [b] = await tx.select().from(booking).where(eq(booking.id, pay.bookingId)).limit(1)
+    // One that ended gives everything back by its own way
+    if (!b?.organiserRewardPesewas || ['expired', 'cancelled', 'refunded'].includes(b.status)) return null
+    const [organiser] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b.id), eq(bookingPayer.number, 1))).limit(1)
+    const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
+    const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
+    let extra = overpaidBy(organiser!, kept(payments, [...refunds, ...await changesOwedBack(tx, b.id)], organiser!.id))
+    const prepared: Awaited<ReturnType<typeof prepareRefund>>[] = []
+    for (const p of payments.filter(x => x.payerId === organiser!.id && x.status === 'success' && !x.stayOrderId && !x.weatherChangeId).sort((x, y) => (y.paidAt?.getTime() ?? 0) - (x.paidAt?.getTime() ?? 0))) {
+      // Refused once: raised then, and a person's from there
+      if (extra <= 0 || refunds.some(r => r.paymentId === p.id && r.status === 'failed')) continue
+      const amountPesewas = Math.min(extra, paymentNet(p, refunds).refundable)
+      if (amountPesewas <= 0) continue
+      prepared.push(await prepareRefund(tx, p.id, { amountPesewas, reason: 'overpaid' }))
+      extra -= amountPesewas
+    }
+    return { code: b.code, prepared }
+  })
+  for (const r of done?.prepared ?? []) {
+    const raise = (kind: 'payment_refunded' | 'refund_not_started', detail: string) => raiseAttention({ kind, key: `${kind}:${r.refundId}`, bookingCode: done!.code, reference: r.reference, amountPesewas: r.amount, detail })
+    const why = 'Enough of the group had paid, so the organiser\'s place is free'
+    try {
+      await sendRefund(r, { reason: 'overpaid' })
+      await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: done!.code }, outcome: 'pending', facts: { reference: r.reference, reason: 'overpaid' } })
+      await raise('payment_refunded', `${why}: ${(r.amount / 100).toFixed(2)} cedis they had paid was refunded (overpaid).`)
+    }
+    catch (err) {
+      // No clear answer (#752): `sendRefund()` has raised it
+      if (err instanceof RefundUnclear) continue
+      await raise('refund_not_started', `${why}, and ${(r.amount / 100).toFixed(2)} cedis they had paid is to go back. ${refundTooSmall(err) ? TOO_SMALL : `The refund was refused: ${String((err as Error).message).slice(0, 150)}`}`)
+    }
+  }
+}
 
 /**
  * Gives a payment back in full when its booking can't keep it: a booking
@@ -304,7 +378,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   }
   else if (!await refundWholeOnce(pay, reason)) return null
   await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: b!.code }, outcome: 'pending', facts: { reference: pay.reference, reason } })
-  const why = reason === 'late_payment' ? (b!.split ? 'It was a share paid after the group\'s deadline' : 'It was paid after its hold ran out and its places had gone') : reason === 'overpaid' ? (payer ? 'It was a second payment for a share already paid' : 'It was a second payment for a booking already paid') : 'It arrived for a booking that had ended'
+  const why = reason === 'late_payment' ? (b!.split ? 'It was a share paid after the group\'s deadline' : 'It was paid after its hold ran out and its places had gone') : reason === 'overpaid' ? (payer?.number === 1 && b!.organiserRewardPesewas ? 'Enough of the group had paid, so the organiser\'s place is free' : payer ? 'It was a second payment for a share already paid' : 'It was a second payment for a booking already paid') : 'It arrived for a booking that had ended'
   await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: partial ?? pay.amountPesewas, detail: `${why}, so ${partial ? `${(partial / 100).toFixed(2)} cedis of it was` : 'it was'} refunded (${reason}).` })
   return { reason }
 }
@@ -355,7 +429,9 @@ export type AdvanceResult = { note: string, code?: string, steps?: BookingStatus
  * its deposit in (a gift card paid part of it), nothing moves: its holds
  * stay, and it waits for the rest by Paystack (`nextCharge()` asks for it).
  */
-export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: PartnerAnswerRules): Promise<AdvanceResult> {
+export async function advanceAfterPayment(tx: Tx, was: BookingRow, answerWindow?: PartnerAnswerRules): Promise<AdvanceResult> {
+  // Enough of a shared plan's people have paid: the organiser's place comes off before anything asks what is still to pay (#1100, D493)
+  const b = await applyOrganiserReward(tx, was)
   // Towards the charge of a cancelled booking on credit (#632, D287): the booking stays cancelled
   if (b.status === 'cancelled' && b.cancelChargePesewas) return { note: 'paid towards the cancellation charge', code: b.code }
   const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))

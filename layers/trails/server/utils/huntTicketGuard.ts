@@ -1,0 +1,60 @@
+import { and, eq, gte, inArray, or, sql } from 'drizzle-orm'
+import { hunt, huntSponsor, huntTicket, sponsor } from '~~/server/database/schema'
+import type { getAdminDB } from '~~/server/utils/db-admin'
+import { namesSponsor } from '../../shared/utils/sponsor'
+
+/**
+ * What the rest of the app may not do to a public hunt's promise (#1114, D517,
+ * D518), asked by Catalogue and by cancelling. Apart from the hunt's own
+ * files, which need the booking layer, so that neither imports the other in a
+ * circle.
+ */
+type Db = Pick<ReturnType<typeof getAdminDB>, 'select' | '$count' | 'execute'>
+const today = () => new Date().toISOString().slice(0, 10)
+const refuse = (statusMessage: string) => createError({ statusCode: 409, statusMessage })
+
+/** On sale, being settled, or going ahead and not over */
+export const huntStanding = () => or(inArray(huntTicket.status, ['on_sale', 'moving', 'refunding']), and(eq(huntTicket.status, 'going'), gte(huntTicket.onDate, today())))!
+const stands = async (db: Db, productId: string) => await db.$count(huntTicket, and(eq(huntTicket.productId, productId), huntStanding())) > 0
+
+/** Its start times are the hunt's own: none added, taken off or changed while it stands */
+export async function keepHuntTimes(db: Db, productId: string): Promise<void> {
+  if (await stands(db, productId)) throw refuse('A public hunt is on sale as this product, so its days and times stay as they were sold. To stop selling, close the day; to end it, call it off in System → Hunts.')
+}
+
+/**
+ * Closing a day is always allowed: nobody new books it, and whoever has stays.
+ * Opening one that a hunt left is not (nobody would decide it again), nor is
+ * giving a hunt's day other places than it was sold with.
+ */
+export async function keepHuntDay(db: Db, productId: string, date: string, how: 'open' | 'places'): Promise<void> {
+  const left = await db.$count(huntTicket, and(eq(huntTicket.productId, productId), or(eq(huntTicket.movedFrom, date), and(eq(huntTicket.onDate, date), inArray(huntTicket.status, ['moving', 'refunding', 'refunded'])))))
+  if (left) throw refuse('A public hunt left this day when it was moved or refunded, so it stays closed. Put another hunt on sale for a new day.')
+  if (how === 'places' && await stands(db, productId)) throw refuse('A public hunt is on sale as this product, with the most players it was sold with. That can\'t change now.')
+}
+
+type Facts = { id: string, name: string, kind: string, priceBasis: string, bookingMode: string, status: string, inStay: string, dailyInstantAllotment: number }
+/** What a save in Catalogue would break, in words; null when nothing. A price may change: whoever has paid keeps theirs */
+export async function huntProductProblem(db: Db, p: Facts, next: Omit<Facts, 'id' | 'inStay'>): Promise<string | null> {
+  if (next.name !== p.name) {
+    const theirs = await db.select({ name: sponsor.name }).from(huntSponsor).innerJoin(sponsor, eq(sponsor.id, huntSponsor.sponsorId))
+      .leftJoin(huntTicket, eq(huntTicket.id, huntSponsor.ticketId)).leftJoin(hunt, eq(hunt.id, huntSponsor.huntId))
+      .where(or(eq(huntTicket.productId, p.id), eq(hunt.productId, p.id)))
+    const named = theirs.find(s => namesSponsor(next.name, s.name))
+    if (named) return `${named.name} sponsors a hunt of this product, and its name would be on bookings and invoices. Give it another name.`
+  }
+  const sold = next.kind !== p.kind || next.priceBasis !== p.priceBasis || next.bookingMode !== p.bookingMode || (next.dailyInstantAllotment !== p.dailyInstantAllotment && next.dailyInstantAllotment > 0) || (p.status === 'published' && next.status !== 'published')
+  return sold && await stands(db, p.id) ? 'A public hunt is on sale as this product, so how it is sold stays as it is. To stop selling, close its day; to end it, call it off in System → Hunts.' : null
+}
+
+/**
+ * Somebody whose hunt moved was promised all their money back if the new day
+ * doesn't suit them, until it is counted again. Until when, or null: whoever
+ * cancels for them, the terms don't apply (`cancelBooking()`).
+ */
+export async function promisedInFull(db: Db, bookingId: string): Promise<Date | null> {
+  const [r] = (await db.execute(sql`
+    select t.decide_at as until from hunt_ticket_booking x join hunt_ticket t on t.id = x.ticket_id join booking b on b.id = x.booking_id
+    where x.booking_id = ${bookingId}::uuid and x.to_do = 'move' and x.state = 'done' and t.status = 'on_sale' and t.moved_from = x.from_date and t.decide_at > now() and b.on_date = t.on_date limit 1`)).rows as Array<{ until: Date | string }>
+  return r ? new Date(r.until) : null
+}
