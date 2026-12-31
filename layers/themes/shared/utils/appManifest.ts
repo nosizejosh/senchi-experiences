@@ -36,7 +36,7 @@ export function appManifest(brand = siteBrand()) {
       { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
     ],
     shortcuts: [
-      { name: 'Stays', url: '/?start=stays', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] }
+      { name: 'Stays', url: '/stays', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] }
     ],
     // Its own app, so Chrome on Android can say whether it is still on the phone (getInstalledRelatedApps)
     related_applications: [{ platform: 'webapp', url: '/manifest.webmanifest' }],

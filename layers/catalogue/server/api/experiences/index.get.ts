@@ -1,3 +1,7 @@
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { ROAD_RULES } from '../../../shared/utils/plannerRules'
+import { townOf } from '../../utils/townOf'
+
 /**
  * GET /api/experiences — public (#112). Published experiences for the home
  * page and the planner's swap and add sheets (#111): name, kind, partner,
@@ -6,7 +10,7 @@
  * partners, no net rates, nothing about guests (D27, docs/code/22).
  */
 export default defineEventHandler(async () => {
-  const { experiences } = await loadGeoRecords()
+  const [{ experiences }, road] = await Promise.all([loadGeoRecords(), rulesNow(ROAD_RULES)])
   return experiences.map(e => ({
     slug: e.slug,
     name: e.name,
@@ -26,6 +30,8 @@ export default defineEventHandler(async () => {
     meetingPoint: e.meetingPoint ?? null,
     // Where it happens, for travel times from where the guest starts (#131, D182); null until the host sets it
     place: e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : null,
+    // The town that is in, for "in Akosombo" (#1270, D470)
+    town: townOf(e, road),
     // An airport pick-up's big bags a car, children's seats and wait after landing, for the planner (#540, D262)
     pickup: e.pickup ?? null,
     // It has a published treasure trail, at /trail/<slug> (#128)

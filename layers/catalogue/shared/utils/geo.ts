@@ -90,6 +90,8 @@ export interface GeoRecords {
   themes: GeoTheme[]
   experiences: GeoExperience[]
   partners: GeoPartner[]
+  /** The places with a page of stays near them (#1270, D469): towns with a stay, and where guests start */
+  stayPlaces?: Array<{ slug: string, name: string }>
 }
 
 /** A tour organiser with an open page (#1066) */
@@ -132,6 +134,9 @@ export interface HelpLink { slug: string, question: string, topic: string, answe
 
 /** The /near pages (#131, D182): one per starting place */
 export const nearUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/near/${slug}`)
+/** The Stays door, and stays near a place (#1270, D469) */
+export const staysUrl = (site: Pick<GeoSite, 'origin'>) => url(site, '/stays')
+export const staysNearUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/stays/near/${slug}`)
 export const trailUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/trail/${slug}`)
 export const partnerUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/partners/${slug}`)
 
@@ -142,6 +147,8 @@ export const organiserUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url
 
 export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = []): string {
   const newest = [...r.themes, ...r.experiences].map(x => x.updatedAt).sort().at(-1)
+  const newestStay = r.experiences.filter(e => e.kind === 'stay_night').map(e => e.updatedAt).sort().at(-1)
+  const stayDay = newestStay && day(newestStay)
   const entries: { loc: string, lastmod?: string }[] = [
     { loc: url(site, '/'), lastmod: newest && day(newest) },
     ...r.themes.map(t => ({ loc: themeUrl(site, t.slug), lastmod: day(t.updatedAt) })),
@@ -152,6 +159,8 @@ export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: H
     ...organisers.map(o => ({ loc: organiserUrl(site, o.slug), lastmod: day(o.updatedAt) })),
     // Near a place (#131): only once something has a place, dated like the newest of those
     ...(r.experiences.some(e => e.lat != null) ? START_PLACES.map(p => ({ loc: nearUrl(site, p.slug), lastmod: day(r.experiences.filter(e => e.lat != null).map(e => e.updatedAt).sort().at(-1)!) })) : []),
+    // The Stays door, and a page for each place with stays near it (#1270)
+    ...(stayDay ? [{ loc: staysUrl(site), lastmod: stayDay }, ...(r.stayPlaces ?? []).map(p => ({ loc: staysNearUrl(site, p.slug), lastmod: stayDay }))] : []),
     // Guest help (#334): written in the repository, so no date of its own
     ...(help.length ? [{ loc: helpUrl(site) }, ...help.map(h => ({ loc: helpUrl(site, h.slug) }))] : [])
   ]
@@ -225,6 +234,10 @@ export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [], org
     // Near a place (#131, D182): the same things by travel time from each starting place
     lines.push('', '## By travel time', '')
     for (const p of START_PLACES) lines.push(`- [Near ${md(p.name)}](${nearUrl(site, p.slug)}): what's on, in bands by road time from ${md(p.name)} (an estimate)`)
+  }
+  if (r.stayPlaces?.length) {
+    lines.push('', '## Stays by place', '', `- [Every stay](${staysUrl(site)}): what is free, for the days a person gives`)
+    for (const p of r.stayPlaces) lines.push(`- [Stays near ${md(p.name)}](${staysNearUrl(site, p.slug)}): the nearest first, with the time by road (an estimate)`)
   }
   const paged = r.partners.filter(p => !p.noPage)
   if (paged.length) {
@@ -417,7 +430,7 @@ export function experienceLd(
     else node.availableChannel = { '@type': 'ServiceChannel', 'serviceLocation': place }
   }
   const crumbs = stay
-    ? [{ name: 'Stays', path: '/?start=stays' }, { name: e.name, path: `/experiences/${e.slug}` }]
+    ? [{ name: 'Stays', path: '/stays' }, { name: e.name, path: `/experiences/${e.slug}` }]
     : [...(e.ownProduct ? [] : [{ name: e.partnerName, path: `/partners/${e.partnerSlug}` }]), { name: e.name, path: `/experiences/${e.slug}` }]
   return [node, faqLd(faqs), breadcrumbLd(site, crumbs)].filter(Boolean) as Ld[]
 }

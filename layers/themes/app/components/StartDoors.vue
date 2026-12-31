@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /**
  * The two doors (#196): start from Experiences or from Stays. Links, not a
- * hidden switch, so each door has its own address (/ and /?start=stays),
+ * hidden switch, so each door has its own address (/ and /stays),
  * works without script and can be shared. In the header on wide screens on
  * every guest page; under the header on the home page on phones.
  */
 withDefaults(defineProps<{ compact?: boolean }>(), { compact: false })
 const route = useRoute()
-const current = computed(() => route.path === '/' ? (route.query.start === 'stays' ? 'stays' : 'experiences') : null)
+const current = computed(() => route.path === '/' ? 'experiences' : route.path.replace(/\/$/, '') === '/stays' ? 'stays' : null)
 </script>
 
 <template>
@@ -16,7 +16,7 @@ const current = computed(() => route.path === '/' ? (route.query.start === 'stay
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="8" r="3.5" /><path d="M2 18c3 0 3-2 6-2s3 2 6 2 3-2 6-2" /></svg>
       Experiences
     </NuxtLink>
-    <NuxtLink :to="{ path: '/', query: { start: 'stays' } }" class="door" :class="{ 'is-on': current === 'stays' }" :aria-current="current === 'stays' ? 'page' : undefined">
+    <NuxtLink to="/stays" class="door" :class="{ 'is-on': current === 'stays' }" :aria-current="current === 'stays' ? 'page' : undefined">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 18V8M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5" /><circle cx="7" cy="11" r="1.5" /></svg>
       Stays
     </NuxtLink>

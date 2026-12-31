@@ -155,7 +155,7 @@ try {
   while (!weekendDay(inDays(opens))) opens++
   let stays = 0
   while (weekendDay(inDays(opens + stays))) stays++
-  r = await anon('GET', `/?start=stays&date=${todayIso}&nights=1`)
+  r = await anon('GET', `/stays?date=${todayIso}&nights=1`)
   const shows = name => r.text.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0].match(/value="([^"]*)"/)?.[1]
   check(r.status === 200 && shows('date') === inDays(opens) && shows('nights') === String(stays), `the Stays door shows a Thursday to Saturday weekend, not today (${shows('date')} for ${shows('nights')}, wanted ${inDays(opens)} for ${stays})`)
   r = await anon('GET', `/api/stays/nights?guests=2&from=${todayIso}&to=${inDays(1)}&ranges=${todayIso}:1,${inDays(1)}:1`, undefined, '10.86.0.12')
@@ -212,7 +212,7 @@ try {
   }
   r = await anon('GET', `/api/stays/nights?guests=2&from=${todayNow}&to=${inDays(1)}`, undefined, '10.86.0.18')
   check(r.json?.nights?.[0]?.date === (closed ? inDays(1) : todayNow), `the calendar's first night is ${closed ? 'tomorrow' : 'today'} (${r.json?.nights?.[0]?.date})`)
-  r = await anon('GET', `/?start=stays&date=${todayNow}&nights=1`)
+  r = await anon('GET', `/stays?date=${todayNow}&nights=1`)
   check(shows('date') === todayNow ? !closed : closed, `the Stays door, asked for today, opens on ${shows('date')}`)
   r = await anon('GET', '/api/v1/openapi.json')
   check(r.text.includes(`from today (until ${cut.padStart(2, '0')}:00, then tomorrow) up to`), 'the API description says the rule, not the hour it was read')

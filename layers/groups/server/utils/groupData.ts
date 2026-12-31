@@ -9,7 +9,7 @@ import { keepCode } from '~~/server/utils/codeCover'
 import { hasStopped } from '~~/server/utils/messageLog'
 import { sendWhatsApp, whatsappOn } from '~~/server/utils/whatsapp'
 import { CODE_MINUTES, template } from '../../../messaging/shared/utils/templates'
-import { layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
+import { driveByRoad, layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
 import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { groupDayLines, linesToLayout, meetPoint, TRIP_STATUSES, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
 import { splitView } from '../../../booking/server/utils/splitPayment'
@@ -530,7 +530,7 @@ export async function planStops(plan: GroupPlanBody, groupId?: string, day?: Boo
   if (booked) return bookedStops(booked)
   const db = getAdminDB()
   const slugs = plan.stops.map(s => s.product)
-  const products = slugs.length ? await db.select({ slug: product.slug, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, airportDropoff: product.airportDropoff }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))) : []
+  const products = slugs.length ? await db.select({ slug: product.slug, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, lat: product.lat, lng: product.lng, airportDropoff: product.airportDropoff }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))) : []
   const bySlug = new Map(products.map(p => [p.slug, p]))
   // Held while its shares come in: the day as its booking was made (#661, D275); not booked yet: System → Planner's rules now
   const held = groupId ? (await getAdminDB().execute(sql`select id, rules from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') order by created_at desc limit 1`)).rows[0] as { id: string, rules: unknown } | undefined : undefined
@@ -547,6 +547,7 @@ export async function planStops(plan: GroupPlanBody, groupId?: string, day?: Boo
       label: s.label,
       kind: (p?.kind ?? null) as StopKind | null,
       durationMinutes: p?.durationMinutes ?? null,
+      place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null,
       ...(s.at ? { at: s.at } : {}),
       ...(s.day ? { day: s.day } : {}),
       ...(p?.airportDropoff ? { out: true, arrivals: [car ? { at: car.arrival!.at, day: car.day, carAt: car.startTime.slice(0, 5), nextDay: !!car.arrival!.nextDay } : { at: '', day: s.day ?? plan.nights ?? 0 }] } : {})
@@ -554,7 +555,7 @@ export async function planStops(plan: GroupPlanBody, groupId?: string, day?: Boo
   })
   const opts = held
     ? layoutRulesOf(held.rules)
-    : await Promise.all([rulesNow(DAY_RULES), rulesNow(ROAD_RULES), rulesNow(PICKUP_RULES)]).then(([rules, road, pickup]) => ({ rules, road, airportWait: pickup.waitMinutes }))
+    : await Promise.all([rulesNow(DAY_RULES), rulesNow(ROAD_RULES), rulesNow(PICKUP_RULES)]).then(([rules, road, pickup]) => ({ rules: driveByRoad(rules, layout, road), road, airportWait: pickup.waitMinutes }))
   return tripStops(layoutDay(layout, { nights: plan.nights, ...opts }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
 }
 

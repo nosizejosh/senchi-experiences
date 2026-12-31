@@ -9,6 +9,9 @@ import { stayRateColumns } from './stayRateColumns'
 import { bookingModeNow } from './instantPause'
 import { readStaySpace } from '../../../booking/server/utils/staySpace'
 import { takenByNight } from '../../../booking/shared/utils/staySpace'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { ROAD_RULES } from '../../shared/utils/plannerRules'
+import { townOf } from './townOf'
 
 const DAY_MS = 86_400_000
 
@@ -54,6 +57,8 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     bookingMode: bookingModeNow,
     photos: product.photos,
     stayFit: product.stayFit,
+    lat: product.lat,
+    lng: product.lng,
     partnerName: organization.name
   }).from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
@@ -121,6 +126,7 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
   const kept = input.keep && all.find(o => sameRooms(o.key) === sameRooms(input.keep!))
   if (kept && !ranked.includes(kept)) ranked.push(kept)
 
+  const road = await rulesNow(ROAD_RULES)
   // Each option priced by the quote engine, every unit for its own share of the group
   const options = ranked.map((o) => {
     const q = quoteDay(o.picks.map(pk => ({ ...stopOf(bySlug.get(pk.slug)!), guests: o.picks.length > 1 ? pk.guests : undefined })), { date, guests, nights, depositPercent: 100 })
@@ -141,6 +147,9 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
           slug: p.slug,
           name: p.name,
           partnerName: p.partnerName,
+          // Where it is, for how near it is to the day's stops, worked out on the phone (#1270, D470)
+          place: p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null,
+          town: townOf(p, road),
           photo: p.photos?.[0] ?? null,
           sleeps: p.maxGuests,
           rooms: pk.rooms,

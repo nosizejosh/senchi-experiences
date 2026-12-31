@@ -91,7 +91,7 @@ onMounted(load)
 /** Children are coming and it takes adults only (#866, D375) */
 const notForChildren = computed(() => !!line.value && !takesChildren(line.value, littleOnes(when.value)))
 const cotWords = computed(() => !when.value.cot || line.value?.cots == null ? null : line.value.cots ? 'It has a cot. I\'ll ask your host to put it in your room.' : 'There\'s no cot here, so bring your own.')
-const otherStays = computed(() => ({ path: '/', query: { start: 'stays', date: date.value, nights: String(nights.value), ...whoQuery(when.value) } }))
+const otherStays = computed(() => ({ path: '/stays', query: { date: date.value, nights: String(nights.value), ...whoQuery(when.value) } }))
 const off = computed(() => !!line.value && ['closed', 'full', 'too_short'].includes(line.value.availability))
 const weekdayOf = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', timeZone: 'UTC' })
 const WORDS = ['no one', 'one', 'two', 'three', 'four', 'five', 'six']
