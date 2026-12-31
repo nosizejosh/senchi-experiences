@@ -43,7 +43,7 @@ Every query in `prospects.ts` and `packs.ts` is by organisation **and** scout, s
 
 Sys-admins: `/api/admin/scouts` (areas, people, prospects with their packs, photos, `find`) through `scoutOffice.ts`, and `POST /api/admin/scouts/prospects/:id/clear`. It says whether a prospect has a contact; `POST /api/admin/scouts/prospects/:id/contact` gives it and writes down who looked (D455).
 
-**Every prospect is an entry in the atlas** ([77](77-atlas.md)), made by the database. `addProspect()` and `changeProspect()` end with `settleProspect()`, which merges it when we had heard of it. What they offer is `atlas_category` (D454): `checkProspect()` takes the kinds, and `FIRST_CATEGORIES` is what a phone goes by until the server has told it.
+**Every prospect is an entry in the atlas** ([77](77-atlas.md)), made by the database. `addProspect()` and `changeProspect()` end with `settleProspect()`, which merges it when we had heard of it. What they offer is `atlas_category` (D454): `checkProspect()` takes the kinds, and `FIRST_CATEGORIES` (the nine the migrations make, D486) is what a phone goes by until the server has told it.
 
 ## The pack
 
@@ -55,7 +55,7 @@ Photos go through `layers/files` (`fieldPhoto.ts`): drawn again, kept at `org/<o
 
 ## How long a prospect is kept
 
-`prospectClear.ts` (#1139, D442). `runProspectRetention()` runs every night (`field.retention`, 04:07) and clears each prospect past `prospectKeptUntil()`: months after `prospectLast`, the last anyone did with it by our own clock (the prospect, a visit, the pack, a photo), by the periods in force when it reached us (`retentionEras()`). `clearProspect()` does the same when the business asks: a sys-admin with two-step sign-in, naming it.
+`prospectClear.ts` (#1139, D442). `runProspectRetention()` runs every night (`field.retention`, 04:07) and clears each prospect past `prospectKeptUntil()`: months after `prospectLast`, the last anyone did with it by our own clock (the prospect, a visit, the pack, a photo), by the periods in force when it reached us (`retentionEras()`). `clearProspect()` does the same when the business asks: a sys-admin with two-step sign-in, naming it. What the scout earned for it is written down first ([91](91-scout-pay-and-signing.md)).
 
 Both go through `clear()`: it locks the prospect, checks again, writes `prospect.cleared` and deletes the row; the visits, pack and photo rows go with it.
 

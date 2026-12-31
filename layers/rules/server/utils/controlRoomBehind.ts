@@ -9,9 +9,11 @@ import { daysBetween } from '../../../booking/shared/utils/payouts'
 import { countsAsUse } from '../../../catalogue/server/utils/planQuote'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { FAULT_WORDS, TROUBLE_WORDS, type IncidentFault, type IncidentKind } from '../../../tripdays/shared/utils/runbooks'
+import { unanswered } from '../../../booking/server/utils/reviewReplyRead'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { liveEntries } from '../entries/entries'
 import { atlasBehind } from '../../../field/server/utils/atlas'
+import { triedBehind } from '../../../field/server/utils/scoutPayMeasure'
 import { ATLAS_STAGE_WORDS } from '../../../field/shared/utils/atlas'
 import { inDates, keptOn, paidBookings, type PaidBooking } from '../measures/money'
 import { accraToday } from '../measures/series'
@@ -203,7 +205,7 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
   codes_budget: async (a) => {
     const dates = monthSoFar(a.day)
     const rows = await rowsOf<{ id: string, code: string, off: number }>(sql`
-      select id, promo_code as code, discount_pesewas as off from booking where promo_code is not null and exists (select 1 from promo_code p where p.code = booking.promo_code and p.kind = 'offer' and not p.founding) and ${countsAsUse}
+      select id, promo_code as code, discount_pesewas - organiser_reward_pesewas as off from booking where promo_code is not null and exists (select 1 from promo_code p where p.code = booking.promo_code and p.kind = 'offer' and not p.founding) and ${countsAsUse}
         and (created_at at time zone 'UTC')::date between ${dates.from}::date and ${dates.to}::date`)
     const by = new Map(rows.map(r => [r.id, r]))
     return { dates, sections: [await bookings('Bookings with an offer code', rows.map(r => r.id), id => ({ note: by.get(id)!.code, pesewas: Number(by.get(id)!.off) }), 'Given away')], more: [{ label: 'Gift cards and codes', to: `${SYSTEM}/gift-cards?tab=offers` }] }
@@ -249,6 +251,16 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const dates = wholeMonths(a.day, 1)
     return { dates, sections: [await stops('Bookings with a partner\'s stop', sql`l.on_date between ${dates.from}::date and ${dates.to}::date and l.status in ('held', 'quoted', 'accepted', 'requested') and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`, () => '', isId(a.id) ? a.id : undefined, true)] }
   },
+  cost_per_tested_experience: async (a) => {
+    const dates = wholeMonths(a.day, 1)
+    const { paid, tried, packs } = await triedBehind(dates)
+    const to = `${SYSTEM}/verify`
+    if (a.part === 'first_time') return { dates, sections: [section('First packs settled', packs.map(p => ({ label: p.name, note: p.right ? 'passed' : 'sent back', pesewas: null, to: `${to}/${p.id}` })))] }
+    return { dates, sections: [
+      section('What scouts were paid', paid.map(l => ({ label: l.words, note: l.onDate, pesewas: l.amountPesewas, to: `${SYSTEM}/scout-pay` })), [{ label: 'In all', pesewas: paid.reduce((n, l) => n + l.amountPesewas, 0) }]),
+      section('Tried in person', tried.map(p => ({ label: p.name, note: p.on, pesewas: null, to: `${to}/${p.id}` })))
+    ] }
+  },
   stops_confirmed_by: async (a) => {
     const on = addDays(a.day, 1)
     return { dates: { from: on, to: on }, sections: [await stops('Tomorrow\'s stops with no yes', sql`l.on_date = ${on}::date and l.status = 'requested' and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`, () => 'no yes yet')] }
@@ -268,7 +280,13 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
       where ${a.day}::date in ((told_at at time zone 'UTC')::date, (answered_at at time zone 'UTC')::date) or (answered_at is null and closed_at is null) order by answered_at is not null, minutes desc`)
     return { dates: { from: a.day, to: a.day }, sections: [section('What went wrong', rows.map(r => ({ label: r.code, note: `${TROUBLE_WORDS[r.kind as IncidentKind].label}, ${r.stop}: ${r.answered ? `answered after ${r.minutes} minutes` : `waiting ${r.minutes} minutes`}`, pesewas: null, to: `/admin/82brands/trip-days/incidents/${r.id}` })))], more: [{ label: 'What went wrong before', to: '/admin/82brands/trip-days/incidents' }] }
   },
+  // How long an answer is waited for (#1098): the codes and since when, never the words
+  review_reply: async () => {
+    const rows = [...Map.groupBy(await unanswered(), r => r.code).values()]
+    return { sections: [section('Bookings waiting for an answer', rows.map(([r]) => ({ label: r!.code, note: `wrote ${r!.wordsAt.toISOString().slice(0, 16).replace('T', ' ')}`, pesewas: null, to: `/admin/${r!.slug}/catalogue?tab=ratings` })))], more: [{ label: 'Approvals', to: `${SYSTEM}/approvals` }] }
+  },
   review_asked: async (a) => {
+    if (a.part === 'reply') return SOURCES.review_reply!(a)
     const { reviewDays } = await rulesOn(MESSAGE_RULES, a.day)
     const dates = lastDays(addDays(a.day, -Number(reviewDays)), LOOKS_BACK.asked)
     const rows = await rowsOf<{ id: string, theme: string, asked: boolean }>(sql`

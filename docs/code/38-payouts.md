@@ -10,6 +10,7 @@ Decision D124 (#46). What a host owes each partner, how it is paid, and the part
 | `booking_line.partner_terms` | What the partner keeps when a guest cancels, copied at submit: the product's `partner_cancellation`, else the partnership's `cancellation_scale` (D9). |
 | `payout` | One per host, partner and bill: `code` `PO-<yyyymmdd of its Monday>-<nn>`, `status` owed, sending, awaiting_otp, paid or failed, `amount_pesewas` (the sum of its items), `method` manual or paystack, `reference`, `transfer_code`, `failure`, `sent_at` (when the last transfer was claimed; migration 0036). At most one `owed` per host and partner (partial unique index). RLS: the host's members read. |
 | `payout.affiliate_id` | An affiliate's payout (#533, D228, migration 0062): set instead of `partner_organization_id` (now null for these; `payout_payee_check` wants exactly one). At most one `owed` per host and affiliate (`payout_affiliate_open_idx`). |
+| `payout.affiliate_id`, for a scout | A scout is a payee as an affiliate is, on the platform organisation's own list; what is on it is `scout_pay_line` (#1107, D503, [91](91-scout-pay-and-signing.md)). |
 | `affiliate_earning.payout_id` | The payout an earning is on; null until a build takes it, or for earnings marked paid by hand. |
 | `payout_item` | One stop on a payout: `kind` delivered or late_cancel, copies of the booking code, label, day, units, unit rate and share kept, and the amount. Unique per booking line, so a stop is paid once. |
 
@@ -58,6 +59,8 @@ It takes every partner line (supplier ≠ host) not on a payout yet that is owed
 - **delivered:** the booking is confirmed, balance_due, paid or completed, the line held, accepted or quoted, and its day is yesterday or before;
 - **late cancellation:** the booking was cancelled with `cancel_reason = 'guest'` and had a successful payment, and the line was committed (not asked, or answered with no decline reason) and priced (an unpriced quote stop committed nothing, as D84). The share is `partnerKeeps(partner_terms, days from cancelled_at to the trip day)`; a share of 0 is never listed. On credit with the charge invoiced by the app it needs no payment (D287); settled by hand it needs `booking.charge_shares_at` and money in by bank (#921, D394). `takeSharesOff()` is the only thing that takes a partner's stop off a payout: those of such a charge, while it is owed or failed, under the list's lock (`lockList()`, before the booking's).
 
+**Scouts** (`addScoutPay()`, #1107, D503): on the platform organisation's list, when it is on ([91](91-scout-pay-and-signing.md)).
+
 **Affiliates** (`addAffiliateEarnings()`, D228): owed earnings not on a payout, on the host's bookings, with `on_date` before the first of this month (Accra), grouped by host and affiliate. They join the affiliate's open payout there, or a new one once what the affiliate is owed across hosts (these earnings and its open payouts) reaches `codes.affiliate.minPayoutPesewas`; less is counted as carried. The payout's amount is the sum of its earnings. Every build then works out withholding on every owed payout (`withholdOn()`: a partner, an affiliate that is a partner organisation as that organisation, a person at `individualsBp`; the year from `payeeYear()`), and `syncAffiliateEarnings()` brings any earning in line with its payout.
 
 `owedFor()` in `layers/booking/shared/utils/payouts.ts` does the sums. A line with no copied rate uses today's product rate (`rate_from_today`); one with no rate at all is returned by `stopsWithoutRate()` and shown on the page.
@@ -82,12 +85,14 @@ Off unless payouts are on and System → Payments' `splitAtCheckout` is `on` (`r
 
 ## Paying
 
+The list's routes ask `requirePayoutAccess()` (a host's own payout account, recipients and shares keep `requireHostAccess()`): a host's list as before, or the platform organisation's own, where scouts are paid, for sys-admins alone (#1107).
+
 | Route | Who | What |
 | --- | --- | --- |
 | `GET /api/host/:slug/payouts` | members | the list, stops with no rate, partners, `transfersOn`, `canMarkPaid`, `canTransfer` |
 | `GET /api/host/:slug/payouts/:id` | members | a payout's items |
 | `GET`, `PUT …/payouts/account` | members read; the host's own owners and admins set it, two-step sign-in, payouts on | where the host is paid for its own stops (#730) |
-| `POST …/payouts/:id/paid` | owners, admins, sys-admins, two-step sign-in; a host's own or an affiliate's only a sys-admin | `{ reference, expectPesewas }`: owed or failed → paid, `method` manual |
+| `POST …/payouts/:id/paid` | owners, admins, sys-admins, two-step sign-in; a host's own, an affiliate's or a scout's only a sys-admin | `{ reference, expectPesewas }`: owed or failed → paid, `method` manual |
 | `POST …/payouts/recipients` | sys-admin, two-step sign-in, payouts on | registers mobile money with Paystack; stores only its codes and the last three digits on `partner_profile` |
 | `POST …/payouts/shares/:id` | sys-admin, two-step sign-in | what happened to a share paid at checkout (#67) |
 | `POST …/payouts/:id/send` | sys-admin, two-step sign-in, payouts on | `{ expectPesewas }`: claims owed or failed → sending, then `disburse()` |

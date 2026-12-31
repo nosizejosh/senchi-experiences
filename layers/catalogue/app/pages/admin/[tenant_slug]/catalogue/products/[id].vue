@@ -370,8 +370,14 @@ async function setShowPlaces(on: boolean) {
   }
 }
 async function removeRule(ruleId: string) {
-  await $fetch(`/api/host/${slug.value}/products/${id.value}/rules/${ruleId}`, { method: 'DELETE' })
-  await refresh()
+  try {
+    await $fetch(`/api/host/${slug.value}/products/${id.value}/rules/${ruleId}`, { method: 'DELETE' })
+    await refresh()
+  }
+  catch (caught) {
+    // A public hunt keeps its days (#1114): said, or the button would seem to do nothing
+    toast.add({ title: asApiError(caught)?.data?.statusMessage ?? 'Could not remove the rule', color: 'error' })
+  }
 }
 async function addException() {
   try {
@@ -386,8 +392,14 @@ async function addException() {
   }
 }
 async function removeException(exId: string) {
-  await $fetch(`/api/host/${slug.value}/products/${id.value}/exceptions/${exId}`, { method: 'DELETE' })
-  await refresh()
+  try {
+    await $fetch(`/api/host/${slug.value}/products/${id.value}/exceptions/${exId}`, { method: 'DELETE' })
+    await refresh()
+  }
+  catch (caught) {
+    // A public hunt keeps its days (#1114): said, or the button would seem to do nothing
+    toast.add({ title: asApiError(caught)?.data?.statusMessage ?? 'Could not remove the date', color: 'error' })
+  }
 }
 
 const KIND_ITEMS = [

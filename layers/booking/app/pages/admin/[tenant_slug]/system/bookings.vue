@@ -33,6 +33,7 @@
     <AdminRuleSettings group="channels" />
     <AdminRuleSettings group="in-stay" />
     <AdminRuleSettings group="ratings" />
+    <AdminRuleSettings group="review-replies" />
     <AdminRuleSettings group="companies" />
     <AdminRuleSettings group="refunds" />
   </div>

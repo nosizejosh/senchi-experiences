@@ -11,6 +11,8 @@ export interface WithheldCell {
   /** partner: a partner organisation (its affiliate earnings too, D225); affiliate: an affiliate that is a person */
   payeeKind: 'partner' | 'affiliate'
   payeeId: string
+  /** One of 82Brands' scouts (#1107): an affiliate to the payout, not to whoever files the return */
+  scout?: boolean
   payee: string
   /** Its TIN or Ghana Card PIN for the return (#606, D257); null until a sys-admin adds it */
   tin: string | null
@@ -54,7 +56,7 @@ export function withheldCsv(rows: WithheldMonth[]): string {
   return [
     csvRow(['month', 'remit_by', 'payee', 'payee_tin', 'payee_kind', 'payments', 'due_ghs', 'rate', 'withheld_ghs']),
     ...[...rows].reverse().flatMap(m => [
-      ...m.payees.map(p => csvRow([m.month, m.remitBy, p.payee, p.tin ?? '', p.payeeKind, p.payments, plainCedis(p.duePesewas), rates(p.ratesBp), plainCedis(p.withheldPesewas)])),
+      ...m.payees.map(p => csvRow([m.month, m.remitBy, p.payee, p.tin ?? '', p.scout ? 'scout' : p.payeeKind, p.payments, plainCedis(p.duePesewas), rates(p.ratesBp), plainCedis(p.withheldPesewas)])),
       csvRow([m.month, m.remitBy, 'total', '', '', m.payees.reduce((n, p) => n + p.payments, 0), plainCedis(m.duePesewas), '', plainCedis(m.withheldPesewas)])
     ])
   ].join('\r\n') + '\r\n'

@@ -85,6 +85,13 @@ Open data brought in for scouts to check, and what they prove (#1306). On stagin
 
 **Expected:** the new name, "checked today". System shows it with your name.
 
+### B8. A hotel, as a prospect · 3 min · guest
+**Steps:**
+1. Under **Places to check**, open a hotel, guest house or resort you are at, and tap **It's here, and could sell with us**.
+2. Write its name, tap **I'm standing here** and **Save**.
+
+**Expected:** 1: **Places to stay** is chosen already, and you can tap another. 2: it is one of your prospects, under **Places to stay**, and it is gone from **Places to check**.
+
 ## C. Guests
 
 ### C1. Start from one · 2 min · guest

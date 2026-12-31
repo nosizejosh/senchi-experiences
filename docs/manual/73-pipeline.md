@@ -56,7 +56,7 @@ On a lead's page, the **Sales desk** reads and writes for you. It sends nothing:
 - **I sent it**, once you have. The first one moves a found lead to **Approached**. Then set the next step and its day.
 - **Write it again** replaces one you haven't sent. What you had stays until the new words are there. **Try again** is for one the desk couldn't write.
 
-It is also in **System → Approvals**, where you can approve or decline it. There it runs out after 72 hours by default, and **Ask again** on the lead's page brings it back. One with nothing left to do, such as a draft to a lead you have marked lost, shows as **Nothing left to do** there.
+It is also in **System → Approvals**, where you can change, approve, copy or decline it, with a link back to the lead. There it runs out after 72 hours by default, and **Ask again** on the lead's page brings it back. One with nothing left to do, such as a draft to a lead you have marked lost, shows as **Nothing left to do** there.
 
 **Follow-ups.** Each hour, at 27 minutes past, the desk drafts a follow-up for every lead you have written to whose next step is due, or that has gone too long without one (rule R13). While a lead is still **Approached**, the next of your three messages is its follow-up. Once they answer, move it to **Talking** and the desk drafts from the next step.
 

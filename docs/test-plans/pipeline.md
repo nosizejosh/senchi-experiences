@@ -205,3 +205,19 @@ For these the desk must be on: **System → AI desks → Sales**, which needs it
 1. Draft a first contact on another company and leave it waiting. Set the lead to **Lost**. Wait 10 minutes, then open the lead and **System → Approvals**.
 
 **Expected:** The lead's page says **Nothing left to do** on the draft, with no **Ask again** while the lead is lost. In Approvals it is no longer waiting, and says **The lead is lost now.** No email says it ran out.
+
+### F11. Change and copy it from the inbox · 5 min · sysadmin
+**Steps:**
+1. Draft a first contact on another company with a contact `Kofi Test`. Open **System → Approvals** and press **Change** on it.
+2. Change a few words of message 2 and press **Change it**. Press **Change** again, add `It is GH₵250 a person.` to message 1 and press **Change it**.
+3. Press **Back**, then **Approve**. Under **Answered**, press **Copy message 2** and paste into a blank note. Press **Open the lead**.
+
+**Expected:** Each message has its own box, and its paragraphs stay apart in the list. The first change is kept, and says **Changed: message 2, by** and your name. The second is refused with **Message 1: It has a price in it**, and what you typed is still in the box. After the yes, what you paste is your message 2, with `Kofi Test` and your own name in it. The link opens the lead, where it says **Ready to send**. Nothing was sent.
+
+### F12. Two people on one draft · 4 min · sysadmin
+**Steps:**
+1. With a draft waiting, press **Change** in **System → Approvals** and type a few words into message 1, without saving.
+2. In another tab, change message 3 of the same draft on the lead's page and save.
+3. Back in the first tab press **Change it**. Read what it says, then press it again.
+
+**Expected:** The first press is refused: **It has changed since you opened it**. Message 3's box has the new words, and message 1's still has yours. The second press saves both.

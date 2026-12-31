@@ -229,6 +229,16 @@ try {
   const o = await office()
   check(o.limits.located === 3 && o.limits.bookable === 1 && o.coverage.cells === o.coverage.rows.length * o.categories.filter(c => !c.retired).length, `held against R23's own limits (${o.limits.located}, ${o.limits.bookable}), ${o.coverage.covered} of ${o.coverage.cells} covered`)
 
+  console.log('== places to stay (#1318, D486)')
+  const INN = `Atlas inn ${s}`, inn = randomUUID()
+  const theirs = (await ama.who('GET', '/api/scout/82brands/home')).json.categories.filter(c => !c.retired)
+  check(theirs.some(c => c.key === 'stay' && c.name === 'Places to stay'), `the scout's phone has Places to stay (${theirs.map(c => c.key)})`)
+  r = await prospect(ama.who, { id: inn, name: INN, category: 'stay', ...north(-1100), contactName: WHO, contactPhone: null })
+  const its = r.status === 200 ? await entry((await entryOf(inn)).id) : null
+  check(its?.category === 'stay' && its.stage === 'located' && its.kind !== 'bookable', `a guest house a scout adds is an entry of that kind (${r.status}, ${its?.category}, ${its?.stage})`)
+  const stayCell = (await office()).coverage.rows.find(x => x.areaId === area).cells.find(c => c.category === 'stay')
+  check(stayCell?.located === 1 && stayCell.bookable === 0 && stayCell.gap === 'located', `and the grid holds its kind against R23 (${JSON.stringify(stayCell)})`)
+
   console.log('== nothing of it where a guest can look')
   /** Every public GET route there is, by its file, so a new one is read here too */
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'server/api', 'server/routes', 'layers'], { encoding: 'utf8' }).split('\n').filter(f => /\/server\/(?:api|routes)\/.*\.get\.ts$|^server\/(?:api|routes)\/.*\.get\.ts$/.test(f))
@@ -244,7 +254,7 @@ try {
     seen.add(path)
     const x = await anon('GET', path, undefined, `10.131.${seen.size % 250}.${seen.size % 200 + 1}`)
     if (x.status === 200) ok.push({ path, text: x.text })
-    const found = [...SECRETS, a, NAME].filter(w => x.text.includes(w))
+    const found = [...SECRETS, a, NAME, INN].filter(w => x.text.includes(w))
     if (found.length) leaks.push(`${path}: ${found}`)
   }
   check(ok.length > 40 && !leaks.length, `no contact, rate, test note or entry in any of ${seen.size} public routes and pages, ${ok.length} of them answered (${leaks.join('; ') || 'none'})`)
@@ -328,6 +338,9 @@ try {
     const goto = async (path) => { await page.goto(H + path, { waitUntil: 'networkidle' }); await page.waitForFunction(() => window.useNuxtApp?.()?.isHydrating === false || document.querySelector('#__nuxt')?.__vue_app__, null, { timeout: 30_000 }) }
     await goto('/admin/82brands/system/atlas')
     await looksFine('the grid')
+    const stayButton = page.getByRole('button', { name: new RegExp(`^Places to stay, Atlas check ${s}: 1 located`) })
+    check(await stayButton.count() === 1, `${size}: the grid has a row for Places to stay`)
+    if (SHOTS && await stayButton.count()) { await stayButton.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/${size}-the-grid-places-to-stay.png` }) }
     await page.getByRole('button', { name: new RegExp(`^Craft, Atlas check ${s}: 3 located · 1 bookable`) }).click()
     await page.waitForURL(/kind=craft/)
     const links = await page.getByRole('list', { name: 'Experiences' }).getByRole('link').allTextContents()
@@ -367,7 +380,7 @@ try {
 
   console.log('== what is written down')
   const log = await q(`SELECT e.facts::text || coalesce(e.change::text, '') || coalesce(w.about, '') || coalesce(w.reason, '') || coalesce(w.error, '') AS t FROM activity_event e LEFT JOIN activity_words w ON w.event_id = e.id WHERE e.at >= $1`, [started])
-  check(log.length > 20 && !log.some(x => [...SECRETS, NAME].some(w => x.t?.includes(w))), `no name, number, rate or note in ${log.length} events`)
+  check(log.length > 20 && !log.some(x => [...SECRETS, NAME, INN].some(w => x.t?.includes(w))), `no name, number, rate or note in ${log.length} events`)
   if (SERVER_LOG) { const t = readFileSync(SERVER_LOG, 'utf8'); check(!SECRETS.some(w => t.includes(w)), 'nor in the server\'s log') }
 }
 catch (err) {

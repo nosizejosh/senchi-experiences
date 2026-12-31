@@ -1,6 +1,6 @@
 # Senchi test plan: rules
 
-Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432), System → Control room with its risks (#1088, #1125, D446 to D448) and System → Corrective actions (#1126, D478, D479). Expected results were worked out by running the code: `scripts/rulebook-check.mjs`, `scripts/rule-entries-check.mjs`, `scripts/control-room-check.mjs`, `scripts/risk-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
+Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432), System → Control room with its risks (#1088, #1125, D446 to D448), System → Corrective actions (#1126, D478, D479) and System → Channel cost (#1097, D501, D502). Expected results were worked out by running the code: `scripts/rulebook-check.mjs`, `scripts/rule-entries-check.mjs`, `scripts/control-room-check.mjs`, `scripts/risk-check.mjs` and `tests/unit/rules/rulebook.test.ts` against the production build (27 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in on. Report failures by number (A2).
 
 ## 0. Test data
 
@@ -23,7 +23,7 @@ Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432
 1. Type `R17`. Clear it and type `refunds`.
 2. Clear it and choose **Not enforced yet**.
 
-**Expected:** Only R17, **Blocked in code** and **Block**. Then the rules that speak of refunds, R5 among them. Then R9 only, and opening it says **Not enforced yet** above what is meant to happen.
+**Expected:** Only R17, **Blocked in code** and **Block**. Then the rules that speak of refunds, R5 among them. Then R9 only, and opening it says **Partly built** above what is meant to happen, and that ads never logged aren't stopped.
 
 ### A3. A limit kept elsewhere · 2 min · sysadmin
 **Steps:**
@@ -41,7 +41,7 @@ Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432
 **Steps:**
 1. Choose **Pending a measure**, then **Measured**.
 
-**Expected:** Three wait: R22, R24 and R25. Twenty-one are measured, R1, R2, R3, R8, R23, R27, R28 and R38 among them. **Partly measured** has R19 and R30, and each says which part when opened.
+**Expected:** Two wait: R24 and R25. Fifteen are measured, R1, R2, R3, R22, R23 and R38 among them. **Partly measured** has R19 and R30, and each says which part when opened.
 
 ## B. Changing one
 
@@ -163,9 +163,9 @@ What the numbers are depends on the bookings there are. These check that the pag
 ### D2. A number that isn't there · 2 min · sysadmin
 **Steps:**
 1. Choose **No number**.
-2. Open R22.
+2. Open R24.
 
-**Expected:** Each rule in the list says why in a few words, and none has a colour. R22 says it waits for a part of the app that isn't built yet (#1107).
+**Expected:** Each rule in the list says why in a few words, and none has a colour. R24 says it waits for a part of the app that isn't built yet (#1110).
 
 ### D3. A lead left too long, from inside to crossed · 8 min · sysadmin
 **Steps:**
@@ -208,7 +208,7 @@ What the numbers are depends on the bookings there are. These check that the pag
 1. In **System → Atlas**, see that a scout area is open. The next day, open **System → Control room** and find R23.
 2. Open it, then tap **What is behind it** on a line with a place's name.
 
-**Expected:** 1: **Crossed** while any open area and kind is short, with how many have enough, as "1 of 8". Open, that share comes first, then a line for each one short, named as "Atlas test · Craft": "0 bookable", "At least 1", or "2 found", "At least 3". With none short it is **Inside**; with no area open it has no number. 2: the experiences counted, by name and stage, as the atlas is now. No phone number or contact name.
+**Expected:** 1: **Crossed** while any open area and kind is short, with how many have enough, out of nine for each open area, as "1 of 9" with one area open. Open, that share comes first, then a line for each one short, named as "Atlas test · Craft": "0 bookable", "At least 1", or "2 found", "At least 3". With none short it is **Inside**; with no area open it has no number. 2: the experiences counted, by name and stage, as the atlas is now. No phone number or contact name.
 
 ## E. Risks and dates to keep
 
@@ -276,14 +276,14 @@ What the numbers are depends on the bookings there are. These check that the pag
 **Steps:**
 1. Open System → Rules and read **What needs you**. Press **Playbooks**.
 
-**Expected:** "Nothing runs yet: every playbook is off." The panel lists six, for R5, R18, R6, R2, R3 and R31, each level 1, and each switch says **Off**.
+**Expected:** "Nothing runs yet: every playbook is off." The panel lists fifteen: one each for R5, R18, R6, R2, R3, R31, R28 and R8, two each for R26 and R27, and three for R11, which say "the first one waits for a yes". Each is level 1, and each switch says **Off**.
 
 ### F2. Switch one on · 3 min · sysadmin
 **Steps:**
 1. In **Playbooks**, set **R31 · A stop rule is met: the banner** to **On**, say why and save.
 2. Set it back to **Off** the same way.
 
-**Expected:** The button says **1 of 6 on**, then **all off**. The history has both changes with why.
+**Expected:** The button says **1 of 14 on**, then **all off**. The history has both changes with why.
 
 ### F3. A task, done and undone · 6 min · sysadmin
 **Steps:**
@@ -351,10 +351,10 @@ For these, have a paid test booking whose trip was yesterday (the Test Lab's too
 ### H2. A low rating opens one · 4 min · sysadmin
 **Steps:**
 1. As the guest of yesterday's booking, give a stop 2 stars on the booking page.
-2. In System → Corrective actions press **Look now**, wait a few seconds and refresh.
-3. Press **Look now** again and refresh.
+2. Wait ten seconds and open System → Corrective actions, without pressing **Look now**.
+3. Press **Look now**, wait a few seconds and refresh.
 
-**Expected:** One record, "2 stars for" and the stop's name, at **Contain it**, by this time tomorrow, with the booking's code and no guest's name. The second look adds nothing.
+**Expected:** One record, already there: "2 stars for" and the stop's name, at **Contain it**, by this time tomorrow, with the booking's code and no guest's name. The look adds nothing.
 
 ### H3. Goodwill, under and at the amount · 4 min · sysadmin
 **Steps:**
@@ -413,3 +413,64 @@ For these, have a paid test booking whose trip was yesterday (the Test Lab's too
 2. Pay for another one like it. In Bookings open it, and cancel it with a full refund. **Look now**, and refresh.
 
 **Expected:** Nothing after the first: a guest's own cancellation is no failure. After the second, one record whose title ends "went back when the day was called off", with the booking's code.
+
+## I. Channel cost
+
+On staging, with **System → Channel cost** (#1097, D501, D502). Set up first: in **System → Rules** set R9's **Ratings a product needs first** to 1, and at the bottom of Channel cost set **Bookings a product needs before its average counts** to 1. You need one product on sale with a rating and a paid booking, and one with no rating (Ratings A sets one up). Put both settings back at the end.
+
+### I1. Off until switched on · 3 min · sysadmin
+**Steps:**
+1. Open **System → Channel cost** before anybody has switched it on.
+2. At the bottom, choose **On**, press **Review and save** and say why.
+
+**Expected:** 1: **Channel cost is off**, and only the settings below it. 2: The page has **By channel and product** with "No campaign is logged yet.", **Running** and **Log a campaign**. Without two-step sign-in the save is refused.
+
+### I2. A product with too few ratings · 2 min · sysadmin
+**Steps:**
+1. Under **Log a campaign**, open **What it sells**.
+
+**Expected:** The product with no rating says **0 of 1 ratings** after its name and can't be chosen. The one with a rating can.
+
+### I3. Log one, and a day nobody entered · 4 min · sysadmin
+**Steps:**
+1. Log channel `tiktok`, campaign `Test Cruise`, the product with a rating, started three days ago.
+2. Log the same again.
+3. In **Costs and cash**, **Ad spend**, enter GH₵10 for `tiktok`, `Test Cruise` on the day it started, and on the day after. Open Channel cost again.
+4. Enter yesterday's GH₵10 too, and look again.
+
+**Expected:** 1: "Test Cruise is logged.", and it is listed as `test-cruise on tiktok`, **Can't say yet**, with "A day it ran has no spend entered." 2: "That campaign is logged already, and still running. End it first." 3: Still **Can't say yet**: yesterday is missing, not 0. 4: **Spent** GH₵30, **Bookings won** 0, **Cost to win one** "Over GH₵30, none won yet".
+
+### I4. The most it may cost is the product's own · 4 min · sysadmin
+**Steps:**
+1. Read **The most it may cost** and the line under it.
+2. In System → Rules, set R8's **At most, of what a booking leaves us** to 50% and look again. Put it back to 25%.
+
+**Expected:** 1: 25% of what the line says a booking of it leaves us, with how many bookings that is over. 2: Twice as much.
+
+### I5. Ads nobody logged · 2 min · sysadmin
+**Steps:**
+1. In Costs and cash, enter GH₵15 of ad spend for `youtube`, `sunset`, yesterday. Open Channel cost.
+
+**Expected:** **Spent on ads nobody logged** lists "sunset on youtube: GH₵15, 0 bookings".
+
+### I6. Over for its days, with nothing the app can pause · 8 min · sysadmin
+**Steps:**
+1. Set R8's **A breach after** to 1 day, and enter GH₵5,000 for `test-cruise` yesterday (it corrects the GH₵10).
+2. In System → Rules, **Playbooks**, switch on **R8 · A campaign costs too much to win a booking: pause its ad set**.
+3. After the next 52 minutes past the hour, open System → Rules.
+4. Press **Do it**. Put R8's days back to 7.
+
+**Expected:** 1: **Over its limit**, and "Over for 1 day in a row: rule R8 is crossed." 3: A task, **Pause ads: test-cruise on tiktok, for** your product. It says the app can't pause this one, as no ad set at Meta is named for it. 4: **Done**: "Paused by hand, as you said. The app changed nothing."
+
+### I7. End one · 2 min · sysadmin
+**Steps:**
+1. Press **It ended** beside `test-cruise`, give yesterday, press **End it**.
+2. Log `tiktok`, `test-cruise` again, started yesterday.
+
+**Expected:** 1: "test-cruise is logged as ended. This stops nothing where it runs.", and it is under **Ended**. 2: "That name was in use until" yesterday's date.
+
+### I8. On a phone · 2 min · sysadmin
+**Steps:**
+1. Open the page on a phone.
+
+**Expected:** Each campaign's figures are two to a row, nothing runs off the side, and every button can be tapped.

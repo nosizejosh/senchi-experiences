@@ -23,6 +23,7 @@ import { user } from './auth'
 import { product } from './catalogue'
 import { fieldArea, fieldProspect, type PackRate } from './field'
 import { organization } from './organization'
+import type { LeadReport } from '../../../layers/field/shared/utils/atlasDiscovery'
 
 /** What an experience is. Platform-wide, as themes are: the scouts' phones, the atlas and its grid all read these */
 export const atlasCategory = pgTable('atlas_category', {
@@ -140,4 +141,109 @@ export const atlasApart = pgTable('atlas_apart', {
 }, t => [
   primaryKey({ name: 'atlas_apart_pk', columns: [t.a, t.b] }),
   check('atlas_apart_order_check', sql`${t.a} < ${t.b}`)
+])
+
+/* ---- Leads (#1111, D499, D500) ---- */
+
+/**
+ * A public page somebody pasted for the Supply desk to read (D471, D499). Its
+ * words wait here, without numbers and emails, until the desk has read them,
+ * and are cleared then. The address stays, to say when to paste it again.
+ */
+export const atlasLeadPage = pgTable('atlas_lead_page', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  /** register | listing | festival | post */
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  url: text('url').notNull(),
+  /** Null once read */
+  words: text('words'),
+  /** Days after it was read that it is worth pasting again; null: once is enough */
+  againDays: integer('again_days'),
+  pastedBy: uuid('pasted_by').references(() => user.id, { onDelete: 'set null' }),
+  pastedAt: timestamp('pasted_at', { withTimezone: true }).defaultNow().notNull(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+  /** When the desk last tried it: those never tried, or longest ago, go first */
+  triedAt: timestamp('tried_at', { withTimezone: true }),
+  /** Times the desk tried and gave nothing that could be read */
+  tries: integer('tries').notNull().default(0),
+  /** What came of the last reading */
+  found: integer('found'),
+  known: integer('known'),
+  dropped: integer('dropped')
+}, t => [
+  index('atlas_lead_page_org_idx').on(t.organizationId, t.pastedAt),
+  check('atlas_lead_page_kind_check', sql`${t.kind} in ('register', 'listing', 'festival', 'post')`),
+  check('atlas_lead_page_words_check', sql`${t.words} is null or length(${t.words}) <= 12000`),
+  check('atlas_lead_page_again_check', sql`${t.againDays} is null or ${t.againDays} between 7 and 400`)
+])
+
+/**
+ * Something the atlas might want, for a person to say yes or no to. It is no
+ * entry, and counts nowhere, until a yes makes it one that is heard of. A no
+ * is kept, so the same thing isn't proposed again.
+ */
+export const atlasLead = pgTable('atlas_lead', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  /** page | guests | desk */
+  side: text('side').notNull(),
+  name: text('name').notNull(),
+  /** The name as two are compared (nameKey()): one lead for each */
+  key: text('key').notNull(),
+  category: text('category').references(() => atlasCategory.key, { onDelete: 'restrict' }),
+  /** Why it is here, in a sentence or two */
+  why: text('why').notNull(),
+  /** The page it was read on; none for what guests asked for */
+  sourceUrl: text('source_url'),
+  /** The page's own words */
+  quote: text('quote'),
+  place: text('place'),
+  season: text('season'),
+  status: text('status').notNull().default('waiting'),
+  /** have_it | not_there | not_for_us */
+  no: text('no'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  decidedBy: uuid('decided_by').references(() => user.id, { onDelete: 'set null' }),
+  /** The entry a yes made */
+  entryId: uuid('entry_id').references(() => atlasEntry.id, { onDelete: 'set null' })
+}, t => [
+  uniqueIndex('atlas_lead_key_idx').on(t.organizationId, t.key),
+  index('atlas_lead_status_idx').on(t.organizationId, t.status, t.createdAt),
+  check('atlas_lead_side_check', sql`${t.side} in ('page', 'guests', 'desk') and (${t.side} = 'guests' or ${t.sourceUrl} is not null)`),
+  check('atlas_lead_status_check', sql`${t.status} in ('waiting', 'accepted', 'declined') and (${t.status} = 'waiting') = (${t.decidedAt} is null) and (${t.status} = 'declined') = (${t.no} is not null) and (${t.no} is null or ${t.no} in ('have_it', 'not_there', 'not_for_us'))`)
+])
+
+/**
+ * One guest looked for one thing and found nothing (D500): which
+ * on our own list, or `other`, and a hash that only tells two phones apart.
+ * Deleted after its days; no message, phone, name or booking.
+ */
+export const atlasAsk = pgTable('atlas_ask', {
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  topic: text('topic').notNull(),
+  asker: text('asker').notNull(),
+  /** planner | whatsapp */
+  via: text('via').notNull(),
+  /** The month it is in, by its first day: one line a month, so each goes by its own age */
+  month: date('month').notNull(),
+  /** The first day in that month they looked */
+  onDate: date('on_date').notNull()
+}, t => [
+  primaryKey({ name: 'atlas_ask_pk', columns: [t.organizationId, t.topic, t.asker, t.month] }),
+  index('atlas_ask_date_idx').on(t.onDate),
+  check('atlas_ask_words_check', sql`length(${t.topic}) between 3 and 40 and ${t.asker} ~ '^[0-9a-f]{64}$' and ${t.via} in ('planner', 'whatsapp') and ${t.month} = date_trunc('month', ${t.onDate})::date`)
+])
+
+/** A month's report, kept as it was made: what it was made from is deleted (D500) */
+export const atlasLeadReport = pgTable('atlas_lead_report', {
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  /** Its first day */
+  month: date('month').notNull(),
+  report: jsonb('report').$type<LeadReport>().notNull(),
+  madeAt: timestamp('made_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  primaryKey({ name: 'atlas_lead_report_pk', columns: [t.organizationId, t.month] })
 ])

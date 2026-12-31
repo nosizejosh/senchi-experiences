@@ -235,6 +235,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       </NuxtLink>
       <LazyOpenTripIn v-if="me && view.open" :view="view" :code="code" class="mt-4" @changed="refresh(true)" @left="openJoined" @settings="openSettings = true" />
       <button v-else-if="me?.organiser && mayOpen && !view.booked && !view.surprise" type="button" class="chip mr-2 mt-4" @click="openSettings = true">Let people join</button>
+      <LazyOrganiserReward v-if="view.reward" :reward="view.reward" class="mt-4" />
       <LazyGroupMoney v-if="view.booking" :view="view" :code="code" @changed="refresh(true)" />
       <div v-if="me && !view.myPlace" class="answer mt-4">
         <span><span class="block font-extrabold">Are you coming?</span><span class="block text-sm">Put yourself on the list so the group can count you.</span></span>

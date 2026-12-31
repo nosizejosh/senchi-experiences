@@ -475,6 +475,22 @@ async function work() {
   check(before8 > 2 && words === 0 && kept.outcome === null && kept.message === '' && kept.fault === 'partner', `what people typed goes that night; what kind it was and whose doing stay (${before8} → ${words})`)
   await q('UPDATE booking SET forgotten_at = NULL WHERE code = $1', [b1.code])
 
+  // #1292, D519: with the setting on, nothing typed after they are forgotten is kept
+  await setting('rules.trip_days', { ...DAYS, guestData: 'on' })
+  await settle()
+  const goneCode = (await one('SELECT booking_code AS code FROM trip_incident WHERE id = $1', [second])).code
+  await q('UPDATE booking SET forgotten_at = now() WHERE code = $1', [goneCode])
+  await first('POST', `${INC}/${second}/reopen`)
+  const noted = await first('POST', `${INC}/${second}/note`, { note: 'Typed afterwards' })
+  const wrote = await write(second, 'Typed afterwards', randomUUID())
+  const sought = await ask(second, 1000, randomUUID(), first, 'Typed afterwards')
+  const shutNow = await shut(second, 'us', 'Typed afterwards')
+  const left = await one(`SELECT i.outcome, (SELECT count(*)::int FROM trip_incident_event e WHERE e.incident_id = i.id AND e.words LIKE '%Typed afterwards%') AS words, (SELECT count(*)::int FROM approval a WHERE a.created_at >= $2 AND a.why::text LIKE '%Typed afterwards%') AS asked FROM trip_incident i WHERE i.id = $1`, [second, startedAt])
+  check(noted.status === 410 && wrote.status === 410, `a note or a message about a forgotten guest is refused (${noted.status}, ${wrote.status})`)
+  check(sought.status === 201 && shutNow.status === 200 && left.words === 0 && left.asked === 0 && left.outcome === null, `money can still be asked for and it can be closed, with nothing typed kept (${sought.status}, ${shutNow.status}, ${JSON.stringify(left)})`)
+  await q('UPDATE booking SET forgotten_at = NULL WHERE code = $1', [goneCode])
+  await setting('rules.trip_days', DAYS)
+
   console.log('== nothing about anyone in the logs')
   const out = readFileSync(LOG, 'utf8').slice(logFrom)
   const numbers = /24 ?000 ?008[1-6]|20 ?555 ?018[12]/

@@ -74,7 +74,7 @@ export async function verifyOffice() {
 export type VerifyOffice = Awaited<ReturnType<typeof verifyOffice>>
 
 /** Everyone who brought this partner: whose prospect it is now, whoever sent a pack of it, and the same for another scout's prospect that is the same experience */
-async function broughtBy(tx: Pick<FieldTx, 'select'>, orgId: string, prospectId: string) {
+export async function broughtBy(tx: Pick<FieldTx, 'select'>, orgId: string, prospectId: string) {
   const ids = await sameBusiness(tx, orgId, prospectId)
   const sent = await tx.select({ id: fieldVerify.scoutId }).from(fieldVerify).where(inArray(fieldVerify.prospectId, ids))
   const now = await tx.select({ id: fieldProspect.scoutId }).from(fieldProspect).where(inArray(fieldProspect.id, ids))
@@ -156,11 +156,12 @@ async function back(tx: FieldTx, r: Row, by: string, from: FailedAt, failed: str
   await trace({ action: 'prospect.sent_back', ...about(r, by), facts: { from, items: failed.length } }, tx)
 }
 
-/** The scout's fee for this partner, once whatever happens to the pack later (#1107 pays it), and once when two scouts found the same one: whoever's passed first */
+/** The scout's fee for this partner, once whatever happens to the pack later (#1107 pays it), and once when two scouts found the same one: whoever's passed first. One taken back (D504) isn't in the way of another scout who brings the business properly, but never earns its own pack a second fee */
 async function earnFee(tx: FieldTx, orgId: string, r: Row, by: string) {
   if (!r.scoutId) return
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`field_fee:${orgId}`}))`)
-  if ((await tx.select({ id: fieldVerify.id }).from(fieldVerify).where(and(inArray(fieldVerify.prospectId, await sameBusiness(tx, orgId, r.prospectId)), isNotNull(fieldVerify.feeEarnedAt))).limit(1)).length) return
+  if ((await tx.select({ id: fieldVerify.id }).from(fieldVerify).where(and(inArray(fieldVerify.prospectId, await sameBusiness(tx, orgId, r.prospectId)), isNotNull(fieldVerify.feeEarnedAt),
+    or(eq(fieldVerify.prospectId, r.prospectId), sql`not exists (select 1 from scout_pay_line f join scout_pay_line b on b.takes_back_id = f.id where f.verify_id = ${fieldVerify.id})`))).limit(1)).length) return
   await tx.update(fieldVerify).set({ feeEarnedAt: new Date() }).where(eq(fieldVerify.id, r.id))
   await trace({ action: 'prospect.fee_earned', ...about(r, by), facts: { person: r.scoutId } }, tx)
 }
@@ -183,7 +184,7 @@ export async function recordCall(by: string, id: string, call: { answered: false
       return { stage: 'returned' as VerifyStage }
     }
     willing(x)
-    await tx.update(fieldVerify).set({ stage: 'test', calledAt: new Date(), calledBy: by }).where(eq(fieldVerify.id, id))
+    await tx.update(fieldVerify).set({ stage: 'test', calledAt: new Date(), calledBy: by, calledPhone: sql`(select p.contact_phone from field_prospect p where p.id = ${r.prospectId}::uuid)` }).where(eq(fieldVerify.id, id))
     await trace({ action: 'prospect.call_passed', ...about(r, by) }, tx)
     if (rules.feeAt === 'call') await earnFee(tx, x.orgId, r, by)
     return { stage: 'test' as VerifyStage }

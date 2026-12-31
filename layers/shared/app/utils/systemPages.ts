@@ -33,6 +33,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'Corrective actions', icon: 'i-lucide-wrench', path: 'corrective-actions' },
       { label: 'Rules', icon: 'i-lucide-list-checks', path: 'rules' },
       { label: 'Costs and cash', icon: 'i-lucide-wallet', path: 'costs' },
+      { label: 'Channel cost', icon: 'i-lucide-megaphone', path: 'channel-cost' },
       { label: 'Organisations', icon: 'i-lucide-building-2', path: 'organizations' },
       { label: 'Payments', icon: 'i-lucide-credit-card', path: 'payments' },
       { label: 'Hosts\' payouts', icon: 'i-lucide-hand-coins', path: 'host-payouts' },
@@ -46,13 +47,17 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'People around', icon: 'i-lucide-message-circle-warning', path: 'people-around' },
       { label: 'Scouts', icon: 'i-lucide-binoculars', path: 'scouts' },
       { label: 'Packs to check', icon: 'i-lucide-clipboard-check', path: 'verify' },
+      { label: 'Agreements', icon: 'i-lucide-signature', path: 'agreements' },
+      { label: 'Scouts\' pay', icon: 'i-lucide-banknote', path: 'scout-pay' },
       { label: 'Starter places', icon: 'i-lucide-map-pinned', path: 'starter' },
       { label: 'Atlas', icon: 'i-lucide-map', path: 'atlas' },
+      { label: 'Atlas leads', icon: 'i-lucide-telescope', path: 'atlas-leads' },
       { label: 'Hunts', icon: 'i-lucide-flag', path: 'hunts' },
       { label: 'Themes', icon: 'i-lucide-palette', path: 'themes' },
       { label: 'Suggestions', icon: 'i-lucide-sparkles', path: 'suggestions' },
       { label: 'Concierge', icon: 'i-lucide-message-circle', path: 'concierge' },
       { label: 'AI desks', icon: 'i-lucide-bot-message-square', path: 'ai-desks' },
+      { label: 'Ops access', icon: 'i-lucide-key-round', path: 'ops' },
       { label: 'Test Lab', icon: 'i-lucide-flask-conical', path: 'test-lab' }
     ]
   },
@@ -62,7 +67,8 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
     label: 'Sales',
     icon: 'i-lucide-handshake',
     pages: [
-      { label: 'Pipeline', icon: 'i-lucide-kanban', path: 'pipeline' }
+      { label: 'Pipeline', icon: 'i-lucide-kanban', path: 'pipeline' },
+      { label: 'Content queue', icon: 'i-lucide-image', path: 'content-queue' }
     ]
   }
 ]

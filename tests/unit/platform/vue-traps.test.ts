@@ -106,7 +106,8 @@ const WHOLE: Record<string, [number, string]> = {
   'layers/catalogue/app/pages/admin/[tenant_slug]/system/suggestions.vue': [3, 'points, nights, people'],
   'layers/field/app/components/VerifyProduct.vue': [3, 'guests and groups'],
   'layers/rules/app/components/RiskPaperSheet.vue': [1, 'months'],
-  'layers/trails/app/pages/admin/[tenant_slug]/system/hunts/index.vue': [1, 'teams']
+  'layers/trails/app/pages/admin/[tenant_slug]/system/hunts/index.vue': [1, 'teams'],
+  'layers/trails/app/pages/admin/[tenant_slug]/system/hunts/tickets.vue': [2, 'players']
 }
 
 describe('traps in pages (#764)', () => {

@@ -4,7 +4,9 @@
  * removing it"): who added it and when, the heart, Save, Not in our story,
  * and Remove for the person who added it or an organiser, behind a
  * confirmation. If someone else removes it while it's open, it says so and
- * goes back to the album. Loaded only when a tile is tapped.
+ * goes back to the album. Whoever added a photo can say it may be used
+ * publicly, and take that back; everyone sees that they did (#1101, D512).
+ * Loaded only when a tile is tapped.
  */
 import { albumError, useMemoriesApi, type AlbumItem, type AlbumView } from '../composables/useMemories'
 
@@ -28,7 +30,12 @@ const noun = computed(() => it.value?.kind === 'clip' ? 'clip' : 'photo')
 const busy = ref(false)
 const error = ref<string | null>(null)
 const confirming = ref(false)
-async function run(what: 'heart' | 'unheart' | 'hide' | 'unhide' | 'remove') {
+const allowing = ref(false)
+function allowed() {
+  allowing.value = false
+  emit('changed')
+}
+async function run(what: 'heart' | 'unheart' | 'hide' | 'unhide' | 'remove' | 'take_back') {
   if (!it.value || busy.value) return
   busy.value = true
   error.value = null
@@ -48,7 +55,7 @@ function go(step: number) {
   if (next) emit('go', next)
 }
 function onKey(e: KeyboardEvent) {
-  if (confirming.value) return
+  if (confirming.value || allowing.value) return
   if (e.key === 'ArrowRight') go(1)
   if (e.key === 'ArrowLeft') go(-1)
 }
@@ -87,7 +94,11 @@ function onKey(e: KeyboardEvent) {
           <button v-else-if="it.canUnhide" type="button" class="chip on" :disabled="busy" @click="run('unhide')">Left out of the story · Put it back</button>
           <span v-else class="chip on" aria-disabled="true">Left out of the story</span>
           <button v-if="it.canRemove" type="button" class="chip danger" :disabled="busy" @click="confirming = true">Remove</button>
+          <button v-if="it.canAllow" type="button" class="chip" :disabled="busy" @click="allowing = true">Allow public use…</button>
+          <button v-else-if="it.canTakeBack" type="button" class="chip on" :disabled="busy" @click="run('take_back')">Public use allowed · Take it back</button>
         </div>
+        <p v-if="it.publicOk && !it.canTakeBack" class="note px-4 pt-2">{{ it.byName === 'a friend' ? 'A friend' : it.byName }} said this photo may be used publicly. If you don't want that, choose <b>Not in our story</b>: that stops it.</p>
+        <p v-if="it.publicStopped" class="note px-4 pt-2">Someone on the trip marked this photo Not in our story, so it can't be used publicly.</p>
         <p v-if="it.shelf === 'partner'" class="note px-4 pt-2">From your photographer, {{ it.byName }}. Only they can take it back.</p>
         <p v-if="it.hidden && !it.canUnhide" class="note px-4 pt-2">Someone marked it Not in our story. Only they, or an organiser, can put it back.</p>
         <p v-if="error" class="px-4 pt-2 text-sm font-bold" role="alert">{{ error }}</p>
@@ -104,6 +115,7 @@ function onKey(e: KeyboardEvent) {
         <button type="button" class="btn danger-fill mt-3.5 w-full" :disabled="busy" @click="run('remove')">Remove for everyone</button>
         <button type="button" class="btn2 mt-2 w-full" @click="confirming = false">Keep it</button>
       </div>
+      <MemoriesAllow v-if="allowing && !gone" :code="view.code" :item="it.id" @allowed="allowed" @close="allowing = false" />
     </div>
   </dialog>
 </template>

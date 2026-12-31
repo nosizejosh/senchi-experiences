@@ -1005,3 +1005,39 @@ Use three browsers, each with its own number: **Kojo**, who shares the plan (+44
 **Steps:** On a laptop, press Tab until the box has a ring round it. Press Enter, then Tab.
 
 **Expected:** a screen reader says a link: "Going with friends? Plan it together, vote on the stops, and each pay your own share. Pick an occasion to start." After Enter the page is at **Pick an occasion**, and Tab goes on to the kinds of occasion.
+
+## T. The organiser's reward (#1100, D493)
+
+The gorge walk (`test-gorge-walk`) is GH₵235 a person. Two people and 25% stand in for eight and the whole place, so three testers are enough.
+
+### T1. Switch it on · 3 min · sysadmin
+**Steps:**
+1. In System → Groups and split payment, find **The organiser's reward**. Try to save **People who have paid their own share** as 1.
+2. Set it **On**, 2 people, 25%, with a reason, and save.
+
+**Expected:** it starts Off, with 8 and 100%. 1: the box goes back to 2, the least it takes. 2: the review lists the three changes and says a booking keeps the reward it was made with.
+
+### T2. The plan says so before anyone pays · 6 min · guest
+**Steps:**
+1. After T1, on Phone A plan **Anniversary or birthday** for 3 people on a Saturday or Sunday two weeks or more away, with the gorge walk as its only stop, and tap **Plan it together**.
+2. On two more phones join by the link, and tap I'm coming on all three.
+3. Open the link in a private window without joining.
+
+**Expected:** 1: "25% off your place once two others have paid". 2: they read "25% off the organiser's place once two people have paid". No amount is given anywhere in it. 3: nothing about it.
+
+### T3. The second share takes it off · 8 min · guest
+**Steps:**
+1. After T2, on Phone A book it, then **Split it**, equal shares.
+2. On Phone A pay your share. Then pay on the second phone, and then on the third.
+
+**Expected:** three shares of GH₵235. After Phone A pays, the line still says "Nobody has yet", with both dots empty: the organiser isn't counted. After the second phone: "One of two so far", the total still GH₵705. After the third: "25% off your place", the total GH₵646.25, the booking "Paid · waiting for a partner's yes" (the walk's partner answers each one), GH₵58.75 on its way back to Phone A, and the bar at the bottom reads GH₵646.25 for 3. The booking page has a row **The organiser's place** of −GH₵58.75.
+
+### T4. A trip with no room for it · 4 min · sysadmin
+**Steps:** Set the reward to 2 people and 100%. Make the plan from T2 again, for 3 people.
+
+**Expected:** the plan says nothing about a reward: a whole place of GH₵235 is more than we make on the three. Set it back to Off, 8 and 100% after.
+
+### T5. Two organisers · 3 min · guest
+**Steps:** With T1's settings, make the plan from T2 and, on Phone A, make the second person an organiser under **Who's in**.
+
+**Expected:** both read "25% off the place of whichever organiser books once two people have paid". Neither is told it is theirs until one of them books.
