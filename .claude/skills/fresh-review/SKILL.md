@@ -44,6 +44,7 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A cut-off by age ("older than 7 days is settled"): name what can still be open after it, such as a trip on credit or a refund waiting. (#1237)
 
 - **Standards, more lines** (add new ones here):
+  - A rule about what a model or a person may write (a price, a name, a link) is tried in the untidy ways people write it: no currency, a hyphen, a capital, words for numbers. (#1290)
   - A page that refreshes itself: take the signal away for longer than one refresh. Is what somebody needs still there? (#1113: a failed refresh emptied the page, the emergency numbers with it. The check aborted one request and looked at once.)
   - A list or a sum for "today": try a stay on its third day, and something told at 23:50 and answered at 00:40. (#1113: a guest ill on day two had no button, and the measure lost whatever crossed midnight.)
   - A page that offers something done elsewhere asks the function that does it whether it would refuse. (#1113: another day was offered on bookings that can't be moved.)
@@ -65,7 +66,7 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - "It changed since" also asks whether it is different: change it, and put it back. (#1126: putting a limit back to where it was counted as a lasting change.)
   - A setting read "as it was then" has one "then" in every place that judges the same row. Lower it and raise it between the event and each reader. (#1126: one place opened a record and the next, a minute later, called it void.)
   - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126)
-  - A rule about what a model or a person may write (a price, a name, a link): write ten untidy ways round it (no currency, a hyphen, a capital, words for numbers) and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
+  - A rule that refuses words by their pattern (a price, a name, a link): write ten ways round it and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
