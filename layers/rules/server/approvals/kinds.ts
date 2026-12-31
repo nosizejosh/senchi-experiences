@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { booking, payment, paymentRefund, ruleRun, type approval } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -104,7 +104,13 @@ const refund: Kind = {
     const title = `Refund ${cedis(amountPesewas)} on ${r.code}`
     if (r.p.status !== 'success') return { title, will: '', now: null, nothing: `Payment ${reference} is ${r.p.status}, so there is nothing to refund.` }
     if (!r.prepared) {
-      if (r.left < MIN_REFUND_PESEWAS) return { title, will: '', now: null, nothing: r.left ? `Only ${cedis(r.left)} is left on this payment, less than Paystack sends.` : 'Nothing is left on this payment.' }
+      if (r.left < MIN_REFUND_PESEWAS) {
+        // Spoken for isn't gone: Paystack can still refuse a refund on its way, and a payment held for one is let go again (#1276). It waits
+        const spoken = !!r.p.refundHeldAt || await getAdminDB().$count(paymentRefund, and(eq(paymentRefund.paymentId, r.p.id), eq(paymentRefund.status, 'pending'))) > 0
+        if (!spoken) return { title, will: '', now: null, nothing: r.left ? `Only ${cedis(r.left)} is left on this payment, less than Paystack sends.` : 'Nothing is left on this payment.' }
+        const cant = 'Nothing can go back on this payment just now: a refund of it is still on its way, or it is held for one.'
+        return { title, will: `${cant} Decline this, or wait.`, now: { ...r.now, short: true }, cant }
+      }
       const cant = `Only ${cedis(r.left)} is left on this payment, so ${cedis(amountPesewas)} can't go back.`
       return { title, will: `${cant} Make it less, or decline it.`, now: { ...r.now, short: true }, cant }
     }

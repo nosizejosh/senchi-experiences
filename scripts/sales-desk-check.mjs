@@ -390,6 +390,7 @@ try {
   await inboxLooks()
   const [waited] = await q(`SELECT status, result FROM approval WHERE input->>'draft' = $1`, [(await draftsIn(long))[0].id])
   check(waited.status === 'withdrawn' && waited.result === 'The lead is lost now.', `the inbox closes it by itself: ${waited.status}, ${waited.result}`)
+  check((await desk(long)).drafts[0].state === 'withdrawn', `and the lead's page doesn't call it run out (${(await desk(long)).drafts[0].state})`)
 
   console.log('== a stop half way')
   await q(`UPDATE sales_draft SET status = 'writing', messages = '[]', approval_id = NULL, updated_at = now() - interval '11 minutes' WHERE id = $1`, [both[1].id])

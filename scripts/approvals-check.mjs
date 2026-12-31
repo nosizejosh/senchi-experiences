@@ -29,7 +29,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person, waitFor, wakeWorker } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, waitFor, wakeWorker } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -380,14 +380,23 @@ async function work() {
   const e = await paidBooking()
   r = await askRefund(admin, e, 4000)
   a = await row(r.json.id)
-  await waitFor(async () => (await row(a.id)).told_at, Boolean)
+  check(await waitFor(async () => (await row(a.id)).told_at, Boolean) !== null, 'the team is told of a request')
   const heard = String((await row(a.id)).told_at)
   await sweep()
   check((await row(a.id)).status === 'waiting', 'one that can still be done is left waiting')
-  await admin('POST', '/api/payments/refunds', { reference: e.reference, amountPesewas: e.amount })
+  const back = () => admin('POST', '/api/payments/refunds', { reference: e.reference, amountPesewas: e.amount })
+  await back()
+  await sweep()
+  r = await yes(second, await row(a.id))
+  check((await row(a.id)).status === 'waiting' && r.status === 409 && sent(e).length === 1, `all of it is on its way back by hand, which Paystack can still refuse, so the request waits and a yes sends nothing: ${(await row(a.id)).status}, ${r.status}`)
+  await refundNotice(H, sk, db, 'refund.failed', { reference: e.reference, amount: e.amount })
+  await sweep()
+  check((await row(a.id)).status === 'waiting', `refused: the money is free again and the request is still there (${(await row(a.id)).status})`)
+  await back()
+  await refundNotice(H, sk, db, 'refund.processed', { reference: e.reference, amount: e.amount })
   await sweep()
   now = await row(a.id)
-  check(now.status === 'withdrawn' && now.result === 'Nothing is left on this payment.' && sent(e).length === 1, `all of it went back by hand, so the request is closed with no tap: ${now.status}, ${now.result}`)
+  check(now.status === 'withdrawn' && /nothing to refund|Nothing is left/.test(now.result) && sent(e).length === 2, `all of it has gone back, so the request is closed with no tap: ${now.status}, ${now.result}`)
   check(String(now.told_at) === heard, 'and nobody is emailed about it')
 
   console.log('== a guest forgotten')

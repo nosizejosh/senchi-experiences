@@ -7,12 +7,12 @@
 import { DRAFT_KIND_WORDS } from '../../shared/utils/salesDesk'
 import type { SalesDeskPage } from '../../server/utils/salesDesk'
 
-const props = defineProps<{ draft: SalesDeskPage['drafts'][number], lead: string, canWrite: boolean }>()
+const props = defineProps<{ draft: SalesDeskPage['drafts'][number], lead: string, canWrite: boolean, open: boolean }>()
 const emit = defineEmits<{ changed: [], again: [] }>()
 const toast = useToast()
 const STATE = {
   writing: ['Being written', 'info'], waiting: ['Waits for your yes', 'warning'], ready: ['Ready to send', 'success'],
-  failed: ['Left for a person', 'error'], declined: ['Declined', 'neutral'], ran_out: ['Ran out', 'neutral']
+  failed: ['Left for a person', 'error'], declined: ['Declined', 'neutral'], ran_out: ['Ran out', 'neutral'], withdrawn: ['Nothing left to do', 'neutral']
 } as const
 const state = computed(() => {
   const d = props.draft
@@ -135,7 +135,7 @@ async function ask() {
           <UButton v-if="!draft.approval.cannot" size="sm" :label="many ? 'Approve and copy the first' : 'Approve and copy'" :loading="busy === 'approve'" @click="approve" />
           <UButton size="sm" color="neutral" variant="outline" label="Change" :disabled="!!busy" @click="change" />
         </template>
-        <UButton v-if="['declined', 'ran_out'].includes(draft.state)" size="sm" color="neutral" variant="outline" label="Ask again" :loading="busy === 'ask'" @click="ask" />
+        <UButton v-if="['declined', 'ran_out'].includes(draft.state) || (draft.state === 'withdrawn' && open)" size="sm" color="neutral" variant="outline" label="Ask again" :loading="busy === 'ask'" @click="ask" />
         <UButton v-if="draft.state !== 'writing' && unsent && canWrite" size="sm" color="neutral" variant="ghost" :label="draft.state === 'failed' ? 'Try again' : 'Write it again'" :disabled="!!busy" @click="emit('again')" />
       </div>
     </template>
