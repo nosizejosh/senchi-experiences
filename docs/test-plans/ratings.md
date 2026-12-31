@@ -104,7 +104,7 @@ Set up for B and C: two-step sign-in on, and a test booking whose trip was yeste
 
 ### C6. Late · 5 min · sysadmin
 **Steps:**
-1. In **System → Rules → R29** set the hours to 1 and save. An hour and a quarter after a guest wrote, open **System → Control room** and **Approvals**. Decline or answer the item, then refresh the control room.
+1. In **System → Rules → R29** set the hours to 1 and save. Once an hour has gone since a guest wrote, wait until ten past the next hour (the number is read at 7 minutes past). Open **System → Control room** and **Approvals**. Decline or answer the item, then refresh the control room.
 
 **Expected:** R29 is red, with how many hours the longest has waited and a button that says how many guests wait. The inbox says **It is late**. Once answered, R29 isn't red for it any more.
 
@@ -113,3 +113,15 @@ Set up for B and C: two-step sign-in on, and a test booking whose trip was yeste
 1. Set R29 back to 48 hours, both choices to **Off** and the stars to 4, and empty the Google link.
 
 **Expected:** The booking page has no Google step. What still waited leaves the inbox within ten minutes.
+
+### C8. Taken back after a yes · 3 min · sysadmin
+**Steps:**
+1. Before C7: approve an answer, open the ratings and press **Don't send this one**. Open **Approvals**.
+
+**Expected:** It waits there again, in the words you approved, with **Change** and **Decline**. The guest still counts as waiting.
+
+### C9. Only the stars change · 4 min · sysadmin
+**Steps:**
+1. Before C7: as the guest, write `Loved it` with 5 stars and save. When the draft is there, change only the stars to 1 and save. Wait half a minute.
+
+**Expected:** The inbox has a new draft that starts with being sorry about that stop. The first one is gone. System → Corrective actions has a record for the 1 star.
