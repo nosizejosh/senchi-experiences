@@ -294,7 +294,7 @@ try {
   r = await draft(first)
   tasks = await q(`SELECT title, note FROM ai_desk_task WHERE desk = 'growth' AND why = 'drafted'`)
   check(r.status === 422 && seen.length === 2 && /quotation marks/.test(r.json?.statusMessage), `a price, then an invented quote: asked twice, thrown away, and why (${r.status} ${r.json?.statusMessage})`)
-  check(tasks.length === 1 && !/99|Best day/.test(JSON.stringify(tasks)), `a person has the task, without its words (${tasks[0]?.note})`)
+  check(tasks.length === 1 && !/99|Best day|quotation/.test(JSON.stringify(tasks)), `a person has the task, without its words (${tasks[0]?.note})`)
   it = (await page()).items[0]
   check(it.state === 'failed' && !(await q(`SELECT words::text FROM content_item WHERE id = $1`, [it.id]))[0].words.includes('Best'), 'and nothing it wrote is kept')
   seen.length = 0
@@ -327,11 +327,15 @@ try {
   r = await change(it, { ...words, card: `Bring one person, says edit${w0}.` })
   check(r.status === 200 && (await itemFor(it.id)).parts.some(x => x.text.includes(`says edit${w0}`)), `their own words are, and the page shows them (${r.status} ${r.json?.statusMessage ?? ''})`)
   check(!hers.test(await keptOf(it.approval.id)), 'the approval holds none of those either')
+  r = await twice(() => admin('POST', `${C}/items/${it.id}/words`, { seal: old.seal, words: { ...words, card: 'Mine, from before.' } }))
+  check(r.status === 409 && /Somebody changed it/.test(r.json?.statusMessage) && (await itemFor(it.id)).parts.some(x => x.text.includes(`says edit${w0}`)), `a change to the words as they were doesn't write over it (${r.status} ${r.json?.statusMessage})`)
   r = await yes(old); check(r.status === 409, `a yes to the words as they were is refused (${r.status})`)
   await twice(() => admin('POST', `/api/admin/approvals/${it.approval.id}/decline`, { reason: 'Later' }))
   it = await itemFor(it.id)
   check(it.state === 'declined' && it.parts.some(x => x.text.includes(`says edit${w0}`)), `declined, a person's change is still there (${it.state})`)
-  r = await doing(it.id, 'ask')
+  const asks = await twice(() => Promise.all([1, 2].map(() => admin('POST', `${C}/items/${it.id}/ask`))))
+  r = asks.find(x => x.status === 200) ?? asks[0]
+  check(asks.map(x => x.status).sort().join() === '200,409' && (await inbox()).length === 1, `two people ask again: one question in the inbox (${asks.map(x => x.status)})`)
   check(r.status === 200 && (await itemFor(it.id)).state === 'waiting' && (await itemFor(it.id)).parts.some(x => x.text.includes(`says edit${w0}`)), `and asked for again, it is what waits (${r.status})`)
   it = await itemFor(it.id)
   r = await yes(it.approval)
@@ -414,6 +418,17 @@ try {
   check(/has left/.test((await itemFor(leftItem)).stopped), 'and the page says why')
   await nightly()
   await cleared(leftItem, left, 'after the night\'s job')
+
+  console.log('== a no from before this was here')
+  const before = await add(A, 'Esi', 4)
+  await act(A, 'Yaw', { do: 'hide', item: before })
+  // As production's rows are: who hid it, and nothing else. Then the migration's own line, 0161_content_queue.sql
+  await q(`UPDATE memory_item SET public_no_by = '{}' WHERE id = $1`, [before])
+  const carries = readFileSync(new URL('../supabase/migrations/0161_content_queue.sql', import.meta.url), 'utf8').split('--> statement-breakpoint').filter(x => /^\s*UPDATE /.test(x))
+  for (const x of carries) await q(x)
+  await act(A, 'Kojo', { do: 'unhide', item: before })
+  check(carries.length === 1 && !(await inAlbum(A, 'Esi', before)).canAllow, 'somebody\'s Not in our story from before the queue counts too, whoever puts the photo back')
+  await act(A, 'Esi', { do: 'remove', item: before })
 
   console.log('== two at once, and the most a trip may have')
   const twoAt = await add(A, 'Yaw', 3)

@@ -33,6 +33,7 @@ ALTER TABLE "memory_item" ADD COLUMN "public_ok_at" timestamp with time zone;-->
 ALTER TABLE "memory_item" ADD COLUMN "public_ok_words" text;--> statement-breakpoint
 ALTER TABLE "memory_item" ADD COLUMN "public_ok_ai" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "memory_item" ADD COLUMN "public_no_by" uuid[] DEFAULT '{}'::uuid[] NOT NULL;--> statement-breakpoint
+UPDATE "memory_item" SET "public_no_by" = ARRAY["hidden_by"] WHERE "hidden_by" IS NOT NULL AND "hidden_by" IS DISTINCT FROM "member_id";--> statement-breakpoint
 ALTER TABLE "content_item" ADD CONSTRAINT "content_item_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "content_item" ADD CONSTRAINT "content_item_memory_item_id_memory_item_id_fk" FOREIGN KEY ("memory_item_id") REFERENCES "public"."memory_item"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "content_item" ADD CONSTRAINT "content_item_partner_organization_id_organization_id_fk" FOREIGN KEY ("partner_organization_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

@@ -72,7 +72,7 @@ describe('AI is always said', () => {
 describe('what can\'t be published', () => {
   it('good words can', () => {
     expect(problem({})).toBeNull()
-    for (const card of ['The best part is the hour after lunch.', 'The first stop in the region is the pier.', 'A lake, a boat, and lunch by the river.', 'You\'ll want a hat on deck.', 'Bring a friend, or two.', 'It\'s 90 minutes to the island.', 'Lunch is at 1:30 pm.', 'Who would you take?']) expect([card, problem({ card })]).toEqual([card, null])
+    for (const card of ['The only sound on the lake is the paddle.', 'Save a seat by the rail for the sunset.', 'Hats thrown in the air at the jetty.', 'The retreat is not on the lake, and that is the quiet of it.', 'The best part is the hour after lunch.', 'The first stop in the region is the pier.', 'A lake, a boat, and lunch by the river.', 'You\'ll want a hat on deck.', 'Bring a friend, or two.', 'It\'s 90 minutes to the island.', 'Lunch is at 1:30 pm.', 'Who would you take?']) expect([card, problem({ card })]).toEqual([card, null])
     expect(problem({ guide: 'Senchi Retreat is a walled garden. It is not on the lake.' })).toBeNull()
   })
   it.each([
@@ -104,6 +104,12 @@ describe('what can\'t be published', () => {
     ['another ending', { card: 'See dodiworld.africa for days.' }],
     ['an address spelt out', { card: 'Look for dodi dot com.' }],
     ['how the picture was made', { caption: 'No AI was used for this one.' }],
+    ['the retreat on the lake, and a never elsewhere', { guide: 'Senchi Retreat is on the lake, and you will never want to leave.' }],
+    ['the retreat by the lake after a never', { guide: 'Never a dull day: the retreat is by the lake.' }],
+    ['the retreat on Lake Volta', { guide: 'Senchi Retreat, right on Lake Volta.' }],
+    ['the retreat\'s view of the lake', { guide: 'The retreat has a view of the lake.' }],
+    ['artificial intelligence, with a capital', { caption: 'Artificial intelligence made this picture.' }],
+    ['the tool by name', { caption: 'Generated with ChatGPT.' }],
     ['the retreat by the lake', { guide: 'The retreat is by the lake.' }],
     ['a flat with a lake view', { guide: 'Every flat has a lake view.' }],
     ['the retreat on the water', { guide: 'Senchi Retreat is a waterfront stay.' }],
@@ -117,7 +123,8 @@ describe('what can\'t be published', () => {
     expect(problem({ caption: 'Lunch at Ama\'s Kitchen after the boat.' }, ['Ama'])).toBeNull()
     expect(problem({ caption: 'Full of grace, that boat.' }, ['Grace'])).toBeNull()
     expect(problem({ caption: 'Hope for a breeze.' }, ['Hope'])).toBeNull()
-    for (const [caption, name] of [['The boat, and Hope at the front.', 'Hope'], ['There goes esi, first off the boat.', 'Esi'], ['ESI on deck.', 'Esi'], ['Jo at the rail.', 'Jo']] as const) expect([caption, problem({ caption }, [name])]).toEqual([caption, expect.stringMatching(/name of someone/)])
+    expect(problem({ caption: 'An auntie at the rail.' }, ['Auntie Ama'])).toBeNull()
+    for (const [caption, name] of [['The boat, and Hope at the front.', 'Hope'], ['There goes esi, first off the boat.', 'Esi'], ['ESI on deck.', 'Esi'], ['Jo at the rail.', 'Jo'], ['Efua at the rail.', 'Efua Serwaa'], ['Efua at the rail.', 'Auntie Efua'], ['N\'Golo at the rail.', 'N’Golo'], ['Zoé at the rail.', 'Zoe\u0301']] as const) expect([caption, problem({ caption }, [name])]).toEqual([caption, expect.stringMatching(/name of someone/)])
   })
   it('what a colleague says is in the picture has no names, no contacts, and says something', () => {
     expect(showsProblem('Two people at the rail of a boat', ['Kojo'])).toBeNull()
@@ -127,6 +134,7 @@ describe('what can\'t be published', () => {
     // The plan has forgotten its names: a name in two parts and an account are still seen, the place's own name isn't one
     expect(showsProblem('Kwame Mensah and his daughter on a boat', [])).toMatch(/names/)
     expect(showsProblem('Taken by @amak on a boat', [])).toMatch(/accounts/)
+    expect(showsProblem('Two people under the Adomi Bridge at dusk', [])).toBeNull()
     expect(showsProblem('A boat leaving for Dodi Island at noon', [], 'Dodi Island cruise')).toBeNull()
   })
 })

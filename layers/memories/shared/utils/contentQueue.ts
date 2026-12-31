@@ -84,9 +84,9 @@ const flat = (s: string) => s.normalize('NFKC').replace(/[’‘ʼ]/g, '\'').rep
 /** Any word with an ending like an address's: a full stop with no space after it is worth a second look too */
 const LINK = /https?:|www\.|[A-Za-z0-9-]{2,}\.[a-z]{2,}(?:\/|\b)|\bdot (?:com|org|net|gh|africa)\b|@\w/i
 const SAID = /"|(?:^|[\s(])'[^'\n]{3,}[,.!?]'/
-const CLAIM = /\b(?:(?:100 ?%|completely|totally|perfectly|entirely) safe|safest|licen[sc]ed|insured|award[- ]?winning|voted|rated|number[- ](?:one|1)|no\. ?1|(?:ghana|africa|the world|the region|the volta)'s (?:best|finest|only|first|top|favou?rite)|(?:the|our) (?:best|finest)(?! (?:part|bit|time|way|seats?|light|hour|moment|reason|thing)\b)|the only [\p{L} -]{1,40}? (?:in|on|of) (?:ghana|africa|accra|its kind|the (?:region|country|world|volta|lake|river))|best (?:in|of) (?:ghana|africa|accra|the)|guarantee[ds]?|(?:five|5)[- ]stars?)\b/iu
+const CLAIM = /\b(?:(?:100 ?%|completely|totally|perfectly|entirely) safe|safest|licen[sc]ed|insured|award[- ]?winning|voted|rated|number[- ](?:one|1)|no\. ?1|(?:ghana|africa|the world|the region|the volta)'s (?:best|finest|only|first|top|favou?rite)|(?:the|our) (?:best|finest)(?! (?:part|bit|time|way|seats?|light|hour|moment|reason|thing)\b)|the only (?!(?:sound|thing|noise|light|shade|rush|traffic|hurry|way|plan|question|people|one)s?\b)[\p{L} -]{1,40}? (?:in|on|of) (?:ghana|africa|accra|its kind|the (?:region|country|world|volta|lake|river))|best (?:in|of) (?:ghana|africa|accra|the)|guarantee[ds]?|(?:five|5)[- ]stars?)\b/iu
 /** Prices the sales desk's rule isn't looking for: offers in words, and a number in words nothing gave it */
-const OFFER = /\b(?:a steal|bargain|buy one|thrown in|save (?:a|an|up to|half|over)|(?:entry|entrance|booking) fees?|for nothing)\b/i
+const OFFER = /\b(?:a steal|bargain|buy one|thrown in(?! (?:the|to)\b)|save (?:up to|half|over|money|a (?:little|lot|bit|few|third|quarter))|(?:entry|entrance|booking) fees?|for nothing)\b/i
 const TENS = /\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?\b/gi
 const TEN_WORDS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
 const ONE_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
@@ -97,10 +97,12 @@ function wordNumberKnown(n: string, known: string): boolean {
   return known.toLowerCase().includes(n.toLowerCase()) || new RegExp(`(?<![\\d.,])${figure}(?![\\d]|[.,]\\d)`).test(known)
 }
 /** How a picture was made is said by code, once and rightly */
-const ABOUT_AI = /\bA\.?I\b|\bartificial intelligence\b|\bcomputer[- ]generated\b/
+const ABOUT_AI = /\b(?:AI|A\.I\.)(?![\p{L}\p{N}])|\b[Aa][Ii][- ](?:made|edited|generated|image|art)\b|\b[Aa]rtificial(?:ly)? (?:intelligence|generated)\b|\b(?:[Cc]omputer|[Mm]achine)[- ]generated\b|\b(?:chatgpt|ChatGPT|Midjourney|midjourney|DALL-?E|Gemini|Photoshop(?:ped)?)\b/u
 /** The retreat, said to be on the water (never so, whoever writes it) */
 const RETREAT = /\b(?:retreat|flats?|walled garden|senchi(?= (?:on|by|beside)\b))\b/i
-const ON_WATER = /\b(?:lake-?side|water-?front|lake-?front|river-?side|(?:lake|river|water) views?|(?:on|by|beside|overlooking) the (?:lake|water|river|volta))\b/i
+const ON_WATER = /\b(?:lake-?side|water-?front|lake-?front|river-?side|(?:lake|river|water) views?|views? (?:of|over) (?:the )?(?:lake|water|river|volta)|(?:on|by|beside|overlooking|next to|along) (?:the )?(?:shores? of |banks? of |edge of )?(?:the )?(?:lake|water|river|volta))\b/gi
+/** Said of the retreat, unless the words right before it say no: "not on the lake" */
+const wetRetreat = (s: string) => RETREAT.test(s) && [...s.matchAll(ON_WATER)].some(m => !/\b(?:not|isn't|aren't|never|without)(?: [\p{L}']+){0,2} $/iu.test(s.slice(0, m.index)))
 
 /**
  * What can't be published in these words, or null: a part missing or too long,
@@ -124,23 +126,31 @@ export function contentProblem(kind: ContentKind, words: ContentWords, o: { rule
     if (ABOUT_AI.test(text)) return `${where}it says how the picture was made. That is added when you copy, where AI was used.`
     const tens = (text.match(TENS) ?? []).some(n => !wordNumberKnown(n, o.known))
     if (tens || OFFER.test(text) || priceProblem(text, o.known)) return `${where}it reads as a price, something free or off, or a number nothing gave it. The page has the price, so leave it out.`
-    const wet = text.split(/(?<=[.!?])\s+/).find(s => RETREAT.test(s) && ON_WATER.test(s) && !/\b(?:not|isn't|never)\b/i.test(s))
+    const wet = text.split(/(?<=[.!?])\s+/).some(wetRetreat)
     if (wet) return `${where}it puts the retreat on the water. It is a walled garden, 15 minutes' drive from the lake.`
-    const name = (o.names ?? []).find(n => namedIn(text, n) && !namedIn(o.known, n))
+    const name = (o.names ?? []).some(n => namedIn(text, n, flat(o.known)))
     if (name) return `${where}it has the name of someone on the trip.`
   }
   return null
 }
 /** First names that are ordinary words too: only with a capital, and not where any word would have one */
 const ORDINARY = new Set(['hope', 'grace', 'joy', 'mercy', 'patience', 'blessing', 'gift', 'faith', 'comfort', 'charity', 'prince', 'precious', 'rose', 'may', 'will', 'mark', 'sunny', 'happy', 'lucky', 'bright', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'april', 'june', 'august', 'summer', 'art', 'bill', 'frank', 'love', 'angel', 'star', 'an', 'so', 'jay', 'ray', 'sky', 'dawn', 'eve', 'pat', 'sue', 'rich', 'guy', 'king', 'victor', 'christian'])
-/** A name, however it is typed. `known` ones (a business that has it) are let through by the caller */
-function namedIn(text: string, name: string): boolean {
-  const n = name.trim()
-  if (n.length < 2) return false
+/** How people are called before a name, which are no name themselves */
+const CALLED = new Set(['auntie', 'aunty', 'aunt', 'uncle', 'mama', 'papa', 'mum', 'mom', 'dad', 'maame', 'nana', 'mr', 'mrs', 'ms', 'miss', 'dr', 'big', 'little', 'old', 'the', 'and', 'of', 'bro', 'sis', 'sister', 'brother', 'my', 'baby'])
+/** A name, however it is typed, whole or a part of it ("Auntie Ama" is Ama too). In `known` too, it is a business's, and let through */
+function namedIn(text: string, name: string, known = ''): boolean {
+  const whole = flat(name).trim()
+  return [whole, ...whole.split(/[\s.]+/).filter(p => p !== whole && p.length > 2 && !CALLED.has(p.toLowerCase()))].some(n => wordIn(text, n) && !wordIn(known, n))
+}
+function wordIn(text: string, n: string): boolean {
+  if (n.length < 2 || CALLED.has(n.toLowerCase())) return false
   const it = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   if (!ORDINARY.has(n.toLowerCase())) return new RegExp(`(?<![\\p{L}\\p{N}])${it}(?![\\p{L}\\p{N}])`, 'iu').test(text)
   return new RegExp(`(?<=[\\p{L}\\p{N},] )${it}(?![\\p{L}\\p{N}])`, 'u').test(text)
 }
+
+/** "The Adomi Bridge" names nobody */
+const LANDMARK = /\b[Tt]he \p{Lu}[\p{L}'-]+ (?:Bridge|Dam|Island|Lake|River|Falls|Waterfall|Beach|Hills?|Mountains?|Castle|Park|Gardens?|Market|Retreat|Pier|Gorge|Forest|Reserve)\b/gu
 
 /**
  * What a colleague says is in the picture, checked before a model sees it.
@@ -152,7 +162,7 @@ export function showsProblem(shows: string, names: string[], place = ''): string
   const s = flat(shows).trim()
   if (s.length < 10 || s.length > 300) return 'Say what is in the picture, in 10 to 300 characters.'
   if (scrubContact(s).removed.length || LINK.test(s)) return 'Leave phone numbers, emails, accounts, links and codes out of what is in the picture.'
-  if (names.some(n => namedIn(s, n)) || namesSomeone(s, place)) return 'Leave names out of what is in the picture.'
+  if (names.some(n => namedIn(s, n)) || namesSomeone(s.replace(LANDMARK, 'there'), flat(place))) return 'Leave names out of what is in the picture.'
   return null
 }
 

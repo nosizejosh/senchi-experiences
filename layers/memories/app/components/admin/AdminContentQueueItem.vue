@@ -19,6 +19,8 @@ const state = computed(() => props.item.stopped ? ['Can\'t be used now', 'error'
 const base = computed(() => `/api/admin/content-queue/items/${props.item.id}`)
 const editing = ref(false)
 const texts = ref<ContentWords>({})
+/** What they were changing: somebody else's change since then is theirs to read first, not to write over */
+let from = ''
 const leaving = ref(false)
 const busy = ref('')
 const problem = ref('')
@@ -41,12 +43,12 @@ async function call(what: string, path: string, body?: Record<string, unknown>):
 }
 function change() {
   texts.value = Object.fromEntries(props.item.parts.map(p => [p.key, p.text]))
+  from = props.item.approval!.seal
   problem.value = ''
   editing.value = true
 }
 async function save() {
-  const a = props.item.approval!
-  if (!await call('edit', `${base.value}/words`, { seal: a.seal, words: texts.value })) return
+  if (!await call('edit', `${base.value}/words`, { seal: from, words: texts.value })) return
   editing.value = false
   toast.add({ title: 'Changed. Read it, then approve it', color: 'success' })
   emit('changed')

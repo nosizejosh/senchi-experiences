@@ -98,10 +98,15 @@ async function write(d: Item, by: string, rules: ContentQueueRules): Promise<{ i
   const mine = and(eq(contentItem.id, d.id), eq(contentItem.status, 'writing'))
   try {
     const s = await sourceOf(d, rules)
-    if ('why' in s) throw new ContentError(409, s.why)
+    if ('why' in s) {
+      // Stopped as it was picked, or since: nothing a person said about the photo is kept either
+      if (d.kind === 'post') await db.update(contentItem).set(GONE).where(mine)
+      throw new ContentError(409, s.why)
+    }
     const w = await words(d, s, rules)
     if ('problem' in w) {
-      await leaveTask({ desk: 'growth', why: 'drafted', title: d.kind === 'kit' ? 'Write a launch kit by hand' : 'Write a photo\'s words by hand', note: `${w.problem} It is in System → Content queue.`, about: about(d) })
+      await leaveTask({ desk: 'growth', why: 'drafted', title: d.kind === 'kit' ? 'Write a launch kit by hand' : 'Write a photo\'s words by hand', // Never the words it broke: a task is kept, and a guest's no can't reach it
+        note: 'What the desk wrote broke a rule twice. It is in System → Content queue.', about: about(d) })
       throw new ContentError(422, `What it wrote broke a rule twice, so it was thrown away. ${w.problem} ${d.version ? 'The words you had are still here.' : LEFT}`)
     }
     const [done] = await db.update(contentItem).set({ status: 'written', words: w.words, edited: null, note: w.note, version: sql`${contentItem.version} + 1`, approvalId: null }).where(mine).returning()
@@ -179,13 +184,22 @@ export async function writeContentAgain(id: string, by: string) {
   return write(d, by, rules)
 }
 
-/** Asks for the yes again on one that was declined, ran out or was closed */
+/** One person at a time with one item's words and its approval, which are two rows. The lock goes with its transaction, whatever happens */
+const alone = <T>(id: string, work: () => Promise<T>): Promise<T> => getAdminDB().transaction(async (tx) => {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`content-item:${id}`}))`)
+  return work()
+})
+
+/** Asks for the yes again on one that was declined, ran out or was closed. A new version: an approval a stop left without its item finds nothing to do */
 export async function askContentAgain(id: string) {
   await rulesOn()
+  return alone(id, () => askNow(id))
+}
+async function askNow(id: string) {
   const d = await itemOf(id)
   const [a] = d.approvalId ? await getAdminDB().select({ status: approval.status }).from(approval).where(eq(approval.id, d.approvalId)).limit(1) : []
   if (d.status !== 'written' || (a && ['waiting', 'doing'].includes(a.status))) throw new ContentError(409, 'It doesn\'t need asking for again. Reload the page.')
-  const [now] = await getAdminDB().update(contentItem).set(await asChanged(d)).where(and(eq(contentItem.id, d.id), eq(contentItem.status, 'written'))).returning()
+  const [now] = await getAdminDB().update(contentItem).set({ ...await asChanged(d), version: sql`${contentItem.version} + 1` }).where(and(eq(contentItem.id, d.id), eq(contentItem.status, 'written'))).returning()
   if (now) await putInInbox(now)
   return { asked: true }
 }
@@ -203,10 +217,16 @@ async function asChanged(d: Item): Promise<Pick<Item, 'words' | 'edited'>> {
  */
 export async function changeContentWords(id: string, seal: string, given: Record<string, string>, by: string) {
   await rulesOn()
+  return alone(id, () => changeNow(id, seal, given, by))
+}
+async function changeNow(id: string, seal: string, given: Record<string, string>, by: string) {
   const d = await itemOf(id)
   const words = Object.fromEntries((CONTENT_PARTS[d.kind] as readonly string[]).map(k => [k, given[k]?.trim() ?? '']))
   if (Object.values(words).some(w => !w)) throw new ContentError(400, 'Send every part, none of them empty.')
   if (d.status !== 'written' || !d.approvalId) throw new ContentError(409, 'It isn\'t waiting for a yes. Reload the page.')
+  // Changed to something else since they opened it: theirs isn't written over the other's
+  const [a] = await getAdminDB().select({ seal: approval.seal }).from(approval).where(eq(approval.id, d.approvalId)).limit(1)
+  if (a?.seal !== seal) throw new ContentError(409, 'Somebody changed it since you opened it. Copy what you wrote, then reload the page.')
   const [kept] = await getAdminDB().update(contentItem).set({ ...await asChanged(d), edited: words }).where(and(eq(contentItem.id, id), eq(contentItem.status, 'written'), eq(contentItem.updatedAt, d.updatedAt))).returning({ id: contentItem.id })
   if (!kept) throw new ContentError(409, 'Somebody changed it since you opened it. Reload the page.')
   return editApproval(d.approvalId, seal, { words: wordsPrint(d, words) }, by)

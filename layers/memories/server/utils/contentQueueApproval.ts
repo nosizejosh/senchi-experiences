@@ -70,7 +70,7 @@ export const contentKind: Kind = {
     const [d] = await getAdminDB().select().from(contentItem).where(eq(contentItem.id, item)).limit(1)
     if (!d) return nothing('The photo was removed from its album, or the album has ended.')
     if (d.status === 'off') return nothing('It was taken out of the queue, or whoever added the photo took it back.')
-    if (d.version !== version || d.status === 'writing' || d.status === 'failed') return nothing('The desk wrote it again.')
+    if (d.version !== version || d.status === 'writing' || d.status === 'failed') return nothing('It was written, or asked for, again.')
     if (d.status !== 'written') return nothing('It is ready already.')
     const rules = await rulesNow(CONTENT_QUEUE_RULES)
     const s = await sourceOf(d, rules)
