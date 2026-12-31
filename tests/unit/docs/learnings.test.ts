@@ -59,6 +59,15 @@ describe('the move out of one file', () => {
     for (const line of old.split('\n').filter(l => l.trim() && !l.startsWith('## '))) expect(kept).toContain(line)
   })
 
+  it('files only what is new from a branch that still holds the whole old file', () => {
+    const filed = Object.fromEntries(splitLearnings(old, () => '2026-11-28').entries.map(e => [e.name, e.text]))
+    const branch = old.replace('| one | two |', '| one | two |\n| three | four |').replace('## How', '## A new trap (31 Dec 2026, #9)\n\nIts story.\n\n## How')
+    const { entries } = splitLearnings(branch, () => '2026-11-28', filed)
+    expect(entries.map(e => e.name)).toEqual(['2026-11-28-setup-and-ci-2.md', '2026-12-31-a-new-trap.md'])
+    // a row added to an old section keeps its table's head, and nothing already filed comes with it
+    expect(entries[0]!.text).toBe('## 2026-11-28 — Setup and CI\n\n| a | b |\n|---|---|\n| three | four |\n')
+  })
+
   it('moves nothing the second time', () => {
     expect(splitLearnings(splitLearnings(old, () => '2026-11-28').front, () => '2026-11-28').entries).toEqual([])
     expect(splitLearnings(read('docs/learnings.md'), () => '2026-11-28').entries).toEqual([])
