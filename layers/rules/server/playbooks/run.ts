@@ -32,7 +32,7 @@ const CUT_OFF = sql`now() - interval '5 minutes'`
 const platformId = async () => (await getAdminDB().select({ id: organization.id }).from(organization).where(eq(organization.isPlatform, true)).limit(1))[0]?.id ?? null
 const factsOf = (r: Run, c: Run['crossed'][number] | undefined, more: Record<string, unknown> = {}) => {
   const [kind, id] = r.subject.split(':')
-  return { rule: r.ruleId.toLowerCase(), playbook: r.playbook, level: r.level, ...(c ? { measure: c.measure, value: c.value, reason: c.why, limit: c.limit, date: c.day } : {}), ...(kind === 'partner' ? { partner: id } : kind === 'stop' ? { line: id } : kind === 'incident' ? { incident: id } : {}), ...more }
+  return { rule: r.ruleId.toLowerCase(), playbook: r.playbook, level: r.level, ...(c ? { measure: c.measure, value: c.value, reason: c.why, limit: c.limit, date: c.day } : {}), ...(kind === 'partner' ? { partner: id } : kind === 'stop' ? { line: id } : kind === 'incident' ? { incident: id } : kind === 'campaign' ? { campaign: id } : {}), ...more }
 }
 type Said = 'task' | 'done' | 'failed' | 'declined' | 'undone' | 'over'
 /** One line in the event log for each number that was over, with its value: two limits crossed are two lines */
@@ -83,13 +83,14 @@ export async function lookAtPlaybooks(now = new Date()): Promise<Looked> {
       // One held to a time of day, or to minutes, is worked out as it is looked at: the hour's own answer may be from before the partner said yes
       if (p.when.some(t => t.at || t.live)) for (const m of new Set(p.when.map(t => t.measure))) await workOutNow(m)
       const level = on[p.id] === 'on' ? runLevel(Number(limits[p.breach] ?? 0) as RuleLevel, ACTIONS[p.action].door) : 0
+      const goesAt = await firstAtThree(p, level)
       for (const v of judge(p, await latest(org, [...new Set(p.when.map(t => t.measure))]), limits, open.map(r => r.subject), now.getUTCHours() * 60 + now.getUTCMinutes())) {
         const run = open.find(r => r.subject === v.subject)
         if (v.state === 'crossed' && run) {
-          if (await goOn(run, p, v.crossed, level)) out.started++
+          if (await goOn(run, p, v.crossed, goesAt)) out.started++
         }
         else if (v.state === 'crossed' && level > 0) {
-          if (await start(org, p, level, v.subject, v.crossed)) out.started++
+          if (await start(org, p, goesAt, v.subject, v.crossed)) out.started++
         }
         else if (v.state === 'clear' && run) {
           await end(run)
@@ -105,6 +106,9 @@ export async function lookAtPlaybooks(now = new Date()): Promise<Looked> {
   await tellOwners(org)
   return out
 }
+
+/** An action whose first time waits for a yes (`firstWaits`, #1099) is at level 3 until it has been; then at its rule's own */
+const firstAtThree = async (p: Playbook, level: RuleLevel): Promise<RuleLevel> => level > 0 && await ACTIONS[p.action].firstWaits?.(p.id) ? 3 : level
 
 /** A look at that moment, once however often it is asked for: a rule held to minutes (R28) can't wait for the hour */
 export async function askForALook(at: Date) {
@@ -137,14 +141,17 @@ async function lookAtTheirTimes(playbooks: Playbook[], now: Date) {
  * nothing starts. Another line of the rule crossed since (R31's stop date, a
  * month after its quarter) is news: added to a task that still waits or a
  * banner that is up, and a task of its own when the first was answered
- * already. So is one that had nothing to do and has now. True when it starts one
+ * already. So is one that had nothing to do and has now, and whoever is due
+ * after an answer that was the end of it (`overOnceAnswered`). True when it starts one
  */
 async function goOn(run: Run, p: Playbook, crossed: Crossed[], level: RuleLevel): Promise<boolean> {
   const db = getAdminDB()
   const fresh = newlyCrossed(run.crossed, crossed)
   const nowThereIs = run.status === 'nothing' && !(await ACTIONS[p.action].ready(run.subject, p, await nameOf(run.subject))).nothing
-  if (!fresh.length && !nowThereIs) return false
-  if (['open', 'waiting', 'failed', 'acting', 'done'].includes(run.status)) {
+  // Answered already, and somebody else is due since: a run of their own, or they would wait behind it for as long as anyone is (#1099)
+  const answered = !!ACTIONS[p.action].overOnceAnswered && ['done', 'declined', 'undone', 'expired'].includes(run.status)
+  if (!fresh.length && !nowThereIs && !answered) return false
+  if (!answered && ['open', 'waiting', 'failed', 'acting', 'done'].includes(run.status)) {
     const name = await nameOf(run.subject)
     const more = fresh.map(c => ({ ...c, says: c.says.replaceAll('{name}', name) }))
     const [r] = await db.update(ruleRun).set({ crossed: [...run.crossed, ...more], toldAt: null }).where(and(eq(ruleRun.id, run.id), eq(ruleRun.status, run.status), isNull(ruleRun.endedAt))).returning()
@@ -161,6 +168,8 @@ async function goOn(run: Run, p: Playbook, crossed: Crossed[], level: RuleLevel)
 async function start(org: string, p: Playbook, level: RuleLevel, subject: string, crossed: Crossed[]): Promise<boolean> {
   const name = await nameOf(subject)
   const ready = await ACTIONS[p.action].ready(subject, p, name)
+  // The app has no way to do it now, so it is a task whatever the level: nothing acts, and nobody is asked to approve what can't be done
+  if (ready.byHand) level = 1
   const status = ready.nothing ? 'nothing' as const : level === 1 ? 'open' as const : level === 2 ? 'acting' as const : 'waiting' as const
   const run = await getAdminDB().transaction(async (tx) => {
     // One open run for a playbook and what it is about: the index refuses a second, whoever else is looking
@@ -233,9 +242,10 @@ const ALREADY: Partial<Record<Run['status'], string>> = { acting: 'It is being d
 export async function acceptRun(id: string, userId: string) {
   const r = await runOf(id)
   if (r.status !== 'open' && r.status !== 'failed') throw createError({ statusCode: 409, statusMessage: ALREADY[r.status] ?? 'It can\'t be done now.' })
-  if (r.level === 3) {
+  // One whose first is still to come goes to the inbox, whatever level it was written at (#1099): done from here it would only be refused
+  if (r.level === 3 || await ACTIONS[r.action as ActionKey]?.firstWaits?.(r.playbook)) {
     // It was approved and didn't work: another try is another yes
-    const [again] = await getAdminDB().update(ruleRun).set({ status: 'waiting' }).where(and(eq(ruleRun.id, id), eq(ruleRun.status, 'failed'))).returning()
+    const [again] = await getAdminDB().update(ruleRun).set({ status: 'waiting', level: 3 }).where(and(eq(ruleRun.id, id), eq(ruleRun.status, r.status))).returning()
     if (again) await askForRun(again)
     await nudge()
     const now = await runOf(id)
@@ -260,7 +270,8 @@ export async function acceptRun(id: string, userId: string) {
     await db.update(ruleRun).set({ title: now.title, will: now.will }).where(asRead)
     throw createError({ statusCode: 409, statusMessage: 'What this would do has changed since it was written. Read it again, then decide.' })
   }
-  const [mine] = await db.update(ruleRun).set({ status: 'acting', decidedBy: userId, decidedAt: new Date(), accepted: r.accepted || r.level === 1 }).where(asRead).returning()
+  // Done by hand it says nothing of how well the app would do it, so it doesn't count towards level 2 (#1097)
+  const [mine] = await db.update(ruleRun).set({ status: 'acting', decidedBy: userId, decidedAt: new Date(), accepted: r.accepted || (r.level === 1 && !now.byHand) }).where(asRead).returning()
   if (!mine) throw createError({ statusCode: 409, statusMessage: 'Somebody got there first. Look at it again.' })
   const done = await finish(mine, userId)
   return { status: done.status, result: done.result }
@@ -356,11 +367,12 @@ export async function playbooksNow() {
     at: r.createdAt.toISOString(), doneAt: r.doneAt?.toISOString() ?? null, over: !!r.endedAt, by: who(r.undoneBy ?? r.decidedBy)
   })
   const limits = new Map(await Promise.all([...new Set(PLAYBOOKS.map(p => p.rule))].map(async id => [id, await ruleLimits(id)] as const)))
+  const first = new Set((await Promise.all(PLAYBOOKS.map(async p => await ACTIONS[p.action].firstWaits?.(p.id) ? [p.id] : []))).flat())
   return {
     levels: RULE_LEVELS,
     playbooks: PLAYBOOKS.map((p) => {
       const door = ACTIONS[p.action].door
-      return { id: p.id, name: p.name, rule: p.rule, on: on[p.id] === 'on', level: runLevel(Number(limits.get(p.rule)![p.breach] ?? 0) as RuleLevel, door), action: ACTIONS[p.action].label, door: door ? DOOR_WORDS[door] : null }
+      return { id: p.id, name: p.name, rule: p.rule, on: on[p.id] === 'on', level: runLevel(Number(limits.get(p.rule)![p.breach] ?? 0) as RuleLevel, door), firstWaits: first.has(p.id), action: ACTIONS[p.action].label, door: door ? DOOR_WORDS[door] : null }
     }),
     waiting: now.filter(r => r.status !== 'done').map(shown),
     standing: now.filter(r => r.status === 'done').map(shown),

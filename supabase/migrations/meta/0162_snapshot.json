@@ -1,6 +1,6 @@
 {
-  "id": "0acc33f8-98ac-415c-93b0-7488f552e361",
-  "prevId": "ffab49fb-725c-48b4-861d-15f680dbaa1e",
+  "id": "6bffea43-990d-4cbe-a702-2856de4ca15f",
+  "prevId": "ffc20022-e72b-4351-a722-15a60c8c086f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6890,6 +6890,13 @@
           "notNull": true,
           "default": 0
         },
+        "organiser_reward_pesewas": {
+          "name": "organiser_reward_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "in_stay_pesewas": {
           "name": "in_stay_pesewas",
           "type": "integer",
@@ -7274,6 +7281,10 @@
         "booking_discount_check": {
           "name": "booking_discount_check",
           "value": "\"booking\".\"discount_pesewas\" >= 0 and (\"booking\".\"discount_pesewas\" = 0 or \"booking\".\"promo_code\" is not null)"
+        },
+        "booking_organiser_reward_check": {
+          "name": "booking_organiser_reward_check",
+          "value": "\"booking\".\"organiser_reward_pesewas\" between 0 and \"booking\".\"discount_pesewas\""
         },
         "booking_attribution_check": {
           "name": "booking_attribution_check",
@@ -17994,6 +18005,202 @@
       },
       "isRLSEnabled": false
     },
+    "public.come_back": {
+      "name": "come_back",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rule": {
+          "name": "rule",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "person_hash": {
+          "name": "person_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "due_on": {
+          "name": "due_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'waiting'"
+        },
+        "claimed_at": {
+          "name": "claimed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "tried_at": {
+          "name": "tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stopped_at": {
+          "name": "stopped_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "come_back_waiting_idx": {
+          "name": "come_back_waiting_idx",
+          "columns": [
+            {
+              "expression": "claimed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"come_back\".\"state\" = 'waiting'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "come_back_person_idx": {
+          "name": "come_back_person_idx",
+          "columns": [
+            {
+              "expression": "person_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "come_back_run_idx": {
+          "name": "come_back_run_idx",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "come_back_organization_id_organization_id_fk": {
+          "name": "come_back_organization_id_organization_id_fk",
+          "tableFrom": "come_back",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "come_back_booking_id_booking_id_fk": {
+          "name": "come_back_booking_id_booking_id_fk",
+          "tableFrom": "come_back",
+          "tableTo": "booking",
+          "columnsFrom": [
+            "booking_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "come_back_run_id_rule_run_id_fk": {
+          "name": "come_back_run_id_rule_run_id_fk",
+          "tableFrom": "come_back",
+          "tableTo": "rule_run",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "come_back_person_once": {
+          "name": "come_back_person_once",
+          "nullsNotDistinct": false,
+          "columns": [
+            "rule",
+            "person_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "come_back_state_check": {
+          "name": "come_back_state_check",
+          "value": "\"come_back\".\"state\" in ('waiting', 'sent', 'held', 'failed', 'dropped')"
+        },
+        "come_back_words_check": {
+          "name": "come_back_words_check",
+          "value": "\"come_back\".\"rule\" ~ '^[a-z][a-z_]{2,40}$' and \"come_back\".\"person_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "come_back_sent_check": {
+          "name": "come_back_sent_check",
+          "value": "\"come_back\".\"state\" <> 'sent' or \"come_back\".\"sent_at\" is not null"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.message_log": {
       "name": "message_log",
       "schema": "",
@@ -22348,100 +22555,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.atlas_ask": {
-      "name": "atlas_ask",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "topic": {
-          "name": "topic",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "asker": {
-          "name": "asker",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "via": {
-          "name": "via",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "month": {
-          "name": "month",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "on_date": {
-          "name": "on_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "atlas_ask_date_idx": {
-          "name": "atlas_ask_date_idx",
-          "columns": [
-            {
-              "expression": "on_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "atlas_ask_organization_id_organization_id_fk": {
-          "name": "atlas_ask_organization_id_organization_id_fk",
-          "tableFrom": "atlas_ask",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "atlas_ask_pk": {
-          "name": "atlas_ask_pk",
-          "columns": [
-            "organization_id",
-            "topic",
-            "asker",
-            "month"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "atlas_ask_words_check": {
-          "name": "atlas_ask_words_check",
-          "value": "length(\"atlas_ask\".\"topic\") between 3 and 40 and \"atlas_ask\".\"asker\" ~ '^[0-9a-f]{64}$' and \"atlas_ask\".\"via\" in ('planner', 'whatsapp') and \"atlas_ask\".\"month\" = date_trunc('month', \"atlas_ask\".\"on_date\")::date"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.atlas_category": {
       "name": "atlas_category",
       "schema": "",
@@ -23028,461 +23141,6 @@
           "value": "\"atlas_entry\".\"merged_into\" is null or \"atlas_entry\".\"merged_into\" <> \"atlas_entry\".\"id\""
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.atlas_lead": {
-      "name": "atlas_lead",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "side": {
-          "name": "side",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "category": {
-          "name": "category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "why": {
-          "name": "why",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_url": {
-          "name": "source_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quote": {
-          "name": "quote",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "place": {
-          "name": "place",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "season": {
-          "name": "season",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'waiting'"
-        },
-        "no": {
-          "name": "no",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_by": {
-          "name": "decided_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "entry_id": {
-          "name": "entry_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "atlas_lead_key_idx": {
-          "name": "atlas_lead_key_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "atlas_lead_status_idx": {
-          "name": "atlas_lead_status_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "atlas_lead_organization_id_organization_id_fk": {
-          "name": "atlas_lead_organization_id_organization_id_fk",
-          "tableFrom": "atlas_lead",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "atlas_lead_category_atlas_category_key_fk": {
-          "name": "atlas_lead_category_atlas_category_key_fk",
-          "tableFrom": "atlas_lead",
-          "tableTo": "atlas_category",
-          "columnsFrom": [
-            "category"
-          ],
-          "columnsTo": [
-            "key"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "atlas_lead_decided_by_user_id_fk": {
-          "name": "atlas_lead_decided_by_user_id_fk",
-          "tableFrom": "atlas_lead",
-          "tableTo": "user",
-          "columnsFrom": [
-            "decided_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "atlas_lead_entry_id_atlas_entry_id_fk": {
-          "name": "atlas_lead_entry_id_atlas_entry_id_fk",
-          "tableFrom": "atlas_lead",
-          "tableTo": "atlas_entry",
-          "columnsFrom": [
-            "entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "atlas_lead_side_check": {
-          "name": "atlas_lead_side_check",
-          "value": "\"atlas_lead\".\"side\" in ('page', 'guests', 'desk') and (\"atlas_lead\".\"side\" = 'guests' or \"atlas_lead\".\"source_url\" is not null)"
-        },
-        "atlas_lead_status_check": {
-          "name": "atlas_lead_status_check",
-          "value": "\"atlas_lead\".\"status\" in ('waiting', 'accepted', 'declined') and (\"atlas_lead\".\"status\" = 'waiting') = (\"atlas_lead\".\"decided_at\" is null) and (\"atlas_lead\".\"status\" = 'declined') = (\"atlas_lead\".\"no\" is not null) and (\"atlas_lead\".\"no\" is null or \"atlas_lead\".\"no\" in ('have_it', 'not_there', 'not_for_us'))"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.atlas_lead_page": {
-      "name": "atlas_lead_page",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "words": {
-          "name": "words",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "again_days": {
-          "name": "again_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pasted_by": {
-          "name": "pasted_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pasted_at": {
-          "name": "pasted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tried_at": {
-          "name": "tried_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tries": {
-          "name": "tries",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "found": {
-          "name": "found",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "known": {
-          "name": "known",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dropped": {
-          "name": "dropped",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "atlas_lead_page_org_idx": {
-          "name": "atlas_lead_page_org_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "pasted_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "atlas_lead_page_organization_id_organization_id_fk": {
-          "name": "atlas_lead_page_organization_id_organization_id_fk",
-          "tableFrom": "atlas_lead_page",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "atlas_lead_page_pasted_by_user_id_fk": {
-          "name": "atlas_lead_page_pasted_by_user_id_fk",
-          "tableFrom": "atlas_lead_page",
-          "tableTo": "user",
-          "columnsFrom": [
-            "pasted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "atlas_lead_page_kind_check": {
-          "name": "atlas_lead_page_kind_check",
-          "value": "\"atlas_lead_page\".\"kind\" in ('register', 'listing', 'festival', 'post')"
-        },
-        "atlas_lead_page_words_check": {
-          "name": "atlas_lead_page_words_check",
-          "value": "\"atlas_lead_page\".\"words\" is null or length(\"atlas_lead_page\".\"words\") <= 12000"
-        },
-        "atlas_lead_page_again_check": {
-          "name": "atlas_lead_page_again_check",
-          "value": "\"atlas_lead_page\".\"again_days\" is null or \"atlas_lead_page\".\"again_days\" between 7 and 400"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.atlas_lead_report": {
-      "name": "atlas_lead_report",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "month": {
-          "name": "month",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "report": {
-          "name": "report",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "made_at": {
-          "name": "made_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "atlas_lead_report_organization_id_organization_id_fk": {
-          "name": "atlas_lead_report_organization_id_organization_id_fk",
-          "tableFrom": "atlas_lead_report",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "atlas_lead_report_pk": {
-          "name": "atlas_lead_report_pk",
-          "columns": [
-            "organization_id",
-            "month"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.approval": {
@@ -28513,311 +28171,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.ops_draft": {
-      "name": "ops_draft",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "desk": {
-          "name": "desk",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_id": {
-          "name": "token_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_url": {
-          "name": "source_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'waiting'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "done_at": {
-          "name": "done_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "done_by": {
-          "name": "done_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ops_draft_status_idx": {
-          "name": "ops_draft_status_idx",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ops_draft_token_id_ops_token_id_fk": {
-          "name": "ops_draft_token_id_ops_token_id_fk",
-          "tableFrom": "ops_draft",
-          "tableTo": "ops_token",
-          "columnsFrom": [
-            "token_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "ops_draft_done_by_user_id_fk": {
-          "name": "ops_draft_done_by_user_id_fk",
-          "tableFrom": "ops_draft",
-          "tableTo": "user",
-          "columnsFrom": [
-            "done_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ops_draft_kind_check": {
-          "name": "ops_draft_kind_check",
-          "value": "\"ops_draft\".\"kind\" in ('brief', 'post', 'message', 'listing', 'answer', 'note')"
-        },
-        "ops_draft_status_check": {
-          "name": "ops_draft_status_check",
-          "value": "\"ops_draft\".\"status\" in ('waiting', 'used', 'dropped') and (\"ops_draft\".\"status\" = 'waiting') = (\"ops_draft\".\"done_at\" is null)"
-        },
-        "ops_draft_words_check": {
-          "name": "ops_draft_words_check",
-          "value": "length(\"ops_draft\".\"title\") between 1 and 120 and length(\"ops_draft\".\"body\") between 1 and 8000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.ops_token": {
-      "name": "ops_token",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "desk": {
-          "name": "desk",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tools": {
-          "name": "tools",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ending": {
-          "name": "ending",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_by": {
-          "name": "revoked_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_used_at": {
-          "name": "last_used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "calls": {
-          "name": "calls",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "left_on": {
-          "name": "left_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "left_today": {
-          "name": "left_today",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        }
-      },
-      "indexes": {
-        "ops_token_hash_idx": {
-          "name": "ops_token_hash_idx",
-          "columns": [
-            {
-              "expression": "token_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ops_token_created_by_user_id_fk": {
-          "name": "ops_token_created_by_user_id_fk",
-          "tableFrom": "ops_token",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "ops_token_revoked_by_user_id_fk": {
-          "name": "ops_token_revoked_by_user_id_fk",
-          "tableFrom": "ops_token",
-          "tableTo": "user",
-          "columnsFrom": [
-            "revoked_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ops_token_hash_check": {
-          "name": "ops_token_hash_check",
-          "value": "\"ops_token\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
-        },
-        "ops_token_tools_check": {
-          "name": "ops_token_tools_check",
-          "value": "jsonb_typeof(\"ops_token\".\"tools\") = 'array' and jsonb_array_length(\"ops_token\".\"tools\") > 0"
-        },
-        "ops_token_expires_check": {
-          "name": "ops_token_expires_check",
-          "value": "\"ops_token\".\"expires_at\" > \"ops_token\".\"created_at\""
-        }
-      },
       "isRLSEnabled": false
     }
   },

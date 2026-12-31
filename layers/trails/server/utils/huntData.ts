@@ -10,6 +10,8 @@ import { cleanTeamName, drawnAt, HUNT_CHECKS, HUNT_SAFETY, HUNT_SAFETY_VERSION, 
 import { HUNT_RULES, type HuntRules } from '../../shared/utils/huntRules'
 import { EMPTY_TRAIL, type TrailDoc, type TreasureKind } from '../../shared/utils/trail'
 import { stateOf, type HuntRow } from './huntPeople'
+import { sponsorOf } from './sponsorData'
+import type { SponsorMark } from '../../shared/utils/sponsor'
 
 /**
  * Go hunts (#934, D383, D386): 82Brands opens a hunt for one shared plan from
@@ -351,8 +353,8 @@ export async function huntList(): Promise<HuntForAdmin[]> {
   }))
 }
 /** The cards to print, with where each goes */
-export async function huntCards(id: string): Promise<{ title: string, startsAt: string, endsAt: string, crossing: string | null, marshals: Marshal[], keepAway: string | null, cards: HuntCard[] }> {
+export async function huntCards(id: string): Promise<{ title: string, startsAt: string, endsAt: string, crossing: string | null, marshals: Marshal[], keepAway: string | null, sponsor: SponsorMark | null, cards: HuntCard[] }> {
   const [h] = await getAdminDB().select().from(hunt).where(eq(hunt.id, id)).limit(1)
   if (!h) throw refuse(404, 'That hunt isn\'t here any more.')
-  return { title: h.title, startsAt: h.startsAt.toISOString(), endsAt: h.endsAt.toISOString(), crossing: h.crossingMarshal, marshals: h.marshals, keepAway: h.keepAway, cards: treasuresOf(h).map(t => ({ name: t.name, hint: t.hint, word: t.word, lat: t.lat, lng: t.lng })) }
+  return { title: h.title, startsAt: h.startsAt.toISOString(), endsAt: h.endsAt.toISOString(), crossing: h.crossingMarshal, marshals: h.marshals, keepAway: h.keepAway, sponsor: await sponsorOf({ hunt: id }, 'cards'), cards: treasuresOf(h).map(t => ({ name: t.name, hint: t.hint, word: t.word, lat: t.lat, lng: t.lng })) }
 }

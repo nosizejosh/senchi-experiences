@@ -14,7 +14,8 @@ const SHARED = ['tests/ai/cases.ts', 'tests/ai/run.ts', 'tests/ai/engine.ts', 't
 const MORE: Partial<Record<AiDeskId, string[]>> = {
   // Leads for the atlas (#1111): what the desk is asked, and what is kept of its answer
   supply: ['layers/field/shared/utils/atlasDiscovery.ts'],
-  sales: ['tests/ai/sets/salesWork.ts', 'layers/pipeline/server/lib/salesDeskWork.ts', 'layers/pipeline/shared/utils/salesDesk.ts']
+  sales: ['tests/ai/sets/salesWork.ts', 'layers/pipeline/server/lib/salesDeskWork.ts', 'layers/pipeline/shared/utils/salesDesk.ts'],
+  growth: ['tests/ai/sets/growthWork.ts', 'layers/memories/server/lib/contentQueueWork.ts', 'layers/memories/shared/utils/contentQueue.ts', 'layers/memories/shared/utils/contentQueueRules.ts', 'layers/pipeline/shared/utils/salesDesk.ts']
 }
 export const setFiles = (desk: AiDeskId) => [...SHARED, `tests/ai/sets/${desk}.ts`, ...(MORE[desk] ?? [])]
 

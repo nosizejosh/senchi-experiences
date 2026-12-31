@@ -15,6 +15,8 @@ export interface LiveDayRules {
   nearMetres: number
   /** The live day ends this many hours after the last stop started, if nobody tapped Back (D204) */
   endHours: number
+  /** 'on': a pick-up with a driver entered shows their own name, number and car, on the day's page and in the morning message (#1289); 'off': the partner's number */
+  drivers: string
 }
 
 export const LIVE_DAY_RULES: RuleGroup<LiveDayRules> = {
@@ -24,7 +26,8 @@ export const LIVE_DAY_RULES: RuleGroup<LiveDayRules> = {
   fields: [
     { key: 'lateMinutes', kind: 'number', label: 'A pick-up shows as late after', help: 'When the driver hasn\'t tapped Here or Picked up.', unit: 'minutes', min: 5, max: 60 },
     { key: 'nearMetres', kind: 'number', label: 'A phone this close to the meeting place has arrived', help: 'Tell me when I arrive checks the guest in; the position stays on the phone.', unit: 'metres', min: 100, max: 2000, step: 50 },
-    { key: 'endHours', kind: 'number', label: 'The day ends this long after the last stop starts', help: 'Unless the partner taps Back or Picked up first.', unit: 'hours', min: 1, max: 12 }
+    { key: 'endHours', kind: 'number', label: 'The day ends this long after the last stop starts', help: 'Unless the partner taps Back or Picked up first.', unit: 'hours', min: 1, max: 12 },
+    { key: 'drivers', kind: 'choice', label: 'Guests see their driver\'s own number', help: 'On their booking page on the day and in the morning message, with the name and car. Until a driver is entered, the partner\'s number as before.', options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On, when known' }] }
   ],
-  defaults: { lateMinutes: 15, nearMetres: 300, endHours: 3 }
+  defaults: { lateMinutes: 15, nearMetres: 300, endHours: 3, drivers: 'off' }
 }

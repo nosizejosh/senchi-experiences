@@ -10,9 +10,11 @@ import { hasStopped } from '~~/server/utils/messageLog'
 import { sendWhatsApp, whatsappOn } from '~~/server/utils/whatsapp'
 import { CODE_MINUTES, template } from '../../../messaging/shared/utils/templates'
 import { driveByRoad, layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
-import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
+import { planDay, planRequest, type PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { groupDayLines, linesToLayout, meetPoint, TRIP_STATUSES, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
-import { splitView } from '../../../booking/server/utils/splitPayment'
+import { groupBooking, splitView } from '../../../booking/server/utils/splitPayment'
+import { organiserRewardView } from '../../../organisers/server/utils/organiserReward'
+import type { OrganiserRewardView } from '../../../organisers/shared/utils/organiserReward'
 import { lastReminded } from '../../../booking/server/utils/splitReminders'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 import { GROUP_RULES } from '../../shared/utils/groupRules'
@@ -427,6 +429,8 @@ export interface GroupView {
   ask: AskView | null
   /** Who can join (#1130): anyone with the link, or only people an organiser lets in. A tour organiser's trip has places instead (`open`) */
   joinBy: 'link' | 'ask'
+  /** The organiser's reward (#1100, D493), for people in the plan: what it takes and how far it is; null when this trip has none */
+  reward: OrganiserRewardView | null
   /** For organisers: who is asking to join, and who may not. Null for everyone else */
   door: DoorView | null
   /** A surprise plan asked for without a member's token: nothing of the plan is in this answer */
@@ -587,10 +591,12 @@ export async function groupView(g: GroupRow, me: MemberRow | null, asked: AskRow
   // Prices and times, as the planner would show them; a plan that can't be priced now still shows its stops
   let quoteLines = new Map<string, { amountPesewas: number | null, unitPricePesewas: number | null, units: number | null, unitLabel: string, availability: string, startTimes: string[], fullTimes: string[] }>()
   let total: GroupView['total'] = null
+  let day: PlannedDay | null = null
   try {
     const parsed = planRequest.parse({ theme: plan.theme, date: plan.date, guests: plan.guests, ...(plan.nights ? { nights: plan.nights } : {}), stops: plan.stops.map(s => (s.day || s.guests) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s.product) })
     // The plan's own booking doesn't make its own nights full (#274)
-    const { quote } = await planDay(parsed, { groupPlanId: g.id })
+    day = await planDay(parsed, { groupPlanId: g.id })
+    const { quote } = day
     quoteLines = new Map(quote.lines.map(l => [l.product, { amountPesewas: l.amountPesewas, unitPricePesewas: l.unitPricePesewas, units: l.units, unitLabel: l.unitLabel, availability: l.availability, startTimes: l.availability === 'full' ? [] : l.startTimes, fullTimes: l.fullTimes ?? [] }]))
     total = { totalPesewas: quote.totalPesewas ?? null, pricedTotalPesewas: quote.pricedTotalPesewas, perPersonPesewas: quote.perPersonPesewas ?? null, toConfirm: quote.lines.filter(l => l.amountPesewas == null).length }
   }
@@ -606,6 +612,10 @@ export async function groupView(g: GroupRow, me: MemberRow | null, asked: AskRow
   }))
   // The plan's price isn't the trip's once a weather change or a new date moved it: what was paid is under the group's booking
   if (booked && (booked.repriced.length || booked.onDate !== plan.date)) total = null
+  // The organiser's place came off once enough had paid (#1100, D493): the page's total is the booking's
+  const latest = me ? await groupBooking(db, g.id) : null
+  const held = latest && !['cancelled', 'refunded', 'expired'].includes(latest.status) ? latest : null
+  if (total?.totalPesewas != null && held?.organiserRewardPesewas) total = { ...total, totalPesewas: Math.max(0, total.totalPesewas - held.organiserRewardPesewas) }
   const stops: GroupViewStop[] = laid.map(s => {
     const l = repriced.get(s.product) ?? quoteLines.get(s.product)
     return { ...s, amountPesewas: l?.amountPesewas ?? null, unitPricePesewas: l?.unitPricePesewas ?? null, units: l?.units ?? null, unitLabel: l?.unitLabel ?? null, availability: l?.availability ?? null, startTimes: l?.startTimes ?? [], fullTimes: l?.fullTimes ?? [] }
@@ -712,6 +722,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null, asked: AskRow
     open: await openViewOf(g, me),
     ask: null,
     joinBy: g.joinBy === 'ask' ? 'ask' : 'link',
+    reward: me ? await organiserRewardView(db, { booked: held, day, company: !!g.budget, organisers: members.filter(m => m.role === 'organiser').length, me }) : null,
     door: me?.role === 'organiser' ? await doorOf(g) : null,
     locked: false
   }
@@ -761,6 +772,7 @@ function lockedView(g: GroupRow): GroupView {
     open: null,
     ask: null,
     joinBy: g.joinBy === 'ask' ? 'ask' : 'link',
+    reward: null,
     door: null,
     locked: true
   }

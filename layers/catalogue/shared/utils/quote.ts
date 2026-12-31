@@ -398,8 +398,8 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
   const pricedTotalPesewas = lines.reduce((n, l) => n + (l.amountPesewas ?? 0), 0)
   const complete = lines.length > 0 && lines.every(l => l.amountPesewas != null)
   // The deposit and balance follow what the guest pays, after any offer code
-  const discountPesewas = complete ? Math.min(pricedTotalPesewas, Math.max(0, Math.floor(input.discountPesewas ?? 0))) : 0
-  const totalPesewas = complete ? pricedTotalPesewas - discountPesewas : null
+  const { discountPesewas, totalPesewas: after } = moneyOff(pricedTotalPesewas, complete ? { code: input.discountPesewas } : {})
+  const totalPesewas = complete ? after : null
   const pay = splitPayment(totalPesewas, input)
   return {
     date: input.date,
@@ -413,6 +413,26 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
     ...pay,
     bookable: lines.every(l => l.availability !== 'closed' && l.availability !== 'full' && l.availability !== 'too_short')
   }
+}
+
+/**
+ * What may come off a day's price, in the order it does (#1100, D493): the one
+ * list. `code`: an offer code, a friend's, an affiliate's link or a founding
+ * guest's invitation, before anyone pays. `organiser_reward`: the organiser's
+ * place, once enough of a shared plan's people have paid their own share.
+ */
+export const MONEY_OFF = ['code', 'organiser_reward'] as const
+export type MoneyOff = typeof MONEY_OFF[number]
+
+/** A price after everything that comes off it: whole pesewas, each at most what the ones before it left */
+export function moneyOff(pricedPesewas: number, off: Partial<Record<MoneyOff, number | null>>): { off: Record<MoneyOff, number>, discountPesewas: number, totalPesewas: number } {
+  let left = pricedPesewas
+  const took = Object.fromEntries(MONEY_OFF.map((kind) => {
+    const n = Math.min(left, Math.max(0, Math.floor(off[kind] ?? 0)))
+    left -= n
+    return [kind, n]
+  })) as Record<MoneyOff, number>
+  return { off: took, discountPesewas: pricedPesewas - left, totalPesewas: left }
 }
 
 /**

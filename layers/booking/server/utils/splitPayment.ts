@@ -318,7 +318,7 @@ export async function splitView(groupId: string, memberId: string | null) {
     payers: b.split
       ? progress.rows.map((r) => {
           const p = payers.find(x => x.id === r.id)!
-          return { number: r.number, firstName: r.number === 1 ? (organiserName ?? 'The organiser') : (p.name ?? 'Guest'), status: r.status, sharePesewas: r.sharePesewas, paidPesewas: r.paidPesewas, leftPesewas: r.leftPesewas, nowPesewas: due.rows.find(x => x.id === r.id)?.nowPesewas ?? 0, me: !!memberId && p.groupMemberId === memberId,
+          return { number: r.number, firstName: r.number === 1 ? (organiserName ?? 'The organiser') : (p.name ?? 'Guest'), status: r.status, sharePesewas: r.sharePesewas, paidPesewas: r.paidPesewas, leftPesewas: r.leftPesewas, nowPesewas: due.rows.find(x => x.id === r.id)?.nowPesewas ?? 0, me: !!memberId && p.groupMemberId === memberId, free: r.number === 1 && b.organiserRewardPesewas > 0 && r.sharePesewas === 0,
             /** What this share includes (#568): its part of the taxes guests may see; pesewas null when some aren't itemised */
             includes: whole ? { pesewas: parts ? parts[progress.rows.indexOf(r)]! : null } : null }
         })

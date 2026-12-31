@@ -13,7 +13,7 @@ audience: [sys-admin]
 1. Turn on two-step sign-in, if it isn't.
 2. Tap **Bring in the starter places**. It takes about five minutes, and you can leave the page.
 
-If it stops, the page says why. Start it again: what came in stays. If one of their lists came back empty or far too short, nothing is deleted, and the page says which list. Try again another day. If it says the same every time, open an issue: **Drop** would let go of more than that one list. **Bring in what changed since** does the same later on, and never brings back one that is settled.
+If it stops, the page says why. Start it again: what came in stays. If one of their lists came back empty or far too short, nothing is deleted, and the page says which list; with more than one, the one missing the most. Try again another day. If it says the same every time, open an issue: **Drop** would let go of more than that one list. **Bring in what changed since** does the same later on, and never brings back one that is settled.
 
 Scouts see the ones inside their own open areas, so open an area first ([43 Scouts](43-scouts.md#open-an-area)).
 

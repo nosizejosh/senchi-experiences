@@ -306,7 +306,7 @@ Set up first: as Josh, on a partner's product (Catalogue, the product's page), s
 **Steps:**
 1. Open **Privacy notice** and find **Memories: your group's photos and clips** and **How long we keep it**.
 
-**Expected:** it says the album is open from the trip's first day and who can open it (not our own team, the host or partners), and when a system administrator could reach a stored file (a fault, something reported, a photo agreed for use, the law), that the site never asks for the camera, that photos are made smaller and lose hidden details including where they were taken, that the phone keeps unsent items for up to 3 days, that removing deletes for good, that the album is for the people who joined by the trip's last day, that each phone keeps the album's key in its storage and as a cookie only the album reads, that hidden details are removed from photos and clips when they arrive, that hearts and Not in our story marks are kept, that leaving the plan closes the album, that an organiser can invite a surprise's guest of honour with a link that works once for 7 days, that a photographer booked through us adds its own photos on a shelf of its own and sees only those, that the album is kept 13 months then deleted, that nothing is used for marketing without written agreement, what a public link is and what switching it off can't do, and the anniversary reminder. "How long we keep it" points to it.
+**Expected:** it says the album is open from the trip's first day and who can open it (not our own team, the host or partners), and when a system administrator could reach a stored file (a fault, something reported, a photo whoever added it allowed, the law), that the site never asks for the camera, that photos are made smaller and lose hidden details including where they were taken, that the phone keeps unsent items for up to 3 days, that removing deletes for good, that the album is for the people who joined by the trip's last day, that each phone keeps the album's key in its storage and as a cookie only the album reads, that hidden details are removed from photos and clips when they arrive, that hearts and Not in our story marks are kept, that leaving the plan closes the album, that an organiser can invite a surprise's guest of honour with a link that works once for 7 days, that a photographer booked through us adds its own photos on a shelf of its own and sees only those, that the album is kept 13 months then deleted, that nothing is used for marketing unless whoever added it says so and everyone recognisable agrees in writing (a parent for a child), how that yes is seen, stopped and taken back, who can lift a Not in our story, that our team's look at an allowed photo is recorded, what an AI company gets (never the photo), what a public link is and what switching it off can't do, and the anniversary reminder. "How long we keep it" points to it.
 
 ### G2. The notice's version moved · 3 min · sysadmin
 **Steps:**
@@ -405,3 +405,41 @@ An album keeps the limits it had when its first photo or clip came. For I2 to I5
 **Steps:** Set every Memories setting back to its default, with the reason "Back to defaults".
 
 **Expected:** the card says "Nothing changed" at the defaults, and History lists each change with its reason. Albums made meanwhile keep the limits they started with.
+
+## J. Allowing a photo for public use (#1101, D512)
+
+Run these with the content queue switched on (content queue plan, 0). With it off, no one sees **Allow public use…**.
+
+### J1. Say yes to one photo · 5 min · guest
+**Steps:**
+1. As member 1, open a photo of your own in the 0.1 album and tap **Allow public use…**. Read the sheet, then tap **Keep it private**.
+2. Tap it again, then **Yes, it may be used**.
+
+**Expected:** 1: **May this photo be used publicly?** says where it could be used, that everyone who can be recognised has to agree in writing first (a parent for a child), that the team can open this photo and nothing else, that anyone on the trip can stop it, and that a copy already out can't be called back. Keep it private changes nothing and leaves the photo open. 2: the button now says **Public use allowed · Take it back**.
+
+### J2. Everyone sees it · 3 min · guest
+**Steps:**
+1. As member 2, open the album, then that photo.
+2. Open a photo of your own that is a clip, and one from the photographer's shelf.
+
+**Expected:** 1: under the album's name, "1 photo may be used publicly, because whoever added it said so: our team can open that one." On the photo, "… said this photo may be used publicly. If you don't want that, choose Not in our story: that stops it." There is no button to allow it or take it back. 2: neither offers **Allow public use…**.
+
+### J3. Take it back · 2 min · guest
+**Steps:**
+1. As member 1, tap **Public use allowed · Take it back**.
+
+**Expected:** **Allow public use…** is back, and the line under the album's name is gone within 15 seconds on member 2's phone.
+
+### J4. Someone else stops it · 4 min · guest
+**Steps:**
+1. As member 1, allow the photo again. As member 2, tap **Not in our story** on it.
+2. As the organiser, put it back in the story. As member 1, open it.
+3. As member 2, tap **Not in our story** on it again, then put it back yourself. As member 1, open it.
+
+**Expected:** 1: it is left out of the story, and no longer says it may be used. 2: member 1 sees "Someone on the trip marked this photo Not in our story, so it can't be used publicly." and no **Allow public use…**. 3: member 1 is offered **Allow public use…** again.
+
+### J5. A quiet occasion · 3 min · guest
+**Steps:**
+1. Open your own photo in the album of a shared **Funeral weekend** plan.
+
+**Expected:** **Save**, **Not in our story** and **Remove** alone. Nobody is asked.

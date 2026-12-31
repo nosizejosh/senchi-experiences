@@ -30,6 +30,7 @@ const LABELS: Record<string, string> = {
   'ai-desks': 'AI desks',
   'ops': 'Ops access',
   'atlas-leads': 'Atlas leads',
+  'content-queue': 'Content queue',
   'themes': 'Themes',
   'access-control': 'Access control',
   'settings': 'Settings',

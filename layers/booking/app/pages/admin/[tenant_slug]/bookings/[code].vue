@@ -31,6 +31,8 @@ interface Staff {
   /** Every tax in the total (#549, D215) */
   staffTaxes?: { netPesewas: number, taxes: Array<{ label: string, rateBp: number, amountPesewas: number }> } | null
   discountPesewas?: number
+  /** The part of it that is the organiser's place (#1100) */
+  organiserRewardPesewas?: number
   promoCode?: string | null
   depositPesewas: number | null
   balancePesewas: number | null
@@ -332,7 +334,12 @@ async function copyLink() {
             <dl class="grid grid-cols-2 gap-y-1 text-sm">
               <template v-if="b.discountPesewas && b.totalPesewas != null">
                 <dt class="text-muted">Before money off</dt><dd class="text-right tabular-nums">{{ staffCedis(b.totalPesewas + b.discountPesewas) }}</dd>
-                <dt class="text-muted">{{ b.promoCode ? `Code ${b.promoCode}` : 'Link offer' }}</dt><dd class="text-right tabular-nums">−{{ staffCedis(b.discountPesewas) }}</dd>
+                <template v-if="b.discountPesewas > (b.organiserRewardPesewas ?? 0)">
+                  <dt class="text-muted">{{ b.promoCode ? `Code ${b.promoCode}` : 'Link offer' }}</dt><dd class="text-right tabular-nums">−{{ staffCedis(b.discountPesewas - (b.organiserRewardPesewas ?? 0)) }}</dd>
+                </template>
+                <template v-if="b.organiserRewardPesewas">
+                  <dt class="text-muted">The organiser's place</dt><dd class="text-right tabular-nums">−{{ staffCedis(b.organiserRewardPesewas) }}</dd>
+                </template>
               </template>
               <dt class="text-muted">Total</dt><dd class="text-right tabular-nums">{{ staffCedis(b.totalPesewas) }}</dd>
               <template v-if="b.staffTaxes">
