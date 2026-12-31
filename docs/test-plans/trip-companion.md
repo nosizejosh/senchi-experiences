@@ -189,7 +189,7 @@ Run on the trip from 01, on its day, with a pick-up (#1289).
 
 ### G3. On, with no driver · 3 min · sysadmin
 **Steps:**
-1. Open the booking link of a trip today whose pick-up has no driver yet.
+1. Make a second trip as in 01, moved to today, and leave its pick-up without a driver. Open its booking link.
 
 **Expected:** **Call `<partner>`**, as in G1, and no driver line.
 
@@ -198,4 +198,10 @@ Run on the trip from 01, on its day, with a pick-up (#1289).
 1. With WhatsApp on and the switch still on, leave a trip for tomorrow with a driver entered. Read the guest's message the next morning (from 08:00, or 90 minutes before an earlier pick-up).
 
 **Expected:** it says "Pick-up at `<time>`. Your driver is Kofi Test, +233240000099, in White Hiace, GR 1234-24." With the switch off, or no driver entered, it says "Pick-up at `<time>` with `<partner>`, `<partner's number>`."
+
+### G5. Switch it off again · 1 min · sysadmin
+**Steps:**
+1. System → Reminders → **The trip on the day**: set **Guests see their driver's own number** back to **Off**, give a reason, save. After a minute, open the booking link from 01.
+
+**Expected:** **Call `<partner>`** again, and nothing names the driver.
 
