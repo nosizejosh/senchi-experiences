@@ -150,8 +150,10 @@ async function hook(value) {
   const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: PHONE_ID }, ...value } }] }] })
   return (await fetch(`${H}/api/whatsapp/webhook`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${createHmac('sha256', SECRET).update(raw).digest('hex')}` }, body: raw })).status
 }
+/** Meta's own id for somebody, all we get of one who hides their number */
+const metaId = p => `GH.${p.slice(-9)}`
 /** Words from a number; `quotes` is the message they answered; with `hidden`, Meta gives its own id for them and no number (its webhook page, "business-scoped user ids") */
-const says = (p, body, { quotes, hidden } = {}) => hook({ messages: [{ ...(hidden ? {} : { from: p.slice(1) }), from_user_id: `GH.${p.slice(-9)}`, id: `wamid.in.${randomUUID()}`, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body }, ...(quotes ? { context: { id: quotes } } : {}) }] })
+const says = (p, body, { quotes, hidden } = {}) => hook({ messages: [{ ...(hidden ? {} : { from: p.slice(1) }), from_user_id: metaId(p), id: `wamid.in.${randomUUID()}`, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body }, ...(quotes ? { context: { id: quotes } } : {}) }] })
 /** As if a year and a day had gone by since a rule wrote to them, with a trip due today */
 async function aYearLater(p, rule, booking, ago) {
   // Its message's own name in the ledger has the day it was due, a year ago now too
@@ -436,9 +438,9 @@ finally {
   await q(`DELETE FROM rule_run WHERE id IN ${mine}`)
   await q(`DELETE FROM rule_measure WHERE measure = 'come_backs_due'`)
   await q(`DELETE FROM message_log WHERE kind = 'come_back'`)
-  await q(`DELETE FROM whatsapp_chat WHERE contact = ANY($1) OR contact LIKE 'GH.0000722'`, [Object.values(WHO)])
+  await q(`DELETE FROM whatsapp_chat WHERE contact = ANY($1)`, [Object.values(WHO).flatMap(p => [p, metaId(p)])])
   await q('DELETE FROM whatsapp_event')
-  await q('DELETE FROM whatsapp_stop WHERE contact_hash = ANY($1)', [Object.values(WHO).map(hashOf)])
+  await q('DELETE FROM whatsapp_stop WHERE contact_hash = ANY($1)', [Object.values(WHO).flatMap(p => [hashOf(p), hashOf(metaId(p))])])
   await q(`DELETE FROM interest_signup WHERE phone = ANY($1) OR email LIKE 'come-back-%@example.com' OR (phone IS NULL AND email IS NULL AND created_at >= $2)`, [Object.values(WHO), startedAt])
   await q('DELETE FROM booking WHERE id = ANY($1)', [made.bookings])
   if (made.company) await q('DELETE FROM corporate_account WHERE id = $1', [made.company])
