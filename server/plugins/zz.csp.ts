@@ -1,4 +1,5 @@
 import { cspHeader, cspMode, policyScripts } from '../utils/csp'
+import { maskPath } from '../utils/keyedPaths'
 
 /**
  * Content security policy on every HTML page (D109, #51).
@@ -26,7 +27,7 @@ export default defineNitroPlugin((nitro) => {
     if (!type.includes('text/html')) return
     const scripts = event.context.cspScripts as string | undefined
     if (scripts == null) {
-      console.warn(`[csp] ${event.path.split('?')[0]}: an HTML page that didn't pass through render:html; no policy sent`)
+      console.warn(`[csp] ${maskPath(event.path.split('?')[0]!)}: an HTML page that didn't pass through render:html; no policy sent`)
       return
     }
     const header = cspHeader(scripts, mode)
