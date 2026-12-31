@@ -202,7 +202,7 @@ try {
   let t = await tipOf(KENTE)
   check(t && (await q('SELECT 1 FROM tip WHERE name = $1', [KENTE])).length === 1 && t.contact_phone === BUSINESS && t.contact === AMA, 'a name and a number are written down, once, though the notice came twice')
   const list = wa.slice(from).find(m => m.to === AMA)?.body.interactive
-  check(list?.type === 'list' && list.action.sections[0].rows.length === 8 && said(AMA, from)[0].startsWith(`Thank you. We've written down "${KENTE}". What is it?`), 'the answer asks what it is, from the atlas\'s own kinds')
+  check(list?.type === 'list' && list.action.sections[0].rows.length === 9 && said(AMA, from)[0].startsWith(`Thank you. We've written down "${KENTE}". What is it?`), 'the answer asks what it is, from the atlas\'s own kinds')
   await tap(KOFI, t.id, 'food')
   check((await tipOf(KENTE)).category === null, 'somebody else\'s tap changes nothing')
   from = wa.length
