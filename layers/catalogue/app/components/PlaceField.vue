@@ -71,7 +71,7 @@ onMounted(() => { if (props.autofocus) box.value?.focus() })
       <PlaceRow v-for="s in more" :key="s.id" :name="s.name" :line="s.area" :kind="s.kind" :typed="typed" data-place :disabled="placing" @click="chooseFound(s)" />
       <p v-if="more.length && places.credit" class="pt-1 text-right text-[0.8125rem] text-ds-ink-muted" translate="no">{{ places.credit }}</p>
       <p v-if="looking" class="py-3 text-sm" role="status">Looking…</p>
-      <p v-else-if="!found.length && !more.length" class="py-3 text-sm" role="status">{{ code ? 'I can\'t read a GhanaPost GPS address yet. Type the area' : places.on ? 'I can\'t find that place. Try the town' : 'I don\'t know that town yet. Try a bigger one nearby' }}{{ orMap }}.</p>
+      <p v-else-if="!found.length && !more.length" class="py-3 text-sm" role="status">{{ code ? 'I can\'t read a GhanaPost GPS address yet. Type the area' : places.on ? 'I can\'t find that place. Try the town' : 'I don\'t know that place yet. Try a bigger town nearby' }}{{ orMap }}.</p>
     </div>
   </div>
 </template>

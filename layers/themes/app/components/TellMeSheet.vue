@@ -50,9 +50,11 @@ const changed = computed(() => said.value.trim() !== asked.value)
 const proven = useProvenPlaces()
 const { heard, usual, usualWords } = useHeard(() => asked.value, () => proven.value)
 const { to, setTo, setFrom } = useTrip()
+/** Picked from a chip: it stands until they say something else, whatever our own list, coming late, would read in the same words */
+const picked: { to?: string, from?: string } = {}
 watch(() => heard.value, (h, was) => {
-  if (h.to && h.to.name !== was?.to?.name) setTo(h.to)
-  if (h.from && h.from.name !== was?.from?.name) setFrom(h.from)
+  if (h.to && h.to.name !== was?.to?.name && picked.to !== asked.value) setTo(h.to)
+  if (h.from && h.from.name !== was?.from?.name && picked.from !== asked.value) setFrom(h.from)
 }, { immediate: true })
 // The travel settings, which some pages with a box haven't asked for
 const { data: rules } = useNuxtData<PlannerRules>('planner-rules')
@@ -77,9 +79,9 @@ const reply = computed(() => {
   if (!first) return 'I don\'t have a ready plan for that, so let\'s build one. Which is it closer to?'
   const m = moodOf(first.slug)
   const h = heard.value
-  if (h.to && m !== 'events') {
+  if (h.to && to.value && m !== 'events') {
     const what = m === 'work' ? 'work trip' : m === 'celebrating' ? 'celebration' : h.when === 'midweek' ? 'midweek break' : /weekend/i.test(asked.value) ? 'weekend' : 'break'
-    return `A ${h.feel ? `${h.feel} ` : ''}${what} near ${h.to.name}. Pick one and I'll plan it.`
+    return `A ${h.feel ? `${h.feel} ` : ''}${what} near ${to.value.name}. Pick one and I'll plan it.`
   }
   if (m === 'events') return 'I can help with that. Pick one and I\'ll plan it.'
   if (m === 'work') return 'Sounds like a work trip. Pick one and I\'ll plan it.'
@@ -117,7 +119,7 @@ onMounted(() => nextTick(() => heading.value?.focus({ preventScroll: true })))
       </div>
       <TalkButton :has-text="changed && !!said.trim()" :listening="speech.listening.value" :supported="speech.supported.value" send-label="Ask again" @listen="speech.toggle()" />
     </form>
-    <TellMeHeard :words="asked" :heard="heard" :rules="rules ?? null" @words="change" />
+    <TellMeHeard :words="asked" :heard="heard" :rules="rules ?? null" :proven="proven" @words="change" @picked="picked[$event] = asked" />
     <h2 id="tell-reply" ref="heading" tabindex="-1" class="tell-reply" aria-live="polite">{{ reply }}</h2>
     <ul v-if="!thinking" class="ways">
       <template v-if="suggestions.length">

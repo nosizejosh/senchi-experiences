@@ -2,6 +2,8 @@ import { asProven, type ProvenPlace } from '../lib/ghanaTowns'
 
 /** Tell me, its chips and a sheet's field may each ask within a moment: once is enough */
 const FRESH_MS = 60_000
+/** The last list that came: a later ask that fails doesn't take it away */
+let known: ProvenPlace[] = []
 let last: { at: number, list: Promise<ProvenPlace[] | null> } | null = null
 const ask = () => $fetch<{ places: Parameters<typeof asProven>[0] }>('/api/places/proven', { retry: 0, timeout: 8000 }).then(r => asProven(r.places)).catch(() => null)
 
@@ -17,10 +19,11 @@ export function useProvenPlaces(wanted = true): Ref<ProvenPlace[]> {
   if (wanted) {
     // Mounted: on the phone alone, so nothing is kept between two guests on the server
     onMounted(async () => {
+      list.value = known
       if (!last || Date.now() - last.at > FRESH_MS) last = { at: Date.now(), list: ask() }
       const mine = last
       const got = await mine.list
-      if (got) list.value = got
+      if (got) list.value = known = got
       else if (last === mine) last = null
     })
   }
