@@ -1,2 +1,0 @@
-**Rules**
-- System → Control room keeps the risk register: the plan's sixteen risks by score, each with the rules that warn of it, and red whenever one of those is. Review one in a tap, or change or close it with a reason. Beside it are the dates to keep: licences, registrations, cover and filings. Four are waiting for you to give their dates. A review or a paper that is due opens a task (#1125, D447, D448). Plan: rules, E (new) and A5 (changed).
