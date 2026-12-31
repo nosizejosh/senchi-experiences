@@ -97,7 +97,7 @@ These are test values: ticking the publishing checks here doesn't mean the rates
 ### B3. Read the day top to bottom (Sat 12 Dec, 2 people) · 4 min · guest
 **Steps:** Read the day top to bottom (Sat 12 Dec, 2 people).
 
-**Expected:** In order: **07:00** Return transfer from Accra, "Not open for booking yet", Price to confirm · "About 2 h to Akosombo" · **10:00** Island cruise on the Volta, "Dodi World, 5 hours", 2 × P, "2 people × P", Open that day · **15:30** Riverside lunch, "Afrikiko Riverfront", **GH₵822** (2 people × GH₵411), Partner confirms · Drive back to Accra · **19:00** Home in Accra. No free time box. (With no place set on the cruise and the lunch: "About 1 h 50 on the Akosombo road", home 18:50.)
+**Expected:** In order: **07:00** Return transfer from Accra, "Not open for booking yet", Price to confirm · "About 1 h 40 to Akosombo" · **10:00** Island cruise on the Volta, "Dodi World, 5 hours", 2 × P, "2 people × P", Open that day · **15:30** Riverside lunch, "Afrikiko Riverfront", **GH₵822** (2 people × GH₵411), Partner confirms · Drive back to Accra · **18:40** Home in Accra. No free time box. (With no place set on the cruise and the lunch: "About 1 h 30 on the Akosombo road", home 18:30.)
 
 ### B4. Read the bar at the foot · 2 min · guest
 **Steps:** Read the bar at the foot.
@@ -1594,7 +1594,7 @@ Start each test from a fresh Lake day-out plan (tap Start over if you shaped it)
 - [ ] AD2 Open that link on another phone (or a private window): the planner says "Here's your day: return transfer from Accra, island cruise on the Volta and riverside lunch. Shape it however you like.", with the same date, 2 people and the same total. The address bar then shows just /plan/lake-day-out.
 - [ ] AD3 Laptop, same button: no share sheet, so a dark bar says "Link copied. Paste it in WhatsApp or anywhere." Paste it in a new tab: same as AD2.
 - [ ] AD4 Shape the day first (drop the lunch, add another stop), then share: the friend's copy has your stops, not my original plan.
-- [ ] AD5 Tap **Add to my calendar**: a file `lake-day-out-<date>.ics` downloads and the bar says "Your day is in a calendar file: open it to add all 5 parts to your calendar. If the plan changes, add it again." Open it: 07:00–07:15 Pick-up: Return transfer from Accra; 07:00–09:00 On the road: About 2 h to Akosombo; 09:30–14:30 Island cruise on the Volta, at Akosombo port; 15:00–16:15 Riverside lunch; 17:00–19:00 Drive back to Accra. Each says the times are my suggestions and links back to the plan.
+- [ ] AD5 Tap **Add to my calendar**: a file `lake-day-out-<date>.ics` downloads and the bar says "Your day is in a calendar file: open it to add all 5 parts to your calendar. If the plan changes, add it again." Open it: 07:00–07:15 Pick-up: Return transfer from Accra; 07:00–08:40 On the road: About 1 h 40 to Akosombo; 09:00–14:00 Island cruise on the Volta, at Akosombo port; 14:30–15:45 Riverside lunch; 17:00–18:40 Drive back to Accra. Each says the times are my suggestions and links back to the plan.
 - [ ] AD6 A trip: Romantic weekend planner, Add to my calendar: the stay shows as one event from check-in on the first day to 11:00 on the day you leave, and things on day 2 are on day 2's date.
 - [ ] AD7 In the planner, tap the Island cruise: the sheet shows "Meeting point: Akosombo port." and **Directions**. Tap it: maps opens at Akosombo port, Ghana. The cruise's own page (`/experiences/dodi-island-cruise`) has the same line and link.
 - [ ] AD8 Any occasion page: **Share** sits at the top right by "Occasions / \<name>". On the laptop it copies `<staging>/lake-day-out` (without anything you added to the address, such as `?utm_source=`). On the phone it opens the share sheet with the occasion's name and tagline.
@@ -2054,21 +2054,21 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 ### AM1. The page and its defaults · 3 min · sysadmin
 **Steps:** In the platform organisation, open **System → Planner**.
 
-**Expected:** six cards, the last **The app on the home screen** (guest booking N7): **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 110 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes, 25 km, 5 km, 15 km, 120 minutes), **Airport pick-ups and drop-offs** (45 minutes, 180 minutes, 4, 60 minutes, 8, 40), **Ideas** (10 cards) and **Treasure trails** (seven settings, starting 25 metres). Times are lists in quarter hours. Each card says "Nothing changed".
+**Expected:** six cards, the last **The app on the home screen** (guest booking N7): **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 70 km/h, 10 minutes, 25 km, 5 km, 15 km, 120 minutes), **Airport pick-ups and drop-offs** (45 minutes, 180 minutes, 4, 60 minutes, 8, 40), **Ideas** (10 cards) and **Treasure trails** (seven settings, starting 25 metres). Times are lists in quarter hours. Each card says "Nothing changed".
 
 ### AM2. The pick-up follows its setting, the drive the map · 5 min · guest
 **Steps:**
 1. As a sys-admin set **Accra to Senchi by road** to 120 and **A transfer from Accra picks up at** to 06:30 (reason "AM2").
 2. Within a minute, open `/plan/lake-day-out` in a private window.
 
-**Expected:** the day reads: pick-up **06:30**, "About 2 h to Akosombo", the island cruise **09:00** to 14:00, the riverside lunch **14:30** to 15:45, free time, "Drive back to Accra" at **17:00**, **Home in Accra 19:00**. The 120 changes nothing by itself: the cruise has a place, so its drive is the travel estimate, as on `/near/accra` (D470). It is used only when nothing in the day has a place: "About 2 h on the Akosombo road".
+**Expected:** the day reads: pick-up **06:30**, "About 1 h 40 to Akosombo", the island cruise **08:30** to 13:30, the riverside lunch **14:00** to 15:15, free time, "Drive back to Accra" at **17:00**, **Home in Accra 18:40**. The 120 changes nothing by itself: the cruise has a place, so its drive is the travel estimate, as on `/near/accra` (D470). It is used only when nothing in the day has a place: "About 2 h on the Akosombo road".
 
 ### AM3. Lunch follows its hours · 4 min · guest
 **Steps:**
 1. Set **Lunch is served from** to 14:00 (reason "AM3").
 2. Open `/plan/lake-day-out` again, tap the riverside lunch and **Change time**.
 
-**Expected:** the times offered run from **14:00** to 15:30 (with the default, from 12:00). Pick 14:00: it turns red, "Starts before island cruise on the Volta ends at 14:00"; the lunch stays at 14:30 where it was suggested.
+**Expected:** the times offered run from **14:00** to 15:30 (with the default, from 12:00). With AM2's pick-up the cruise ends at 13:30, so the lunch is at 14:00, with no red. Pick 14:30: it moves there.
 
 ### AM4. The deck's size · 3 min · guest
 **Steps:**
@@ -2104,7 +2104,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 2. As a sys-admin set **A transfer from Accra picks up at** to 06:00 (reason "AM8").
 3. Reload the trip card, and open a new Lake day-out plan.
 
-**Expected:** the booked trip's card still says pick-up 07:00 and home 19:00; the new plan's pick-up is 06:00.
+**Expected:** the booked trip's card still says pick-up 07:00 and home 18:40; the new plan's pick-up is 06:00.
 
 ### AM9. Put them back · 2 min · sysadmin
 **Steps:** Set every System → Planner setting changed in AM2 to AM8 back to its default, with the reason "Back to defaults".
