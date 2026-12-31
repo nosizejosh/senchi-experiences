@@ -1,6 +1,6 @@
 # Senchi test plan: Scouts
 
-Tests for scouts, their areas, the businesses they find and their packs, and how a sent pack is checked (#1102 to #1104, #1106, D441 to D444, D456, D457). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/pack-draft-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
+Tests for scouts, their areas, the businesses they find and their packs, how a sent pack is checked, and what scouts are paid (#1102 to #1104, #1106, #1107, D441 to D444, D456, D457, D503, D504). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/pack-draft-check.mjs`, `scripts/scout-pay-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
 
 ## 0. Test data
 
@@ -221,3 +221,43 @@ Do B4 first, so Test Canoes has a sent pack. You must not be the scout who sent 
 4. Open a passed pack with nothing in **In their own words**.
 
 **Expected:** 1: "The Supply desk can't draft now. It is switched off.", and the form can be filled in by hand. 2: a draft with **Look at these first** when something needs a look, and the form isn't changed by it. 3: the form has the draft's words. The product has yours, ends with "Bring:" and what to bring, and its price is the pack's. 4: it says there is nothing to draft from. The desk can only be switched on once its test set has passed with the real model.
+
+## D. System → Scouts' pay
+
+Needs a scout with two packs waiting for their call (C1), and two-step sign-in on your own account. Staging uses test keys: no money moves.
+
+### D1. Off, and switched on · 3 min · sysadmin
+**Steps:**
+1. Pass the call of the first pack (C3). Open **System → Scouts' pay** and tap **Build the list now**.
+2. At the bottom set **Work out scouts' pay** to **On**, and save with a reason. Tap **Build the list now** again.
+
+**Expected:** 1: "Scouts' pay is switched off", and "Nothing new was earned". 2: saved. Still "Nothing new was earned": that fee came before it was on.
+
+### D2. A verified partner · 3 min · sysadmin
+**Steps:**
+1. Pass the call of the second pack. In **Scouts' pay** tap **Build the list now**, twice.
+2. Tap **See the lines** on their payout.
+
+**Expected:** 1: "1 line added to 1 payout", then "Nothing new was earned". The scout has a line "Verified partner:" with the business's name, GH₵80.00. 2: the same line, and what earned it.
+
+### D3. Take the fee back · 3 min · sysadmin
+**Steps:**
+1. Tap **Take back** on that line. Look at **Take it back** before you choose anything.
+2. Choose **Details proved false** and tap it.
+
+**Expected:** 1: the button can't be pressed. 2: "Fee taken back". The fee is crossed out, with no **Take back**. A line under nothing, "Fee taken back:" with the business's name, is on the same payout. The payout comes to GH₵0.00 and can't be marked paid. "One fee taken back." is under the scout's name.
+
+### D4. Pay a scout by hand · 4 min · sysadmin
+**Steps:**
+1. Pass the call of another pack of theirs, and build the list.
+2. Tap **Mark paid**, type `TEST-1234` and confirm.
+3. Under **Monthly statement** choose the scout and this month, and tap **PDF**.
+
+**Expected:** 1: the payout comes to GH₵80.00. With withholding tax on in **System → Taxes**, and past its yearly amount, 7.5% of it is held back. 2: it moves to **Paid** with the reference, and its lines say "Paid" with the day. 3: a page headed with the scout's name: three lines, what was earned, what was paid.
+
+### D5. Who sees it · 2 min · sysadmin
+**Steps:**
+1. Sign in as someone on 82Brands' team who isn't a sys-admin. Look for **Scouts' pay**. Open `/admin/82brands/system/scout-pay`.
+2. As a host's owner, open **Payouts**.
+
+**Expected:** 1: it isn't in the menu, and the page isn't found. 2: no scout is on the list.
