@@ -27,6 +27,7 @@ import { orderPaymentRefund, settleOrderPayment, tellHostOrders } from './inStay
 import { changesGaveBack, changesOwedBack, changesUnsent } from './changesOwedBack'
 import { receivedFor, transfersPesewas } from './transfers'
 import { settleShares } from './splitCheckout'
+import { applyOrganiserReward, organiserPayments } from '../../../organisers/server/utils/organiserReward'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -161,7 +162,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   // No clear answer (#752): the refund is pending and raised for a person, so the rest of this goes on and nothing is sent again
   let unclear = false
   let small = false
-  const back = await refundIfOwed(p.id).catch(async (err) => {
+  const sendBack = (id: string) => refundIfOwed(id).catch(async (err) => {
     // Under what Paystack sends (#981, D390): a person's from now on, so the rest of this goes on and nothing asks again
     const tiny = refundTooSmall(err)
     if (tiny) {
@@ -173,6 +174,10 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
     unclear = true
     return null
   })
+  const back = await sendBack(p.id)
+  // What the organiser had paid of a place that is now free goes back to them (#1100, D493)
+  const [{ bookingId }] = await db.select({ bookingId: payment.bookingId }).from(payment).where(eq(payment.id, p.id)).limit(1) as [{ bookingId: string }]
+  for (const id of await organiserPayments(db, bookingId)) if (id !== p.id) await sendBack(id)
   // The host's phones hear of a paid order at once (D311); the minute job tells any this missed
   if (result.note === 'in-stay order paid') await tellHostOrders().catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
   // The guest's receipt, once Paystack has confirmed the money (#41, D101); sent once whatever the retries
@@ -304,7 +309,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   }
   else if (!await refundWholeOnce(pay, reason)) return null
   await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: b!.code }, outcome: 'pending', facts: { reference: pay.reference, reason } })
-  const why = reason === 'late_payment' ? (b!.split ? 'It was a share paid after the group\'s deadline' : 'It was paid after its hold ran out and its places had gone') : reason === 'overpaid' ? (payer ? 'It was a second payment for a share already paid' : 'It was a second payment for a booking already paid') : 'It arrived for a booking that had ended'
+  const why = reason === 'late_payment' ? (b!.split ? 'It was a share paid after the group\'s deadline' : 'It was paid after its hold ran out and its places had gone') : reason === 'overpaid' ? (payer?.number === 1 && b!.organiserRewardPesewas ? 'Enough of the group had paid, so the organiser\'s place is free' : payer ? 'It was a second payment for a share already paid' : 'It was a second payment for a booking already paid') : 'It arrived for a booking that had ended'
   await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: partial ?? pay.amountPesewas, detail: `${why}, so ${partial ? `${(partial / 100).toFixed(2)} cedis of it was` : 'it was'} refunded (${reason}).` })
   return { reason }
 }
@@ -355,7 +360,9 @@ export type AdvanceResult = { note: string, code?: string, steps?: BookingStatus
  * its deposit in (a gift card paid part of it), nothing moves: its holds
  * stay, and it waits for the rest by Paystack (`nextCharge()` asks for it).
  */
-export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: PartnerAnswerRules): Promise<AdvanceResult> {
+export async function advanceAfterPayment(tx: Tx, was: BookingRow, answerWindow?: PartnerAnswerRules): Promise<AdvanceResult> {
+  // Enough of a shared plan's people have paid: the organiser's place comes off before anything asks what is still to pay (#1100, D493)
+  const b = await applyOrganiserReward(tx, was)
   // Towards the charge of a cancelled booking on credit (#632, D287): the booking stays cancelled
   if (b.status === 'cancelled' && b.cancelChargePesewas) return { note: 'paid towards the cancellation charge', code: b.code }
   const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
