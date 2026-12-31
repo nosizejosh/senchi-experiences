@@ -62,7 +62,8 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
     label: 'Sales',
     icon: 'i-lucide-handshake',
     pages: [
-      { label: 'Pipeline', icon: 'i-lucide-kanban', path: 'pipeline' }
+      { label: 'Pipeline', icon: 'i-lucide-kanban', path: 'pipeline' },
+      { label: 'Content queue', icon: 'i-lucide-image', path: 'content-queue' }
     ]
   }
 ]
