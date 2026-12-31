@@ -34,7 +34,10 @@ const VERSIONS: Record<string, string> = {
   'supply.listing@1': '37f93a3a74ab39944a51152da88257343c21d11b2452f07bd23c1ac3b939590a',
   'trip-days.desk@1': '3e7f9655658f6a698d0a961d6339dcc6e87eceeb4fadb0413375dd49ee346b83',
   'growth.desk@1': '296a1293240c2cfe77f509b485d9dbc689495e8d0a1ea649dbfacc315fb824f7',
-  'finance.desk@1': '00705840b152eaf1aa586e21dbcb564e3cee91fe79c6cd60073f1a6440b3a83b'
+  'finance.desk@1': '00705840b152eaf1aa586e21dbcb564e3cee91fe79c6cd60073f1a6440b3a83b',
+  'guests.planner@2': 'f1d3d7160e340d17924205125776f6333e795c0e88b6fdc58d242172f5ba8bb8',
+  'guests.whatsapp@2': 'e9317d2e62e6fdce7cb2c5490550958419d1bf9333801045807e1cbc707b67cb',
+  'help.ask@2': '069a0efc3640b7af51a572a2280bcdc5885842df7c05bb86976b5f64f733aafc'
 }
 
 const FOLDER = 'layers/concierge/server/prompts'
