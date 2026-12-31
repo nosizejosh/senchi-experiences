@@ -13,6 +13,7 @@ import { CHAT_LINES, stopWord, type Notice } from '../../shared/utils/webhookNot
 import { dutyPersonAt, takeByTap } from '../../../tripdays/server/utils/dutyCalls'
 import { readDutyTap } from '../../../tripdays/shared/utils/dutyOrder'
 import { answerTip, takeTip } from '../../../field/server/utils/tipInbound'
+import { noteComeBackReply } from './comeBackSend'
 import { answerPartnerTap, partnerPage } from './partnerReplies'
 import { answerGuest, chatFor, noteStop } from './whatsappChats'
 
@@ -44,6 +45,8 @@ export async function storeNotices(notices: Notice[]): Promise<number> {
       if (stop) await setStop(n.from, stop)
       // About a tip (#1110), from anyone, a partner too. While tips are off this is null, and everything below is as it was
       const about = call || stop ? null : await takeTip(n)
+      // Anything somebody writes but START ends the come-back rule it answers, a partner's own words too (#1099). A tap answers an ask, never that
+      if (stop !== 'start' && !n.payload) await noteComeBackReply(n.from, n.contextId, stop === 'stop')
       // A partner's tap, or a message WhatsApp Web sent without its button: the stops are theirs, not a guest's chat
       if (call && onDuty) data = { type: 'duty', personId: onDuty, callId: call }
       else if (about) data = { ...about, chatId: await chatFor(n.from) }

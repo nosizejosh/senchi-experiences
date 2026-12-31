@@ -326,9 +326,13 @@ export async function listReferralCodes(limit = 200) {
 /** What `leaveShare()` renames a removed organiser's row to (#992, D459) */
 export const goneRow = (slug: string) => slug.startsWith('gone-')
 
+/** An affiliate, not a scout's row (#1107): by what it was paid, so it stays one once the person is deleted */
+const notAScout = sql`${affiliate.scoutId} is null and not exists (select 1 from scout_pay_line sp where sp.affiliate_id = affiliate.id)`
+
 export async function listAffiliates() {
   const db = getAdminDB()
-  const rows = await db.select().from(affiliate).orderBy(affiliate.name)
+  // A scout's row is System → Scouts' pay's (#1107, D503)
+  const rows = await db.select().from(affiliate).where(notAScout).orderBy(affiliate.name)
   const sums = (await db.execute(sql`
     select affiliate_id, count(*)::int as bookings,
       coalesce(sum(amount_pesewas) filter (where status = 'owed' and payout_id is null), 0)::int as owed,
@@ -396,10 +400,11 @@ export async function saveAffiliate(id: string | null, input: AffiliateInput, op
     if (id) await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
     const [before] = id ? await tx.select().from(affiliate).where(eq(affiliate.id, id)).for('update') : [null]
     if (id && !before) throw new BookingError(404, 'Affiliate not found')
+    if (before && !(await tx.$count(affiliate, and(eq(affiliate.id, before.id), notAScout)))) throw new BookingError(409, 'This is a scout, not an affiliate. Change where they are paid in System → Scouts\' pay.')
     if (before && goneRow(before.slug)) throw new BookingError(409, 'They were removed because they asked. Only the record of what they were paid is kept.')
     // A tour organiser's name and link are their page's, which 82Brands checked, and they are a person (#992, D429)
     if (before?.organiserId && (input.slug !== before.slug || input.name !== before.name || input.partnerOrganizationId)) throw new BookingError(409, 'This is a tour organiser: their name and link are their page\'s. You can change their share, their payout recipient and whether they earn.')
-    if (!before?.organiserId && /^(o|gone)-/.test(input.slug) && input.slug !== before?.slug) throw new BookingError(422, 'Links that start with o- or gone- are for tour organisers. Choose another.')
+    if (!before?.organiserId && /^(o|s|gone)-/.test(input.slug) && input.slug !== before?.slug) throw new BookingError(422, 'Links that start with o-, s- or gone- are for tour organisers and scouts. Choose another.')
     const [taken] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.slug, input.slug)).limit(1)
     if (taken && taken.id !== id) throw new BookingError(409, 'Another affiliate has that link name.')
     const partnerOrganizationId = input.partnerOrganizationId === undefined ? (before?.partnerOrganizationId ?? null) : input.partnerOrganizationId

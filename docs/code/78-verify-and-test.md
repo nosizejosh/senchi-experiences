@@ -17,7 +17,7 @@ The files are `verify*`, `Verify*` and `packReading*` in `layers/field/`; the ta
 
 Row-level security is on with no policy: only the server reads it.
 
-`asked` keeps the checklist's lines as they were asked that day, so a later setting or pack never rewrites a test. `draft` is what the Supply desk wrote, `wording` what a person confirmed (#1104).
+`asked` keeps the checklist's lines as they were asked that day, so a later setting or pack never rewrites a test. `live_at` is scouts' pay's ([91](91-scout-pay-and-signing.md)). `draft` is what the Supply desk wrote, `wording` what a person confirmed (#1104).
 
 ## A send that arrives late
 
@@ -70,8 +70,8 @@ A phone keeps a send until it has an answer, and tries again. `POST …/pack/sen
 
 - **What the desk is told:** a new version of `layers/concierge/server/prompts/supply-listing.v1.ts`, never an edit ([72](72-ai-gateway.md)). Its five labels are what `readDraftLines()` reads.
 - **A line of the checklist:** a row in `CHECKLIST` and, unless it is safety, a key in `VERIFY_RULES`. The scout reads `back`. A line that goes keeps its key out of `backWords()`, so an old row still opens.
-- **What the scout's fee needs:** `earnFee()`; #1107 reads `fee_earned_at` and `scout_id`. The row goes when the business is cleared, so #1107 keeps its own line.
-- **The share of packs right first time (R22):** a prospect whose first row passed. #1107 brings that measure.
+- **What the scout's fee needs:** `earnFee()`; scouts' pay reads `fee_earned_at` and `scout_id` ([91](91-scout-pay-and-signing.md)). The row goes when the business is cleared, so pay keeps its own line.
+- **The share of packs right first time (R22):** `triedAndSpent()` ([91](91-scout-pay-and-signing.md)).
 
 ## What happened
 

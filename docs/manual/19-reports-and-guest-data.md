@@ -51,6 +51,8 @@ It lists:
 
 **Download their copy** saves a JSON file of everything we hold: each booking with its stops, what they said in How was it? (stars and words), what they turned on, wrote and reported in People around (#935, #982, never who else was there, nor that somebody reported them), payers, payments, refunds and receipts, each sign-up with its consent, each shared plan with their first name, their place on the list, their comments, what they asked the host for and their team in its hunt (#934), each surprise organisers made for them by their number (the first name and words the organisers gave, never the friends),  and each group trip's album their number opened (the trip, how many items they added, the day it is deleted and on how many phones the anniversary note waits; never a photo or push address: the guest saves photos from the album with **Save all**, #133). Albums are found by number only while the group keeps it, 60 days (by default) after the trip. It needs two-step sign-in. Send the file to the guest yourself. It tells them that Paystack keeps its own payment record and that partners kept their details for at most 30 days.
 
+With the setting in **Trip days** → Settings on ([82 When something goes wrong](82-trip-days.md#when-something-goes-wrong)), their copy also has each incident on the trips they booked: the kind, the day, the stop, and what was typed about it (the messages to them, notes, why a refund was asked for, how it ended), never who typed it. A note may name a driver or a partner's person, so read the file before sending it. Forgetting them then clears those words at once; the kind, the day and whose doing it was stay.
+
 **Forget this guest** needs two-step sign-in and typing FORGET, and can't be undone.
 
 ### Archived files

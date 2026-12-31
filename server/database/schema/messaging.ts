@@ -3,12 +3,13 @@
  * policy, so no tenant or browser reads any of it directly; the back office
  * gets what a person may see through its own routes.
  */
-import { boolean, check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { organization } from './organization'
 import { booking, bookingLine } from './booking'
 import { conciergeConversation } from './concierge'
+import { ruleRun } from './rules'
 
 export const MESSAGE_STATUSES = ['sending', 'sent', 'delivered', 'read', 'unclear', 'held', 'failed', 'no_address', 'not_configured'] as const
 export type MessageStatus = typeof MESSAGE_STATUSES[number]
@@ -149,3 +150,46 @@ export const whatsappStop = pgTable('whatsapp_stop', {
   contactHash: text('contact_hash').primaryKey(),
   stoppedAt: timestamp('stopped_at', { withTimezone: true }).defaultNow().notNull()
 })
+
+/**
+ * What a come-back rule remembers of one person (#1099, D510): one row for a
+ * person and a rule, whatever the year, so the database itself refuses a
+ * second message inside a year (`claimComeBack()`) and one after a reply.
+ *
+ * waiting (its playbook acted: it goes in the day's hours) | sent | held (the
+ * outbox kept it back) | failed (Meta refused it) | dropped (undone, switched
+ * off or no longer theirs to get before it went). Any of them is that year's.
+ *
+ * The person is a keyed hash, never a number. Always 82Brands' own. RLS on
+ * with no policy: only the server reads it. docs/code/93-come-back-messages.md
+ */
+export const COME_BACK_STATES = ['waiting', 'sent', 'held', 'failed', 'dropped'] as const
+export const comeBack = pgTable('come_back', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** Always the platform organisation; the server sets it */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  /** One of COME_BACK_KEYS (layers/messaging/shared/utils/comeBackRules.ts) */
+  rule: text('rule').notNull(),
+  personHash: text('person_hash').notNull(),
+  /** The trip it is about; none once the guest is forgotten */
+  bookingId: uuid('booking_id').references(() => booking.id, { onDelete: 'set null' }),
+  /** The playbook's run that asked for it, so an undo finds what hasn't gone */
+  runId: uuid('run_id').references(() => ruleRun.id, { onDelete: 'set null' }),
+  dueOn: date('due_on').notNull(),
+  state: text('state').$type<typeof COME_BACK_STATES[number]>().notNull().default('waiting'),
+  /** The year is counted from here, whatever became of the message */
+  claimedAt: timestamp('claimed_at', { withTimezone: true }).defaultNow().notNull(),
+  triedAt: timestamp('tried_at', { withTimezone: true }),
+  /** The last one that left, kept when the next year's is claimed */
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  /** They replied: this rule never writes to them again */
+  stoppedAt: timestamp('stopped_at', { withTimezone: true })
+}, t => [
+  unique('come_back_person_once').on(t.rule, t.personHash),
+  index('come_back_waiting_idx').on(t.claimedAt).where(sql`${t.state} = 'waiting'`),
+  index('come_back_person_idx').on(t.personHash),
+  index('come_back_run_idx').on(t.runId),
+  check('come_back_state_check', sql`${t.state} in ('waiting', 'sent', 'held', 'failed', 'dropped')`),
+  check('come_back_words_check', sql`${t.rule} ~ '^[a-z][a-z_]{2,40}$' and ${t.personHash} ~ '^[0-9a-f]{64}$'`),
+  check('come_back_sent_check', sql`${t.state} <> 'sent' or ${t.sentAt} is not null`)
+])

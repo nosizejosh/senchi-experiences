@@ -30,7 +30,7 @@ Messages by Meta's WhatsApp Cloud API, called directly. It ships **off**: until 
 
 Every template says the platform's name (Josh, 25 Dec 2026, D355), written `{{name}}` below. It goes to Meta as one more value, numbered with the others in the order they are read, so a rename needs no template approved again; `template()` fills it in and callers don't pass it. The one exception is `plan_code`: Meta writes a code's words itself. Set the number's **display name** to `NUXT_PUBLIC_BRAND_NAME` as well, before the templates go for approval: Meta shows it above every message. The texts that stand in for them start with the short form.
 
-Written once in `layers/messaging/shared/utils/templates.ts`, all in English and of Meta's `UTILITY` kind, but for `occasion_open` (marketing) and `plan_code` (authentication). System → Reminders shows each with Meta's word on it; **Send to Meta for approval** (two-step sign-in, a confirm) submits those Meta doesn't have. To change the words of one already approved, give it a new name: Meta approves words. A unit test keeps this list in step.
+Written once in `layers/messaging/shared/utils/templates.ts`, all in English and of Meta's `UTILITY` kind, but for `occasion_open` and the three `come_back_…` (marketing) and `plan_code` (authentication). System → Reminders shows each with Meta's word on it; **Send to Meta for approval** (two-step sign-in, a confirm) submits those Meta doesn't have. To change the words of one already approved, give it a new name: Meta approves words. A unit test keeps this list in step.
 
 **Changed since they were written.** Nothing had gone to Meta when these changed, so each kept its name. If a template here was sent to Meta before its change, give it a new name instead.
 
@@ -59,6 +59,9 @@ Written once in `layers/messaging/shared/utils/templates.ts`, all in English and
 | `partner_reconfirm` | partner | Coming up from {{name}}: {{1}}, {{2}}, {{3}}. {{4}} This is booking {{5}}. If anything is in the way, tell us now on {{6}}, so we can look after the guest. | Before the stop starts: 24 hours by default |
 | `partner_cancelled` | partner | A {{name}} booking is cancelled: {{1}}, {{2}}, booking {{3}}. The guests won't be coming, so please let their places go. | A booking the partner was told about is cancelled |
 | `occasion_open` | guest | You asked {{name}} to tell you: {{1}} is open to book. Pick your day and see the price at once. This is the only message we'll send you about it. | An occasion someone asked to hear about can be booked |
+| `come_back_anniversary` | guest | You celebrated with {{name}} on {{1}}, and the day comes round again. To plan the next one, pick a date and see the price at once. You said yes to our offers: reply STOP and we stop writing on WhatsApp. | After an anniversary or birthday trip, 12 months by default, to a guest who agreed to offers; off until its playbook is on ([93](93-come-back-messages.md)) |
+| `come_back_company` | guest | Your company's day with {{name}} was on {{1}}. If it is time to plan the next one, pick a date and see the price at once, or ask us here. You said yes to our offers: reply STOP and we stop writing on WhatsApp. | After a company's day, 11 months by default, to whoever booked it, the same way |
+| `come_back_quiet` | guest | Thank you for your first trip with {{name}}, on {{1}}. Ready for another? Pick a mood, build a day of your own and see the price at once. You said yes to our offers: reply STOP and we stop writing on WhatsApp. | After a first trip with nothing booked since, 90 days by default, the same way |
 | `around_news` | guest | News from People around on your {{name}} trip: {{1}}. {{2}} It's all on your trip's page, and you can turn it off there. | In People around, someone asks for a seat at a guest's table, or says yes to theirs |
 | `plan_news` | guest | News from {{name}} about a trip you're planning or asked to join: {{1}}. {{2}} It's all on the plan's page. | On a shared plan people ask to join: its organisers when someone asks, and whoever asked when they are answered |
 | `plan_code` | guest | *{{1}}* is your verification code. For your security, do not share this code. | Someone starts or joins a shared plan |
@@ -110,6 +113,10 @@ The ask (`partner_ask`) has **Yes**, **No** and a link. A tap counts only from t
 - **Weather moves and changes:** `notifyPartnerMoves()` and `notifyChangeAsks()` send with `sendToPhone()`; `answerWeatherTap()` answers the tap with `answerMove()` or `answerChange()`. A move's button carries when it was asked. The host's **A partner's Yes or No** setting applies here too. The guest's own weather news that Meta put off, with no text to cover it, is tried again every 10 minutes (`dueAgain()`, `takeAgain()` and `tellWarningsAgain()` in `weatherPlans.ts`, D362; `scripts/weather-whatsapp-check.mjs`).
 - **Alerts:** `alertTeam()` (`server/utils/teamAlert.ts`) sends to `NUXT_ATTENTION_PHONES`, keyed like the alert's email, so a refused email tried again repeats nothing (when another item has joined it since, the message for both is new).
 - **`sendToPhone()`** (`messageLog.ts`) is one message to a phone: WhatsApp, else one text, both claimed in `message_log`. A message about no booking has no `booking_id` or `audience` there.
+
+## Come-back messages (#1099, D510)
+
+The minute's job also sends what R11's come-back playbooks asked for (`sendComeBacks()`), and any message but START ends the rule it answers as it is stored (`noteComeBackReply()`). WhatsApp alone: no text covers one. [93](93-come-back-messages.md).
 
 ## Not yet
 

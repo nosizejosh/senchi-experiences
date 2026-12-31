@@ -24,7 +24,7 @@ Each trip shows what it needs, then its stops in order:
 ## What you can do
 
 - **Ask again** sends the partner another message. Not within 10 minutes of the last one, by default.
-- **Add the driver**, or **Change the driver:** the name, phone and car go to the guest. **Ask who is driving** asks the partner.
+- **Add the driver**, or **Change the driver:** the name, phone and car go to the guest. **Ask who is driving** asks the partner. With **System → Reminders → Guests see their driver's own number** switched on, the guest's booking page on the day and their morning message show them too.
 - **I told the guest:** you rang them with the driver's details.
 - **Who could stand in** lists partners we have tried in person who have room for this group that day. Nothing is held, so ring first.
 
@@ -56,7 +56,27 @@ Its page has the steps to follow. Tick each one as you do it. Beside a step you 
 
 **Close it** asks whose doing it was and what it came to. That decides whose [corrective action](83-corrective-actions.md) it opens: the partner's only when it was their doing. **What went wrong before**, at the bottom of the board, lists the last 90 days.
 
-What people typed is removed after the guest asks to be forgotten or their details run out. What kind of trouble it was stays.
+What people typed is removed after the guest asks to be forgotten or their details run out. What kind of trouble it was stays. A sys-admin can also have it go **as** they are forgotten, and be part of the copy of their data: **Settings** on this page, "What we type about an incident, when a guest asks for their data or to be forgotten" (off to begin with). With it on, nothing more can be written about a guest who has been forgotten; you can still close the incident and ask for money back.
+
+## From the field
+
+**From the field**, at the bottom of the board once it is switched on in **System → Scouts**, has the scouts who are out and what they reported.
+
+**Out now** lists who is checked in, where they are going and when they will be back. When somebody **hasn't checked out**, whoever is on duty is called.
+
+1. Tap **I've got it**, then **Ring** them.
+2. No answer? Look at where they were going and **Where they checked in**. Ring somebody there, then the emergency numbers.
+3. Once you, or somebody there, has spoken to them, tap **They are safe** and say how you know. If they check out first, it ends by itself.
+
+**Reports** has the ones still open, those nobody has first, each with the time left to answer.
+
+1. **I've got it** stops the clock, and nobody else is called.
+2. **Ring** uses the number they gave when they last checked in.
+3. **Close it** and say what was done. A safety report can't be closed without that. Write nothing about anyone's health.
+
+**Open an issue**, for a sys-admin, turns a problem with our site into a GitHub issue. Read the words first and take out any name: more people see an issue than this page. The scout, the place and the photo stay here.
+
+Somebody on duty who isn't a sys-admin sees safety reports, the kinds that go to whoever is on duty, and any they were called about.
 
 ## Runbooks
 

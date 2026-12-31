@@ -1,7 +1,7 @@
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { withholdingOn, type TaxSettings } from '../../../catalogue/shared/utils/tax'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
-import { affiliate, affiliateEarning, hostCharge, hostChargeTake, hostPayoutAccount, organization, partnerProfile, payout, payoutItem } from '~~/server/database/schema'
+import { affiliate, affiliateEarning, hostCharge, hostChargeTake, hostPayoutAccount, organization, partnerProfile, payout, payoutItem, scoutPayLine } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '../../../activity/server/utils/trace'
 import { safeSubject } from '~~/server/utils/outbox'
@@ -12,6 +12,9 @@ import { blockedOn, creditPayout } from './splitCheckout'
 import { getCodeSettings } from './codeSettings'
 import { chargesOn, chargeSubscriptions, takeSubscription } from './hostCharges'
 import { hostBlockedOn, ownStops } from './hostStops'
+import { putScoutPayOn, scoutPayEras, scoutPayEver, waitingScoutPay, workOutScoutPay } from '../../../field/server/utils/scoutPay'
+import { scoutPayLines } from '../../../field/server/utils/scoutPayRead'
+import { joinPayout } from '../../../field/shared/utils/scoutPay'
 import { accraDate, listWeek, owedFor } from '../../shared/utils/payouts'
 import type { PartnerTier } from '../../../catalogue/shared/utils/cancellation'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -34,6 +37,8 @@ import { addTipRewards, tipLines } from '../../../field/server/utils/tipPayouts'
  * bookings of completed months, once they reach the smallest monthly payout.
  * And hosts, for their own stays and experiences (#730, D328): a payout whose
  * payee is the host itself (`hostStops.ts` works out what each stop is owed).
+ * And scouts, on the platform organisation's own list (#1107, D503): each is a
+ * payee as an affiliate is, and `layers/field/` works out what they earned.
  * Amounts come only from here, never from a request.
  */
 
@@ -201,6 +206,8 @@ const retotal = (tx: Tx, payoutId: string) => tx.execute(sql`update payout set s
 export async function buildPayouts(opts: { orgId?: string | null, today?: string, by?: string | null } = {}) {
   const { weekOf, upTo } = listWeek(opts.today ?? accraDate())
   const db = getAdminDB()
+  // Scouts' pay (#1107): its settings are read before the lock
+  const scoutEras = await scoutPayEras()
   return await db.transaction(async (tx) => {
     await lockList(tx)
     // Withholding tax (#549, D216): worked out on what's due each time the list is built, until the payout is paid
@@ -251,6 +258,9 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
     // Spotters paid in cash (#1110, D508), on 82Brands' own list; off until that setting is on
     const tips = await addTipRewards(tx, { orgId: opts.orgId ?? null, weekOf })
     touched.push(...tips)
+    // Scouts (#1107, D503): what they earned that is on no payout yet
+    const scouts = await addScoutPay(tx, { orgId: opts.orgId ?? null, today: opts.today ?? accraDate(), weekOf, eras: scoutEras })
+    touched.push(...scouts.payouts)
     // Every owed payout, not only those with new stops (D216): a change of settings or a partner's kind applies at the next build
     // A failed one is owed again: its tax stays as it was sent, but shares settled or returned since are counted (#67)
     const owedNow = await tx.select({ id: payout.id }).from(payout)
@@ -266,10 +276,10 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
     // Earnings follow their payout (paid, or owed again), in case a status change ever missed them
     await syncAffiliateEarnings(tx, null)
     const added = [...groups.values()].reduce((n, g) => n + g.items.length, 0) + own.added
-    if (added || own.removed || subscriptions || aff.earnings || tips.length || atCheckout.length) {
-      await trace({ action: 'payout.list_built', userId: opts.by ?? undefined, subject: { type: 'payout', id: weekOf }, facts: { weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, subscriptions, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, paidAtCheckout: atCheckout } })
+    if (added || own.removed || subscriptions || aff.earnings || scouts.lines || tips.length || atCheckout.length) {
+      await trace({ action: 'payout.list_built', userId: opts.by ?? undefined, subject: { type: 'payout', id: weekOf }, facts: { weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, subscriptions, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, items: scouts.lines, paidAtCheckout: atCheckout } })
     }
-    return { weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, subscriptions, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, paidAtCheckout: atCheckout.length }
+    return { weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, subscriptions, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, scoutLines: scouts.lines, paidAtCheckout: atCheckout.length }
   })
 }
 
@@ -286,6 +296,8 @@ async function openPayout(tx: Tx, orgId: string, payeeId: string, weekOf: string
 
 /** A payout to the host itself, for its own stops (#730) */
 const isHostsOwn = sql`${payout.partnerOrganizationId} = ${payout.organizationId}`
+/** A payout to a scout (#1107): by what is on it, so it stays one once the person is deleted */
+const isScouts = sql<boolean>`exists (select 1 from scout_pay_line sp where sp.affiliate_id = ${payout.affiliateId})`
 
 /**
  * Hosts' own stops (#730, D328), under the list's lock. Unlike a partner's,
@@ -399,6 +411,37 @@ async function addAffiliateEarnings(tx: Tx, o: { orgId: string | null, today: st
 }
 
 /**
+ * Adds scouts' pay to the platform organisation's list (#1107, D503), under
+ * the list's lock: first works out what is new, then puts each scout's lines
+ * on their open payout there, or a new one. What was taken back comes off it;
+ * until they have earned that much, nothing is paid (`joinPayout()`). Nothing
+ * until it has once been switched on.
+ */
+async function addScoutPay(tx: Tx, o: { orgId: string | null, today: string, weekOf: string, eras: Awaited<ReturnType<typeof scoutPayEras>> }) {
+  const none = { payouts: [] as string[], lines: 0 }
+  if (!scoutPayEver(o.eras)) return none
+  const [org] = await tx.select({ id: organization.id }).from(organization).where(eq(organization.isPlatform, true)).limit(1)
+  if (!org || (o.orgId && o.orgId !== org.id)) return none
+  await workOutScoutPay(tx, org.id, o.eras, o.today)
+  const by = Map.groupBy(await waitingScoutPay(tx, org.id), l => l.affiliateId)
+  for (const [payee, waiting] of by) {
+    let [open] = await tx.select({ id: payout.id, code: payout.code, amountPesewas: payout.amountPesewas }).from(payout)
+      .where(and(eq(payout.organizationId, org.id), eq(payout.affiliateId, payee), eq(payout.status, 'owed'))).for('update').limit(1)
+    const join = joinPayout(waiting, open?.amountPesewas ?? 0)
+    if (!join.length) continue
+    if (!open) {
+      const [made] = (await tx.execute(sql`select count(*)::int as n from payout where week_of = ${o.weekOf}::date`)).rows as { n: number }[]
+      const code = `PO-${o.weekOf.replaceAll('-', '')}-${String(made!.n + 1).padStart(2, '0')}`
+      ;[open] = await tx.insert(payout).values({ organizationId: org.id, partnerOrganizationId: null, affiliateId: payee, code, weekOf: o.weekOf }).returning({ id: payout.id, code: payout.code, amountPesewas: payout.amountPesewas })
+    }
+    await putScoutPayOn(tx, open!.id, join.map(l => l.id))
+    none.payouts.push(open!.code)
+    none.lines += join.length
+  }
+  return none
+}
+
+/**
  * An affiliate payout's earnings follow it (#533, D228): paid with its date,
  * reference and who paid when it is paid; owed again when it isn't (a
  * reversal). Withholding stays on the payout, so they carry none themselves.
@@ -481,8 +524,8 @@ export async function rewithholdAffiliate(tx: Tx, affiliateId: string, moved = f
   for (const o of owed) await withholdOn(tx, o.id, wht, on)
 }
 
-/** A host's payouts, open and failed first, then the latest paid, with their payee (a partner or an affiliate, D228) and whether pay now can reach them */
-export async function listPayouts(orgId: string) {
+/** A host's payouts, open and failed first, then the latest paid, with their payee (a partner or an affiliate, D228; a scout, #1107, only for whoever may see what they earn) and whether pay now can reach them */
+export async function listPayouts(orgId: string, o: { scouts: boolean }) {
   const db = getAdminDB()
   const rows = await db.select({
     id: payout.id,
@@ -506,26 +549,32 @@ export async function listPayouts(orgId: string) {
     paidAt: payout.paidAt,
     partnerId: payout.partnerOrganizationId,
     affiliateId: payout.affiliateId,
+    scout: isScouts,
     /** The payee's name: the partner's, or the affiliate's (D228) */
     partner: sql<string>`coalesce(${organization.name}, ${affiliate.name}, '')`,
     canTransfer: sql<boolean>`case when ${isHostsOwn} then ${hostPayoutAccount.recipientRef} is not null else coalesce(${partnerProfile.payoutRecipientRef}, ${affiliate.payoutRecipientRef}) is not null end`,
-    stops: sql<number>`(select count(*)::int from payout_item i where i.payout_id = ${payout.id}) + (select count(*)::int from affiliate_earning e where e.payout_id = ${payout.id}) + (select count(*)::int from tip_reward t where t.payout_id = ${payout.id})`,
-    oldestOn: sql<string | null>`least((select min(on_date)::text from payout_item i where i.payout_id = ${payout.id}), (select min(on_date)::text from affiliate_earning e where e.payout_id = ${payout.id}))`
+    stops: sql<number>`(select count(*)::int from payout_item i where i.payout_id = ${payout.id}) + (select count(*)::int from affiliate_earning e where e.payout_id = ${payout.id}) + (select count(*)::int from tip_reward t where t.payout_id = ${payout.id}) + (select count(*)::int from scout_pay_line s where s.payout_id = ${payout.id})`,
+    oldestOn: sql<string | null>`least((select min(on_date)::text from payout_item i where i.payout_id = ${payout.id}), (select min(on_date)::text from affiliate_earning e where e.payout_id = ${payout.id}), (select min(on_date)::text from scout_pay_line s where s.payout_id = ${payout.id}))`
   }).from(payout)
     .leftJoin(organization, eq(organization.id, payout.partnerOrganizationId))
     .leftJoin(partnerProfile, eq(partnerProfile.organizationId, payout.partnerOrganizationId))
     .leftJoin(hostPayoutAccount, eq(hostPayoutAccount.organizationId, payout.partnerOrganizationId))
     .leftJoin(affiliate, eq(affiliate.id, payout.affiliateId))
     // A host's payout whose every stop came off again (#730) says nothing: it is used again by the next one
-    .where(and(eq(payout.organizationId, orgId), sql`not (${isHostsOwn} and ${payout.amountPesewas} = 0 and ${payout.status} in ('owed', 'failed'))`))
+    .where(and(eq(payout.organizationId, orgId), sql`not (${isHostsOwn} and ${payout.amountPesewas} = 0 and ${payout.status} in ('owed', 'failed'))`, o.scouts ? undefined : sql`not ${isScouts}`))
     .orderBy(sql`case when ${payout.status} = 'paid' then 1 else 0 end`, desc(payout.weekOf), payout.code)
     .limit(200)
-  return rows.map(r => ({ ...r, payeeKind: (r.affiliateId ? 'affiliate' : r.partnerId === orgId ? 'host' : 'partner') as 'partner' | 'affiliate' | 'host', canTransfer: Boolean(r.canTransfer), blocked: Boolean(r.blocked), stops: Number(r.stops) }))
+  return rows.map(({ scout, ...r }) => ({ ...r, payeeKind: (scout ? 'scout' : r.affiliateId ? 'affiliate' : r.partnerId === orgId ? 'host' : 'partner') as 'partner' | 'affiliate' | 'host' | 'scout', canTransfer: Boolean(r.canTransfer), blocked: Boolean(r.blocked), stops: Number(r.stops) }))
 }
 
 /** One payout's stops, for the page (an affiliate's: its earnings, one a booking, D228); another host's payout is not found */
-export async function payoutItems(orgId: string, payoutId: string) {
+export async function payoutItems(orgId: string, payoutId: string, o: { scouts: boolean }) {
   const p = await oneOf(orgId, payoutId)
+  if (p.affiliateId && await getAdminDB().$count(scoutPayLine, eq(scoutPayLine.affiliateId, p.affiliateId)) > 0) {
+    // Another payee than the host's to read: what a scout earns is 82Brands' own (#1107)
+    if (!o.scouts) throw new PayoutError(404, 'Payout not found')
+    return (await scoutPayLines(eq(scoutPayLine.payoutId, payoutId))).map(l => ({ kind: l.kind, bookingCode: l.bookingCode ?? '', label: l.words, onDate: l.onDate, units: 1, unitNetPesewas: l.amountPesewas, keepsPercent: 100, amountPesewas: l.amountPesewas, rateFromToday: false }))
+  }
   if (p.affiliateId) {
     const [who] = await getAdminDB().select({ organiserId: affiliate.organiserId }).from(affiliate).where(eq(affiliate.id, p.affiliateId)).limit(1)
     const earned = await getAdminDB().select({ bookingCode: affiliateEarning.bookingCode, onDate: affiliateEarning.onDate, amountPesewas: affiliateEarning.amountPesewas })
@@ -575,6 +624,12 @@ export class PayoutError extends Error {
 }
 
 /** The payout, if it is this host's (404 otherwise, before anything else is said about it) */
+/** Whose events a payout's are: what a scout is paid is for sys-admins, never the platform organisation's own team (D503) */
+async function levelOf(id: string): Promise<{ level?: 'platform' }> {
+  const [r] = await getAdminDB().select({ scout: isScouts }).from(payout).where(eq(payout.id, id)).limit(1)
+  return r?.scout ? { level: 'platform' } : {}
+}
+
 export async function oneOf(orgId: string, id: string) {
   const [p] = await getAdminDB().select().from(payout).where(and(eq(payout.id, id), eq(payout.organizationId, orgId))).limit(1)
   if (!p) throw new PayoutError(404, 'Payout not found')
@@ -600,7 +655,7 @@ export async function markPaid(orgId: string, id: string, o: { reference: string
   if (!done) {
     throw new PayoutError(409, p.status === 'paid' ? 'This payout is already paid.' : leftToPay(p) !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before marking it paid.' : `A payout that is ${p.status.replace('_', ' ')} can't be marked paid by hand.`)
   }
-  await trace({ action: 'payout.marked_paid', userId: o.by, subject: { type: 'payout', id: p.code }, facts: { amountPesewas: p.amountPesewas, withheldPesewas: p.withheldPesewas, splitPesewas: p.splitPesewas, chargePesewas: p.chargePesewas, sentPesewas: leftToPay(p), reference: o.reference } })
+  await trace({ ...await levelOf(id), action: 'payout.marked_paid', userId: o.by, subject: { type: 'payout', id: p.code }, facts: { amountPesewas: p.amountPesewas, withheldPesewas: p.withheldPesewas, splitPesewas: p.splitPesewas, chargePesewas: p.chargePesewas, sentPesewas: leftToPay(p), reference: o.reference } })
   return { code: p.code, status: 'paid' as const }
 }
 
@@ -626,7 +681,7 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
     ? await getAdminDB().select({ ref: affiliate.payoutRecipientRef, name: affiliate.name }).from(affiliate).where(eq(affiliate.id, p.affiliateId)).limit(1)
     : await getAdminDB().select({ ref: partnerProfile.payoutRecipientRef, name: organization.name, usableFrom: partnerProfile.payoutUsableFrom }).from(organization)
       .leftJoin(partnerProfile, eq(partnerProfile.organizationId, organization.id)).where(eq(organization.id, p.partnerOrganizationId!)).limit(1)
-  if (!profile?.ref) throw new PayoutError(409, p.affiliateId ? 'This affiliate has no Paystack recipient yet: add it in System → Gift cards and codes → Affiliates.' : 'This partner or host has no mobile-money account registered for transfers yet.')
+  if (!profile?.ref) throw new PayoutError(409, p.affiliateId ? 'This affiliate or scout has no Paystack recipient yet: add it in System → Gift cards and codes → Affiliates, or System → Scouts\' pay.' : 'This partner or host has no mobile-money account registered for transfers yet.')
   // An account the partner changed itself waits before money goes to it (#67, D290)
   const usableFrom = 'usableFrom' in profile ? profile.usableFrom as Date | null : null
   if (usableFrom && usableFrom.getTime() > Date.now()) throw new PayoutError(409, `The ${p.partnerOrganizationId === p.organizationId ? 'host' : 'partner'} changed its payout account. It can be paid from ${usableFrom.toISOString().slice(0, 16).replace('T', ' ')} Ghana time. If you must pay sooner, ring them first and pay by mobile money.`)
@@ -637,7 +692,7 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
     // Read again under the lock: an affiliate that became someone else meanwhile is never paid at the old account (#747)
     if (p.affiliateId) {
       const [now] = await tx.select({ ref: affiliate.payoutRecipientRef }).from(affiliate).where(eq(affiliate.id, p.affiliateId)).limit(1)
-      if (now?.ref !== profile.ref) throw new PayoutError(409, 'This affiliate\'s payout account changed since you opened the list. Look again before paying.')
+      if (now?.ref !== profile.ref) throw new PayoutError(409, 'Their payout account changed since you opened the list. Look again before paying.')
     }
     return await tx.update(payout).set({ status: 'sending', method: 'paystack', reference, transferCode: null, failure: null, paidBy: o.by, sentAt: new Date() })
       .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), sql`${leftSql} = ${o.expectPesewas}`, sql`${leftSql} > 0`))
@@ -660,7 +715,7 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
   // Only while it is still this attempt, still sending: a notice or a check that settled it first wins
   await getAdminDB().update(payout).set({ status, transferCode: r.providerTxId, failure })
     .where(and(eq(payout.id, id), eq(payout.status, 'sending'), eq(payout.reference, reference)))
-  await trace({ action: 'payout.sent', userId: o.by, subject: { type: 'payout', id: p.code }, outcome: status === 'failed' ? 'failure' : 'pending', facts: { amountPesewas: p.amountPesewas, reference, status, transferCode: r.providerTxId, failure } })
+  await trace({ ...await levelOf(id), action: 'payout.sent', userId: o.by, subject: { type: 'payout', id: p.code }, outcome: status === 'failed' ? 'failure' : 'pending', facts: { amountPesewas: p.amountPesewas, reference, status, transferCode: r.providerTxId, failure } })
   return { code: p.code, status, failure }
 }
 
@@ -670,7 +725,7 @@ export async function approvePayout(orgId: string, id: string, o: { otp?: string
   const p = await oneOf(orgId, id)
   if (p.status !== 'awaiting_otp' || !p.transferCode) throw new PayoutError(409, 'This payout is not waiting for a code.')
   const r = o.resend ? await service.resendOtp('GH', p.transferCode) : await service.finalizeOtp('GH', p.transferCode, o.otp!)
-  await trace({ action: o.resend ? 'payout.otp_resent' : 'payout.otp_finalize', userId: o.by, subject: { type: 'payout', id: p.code }, outcome: r.success ? 'success' : 'failure', facts: { status: r.status, error: r.error ? safeSubject(r.error) : undefined } })
+  await trace({ ...await levelOf(id), action: o.resend ? 'payout.otp_resent' : 'payout.otp_finalize', userId: o.by, subject: { type: 'payout', id: p.code }, outcome: r.success ? 'success' : 'failure', facts: { status: r.status, error: r.error ? safeSubject(r.error) : undefined } })
   if (!r.success) throw new PayoutError(r.status === 'disabled' ? 409 : 400, r.error ? safeSubject(r.error) : 'Paystack did not accept that code.')
   if (!o.resend) {
     await getAdminDB().update(payout).set({ status: 'sending' }).where(and(eq(payout.id, id), eq(payout.status, 'awaiting_otp')))
@@ -711,7 +766,7 @@ export async function checkPayout(orgId: string | null, id: string, by: string |
       if (next.status === 'failed' || (next.status === 'sending' && next.failure)) {
         await raiseAttention({ kind: 'payout_problem', key: `payout_problem:${p.code}:${t.status}:${p.reference}`, reference: p.code, amountPesewas: p.amountPesewas, detail: next.failure ?? 'A payout transfer needs a look.' })
       }
-      await trace({ action: `payout.${next.status}`, userId: by ?? undefined, subject: { type: 'payout', id: p.code }, outcome: next.status === 'failed' ? 'failure' : 'success', facts: { amountPesewas: p.amountPesewas, paystack: t.status, failure: next.failure } })
+      await trace({ ...await levelOf(p.id), action: `payout.${next.status}`, userId: by ?? undefined, subject: { type: 'payout', id: p.code }, outcome: next.status === 'failed' ? 'failure' : 'success', facts: { amountPesewas: p.amountPesewas, paystack: t.status, failure: next.failure } })
       return { code: p.code, status: next.status, failure: next.failure }
     }
   }
@@ -802,8 +857,9 @@ async function statementPayouts(codes: string[]) {
  * here, is not found. With no host (null), over every host: a tour
  * organiser's own (#992, D429), from 82Brands, who pays them.
  */
-export async function affiliateStatement(orgId: string | null, affiliateId: string, range: { from: string, to: string }) {
+export async function affiliateStatement(orgId: string | null, affiliateId: string, range: { from: string, to: string }, o: { scouts: boolean } = { scouts: false }) {
   const db = getAdminDB()
+  if (o.scouts && orgId && await db.$count(scoutPayLine, and(eq(scoutPayLine.affiliateId, affiliateId), eq(scoutPayLine.organizationId, orgId))) > 0) return await scoutStatement(orgId, affiliateId, range)
   const [names] = (await db.execute(sql`select (select name from organization where id = ${orgId}::uuid) as host, (select name from affiliate where id = ${affiliateId}::uuid) as affiliate, (select organiser_id is not null from affiliate where id = ${affiliateId}::uuid) as organiser,
     exists (select 1 from affiliate_earning e join booking b on b.id = e.booking_id where e.affiliate_id = ${affiliateId}::uuid and (${orgId}::uuid is null or b.organization_id = ${orgId}::uuid)) as here`)).rows as { host: string | null, affiliate: string | null, organiser: boolean | null, here: boolean }[]
   if (!names?.affiliate || !names.here) throw new PayoutError(404, 'No affiliate earnings at this host')
@@ -852,7 +908,7 @@ export async function sweepStuckPayouts() {
   const stuck = await getAdminDB().select({ code: payout.code, amountPesewas: payout.amountPesewas, reference: payout.reference }).from(payout)
     .where(and(eq(payout.status, 'sending'), sql`${payout.sentAt} < now() - interval '30 minutes'`)).limit(50)
   for (const s of stuck) {
-    await raiseAttention({ kind: 'payout_problem', key: `payout_stuck:${s.reference}`, reference: s.code, amountPesewas: s.amountPesewas, detail: `Payout ${s.code} has been sending for over 30 minutes. Tap Check with Paystack on Back office → Payouts; don't pay it again by hand until Paystack says it failed.` })
+    await raiseAttention({ kind: 'payout_problem', key: `payout_stuck:${s.reference}`, reference: s.code, amountPesewas: s.amountPesewas, detail: `Payout ${s.code} has been sending for over 30 minutes. Tap Check with Paystack on Back office → Payouts, or System → Scouts' pay for a scout's; don't pay it again by hand until Paystack says it failed.` })
   }
   return stuck.length
 }
@@ -861,4 +917,14 @@ export async function sweepStuckPayouts() {
 export async function payoutCharges(orgId: string, payoutId: string) {
   await oneOf(orgId, payoutId)
   return await chargesOn(getAdminDB(), payoutId)
+}
+
+/** A scout's statement for a month (#1107, D503): each line whose day is in it, with what earned it, and how it was paid. The partner's name, never a guest */
+async function scoutStatement(orgId: string, affiliateId: string, range: { from: string, to: string }) {
+  const [names] = (await getAdminDB().execute(sql`select (select name from organization where id = ${orgId}::uuid) as host, (select name from affiliate where id = ${affiliateId}::uuid) as scout`)).rows as { host: string, scout: string }[]
+  const lines = (await scoutPayLines(and(eq(scoutPayLine.affiliateId, affiliateId), sql`${scoutPayLine.onDate} between ${range.from}::date and ${range.to}::date`)))
+    .map(l => ({ onDate: l.onDate, bookingCode: l.bookingCode ?? '', label: l.words, kind: l.kind, units: 1, unitNetPesewas: l.amountPesewas, keepsPercent: 100, amountPesewas: l.amountPesewas, payout: l.payout ?? '', status: l.payoutStatus ?? 'owed', paidOn: l.paidOn, method: l.method, reference: l.reference })).reverse()
+  const owed = lines.reduce((n, r) => n + r.amountPesewas, 0)
+  const paid = lines.filter(r => r.paidOn).reduce((n, r) => n + r.amountPesewas, 0)
+  return { host: names!.host, partner: names!.scout, payee: 'scout' as const, ...range, rows: lines, totals: { owedPesewas: owed, paidPesewas: paid, stillOwedPesewas: owed - paid }, payouts: await statementPayouts([...new Set(lines.map(r => r.payout).filter(Boolean))]) }
 }

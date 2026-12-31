@@ -116,7 +116,7 @@ async function goneBack(itemId: string): Promise<boolean> {
  * has two-step sign-in, else owed, in red on Today and raised to 82Brands. A
  * stop in between leaves it owed. Then the host's phones and the partners hear.
  */
-export async function settleOrders(plan: OrdersMove, by: { organizationId: string, code: string, userId: string, mayRefund: boolean }, now: Date): Promise<'none' | 'sent' | 'owed' | 'unclear'> {
+export async function settleOrders(plan: OrdersMove, by: { organizationId: string, code: string, userId?: string, mayRefund: boolean }, now: Date): Promise<'none' | 'sent' | 'owed' | 'unclear'> {
   const seen = new Set<'sent' | 'owed' | 'unclear'>()
   for (const i of plan.off) {
     let state: 'sent' | 'owed' | 'unclear' = 'owed'

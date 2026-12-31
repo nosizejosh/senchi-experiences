@@ -5,14 +5,15 @@
  * delivered stops and late cancellations; mark one paid with the mobile-money
  * reference, or pay now by Paystack transfer with Paystack's code (D25) when
  * transfers are on; a monthly statement per partner as CSV or PDF. A host's own
- * stays and experiences are on it too, paid by 82Brands (#730, D328).
+ * stays and experiences are on it too, paid by 82Brands (#730, D328). With
+ * `scouts`, System → Scouts' pay: the platform's own list (#1107, D503).
  * docs/manual/18-payouts.md
  */
 import { staffCedis, fetchProblem } from '../../shared/utils/staff'
 import { PAYOUT_STATUS } from '../../shared/utils/payouts'
 import { hostChargeWords, type HostChargeRules } from '../../shared/utils/hostPayRules'
 
-interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, splitPesewas: number, /** A host's subscription (#731) */ chargePesewas: number, blocked: boolean, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string | null, affiliateId: string | null, payeeKind: 'partner' | 'affiliate' | 'host', partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
+interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, splitPesewas: number, /** A host's subscription (#731) */ chargePesewas: number, blocked: boolean, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string | null, affiliateId: string | null, payeeKind: 'partner' | 'affiliate' | 'host' | 'scout', partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
 interface Item { kind: string, bookingCode: string, label: string, onDate: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, rateFromToday: boolean, grossPesewas?: number | null, taxesPesewas?: number | null, chargePercent?: number | null, chargePesewas?: number | null }
 /** Nights at different rates (#209): the rate shown is their average, the amount is exact */
 const averaged = (i: Item) => Math.round(i.units * i.unitNetPesewas * i.keepsPercent / 100) !== i.amountPesewas
@@ -21,10 +22,10 @@ interface Share { id: string, partner: string, bookingCode: string, label: strin
 interface ChargeMonth { month: string, amountPesewas: number, writtenOffPesewas: number, leftPesewas: number, writeOffReason?: string | null }
 /** The host's own stops (#730): whether the list pays them, where to, and the ones whose money isn't settled */
 interface Own { id: string, on: boolean, account: { set: boolean, hint: string | null, usableFrom: string | null }, /** What 82Brands charges it, and months no payout has covered yet (#731) */ charge: HostChargeRules, chargeChanged: boolean, owingPesewas: number, /** Months still to come off, or written off (#806) */ months?: ChargeMonth[], waiting: { bookingCode: string, label: string, onDate: string, why: 'not_paid_up' | 'refund_open' | 'on_credit' | 'not_done' }[] }
-interface List { own: Own, payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean, hint: string | null, canSplit: boolean, usableFrom: string | null }[], shares: Share[], splitOn: boolean, affiliates?: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean, /** System → Payments (#659); the server always sends it */ transferCapPesewas: number }
+interface List { own: Own, payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean, hint: string | null, canSplit: boolean, usableFrom: string | null }[], shares: Share[], splitOn: boolean, affiliates?: { id: string, name: string, canTransfer: boolean }[], /** Scouts, only to a sys-admin (#1107) */ scouts?: { id: string, name: string }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean, /** System → Payments (#659); the server always sends it */ transferCapPesewas: number }
 
 /** `own`: only what 82Brands owes the host for its own stops, for System → Hosts' payouts, where a sys-admin pays a host whose pages it doesn't have (#730) */
-const props = defineProps<{ slug: string, own?: boolean }>()
+const props = defineProps<{ slug: string, own?: boolean, /** Only scouts' pay */ scouts?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 const toast = useToast()
 const { data, error, refresh: reload, status: loading } = await useFetch<List>(() => `/api/host/${props.slug}/payouts`)
@@ -32,7 +33,7 @@ async function refresh() {
   await reload()
   emit('changed')
 }
-const payouts = computed(() => (data.value?.payouts ?? []).filter(p => !props.own || p.payeeKind === 'host'))
+const payouts = computed(() => (data.value?.payouts ?? []).filter(p => (!props.own || p.payeeKind === 'host') && (!props.scouts || p.payeeKind === 'scout')))
 
 const open = computed(() => payouts.value.filter(p => p.status !== 'paid'))
 const paid = computed(() => payouts.value.filter(p => p.status === 'paid'))
@@ -43,11 +44,14 @@ const badge = (s: string) => PAYOUT_STATUS[s] ?? { label: s, color: 'neutral' as
 // The aim is to pay within 7 days of the service (PRD): how long the oldest stop on a payout has waited
 const today = new Date().toISOString().slice(0, 10)
 const waited = (p: Payout) => p.oldestOn ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${p.oldestOn}T00:00:00Z`)) / 86_400_000) : 0
-/** Only 82Brands marks an affiliate's payout, or a host's own, paid */
+/** Only 82Brands marks an affiliate's or a scout's payout, or a host's own, paid */
 const mayMark = (p: Payout) => p.payeeKind === 'partner' ? !!data.value?.canMarkPaid : !!data.value?.canTransfer
 const WAITS = { not_paid_up: 'the guest hasn\'t paid all of it yet', refund_open: 'a refund hasn\'t reached the guest yet', on_credit: 'the company hasn\'t paid the cancellation charge', not_done: 'it isn\'t marked done on Today' }
 // Affiliates are paid monthly for the month before (D228): the 7 days are for partners and the host itself. One with nothing to send waits for its next stops (#731)
-const isLate = (p: Payout) => p.payeeKind !== 'affiliate' && waited(p) > 7 && toPay(p) > 0
+const isLate = (p: Payout) => p.payeeKind !== 'affiliate' && p.payeeKind !== 'scout' && waited(p) > 7 && toPay(p) > 0
+/** What a payout is made of, for its payee */
+const PARTS = { partner: ['stop', 'stops'], host: ['stop', 'stops'], affiliate: ['booking', 'bookings'], scout: ['line', 'lines'] } as const
+const partsOf = (p: Payout, n = 2) => PARTS[p.payeeKind][n === 1 ? 0 : 1]
 const late = computed(() => open.value.filter(p => isLate(p)).length)
 const toSend = computed(() => open.value.filter(p => toPay(p) > 0).length)
 const busy = ref('')
@@ -74,8 +78,8 @@ const building = ref(false)
 async function build() {
   building.value = true
   try {
-    const r = await $fetch<{ weekOf: string, stops: number, payouts: string[], noRate: number, hostStopsTakenOff: number }>(`/api/host/${props.slug}/payouts/build`, { method: 'POST' })
-    toast.add({ title: r.stops ? `${r.stops} stops added to ${r.payouts.length} payouts` : 'Nothing new is owed', description: `The list for the week of ${r.weekOf}${r.noRate ? `; ${r.noRate} stops have no rate` : ''}${r.hostStopsTakenOff ? `; ${r.hostStopsTakenOff} of the host's own changed or came off` : ''}.` })
+    const r = await $fetch<{ weekOf: string, stops: number, payouts: string[], noRate: number, hostStopsTakenOff: number, scoutLines: number }>(`/api/host/${props.slug}/payouts/build`, { method: 'POST' })
+    toast.add({ title: props.scouts ? r.scoutLines ? `${r.scoutLines} ${r.scoutLines === 1 ? 'line' : 'lines'} added to ${r.payouts.length} ${r.payouts.length === 1 ? 'payout' : 'payouts'}` : 'Nothing new was earned' : r.stops ? `${r.stops} stops added to ${r.payouts.length} payouts` : 'Nothing new is owed', description: `The list for the week of ${r.weekOf}${r.noRate ? `; ${r.noRate} stops have no rate` : ''}${r.hostStopsTakenOff ? `; ${r.hostStopsTakenOff} of the host's own changed or came off` : ''}.` })
     await refresh()
   }
   catch (e) {
@@ -199,7 +203,8 @@ const hasOwn = computed(() => !!data.value && (data.value.own.on || data.value.p
 const payeeItems = computed(() => [
   ...(hasOwn.value ? [{ label: 'This host, for its own stops', value: `partner:${data.value!.own.id}` }] : []),
   ...(props.own ? [] : data.value?.partners ?? []).map(p => ({ label: p.name, value: `partner:${p.id}` })),
-  ...(props.own ? [] : data.value?.affiliates ?? []).map(a => ({ label: `${a.name} (affiliate)`, value: `affiliate:${a.id}` }))
+  ...(props.own ? [] : data.value?.affiliates ?? []).map(a => ({ label: `${a.name} (affiliate)`, value: `affiliate:${a.id}` })),
+  ...(props.own ? [] : data.value?.scouts ?? []).map(a => ({ label: props.scouts ? a.name : `${a.name} (scout)`, value: `affiliate:${a.id}` }))
 ])
 watch(payeeItems, (ps) => {
   if (!stPartner.value && ps.length) stPartner.value = ps[0]!.value
@@ -243,7 +248,7 @@ async function register() {
         {{ staffCedis(owedTotal) }}
       </p>
       <p class="text-sm text-muted">
-        owed on {{ toSend }} {{ toSend === 1 ? 'payout' : 'payouts' }}. The aim is to pay within 7 days of the service<template v-if="!own">; affiliates are paid once a month for the month before</template>. The list builds itself every Monday morning.
+        owed on {{ toSend }} {{ toSend === 1 ? 'payout' : 'payouts' }}.<template v-if="!scouts"> The aim is to pay within 7 days of the service<template v-if="!own">; affiliates are paid once a month for the month before</template>.</template> The list builds itself every Monday morning.
       </p>
       <p v-if="late" class="text-sm font-medium text-error">
         {{ late }} {{ late === 1 ? 'payout has' : 'payouts have' }} a stop waiting more than 7 days.
@@ -302,10 +307,10 @@ async function register() {
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
             <p class="font-medium text-highlighted">
-              {{ p.partner }}<UBadge v-if="p.payeeKind === 'affiliate'" color="neutral" variant="subtle" size="sm" class="ml-1">Affiliate</UBadge><UBadge v-if="p.payeeKind === 'host'" color="info" variant="subtle" size="sm" class="ml-1">Own stops, paid by 82Brands</UBadge>
+              {{ p.partner }}<UBadge v-if="p.payeeKind === 'affiliate'" color="neutral" variant="subtle" size="sm" class="ml-1">Affiliate</UBadge><UBadge v-if="p.payeeKind === 'scout' && !scouts" color="neutral" variant="subtle" size="sm" class="ml-1">Scout</UBadge><UBadge v-if="p.payeeKind === 'host'" color="info" variant="subtle" size="sm" class="ml-1">Own stops, paid by 82Brands</UBadge>
             </p>
             <p class="text-xs text-muted">
-              {{ p.code }} · {{ p.stops }} {{ p.payeeKind === 'affiliate' ? (p.stops === 1 ? 'booking' : 'bookings') : (p.stops === 1 ? 'stop' : 'stops') }}<template v-if="p.oldestOn">
+              {{ p.code }} · {{ p.stops }} {{ partsOf(p, p.stops) }}<template v-if="p.oldestOn">
                 · <span :class="isLate(p) ? 'font-medium text-error' : ''">oldest from {{ p.oldestOn }}, {{ waited(p) }} {{ waited(p) === 1 ? 'day' : 'days' }} ago</span>
               </template>
             </p>
@@ -335,23 +340,23 @@ async function register() {
           <UButton label="Send a new code" color="neutral" variant="ghost" :disabled="busy === p.id" @click="resend(p)" />
         </div>
         <div class="mt-3 flex flex-wrap gap-2">
-          <UButton :label="shown === p.id ? (p.payeeKind === 'affiliate' ? 'Hide the bookings' : 'Hide the stops') : (p.payeeKind === 'affiliate' ? 'See the bookings' : 'See the stops')" size="sm" color="neutral" variant="ghost" :icon="shown === p.id ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" @click="toggle(p)" />
+          <UButton :label="`${shown === p.id ? 'Hide' : 'See'} the ${partsOf(p)}`" size="sm" color="neutral" variant="ghost" :icon="shown === p.id ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" @click="toggle(p)" />
           <UButton v-if="mayMark(p) && ['owed', 'failed'].includes(p.status) && toPay(p) > 0 && !p.blocked" label="Mark paid" size="sm" color="neutral" variant="outline" icon="i-lucide-check" :disabled="busy === p.id" @click="startMark(p)" />
           <UButton v-if="canSend(p)" label="Pay now" size="sm" icon="i-lucide-send" :disabled="busy === p.id" @click="sending = p" />
           <UButton v-if="p.method === 'paystack' && ['sending', 'awaiting_otp', 'failed'].includes(p.status) && data.canMarkPaid" label="Check with Paystack" size="sm" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :loading="busy === p.id" @click="check(p)" />
-          <span v-if="data.canTransfer && data.transfersOn && !p.canTransfer && ['owed', 'failed'].includes(p.status)" class="self-center text-xs text-muted">{{ p.payeeKind === 'affiliate' ? 'Add their Paystack recipient in System → Gift cards and codes → Affiliates to pay now.' : 'Register their mobile money below to pay now.' }}</span>
+          <span v-if="data.canTransfer && data.transfersOn && !p.canTransfer && ['owed', 'failed'].includes(p.status)" class="self-center text-xs text-muted">{{ p.payeeKind === 'affiliate' ? 'Add their Paystack recipient in System → Gift cards and codes → Affiliates to pay now.' : p.payeeKind === 'scout' ? 'Add their Paystack recipient above to pay now.' : 'Register their mobile money below to pay now.' }}</span>
         </div>
         <div v-if="shown === p.id" class="mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
           <table class="w-full text-sm">
             <thead class="text-left text-xs text-muted">
-              <tr><th class="py-1 pr-3 font-normal">Day</th><th class="py-1 pr-3 font-normal">Booking</th><th class="py-1 pr-3 font-normal">{{ p.payeeKind === 'affiliate' ? 'What' : 'Stop' }}</th><th class="py-1 pr-3 text-right font-normal">Units × rate</th><th class="py-1 text-right font-normal">Owed</th></tr>
+              <tr><th class="py-1 pr-3 font-normal">Day</th><th class="py-1 pr-3 font-normal">Booking</th><th class="py-1 pr-3 font-normal">{{ p.payeeKind === 'scout' ? 'What earned it' : p.payeeKind === 'affiliate' ? 'What' : 'Stop' }}</th><th v-if="p.payeeKind !== 'scout'" class="py-1 pr-3 text-right font-normal">Units × rate</th><th class="py-1 text-right font-normal">Owed</th></tr>
             </thead>
             <tbody>
-              <tr v-for="i in items" :key="i.bookingCode + i.label" class="border-t border-default">
+              <tr v-for="(i, at) in items" :key="`${at}${i.bookingCode}`" class="border-t border-default">
                 <td class="py-1 pr-3 whitespace-nowrap">{{ i.onDate }}</td>
-                <td class="py-1 pr-3"><NuxtLink :to="`/admin/${slug}/bookings/${i.bookingCode}`" class="hover:underline">{{ i.bookingCode }}</NuxtLink></td>
+                <td class="py-1 pr-3"><template v-if="p.payeeKind === 'scout'">{{ i.bookingCode || '–' }}</template><NuxtLink v-else :to="`/admin/${slug}/bookings/${i.bookingCode}`" class="hover:underline">{{ i.bookingCode }}</NuxtLink></td>
                 <td class="py-1 pr-3">{{ i.label }}<span v-if="i.kind === 'late_cancel'" class="text-muted"> · cancelled late, keeps {{ i.keepsPercent }}%</span><span v-if="i.rateFromToday" class="text-warning"> · today's rate</span><span v-if="i.taxesPesewas" class="block text-xs text-muted">Price {{ staffCedis(i.grossPesewas ?? 0) }} less taxes {{ staffCedis(i.taxesPesewas) }}</span><span v-if="i.chargePesewas" class="block text-xs text-muted">Less 82Brands' {{ i.chargePercent }}% commission {{ staffCedis(i.chargePesewas) }}</span></td>
-                <td class="py-1 pr-3 text-right tabular-nums whitespace-nowrap">{{ i.units }} × {{ averaged(i) ? 'about ' : '' }}{{ staffCedis(i.unitNetPesewas) }}</td>
+                <td v-if="p.payeeKind !== 'scout'" class="py-1 pr-3 text-right tabular-nums whitespace-nowrap">{{ i.units }} × {{ averaged(i) ? 'about ' : '' }}{{ staffCedis(i.unitNetPesewas) }}</td>
                 <td class="py-1 text-right tabular-nums whitespace-nowrap">{{ staffCedis(i.amountPesewas) }}</td>
               </tr>
             </tbody>
@@ -400,10 +405,10 @@ async function register() {
           </h2>
         </template>
         <p class="mb-3 text-sm text-muted">
-          Each stop on a payout that month (for an affiliate, each booking that earned them a share), what it owed and when it was paid. Booking codes only, no guest details: ready to send.
+          <template v-if="scouts">Each line of that month with what earned it, and when it was paid. No guest details: ready to send.</template><template v-else>Each stop on a payout that month (for an affiliate, each booking that earned them a share), what it owed and when it was paid. Booking codes only, no guest details: ready to send.</template>
         </p>
         <div v-if="payeeItems.length" class="flex flex-wrap items-end gap-2">
-          <UFormField label="Partner or affiliate" name="st-partner">
+          <UFormField :label="scouts ? 'Scout' : 'Partner or affiliate'" name="st-partner">
             <USelect v-model="stPartner" :items="payeeItems" class="w-56" />
           </UFormField>
           <UFormField label="Month" name="st-month">
@@ -413,11 +418,11 @@ async function register() {
           <UButton :to="statementUrl('csv')" external label="CSV" icon="i-lucide-sheet" color="neutral" variant="outline" :disabled="!stPartner || !/^\d{4}-\d{2}$/.test(stMonth)" />
         </div>
         <p v-else class="text-sm text-muted">
-          No partners yet.
+          {{ scouts ? 'No scout has earned anything yet.' : 'No partners yet.' }}
         </p>
       </UCard>
 
-      <UCard v-if="data.canTransfer && data.transfersOn">
+      <UCard v-if="data.canTransfer && data.transfersOn && !scouts">
         <template #header>
           <h2 class="text-sm font-semibold text-highlighted">
             Mobile money for pay now
@@ -457,9 +462,9 @@ async function register() {
     </div>
 
     <!-- What 82Brands set for this host (#730, D328) -->
-    <AdminRuleSettings v-if="data.canTransfer" group="host-pay" :host="slug" class="mb-6" @saved="refresh" />
+    <AdminRuleSettings v-if="data.canTransfer && !scouts" group="host-pay" :host="slug" class="mb-6" @saved="refresh" />
     <!-- What 82Brands charges it (#731, D329): only a sys-admin sets it -->
-    <AdminRuleSettings v-if="data.canTransfer" group="host-charge" :host="slug" class="mb-6" @saved="refresh" />
+    <AdminRuleSettings v-if="data.canTransfer && !scouts" group="host-charge" :host="slug" class="mb-6" @saved="refresh" />
 
     <h2 class="mb-2 text-sm font-semibold text-highlighted">
       Paid
@@ -469,7 +474,7 @@ async function register() {
     </p>
     <ul v-else class="divide-y divide-default rounded-lg border border-default text-sm">
       <li v-for="p in paid" :key="p.id" class="flex flex-wrap items-center justify-between gap-2 p-3">
-        <span class="min-w-0"><span class="font-medium text-highlighted">{{ p.partner }}</span> <span class="text-xs text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }}</span></span>
+        <span class="min-w-0"><span class="font-medium text-highlighted">{{ p.partner }}</span> <span class="text-xs text-muted">{{ p.code }} · {{ p.stops }} {{ partsOf(p, p.stops) }}</span></span>
         <span class="text-xs text-muted">{{ p.paidAt?.slice(0, 10) }} · {{ p.method === 'paystack' ? `Paystack ${p.reference}` : p.method ? `mobile money ${p.reference}` : 'by Paystack at checkout' }}</span>
         <span class="tabular-nums">{{ staffCedis(p.amountPesewas - p.withheldPesewas - p.chargePesewas) }}<span v-if="p.splitPesewas && p.method" class="block text-xs text-muted">{{ staffCedis(p.splitPesewas) }} of it at checkout</span><span v-if="p.withheldPesewas" class="block text-xs text-muted">{{ staffCedis(p.withheldPesewas) }} withheld</span></span>
       </li>

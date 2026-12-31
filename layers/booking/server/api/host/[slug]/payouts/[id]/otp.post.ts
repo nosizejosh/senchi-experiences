@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { requireHostAccess, routeId } from '../../../../../../../catalogue/server/utils/hostCatalogue'
+import { routeId } from '../../../../../../../catalogue/server/utils/hostCatalogue'
+import { requirePayoutAccess } from '../../../../../utils/payoutAccess'
 import { requireMoneyAdmin } from '../../../../../../../payments/server/utils/requireSysAdmin'
 import { approvePayout, PayoutError } from '../../../../../utils/payoutList'
 
@@ -15,7 +16,7 @@ const body = z.union([
  */
 export default defineEventHandler(async (event) => {
   const user = await requireMoneyAdmin(event)
-  const access = await requireHostAccess(event, { write: true })
+  const access = await requirePayoutAccess(event, { write: true })
   const id = routeId(event)
   const b = body.safeParse(await readBody(event).catch(() => null))
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'The code is 4 to 8 digits' })

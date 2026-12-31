@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { dutyCall, dutyPerson, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { messageWent } from '../../../booking/shared/utils/tryAgain'
@@ -6,6 +6,8 @@ import { sendToPhone, type LogTarget } from '~~/server/utils/messageLog'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { oneEmail } from '../../../booking/server/utils/sendOnce'
+import { reportUnanswered, scoutStillOut } from '../../../field/server/utils/fieldReportCalls'
+import { answerReport } from '../../../field/server/utils/fieldReports'
 import { platformOrg } from '../../../field/server/utils/scoutAccess'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { logLedger } from '../../../messaging/server/utils/notices'
@@ -17,7 +19,8 @@ import { dutyMessage } from '../../shared/utils/tripDayWords'
 import { accraDay, dayStop, isPickup, waitsForAnswer } from './dayStops'
 import { incidentUnanswered } from './incidentCalls'
 import { answerIncident } from './incidents'
-import { driverOf, withTheGuest } from './tripDrivers'
+import { driverOf } from './driverRead'
+import { withTheGuest } from './tripDrivers'
 import { next } from './followUps'
 import { mayBeOn, onDuty } from './dutyRoster'
 
@@ -43,7 +46,10 @@ const isNeeded: Record<CallKind, (id: string) => Promise<boolean>> = {
     return !!s && isPickup(s) && s.onDate >= accraDay() && s.onDate <= addDays(accraDay(), 1) && !withTheGuest(await driverOf(id), s.onDate)
   },
   // Until somebody takes it (#1113)
-  incident: incidentUnanswered
+  incident: incidentUnanswered,
+  // A scout's report, until somebody has it; a scout, until they are back (#1108)
+  field_report: reportUnanswered,
+  check_out: scoutStillOut
 }
 export const stillNeeded = (c: Pick<DutyCall, 'kind' | 'subject'>) => isNeeded[c.kind](c.subject.split(':')[1]!)
 
@@ -143,6 +149,7 @@ export async function takeCall(callId: string, userId: string, through: 'page' |
     await trace({ action: 'tripdays.call_taken', level: 'platform', userId, subject: { type: 'duty_call', id: callId }, facts: { ...factsOf(c), through, calls: c.step } })
     // Taking the call is the first response (R28)
     if (c.kind === 'incident') await answerIncident(c.subject.split(':')[1]!, userId)
+    if (c.kind === 'field_report') await answerReport(c.subject.split(':')[1]!, userId)
     return { mine: true, by: 'You', title: c.title }
   }
   const [was] = await db.select().from(dutyCall).where(eq(dutyCall.id, callId)).limit(1)
@@ -168,6 +175,12 @@ export async function takeByTap(personId: string, callId: string): Promise<{ pho
   catch (e) {
     return { phone: p.phone, text: (e as { statusCode?: number }).statusCode === 409 ? 'It sorted itself: there is nothing to do.' : 'I can\'t find that call any more.' }
   }
+}
+
+/** The latest call about something, and who took it (#1108) */
+export async function lastCall(subject: string, kind: CallKind): Promise<{ status: string, takenBy: string | null } | null> {
+  const [c] = await getAdminDB().select({ status: dutyCall.status, takenBy: dutyCall.takenBy }).from(dutyCall).where(and(eq(dutyCall.subject, subject), eq(dutyCall.kind, kind))).orderBy(desc(dutyCall.createdAt)).limit(1)
+  return c ?? null
 }
 
 /** What it was about is sorted: nobody else is called, and one nobody answered is off the board */

@@ -24,6 +24,8 @@ export interface TripDayRules {
   numberDays: number
   /** A driver's name, number and car are kept this long after the trip */
   driverDays: number
+  /** Whether what was typed about an incident is in the guest's copy of their data, and goes as they are forgotten */
+  guestData: 'off' | 'on'
 }
 
 export const TRIP_DAY_RULES: RuleGroup<TripDayRules> = {
@@ -44,7 +46,8 @@ export const TRIP_DAY_RULES: RuleGroup<TripDayRules> = {
     { key: 'standIns', kind: 'number', label: 'Partners to suggest in place of one that falls through', unit: 'count', min: 1, max: 10 },
     { key: 'hospitalKm', kind: 'number', label: 'A hospital counts as near a stop within', help: 'Further away, the page says so, and to ask 112 for the nearest.', unit: 'count', min: 5, max: 200 },
     { key: 'numberDays', kind: 'number', label: 'Ring the emergency numbers again after', unit: 'days', min: 7, max: 365 },
-    { key: 'driverDays', kind: 'number', label: 'Keep a driver\'s details after the trip for', unit: 'days', min: 1, max: 365 }
+    { key: 'driverDays', kind: 'number', label: 'Keep a driver\'s details after the trip for', unit: 'days', min: 1, max: 365 },
+    { key: 'guestData', kind: 'choice', label: 'What we type about an incident, when a guest asks for their data or to be forgotten', help: 'Off, their copy leaves incidents out, and the words go the night after they are forgotten.', options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On: in their copy, cleared at once' }] }
   ],
-  defaults: { callMinutes: 10, callRounds: 3, chaseMinutes: 60, chaseTimes: 3, nights: 'rest', nightFrom: 21 * 60, nightTo: 6 * 60, handMinutes: 10, standIns: 3, hospitalKm: 40, numberDays: 90, driverDays: 30 }
+  defaults: { callMinutes: 10, callRounds: 3, chaseMinutes: 60, chaseTimes: 3, nights: 'rest', nightFrom: 21 * 60, nightTo: 6 * 60, handMinutes: 10, standIns: 3, hospitalKm: 40, numberDays: 90, driverDays: 30, guestData: 'off' }
 }

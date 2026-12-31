@@ -6,12 +6,15 @@ import { countsAsUse } from '../../../catalogue/server/utils/planQuote'
 import { keptChecks } from '../../../catalogue/server/utils/partnerChecks'
 import { daysBetween } from '../../../booking/shared/utils/payouts'
 import { creditOwed } from '../../../booking/server/utils/credit'
+import { longestWait } from '../../../booking/server/utils/reviewReplyRead'
 import { unsentSql } from '../../../booking/server/utils/changesOwedBack'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
+import { comeBackCounts } from '../../../messaging/server/utils/comeBackDue'
 import { atlasMeasure } from '../../../field/server/utils/atlas'
 import { tipShareParts, tipVerdictParts } from '../../../field/server/utils/tipMeasure'
+import { triedAndSpent } from '../../../field/server/utils/scoutPayMeasure'
 import { driversWaiting } from '../../../tripdays/server/utils/tripDrivers'
 import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
 import { runInUse } from '../../../concierge/server/lib/deskProof'
@@ -23,6 +26,7 @@ import { liveEntries } from '../entries/entries'
 import { riskReviewParts } from '../utils/riskMeasure'
 import { correctiveParts } from '../utils/correctiveActionMeasure'
 import { ruleLimitsOn, rulesOn } from '../utils/rulebook'
+import { channelCostParts } from '../utils/channelCost'
 import { is, LOOKS_BACK, lastDays, lastMonths, lastQuarter, monthOf, monthSoFar, no, refundsByPartner, share, sharesOf, tripKind, wholeMonths, type Dates, type Worked } from '../../shared/measures/sums'
 import { bookingsMoney, inDates, keptOn, moneyFor, notListedYet, type Money, type PaidBooking } from './money'
 
@@ -239,7 +243,7 @@ export async function adsNeedRatings(a: Ask): Promise<Worked[]> {
 /** R10: what our offer codes took off bookings made this month so far, as uses are counted (`countsAsUse`): a no, a full refund or a quote gives its back. Friends' codes, founding invitations and affiliates' links have limits of their own */
 export async function codesBudget(a: Ask): Promise<Worked[]> {
   const { from, to } = monthSoFar(a.day)
-  return [is('', 'pesewas', await count(sql`select coalesce(sum(discount_pesewas), 0) as n from booking where promo_code is not null and exists (select 1 from promo_code p where p.code = booking.promo_code and p.kind = 'offer' and not p.founding) and ${countsAsUse} and (created_at at time zone 'UTC')::date between ${from}::date and ${to}::date`))]
+  return [is('', 'pesewas', await count(sql`select coalesce(sum(discount_pesewas - organiser_reward_pesewas), 0) as n from booking where promo_code is not null and exists (select 1 from promo_code p where p.code = booking.promo_code and p.kind = 'offer' and not p.founding) and ${countsAsUse} and (created_at at time zone 'UTC')::date between ${from}::date and ${to}::date`))]
 }
 /** R11: of the guests (by phone, else email) and of the companies who first paid for a booking in the 12 months, the share who did so twice or more */
 export async function repeatRate12m(a: Ask): Promise<Worked[]> {
@@ -252,24 +256,38 @@ export async function repeatRate12m(a: Ask): Promise<Worked[]> {
   }
   return [again('guests', mine.filter(b => !b.companyId).map(b => b.person)), again('companies', mine.map(b => b.companyId))]
 }
+/** For R11's come-back playbooks, now: guests who agreed to offers and are due a message, by rule (#1099, D510). How the rule is doing is `repeat_rate_12m`'s */
+export async function comeBacksWaiting(_: Ask): Promise<Worked[]> {
+  return (await comeBackCounts()).map(c => is(c.key, 'count', c.n))
+}
 /**
  * R12: for every hundred group trips in six months, the people who went and
  * then started a plan of their own (0.3 a trip is 30). A plan's people are
  * forgotten some weeks after it (System → Guests and data), so only trips
- * whose people are still known count, on both sides.
+ * whose people are still known count, on both sides. `people`: of the
+ * people on them who had never planned one, the share who did once it was paid
+ * (#1100, D494).
  */
 export async function groupLoop6m(a: Ask): Promise<Worked[]> {
   const dates = lastMonths(a.day, 6)
   const trips = [...new Set((await a.paid()).filter(b => b.groupId && inDates(b.onDate, dates)).map(b => b.groupId!))]
-  if (!trips.length) return [no('', 'hundredths', 'no_trips')]
+  if (!trips.length) return [no('', 'hundredths', 'no_trips'), no('people', 'bp', 'no_trips')]
   const [r] = await rowsOf<{ trips: string, started: string }>(sql`
     with known as (select g.id, g.on_date from group_plan g where g.id in (${sql.join(trips.map(t => sql`${t}::uuid`), sql`, `)}) and g.forgotten_at is null),
       went as (select m.phone, min(k.on_date) as on_date from known k join group_member m on m.group_id = k.id where m.role = 'member' and m.phone is not null and m.left_at is null group by m.phone)
     select (select count(*) from known) as trips, count(*) as started from went w
     where exists (select 1 from group_member o join group_plan g on g.id = o.group_id where o.role = 'organiser' and o.phone = w.phone and (g.created_at at time zone 'UTC')::date between w.on_date and ${a.day}::date)
       and not exists (select 1 from group_member o join group_plan g on g.id = o.group_id where o.role = 'organiser' and o.phone = w.phone and (g.created_at at time zone 'UTC')::date < w.on_date)`)
+  // From the day the trip was first paid, which may be weeks before it; someone who had planned one already is no new organiser, on either side
+  const paidOn = new Map<string, string>()
+  for (const b of await a.paid()) if (b.groupId && trips.includes(b.groupId) && b.day < (paidOn.get(b.groupId) ?? '9999')) paidOn.set(b.groupId, b.day)
+  const [p] = await rowsOf<{ people: string, started: string }>(sql`
+    with paid (id, day) as (values ${sql.join([...paidOn].map(([id, day]) => sql`(${id}::uuid, ${day}::date)`), sql`, `)}),
+      went as (select m.phone, min(d.day) as day from paid d join group_plan g on g.id = d.id join group_member m on m.group_id = d.id where g.forgotten_at is null and m.role = 'member' and m.phone is not null and m.left_at is null group by m.phone),
+      own as (select w.phone, min((g.created_at at time zone 'UTC')::date) as first from went w join group_member o on o.phone = w.phone and o.role = 'organiser' join group_plan g on g.id = o.group_id where (g.created_at at time zone 'UTC')::date <= ${a.day}::date group by w.phone)
+    select count(*) as people, count(own.first) as started from went w left join own on own.phone = w.phone where own.first is null or own.first >= w.day`)
   const [known, started] = [Number(r!.trips), Number(r!.started)]
-  return [known ? { part: '', unit: 'hundredths', value: Math.round(started * 100 / known), top: started, bottom: known } : no('', 'hundredths', 'forgotten')]
+  return [known ? { part: '', unit: 'hundredths', value: Math.round(started * 100 / known), top: started, bottom: known } : no('', 'hundredths', 'forgotten'), known ? share('people', Number(p!.started), Number(p!.people), 'no_guests') : no('people', 'bp', 'forgotten')]
 }
 /**
  * R36: each outside channel's share of the bookings of 90 days, and direct.
@@ -355,9 +373,12 @@ export async function bookingsPerPartner(a: Ask): Promise<Worked[]> {
   if (!rows.length) return [no('', 'count', 'no_stops')]
   return [is('', 'count', Math.min(...rows.map(r => Number(r.n)))), ...rows.map(r => is(`partner:${r.id}`, 'count', Number(r.n)))]
 }
-/** R22: scouts and their packs aren't in the app yet */
-export async function costPerTestedExperience(_: Ask): Promise<Worked[]> {
-  return [no('', 'pesewas', 'not_built'), no('first_time', 'bp', 'not_built')]
+/** R22: in the last whole month, what scouts were paid (first bookings aside) for each experience tried in person, and the share of first packs that passed (#1107) */
+export async function costPerTestedExperience(a: Ask): Promise<Worked[]> {
+  const { cost, whole, tried, packs, right } = await triedAndSpent(wholeMonths(a.day, 1))
+  // Trying something nobody was paid for through the app isn't free: it says so, never 0. Nor when only part of the month's pay is here, or more was taken back than earned
+  const each: Worked = !tried ? { ...no('', 'pesewas', 'nothing_tried'), top: cost, bottom: 0 } : !whole || cost <= 0 ? no('', 'pesewas', 'no_scout_pay') : { ...is('', 'pesewas', Math.round(cost / tried)), top: cost, bottom: tried }
+  return [each, share('first_time', right, packs, 'no_packs')]
 }
 
 // ---------------------------------------------------------------- the atlas (#1109)
@@ -413,9 +434,10 @@ export async function reviewAsked(a: Ask): Promise<Worked[]> {
   const mine = rows.filter(r => !isQuiet(r.theme))
   return [share('', mine.filter(r => r.asked).length, mine.length, 'no_trips')]
 }
-/** R29's reply: replies to reviews aren't in the app yet */
+/** R29's reply, now: how long the oldest words nobody has answered have waited, and of how many bookings (#1098, D492) */
 export async function reviewReply(_: Ask): Promise<Worked[]> {
-  return [no('', 'hours', 'not_built')]
+  const w = await longestWait()
+  return [!w ? no('', 'hours', 'replies_off') : w.hours == null ? no('', 'hours', 'none_waiting') : { ...is('', 'hours', w.hours), bottom: w.bookings }]
 }
 
 // ---------------------------------------------------------------- gates and stop rules
@@ -539,10 +561,12 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   refund_share_60d: { work: refundShare60d, hosts: true },
   company_overdue: { work: companyOverdue, now: true },
   company_concentration_12m: { work: companyConcentration12m },
-  cost_to_win: { work: costToWin },
+  // …and the days each logged campaign has been over it, while Channel cost is on (#1097, D501)
+  cost_to_win: { work: async a => [...await costToWin(a), ...await channelCostParts(a)] },
   ads_need_ratings: { work: adsNeedRatings, now: true },
   codes_budget: { work: codesBudget },
   repeat_rate_12m: { work: repeatRate12m, once: true },
+  come_backs_due: { work: comeBacksWaiting, now: true },
   group_loop_6m: { work: groupLoop6m, once: true },
   lead_next_step_age: { work: leadNextStepAge, now: true },
   quote_turnaround: { work: quoteTurnaround, now: true },
@@ -562,7 +586,7 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   driver_details_by: { work: driverDetailsBy, now: true },
   incident_first_response: { work: incidentFirstResponse, now: true },
   review_asked: { work: reviewAsked },
-  review_reply: { work: reviewReply },
+  review_reply: { work: reviewReply, now: true },
   gates: { work: gates, once: ['g2_partners', 'g2_companies'] },
   stop_rules: { work: stopRules },
   ai_spend: { work: aiSpend, now: true },

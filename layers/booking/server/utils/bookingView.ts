@@ -1,3 +1,4 @@
+import { ORGANISER_PLACE } from '../../../organisers/shared/utils/organiserReward'
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { booking, bookingLine, giftCard, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { FIRST_PAYMENT } from '../../shared/utils/guestBooking'
@@ -77,8 +78,10 @@ export async function bookingView(id: string) {
     currency: b.currency,
     totalPesewas: b.totalPesewas,
     /** An offer code and what it took off (#275, D100); the lines add up to total + discount */
-    promoCode: b.codeTerms?.kind === 'affiliate' ? null : b.promoCode,
+    promoCode: b.codeTerms?.kind === 'affiliate' || b.promoCode === ORGANISER_PLACE ? null : b.promoCode,
     discountPesewas: b.discountPesewas,
+    /** The part of it that is the organiser's place (#1100, D493) */
+    organiserRewardPesewas: b.organiserRewardPesewas,
     /** What we ask of a founding guest in return (#65, D315), as it was when they booked */
     foundingAsks: b.codeTerms?.kind === 'founding' ? String(b.codeTerms.asks ?? '') || null : null,
     /** The taxes in the total, as guests may see them (#549, D215): null when it carries none */
