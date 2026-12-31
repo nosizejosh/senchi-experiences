@@ -22,10 +22,11 @@ const PAGE = 'https://example.com/a'
 
 /** The least each may be given */
 const LEAST: Record<OpsToolName, Record<string, unknown>> = {
-  read_rules: {}, read_measures: {}, read_statuses: {}, read_pipeline: {}, read_atlas: {}, read_tasks: {},
+  read_rules: {}, read_measures: {}, read_statuses: {}, read_pipeline: {}, read_atlas: {}, read_tasks: {}, read_asks: {},
   create_draft: { kind: 'post', title: 'A title', body: 'Words' }, create_task: { title: 'Do this' },
   create_lead: { kind: 'company', name: 'Volta Foods', source: PAGE, why: 'They plan a team day.' },
-  create_atlas_entry: { name: 'Kente weaving', kind: 'craft', source: PAGE, why: 'Weavers show their looms.' }
+  create_atlas_entry: { name: 'Kente weaving', kind: 'craft', source: PAGE, why: 'Weavers show their looms.' },
+  propose_atlas_lead: { name: 'Kente weaving', kind: 'craft', source: PAGE, why: 'Weavers show their looms.' }
 }
 /** What a person decides, that no desk may bring */
 const NOT_THEIRS = {
@@ -36,8 +37,8 @@ const NOT_THEIRS = {
 describe('what a desk may call', () => {
   it('is this list: a new tool is added here by a person who looked at what it does', () => {
     expect(Object.entries(OPS_TOOLS).map(([n, t]) => `${t.kind} ${n}`)).toEqual([
-      'reads read_rules', 'reads read_measures', 'reads read_statuses', 'reads read_pipeline', 'reads read_atlas', 'reads read_tasks',
-      'drafts create_draft', 'drafts create_task', 'drafts create_lead', 'drafts create_atlas_entry'
+      'reads read_rules', 'reads read_measures', 'reads read_statuses', 'reads read_pipeline', 'reads read_atlas', 'reads read_tasks', 'reads read_asks',
+      'drafts create_draft', 'drafts create_task', 'drafts create_lead', 'drafts create_atlas_entry', 'drafts propose_atlas_lead'
     ])
     expect(isOpsTool('toString')).toBe(false)
   })
@@ -91,8 +92,8 @@ describe('nothing it does is more than a draft (#1092)', () => {
   })
   it('uses only these functions of the other layers', () => {
     const used = (f: string) => [...text(f).matchAll(/import (?!type)\{([^}]+)\} from '(?!~~)(\.\.[^']+)'/g)].flatMap(m => m[1]!.split(',').map(x => x.trim()).filter(x => x && !x.startsWith('type '))).sort()
-    expect(used(LEAVE)).toEqual(['AI_DESKS', 'AI_DESK_KEEPS', 'DRAFTS_SHOWN', 'PipelineError', 'addEntry', 'addLead', 'atlasOffice', 'leaveTask', 'publicUrl', 'scrubContact', 'trace', 'waitingCounts'])
-    expect(used(READS)).toEqual(['AI_DESKS', 'AI_DESK_KEEPS', 'atlasOffice', 'controlRoomWeek', 'latestMeasures', 'listLeads', 'theRulebook', 'waitingTasks'])
+    expect(used(LEAVE)).toEqual(['AI_DESKS', 'AI_DESK_KEEPS', 'DRAFTS_SHOWN', 'PipelineError', 'addEntry', 'addLead', 'atlasOffice', 'leaveTask', 'proposeFromDesk', 'publicUrl', 'scrubContact', 'trace', 'waitingCounts'])
+    expect(used(READS)).toEqual(['AI_DESKS', 'AI_DESK_KEEPS', 'asksForDesks', 'atlasOffice', 'controlRoomWeek', 'latestMeasures', 'listLeads', 'theRulebook', 'waitingTasks'])
   })
   it('no file of its sends, pays, publishes, asks a model or opens an address', () => {
     for (const f of files) expect(text(f), f).not.toMatch(/resend|emails\.send|sendSms|sendPush|sendWhatsApp|sendTemplate|notifyGuest|alertTeam|paystack|refund|usePayoutService|approve|askDesk|\$fetch|\bfetch\(|status: 'published'/i)

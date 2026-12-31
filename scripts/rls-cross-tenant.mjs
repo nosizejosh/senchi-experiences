@@ -367,6 +367,11 @@ try {
   check((await client.query(`SELECT count(*)::int AS n FROM field_verify WHERE organization_id = $1 AND stage = 'call'`, [A])).rows[0].n === 2, 'a pack that is sent waits for its call')
   check((await client.query(`SELECT count(*)::int AS n FROM atlas_entry WHERE organization_id = $1`, [A])).rows[0].n >= 3, 'the atlas has an entry for every prospect')
   await client.query(`INSERT INTO atlas_apart (a, b, organization_id) SELECT least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $3`, [atlas.rows[0].id, atlas.rows[1].id, A])
+  // Leads for it (#1111, D499, D500): 82Brands' own
+  await client.query(`INSERT INTO atlas_lead_page (id, organization_id, kind, title, url) VALUES ($1, $2, 'register', 'RLS check', 'https://example.com')`, [id(), A])
+  await client.query(`INSERT INTO atlas_lead (id, organization_id, side, name, key, why) VALUES ($1, $2, 'guests', 'RLS check', 'rls check', 'x')`, [id(), A])
+  await client.query(`INSERT INTO atlas_ask (organization_id, topic, asker, via, month, on_date) VALUES ($1, 'rls check', repeat('a', 64), 'planner', date_trunc('month', current_date), current_date)`, [A])
+  await client.query(`INSERT INTO atlas_lead_report (organization_id, month, report) VALUES ($1, '2026-01-01', '{}')`, [A])
 
   // Open data to begin from (#1306, D482): no organisation's, and nobody's to read
   await client.query(`INSERT INTO starter_place (id, use, what, name, lat, lng) VALUES ('gh_pl_rlscheck0001', 'see', 'Sight', 'RLS check', 6.2, 0.1)`)
@@ -412,6 +417,10 @@ try {
     ['atlas_entry', 0, 0, 0, 0],
     ['atlas_apart', 0, 0, 0, 0],
     ['atlas_category', 0, 0, 0, 0],
+    ['atlas_lead_page', 0, 0, 0, 0],
+    ['atlas_lead', 0, 0, 0, 0],
+    ['atlas_ask', 0, 0, 0, 0],
+    ['atlas_lead_report', 0, 0, 0, 0],
     ['our_place', 0, 0, 0, 0],
     ['starter_place', 0, 0, 0, 0],
     ['starter_run', 0, 0, 0, 0],

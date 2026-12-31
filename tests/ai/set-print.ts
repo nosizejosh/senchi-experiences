@@ -12,6 +12,8 @@ import type { AiDeskId } from '../../layers/concierge/shared/utils/aiDesks'
 const SHARED = ['tests/ai/cases.ts', 'tests/ai/run.ts', 'tests/ai/engine.ts', 'tests/ai/sets/build.ts', 'layers/concierge/server/utils/conciergeModels.ts', 'layers/concierge/server/utils/deskCall.ts', 'layers/concierge/server/utils/conciergeTools.ts', 'layers/concierge/server/utils/deskTools.ts', 'layers/concierge/server/lib/quoteWords.ts']
 /** What else a desk's cases are made of, or held to: its own work beside the gateway's */
 const MORE: Partial<Record<AiDeskId, string[]>> = {
+  // Leads for the atlas (#1111): what the desk is asked, and what is kept of its answer
+  supply: ['layers/field/shared/utils/atlasDiscovery.ts'],
   sales: ['tests/ai/sets/salesWork.ts', 'layers/pipeline/server/lib/salesDeskWork.ts', 'layers/pipeline/shared/utils/salesDesk.ts']
 }
 export const setFiles = (desk: AiDeskId) => [...SHARED, `tests/ai/sets/${desk}.ts`, ...(MORE[desk] ?? [])]

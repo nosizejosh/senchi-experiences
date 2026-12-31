@@ -14,10 +14,12 @@ export const OPS_TOOLS = {
   read_pipeline: { kind: 'reads', label: 'Pipeline', does: 'Leads by stage and next step, never who to ask for or a note' },
   read_atlas: { kind: 'reads', label: 'Atlas', does: 'Experiences by name, kind, area and stage, never a contact, a rate or a pin' },
   read_tasks: { kind: 'reads', label: 'Tasks', does: 'The titles of what this desk has left that still waits for a person' },
+  read_asks: { kind: 'reads', label: 'What guests look for', does: 'Things enough guests looked for or wished for that we don\'t sell, and occasions they wait for. Counts, never who' },
   create_draft: { kind: 'drafts', label: 'Leave a draft', does: 'Words for a person to copy and use, or drop, on this page' },
   create_task: { kind: 'drafts', label: 'Leave a task', does: 'A task under this desk in System → AI desks' },
   create_lead: { kind: 'drafts', label: 'Add a lead', does: 'A lead at Found, with no owner, in System → Pipeline' },
-  create_atlas_entry: { kind: 'drafts', label: 'Add to the atlas', does: 'An experience we have only heard of, in System → Atlas' }
+  create_atlas_entry: { kind: 'drafts', label: 'Add to the atlas', does: 'An experience we have only heard of, in System → Atlas' },
+  propose_atlas_lead: { kind: 'drafts', label: 'Propose an atlas lead', does: 'A lead to say yes or no to, in System → Atlas leads. No entry until somebody says yes' }
 } as const satisfies Record<string, { kind: OpsToolKind, label: string, does: string }>
 
 export type OpsToolName = keyof typeof OPS_TOOLS

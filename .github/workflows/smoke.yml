@@ -1606,6 +1606,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/sales-desk-check.mjs http://localhost:3000
 
+      - name: Leads for the atlas, from pasted pages and what guests looked for (#1111, D499, D500)
+        if: matrix.group == 'company'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== atlas leads: off by default, a page as someone else's words, a yes only heard of, counts nobody can be told by"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/atlas-leads-check.mjs http://localhost:3000
+
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
         if: matrix.group == 'people'
         run: |

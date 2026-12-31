@@ -31,6 +31,7 @@ export const OPS_ARGS = {
     limit: rows
   }).strict(),
   read_tasks: z.object({}).strict(),
+  read_asks: z.object({}).strict(),
   create_draft: z.object({
     kind: z.enum(Object.keys(OPS_DRAFT_KINDS) as [OpsDraftKind, ...OpsDraftKind[]]),
     title: words(OPS_TEXT.title, 'What it is, in a few words'),
@@ -53,6 +54,13 @@ export const OPS_ARGS = {
     area: z.string().max(100).optional().describe('An open area by its name, when it is in one'),
     source: page.describe('The public page you read about it on'),
     why: words(600, 'What happens there, and why it might be worth a scout\'s visit')
+  }).strict(),
+  propose_atlas_lead: z.object({
+    name: words(ATLAS_TEXT.name, 'What the page calls it', 3),
+    kind: z.string().max(40).describe('A kind by its key, as read_atlas lists them'),
+    source: page.describe('The public page you read about it on'),
+    quote: words(300, 'The page\'s own words that show what happens there', 12).optional(),
+    why: words(300, 'Why a visitor might like it, in a sentence')
   }).strict()
 } as const satisfies Record<OpsToolName, z.ZodType>
 export type OpsArgs<K extends OpsToolName> = z.infer<typeof OPS_ARGS[K]>

@@ -290,8 +290,8 @@ async function mustExist(tx: FieldTx, orgId: string, f: AtlasChange) {
   if (f.productId && !(await tx.select({ id: product.id }).from(product).where(and(eq(product.id, f.productId), ne(product.inStay, 'only'))).limit(1)).length) throw atlasRefusal(422, 'Choose a product.')
 }
 
-/** Adds one: only a name and what it is are needed. Answers with the entry it is, which is another's when it was known already. `by`: nobody, when a desk outside the app read of it (`lead`, #1092) */
-export async function addEntry(by: string | null, given: AtlasChange & { source: 'office' | 'catalogue' | 'lead' }) {
+/** Adds one: only a name and what it is are needed. Answers with the entry it is, which is another's when it was known already. `by`: nobody, when a desk outside the app read of it (`lead`, #1092). `within`: what has to happen with it or not at all */
+export async function addEntry(by: string | null, given: AtlasChange & { source: 'office' | 'catalogue' | 'lead' }, within?: (tx: FieldTx, id: string) => Promise<void>) {
   const { source, ...rest } = given
   const org = await platformOrg()
   if (rest.productId && !rest.name) rest.name = (await getAdminDB().select({ name: product.name }).from(product).where(eq(product.id, rest.productId)).limit(1))[0]?.name.slice(0, ATLAS_TEXT.name) ?? null
@@ -309,6 +309,7 @@ export async function addEntry(by: string | null, given: AtlasChange & { source:
     const [row] = await tx.insert(atlasEntry).values({ ...f, source, organizationId: org.id, createdBy: by, verifiedBy: f.verifiedOn ? by : null, triedBy: f.triedOn ? by : null }).returning({ id: atlasEntry.id })
     await trace({ action: 'atlas.added', level: 'platform', userId: by, subject: { type: 'atlas_entry', id: row!.id }, facts: { source, category: f.category } }, tx)
     const id = await settle(tx, org.id, row!.id, by, settings)
+    await within?.(tx, id)
     return { id, merged: id !== row!.id }
   }).catch(taken)
 }
