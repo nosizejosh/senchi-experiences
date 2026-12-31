@@ -188,7 +188,7 @@ function cedisOnly() {
               <span class="min-w-0 flex-1">
                 <span class="block font-bold">{{ s.name }}</span>
                 <span class="block text-sm">{{ travelWords(s.minutes) }}<template v-if="s.minutes >= 5"> by road</template></span>
-                <span class="block truncate text-sm text-ds-ink-muted">{{ s.what }}</span>
+                <span class="block text-sm text-ds-ink-muted">{{ s.what }}</span>
               </span>
               <svg v-if="s.town" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
             </component>
