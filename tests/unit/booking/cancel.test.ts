@@ -128,6 +128,20 @@ describe('splitting a refund over payments', () => {
   it('one payer, several payments: unchanged, newest first', () => {
     expect(splitRefund(25_000, [{ ...pay('a', 30_000, '2027-01-01T00:00:00Z'), payerId: 'p1' }, { ...pay('b', 30_000, '2027-01-02T00:00:00Z'), payerId: 'p1' }]).map(x => [x.id, x.amountPesewas])).toEqual([['b', 25_000]])
   })
+  it('comes out the same whatever order the payments are read in (#1310)', () => {
+    const at = '2027-01-02T00:00:00Z'
+    const three = [
+      { ...pay('a', 10_000, '2027-01-01T00:00:00Z'), payerId: 'ama' },
+      { ...pay('k', 10_000, at), payerId: 'kwame' },
+      { ...pay('e', 10_000, at), payerId: 'esi' }
+    ]
+    const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+    // 100.01 over three equal payers: who paid first is asked for first, and the two odd pesewas go to the first two
+    for (const o of orders) expect(splitRefund(10_001, o.map(i => three[i]!)).map(x => [x.id, x.amountPesewas]), o.join()).toEqual([['a', 3_334], ['e', 3_334], ['k', 3_333]])
+    // One payer, two payments in the same moment: always the same one is refunded in part
+    const two = [pay('x', 5_000, at), pay('y', 5_000, at)]
+    for (const list of [two, [...two].reverse()]) expect(splitRefund(7_000, list).map(x => [x.id, x.amountPesewas])).toEqual([['y', 5_000], ['x', 2_000]])
+  })
   it('gives the date in Ghana', () => {
     expect(ghanaToday(new Date('2027-03-01T23:30:00Z'))).toBe('2027-03-01')
   })
