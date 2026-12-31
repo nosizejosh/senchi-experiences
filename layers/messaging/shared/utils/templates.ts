@@ -191,6 +191,13 @@ export const WHATSAPP_TEMPLATES = {
     examples: ['Lake cruise', 'Sat 13 Feb, 10:00', 'SNCH-7KQ2MD'],
     link: PARTNER_LINK
   },
+  gate_ask: {
+    to: 'partner',
+    when: 'A host asks a partner to pin the gate where guests meet them',
+    body: 'Help guests of {{name}} find {{1}}. Next time you\'re at your gate for {{2}}, open the link below and take its photo. It takes about a minute. The link works for {{3}} and needs no sign-in.',
+    examples: ['Gorge Walks', 'Guided gorge walk', '14 days'],
+    link: { text: 'Pin my gate', path: '/pin/', example: 'kX3bQ9' }
+  },
   partner_move: {
     to: 'partner',
     urgent: true,

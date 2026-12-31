@@ -46,7 +46,7 @@ async function readRows(orgId: string, db: Db): Promise<AtlasRow[]> {
   }).from(atlasEntry)
     .leftJoin(fieldProspect, eq(fieldProspect.id, atlasEntry.prospectId)).leftJoin(fieldPack, eq(fieldPack.prospectId, fieldProspect.id)).leftJoin(user, eq(user.id, fieldProspect.scoutId)).leftJoin(product, eq(product.id, atlasEntry.productId))
     .where(eq(atlasEntry.organizationId, orgId)).orderBy(asc(atlasEntry.createdAt), asc(atlasEntry.id))
-  const shots = await db.select({ id: fieldPhoto.prospectId, kind: fieldPhoto.kind, n: sql<number>`count(*)::int` }).from(fieldPhoto).where(eq(fieldPhoto.organizationId, orgId)).groupBy(fieldPhoto.prospectId, fieldPhoto.kind)
+  const shots = await db.select({ id: fieldPhoto.prospectId, kind: fieldPhoto.kind, n: sql<number>`count(*)::int` }).from(fieldPhoto).where(and(eq(fieldPhoto.organizationId, orgId), eq(fieldPhoto.isGate, false))).groupBy(fieldPhoto.prospectId, fieldPhoto.kind)
   const of = new Map(shots.map(s => [`${s.id} ${s.kind}`, s.n]))
   // What our call and our test said (#1106): the newest first
   const checks = Map.groupBy(await db.select({ prospectId: fieldVerify.prospectId, stage: fieldVerify.stage, calledAt: fieldVerify.calledAt, testedOn: fieldVerify.testedOn, failedAt: fieldVerify.failedAt, note: fieldVerify.testNote }).from(fieldVerify).where(eq(fieldVerify.organizationId, orgId)).orderBy(desc(fieldVerify.sentAt), desc(fieldVerify.createdAt)), c => c.prospectId)

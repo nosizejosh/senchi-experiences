@@ -13,6 +13,7 @@ import { PERCENT_RULES } from '../../shared/utils/percentRules'
 import { requireTwoStep } from '../../../booking/server/utils/twoStep'
 import { pricesToExplain } from '../../shared/utils/priceChange'
 import { keepPriceChange } from './priceHistory'
+import { meetAtTheirGate } from '../../../gates/server/utils/gates'
 import { canEditListing, EMPTY_LISTING, LISTING_SENDS_AN_HOUR, LISTINGS_OPEN_MAX, listingProblems, listingRows, listingSlug, LISTING_KINDS, LISTING_WORDS, partnersChanges, type ListingDetails, type ListingKind, type ListingStatus } from '../../shared/utils/partnerListing'
 
 /**
@@ -346,6 +347,8 @@ async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetai
     // On water or a guided tour: insurance and a licence on file before it can go on sale (D7), as the product page starts them
     needsLicence, requiredChecks: needsLicence ? ['gta_licence', 'insurance'] : [], ...over
   }).returning({ id: product.id, guestPricePesewas: product.guestPricePesewas })
+  // Their gate, once they have one, says where guests meet (#1307)
+  await meetAtTheirGate(tx, p!.id)
   await tx.insert(scheduleRule).values({ organizationId: hostId, productId: p!.id, daysOfWeek: x.days, startTimes: x.times, capacityPerSlot: x.places!, validFrom: ghanaToday() })
   return p!
 }
@@ -390,5 +393,7 @@ async function applyChange(tx: Tx, l: ListingRow, x: ListingDetails, deal: { rat
     minGuests: next.minGuests, maxGuests: next.maxGuests, noticeHours: next.noticeHours, outdoors: next.outdoors, photos: next.photos,
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, rateIsEstimate: next.rateIsEstimate, rateInWriting: next.rateInWriting, guestPricePesewas: next.guestPricePesewas
   }).where(eq(product.id, p.id))
+  // Their gate says where guests meet, whatever line this listing kept (#1307)
+  await meetAtTheirGate(tx, p.id)
   return { fields: [...changed], guestPricePesewas: next.guestPricePesewas }
 }

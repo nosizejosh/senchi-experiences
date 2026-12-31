@@ -109,6 +109,25 @@ describe('guests\' messages', () => {
     expect(own(guestNotice(n({ kind: 'balance_due', leftPesewas: 140000, balanceDueDate: '2027-02-06' })).template)[2]).toBe('today')
     expect(own(guestNotice(n({ kind: 'balance_due', leftPesewas: 140000, balanceDueDate: '2027-02-09' })).template)[2]).toBe('by Tue 9 Feb 2027')
   })
+  it('the morning says the way to the gate with its link; the days before say its name and no link (#1307, D485)', () => {
+    const at = 'https://showupandgo.example/at/gorge-walks/guided-gorge-walk'
+    const gate = { words: '80 m after the Total station, on your left from Accra. Blue gate. Hoot twice.', short: '80 m after the Total station, on your left from Accra.', link: at }
+    const meet = { time: '08:45', place: 'Gorge Walks\' gate, 80 m after the Total station, on your left from Accra', pickup: false, gate }
+    const link = `https://showupandgo.example/booking/SNCH-7KQ2MD?token=${'x'.repeat(50)}`
+    const today = guestNotice(n({ kind: 'trip_today', meet, link }))
+    expect(own(today.template)[1]).toBe(`Meet at 08:45, ${gate.words} ${at}`)
+    expect(today.sms).toContain(`Meet at 08:45, ${gate.words} ${at} SNCH-7KQ2MD.`)
+    expect(gsmText(today.sms).length).toBeLessThanOrEqual(306)
+    expect(own(guestNotice(n({ kind: 'trip_reminder', meet, link })).template)[2]).toBe(`Meet at 08:45 at ${meet.place}.`)
+    // Off sale since: the words, and no link that would say they take no guests
+    expect(meetWords({ ...meet, gate: { ...gate, link: null } }, true)).toBe(`Meet at 08:45, ${gate.words}`)
+    // A long line to look for would make a third part: it is left for the page
+    const long = `${gate.short} ${'Ring the bell by the small door, '.repeat(3)}`
+    const cut = guestNotice(n({ kind: 'trip_today', meet: { ...meet, gate: { ...gate, words: long } }, link }))
+    expect(cut.sms).toContain(`${gate.short} ${at}`)
+    expect(cut.sms).not.toContain('Ring the bell')
+    expect(own(cut.template)[1]).toContain('Ring the bell')
+  })
   it('good news ends with the line beside the name, a quiet occasion\'s own; anything else with the name alone (D420)', () => {
     const brand = { name: 'Site', short: 'Site', tagline: 'Have fun', quietTagline: 'Be there' }
     const last = (kind: GuestNotice['kind'], theme?: string) => guestNotice(n({ kind, brand, theme, waitingFor: 'partner', leftPesewas: 140000 })).text.split('\n').at(-1)

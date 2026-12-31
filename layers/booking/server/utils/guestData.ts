@@ -1,3 +1,4 @@
+import { forgetGates } from '../../../gates/server/utils/guestGate'
 import { WISHES_START } from '../../shared/utils/notes'
 import { and, eq, inArray, isNotNull, isNull, like, or, sql, type SQL } from 'drizzle-orm'
 import { booking, bookingLine, bookingNote, bookingPayer, groupAsk, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, stayOrder, stayOrderItem, stayTap, theme, tripRating, type MemberFlights } from '~~/server/database/schema'
@@ -386,6 +387,8 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
       await tx.update(bookingLine).set({ arrival: sql`${bookingLine.arrival} - 'flight'` }).where(and(inArray(bookingLine.bookingId, own), isNotNull(bookingLine.arrival)))
       // What they wrote on orders in their flat (#66): the orders and their money stay
       await tx.update(stayOrder).set({ note: null }).where(inArray(stayOrder.bookingId, own))
+      // Where the car fetches them (#1307): their own gate, its photo and its link
+      await forgetGates(tx, own)
       // Their words about each stop (#742): the stars stay, and say nothing about who gave them
       await tx.update(tripRating).set(FORGET_WORDS).where(inArray(tripRating.bookingId, own))
       // People around (#935): their name, what they were up for, their tables and asks
@@ -555,6 +558,7 @@ export async function retentionSweep(opts: { today?: string, dryRun?: boolean } 
         await tx.update(booking).set({ contactName: 'Forgotten guest', contactPhone: null, contactEmail: null, quoteNote: null, requestHash: 'forgotten', forgottenAt: at }).where(inArray(booking.id, own))
         await tx.update(bookingLine).set({ arrival: sql`${bookingLine.arrival} - 'flight'` }).where(and(inArray(bookingLine.bookingId, own), isNotNull(bookingLine.arrival)))
         await tx.update(stayOrder).set({ note: null }).where(inArray(stayOrder.bookingId, own))
+        await forgetGates(tx, own)
         // What they asked their host for in the planner (#865, D354): the guest's own words, so they go too. Staff's notes stay until asked (D147)
         await tx.update(bookingNote).set({ body: 'Cleared with the guest\'s details.' }).where(and(inArray(bookingNote.bookingId, own), isNull(bookingNote.authorId), like(bookingNote.body, `${WISHES_START}%`)))
       // Their words about each stop (#742): the stars stay, and say nothing about who gave them

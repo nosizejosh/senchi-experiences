@@ -139,7 +139,7 @@ export async function sendToPhone (t: LogTarget, phone: string | null, template:
  * Where a message that wasn't delivered goes now: the guest's number on the
  * booking or their own share; a partner's business number, for its stop or a
  * change it was asked for; for one about no booking, the sign-up's number
- * unless forgotten since, someone's on a shared plan or asking to join one, whoever is on duty, or the team's.
+ * unless forgotten since, someone's on a shared plan or asking to join one, whoever is on duty, a partner asked to pin its gate, or the team's.
  */
 async function numberFor (row: { bookingId: string | null, lineId: string | null, audience: string | null, toHash: string | null, kind: string, subject: string }): Promise<string | null> {
   const db = getAdminDB()
@@ -149,6 +149,9 @@ async function numberFor (row: { bookingId: string | null, lineId: string | null
     : ((row.kind === 'duty_page'
         // Whoever was called, while they are still on the roster (#1112)
         ? await db.execute(sql`select phone from duty_person where ended_at is null`)
+        : row.kind === 'gate_ask'
+        // The partner whose gate it is, while the link still works (#1307)
+        ? await db.execute(sql`select pp.whatsapp_contact as phone from gate_ask a join product p on p.id = a.product_id join partner_profile pp on pp.organization_id = p.supplier_organization_id where a.id = ${id}::uuid and a.stopped_at is null and a.ends_at > now()`)
         : row.kind === 'occasion_open'
         ? await db.execute(sql`select phone from interest_signup where id = ${id}::uuid and forgotten_at is null`)
         : row.kind.startsWith('plan_')
@@ -269,6 +272,7 @@ export async function sweepCovers (t: CoverTimes): Promise<string[]> {
       and (m.kind <> 'duty_page' or exists (select 1 from duty_call c where c.id::text = split_part(m.subject, ':', 1) and c.status in ('calling', 'nobody')))
       and (m.kind <> 'driver_details' or exists (select 1 from trip_driver d join booking_line l on l.id = d.booking_line_id where m.subject = l.id::text || ':' || d.version::text || ':' || l.on_date::text))
       and (m.kind <> 'driver_ask' or exists (select 1 from booking_line l where l.id = m.line_id and l.status in ('held', 'quoted', 'accepted') and not exists (select 1 from trip_driver d where d.booking_line_id = l.id)))
+      and (m.kind <> 'gate_ask' or ${t.daytime} and exists (select 1 from gate_ask a where a.id::text = m.subject and a.stopped_at is null and a.used_at is null and a.ends_at > now()))
       and (m.kind <> 'occasion_open' or ${t.daytime} and exists (select 1 from interest_signup i join theme t on t.id = i.theme_id where i.id::text = split_part(m.subject, ':', 1) and i.forgotten_at is null and t.opened_at is not null))
     limit 50`)).rows as Array<{ id: string }>
   const out: string[] = []

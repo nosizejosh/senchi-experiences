@@ -186,6 +186,17 @@ describe('hard blocks in the code (D88)', () => {
     expect(getTableConfig(schema.interestSignup).foreignKeys.map(fk => fk.onDelete)).toEqual(['restrict'])
   })
 
+  it('a link to pin a gate goes to the partner\'s number on file alone, and a guest\'s own gate is deleted only by them, by being forgotten, or after the trip (#1307, D484, D485)', () => {
+    const ask = readFileSync(join(root, 'layers/gates/server/api/host/[slug]/products/[id]/gate/ask.post.ts'), 'utf8')
+    // The request says whether to send, never to whom or what
+    expect(ask).toMatch(/requireHostAccess\(event, \{ write: true \}\)[\s\S]*z\.object\(\{ send: z\.boolean\(\) \}\)\.strict\(\)|z\.object\(\{ send: z\.boolean\(\) \}\)\.strict\(\)[\s\S]*requireHostAccess\(event, \{ write: true \}\)/)
+    expect(readFileSync(join(root, 'layers/gates/server/utils/gateAsk.ts'), 'utf8')).toMatch(/phone: partnerProfile\.whatsappContact[\s\S]*sendToPhone\(\{[^}]*kind: 'gate_ask'[^}]*\}, p\.phone,/)
+    // One statement deletes a gate, and only a guest's
+    const deletes = files.flatMap(f => (f.text.match(/delete from gate\b[^`]*|\.delete\(gate\)/gi) ?? []).map(d => `${f.file}: ${d}`))
+    expect(deletes).toHaveLength(1)
+    expect(deletes[0]).toMatch(/guestGate\.ts: delete from gate g [\s\S]*g\.kind = 'guest'/)
+  })
+
   it('keeps Better-Auth\'s organisation delete switched off', () => {
     expect(readFileSync(join(root, 'server/utils/auth.ts'), 'utf8')).toMatch(/disableOrganizationDeletion: true/)
   })

@@ -7,6 +7,7 @@ import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { layoutDay, type LayoutStop, type StopKind } from '../../../../catalogue/shared/utils/dayLayout'
 import { TRIP_STATUSES, linesToLayout, tripStops } from '../../../shared/utils/tripCard'
 import { retentionOf } from '../../utils/retentionPeriods'
+import { stopPlaces } from '../../../../gates/server/utils/gates'
 import { checkTripToken, tripCode } from '../../utils/tripLink'
 
 /**
@@ -40,9 +41,11 @@ export default defineEventHandler(async (event) => {
   const kept = lines.filter(l => l.status !== 'cancelled' && l.status !== 'declined')
   const ids = kept.map(l => l.productId).filter((x): x is string => !!x)
   const products = ids.length
-    ? await db.select({ id: product.id, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, photos: product.photos, lat: product.lat, lng: product.lng, pickupWaitMinutes: product.pickupWaitMinutes, airportDropoff: product.airportDropoff }).from(product).where(and(inArray(product.id, ids), eq(product.status, 'published')))
+    ? await db.select({ id: product.id, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, photos: product.photos, lat: product.lat, lng: product.lng, pickupWaitMinutes: product.pickupWaitMinutes, airportDropoff: product.airportDropoff, status: product.status }).from(product).where(inArray(product.id, ids))
     : []
   const byId = new Map(products.map(p => [p.id, p]))
+  // Where to go now, on sale or not (#1307): they have booked it. Off sale, its photos and times are the partner's again
+  const places = await stopPlaces(products)
   const [t] = await db.select({ name: theme.name, content: theme.content, tokens: theme.tokens }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
 
   // An airport pick-up's arrivals open the day as they did in the plan (#540); the flight itself never goes on the card
@@ -50,9 +53,9 @@ export default defineEventHandler(async (event) => {
     const p = byId.get(l.productId ?? '')
     return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, out: p?.airportDropoff ?? false, arrival: l.arrival ? { at: l.arrival.at, out: l.arrival.out, nextDay: l.arrival.nextDay, ride: l.arrival.ride } : null }
   }))
-  const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined, ...layoutRulesOf(b.rules) }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
+  const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined, ...layoutRulesOf(b.rules) }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, places.get(l.productId ?? '') ?? null])))
   const content = (t?.content ?? {}) as { tagline?: string, share?: { title?: string, invite?: string, cover?: string } }
-  const firstPhoto = kept.map(l => byId.get(l.productId ?? '')?.photos?.[0]).find(Boolean) ?? null
+  const firstPhoto = kept.map(l => byId.get(l.productId ?? '')).find(p => p?.status === 'published' && p.photos?.[0])?.photos?.[0] ?? null
 
   setHeader(event, 'cache-control', 'private, max-age=60')
   return {

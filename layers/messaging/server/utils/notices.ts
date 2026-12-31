@@ -16,6 +16,7 @@ import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 import { meetPoint } from '../../../booking/shared/utils/tripCard'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
+import { gateSentence } from '../../../gates/shared/utils/gate'
 import { guestNotice, type GuestNotice, type NoticeKind } from '../../shared/utils/guestMessages'
 import { MESSAGE_RULES, type MessageRules } from '../../shared/utils/messageRules'
 import { inDaylight, morningDue, reminderDue } from '../../shared/utils/noticeTimes'
@@ -74,8 +75,9 @@ export async function toTell<T extends { subject: string }>(kind: string, all: T
 async function meetOf(b: Booking): Promise<GuestNotice['meet']> {
   const stops = await liveStops({ id: b.id, onDate: b.onDate, nights: b.nights, organizationId: b.organizationId }, { withPhones: true })
   const first = stops.find(s => s.date === b.onDate)
-  const meet = meetPoint(stops.filter(s => s.date === b.onDate).map(s => ({ product: '', time: s.time, label: s.label, date: s.date, day: 0, place: s.place, transfer: s.transfer })))
-  return meet ? { ...meet, driver: meet.pickup ? first?.who ?? null : null, phone: meet.pickup ? first?.phone ?? null : null } : null
+  const meet = meetPoint(stops.filter(s => s.date === b.onDate).map(s => ({ product: '', time: s.time, label: s.label, date: s.date, day: 0, place: s.place, transfer: s.transfer, at: s.at, gate: s.gate })))
+  const { base } = receiptSettings()
+  return meet ? { time: meet.time, place: meet.place, pickup: meet.pickup, gate: meet.gate ? { words: gateSentence(meet.gate.view), short: gateSentence({ ...meet.gate.view, look: null }), link: meet.gate.path ? `${base}${meet.gate.path}` : null } : null, driver: meet.pickup ? first?.who ?? null : null, phone: meet.pickup ? first?.phone ?? null : null } : null
 }
 
 /** `more` is worked out only for a message that is going */

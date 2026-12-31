@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { booking, tripDriver } from '~~/server/database/schema'
+import { booking, gate, tripDriver } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { MessageRetry, notifyGuest, type DispatchResult } from '~~/server/utils/notify'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -9,6 +9,7 @@ import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { linkKeep } from '../../../booking/server/utils/retentionPeriods'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
+import { guestGateOpens } from '../../../gates/server/utils/guestGate'
 import { logLedger } from '../../../messaging/server/utils/notices'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { ruleLimits } from '../../../rules/server/utils/rulebook'
@@ -202,11 +203,14 @@ export async function partnerPickups(orgId: string, now = new Date()) {
   const stops = (await dayStops(sql`(l.supplier_organization_id = ${orgId}::uuid or l.organization_id = ${orgId}::uuid) and p.kind = 'transfer' and l.on_date >= ${accraDay(now)}::date and ${GOING_AHEAD} and ${ON_IT} and b.forgotten_at is null`)).filter(s => entersDriver(s, orgId)).slice(0, 100)
   const times = await plannedTimes(stops)
   const { by } = await ruleLimits('R27')
+  const pinned = new Map((stops.length ? await getAdminDB().select({ line: gate.bookingLineId }).from(gate).where(inArray(gate.bookingLineId, stops.map(s => s.lineId))) : []).map(g => [g.line!, true]))
   const pickups = []
   for (const s of stops) {
     const d = await driverOf(s.lineId)
     const at = times.get(s.lineId)
-    pickups.push({ lineId: s.lineId, code: s.code, label: s.label, date: at?.date ?? s.onDate, time: at?.time || s.startTime, units: s.units, unitLabel: s.unitLabel, surprise: s.surprise, driver: d ? { name: d.name, phone: d.phone, car: d.car, withGuest: withTheGuest(d, s.onDate) } : null })
+    // The guest has said where the car finds them (#1307): the link is asked for by itself, on the day
+    const own = pinned.get(s.lineId)
+    pickups.push({ gate: own ? { open: guestGateOpens(s.onDate, now) } : null, lineId: s.lineId, code: s.code, label: s.label, date: at?.date ?? s.onDate, time: at?.time || s.startTime, units: s.units, unitLabel: s.unitLabel, surprise: s.surprise, driver: d ? { name: d.name, phone: d.phone, car: d.car, withGuest: withTheGuest(d, s.onDate) } : null })
   }
   return { by: Number(by), pickups }
 }

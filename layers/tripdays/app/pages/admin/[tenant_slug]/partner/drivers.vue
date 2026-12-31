@@ -5,7 +5,7 @@ import { fetchProblem } from '../../../../../../booking/shared/utils/staff'
 import { ruleClockWords } from '../../../../../../shared/shared/utils/ruleSettings'
 import { boardDay } from '../../../../../shared/utils/tripBoard'
 
-interface Pickup { lineId: string, code: string, label: string, date: string, time: string, units: number | null, unitLabel: string | null, surprise: boolean, driver: { name: string, phone: string, car: string, withGuest: boolean } | null }
+interface Pickup { lineId: string, code: string, label: string, date: string, time: string, units: number | null, unitLabel: string | null, surprise: boolean, driver: { name: string, phone: string, car: string, withGuest: boolean } | null, /** The guest pinned where the car finds them; its link opens on the day (#1307) */ gate: { open: boolean } | null }
 const route = useRoute()
 const toast = useToast()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -20,6 +20,22 @@ const last = ref({ name: '', phone: '', car: '' })
 function edit(p: Pickup) {
   draft.value = p.driver ? { name: p.driver.name, phone: p.driver.phone, car: p.driver.car } : { ...last.value }
   editing.value = p
+}
+/** The guest's own gate, for the driver alone: given when asked for, on the day, and written down */
+const gates = ref<Record<string, string>>({})
+async function guestGate(p: Pickup) {
+  try {
+    const { path } = await $fetch<{ path: string }>(`/api/partner/${slug.value}/drivers/${p.lineId}/gate`, { method: 'POST' })
+    gates.value = { ...gates.value, [p.lineId]: `${location.origin}${path}` }
+  }
+  catch (e) { toast.add({ title: 'Not opened', description: fetchProblem(e).message, color: 'error' }) }
+}
+async function copyGate(url: string) {
+  try {
+    await navigator.clipboard.writeText(url)
+    toast.add({ title: 'Copied. Send it to the driver and nobody else.', color: 'success' })
+  }
+  catch { toast.add({ title: 'Copying isn\'t allowed here', description: 'Press and hold the link to copy it.', color: 'warning' }) }
 }
 async function save() {
   busy.value = true
@@ -61,6 +77,15 @@ async function save() {
             <span class="text-sm text-muted">{{ unitsText(p.units, p.unitLabel) }} · {{ p.code }}</span>
             <span v-if="p.surprise" class="text-sm font-bold text-error">Surprise: don't contact the person it's for</span>
             <span v-if="p.driver" class="text-sm">{{ p.driver.name }} · {{ p.driver.phone }} · {{ p.driver.car }}</span>
+            <div v-if="p.gate" class="flex flex-col gap-2 rounded-lg bg-muted p-3 text-sm">
+              <template v-if="gates[p.lineId]">
+                <a :href="gates[p.lineId]" target="_blank" rel="noopener" class="break-all font-medium text-primary underline">{{ gates[p.lineId] }}</a>
+                <span>For the driver only: it is where the guest lives or stays. It stops after the trip.</span>
+                <UButton class="w-fit" color="neutral" variant="outline" icon="i-lucide-copy" label="Copy for the driver" @click="copyGate(gates[p.lineId]!)" />
+              </template>
+              <UButton v-else-if="p.gate.open && data.canEdit" class="w-fit" color="neutral" variant="outline" icon="i-lucide-map-pin" label="Get the guest's gate" @click="guestGate(p)" />
+              <span v-else>The guest has pinned their gate. {{ p.gate.open ? 'An owner or admin can get its link.' : 'Its link opens here on the day.' }}</span>
+            </div>
             <UButton v-if="data.canEdit" class="w-fit" :color="p.driver ? 'neutral' : 'primary'" :variant="p.driver ? 'outline' : 'solid'" icon="i-lucide-car" :label="p.driver ? 'Change the driver' : 'Add the driver'" @click="edit(p)" />
           </div>
         </template>

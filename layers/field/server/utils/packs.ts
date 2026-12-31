@@ -61,7 +61,7 @@ export async function sendPack(me: ScoutMe, id: string, /** The last time we sen
     if (pack?.status === 'submitted') return await oneProspect(me, id, tx)
     const last = (await checksFor([id], tx)).get(id)
     if (seen !== undefined && last?.stage === 'returned' && last.id !== seen) throw scoutRefusal(409, 'We sent it back before this reached us. Take this off, read why on the pack, then send it again.', { reason: 'returned' })
-    const photos = await tx.select({ kind: fieldPhoto.kind }).from(fieldPhoto).where(eq(fieldPhoto.prospectId, id))
+    const photos = (await tx.select({ kind: fieldPhoto.kind, isGate: fieldPhoto.isGate }).from(fieldPhoto).where(eq(fieldPhoto.prospectId, id))).map(p => ({ kind: p.isGate ? 'gate' : p.kind }))
     const missing = packItems(pack ? packView(pack) : emptyPack(p.category), photos as Array<{ kind: FieldPhotoKind }>, rules).filter(i => i.needed && !i.done)
     if (missing.length || !pack) throw scoutRefusal(422, `Not ready to send. Still missing: ${missing.map(i => i.label.toLowerCase()).join(', ')}.`, { reason: 'incomplete', missing: missing.map(i => i.key) })
     if (p.status === 'declined') throw scoutRefusal(409, 'They said no. If that changed, log a visit first.', { reason: 'declined' })
@@ -95,8 +95,10 @@ async function roomFor(tx: FieldTx, me: ScoutMe, id: string, photo: PhotoInput, 
     return true
   }
   if (pack?.status === 'submitted') throw await sentRefusal(tx, id)
-  const most = photo.kind === 'photo' ? rules.mostPhotos : rules.mostPapers
-  if (await tx.$count(fieldPhoto, and(eq(fieldPhoto.prospectId, id), eq(fieldPhoto.kind, photo.kind))) >= most) throw scoutRefusal(409, `There ${most === 1 ? 'is a photo' : `are ${most} photos`} already, the most there can be. Take one off first.`, { reason: 'many' })
+  // Their gate is one picture, apart from the listing's: another is taken once this one is off (#1307)
+  const isGate = photo.kind === 'gate'
+  const most = isGate ? 1 : photo.kind === 'photo' ? rules.mostPhotos : rules.mostPapers
+  if (await tx.$count(fieldPhoto, and(eq(fieldPhoto.prospectId, id), eq(fieldPhoto.isGate, isGate), eq(fieldPhoto.kind, isGate ? 'photo' : photo.kind))) >= most) throw scoutRefusal(409, `There ${most === 1 ? 'is a photo' : `are ${most} photos`} already, the most there can be. Take one off first.`, { reason: 'many' })
   return false
 }
 
@@ -115,7 +117,7 @@ export async function addFieldPhoto(me: ScoutMe, id: string, photo: PhotoInput, 
   await storeFieldPhoto(at, drawn)
   await db.transaction(async (tx) => {
     if (await roomFor(tx, me, id, photo, rules)) return
-    await tx.insert(fieldPhoto).values({ ...at, kind: photo.kind, takenBy })
+    await tx.insert(fieldPhoto).values({ ...at, kind: photo.kind === 'gate' ? 'photo' : photo.kind, isGate: photo.kind === 'gate', takenBy })
     await trace({ action: 'prospect.photo_added', subject: { type: 'field_prospect', id }, userId: me.userId, facts: { kind: photo.kind } }, tx)
   })
   return await oneProspect(me, id)

@@ -11,9 +11,10 @@
 import { currentStop, dayOver, farWords, latest, nowWords, statusLabel, thenList, UNDO_MS, type LiveStop, type LiveTimings, type TripEvent } from '../../shared/utils/liveDay'
 import { AFTER } from '../../shared/utils/guestBooking'
 import type { ArrivalWatch } from '../utils/arrivalWatch'
+import type { GateView } from '../../../gates/shared/utils/gate'
 import { LIVE_DAY_RULES } from '../../shared/utils/liveDayRules'
 
-interface Stop extends LiveStop { lat: number | null, lng: number | null, phone: string | null }
+interface Stop extends LiveStop { /** The gate, and where Directions goes (#1307) */ at?: MapPin | null, gate?: { view: GateView, path: string | null } | null, lat: number | null, lng: number | null, phone: string | null }
 interface Share { on: boolean, path: string | null, endsAt: string | null, opened: number }
 type Live = { live: false } | { live: true, now: string, stops: Stop[], events: TripEvent[], share: Share, canShare: boolean, timings?: LiveTimings }
 
@@ -61,6 +62,9 @@ const words = computed(() => {
   return nowWords(cur.value, events.value, at.value, timings.value)
 })
 const then = computed(() => thenList(stops.value, cur.value, at.value).slice(0, 4))
+/* The gate, until they are there (#1307, design D) */
+const directions = useDirections()
+const gateOpen = ref(false)
 const STEPS = ['Booked', 'On the way', 'Here', 'Picked up']
 
 /* Check-in at the current stop (D206) */
@@ -193,6 +197,13 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
         <a v-if="cur.transfer && cur.phone" :href="`tel:${cur.phone}`" class="btn-on">Call {{ cur.who }}</a>
         <a v-if="words.late && ask" :href="ask" target="_blank" rel="noopener" class="btn-on">Ask a person on WhatsApp<span class="sr-only"> (opens WhatsApp)</span></a>
       </div>
+
+      <GateCard v-if="canCheckIn && cur.gate" :gate="cur.gate.view" class="mt-4">
+        <button type="button" @click="gateOpen = true">Show the gate</button>
+        <a :href="directions(cur.place ?? cur.who, cur.gate.view.pin, `${cur.who}: the gate`)">Directions<span class="sr-only"> (opens maps)</span></a>
+      </GateCard>
+      <div v-else-if="canCheckIn && cur.place" class="mt-4 flex"><a :href="directions(cur.place, cur.at)" target="_blank" rel="noopener" class="btn-on">Directions<span class="sr-only"> (opens maps)</span></a></div>
+      <LazyGateSheet v-if="gateOpen && cur.gate" :gate="cur.gate.view" :link="cur.gate.path" @close="gateOpen = false" />
 
       <!-- Check-in (D206): a tap, or the phone noticing within 300 m (System → Reminders); asked only when turned on -->
       <div v-if="canCheckIn" class="checkin mt-4">

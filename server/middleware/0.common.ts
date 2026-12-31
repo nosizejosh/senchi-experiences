@@ -23,6 +23,6 @@ export default defineEventHandler(async (event) => {
       hour12: false
     })
     // Access Log. A company's booking link is a key (#585, D256): its token never reaches the log
-    console.log(`[${timestamp}] ${method} ${String(url).replace(/(\/(?:c|api\/company-links)\/)[A-Za-z0-9_-]+/g, '$1…')} ${statusCode} - ${duration}ms${requestId ? ` ${requestId}` : ''}`)
+    console.log(`[${timestamp}] ${method} ${String(url).replace(/(\/(?:c|api\/company-links)\/)[A-Za-z0-9_-]+/g, '$1…').replace(/(\/(?:pin|gate|private)\/)[\w.-]{20,}/g, '$1…')} ${statusCode} - ${duration}ms${requestId ? ` ${requestId}` : ''}`)
   })
 })

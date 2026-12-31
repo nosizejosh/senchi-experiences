@@ -76,6 +76,18 @@ export const pwaOptions = {
         options: { cacheName: 'senchi-trails', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 10, maxAgeSeconds: 60 * 24 * 3600 } }
       },
       {
+        // The way to a gate (#1307, D484): opened at home, needed at the roadside with no signal. Always asked for first, so one that moved is right; the page keeps it, its photo and its code itself the first time (gateKept.ts)
+        urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate' && /^\/(?:at|gate)\//.test(url.pathname),
+        handler: 'NetworkFirst' as const,
+        options: { cacheName: 'senchi-gates', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 60, maxAgeSeconds: 60 * 24 * 3600 } }
+      },
+      {
+        // A gate's photo never changes at its address, so the kept one is shown at once
+        urlPattern: ({ url, sameOrigin }: { url: URL, sameOrigin: boolean }) => sameOrigin && url.pathname.startsWith('/api/gates/photo/'),
+        handler: 'CacheFirst' as const,
+        options: { cacheName: 'senchi-gate-photos', expiration: { maxEntries: 60, maxAgeSeconds: 60 * 24 * 3600 }, cacheableResponse: { statuses: [200] } }
+      },
+      {
         // A booking and a plan (#980): what the app on the home screen opens on, from weeks before the trip, so they are kept 60 days in a store of their own. Always the latest with a signal
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate' && /^\/(?:booking|plan)\//.test(url.pathname),
         handler: 'NetworkFirst' as const,
@@ -85,7 +97,7 @@ export const pwaOptions = {
         // Guest pages, network first. Never the back office, sign-in, accounts, the API, or a draft preview
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate'
           && !url.searchParams.has('preview')
-          && !/^\/(?:(?:fr|es)\/)?(?:admin|host|scout|accept-invitation|pricing|403|forgot-password|logout|reset-password|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
+          && !/^\/(?:(?:fr|es)\/)?(?:admin|host|scout|pin|accept-invitation|pricing|403|forgot-password|logout|reset-password|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
         handler: 'NetworkFirst' as const,
         // A page that isn't kept and can't load shows the offline page, which lists what is saved on the phone (#235, D185)
         options: { cacheName: 'senchi-pages', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 40, maxAgeSeconds: 7 * 24 * 3600 } }
