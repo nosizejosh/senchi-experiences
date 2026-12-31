@@ -28,22 +28,32 @@ import { inOrder } from './seal'
  * - `outcome` reads what came of one whose answer was lost, and does nothing.
  * - `edit` takes the few fields an approver may change, and only makes money
  *   less: more is a new request.
+ * - `beside` is read each time the inbox is shown, and is neither kept nor
+ *   sealed: where one leads, and how many messages of it can be copied (#1271).
+ * - `copy` gives an approved one's words as they go out, for the person who
+ *   sends them by hand. Names are put in here and nowhere before.
  */
 export type Approval = typeof approval.$inferSelect
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 export class ChangedSince extends Error {}
 export interface Held { refundId?: string, prepared: unknown }
 export interface Looked { title: string, will: string, now: unknown, /** Why it can't be done as it is, though it can be changed */ cant?: string, /** The rule's reasons, as they are now */ why?: string[], /** Nothing is left to approve, and why */ nothing?: string }
+/** What an approver may change. `words` are kept as a list of messages, one box each (#1271, D491) */
+export type KindField = { key: string, label: string, unit: 'pesewas', help: string } | { key: string, label: string, unit: 'words', help: string, /** Letters in each, at most */ max: number }
+export interface Beside { link?: { label: string, to: string }, /** Its messages, once they can be copied: when each was sent, or null while it wasn't */ copies?: Array<string | null>, /** What became of it since, said in place of its result */ note?: string }
 export interface Kind {
   label: string
   door: Door | null
   /** The fields an approver may change, for the page */
-  fields?: Array<{ key: string, label: string, unit: 'pesewas', help: string }>
+  fields?: KindField[]
   look: (input: Record<string, unknown>) => Promise<Looked>
   edit?: (input: Record<string, unknown>, change: unknown) => Record<string, unknown>
   hold?: (tx: Tx, a: Approval, by: string) => Promise<Held>
   act: (a: Approval, by: string, held: Held | null) => Promise<{ status: 'approved' | 'failed' | 'unsure', result: string }>
   outcome?: (a: Approval) => Promise<{ status: 'approved' | 'failed', result: string } | null>
+  /** By approval id, for all of its kind at once */
+  beside?: (list: Approval[]) => Promise<Map<string, Beside>>
+  copy?: (a: Approval, by: string) => Promise<string[] | { cant: string }>
 }
 const cedis = (pesewas: number) => `GH₵${(pesewas / 100).toLocaleString('en-GB', { minimumFractionDigits: pesewas % 100 ? 2 : 0 })}`
 const no = (statusCode: number, statusMessage: string) => createError({ statusCode, statusMessage })

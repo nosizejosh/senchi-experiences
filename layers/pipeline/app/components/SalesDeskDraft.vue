@@ -23,6 +23,10 @@ const many = computed(() => props.draft.messages.length > 1)
 const unsent = computed(() => props.draft.messages.every(m => !m.sentAt))
 const next = computed(() => props.draft.messages.findIndex(m => !m.sentAt))
 const editing = ref(false)
+/** The seal of what Change was pressed on, so somebody else's change meanwhile is never written over unseen (#1271) */
+const changing = ref('')
+const opened = ref<string[]>([])
+const again = ref(false)
 const texts = ref<string[]>([])
 const busy = ref('')
 const problem = ref('')
@@ -31,6 +35,8 @@ const when = (iso: string) => formatDate(new Date(iso), { day: 'numeric', month:
 
 function change() {
   texts.value = props.draft.messages.map(m => m.text)
+  opened.value = [...texts.value]
+  changing.value = props.draft.approval!.seal
   problem.value = ''
   editing.value = true
 }
@@ -43,15 +49,29 @@ async function call(what: string, path: string, body?: Record<string, unknown>):
   catch (e) {
     problem.value = (e as { data?: { statusMessage?: string } }).data?.statusMessage ?? 'Try again in a moment.'
     // Changed or answered meanwhile: what is there now is what to read. What is being typed stays
-    if ((e as { status?: number }).status === 409 && !editing.value) emit('changed')
+    const x = e as { status?: number, data?: { data?: { changed?: boolean } } }
+    if (x.status === 409 && (!editing.value || x.data?.data?.changed)) {
+      again.value = editing.value
+      emit('changed')
+    }
     return null
   }
   finally {
     busy.value = ''
   }
 }
+/** It changed under an open form: a message nobody touched here takes what is there now, and the next save is to that */
+watch(() => props.draft.approval?.seal, (seal) => {
+  if (!again.value || !seal) return
+  again.value = false
+  const now = props.draft.messages.map(m => m.text)
+  texts.value = now.map((t, i) => texts.value[i] == null || texts.value[i] === opened.value[i] ? t : texts.value[i]!)
+  opened.value = now
+  changing.value = seal
+  problem.value = 'It has changed since you opened it. What you typed is still here, and the messages you didn\'t touch are as they are now. Read them, then save again.'
+})
 async function save() {
-  if (!await call('edit', `/api/admin/approvals/${props.draft.approval!.id}/edit`, { seal: props.draft.approval!.seal, change: { messages: texts.value.map(t => t.trim()) } })) return
+  if (!await call('edit', `/api/admin/approvals/${props.draft.approval!.id}/edit`, { seal: changing.value, change: { messages: texts.value.map(t => t.trim()) } })) return
   editing.value = false
   toast.add({ title: 'Changed. Read it, then approve it', color: 'success' })
   emit('changed')
