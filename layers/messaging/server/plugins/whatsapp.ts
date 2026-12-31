@@ -2,6 +2,7 @@ import type { PgBoss } from 'pg-boss'
 import { sweepCovers } from '~~/server/utils/messageLog'
 import { whatsappSettings } from '~~/server/utils/whatsapp'
 import { coverTimes, runNotices } from '../utils/notices'
+import { sendComeBacks } from '../utils/comeBackSend'
 import { tellOpenings } from '../utils/openings'
 import { deleteOldChats, tellHostsAgain } from '../utils/whatsappChats'
 import { processEvent, requeueEvents, WHATSAPP_CHAT_QUEUE, WHATSAPP_EVENT_QUEUE, WHATSAPP_SWEEP_QUEUE } from '../utils/whatsappEvents'
@@ -51,6 +52,9 @@ export default defineNitroPlugin((nitroApp) => {
         await tellHostsAgain()
         const n = await requeueEvents()
         if (n) console.log(`[whatsapp] ${n} notices queued again`)
+        // Last, and on its own (#1099): offers never hold up an ask, a call or the text that covers one
+        try { for (const l of await sendComeBacks()) console.log(`[whatsapp] ${l}`) }
+        catch (err) { console.error(`[whatsapp] come-back messages: ${(err as { cause?: { code?: string } })?.cause?.code ?? (err as Error)?.name}`) }
       })
       await boss.schedule(WHATSAPP_SWEEP_QUEUE, '* * * * *', {}, { tz: 'Africa/Accra' })
     }

@@ -139,6 +139,32 @@ export const findSenders = (files: { file: string, text: string }[]) =>
   files.filter(f => !SENDER_FILES.includes(f.file) && SENDER.test(f.text)).map(f => f.file)
 /** The only files that talk to a message provider: email (Resend), SMS (D102), web push (D149) and WhatsApp (D299); each goes through the outbox */
 export const SENDER_FILES = ['server/utils/drivers.ts', 'server/utils/sms.ts', 'server/utils/push.ts', 'server/utils/whatsapp.ts']
+/**
+ * The one file that names Meta's address for something else than a message: ads (#1097, D502). It isn't a
+ * sender's file, so it is held to more: it has one request, no message in it, and all it can ever post is on or off
+ */
+const ADS_FILE = 'layers/rules/server/utils/channelCostMeta.ts'
+export const adsFileProblems = (text: string) => [
+  ...(text.match(/\bfetch\s*\(/g)?.length === 1 ? [] : ['not one request']),
+  ...(text.match(/graph\.facebook\.com/g)?.length === 1 ? [] : ['the address, more than once']),
+  ...(/messag(?:es|ing)\b|phone|whatsapp|recipient/i.test(text.replace(/\/\*[\s\S]*?\*\//g, '')) ? ['something about a message'] : []),
+  ...(thirdArguments(text, 'ask').join() === '{ status: on ? \'ACTIVE\' : \'PAUSED\' }' ? [] : ['something else is posted'])
+]
+/** What each call of a function is given third, whatever the first two are: what `ask()` posts */
+function thirdArguments(text: string, name: string): string[] {
+  return [...text.matchAll(new RegExp(`\\b${name}\\(`, 'g'))].flatMap((m) => {
+    const args = ['']
+    let depth = 0
+    for (const c of text.slice(m.index + m[0].length)) {
+      if (depth === 0 && c === ')') break
+      if ('([{'.includes(c)) depth++
+      if (')]}'.includes(c)) depth--
+      if (depth === 0 && c === ',') args.push('')
+      else args[args.length - 1] += c
+    }
+    return args[2] ? [args[2].trim()] : []
+  })
+}
 export const findHardDeletes = (files: { file: string, text: string }[]) =>
   files.flatMap(f => f.text.split('\n').map((l, i) => ({ f: f.file, i: i + 1, l })).filter(x => HARD_DELETE.test(x.l)).map(x => `${x.f}:${x.i}  ${x.l.trim()}`))
 
@@ -150,7 +176,14 @@ describe('hard blocks in the code (D88)', () => {
   })
 
   it('only the email driver and server/utils/sms.ts talk to a message provider, and both go through the outbox', () => {
-    expect(findSenders(files)).toEqual([])
+    expect(findSenders(files.filter(f => f.file !== ADS_FILE))).toEqual([])
+    const ads = files.find(f => f.file === ADS_FILE)!.text
+    expect(findSenders([{ file: ADS_FILE, text: ads.replace('graph.facebook.com', '') }])).toEqual([])
+    expect(adsFileProblems(ads)).toEqual([])
+    // Each way it could come to send something is seen
+    expect(adsFileProblems(`${ads}\nawait fetch('x')`)).toEqual(['not one request'])
+    expect(adsFileProblems(`${ads}\nawait ask('123/messages')`)).toEqual(['something about a message'])
+    for (const more of ['ask(id, {}, { daily_budget: \'1\' })', 'ask(id, { fields: \'id\' }, { daily_budget: \'1\' })', 'ask(`${id}/copies`, asked(1, 2), body)']) expect(adsFileProblems(`${ads}\nawait ${more}`), more).toEqual(['something else is posted'])
     expect(readFileSync(join(root, 'server/utils/drivers.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(\)/)
     expect(readFileSync(join(root, 'server/utils/sms.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(env\), to\)/)
     // Pushes ask the outbox inside the sender, like email and SMS (D149)
@@ -439,6 +472,8 @@ describe('what the app may do by itself (#1089, D449)', () => {
    * no door: nothing here moves money, deletes, publishes, or writes to anybody new.
    * The trip days' chasers (#1112) do write: to who is on the stop already and
    * to 82Brands' own people on duty, which "trip days write only to…" below proves.
+   * Come-back messages (#1099) go to guests who agreed to offers, once a year a rule, the first of each rule only
+   * under a yes: "come-back messages…" below proves it.
    * `setCreditTerms` changes what may be owed next, never what is; giving it
    * back is an undo, by a sys-admin with two-step sign-in. One more function is
    * a line here, read by Josh; one behind a door goes with `door` set, and its
@@ -453,6 +488,11 @@ describe('what the app may do by itself (#1089, D449)', () => {
     '../../../tripdays/server/utils/chasers': ['callAbout', 'callReady', 'chaseNow', 'chaseReady', 'stopCalling', 'stopName'],
     // A call goes to 82Brands' own people on the roster, about an incident by its booking's code (#1113)
     '../../../tripdays/server/utils/incidentCalls': ['callAboutIncident', 'incidentCallReady', 'incidentName', 'stopCallingAboutIncident'],
+    // At Meta, only the ad set named for that campaign in our own ad account, and only on or off (#1097, D502). Its undo
+    // spends again: a sys-admin's, with two-step sign-in. "only the email driver…" above holds the adapter to that
+    '../utils/channelCost': ['adsName', 'pauseAds', 'pauseAdsReady', 'resumeAds'],
+    // Guests with a dated yes to offers, picked by the messaging layer; `comeBackFirstWaits` is what keeps each rule's first behind the door (#1099, D510)
+    '../../../messaging/server/utils/comeBackSend': ['comeBackFirstWaits', 'comeBackReady', 'queueComeBacks', 'stopComeBacks'],
     './gate': ['mustBeApproved'],
     './registry': ['ActionKey', 'Door', 'Playbook']
   }
@@ -538,7 +578,7 @@ describe('what the app may do by itself (#1089, D449)', () => {
 
   it('the docs guard labels it', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'The app acting by itself')!
-    for (const f of ['layers/rules/server/playbooks/actions.ts', 'layers/rules/server/playbooks/registry.ts', 'layers/rules/server/api/admin/playbooks/runs/[id]/undo.post.ts', 'layers/rules/server/approvals/approvals.ts', 'layers/rules/server/api/admin/approvals/[id]/approve.post.ts', 'layers/catalogue/server/utils/instantPause.ts']) expect(paths.some(r => r.test(f)), f).toBe(true)
+    for (const f of ['layers/rules/server/playbooks/actions.ts', 'layers/rules/server/playbooks/registry.ts', 'layers/rules/server/api/admin/playbooks/runs/[id]/undo.post.ts', 'layers/rules/server/approvals/approvals.ts', 'layers/rules/server/api/admin/approvals/[id]/approve.post.ts', 'layers/catalogue/server/utils/instantPause.ts', 'layers/rules/server/utils/channelCost.ts', 'layers/rules/server/utils/channelCostMeta.ts']) expect(paths.some(r => r.test(f)), f).toBe(true)
   })
 })
 
@@ -669,5 +709,88 @@ describe('a public hunt moves and refunds as it was sold (#1114, D517)', () => {
   it('the docs guard labels it', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
     for (const f of ['huntTicketSettle', 'huntTicketData']) expect(paths.some(r => r.test(`layers/trails/server/utils/${f}.ts`)), f).toBe(true)
+  })
+})
+
+/**
+ * Come-back messages (#1099, D510, D511): marketing to many people, so who may
+ * get one is decided in one place, from a dated yes to offers, and looked at
+ * again as each goes. Whom each skips is scripts/come-back-check.mjs's, on the
+ * running server
+ */
+describe('come-back messages go only to guests who agreed to offers (#1099)', () => {
+  const dir = join(root, 'layers/messaging/server/utils')
+  const due = readFileSync(join(dir, 'comeBackDue.ts'), 'utf8')
+  const send = readFileSync(join(dir, 'comeBackSend.ts'), 'utf8')
+  const all = serverFiles()
+  const fn = (text: string, name: string) => { const i = text.indexOf(`function ${name}(`); return text.slice(i, text.indexOf('\n}\n', i)) }
+
+  it('one query picks them, and it always asks for the last yes: offers ticked, dated, from that number, not forgotten', () => {
+    const picks = fn(due, 'agreedAndDue')
+    expect(picks).toMatch(/join lateral \(select s\.consent_offers, s\.consent_at, s\.consent_wording from interest_signup s\n\s+where s\.phone = b\.contact_phone and s\.forgotten_at is null and s\.consent_at <= [^\n]*\n\s+order by s\.consent_at desc, s\.id desc limit 1\) yes on yes\.consent_offers and yes\.consent_at is not null/)
+    expect(picks).toMatch(/b\.forgotten_at is null/)
+    expect(picks).toMatch(/b\.theme_slug not in \(\$\{listOf\(QUIET_OCCASIONS\)\}\)/)
+    expect(picks).toMatch(/return rows\.filter\(x => agreedToWhatsApp\(x\.agreed\)\)/)
+    // Nothing else reads trips to write about
+    expect(due.match(/from booking b\b/g)).toHaveLength(1)
+    expect(send).not.toMatch(/from booking\b|interest_signup|contact_phone/)
+    expect(fn(due, 'comeBacksDue')).toMatch(/await agreedAndDue\(key, now\)[\s\S]*saidNoToUs\(\[\.\.\.people\.keys\(\)\]\)[\s\S]*!no\.has\(d\.personHash\) && !told\.has\(d\.personHash\)/)
+  })
+
+  it('one line sends, to the number that query gave, looked at again just before', () => {
+    const SENDS = /\b(sendToPhone|sendTemplate|sendSms|sendWhatsApp|notifyGuest|coverBySms|emails\.send)\(/
+    const files = all.filter(f => /comeBack/i.test(f.file))
+    expect(files.length).toBeGreaterThan(2)
+    expect(files.flatMap(f => f.text.split('\n').filter(l => SENDS.test(l) && !/^\s*(\*|\/\/|import )/.test(l)).map(l => `${f.file.split('/').pop()}: ${l.trim()}`))).toEqual(['comeBackSend.ts: const { outcome, retry } = await sendTemplate(target, d.phone, comeBackMessage(key, d), null)'])
+    const job = fn(send, 'sendComeBacks')
+    const at = (words: string) => { const i = job.indexOf(words); expect(i, words).toBeGreaterThan(0); return i }
+    // In this order: WhatsApp on, the day's hours, its switch, the yes and the rest again, still waiting and unanswered as it is taken, and only then the send
+    const order = ['if (!whatsappOn()) return []', 'if (!inDaylight(', 'await mayHaveGone(', '!== \'on\') {', 'await agreedAndDue(key, now, r.bookingId)', 'await saidNoToUs([d.personHash])', 'if (!mine) continue', 'await sendTemplate('].map(at)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(job).toMatch(/if \(!d \|\| d\.personHash !== r\.personHash \|\| r\.stoppedAt \|\| [^\n]*\) \{\n[^\n]*drop\(r, 'none'\)[^\n]*\n\s+continue/)
+    expect(job).toMatch(/eq\(comeBack\.state, 'waiting'\), isNull\(comeBack\.stoppedAt\)/)
+  })
+
+  it('once a year for a person and a rule, and never after a reply, is one statement on a unique row', () => {
+    const claims = all.filter(f => /insert into come_back|insert\(comeBack\)/i.test(f.text)).map(f => f.file)
+    expect(claims).toEqual(['layers/messaging/server/utils/comeBackSend.ts'])
+    expect(fn(send, 'claimComeBack')).toMatch(/on conflict \(rule, person_hash\) do update set [^\n]*\n\s+where c\.stopped_at is null and c\.state <> 'waiting' and greatest\(c\.claimed_at, c\.sent_at\) <= now\(\) - interval '1 year'/)
+    expect(getTableConfig(schema.comeBack).uniqueConstraints.map(u => u.columns.map(c => c.name))).toEqual([['rule', 'person_hash']])
+    // A message from them is noted as it is stored, before any job reads it
+    const events = readFileSync(join(dir, 'whatsappEvents.ts'), 'utf8')
+    expect(events).toMatch(/if \(stop !== 'start' && !n\.payload\) await noteComeBackReply\(n\.from, n\.contextId, stop === 'stop'\)[\s\S]*insert\(whatsappEvent\)/)
+  })
+
+  it('each rule\'s first waits for a yes, whatever the level: perform() asks before it acts, and the runner starts it at 3', () => {
+    const rules = (f: string) => readFileSync(join(root, 'layers/rules/server/playbooks', f), 'utf8')
+    expect(rules('actions.ts')).toMatch(/if \(await a\.firstWaits\?\.\(run\.playbook, run\.id\)\) mustBeApproved\('new_contact', null\)\n {2}mustBeApproved\(a\.door,[^\n]*\n {2}return a\.act\(run, by\)/)
+    expect(rules('actions.ts')).toMatch(/send_come_back: \{\n[^\n]*\n {4}door: null,\n {4}firstWaits: comeBackFirstWaits,/)
+    expect(rules('run.ts')).toMatch(/level > 0 && await ACTIONS\[p\.action\]\.firstWaits\?\.\(p\.id\) \? 3 : level/)
+    // Opened only by one that has really gone, or by the yes this very run is done under
+    const waits = fn(send, 'comeBackFirstWaits')
+    expect(waits).toMatch(/isNotNull\(comeBack\.sentAt\)\)\)\) return false\n {2}return !runId \|\| !\([^\n]*eq\(approval\.runId, runId\), eq\(approval\.status, 'doing'\)/)
+    expect(send.match(/sentAt: /g)).toHaveLength(1)
+    expect(send).toMatch(/const went = \(r: Row, at: Date\) => db\(\)\.update\(comeBack\)\.set\(\{ state: 'sent', sentAt: at \}\)/)
+    expect([...send.matchAll(/^(.*)await went\(/gm)].map(m => m[1]!.trim())).toEqual(['', "if (outcome === 'sent' || outcome === 'unclear')"])
+    // And only for those it was given for
+    expect(fn(send, 'queueComeBacks')).toMatch(/if \(!await isOn\(key\)\) throw[\s\S]*if \(!yes && run\?\.level !== 1 && run\?\.level !== 2\) throw/)
+    expect(fn(send, 'queueComeBacks')).toMatch(/filter\(d => !shown \|\| shown\.has\(d\.bookingId\)\)/)
+  })
+})
+
+describe('the organiser\'s reward (#1100, D493)', () => {
+  const code = (dir: string): string[] => readdirSync(dir).flatMap(n => statSync(join(dir, n)).isDirectory() ? code(join(dir, n)) : /\.(?:ts|vue)$/.test(n) ? [join(dir, n)] : [])
+  const files = ['app', 'layers', 'server'].flatMap(d => code(join(root, d)))
+  const naming = (word: RegExp) => files.filter(f => word.test(readFileSync(f, 'utf8'))).map(f => relative(root, f).replaceAll('\\', '/')).sort()
+
+  it('is given in one place, as a confirmed payment moves a booking on: no route or page gives one', () => {
+    expect(naming(/applyOrganiserReward\(/)).toEqual(['layers/booking/server/utils/settleCharge.ts', 'layers/organisers/server/utils/organiserReward.ts'])
+    expect(naming(/organiserRewardPesewas:\s*after\./)).toEqual(['layers/organisers/server/utils/organiserReward.ts'])
+    // The one other way to write it would be SQL
+    expect(naming(/set[^`;]*organiser_reward_pesewas\s*=/i)).toEqual([])
+  })
+  it('its files open the money door', () => {
+    const money = DOORS.find((d: { door: string }) => d.door === 'Money moving')!
+    for (const f of ['layers/organisers/server/utils/organiserReward.ts', 'layers/organisers/shared/utils/organiserReward.ts']) expect(money.paths.some((p: RegExp) => p.test(f)), f).toBe(true)
   })
 })

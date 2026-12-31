@@ -17,7 +17,7 @@ import { guestTaxes, taxBreakdown, type TaxBreakdown } from '../../../catalogue/
 import { ghanaToday } from '../../shared/utils/cancel'
 import { attentionRecipients, raiseAttention } from './attention'
 import { BookingError } from './submitBooking'
-import { advanceAfterPayment, refundIfOwed } from './settleCharge'
+import { advanceAfterPayment, refundIfOwed, refundOrganiserPlace } from './settleCharge'
 import { chargeNow } from './startCheckout'
 import { queueReceipt } from './receipts'
 import { refundPayment } from './refundPayment'
@@ -301,6 +301,8 @@ export async function payWithGiftCard(code: string, giftCode: string, opts: { pa
   }
   const back = await refundIfOwed(result.paymentId)
   await queueReceipt('payment', result.paymentId)
+  // The card may have been the payment that made the organiser's place free (#1100)
+  await refundOrganiserPlace(result.paymentId)
   return {
     reference: result.reference,
     paidPesewas: result.amount,

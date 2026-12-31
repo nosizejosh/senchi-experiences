@@ -8,7 +8,8 @@ import { cashOn, CASH_ACCOUNTS, channelsIn, COST_LINES, costsByMonth, entryProbl
 import { lastDays, LOOKS_BACK, monthOf, wholeMonths } from '../../shared/measures/sums'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { RAISING_GROUP } from '../../shared/utils/rulebook'
-import { accraToday } from '../measures/series'
+import { accraToday, workOutYesterday } from '../measures/series'
+import { withMetaSpend } from '../utils/channelCostSpend'
 
 /**
  * The entries the money rules need (#1091, D432): kept, corrected, listed,
@@ -21,11 +22,11 @@ async function platform(): Promise<string> {
   return row.id
 }
 
-/** Every entry that counts, up to a day */
+/** Every entry that counts, up to a day, and what Meta said of the days of ads nobody entered (#1097) */
 export async function liveEntries(upTo: string): Promise<Entry[]> {
   const rows = await getAdminDB().select({ kind: ruleEntry.kind, day: ruleEntry.day, line: ruleEntry.line, campaign: ruleEntry.campaign, amountPesewas: ruleEntry.amountPesewas })
     .from(ruleEntry).innerJoin(organization, eq(organization.id, ruleEntry.organizationId)).where(and(eq(organization.isPlatform, true), isNull(ruleEntry.endedAt), sql`${ruleEntry.day} <= ${upTo}::date`))
-  return rows.map(r => ({ ...r, kind: r.kind as EntryKind }))
+  return withMetaSpend(rows.map(r => ({ ...r, kind: r.kind as EntryKind })), upTo)
 }
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
@@ -57,6 +58,8 @@ export async function saveEntries(entries: ToSave[], by: { userId: string, how: 
     }
     return n
   })
+  // A logged campaign's days over are looked at each hour, so they can't wait for the night (#1097)
+  if ((out.added || out.corrected) && entries.some(e => e.kind === 'spend')) await workOutYesterday('cost_to_win')
   if (out.added || out.corrected) await trace({ action: 'rules.entries_saved', category: 'settings', level: 'platform', userId: by.userId, facts: { items: out.added + out.corrected } })
   return out
 }
@@ -67,9 +70,10 @@ const nameOf = (e: Entry) => (COST_LINES as Record<string, string>)[e.line] ?? (
 export async function endEntry(id: string, userId: string) {
   const rows = await getAdminDB().transaction(async (tx) => {
     await inTurn(tx)
-    return tx.update(ruleEntry).set({ endedAt: new Date(), endedBy: userId }).where(and(eq(ruleEntry.id, id), isNull(ruleEntry.endedAt))).returning({ id: ruleEntry.id })
+    return tx.update(ruleEntry).set({ endedAt: new Date(), endedBy: userId }).where(and(eq(ruleEntry.id, id), isNull(ruleEntry.endedAt))).returning({ id: ruleEntry.id, kind: ruleEntry.kind })
   })
   if (!rows.length) throw createError({ statusCode: 409, statusMessage: 'That one was corrected or taken off already. Open the page again to see it.' })
+  if (rows[0]!.kind === 'spend') await workOutYesterday('cost_to_win')
   await trace({ action: 'rules.entry_removed', category: 'settings', level: 'platform', userId, subject: { type: 'rule_entry', id } })
   return { ok: true }
 }

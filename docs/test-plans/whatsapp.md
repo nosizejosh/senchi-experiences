@@ -1,6 +1,6 @@
 # Senchi test plan: WhatsApp
 
-Messages, partners' Yes and No, and guests' chats on WhatsApp (#43, #507, #61, D299 to D302), an occasion that opens, shared plans' codes, partners' weather answers and the team's alerts (#715, D339). It ships off: section A runs as it is; the rest need WhatsApp switched on for staging with a Meta test number (0). The words below were taken from the code and from `scripts/whatsapp-check.mjs`. Report failures by number (C2, F4).
+Messages, partners' Yes and No, and guests' chats on WhatsApp (#43, #507, #61, D299 to D302), an occasion that opens, shared plans' codes, partners' weather answers and the team's alerts (#715, D339), and come-back messages (#1099, D510). It ships off: section A runs as it is; the rest need WhatsApp switched on for staging with a Meta test number (0). The words below were taken from the code and from `scripts/whatsapp-check.mjs`. Report failures by number (C2, F4).
 
 ## 0. Test data
 
@@ -275,7 +275,7 @@ Needs the concierge on for WhatsApp (01.3). Its words vary; its prices don't.
 ### G1. Sending the templates · 5 min · sysadmin
 **Steps:** On a fresh set-up, **Send to Meta for approval** without two-step sign-in, then with it.
 
-**Expected:** Refused without it. With it, a window says what will happen; then 22 are sent and each says **With Meta**.
+**Expected:** Refused without it. With it, a window says what will happen; then 32 are sent and each says **With Meta**.
 
 ### G2. The figures · 3 min · sysadmin
 **Steps:** After sections B to D, read the card.
@@ -351,3 +351,38 @@ Set up a paid booking whose stop crosses its weather line, as in the Weather pla
 **Steps:** Set `NUXT_ATTENTION_PHONES` to your number on staging. As the partner, say no to an ask (D3).
 
 **Expected:** "An alert from Show Up And Go: A partner said no: booking cancelled and refunded. SNCH-…" with a button to System → Payments, once, beside the email. No guest's name or number in it.
+
+## J. Come-back messages
+
+They need a trip that was three months ago, which a new test site hasn't got: J2 to J5 wait until staging has a finished booking of yours from 30 days back or more. In System → Reminders → **Come-back messages** set **After a first trip** to the days since that trip (30 at least). Your number has no other finished booking and no trip to come.
+
+### J1. Off, and the settings · 4 min · sysadmin
+**Steps:**
+1. Open System → Rules → **Playbooks** and find R11.
+2. Open System → Reminders → **Come-back messages**. Set **After a first trip, with nothing booked since** to 20 and save.
+
+**Expected:** Three for R11, each **Off**, with "(the first one waits for a yes)". The box doesn't go below 30, so 30 is what it saves. Put it back to the days you set above.
+
+### J2. No yes to offers, no message · 5 min · sysadmin
+**Steps:**
+1. With the guest's phone, join **Tell me when** on an occasion that isn't open yet, leaving **Also send me occasional offers** unticked.
+2. Switch on **R11 · A first trip, and nothing booked since**. Wait for the next hour (it looks at 52 minutes past) and open System → Approvals.
+
+**Expected:** Nothing is asked.
+
+### J3. The first waits for a yes · 8 min · sysadmin
+**Steps:**
+1. Join another occasion's list with the same phone and tick offers this time. Wait for the next hour.
+2. Open System → Approvals, read it, and press **Approve** in the day.
+
+**Expected:** "Write to 1 guest: a first trip, and nothing booked since", with the words. After **Approve**, within two minutes the phone has one message: "Thank you for your first trip with Show Up And Go, on" and the trip's day. **Build a day** opens the site's own planner.
+
+### J4. Once · 3 min · sysadmin
+**Steps:** Wait for the next hour and look at the phone and at System → Approvals.
+
+**Expected:** No second message, and nothing asked.
+
+### J5. A reply · 3 min · guest
+**Steps:** Reply "Not now, thank you" to J3's message.
+
+**Expected:** It is answered as any message is. That rule never writes to this phone again. Then put **After a first trip** back to 90 and switch the rule off.

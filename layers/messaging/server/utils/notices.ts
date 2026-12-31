@@ -10,6 +10,7 @@ import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { linkKeep } from '../../../booking/server/utils/retentionPeriods'
 import { mayHaveHeard } from '../../../booking/server/utils/heard'
 import { liveStops } from '../../../booking/server/utils/liveTrip'
+import { trace } from '../../../activity/server/utils/trace'
 import { leftFor } from '../../../booking/server/utils/owed'
 import { toPartnerPesewas } from '../../../booking/shared/utils/partnerPortal'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
@@ -72,14 +73,15 @@ export async function toTell<T extends { subject: string }>(kind: string, all: T
 }
 
 async function meetOf(b: Booking): Promise<GuestNotice['meet']> {
-  const stops = await liveStops({ id: b.id, onDate: b.onDate, nights: b.nights, organizationId: b.organizationId }, { withPhones: true })
+  const stops = await liveStops({ id: b.id, onDate: b.onDate, nights: b.nights, organizationId: b.organizationId }, { withPhones: true, driversUpTo: b.onDate })
   const first = stops.find(s => s.date === b.onDate)
   const meet = meetPoint(stops.filter(s => s.date === b.onDate).map(s => ({ product: '', time: s.time, label: s.label, date: s.date, day: 0, place: s.place, transfer: s.transfer })))
-  return meet ? { ...meet, driver: meet.pickup ? first?.who ?? null : null, phone: meet.pickup ? first?.phone ?? null : null } : null
+  const own = meet?.pickup && first?.driver ? { ...first.driver, line: first.lineId } : null
+  return meet ? { ...meet, driver: meet.pickup ? first?.who ?? null : null, phone: meet.pickup ? first?.phone ?? null : null, own } : null
 }
 
 /** `more` is worked out only for a message that is going */
-async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: () => Partial<GuestNotice> | Promise<Partial<GuestNotice>>, now: Date): Promise<string | null> {
+async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: () => Partial<GuestNotice> | Promise<Partial<GuestNotice>>, now: Date, went?: () => Promise<unknown>): Promise<string | null> {
   const db = getAdminDB()
   if (b.forgottenAt || !(await toTell(kind, [{ subject }], now)).length) return null
   const s = receiptSettings()
@@ -94,7 +96,7 @@ async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: ()
   }
   const smsMissing = s.missing.filter(x => x !== 'NUXT_APP_NOTIFY_EMAIL')
   try {
-    const { summary } = await notifyGuest({
+    const { summary, outcomes } = await notifyGuest({
       kind,
       subject,
       booking: { id: b.id, code: b.code, contactEmail: b.contactEmail, contactPhone: b.contactPhone },
@@ -106,6 +108,8 @@ async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: ()
         email: () => s.missing.length ? { missing: s.missing } : { subject: m.subject, text: m.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `${kind}-${subject}` }
       }
     })
+    // Only once a channel has it: a refusal told nobody anything
+    if (Object.values(outcomes).some(o => o === 'sent' || o === 'unclear' || o === 'held')) await went?.()
     return summary
   }
   catch (err) {
@@ -243,7 +247,9 @@ async function mornings({ now, today, minute, until, rules }: Clock): Promise<Ar
   for (const { subject, b } of await toTell('trip_today', trips.map(b => ({ subject: `${b.id}:${today}`, b })), now)) {
     const meet = await meetOf(b)
     if (!morningDue({ minute, starts: meet?.time ?? null, from: rules.tripTodayFrom, lead: rules.tripTodayLead, until })) continue
-    out.push(await tellGuest(b, 'trip_today', subject, () => ({ meet }), now))
+    // Which pick-up's driver it named, by its id alone (D402)
+    const own = meet?.own
+    out.push(await tellGuest(b, 'trip_today', subject, () => ({ meet }), now, own ? () => trace({ action: 'tripdays.driver_in_morning', subject: { type: 'booking', id: b.code }, facts: { line: own.line } }) : undefined))
   }
   return out
 }

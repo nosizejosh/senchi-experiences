@@ -138,6 +138,30 @@ export const WHATSAPP_TEMPLATES = {
     examples: ['Lake day-out'],
     link: { text: 'See it and pick a day', path: '/', example: 'lake-day-out' }
   },
+  come_back_anniversary: {
+    to: 'guest',
+    category: 'MARKETING',
+    when: 'After an anniversary or birthday trip, 12 months by default, to a guest who agreed to offers; its playbook is off to start (R11)',
+    body: 'You celebrated with {{name}} on {{1}}, and the day comes round again. To plan the next one, pick a date and see the price at once. You said yes to our offers: reply STOP and we stop writing on WhatsApp.',
+    examples: ['Sat 13 Feb 2027'],
+    link: { text: 'Plan it again', path: '/', example: 'anniversary-or-birthday' }
+  },
+  come_back_company: {
+    to: 'guest',
+    category: 'MARKETING',
+    when: 'After a company\'s day, 11 months by default, to whoever booked it if they agreed to offers; its playbook is off to start (R11)',
+    body: 'Your company\'s day with {{name}} was on {{1}}. If it is time to plan the next one, pick a date and see the price at once, or ask us here. You said yes to our offers: reply STOP and we stop writing on WhatsApp.',
+    examples: ['Fri 12 Mar 2027'],
+    link: { text: 'Plan the next one', path: '/', example: 'team-day-out' }
+  },
+  come_back_quiet: {
+    to: 'guest',
+    category: 'MARKETING',
+    when: 'After a first trip with nothing booked since, 90 days by default, to a guest who agreed to offers; its playbook is off to start (R11)',
+    body: 'Thank you for your first trip with {{name}}, on {{1}}. Ready for another? Pick a mood, build a day of your own and see the price at once. You said yes to our offers: reply STOP and we stop writing on WhatsApp.',
+    examples: ['Sat 13 Feb 2027'],
+    link: { text: 'Build a day', path: '/', example: 'plan' }
+  },
   around_news: {
     to: 'guest',
     when: 'In People around, someone asks for a seat at a guest\'s table, or says yes to theirs',

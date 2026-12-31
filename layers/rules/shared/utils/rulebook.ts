@@ -59,6 +59,8 @@ export interface BusinessRule {
   measure: string
   /** A second measure, where the plan names two (R29) */
   also?: string
+  /** A measure only its playbooks are held to: who is due something, not how the rule is doing. The control room shows the rule's own */
+  forPlaybooks?: string
   /** What is measured, in one plain sentence */
   measures: string
   /** A yes or no in code, with no number to set (R17) */
@@ -185,7 +187,8 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { maxPercent: 25, days: 7, dayOutCedis: 155, weekendCedis: 200, groupTripCedis: 304, companyDayCedis: 848, huntCedis: 575 },
     checked: 'daily', response: 'Pause the campaign that costs too much and move its budget to one that doesn\'t.',
-    level: [on('level', 'Over the limit for the days set', 2)], owner: PLATFORM_OWNER
+    level: [on('level', 'Over the limit for the days set', 2)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Once Channel cost and its playbook are switched on, when a logged campaign is over for the days set: its ad set at Meta is paused at the rule\'s level, or a task is written where the app can\'t pause it', code: 'layers/rules/server/playbooks/registry.ts', decision: 'D502' }]
   },
   {
     id: 'R9', area: 'winning', name: 'No ads before ratings',
@@ -193,7 +196,9 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'ratings', kind: 'number', label: 'Ratings a product needs first', unit: 'count', min: 1, max: 50 }],
     defaults: { ratings: 5 },
     checked: 'event', checkedWords: 'when a campaign starts', response: 'The campaign can\'t start until the product has them.',
-    level: 'block', owner: PLATFORM_OWNER
+    level: 'block', owner: PLATFORM_OWNER,
+    built: [{ what: 'Once Channel cost is switched on, a campaign for a product with fewer can\'t be logged', code: 'layers/rules/server/utils/channelCost.ts', decision: 'D501' }],
+    except: 'Ads started where they run and never logged aren\'t stopped. System → Channel cost lists what was spent on them.'
   },
   {
     id: 'R10', area: 'winning', name: 'What offer codes give away',
@@ -213,11 +218,13 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { guestsPercent: 25, companiesPercent: 50 },
     checked: 'monthly', response: 'Prepare come-back messages for guests who said yes to them, and a next date for each company.',
-    level: [on('level', 'Guests under theirs', 1), on('companiesLevel', 'Companies under theirs', 3)], owner: PLATFORM_OWNER
+    level: [on('level', 'Guests under theirs', 1), on('companiesLevel', 'Companies under theirs', 3)], owner: PLATFORM_OWNER,
+    forPlaybooks: 'come_backs_due',
+    built: [{ what: 'Once their playbooks are switched on: guests, and whoever booked a company\'s day, are written to by WhatsApp when a trip comes round again or nothing is booked since a first one, only with a dated yes to offers and once a year. The first of each waits in System → Approvals; later ones follow the rule\'s level', code: 'layers/messaging/server/utils/comeBackSend.ts', decision: 'D510' }]
   },
   {
     id: 'R12', area: 'winning', name: 'Groups that bring the next organiser',
-    measure: 'group_loop_6m', measures: 'New organisers for every ten group trips, over six months: people who went on one and then planned their own.',
+    measure: 'group_loop_6m', measures: 'New organisers for every ten group trips, over six months: people who went on one and then planned their own. Beside it, what share of a trip\'s people did, once it was paid.',
     limits: [{ key: 'per10Trips', kind: 'number', label: 'New organisers for every 10 group trips, at least', unit: 'count', min: 1, max: 50 }],
     defaults: { per10Trips: 3 },
     checked: 'monthly', response: 'Look at what a trip\'s people are shown afterwards, and at the reward for planning one.',
@@ -483,7 +490,8 @@ export const RULEBOOK: BusinessRule[] = [
     level: 'block', owner: PLATFORM_OWNER,
     built: [
       { what: 'Phone numbers, emails and codes are taken out before the model sees a message', code: 'layers/concierge/shared/utils/concierge.ts', decision: 'D239' },
-      { what: 'People who asked to hear when an occasion opens are told only with a dated yes', code: 'layers/messaging/server/utils/openings.ts', decision: 'D339' }
+      { what: 'People who asked to hear when an occasion opens are told only with a dated yes', code: 'layers/messaging/server/utils/openings.ts', decision: 'D339' },
+      { what: 'Come-back messages go only to a number whose last answer about offers was a dated yes', code: 'layers/messaging/server/utils/comeBackDue.ts', decision: 'D511' }
     ]
   },
   {
