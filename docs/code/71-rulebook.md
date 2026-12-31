@@ -104,6 +104,7 @@ One function for each measure in `layers/rules/server/measures/work.ts`, listed 
 - **One run at a time.** The night's and one a sys-admin asks for share a queue, so an older answer is never saved over a newer one. A run stops between days when its job is told to, and after five failures in a row.
 - **Never return 0 for "can't say".** `share()` gives `no()` with a reason when there is nothing to take a share of.
 - **No guest is in it.** A guest who came back is counted inside the database query as a number; no phone or email leaves it, and a check reads every row for one.
+- **R8 for yesterday is worked out again at once** when ad spend is saved or taken off (`workOutYesterday()`, #1097): typed spend comes after the morning's run.
 - **To read it:** `GET /api/admin/measures` (the latest of each), `GET /api/admin/measures/:measure?from&to&host` (its days). `POST /api/admin/measures {from, to}` asks the night's job to work days out again (202), for a correction older than the night looks back. Sys-admins only; RLS is on with no policy.
 - **Short names stay out of `shared/utils`.** `sums.ts` and `measures/` are imported by path, since Nuxt would give `share` and `is` to every file.
 

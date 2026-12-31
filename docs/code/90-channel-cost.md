@@ -21,9 +21,13 @@ For a campaign on a day, over R8's 30 days (`LOOKS_BACK.won`), or from its start
 - **What one leaves us:** the average of `keptOn()` over every booking with that product in it, over `contributionDays`; null under `leastBookings` (`few_bookings`).
 - **Over:** spent is more than R8's percent of that, times the bookings won, or times one while none is. Nothing is rounded first.
 
-`daysOver()` counts back from the day, no further than R8's days. `channelCostParts()` gives `over:<campaign id>` for each campaign running that day, with R8's limits and these settings as they were on the day. Switched off, the parts say `switched_off`, so no task starts and none that is open ends.
+`daysOver()` counts back from the day, as far as R8's days could ever be set, so raising them closes nothing. `channelCostParts()` gives `over:<campaign id>` for each campaign running that day, with R8's limits and these settings as they were on the day.
 
-A name can be logged again after it ended, for another product. Each campaign then has its own days.
+- **An unknown day before R8's days are reached makes the part null,** never a short count: `clear` would close a breach that goes on, and a week later start it again over somebody's undo.
+- **Switched off, the parts say `switched_off`,** so no task starts and none that is open ends. The newest day follows the switch as it is now.
+- **`workOutYesterday()`** (`measures/series.ts`) works R8 out again for yesterday when ad spend is saved or taken off, so what is typed at nine is looked at at 09:52.
+
+A name can be logged again after it ended, for another product. Each campaign then has its own days. Spend after its last day isn't an ended campaign's: `notLogged()` lists it.
 
 **Don't read R8's five amounts in cedis here.** They are the control room's, for a kind of trip nobody can measure yet; `channel-cost.test.ts` fails a use of them.
 
@@ -34,7 +38,8 @@ A name can be logged again after it ended, for another product. Each campaign th
 - **Settings:** `NUXT_META_ADS_TOKEN` (a system user's, with `ads_read` and `ads_management` on this one ad account), `NUXT_META_ADS_ACCOUNT_ID`, and `NUXT_META_ADS_API_VERSION` when Meta retires ours (v26.0). `NUXT_META_ADS_API_BASE` is a stand-in's, on localhost and never in production.
 - **Refusals** are `MetaAdsError`, whose message is ours and safe to show and keep. Never put Meta's own message in one: it can quote what we sent.
 - **Pages** are asked for by the cursor, since the "next" address can carry the token. No redirect is followed.
-- **Reading:** each morning from the last day read, and the last `readDays` again. An ended campaign is read to the day after its end. A failure keeps what was read, is said on the campaign (`read_problem`), and leaves the days since missing, which the control room counts.
+- **Reading:** each morning to yesterday, from `readDays` before where the last read stopped. An ended campaign is read until those days are over and its last cost nothing. A failure keeps what was read, is said on the campaign (`read_problem`), and leaves the days since missing, which the control room counts. On its second day the team is told, once (`tellTeam()`).
+- **An ad set logged twice:** `withMetaSpend()` gives each day to the newest campaign that has it. Under another name the older one gets 0 from then on, which is what ends it in the entries.
 
 **The first connection, on staging.** Nothing here has been tried against Meta itself (D502).
 
@@ -47,7 +52,7 @@ If Meta's `status` on an ad set is ever refused, its older examples write `campa
 
 ## The playbook's action
 
-`pause_ad_set`, on the fixed list. `pauseAdsReady()` looks and says; `byHand` in its answer makes the run a level 1 task whatever the rule's level (`start()` in `run.ts`). `pauseAds()` keeps the ad set in the run's `before` ahead of the change, so a stop half way finds what it did, and `resumeAds()` turns on only what the app turned off. A person who says they paused one by hand is believed; the app never says so by itself.
+`pause_ad_set`, on the fixed list. `pauseAdsReady()` looks and says; `byHand` in its answer makes the run a level 1 task whatever the rule's level (`start()` in `run.ts`). `pauseAds()` keeps the ad set in the run's `before` ahead of the change, so a stop half way finds what it did, and lets it go when Meta surely changed nothing (`MetaAdsError.unchanged`). `resumeAds()` turns on only what the app turned off, and not while another run holds it too. A person who read that only they can pause it, and says it is done, is believed; the app never says so by itself, and it doesn't count towards level 2.
 
 ## Routes
 

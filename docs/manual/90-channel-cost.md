@@ -36,6 +36,8 @@ Your settings may differ from the numbers here: the page shows yours.
 
 ## When one is over for 7 days
 
+Spend you type for yesterday is looked at within the hour, so type it each day.
+
 Switch on **R8 · A campaign costs too much to win a booking** in **System → Rules → Playbooks**. The task then appears at the top of Rules.
 
 | Where the ad runs | What happens |
@@ -47,7 +49,7 @@ Switch on **R8 · A campaign costs too much to win a booking** in **System → R
 
 ## When a campaign ends
 
-Press **It ended** and give its last day. This doesn't stop the ad: do that where it runs. Its name can be used again from the day after.
+Press **It ended** and give its last day. This doesn't stop the ad: do that where it runs. What is spent under its name after that day is listed under **Spent on ads nobody logged**. Its name can be used again from the day after.
 
 If its spend was typed, enter 0 in Costs and cash for the day after its last, or that page goes on asking for it.
 
@@ -62,5 +64,5 @@ Without this, type the spend each day. With it, the app reads what each ad set s
 
 - What you type for a day stands, over what Meta says.
 - Dollars are counted at the rate in **System → Concierge**. Keep it right. An account in other money than dollars or cedis can't be read.
-- A campaign's ad set can't change once its spend was read. End the campaign and log the new one.
-- If Meta refuses, the campaign says why in red. What was read before stays, and the days since are missing until it answers or you type them.
+- A campaign's ad set can't change once its spend was read. End the campaign and log the new one. From its first day the ad set's spend is the new one's.
+- If Meta refuses, the campaign says why in red, and on the second morning the team gets an email. What was read before stays, and the days since are missing until it answers or you type them.

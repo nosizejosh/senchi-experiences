@@ -457,10 +457,10 @@ On staging, with **System → Channel cost** (#1097, D501, D502). Set up first: 
 **Steps:**
 1. Set R8's **A breach after** to 1 day, and enter GH₵5,000 for `test-cruise` yesterday (it corrects the GH₵10).
 2. In System → Rules, **Playbooks**, switch on **R8 · A campaign costs too much to win a booking: pause its ad set**.
-3. The next morning, open System → Rules.
+3. After the next 52 minutes past the hour, open System → Rules.
 4. Press **Do it**. Put R8's days back to 7.
 
-**Expected:** 1: **Over its limit**, and "Over for 1 day or more in a row: rule R8 is crossed." 3: A task, **Pause ads: test-cruise on tiktok, for** your product. It says the app can't pause this one, as no ad set at Meta is named for it. 4: **Done**: "Paused by hand, as you said. The app changed nothing."
+**Expected:** 1: **Over its limit**, and "Over for 1 day in a row: rule R8 is crossed." 3: A task, **Pause ads: test-cruise on tiktok, for** your product. It says the app can't pause this one, as no ad set at Meta is named for it. 4: **Done**: "Paused by hand, as you said. The app changed nothing."
 
 ### I7. End one · 2 min · sysadmin
 **Steps:**
