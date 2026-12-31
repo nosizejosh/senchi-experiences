@@ -30,7 +30,7 @@ Scouts see the ones inside their own open areas, so open an area first ([43 Scou
 
 ## Our places
 
-What scouts proved. Guests can type its name in **Where are you starting from?**. **Change** puts the name or what it is right, and **Take off** hides it from guests and scouts until you **Put back**. Only a scout can move its pin, by standing there again.
+What scouts proved. Guests can type its name in **Where are you starting from?**, in **Somewhere else** on Stays, and in **Tell me** ("near Kpong Falls"). Give it the name people say: Tell me passes over one that only says what it is, like "Market", and two with the same name. **Change** puts the name or what it is right, and **Take off** hides it from guests and scouts until you **Put back**. Only a scout can move its pin, by standing there again.
 
 A hospital here is offered in **Trip days → Runbooks → Emergency numbers**, under **Add one a scout has stood at**. Its number isn't: find it, ring it and write the day.
 

@@ -110,7 +110,7 @@ With a map company chosen in System → Planner, typing also finds landmarks, ho
 
 ## Privacy
 
-With our own list, the default, the phone's place never leaves the phone: it is rounded, named from our own list and kept in `localStorage` with that name, and the sorting happens in the browser. No maps or geocoding service is told of it; `scripts/flow-check.mjs` reads every request after **Near me** for the place or its name. **Places our scouts proved** (D483) come to the phone as a whole list when the sheet opens, and are searched there. **When a map company is chosen** (D467), a place that is typed goes to our server, and so does the rounded area, for the road from it, if the sheet named that company before the tap (D468). The privacy notice then says so, names the company and has its own version.
+With our own list, the default, the phone's place never leaves the phone: it is rounded, named from our own list and kept in `localStorage` with that name, and the sorting happens in the browser. No maps or geocoding service is told of it; `scripts/flow-check.mjs` reads every request after **Near me** for the place or its name. **Places our scouts proved** (D483) come to the phone as a whole list when a sheet opens or Tell me offers places, and are searched there, for where a guest starts and where they are going (#1321). In a sentence `placeSaid()` reads only those whose name can mean one place (`clearNames()`), and takes every one of them out of the words an address carries. **When a map company is chosen** (D467), a place that is typed goes to our server, and so does the rounded area, for the road from it, if the sheet named that company before the tap (D468). The privacy notice then says so, names the company and has its own version.
 
 ## Checks
 
