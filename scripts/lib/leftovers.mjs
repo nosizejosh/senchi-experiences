@@ -32,21 +32,35 @@ const SQL = Object.entries(WATCHED).map(([table, name]) => `select '${table}', i
 // psql, not the app's driver: the second look happens as the process exits, where only a synchronous call can run
 function rows() {
   const url = process.env.NUXT_DATABASE_URL
-  const out = execFileSync('psql', [...(url ? [url] : []), '-XtAF', '\t', '-c', SQL], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 })
+  let out
+  try {
+    out = execFileSync('psql', [...(url ? [url] : []), '-XtAF', '\t', '-c', SQL], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 })
+  }
+  catch (error) {
+    // A database not migrated yet holds none of them
+    if (/relation "\w+" does not exist/.test(String(error.stderr))) return new Map()
+    return null
+  }
   return new Map(out.split('\n').filter(Boolean).map((line) => {
     const [table, id, name] = line.split('\t')
     return [`${table} ${id}`, `${table} ${name} (${id})`]
   }))
 }
 
+// In CI a check nobody could look after must not pass as one that left nothing. psql's own
+// words are never printed: they can name the database's address, password and all
+function unlooked() {
+  console.warn('[leftovers] not looked for: psql got no answer from the database, or the query failed (#1290)')
+  if (process.env.CI) process.exitCode = process.exitCode || 1
+}
+
 function watch(path) {
   if (keptBy(readFileSync(path, 'utf8'), process.env).length) return
-  let before
-  try { before = rows() }
-  // The message of a failed psql names its address, which may carry a password
-  catch { return console.warn('[leftovers] not looked for: no database answered psql (#1290)') }
+  const before = rows()
   process.on('exit', () => {
-    const words = said(path, before, rows())
+    const after = before && rows()
+    if (!after) return unlooked()
+    const words = said(path, before, after)
     if (!words) return
     console.error(words)
     process.exitCode = process.exitCode || 1
