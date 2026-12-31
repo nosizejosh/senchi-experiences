@@ -92,3 +92,7 @@ The same host's, the same kind, on sale, **tried in person**, run by somebody el
 `tests/unit/tripdays/`, "trip days" in `one-way-doors.test.ts`, `tests/unit/rules/playbooks.test.ts`; `scripts/trip-days-check.mjs` on its own server, once with WhatsApp off and once on (each way in, the roster, one chase a breach, undo, an answer in between, calls in turn, two people at once, nobody, drivers, a guest's number written down, no number in a log).
 
 Incidents: `tests/unit/tripdays/runbooks.test.ts`, "an incident moves no money" in `one-way-doors.test.ts`; `scripts/incident-check.mjs` on its own server (each way in, versions, the emergency screen with no signal for longer than a refresh, yesterday's trips and stays still going on, R28 to the minute, amounts against the booking's own preview, two presses at once, two people after the same money, a part refused and pressed again, friends who paid in shares, a company's account, an approval, corrective actions, a forgotten guest, axe at both widths).
+
+## The guest's own gate (#1307, D484)
+
+The Drivers page says when a guest pinned one, and whether it opens yet; it never holds the pin or the link. `POST /api/partner/:slug/drivers/:id/gate` gives the link to the owners and admins who say who drives, and writes `gate.given` first. `docs/code/85-gates.md`.

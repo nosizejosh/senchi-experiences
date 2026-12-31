@@ -58,7 +58,7 @@ export const STARTER_ID = /^gh_(?:pl|lc)_[0-9a-z]{6,20}$/
 const text = (v: unknown, most: number): string | null => typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, most) : null
 /** Only what the list itself has: `constructor` is a word every object answers to */
 const own = <T>(list: Record<string, T>, k: unknown): T | undefined => typeof k === 'string' && Object.hasOwn(list, k) ? list[k] : undefined
-const inGhana = (p: Pin) => p.lat > 4.5 && p.lat < 11.3 && p.lng > -3.4 && p.lng < 1.4
+export const inGhana = (p: Pin) => p.lat > 4.5 && p.lat < 11.3 && p.lng > -3.4 && p.lng < 1.4
 const at = (o: unknown, ...keys: string[]): unknown => keys.reduce<unknown>((v, k) => v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined, o)
 
 /**

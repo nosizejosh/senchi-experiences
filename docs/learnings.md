@@ -708,3 +708,14 @@ The first fix closed a refund request while an earlier refund of the same paymen
 ## Something said earlier arrived later and won (31 Dec 2026, #1108)
 
 A scout's old check-in, sent late from a second phone, ended the one they were out on, and its own check-out then left nobody looking for them. The fresh review found it, not a check. What a phone sends from its queue is compared by when it was said, not by when it came. `field-report-check.mjs` sends an old pair after a new one.
+## A link to pin a gate opened with no way to pin it (31 Dec 2026, #1307)
+
+| What happened | Why | Now |
+|---|---|---|
+| The form was missing from the link we send a partner, and only there | `canEdit?: boolean` was left out by that page, and Vue reads a boolean prop nobody passed as `false`, not as undefined. `canEdit !== false` was then false | `withDefaults(…, { canEdit: true })`. `gate-check.mjs` opens the link and uses the form |
+
+## A scout's new answer was kept on the phone and refused by the server (31 Dec 2026, #1307)
+
+| What happened | Why | Now |
+|---|---|---|
+| The gate in a pack never arrived, and the pack wasn't sent | The PATCH route lists every answer of a pack by name, strictly. The unit tests ran `checkPack()`, which knew it | `scout-phone.mjs` fills the gate with no signal and reads it back from the database; `docs/code/74-scouts.md` says to add a new answer in both |

@@ -4,6 +4,7 @@ import { partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '~~/layers/activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { meetAtTheirGate } from '../../../../../../gates/server/utils/gates'
 import { PERCENT_RULES } from '../../../../../shared/utils/percentRules'
 
 /**
@@ -38,7 +39,8 @@ export default defineEventHandler(async (event) => {
     .where(and(eq(product.organizationId, org.id), eq(product.slug, input.slug))).limit(1)
   if (taken) throw createError({ statusCode: 409, statusMessage: `A product already uses ${input.slug}` })
 
-  const [row] = await db.insert(product).values({
+  const row = await db.transaction(async (tx) => {
+    const [made] = await tx.insert(product).values({
     organizationId: org.id,
     supplierOrganizationId: supplierId,
     partnershipId: input.partnershipId,
@@ -49,6 +51,10 @@ export default defineEventHandler(async (event) => {
     bookingMode: input.bookingMode,
     markupPercent: (await rulesNow(PERCENT_RULES)).markupStart
   }).returning({ id: product.id })
+    // Guests meet at the partner's gate from the start, once it has one (#1307, D484)
+    await meetAtTheirGate(tx, made!.id)
+    return made
+  })
 
   await trace({ action: 'product.create', userId: user.id, subject: { type: 'product', id: row!.id }, facts: { host: org.slug, slug: input.slug } })
   // Guests see the change on their next page load (#177)

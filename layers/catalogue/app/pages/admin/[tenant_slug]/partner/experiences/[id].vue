@@ -145,7 +145,7 @@ const items = (o: Record<string, string>) => Object.entries(o).map(([value, labe
             <UFormField :label="`Your price in cedis, ${f.priceBasis === 'group' ? 'for the group' : 'for each person'}`" name="price" :help="data.commission ? `What guests pay.${data.commissionPercent ? ` We keep ${data.commissionPercent}%.` : ''}` : 'What we pay you. Your host adds their part on top for guests.'" :error="problem('pricePesewas')">
               <UInputNumber v-model="f.price" :min="1" :max="1000000" :step="1" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" :disabled="!editable" class="w-full" />
             </UFormField>
-            <UFormField label="Where do guests meet you?" name="meeting-point" :error="problem('meetingPoint')">
+            <UFormField label="Where do guests meet you?" name="meeting-point" help="Once you've pinned Your gate, guests see that instead of this line." :error="problem('meetingPoint')">
               <UInput v-model="f.meetingPoint" :maxlength="MAX.meetingPoint" class="w-full" />
             </UFormField>
             <div class="grid gap-5 sm:grid-cols-2">

@@ -7,7 +7,7 @@ Tests for weather-aware plans (#135, D181): forecasts for outdoor stops, the gue
 ### 0. A product to watch, and the switch · 15 min · sysadmin
 **Steps:**
 1. Read MET Norway's terms (https://docs.api.met.no/doc/TermsOfService) and, if you accept them, set `NUXT_WEATHER_USER_AGENT` on staging's Railway to `SenchiExperiences/1.0 (your email)`, then redeploy.
-2. In the back office, Catalogue, open a partner's published product with two or more departures a day (for example the island cruise, 10:00 and 14:00). Set **Where on the map** to `6.2546, 0.0839`, switch on **Happens outdoors**, set **Warn guests at wind of (km/h)** to `1` and leave rain empty. Save.
+2. In the back office, Catalogue, open a partner's published product with two or more departures a day (for example the island cruise, 10:00 and 14:00). Under **Where guests meet**, set **The gate's pin** to `6.2546, 0.0839` and tap **Save the gate**; then switch on **Happens outdoors**, set **Warn guests at wind of (km/h)** to `1` and leave rain empty. Save.
 3. Give the partner a login (partner logins plan, section 0) so someone can answer on the partner's Home.
 4. Book that product for a date 2 or 3 days ahead at its later departure, with your own phone or email on the allowlist, and pay the deposit. If it is sold on request, answer yes as the partner.
 5. Wait for the next hour's run (17 minutes past the hour, Ghana time).
@@ -21,7 +21,7 @@ Tests for weather-aware plans (#135, D181): forecasts for outdoor stops, the gue
    - **W3**, 2 to 4 days ahead: a day trip with the cruise only.
    - **W4**, 2 to 4 days ahead: a day trip with the cruise only, after setting the cruise's **Own cancellation terms** to the partner keeping 0% from 0 days (so its terms give it all back). Set the terms back after booking.
 3. Wait for the next hour's run (17 minutes past) so each booking's cruise shows its forecast over the 1 km/h line.
-   For E8 only: add a second outdoor product of the partner's, "the walk", with a 10:00 departure every day, the same **Where on the map**, **Happens outdoors** on and the wind line at `1`. Book **W5**, 2 to 4 days ahead: one night at a Senchi room, and the cruise and the walk on the second day.
+   For E8 only: add a second outdoor product of the partner's, "the walk", with a 10:00 departure every day, the same **gate's pin**, **Happens outdoors** on and the wind line at `1`. Book **W5**, 2 to 4 days ahead: one night at a Senchi room, and the cruise and the walk on the second day.
 4. Then set the cruise's (and the walk's) **Warn guests at wind of (km/h)** to `200` and save, so the next day counts as under the line until the next run re-checks it (real forecasts can't be ordered). Each booking keeps the warning it was given.
 
 ## A. The warning

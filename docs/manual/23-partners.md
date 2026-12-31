@@ -67,6 +67,29 @@ We send the guest the details at 18:00 the day before, or at once if you add the
 
 Hosts have the same page for their own pick-ups, and for partners who have no login here.
 
+When a guest pinned their own gate, their pick-up says so. On the day, an owner or admin taps **Get the guest's gate** and sends the link to the driver. It is the guest's home: send it to nobody else. It works until the trip is over, for the ride home too. If the ride moves to another day, get a new link then.
+
+## Your gate
+
+One link shows anyone the way to your gate: a photo of it, and how far it is past a place everybody knows. Guests, drivers and family open it with no sign-in.
+
+1. Stand at your gate with your phone and open **Your gate** in the menu.
+2. Tap **Take the photo**. That takes the pin too. Leave out people. Tap the photo to put the ring on the gate.
+3. Name a place near you that everybody knows, then say if your gate is before it, across from it or after it, and on which side.
+4. Say what to look for, in one line: "Blue gate. Hoot twice."
+5. Tap **Make my link**, then **Send on WhatsApp**.
+
+**Want it to say how many metres?** Next time you pass that place, stop there and tap **I'm at** it.
+
+| It says | Do this |
+| --- | --- |
+| Only sure to within 140 m | Step out from under the roof or trees and tap **Try again** |
+| This is 12 km from Senchi | You may not be at the gate. If you are, tap **Yes, pin it here** |
+| Your phone isn't sharing where you are | Allow location, or paste the pin from your maps app |
+| It starts working when you go on sale | Nothing. Nobody can open it before then |
+
+**If your gate moves,** tap **Change it**. A new photo needs a new pin; if you only want a better photo, tap **The gate hasn't moved**. Every link you've sent shows the new one. An owner or admin can pin it; members can read it. If a host sent you a link to pin it, that works without signing in, for 14 days by default.
+
 ## Photos for the group
 
 If you are the trip's photographer, the group can have your photos in their trip's album (#587). A stop shows **Photos for the group** on **Trips** when its product **delivers photos to the group's album** (the host sets this on the product) and it was booked by a group planning together. From the trip's first day, owners and admins tap it, then **Add photos and clips**: photos are made smaller (2048 px on the long side) and lose their hidden details before they leave your device; clips up to 30 seconds and 40 MB; up to 200 a trip (the limits 82Brands sets; your page says them). They go on a shelf of their own in the group's album, **From your photographer**, credited to your business; the group can save the set and choose to show it in their main album, but can't remove your photos. **Take back** deletes one for good, from the album too. You never see the group's own photos, their names or their numbers, and the set is deleted with the album 13 months (by default) after the trip. Members of your team can look but not add.

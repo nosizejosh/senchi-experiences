@@ -99,6 +99,7 @@ interface View {
 interface Trip { title: string | null, occasion: string, invite: string | null, stops: TripStop[] }
 
 const route = useRoute()
+const directions = useDirections()
 const code = String(route.params.code ?? '').toUpperCase()
 const token = typeof route.query.token === 'string' ? route.query.token : ''
 const config = useRuntimeConfig().public
@@ -237,6 +238,9 @@ const flightsOf = (out: boolean) => v.value.lines.filter(l => l.arrival && !!l.a
 const arrivals = computed(() => flightsOf(false))
 const departures = computed(() => flightsOf(true))
 const meet = computed(() => trip.value ? meetPoint(trip.value.stops) : null)
+const gateOpen = ref(false)
+/** A ride that fetches them, not one from or to the airport: they can pin where (#1307) */
+const ownGate = computed(() => trip.value?.stops.some(s => s.transfer && s.arrival == null && s.date >= todayIso()) && ['awaiting_partner', 'confirmed', 'balance_due', 'paid'].includes(v.value.status) ? `/pickup/${code}?token=${encodeURIComponent(token)}` : null)
 const title = computed(() => trip.value?.title ?? occasion.value?.name ?? 'Your trip')
 
 /* The countdown and the hold, ticking once a second */
@@ -448,7 +452,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <TermsAgree v-if="next.action === 'pay' && canPay && needsTerms" ref="tickNext" v-model="agreed" id-for="agree-next" :terms="terms" :own="ownTerms" :seller="seller" :problem="termsProblem" :disabled="!ready" />
         <button v-if="next.action === 'pay' && canPay" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay('next')">{{ payLabel }}</button>
         <LazyGiftCardPay v-if="next.action === 'pay' && canPay && v.giftCards && !v.cancelCharge" hydrate-on-visible :code="v.code" :token="token" :needs-terms="needsTerms" :agreed="agreed" :disabled="paying || !ready" @paid="refresh()" @want-terms="askTerms" />
-        <a v-else-if="next.action === 'directions' && meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="btn is-quiet mt-3 w-full">Directions</a>
+        <a v-else-if="next.action === 'directions' && meet?.place" :href="directions(meet.place, meet.at)" target="_blank" rel="noopener" class="btn is-quiet mt-3 w-full">Directions</a>
         <NuxtLink v-else-if="next.action === 'plan-again' || next.action === 'plan-another'" :to="planPath(v.theme)" class="btn is-quiet mt-3 w-full">{{ next.action === 'plan-again' ? 'Plan it again' : 'Plan another trip' }}</NuxtLink>
         <p v-if="payProblem && payFrom === 'next'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
       </section>
@@ -514,8 +518,16 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <p class="mt-0.5 text-[0.8125rem] text-theme-muted">If your flight changes, use Help to tell your host.</p>
           </div>
           <p v-if="meet" class="mt-4 text-sm"><b>{{ meet.pickup ? `Pick-up at ${meet.time}` : `Meet ${meet.time}` }}</b><template v-if="meet.place"> at {{ meet.place }}</template></p>
+          <!-- The gate where the day starts, as it is now (#1307): on the day the Now card has it -->
+          <GateCard v-if="meet?.gate && !liveOn" :gate="meet.gate.view" class="mt-3">
+            <button type="button" :disabled="!ready" @click="gateOpen = true">Show the gate</button>
+            <a :href="directions(meet.place ?? '', meet.at)">Directions<span class="sr-only"> (opens maps)</span></a>
+          </GateCard>
+          <LazyGateSheet v-if="gateOpen && meet?.gate" :gate="meet.gate.view" :link="meet.gate.path" @close="gateOpen = false" />
           <div v-if="trip" class="mt-3 flex flex-wrap gap-2">
-            <a v-if="meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="chip">Directions</a>
+            <a v-if="meet?.place && !meet.gate" :href="directions(meet.place, meet.at)" target="_blank" rel="noopener" class="chip">Directions</a>
+            <!-- Where the car finds them (#1307): their own gate, for their driver alone -->
+            <NuxtLink v-if="ownGate" :to="ownGate" class="chip">Pin my gate for the driver</NuxtLink>
             <button type="button" class="chip" :disabled="!ready" @click="addToCalendar">Add to my calendar</button>
           </div>
           <p class="mt-3 text-[0.8125rem] text-theme-muted">Times are the plan, in Ghana time (GMT); each partner confirms theirs.<template v-if="clockNote"> {{ clockNote }}</template></p>

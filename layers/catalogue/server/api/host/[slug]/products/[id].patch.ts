@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
 import { partnership, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { meetAtTheirGate } from '../../../../../../gates/server/utils/gates'
 import { huntProductProblem } from '~~/layers/trails/server/utils/huntTicketGuard'
 import { trace } from '~~/layers/activity/server/utils/trace'
 import { PERCENT_RULES, percentProblem, scaleProblem } from '../../../../../shared/utils/percentRules'
@@ -265,6 +266,8 @@ export default defineEventHandler(async (event) => {
       rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
       testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation, stayFit: next.stayFit
     }).where(eq(product.id, p.id))
+    // One that guests go to now meets at its gate (#1307, D484)
+    if (next.kind !== p.kind) await meetAtTheirGate(tx, p.id)
   })
 
   // A check archived while this was saving must not leave it on sale (D167): look again now it is written

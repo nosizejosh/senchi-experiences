@@ -185,6 +185,11 @@ try {
   r = await b.call('GET', `${base}/calendar?from=2031-01-01`)
   check(r.status === 200 && r.json?.stays.map(x => x.id).join() === bStay && r.json?.channels.map(x => x.name).join() === 'Host B channel' && r.json?.clashes.length === 0, `host B's calendar holds its own stay and channel, and none of Senchi's (got ${r.status}, ${r.json?.stays?.length} stays, ${r.json?.channels?.length} channels, ${r.json?.clashes?.length} clashes)`)
   for (const [at, want] of [['/api/host/senchi', 403], [base, 404]]) {
+    // Where guests meet (#1307, D484): neither read, set nor asked for
+    r = await b.call('GET', `${at}/products/${sProduct.id}/gate`); check(r.status === want, `GET Senchi's gate under ${at} → ${want} (got ${r.status})`)
+    r = await b.call('POST', `${at}/products/${sProduct.id}/gate`, { pin: { lat: 6.2, lng: 0.1 } }); check(r.status === want, `POST a gate for Senchi's product under ${at} → ${want} (got ${r.status})`)
+    r = await b.call('DELETE', `${at}/products/${sProduct.id}/gate?seen=1`); check(r.status === want, `take it off under ${at} → ${want} (got ${r.status})`)
+    r = await b.call('POST', `${at}/products/${sProduct.id}/gate/ask`, { send: true }); check(r.status === want, `ask Senchi's partner to pin it under ${at} → ${want} (got ${r.status})`)
     r = await b.call('GET', `${at}/products/${sProduct.id}/channels`); check(r.status === want, `GET Senchi's channel calendars under ${at} → ${want} (got ${r.status})`)
     r = await b.call('POST', `${at}/products/${sProduct.id}/channels`, { channel: 'airbnb', importUrl: 'https://www.airbnb.com/calendar/ical/1.ics' }); check(r.status === want, `POST a channel on Senchi's stay under ${at} → ${want} (got ${r.status})`)
     r = await b.call('PATCH', `${at}/products/${sProduct.id}/channels/${made.feedId}`, { newLink: true }); check(r.status === want, `PATCH Senchi's channel under ${at} → ${want} (got ${r.status})`)
@@ -451,6 +456,11 @@ try {
   const aDriver = { name: 'Kofi Check', phone: '024 000 0086', car: 'White Hiace' }
   r = await b.call('GET', `${pBase}/drivers`); check(r.status === 403 && !r.text.includes(made.bookingCode), `read Senchi's partner's pick-ups → 403 (got ${r.status})`)
   r = await b.call('PUT', `${pBase}/drivers/${made.lineId}`, aDriver); check(r.status === 403, `say who drives one → 403 (got ${r.status})`)
+  r = await b.call('POST', `${pBase}/drivers/${made.lineId}/gate`); check(r.status === 403, `open a guest's own gate → 403 (got ${r.status})`)
+  // The partner's gate (#1307, D484)
+  r = await b.call('GET', `${pBase}/gate`); check(r.status === 403, `read Senchi's partner's gate → 403 (got ${r.status})`)
+  r = await b.call('POST', `${pBase}/gate`, { pin: { lat: 6.2, lng: 0.1 } }); check(r.status === 403, `pin it → 403 (got ${r.status})`)
+  r = await b.call('POST', `${pBase}/gate/landmark`, { pin: { lat: 6.2, lng: 0.1 } }); check(r.status === 403, `pin its landmark → 403 (got ${r.status})`)
   // Where a partner is paid (#67, D290): another organisation's owner neither reads nor changes it
   r = await b.call('GET', `${pBase}/payout-details`); check(r.status === 403 && !r.text.includes('hint'), `read where Senchi's partner is paid → 403 (got ${r.status})`)
   r = await b.call('PUT', `${pBase}/payout-details`, { name: 'Taken over', phone: '0240000000', network: 'MTN' }); check(r.status === 403, `change where Senchi's partner is paid → 403 (got ${r.status})`)
@@ -524,6 +534,7 @@ try {
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/status`, { kind: 'boarding' }); check(r.status === 404, `tap a status on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/lines/${made.lineId}/contact`); check(r.status === 404 && !r.text.includes('+233'), `read the guest's number on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('PUT', `/api/partner/${bSlug}/drivers/${made.lineId}`, aDriver); check(r.status === 404, `say who drives it under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('POST', `/api/partner/${bSlug}/drivers/${made.lineId}/gate`); check(r.status === 404, `open the guest's own gate on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/trails/${sProduct.id}`); check(r.status === 404, `the trail of Senchi's product under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('PUT', `/api/partner/${bSlug}/trails/${sProduct.id}`, aTrail); check(r.status === 404, `writing it there → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}`); check(r.status === 404, `Senchi's partner's stop as a photo set under host B's partner address → 404 (got ${r.status})`)

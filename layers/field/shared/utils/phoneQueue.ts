@@ -8,7 +8,7 @@
  */
 import type { CheckInInput, CheckInShown } from './checkIns'
 import { REPORT_KINDS, type FieldHome, type FieldReportInput, type ScoutReportView } from './fieldReports'
-import { emptyPack, PACK_KINDS, PACK_MODES, PACK_OUTINGS, packDayWords, noticeWords, rateWords, type FieldPhotoView, type PackFields } from './packs'
+import { emptyPack, PACK_KINDS, PACK_MODES, PACK_OUTINGS, packDayWords, noticeWords, rateWords, type FieldPhotoView, type PackFields, type PackGate } from './packs'
 import type { GoneWhy, OurPlaceView, PlaceUse, StarterView } from './starter'
 import { categoryName, FIRST_CATEGORIES, pinWords, statusAfter, VISIT_OUTCOMES, type Pin, type ProspectInput, type ProspectView, type ProspectVisit, type ScoutCategory, type VisitOutcome } from './scouts'
 
@@ -187,7 +187,7 @@ export function fieldWithWaiting(field: FieldHome | undefined, queue: Queued[]):
 }
 
 /* ---- an answer in words, to show what clashed ---- */
-const LABELS: Record<string, string> = { name: 'Name', category: 'What they offer', lat: 'Pin', lng: 'Pin', contactName: 'Who to ask for', contactPhone: 'Phone', note: 'Note', kind: 'What a guest buys', bookingMode: 'How it\'s booked', outing: 'Water or tour', rates: 'What they charge', included: 'What\'s included', days: 'Days', places: 'Places', noticeHours: 'Notice', meeting: 'Where guests meet', meetingNote: 'What to look for', words: 'In their own words' }
+const LABELS: Record<string, string> = { name: 'Name', category: 'What they offer', lat: 'Pin', lng: 'Pin', contactName: 'Who to ask for', contactPhone: 'Phone', note: 'Note', kind: 'What a guest buys', bookingMode: 'How it\'s booked', outing: 'Water or tour', rates: 'What they charge', included: 'What\'s included', days: 'Days', places: 'Places', noticeHours: 'Notice', meeting: 'Where guests meet', meetingNote: 'What to look for', gate: 'The way to their gate', words: 'In their own words' }
 const lookup = (list: Record<string, string | { label: string }>, v: unknown) => { const x = list[String(v)]; return typeof x === 'string' ? x : x?.label }
 export function answerWords(field: string, v: unknown, categories: ScoutCategory[] = FIRST_CATEGORIES): string {
   if (v == null || v === '' || (Array.isArray(v) && !v.length)) return 'Nothing'
@@ -200,6 +200,7 @@ export function answerWords(field: string, v: unknown, categories: ScoutCategory
   if (field === 'days') return packDayWords(v as number[])
   if (field === 'noticeHours') return noticeWords(v as number)
   if (field === 'meeting') return pinWords(v as Pin)
+  if (field === 'gate') { const g = v as PackGate; return g.landmark ? `${g.place && g.place !== 'lane' ? g.place : 'by'} ${g.landmark}${g.side ? `, on the ${g.side}` : ''}` : 'Nothing' }
   return String(v)
 }
 

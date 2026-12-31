@@ -358,6 +358,12 @@ try {
     await client.query(`INSERT INTO product_photo (id, organization_id, partner_organization_id, listing_id) VALUES ($1, $2, $3, $4)`, [id(), A, P, listing])
   }
 
+  // Gates (#1307, D484): each business its own, A's product one of its own, and a guest's on A's line
+  for (const org of [A, B, P]) await client.query(`INSERT INTO gate (id, organization_id, kind, lat, lng) VALUES ($1, $2, 'business', 6.2, 0.1)`, [id(), org])
+  await client.query(`INSERT INTO gate (id, organization_id, kind, product_id, lat, lng) VALUES ($1, $2, 'product', $3, 6.2, 0.1)`, [id(), A, prodAP])
+  await client.query(`INSERT INTO gate (id, organization_id, kind, booking_line_id, lat, lng) SELECT $1, $2, 'guest', id, 5.6, -0.1 FROM booking_line WHERE organization_id = $2 LIMIT 1`, [id(), A])
+  await client.query(`INSERT INTO gate_ask (id, organization_id, product_id, token_hash, ends_at) VALUES ($1, $2, $3, 'rls-check', now() + interval '1 day')`, [id(), A, prodAP])
+
   // Scouts (#1102, D441): A's two scouts, each with a prospect; A's owner reads both, its member none
   const uS1 = id(), uS2 = id(), uAdmin = id(), uTwo = id(), uPlain = id()
   for (const [u, role] of [[uS1, 'scout'], [uS2, 'scout'], [uAdmin, 'admin'], [uTwo, 'member,scout'], [uPlain, 'member']]) {
@@ -513,6 +519,9 @@ try {
     ['stay_order_item', 1, 1, 0, 0],
     ['stay_tap', 1, 1, 0, 0],
     ['host_push', 0, 0, 0, 0],
+    // Gates (#1307, D484): each business's own and its products'; a guest's own and the links that pin one are the server's alone
+    ['gate', 2, 1, 1, 0],
+    ['gate_ask', 0, 0, 0, 0],
     ['receipt', 1, 1, 0, 0],
     ['payer_reminder', 1, 1, 0, 0],
     // Staff notes: each host's own; never the partner (#379)

@@ -1,12 +1,15 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
-import { fieldArea, fieldPack, fieldProspect, fieldVerify, member, organization, partnership, product, user } from '~~/server/database/schema'
+import { fieldArea, fieldPack, fieldPhoto, fieldProspect, fieldVerify, member, organization, partnership, product, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { isScoutRole } from '~~/server/utils/permissions'
 import { onTheTeam } from '~~/server/utils/teamGate'
 import { trace } from '../../../activity/server/utils/trace'
 import { afterTakenOn, listingMoney, takeOnTested } from '../../../catalogue/server/utils/partnerListings'
+import { readFieldPhoto } from '../../../files/server/utils/fieldPhoto'
+import { gateRow, isMeetKind, MEET_KINDS, saveGate } from '../../../gates/server/utils/gates'
+import { checkGateWords } from '../../../gates/shared/utils/gate'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { askedOf, backWords, CALL_KEYS, callScript, hoursBetween, isPackLate, judgeTest, listingFromPack, middle, packGaps, VERIFY_LIMITS, waitsFrom, whyNotListed, type AskedItem, type CallPoint, type FailedAt, type ListingGiven, type TestAnswer, type TestKey, type VerifyStage, type Waits } from '../../shared/utils/verify'
 import { VERIFY_RULES, type VerifyRules } from '../../shared/utils/verifyRules'
@@ -286,13 +289,43 @@ export async function makeProduct(by: string, id: string, given: ListingGiven & 
     await listed(tx, x, by, made.productId)
     return made.productId
   })
+  await gateFromPack(by, id, productId)
   await afterTakenOn(productId)
   return { productId }
 }
 
+/**
+ * The gate the scout pinned becomes the partner's own, for a product made
+ * or one the pack is linked to, with its photo and the
+ * day they stood there (#1307, D484). One the partner has already is left
+ * alone; and where they sell other things already, it is this product's
+ * alone, so nothing else they do is said to meet there. Its link opens for guests only once the product is on sale. After the
+ * product, never in its transaction: the photo is drawn again, and a store
+ * that is down leaves a product with no gate, which the host can ask for.
+ */
+async function gateFromPack(by: string, verifyId: string, productId: string) {
+  try {
+    const db = getAdminDB()
+    const [r] = await db.select({ pack: fieldPack, supplier: product.supplierOrganizationId, host: product.organizationId, kind: product.kind }).from(fieldVerify).innerJoin(fieldPack, eq(fieldPack.prospectId, fieldVerify.prospectId)).innerJoin(product, eq(product.id, productId)).where(eq(fieldVerify.id, verifyId)).limit(1)
+    const g = r?.pack.gate
+    if (!r || !g?.landmark || !g.place || r.pack.meetingLat == null || r.pack.meetingLng == null || r.supplier === r.host || !isMeetKind(r.kind)) return
+    if (await gateRow({ kind: 'business', organizationId: r.supplier }) || await gateRow({ kind: 'product', organizationId: r.host, productId })) return
+    const others = await db.$count(product, and(eq(product.supplierOrganizationId, r.supplier), ne(product.id, productId), inArray(product.kind, [...MEET_KINDS])))
+    const of = others ? { kind: 'product', organizationId: r.host, productId } as const : { kind: 'business', organizationId: r.supplier } as const
+    const [shot] = await db.select().from(fieldPhoto).where(and(eq(fieldPhoto.prospectId, r.pack.prospectId), eq(fieldPhoto.isGate, true))).limit(1)
+    const photo = shot ? await readFieldPhoto(shot) : null
+    // A longer note, or one with a number in it, was for us: the gate goes without it
+    const look = 'words' in checkGateWords({ look: r.pack.meetingNote }, { road: false }) ? r.pack.meetingNote : null
+    await saveGate(of, { words: { ...g, look }, pin: { lat: r.pack.meetingLat, lng: r.pack.meetingLng, within: g.within }, there: g.on != null, on: g.on ?? undefined, landmarkPin: g.landmarkPin ? { ...g.landmarkPin, within: g.landmarkWithin } : null, photo: photo ?? undefined, spot: photo ? g.spot : null }, { as: 'scout', userId: by })
+  }
+  catch (e) {
+    console.warn(`[gates] a pack's gate wasn't pinned for product ${productId}: ${String((e as Error)?.message ?? e).slice(0, 160)}`)
+  }
+}
+
 /** A pack whose product is in Catalogue already: a stay, a car, or one the partner wrote itself. The product gets the day it was tried when it has none, and nothing else. `tied`: whether its atlas entry is that product too */
 export async function linkProduct(by: string, id: string, productId: string) {
-  return await act(by, id, ['passed'], async (tx, x) => {
+  const out = await act(by, id, ['passed'], async (tx, x) => {
     if (x.r.listedAt) throw refuse(409, 'It is in Catalogue already.', { reason: 'moved' })
     const [p] = await tx.select({ id: product.id }).from(product).innerJoin(partnership, eq(partnership.id, product.partnershipId)).where(and(eq(product.id, productId), eq(partnership.status, 'active'))).limit(1)
     if (!p) throw refuse(422, 'Choose a product of a partner with an agreement.')
@@ -302,4 +335,6 @@ export async function linkProduct(by: string, id: string, productId: string) {
     const tied = await listed(tx, x, by, productId)
     return { productId, tied: tied || no?.productId === productId }
   })
+  await gateFromPack(by, id, productId)
+  return out
 }

@@ -1142,6 +1142,13 @@
       "when": 1798754689805,
       "tag": "0173_spotter_tips",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1798754716920,
+      "tag": "0174_gates",
+      "breakpoints": true
     }
   ]
 }

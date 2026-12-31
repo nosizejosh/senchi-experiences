@@ -22,6 +22,8 @@ const status = ref<{ refresh: () => Promise<void> } | null>(null)
     <AdminRuleSettings group="near_you" />
     <div class="space-y-2">
       <AdminRuleSettings group="places" @saved="status?.refresh()" />
+      <!-- How sure a gate's pin must be, and how long its links live (#1307) -->
+      <AdminRuleSettings group="gates" />
       <AdminPlacesStatus ref="status" />
     </div>
     <AdminRuleSettings group="airport_pickup" />
