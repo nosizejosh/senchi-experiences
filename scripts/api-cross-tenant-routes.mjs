@@ -17,6 +17,7 @@ export const COVERED = [
   'host/[slug]/products/[id]/exceptions/[exId].delete.ts',
   'host/[slug]/products/[id]/gate/index.get.ts',
   'host/[slug]/products/[id]/gate/index.post.ts',
+  'host/[slug]/products/[id]/gate/index.delete.ts',
   'host/[slug]/products/[id]/gate/ask.post.ts',
   'host/[slug]/products/[id]/channels/index.get.ts',
   'host/[slug]/products/[id]/channels/index.post.ts',

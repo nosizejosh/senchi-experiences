@@ -37,6 +37,7 @@ import { chromium } from 'playwright-core'
 import sharp from 'sharp'
 import { checker, fakePaystack, handled, inDays, notify, person, runJob, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { sameDayFor } from './lib/new-day.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -142,7 +143,7 @@ async function makeProduct(p, slug, name, o = {}) {
   const { id } = await one(`INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, max_guests, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, meeting_point, lat, lng, place_town)
     VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, 20000, 26300, 'instant', $9, true, true, current_date, $10, 6.1833, 0.0833, 'Senchi') RETURNING id`, [host, p.id, p.deal, slug, o.kind ?? 'experience', name, o.basis ?? 'per_person', o.seats ?? null, o.status ?? 'published', o.words ?? 'Near the gorge'])
   made.products.push(id)
-  await q(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, 40, current_date)`, [host, id, o.times ?? ['23:59']])
+  await q(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, 40, current_date)`, [host, id, o.times ?? [STARTS]])
   return id
 }
 async function makeUser(who, orgId, role, name) {
@@ -207,6 +208,10 @@ async function axe(page, name) {
   check(!violations.length && wide <= 0, `${name}: axe finds nothing, and it fits (${violations.map(v => `${v.id} ${v.nodes[0].target}`).join('; ') || 'nothing'}, ${wide} px over)`)
 }
 const words = async page => (await page.locator('body').innerText()).replace(/\s+/g, ' ')
+
+/** A start time today that the morning message is due for now: from 05:00 a late one is; before that, one two hours and a half away (its message goes up to three hours before) */
+const minute = new Date().getUTCHours() * 60 + new Date().getUTCMinutes()
+const STARTS = minute >= 300 ? '23:59' : `${String(Math.floor((minute + 150) / 60)).padStart(2, '0')}:${String((minute + 150) % 60).padStart(2, '0')}`
 
 async function work() {
   await start()
@@ -339,17 +344,21 @@ async function work() {
   await shot(h.page, 'host-1-product')
   r = await hostAdmin('POST', `${ASK}/ask`, { send: true })
   const [sent] = whats(PARTNER, 'gate_ask')
-  check(r.status === 200 && r.json.sent?.channel === 'whatsapp' && values(sent).slice(-3).join('|') === `Gorge Walks ${s}|Weaving hour|14 days` && r.json.path === `/pin/${suffix(sent)}`, `asked by WhatsApp, at their number on file (${JSON.stringify(r.json?.sent)}, ${sent && values(sent)})`)
-  const first = r.json.path
+  check(r.status === 200 && r.json.sent?.channel === 'whatsapp' && values(sent).slice(-3).join('|') === `Gorge Walks ${s}|Weaving hour|14 days` && r.json.path === null, `asked by WhatsApp, at their number on file; the host isn't given a link to the partner's own gate (${JSON.stringify(r.json?.sent)}, ${sent && values(sent)})`)
+  const first = `/pin/${suffix(sent)}`
+  check(await codes(first) === 200, 'the link they got opens')
+  const theirs = await phone({ lat: GATE.lat, lng: GATE.lng })
+  await open(theirs.page, first)
+  await shot(theirs.page, 'ask-1-theirs')
+  check(await theirs.page.getByRole('button', { name: 'Change it' }).isVisible(), 'and it can change their gate, with nobody signed in')
+  await theirs.ctx.close()
   const second = (await hostAdmin('POST', `${ASK}/ask`, { send: false })).json.path
   check(await codes(first) === 410 && await codes(second) === 200 && whats(PARTNER, 'gate_ask').length === 1, 'only made, it goes nowhere; and a new link stops the one before')
   const token = second.split('/').at(-1)
   check([await codes(`/api/gates/pin/${token.slice(0, -1)}x`), await codes('/api/gates/pin/short'), (await pin(anon, `/api/gates/pin/${first.split('/').at(-1)}`, about, photo)).status].join() === '410,410,410', 'a letter changed, a short one and the stopped one: 410')
   const a = await phone({ lat: 6.2301, lng: 0.09 }, { within: 140 })
   await open(a.page, second)
-  await shot(a.page, 'ask-1-theirs')
-  await a.page.getByRole('button', { name: 'Change it' }).click()
-  await a.page.getByRole('button', { name: 'Again' }).click()
+  await a.page.getByText('I can\'t take a photo now').click()
   await a.page.getByText('Only sure to within 140 m').waitFor({ timeout: 40_000 })
   await axe(a.page, 'a phone that isn\'t sure')
   await shot(a.page, 'ask-2-unsure')
@@ -360,8 +369,7 @@ async function work() {
   await a.ctx.close()
   const off = await phone(null)
   await open(off.page, second)
-  await off.page.getByRole('button', { name: 'Change it' }).click()
-  await off.page.getByRole('button', { name: 'Again' }).click()
+  await off.page.getByText('I can\'t take a photo now').click()
   await off.page.getByText('Your phone isn\'t sharing where you are').waitFor({ timeout: 20_000 })
   await shot(off.page, 'ask-4-no-location')
   await off.ctx.close()
@@ -388,20 +396,34 @@ async function work() {
   await open(h.page, `/admin/senchi/catalogue/products/${tour}`)
   await h.page.locator('#gate').scrollIntoViewIfNeeded()
   if (SHOTS) await h.page.locator('#gate').screenshot({ path: `${SHOTS}/host-2-own.png` })
+
+  console.log('== back to the partner\'s')
+  await open(h.page, `/admin/senchi/catalogue/products/${tour}`)
+  h.page.once('dialog', x => x.accept())
+  await h.page.getByRole('button', { name: 'Use theirs again' }).click()
+  await waitFor(async () => (await q(`SELECT 1 FROM gate WHERE product_id = $1`, [tour])).length, n => n === 0, { ceilingMs: 15_000 })
+  await open(g.page, `${PUBLIC}/${SLUG.tour}`)
+  const back = await one('SELECT meeting_point FROM product WHERE id = $1', [tour])
+  check(await h1() === '80 m after the Total station, on your left' && back.meeting_point.includes('80 m after') && (await fetch(`${H}${ASK}?seen=1`, { method: 'DELETE', headers: { origin: H, cookie: hostAdmin.cookies() } })).status === 409, `its own is off, and it follows the partner's again; twice is refused: ${await h1()}`)
   await h.ctx.close()
+  const fresh = await hostAdmin('POST', '/api/host/senchi/products', { slug: `gate-new-${s}`, name: 'Made after the gate', kind: 'experience', priceBasis: 'per_person', bookingMode: 'instant', partnershipId: walks.deal })
+  if (fresh.json?.id) made.products.push(fresh.json.id)
+  const born = fresh.json?.id && await one('SELECT meeting_point, lat FROM product WHERE id = $1', [fresh.json.id])
+  check(born?.lat === GATE.lat && born.meeting_point.includes('Total station'), `a product made now meets there from the start (${fresh.status}, ${born?.meeting_point})`)
 
   console.log('== a lane, no photo, nothing near it')
-  r = await pin(hostAdmin, ASK, { ...mine, place: 'lane', side: null, from: null, to: null, photoOff: true, seen: 1 })
+  r = await pin(hostAdmin, ASK, { ...mine, place: 'lane', side: null, from: null, to: null, photoOff: true, seen: null })
   await open(g.page, `${PUBLIC}/${SLUG.tour}`)
   check(r.status === 200 && await h1() === 'Down the lane by the Total station' && !(await g.page.getByRole('button', { name: /^From / }).count()), `one way in: ${await h1()}`)
   await axe(g.page, 'a lane with no photo')
   await shot(g.page, 'link-7-lane')
-  r = await pin(hostAdmin, ASK, { landmark: '', place: null, side: null, from: null, to: null, look: '', pin: { lat: 6.2037, lng: 0.0891, within: null }, there: false, seen: 2 })
+  r = await pin(hostAdmin, ASK, { landmark: '', place: null, side: null, from: null, to: null, look: '', pin: { lat: 6.2037, lng: 0.0891, within: null }, there: false, seen: 1 })
   await open(g.page, `${PUBLIC}/${SLUG.tour}`)
   check(r.status === 200 && /^Gorge Walks .*' gate$|^Gorge Walks .*'s gate$/.test(await h1()) && !/Checked at the gate/.test(await words(g.page)), `a pin alone: ${await h1()}, and it doesn't say it was checked`)
   await shot(g.page, 'link-8-pin-only')
 
   console.log('== the morning message')
+  await sameDayFor(12)
   await setting('rules.messages', { tripFirstDays: 7, tripSecondDays: 2, tripTodayFrom: 300, tripTodayLead: 180, balanceDaysAhead: 3, partnerReconfirmHours: 24, reviews: 'on', reviewDays: 1, openings: 'on', openingWaitMinutes: 60, partnerAnswers: 'buttons', urgentTextMinutes: 30, undeliveredHours: 12, missesBeforePerson: 2, chatEmailGapHours: 1 })
   const [b1, b2] = [await book(SLUG.walk, GUEST), await book(SLUG.walk, TEXTED)]
   const live = await phone({ lat: 5.6, lng: -0.19 })
@@ -424,6 +446,13 @@ async function work() {
   await shot(live.page, 'booking-today')
 
   console.log('== the gate moves')
+  await open(p.page, `/admin/${SLUG.partner}/partner/gate`)
+  await p.page.getByRole('button', { name: 'Change it' }).click()
+  await p.ctx.setGeolocation({ latitude: MOVED.lat, longitude: MOVED.lng, accuracy: 140 })
+  await takePhoto(p.page, 'Take a new photo', photo2)
+  await p.page.getByRole('button', { name: 'Save' }).click()
+  const wait = await p.page.getByText('Wait for the pin, or say the gate hasn\'t moved.').isVisible()
+  check(wait && (await one(`SELECT version FROM gate WHERE organization_id = $1 AND kind = 'business'`, [walks.id])).version === 2, 'a new photo with no new pin isn\'t saved over the old pin')
   await p.ctx.setGeolocation({ latitude: MOVED.lat, longitude: MOVED.lng, accuracy: 4 })
   r = await pin(owner, MINE, { ...about, look: 'Red gate', pin: { ...MOVED, within: 4 }, landmarkPin: { ...STATION, within: 5 } }, photo2)
   await open(g.page, `${PUBLIC}/${SLUG.walk}`)
@@ -450,6 +479,7 @@ async function work() {
 
   console.log('== a guest\'s own gate')
   const ride = await book(SLUG.car, GUEST)
+  await moveTo(ride.code, 2)
   const RIDE = `/api/bookings/${ride.code}/gate?token=${encodeURIComponent(ride.token)}`
   check([(await anon('GET', `/api/bookings/${ride.code}/gate`)).status, (await anon('GET', `/api/bookings/${ride.code}/gate?token=wrong`)).status, (await pin(anon, `/api/bookings/${ride.code}/gate?token=wrong&line=${ride.line}`, { pin: { ...HOME, within: 5 } })).status].every(x => x >= 400 && x < 500), 'without their booking\'s own link: refused')
   const u = await phone(HOME)
@@ -466,7 +496,7 @@ async function work() {
   await shot(u.page, 'guest-2-pinned')
   const GIVE = slug => `/api/partner/${slug}/drivers/${ride.line}/gate`
   r = await other('POST', GIVE(SLUG.other))
-  check(r.status === 403, `the day before, whoever drives them can't open it: ${r.status} ${r.json?.statusMessage}`)
+  check(r.status === 403, `two days before, whoever drives them can't open it: ${r.status} ${r.json?.statusMessage}`)
   await moveTo(ride.code, 0)
   const given = [(await anon('POST', GIVE(SLUG.other))).status, (await owner('POST', GIVE(SLUG.partner))).status, (await owner('POST', GIVE(SLUG.other))).status, (await hostAdmin('POST', GIVE('senchi'))).status]
   check(given.join() === '401,404,403,404', `on the day: signed out 401, another partner 404 and 403, the host whose partner says for itself 404 (${given})`)
@@ -475,7 +505,7 @@ async function work() {
   check(r.status === 200 && /^\/gate\/[\w-]{22}\.[\w-]{22}$/.test(key), `whoever drives them gets the link (${r.status} ${r.json?.statusMessage ?? ''})`)
   const list = await other('GET', `/api/partner/${SLUG.other}/drivers`)
   check(list.status === 200 && !list.text.includes('5.638') && !list.text.includes(key.slice(6)) && list.text.includes('"open":true'), 'their list says there is one, and holds neither the pin nor the link')
-  const d = await phone(null)
+  const d = await phone(null, { worker: true })
   await open(d.page, key)
   const shown = await words(d.page)
   check(/big mango tree/.test(shown) && /Black gate/.test(shown) && !shown.includes(NAME) && !shown.includes(ride.code) && (await d.page.locator('[data-directions]').first().getAttribute('href')).startsWith(`geo:${HOME.lat},${HOME.lng}`), 'the driver\'s page: the way, and nobody\'s name or code')
@@ -488,7 +518,24 @@ async function work() {
   await axe(cab.page, 'the drivers\' list')
   await shot(cab.page, 'guest-4-drivers')
   await cab.ctx.close()
+  // It leaves the driver's phone once it is over, whichever page of ours they open next
+  const onPhone = () => d.page.evaluate(async () => (await (await caches.open('senchi-gates')).keys()).filter(k => k.url.includes('/gate/')).length + (await (await caches.open('senchi-gate-photos')).keys()).length)
+  const had = await waitFor(onPhone, n => n >= 3, { ceilingMs: 30_000 })
+  await d.page.evaluate(() => { const e = JSON.parse(localStorage.getItem('senchi-gate-ends')); for (const k in e) e[k].at = Date.now() - 1000; localStorage.setItem('senchi-gate-ends', JSON.stringify(e)) })
+  await open(d.page, '/saved')
+  check(had >= 3 && await waitFor(onPhone, n => n === 0, { ceilingMs: 10_000 }) === 0 && !await d.page.evaluate(() => localStorage.getItem('senchi-gate-ends')), `kept for no signal (${had} things), and gone from the phone once it is over`)
+  // Moved: the link for the day before opens nothing, and the new day's isn't open yet
+  await moveTo(ride.code, 3)
+  check(await codes(key) === 410, 'the ride moves to another day: the link given for this one stops')
+  await moveTo(ride.code, 0)
+  check(await codes(key) === 200, 'and back')
+  // Two nights: whoever takes them home needs it on the last day
   await moveTo(ride.code, -2)
+  const night = (await one(`INSERT INTO booking_line (id, organization_id, booking_id, product_id, supplier_organization_id, product_slug, label, booking_mode, sort_order, on_date, status) SELECT gen_random_uuid(), $2, b.id, p.id, p.supplier_organization_id, p.slug, p.name, p.booking_mode, 9, b.on_date, 'held' FROM booking b, product p WHERE b.code = $1 AND p.kind = 'stay_night' AND p.organization_id = $2 LIMIT 1 RETURNING id`, [ride.code, host])).id
+  await q('UPDATE booking SET nights = 2 WHERE code = $1', [ride.code])
+  r = await other('POST', GIVE(SLUG.other))
+  check(r.status === 200 && await codes(r.json.path) === 200, `a trip of two nights: it opens on the day they go home (${r.status})`)
+  await q('DELETE FROM booking_line WHERE id = $1', [night])
   check(await codes(key) === 410 && (await other('POST', GIVE(SLUG.other))).status === 410, 'the trip is over: the link has stopped, and no new one is given')
   await open(d.page, key).catch(() => {})
   check(/stopped/i.test(await words(d.page)) && !/mango/.test(await words(d.page)), 'and its page says so')

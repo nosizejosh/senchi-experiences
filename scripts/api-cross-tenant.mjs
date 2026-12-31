@@ -183,6 +183,7 @@ try {
     // Where guests meet (#1307, D484): neither read, set nor asked for
     r = await b.call('GET', `${at}/products/${sProduct.id}/gate`); check(r.status === want, `GET Senchi's gate under ${at} → ${want} (got ${r.status})`)
     r = await b.call('POST', `${at}/products/${sProduct.id}/gate`, { pin: { lat: 6.2, lng: 0.1 } }); check(r.status === want, `POST a gate for Senchi's product under ${at} → ${want} (got ${r.status})`)
+    r = await b.call('DELETE', `${at}/products/${sProduct.id}/gate?seen=1`); check(r.status === want, `take it off under ${at} → ${want} (got ${r.status})`)
     r = await b.call('POST', `${at}/products/${sProduct.id}/gate/ask`, { send: true }); check(r.status === want, `ask Senchi's partner to pin it under ${at} → ${want} (got ${r.status})`)
     r = await b.call('GET', `${at}/products/${sProduct.id}/channels`); check(r.status === want, `GET Senchi's channel calendars under ${at} → ${want} (got ${r.status})`)
     r = await b.call('POST', `${at}/products/${sProduct.id}/channels`, { channel: 'airbnb', importUrl: 'https://www.airbnb.com/calendar/ical/1.ics' }); check(r.status === want, `POST a channel on Senchi's stay under ${at} → ${want} (got ${r.status})`)
