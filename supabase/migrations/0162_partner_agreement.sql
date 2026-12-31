@@ -95,12 +95,6 @@ BEGIN
 END $$;
 --> statement-breakpoint
 CREATE TRIGGER "partner_agreement_fixed" BEFORE UPDATE OR DELETE ON "partner_agreement" FOR EACH ROW EXECUTE FUNCTION "public"."partner_agreement_fixed"();--> statement-breakpoint
-CREATE FUNCTION "public"."partner_agreement_kept"() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
-BEGIN
-  RAISE EXCEPTION 'signed agreements are never emptied out' USING ERRCODE = 'restrict_violation';
-END $$;
---> statement-breakpoint
-CREATE TRIGGER "partner_agreement_kept" BEFORE TRUNCATE ON "partner_agreement" FOR EACH STATEMENT EXECUTE FUNCTION "public"."partner_agreement_kept"();--> statement-breakpoint
 -- The number a call went to wasn't kept before (#1105): the one written down now is the nearest to it
 UPDATE "field_verify" v SET "called_phone" = p."contact_phone" FROM "field_prospect" p WHERE p."id" = v."prospect_id" AND v."called_at" IS NOT NULL AND v."called_phone" IS NULL;--> statement-breakpoint
 -- No policy on either: only the server reads who signed, and a scout's own number

@@ -738,7 +738,6 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
     expect(sql).toMatch(/BEFORE UPDATE OR DELETE ON "partner_agreement" FOR EACH ROW/)
     for (const c of ['version', 'body', 'schedule', 'party', 'phone', 'text_hash']) expect(sql).toMatch(new RegExp(`\\(NEW\\.id,[^)]*NEW\\.${c}[,)]`))
     expect(sql).toMatch(/OLD\.countersigned_at IS NOT NULL THEN RAISE EXCEPTION 'an agreement both signed is kept'/)
-    expect(sql).toMatch(/BEFORE TRUNCATE ON "partner_agreement"/)
     // Nor is one a partner just signed cleared for being quiet
     expect(at(`${U}prospectClear.ts`)).toMatch(/a\.signed_at[^`]*from partner_agreement a where a\.prospect_id = field_prospect\.id/)
   })

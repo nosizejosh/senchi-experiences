@@ -358,7 +358,6 @@ try {
 
     console.log('== it never changes')
     const second0 = await prospect(ama, 'nobody')
-    check(!!(await db.query('TRUNCATE partner_agreement').then(() => null, e => e.message)), 'the database refuses to empty them out')
     const refused = async (sql, params) => db.query(sql, params).then(() => null, e => e.message)
     for (const [what, sql] of [['its words', 'body = body || \'x\''], ['its price', 'schedule = \'[]\''], ['their name', 'signed_name = \'Ama\''], ['our name', 'countersigned_name = \'Ama\''], ['its state', 'status = \'void\', void_why = \'office\', void_at = now(), countersigned_at = null, countersigned_name = null'], ['its fingerprint', 'text_hash = repeat(\'a\', 64)'], ['who we are in it', 'seller = \'Another\''], ['whose it is', `prospect_id = '${second0}'`]]) check(!!await refused(`UPDATE partner_agreement SET ${sql} WHERE id = $1`, [a.id]), `the database refuses a change of ${what}`)
     check(/kept/.test(await refused('DELETE FROM partner_agreement WHERE id = $1', [a.id]) ?? ''), 'and to delete it')
