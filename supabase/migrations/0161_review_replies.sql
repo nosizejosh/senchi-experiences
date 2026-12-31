@@ -2,7 +2,7 @@ CREATE TABLE "review_reply" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"organization_id" uuid NOT NULL,
 	"booking_id" uuid NOT NULL,
-	"about" timestamp with time zone NOT NULL,
+	"covers" jsonb NOT NULL,
 	"message" text,
 	"status" text DEFAULT 'written' NOT NULL,
 	"approval_id" uuid,
@@ -23,7 +23,7 @@ ALTER TABLE "review_reply" ADD CONSTRAINT "review_reply_ready_by_user_id_fk" FOR
 ALTER TABLE "review_reply" ADD CONSTRAINT "review_reply_sent_by_user_id_fk" FOREIGN KEY ("sent_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "review_reply" ADD CONSTRAINT "review_reply_booking_same_org_fk" FOREIGN KEY ("booking_id","organization_id") REFERENCES "public"."booking"("id","organization_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "review_reply_live_idx" ON "review_reply" USING btree ("booking_id") WHERE "review_reply"."status" in ('written', 'ready');--> statement-breakpoint
-CREATE INDEX "review_reply_booking_idx" ON "review_reply" USING btree ("booking_id","about");--> statement-breakpoint
+CREATE INDEX "review_reply_booking_idx" ON "review_reply" USING btree ("booking_id","created_at");--> statement-breakpoint
 CREATE INDEX "review_reply_org_idx" ON "review_reply" USING btree ("organization_id");--> statement-breakpoint
 -- #1098, D492: replies to what guests wrote. The host's members read; the server writes (D24)
 ALTER TABLE "review_reply" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

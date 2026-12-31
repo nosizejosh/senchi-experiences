@@ -94,6 +94,7 @@ const repliesTo = b => q(`SELECT r.*, a.status AS answer, a.id AS asked, a.seal,
 const live = async b => (await repliesTo(b)).find(r => ['written', 'ready'].includes(r.status))
 const waits = b => waitFor(async () => await live(b), r => r?.answer === 'waiting', { ceilingMs: 40_000 })
 const inInbox = async (id) => { const i = (await admin('GET', '/api/admin/approvals')).json; return [...i.waiting, ...i.before].find(x => x.id === id) }
+const mineIn = (list, b) => list.ratings.filter(x => x.code === b.code && x.words)
 const act = (id, action, who = admin) => who('POST', `/api/admin/review-replies/${id}`, { action })
 const yes = r => twice(() => admin('POST', `/api/admin/approvals/${r.asked}/approve`, { seal: r.seal }))
 async function job(queue, data = {}) {
@@ -119,8 +120,10 @@ try {
   org = (await one(`SELECT id FROM organization WHERE slug = 'senchi'`))?.id
   if (!org) throw new Error('Seed the catalogue first (senchi missing)')
   before = { settings: await q(`SELECT * FROM platform_setting WHERE key = ANY($1) OR key = $2`, [KEYS, `review-link@${org}`]), measures: await q(`SELECT * FROM rule_measure WHERE measure IN ('review_reply', 'capa_clocks')`) }
-  if ((await q(`SELECT 1 FROM trip_rating WHERE words IS NOT NULL LIMIT 1`)).length) await q(`UPDATE trip_rating SET words_at = '2020-01-01' WHERE words IS NOT NULL AND words_at IS NOT NULL`)
   if (before.settings.length) throw new Error('Replies, R29 or this host\'s Google link are set here already: run this check on a test database')
+  // Another check's words, which the switch made older below would count. Put back at the end
+  before.words = await q(`SELECT id, words_at FROM trip_rating WHERE words_at IS NOT NULL`)
+  await q(`UPDATE trip_rating SET words_at = '2020-01-01' WHERE words_at IS NOT NULL`)
   for (const [i, slug] of SLUGS.entries()) products.push((await one(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
     VALUES (gen_random_uuid(), $1, $1, $2, 'experience', $3, 'per_person', 1000, 'instant', 'published', true, true, current_date) RETURNING id`, [org, slug, NAMES[i]])).id)
   // The corrective actions began looking before any of these ratings
@@ -198,13 +201,15 @@ try {
   await q(`UPDATE trip_rating SET words = NULL, words_state = 'none', words_at = NULL WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [early.code])
   const older = async (x, hours) => {
     await q(`UPDATE setting_change SET created_at = now() - interval '30 days' WHERE key = 'rules.review-replies'`)
-    await q(`UPDATE trip_rating SET words_at = now() - make_interval(hours => $2) WHERE words IS NOT NULL AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [x.code, hours])
+    await q(`UPDATE trip_rating SET words_at = now() - make_interval(mins => $2) WHERE words IS NOT NULL AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [x.code, Math.round(hours * 60)])
+    // The reply is about the same words, written earlier
+    await q(`UPDATE review_reply r SET covers = (SELECT jsonb_agg(jsonb_build_object('rating', t.id::text, 'at', to_char(t.words_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'), 'stars', t.stars)) FROM trip_rating t WHERE t.booking_id = r.booking_id AND t.words IS NOT NULL) WHERE r.status = 'written' AND r.booking_id = (SELECT id FROM booking WHERE code = $1)`, [x.code])
   }
-  await older(b, 47)
+  await older(b, 47.01)
   await job('rules.measures-now')
   line = await replyLine()
   check(line?.state === 'amber' && line.value === '48 hours', `47 hours and a bit: close (${line?.state} ${line?.value}, ${line?.limit})`)
-  await q(`UPDATE trip_rating SET words_at = words_at - interval '1 hour 1 minute' WHERE words IS NOT NULL AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
+  await older(b, 48.05)
   await job('rules.measures-now')
   let rule = await r29()
   line = rule.lines.find(l => l.part === 'reply')
@@ -216,6 +221,9 @@ try {
 
   console.log('== a yes, then a person sends it')
   const edit = message => twice(async () => { const x = await live(b); return admin('POST', `/api/admin/approvals/${x.asked}/edit`, { seal: x.seal, change: { messages: [message] } }) })
+  // Made older above, so it is shown again once before anything is done to it
+  r = await edit('Hello [guest]. [sender]')
+  check(r.status === 409 && /changed since/.test(said(r)), `changed under the page: read again first (${said(r)})`)
   r = await edit('Hello [guest], I will ring you on [day]. [sender]')
   check(r.status === 409 && /\[day\] is still in it/.test(said(r)), `a gap left in it is refused (${said(r)})`)
   r = await edit('Hello [guest], the captain will be glad to hear it. [sender]')
@@ -236,7 +244,7 @@ try {
   shown = await inInbox(reply.asked)
   check(!!shown.copies[0] && !shown.said.length && shown.due === null, 'and the inbox says when, with nothing left to copy')
   const list = (await owner('GET', '/api/host/senchi/ratings')).json
-  check(list.replies[b.code]?.state === 'sent' && !JSON.stringify(list.replies).includes('captain'), `the host sees it was answered, not with what (${list.replies[b.code]?.state})`)
+  check(mineIn(list, b).every(x => list.replies[x.id]?.state === 'sent') && mineIn(list, b).length === 2 && !JSON.stringify(list.replies).includes('captain'), `the host sees it was answered, not with what (${mineIn(list, b).map(x => list.replies[x.id]?.state).join()})`)
 
   console.log('== they write again, a no, and one that ran out')
   const c = await went()
@@ -249,28 +257,71 @@ try {
   check(r.status === 409, `the old one can't be approved (${said(r)})`)
   await older(c, 60)
   r = await admin('POST', `/api/admin/approvals/${second.asked}/decline`, { reason: 'We spoke on the phone' })
-  await job('rules.measures-now')
-  line = await replyLine()
-  check(r.status === 200 && /Nobody waits/.test(line.why ?? ''), `a no, with why, stops the clock (${line.state} ${line.why})`)
+  line = await waitFor(replyLine, l => /Nobody waits/.test(l.why ?? ''), { ceilingMs: 20_000 })
+  check(r.status === 200 && /Nobody waits/.test(line.why ?? ''), `a no, with why, stops the clock, not at the next hour (${line.state} ${line.why})`)
   await look()
   check((await live(c)).answer === 'declined', 'and it isn\'t asked for again by itself')
   r = await act(second.id, 'ask')
   check(r.status === 200 && (await waits(c))?.id === second.id, `until somebody asks for it (${r.status})`)
-  const again = await live(c)
+  let again = await live(c)
+  r = await twice(() => admin('POST', `/api/admin/approvals/${again.asked}/edit`, { seal: again.seal, change: { messages: ['Hello [guest], a line of my own. [sender]'] } }))
+  again = await live(c)
   await q(`UPDATE approval SET expires_at = now() - interval '1 minute' WHERE id = $1`, [again.asked])
   await job('rules.approvals')
   await look()
   const asked = await live(c)
   check(asked.answer === 'waiting' && asked.asked !== again.asked, `one that ran out is asked for again while the guest still waits (${asked.answer})`)
-  await q(`UPDATE trip_rating SET stars = 1 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [c.code])
+  check(JSON.parse(asked.row).input.messages[0].includes('a line of my own'), 'in the words somebody last gave it')
   r = await yes(asked)
-  check(r.status === 409 && (await live(c)).status === 'written', `the stars changed under it: read it again (${said(r)})`)
+  r = await act(asked.id, 'ask')
+  const back = await waits(c)
+  check(r.status === 200 && back.id === asked.id && back.status === 'written' && back.asked !== asked.asked, `approved, and it shouldn't go after all: back in the inbox (${r.status} ${back.status})`)
+
+  console.log('== they change what they gave, at every stage')
+  const d = await went()
+  await rate(d, [5, `Loved it ${s}`])
+  let was = await waits(d)
+  await rate(d, [1, `Loved it ${s}`])
+  let next = await waitFor(() => live(d), x => x?.answer === 'waiting' && x.id !== was.id, { ceilingMs: 40_000 })
+  check(next.message.includes('I\'m sorry about') && was.message.includes('glad you came'), 'only the stars, from 5 to 1: a draft that says sorry')
+  r = await yes(next)
+  check(r.status === 200, `approved (${r.status})`)
+  const copyOf = id => admin('GET', `/api/admin/approvals/${id}/words`)
+  await q(`UPDATE trip_rating SET stars = 5 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [d.code])
+  r = await copyOf(next.asked)
+  check(r.status === 409, `the stars moved a moment ago: not copied (${said(r)})`)
+  await q(`UPDATE trip_rating SET stars = 1 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [d.code])
+  // Copied and sent by a person, and before they say so the guest writes about the second stop
+  await rate(d, null, [4, `And the walk ${s}`])
+  was = next
+  next = await waitFor(() => live(d), x => x?.answer === 'waiting' && x.id !== was.id, { ceilingMs: 40_000 })
+  check(next.message.includes(NAMES[0]) && next.message.includes(NAMES[1]), 'they write more after a yes: the new draft names both')
+  r = await act(was.id, 'sent')
+  next = await waitFor(() => live(d), x => x?.answer === 'waiting' && x.id !== next.id, { ceilingMs: 40_000 })
+  check(r.status === 200 && next.message.includes(NAMES[1]) && !next.message.includes(NAMES[0]), `it had gone, and a person says so: only the second stop still waits (${r.status})`)
+  // 82Brands leaves one out while the other is answered, and counts it again
+  const e = await went()
+  await rate(e, [5, `One ${s}`], [5, `Two ${s}`])
+  await waits(e)
+  const [one1] = (await owner('GET', '/api/host/senchi/ratings')).json.ratings.filter(x => x.code === e.code && x.product === NAMES[0])
+  const leave = body => twice(() => admin('POST', `/api/host/senchi/ratings/${one1.id}`, body))
+  await leave({ action: 'leave_out', reason: 'A test booking of ours' })
+  await look()
+  next = await waits(e)
+  check(!next.message.includes(NAMES[0]) && next.message.includes(NAMES[1]), 'one left out: the answer is about the other alone')
+  await yes(next)
+  await act(next.id, 'sent')
+  await leave({ action: 'count' })
+  await look()
+  next = await waits(e)
+  check(next.message.includes(NAMES[0]) && !next.message.includes(NAMES[1]), 'counted again, it isn\'t taken as answered: it gets its own')
+  check(!(await repliesTo(e)).some(x => x.status === 'dropped' && x.message), 'and a draft nobody approved keeps no words once it is dropped')
 
   console.log('== no rating is touched')
-  // Only the check made these older
-  for (const x of asGiven) await q(`UPDATE trip_rating SET words_at = $3 WHERE product_id = $2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code, x.product_id, x.words_at])
   const after = await q(`SELECT product_id, stars, words, words_state, words_at, left_out_at FROM trip_rating WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY product_id`, [b.code])
-  check(JSON.stringify(after) === JSON.stringify(asGiven), 'the stars, the words and whether they show are as the guest gave them')
+  // When the words were written is the check's own doing, for the clock
+  const but = rows => JSON.stringify(rows.map(({ words_at: _w, ...x }) => x))
+  check(but(after) === but(asGiven), 'the stars, the words and whether they show are as the guest gave them')
   const n = Number((await one(`SELECT count(*) AS n FROM message_log WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])).n)
   check(n === 0, `no message went to anyone about these bookings (${n})`)
 
@@ -364,8 +415,12 @@ try {
   const mineNow = `booking_id IN (SELECT id FROM booking WHERE code = ANY($1) AND forgotten_at IS NOT NULL)`
   const left = await one(`SELECT count(*)::int AS n, count(message)::int AS words, count(*) FILTER (WHERE status IN ('written', 'ready'))::int AS live, count(*) FILTER (WHERE status = 'sent')::int AS sent FROM review_reply WHERE ${mineNow}`, [codes])
   const rows = await q(`SELECT row_to_json(a)::text AS row, a.status FROM approval a WHERE a.kind = 'review_reply' AND a.input->>'reply' IN (SELECT id::text FROM review_reply WHERE ${mineNow})`, [codes])
-  check(r.status === 200 && left.n > 0 && left.words === 0 && left.live === 0 && left.sent === 1, `our words to them are gone; that one was sent stays (${r.status} ${JSON.stringify(left)})`)
+  check(r.status === 200 && left.n > 0 && left.words === 0 && left.live === 0 && left.sent === 3, `our words to them are gone; that one was sent stays (${r.status} ${JSON.stringify(left)})`)
   check(rows.length > 0 && !rows.some(x => /captain|sorry|spoke on the phone|Hello/.test(x.row)) && !rows.some(x => x.status === 'waiting'), `and from the inbox, with why one was declined (${rows.length} rows)`)
+  // A yes the server stopped in the middle of, for a guest who is gone: the inbox's job goes on
+  await q(`UPDATE approval SET status = 'doing', decided_at = now() - interval '20 minutes' WHERE id = (SELECT a.id FROM approval a WHERE a.kind = 'review_reply' AND a.input->>'reply' IN (SELECT id::text FROM review_reply WHERE ${mineNow}) LIMIT 1)`, [codes])
+  await job('rules.approvals')
+  check(Number((await one(`SELECT count(*) AS n FROM approval WHERE kind = 'review_reply' AND status = 'doing'`)).n) === 0, 'a yes cut off for a guest since forgotten is closed, and doesn\'t stop the inbox\'s job')
 
   console.log('== nobody named')
   const events = await q(`SELECT action, row_to_json(e)::text || coalesce((SELECT row_to_json(w)::text FROM activity_words w WHERE w.event_id = e.id), '') AS row FROM activity_event e WHERE at >= $1 AND (action LIKE 'rating.%' OR action LIKE 'rules.approval%')`, [started])
@@ -386,6 +441,8 @@ finally {
   await browser?.close().catch(() => {})
   await quiet().catch(() => {})
   if (before && !before.settings.length) {
+    // Through its own page, so the server drops the copy it keeps
+    await setting({ replies: 'off', google: 'off', googleFrom: 1 }).catch(() => {})
     await q(`DELETE FROM approval WHERE kind = 'review_reply' AND created_at >= $1`, [started])
     await q(`DELETE FROM corrective_action_event WHERE action_id IN (SELECT id FROM corrective_action WHERE created_at >= $1 AND kind = 'rating')`, [started])
     await q(`DELETE FROM corrective_action WHERE created_at >= $1 AND kind = 'rating'`, [started]).catch(e => check(false, `the records it opened are left: ${e.message}`))
@@ -393,6 +450,7 @@ finally {
     await q(`DELETE FROM platform_setting WHERE key = ANY($1) OR key = $2`, [KEYS, `review-link@${org}`])
     await q(`DELETE FROM setting_change WHERE key = 'rules.review-replies' OR (key = $1 AND created_at >= $2)`, [`review-link@${org}`, started])
     await q(`DELETE FROM rule_measure WHERE measure IN ('review_reply', 'capa_clocks')`)
+    for (const x of before.words) await q(`UPDATE trip_rating SET words_at = $2 WHERE id = $1`, [x.id, x.words_at])
     for (const m of before.measures) await q(`INSERT INTO rule_measure SELECT * FROM json_populate_record(null::rule_measure, $1)`, [JSON.stringify(m)])
   }
   for (const id of products) await q(`DELETE FROM product WHERE id = $1`, [id])

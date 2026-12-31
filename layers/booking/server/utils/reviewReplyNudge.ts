@@ -1,7 +1,8 @@
 import { usePgBoss } from '~~/server/plugins/pgboss'
 
 /**
- * What a guest's rating sets going, the moment it is saved (#1098, D492): the
+ * What a guest's rating sets going, the moment it is saved (and a no, or an
+ * answer sent, that changes who still waits) (#1098, D492): the
  * reply's draft, and for a low one the look that opens its corrective action
  * (R19, D478), which otherwise waits for its hour. Asked for through the
  * queue, so a guest never waits for either, and one that can't be asked for

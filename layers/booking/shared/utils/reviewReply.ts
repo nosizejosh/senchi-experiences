@@ -39,7 +39,7 @@ const GOOGLE: Array<{ host: RegExp, path: RegExp }> = [
   { host: /^search\.google\.com$/, path: /^\/local\/writereview$/ },
   { host: /^maps\.app\.goo\.gl$/, path: /^\/[\w-]+\/?$/ },
   { host: /^(www\.)?google\.com(\.gh)?$/, path: /^\/maps\/(place|reviews)\/.+/ },
-  { host: /^maps\.google\.com$/, path: /^\/.*/ }
+  { host: /^maps\.google\.com$/, path: /^\/(maps\/(place|reviews)\/.+)?$/ }
 ]
 const LINK_LETTERS = 500
 /** The host's link as it is kept, or null when it isn't one of Google's */
@@ -52,7 +52,7 @@ export function googleLink(raw: string): string | null {
   if (u.protocol !== 'https:' || u.username || u.password || u.port) return null
   if (!GOOGLE.some(g => g.host.test(u.hostname) && g.path.test(u.pathname))) return null
   if (u.hostname === 'search.google.com' && !u.searchParams.get('placeid')) return null
-  if (u.hostname === 'maps.google.com' && !u.search && u.pathname === '/') return null
+  if (u.hostname === 'maps.google.com' && u.pathname === '/' && !/^\d+$/.test(u.searchParams.get('cid') ?? '')) return null
   return u.href
 }
 
@@ -75,7 +75,8 @@ const listed = (names: string[]) => names.length < 2 ? names[0] ?? 'your trip' :
  * copied, so no name is kept here.
  */
 export function draftReply(stops: RatedStop[], brand: string): string {
-  const what = listed([...new Set(stops.map(s => s.name))])
+  // A name's own brackets would read as a gap somebody left to fill
+  const what = listed([...new Set(stops.map(s => s.name.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim()))])
   const worst = Math.min(...stops.map(s => s.stars))
   const body = worst >= 4
     ? `Thank you for taking the time to write about ${what}. I've read it with care, and I'm glad you came.`
@@ -97,6 +98,10 @@ export function replyProblem(text: string): string | null {
 export const fillReply = (text: string, n: { guest: string | null, sender: string | null }) => text
   .replaceAll('[guest]', n.guest?.trim().split(/\s+/)[0] || 'there')
   .replaceAll('[sender]', n.sender?.trim() || 'Yours')
+
+/** Whether a reply is still about what waits, stars and all: a 5 changed to a 1 needs other words */
+export const stillAbout = (covers: Array<{ rating: string, at: string, stars: number }>, now: Array<{ ratingId: string, at: string, stars: number }>) =>
+  covers.length === now.length && now.every(n => covers.some(c => c.rating === n.ratingId && c.at === n.at && c.stars === n.stars))
 
 export type ReviewReplyStatus = 'written' | 'ready' | 'sent' | 'dropped'
 /** Where a reply is, as people read it: its own status, and its approval's */

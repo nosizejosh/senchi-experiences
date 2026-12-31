@@ -220,7 +220,9 @@ export async function wordsToCopy(id: string, userId: string): Promise<{ message
 export async function decline(id: string, reason: string, userId: string) {
   const why = reason.trim()
   if (why.length < 3 || why.length > 300) throw no(400, 'Say why, in a few words (up to 300 characters).')
-  if (!await close(await open(id), 'declined', null, { userId, reason: why })) throw no(409, SAID[(await read(id)).status] || AGAIN)
+  const done = await close(await open(id), 'declined', null, { userId, reason: why })
+  if (!done) throw no(409, SAID[(await read(id)).status] || AGAIN)
+  await kindOf(done.kind).declined?.(done).catch(() => {})
   return { status: 'declined' as const }
 }
 

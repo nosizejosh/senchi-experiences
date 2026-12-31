@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { draftReply, fillReply, googleLink, offersGoogle, replyProblem, replyState, REPLY_LETTERS, REVIEW_REPLY_RULES } from '../../../layers/booking/shared/utils/reviewReply'
+import { draftReply, fillReply, googleLink, offersGoogle, replyProblem, replyState, REPLY_LETTERS, REVIEW_REPLY_RULES, stillAbout } from '../../../layers/booking/shared/utils/reviewReply'
 import { checkRules } from '../../../layers/shared/shared/utils/ruleSettings'
 import { activityFacts } from '../../../layers/activity/shared/utils/activity'
 import { controlLines, ruleControl, type ControlPart } from '../../../layers/rules/shared/utils/controlRoom'
@@ -30,10 +30,10 @@ describe('the Google step', () => {
   it('takes Google\'s own links', () => {
     expect(googleLink(' https://g.page/r/CbX3-example_1/review ')).toBe('https://g.page/r/CbX3-example_1/review')
     expect(googleLink('g.page/r/CbX3/review')).toBe('https://g.page/r/CbX3/review')
-    for (const ok of ['https://search.google.com/local/writereview?placeid=ChIJ123', 'https://maps.app.goo.gl/AbC123', 'https://www.google.com/maps/place/Senchi+Retreat/@6.2,0.08']) expect(googleLink(ok), ok).toBe(ok)
+    for (const ok of ['https://search.google.com/local/writereview?placeid=ChIJ123', 'https://maps.app.goo.gl/AbC123', 'https://www.google.com/maps/place/Senchi+Retreat/@6.2,0.08', 'https://maps.google.com/?cid=123456789']) expect(googleLink(ok), ok).toBe(ok)
   })
   it('and nobody else\'s, however it is dressed', () => {
-    for (const no of ['', 'http://g.page/r/x/review', 'https://g.page.evil.com/r/x/review', 'https://evil.com/g.page/r/x/review', 'https://g.page@evil.com/r/x/review', 'https://user:pw@g.page/r/x/review', 'https://g.page:8443/r/x/review', 'javascript:alert(1)', 'https://www.google.com/url?q=https://evil.com', 'https://google.com/search?q=senchi', 'https://search.google.com/local/writereview', 'https://sites.google.com/view/x', 'https://goo.gl/abc', `https://g.page/r/${'x'.repeat(600)}/review`]) expect(googleLink(no), no).toBeNull()
+    for (const no of ['', 'http://g.page/r/x/review', 'https://g.page.evil.com/r/x/review', 'https://evil.com/g.page/r/x/review', 'https://g.page@evil.com/r/x/review', 'https://user:pw@g.page/r/x/review', 'https://g.page:8443/r/x/review', 'javascript:alert(1)', 'https://www.google.com/url?q=https://evil.com', 'https://google.com/search?q=senchi', 'https://maps.google.com/url?q=https://evil.com', 'https://maps.google.com/', 'https://maps.google.com/?cid=x&q=https://evil.com', 'https://search.google.com/local/writereview', 'https://sites.google.com/view/x', 'https://goo.gl/abc', `https://g.page/r/${'x'.repeat(600)}/review`]) expect(googleLink(no), no).toBeNull()
   })
 })
 
@@ -45,6 +45,11 @@ describe('the words it drafts', () => {
     expect(at(3)).toContain('What is the one thing that would have made it better?')
     expect(at(5, 2)).toContain('I\'m sorry about Lake cruise and Gorge walk.')
     expect(draftReply([{ name: 'Lunch', stars: 4 }, { name: 'Lunch', stars: 5 }], 'X')).toContain('about Lunch. ')
+  })
+  it('take a stop\'s own brackets off its name, or it would read as a gap', () => {
+    const d = draftReply([{ name: 'Kayak [double]', stars: 5 }], 'X')
+    expect(d).toContain('about Kayak double.')
+    expect(replyProblem(d)).toBeNull()
   })
   it('promise no money, ask for no other rating, never say "we", and can go as they are', () => {
     for (const s of [1, 2, 3, 4, 5]) {
@@ -61,6 +66,15 @@ describe('the words it drafts', () => {
     expect(replyProblem('  ')).toMatch(/empty/)
     expect(replyProblem('x'.repeat(REPLY_LETTERS + 1))).toMatch(/over 1,500 letters/)
     expect(replyProblem('Hello [guest], I\'ll ring on [day].')).toMatch(/\[day\] is still in it/)
+  })
+})
+
+describe('what one answers', () => {
+  const covers = [{ rating: 'a', at: '1', stars: 5 }, { rating: 'b', at: '2', stars: 4 }]
+  const now = (...x: Array<[string, string, number]>) => x.map(([ratingId, at, stars]) => ({ ratingId, at, stars }))
+  it('is each rating by itself: more words, fewer, newer or other stars all need another', () => {
+    expect(stillAbout(covers, now(['b', '2', 4], ['a', '1', 5]))).toBe(true)
+    for (const x of [now(['a', '1', 5]), now(['a', '1', 5], ['b', '2', 4], ['c', '3', 5]), now(['a', '1', 5], ['b', '9', 4]), now(['a', '1', 1], ['b', '2', 4]), now()]) expect(stillAbout(covers, x)).toBe(false)
   })
 })
 

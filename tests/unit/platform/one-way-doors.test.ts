@@ -530,7 +530,7 @@ describe('what the app may do by itself (#1089, D449)', () => {
     expect(sales).toMatch(/door: 'new_contact',/)
     // So is a reply to a guest (#1098, D492)
     const reply = readFileSync(join(root, 'layers/booking/server/utils/reviewReplyApproval.ts'), 'utf8')
-    expect([...reply.matchAll(/^import \{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim())).sort()).toEqual(['getAdminDB', 'repliesOn', 'ruleLimits', 'trace', 'unanswered'])
+    expect([...reply.matchAll(/^import \{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim())).sort()).toEqual(['afterRating', 'getAdminDB', 'repliesOn', 'ruleLimits', 'trace', 'unanswered'])
     expect(reply).toMatch(/door: 'new_contact',/)
     // Failed only when the refund's own row says so
     expect(kinds).toMatch(/out\?\.status === 'failed' \? [^\n]* : \{ status: 'unsure'/)

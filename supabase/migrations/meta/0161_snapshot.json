@@ -1,5 +1,5 @@
 {
-  "id": "caee83c3-fd7c-4905-85ba-a2c5624fe15b",
+  "id": "323fd25e-4370-4f0c-8788-a298e237a05a",
   "prevId": "e02b3bba-1199-4537-98b1-9b7e872d0c21",
   "version": "7",
   "dialect": "postgresql",
@@ -27988,9 +27988,9 @@
           "primaryKey": false,
           "notNull": true
         },
-        "about": {
-          "name": "about",
-          "type": "timestamp with time zone",
+        "covers": {
+          "name": "covers",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": true
         },
@@ -28079,7 +28079,7 @@
               "nulls": "last"
             },
             {
-              "expression": "about",
+              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

@@ -6,14 +6,12 @@
  */
 import type { ShownReply } from '../../server/utils/reviewReplyWork'
 
-const props = defineProps<{ reply: ShownReply, wordsAt: string, code: string, canAct: boolean }>()
+const props = defineProps<{ reply: ShownReply, code: string, canAct: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 const toast = useToast()
 const busy = ref('')
 const problem = ref('')
 const byHand = ref('')
-/** Words written after what it answers are for another reply */
-const answers = computed(() => Date.parse(props.reply.about) >= Date.parse(props.wordsAt))
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
 const said = (e: unknown) => (e as { data?: { statusMessage?: string } }).data?.statusMessage ?? 'Try again in a moment.'
 async function act(action: 'sent' | 'ask') {
@@ -21,7 +19,7 @@ async function act(action: 'sent' | 'ask') {
   problem.value = ''
   try {
     await $fetch(`/api/admin/review-replies/${props.reply.id}`, { method: 'POST', body: { action } })
-    toast.add({ title: action === 'sent' ? 'Noted as sent' : 'It waits for a yes again', color: 'success' })
+    toast.add({ title: action === 'sent' ? 'Noted as sent' : 'Back in Approvals', description: action === 'sent' ? undefined : 'Change it, approve it or decline it there.', color: 'success' })
   }
   catch (e) { problem.value = said(e) }
   finally {
@@ -56,8 +54,11 @@ async function copy() {
 </script>
 
 <template>
-  <div v-if="answers" class="flex flex-col gap-2 text-sm" :data-reply="reply.state">
-    <p v-if="reply.state === 'waiting' || reply.state === 'to_ask'" class="text-muted">
+  <div class="flex flex-col gap-2 text-sm" :data-reply="reply.state">
+    <p v-if="reply.state === 'to_ask'" class="text-muted">
+      Not answered yet.
+    </p>
+    <p v-else-if="reply.state === 'waiting'" class="text-muted">
       An answer to them waits for a yes<template v-if="canAct"> in <NuxtLink to="/admin/82brands/system/approvals" class="underline">System → Approvals</NuxtLink></template>.
     </p>
     <p v-else-if="reply.state === 'sent'" class="text-muted">
@@ -73,6 +74,7 @@ async function copy() {
       <template v-if="reply.state === 'ready'">
         <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-copy" label="Copy the answer" :loading="busy === 'copy'" :disabled="!!busy" :aria-label="`Copy the answer: booking ${code}`" @click="copy" />
         <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-check" label="I sent it" :loading="busy === 'sent'" :disabled="!!busy" :aria-label="`I sent it: booking ${code}`" @click="act('sent')" />
+        <UButton size="sm" color="neutral" variant="ghost" label="Don't send this one" :loading="busy === 'ask'" :disabled="!!busy" :aria-label="`Don't send this one: booking ${code}`" @click="act('ask')" />
       </template>
       <UButton v-else size="sm" color="neutral" variant="ghost" label="Answer them after all" :loading="busy === 'ask'" :disabled="!!busy" :aria-label="`Answer them after all: booking ${code}`" @click="act('ask')" />
     </div>

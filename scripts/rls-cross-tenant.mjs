@@ -224,7 +224,7 @@ try {
 
   // Ratings from guests (#742, D334): each host's own; never the partner whose stop it was
   for (const [bid, org, pid] of [[bookingA, A, prodAP], [bookingB, B, prodB]]) await client.query(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words, words_state) VALUES ($1, $2, $3, $4, 5, 'RLS check', 'waiting')`, [id(), org, bid, pid])
-  for (const [bid, org] of [[bookingA, A], [bookingB, B]]) await client.query(`INSERT INTO review_reply (id, organization_id, booking_id, about, message) VALUES ($1, $2, $3, now(), 'RLS check')`, [id(), org, bid])
+  for (const [bid, org] of [[bookingA, A], [bookingB, B]]) await client.query(`INSERT INTO review_reply (id, organization_id, booking_id, covers, message) VALUES ($1, $2, $3, '[]', 'RLS check')`, [id(), org, bid])
 
   // Where each host is paid (#730, D328)
   for (const org of [A, B]) await client.query(`INSERT INTO host_payout_account (id, organization_id, recipient_ref, hint, changed_at, usable_from) VALUES ($1, $2, 'RCP_RLS', 'MTN ••• 000', now(), now()) ON CONFLICT DO NOTHING`, [id(), org])

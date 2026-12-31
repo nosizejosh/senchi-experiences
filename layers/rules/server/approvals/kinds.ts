@@ -54,6 +54,8 @@ export interface Kind {
   hold?: (tx: Tx, a: Approval, by: string) => Promise<Held>
   act: (a: Approval, by: string, held: Held | null) => Promise<{ status: 'approved' | 'failed' | 'unsure', result: string }>
   outcome?: (a: Approval) => Promise<{ status: 'approved' | 'failed', result: string } | null>
+  /** Somebody said no to one: for a kind with a clock of its own. It never fails the no */
+  declined?: (a: Approval) => Promise<void>
   /** By approval id, for all of its kind at once */
   beside?: (list: Approval[]) => Promise<Map<string, Beside>>
   copy?: (a: Approval, by: string) => Promise<string[] | { cant: string }>

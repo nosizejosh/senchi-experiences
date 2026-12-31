@@ -70,7 +70,8 @@ export async function rateTrip(bookingId: string, list: Array<{ product: string,
       const words = cleanWords(scrubContact(x.words ?? '').text)
       const wordsState = wordsStateAfter(was ? { words: was.words, state: was.wordsState as WordsState } : null, words)
       const fresh = wordsState === 'waiting' && was?.words !== words
-      sets.words ||= fresh
+      // Other stars on the same words need another answer too
+      sets.words ||= fresh || (!!words && was?.stars !== x.stars)
       sets.low ||= x.stars <= Number(low) && was?.stars !== x.stars
       const set = {
         stars: x.stars,

@@ -92,7 +92,7 @@ const answer = () => {
         <p v-if="r.privateReason" class="text-sm text-muted">
           Why: {{ PRIVATE_REASONS[r.privateReason] }}
         </p>
-        <ReviewReplyLine v-if="r.words && r.wordsAt && data?.replies[r.code]" :reply="data.replies[r.code]!" :words-at="r.wordsAt" :code="r.code" :can-act="data.canLeaveOut" @changed="refresh()" />
+        <ReviewReplyLine v-if="r.words && data?.replies[r.id]" :reply="data.replies[r.id]!" :code="r.code" :can-act="data.canLeaveOut" @changed="refresh()" />
         <p v-if="r.leftOutReason" class="text-sm">
           Left out of the average by 82Brands: {{ r.leftOutReason }}
         </p>
