@@ -58,7 +58,7 @@ const DAYS = /(\b20\d\d-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?Z?)?)/
 /** Every string without a phone number, an email or a code, whoever typed it: the last look before an answer leaves (D497). A day and its time look like a number, and aren't one */
 export function withoutAnyContact<T>(v: T): T {
   // An id is digits and hyphens too
-  if (typeof v === 'string') return isActivityId(v) ? v : withoutContacts(v.split(DAYS).map((part, i) => i % 2 ? part : scrubContact(part).text).join('')) as T
+  if (typeof v === 'string') return (isActivityId(v as unknown) ? v : withoutContacts(v.split(DAYS).map((part, i) => i % 2 ? part : scrubContact(part).text).join(''))) as T
   if (Array.isArray(v)) return v.map(withoutAnyContact) as T
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withoutAnyContact(x)])) as T
   return v
