@@ -6,8 +6,9 @@
  * - who may: sys-admins bring them in, with two-step sign-in; a scout sees
  *   those in their own open areas; nobody else sees one;
  * - the import: only the kinds we use are asked for, a wait we are told to
- *   make is made, what isn't whole, closed or in Ghana is left, two of one are
- *   one, and no phone number of theirs is kept;
+ *   make is made, an answer cut off is asked for again, what isn't whole, closed
+ *   or in Ghana is left, two of one are one, no phone number of theirs is kept,
+ *   and a list that comes back empty or under half as long deletes nothing;
  * - proving: ours is made and what the open data said is gone in one step, by
  *   a place, a prospect or a "not there"; a pin copied from theirs is refused;
  *   two scouts at one gate make one; nothing settled comes back;
@@ -57,7 +58,7 @@ const place = (n, name, category, location, more = {}) => ({ id: pl(n), name, ca
 const N = { falls: `Zebra Falls ${s}`, hotel: `Zebra Hotel ${s}`, hospital: `Zebra Hospital ${s}`, fuel: `Zebra Fuel ${s}`, far: `Zebra Far Fort ${s}`, town: `Zebratown ${s}` }
 let served = {
   'tourism.attraction': [[place(1, N.falls, 'tourism.attraction', north(500)), place(2, N.falls.toUpperCase(), 'tourism.attraction', north(620))], [place(3, `Gone Zebra ${s}`, 'tourism.attraction', north(100), { status: 'closed' }), place(4, `Zebra Abroad ${s}`, 'tourism.attraction', { lat: 51.5, lng: -0.1 }), { id: 'x', name: 'Not whole' }]],
-  'tourism.heritage': [[place(5, N.far, 'tourism.heritage', { lat: 5.1, lng: -1.24 })]],
+  'tourism.heritage': [[place(5, N.far, 'tourism.heritage', { lat: 5.1, lng: -1.24 }), place(10, `Zebra Palace ${s}`, 'tourism.heritage', { lat: 8, lng: -1.2 })]],
   'tourism.hotel': [[place(6, N.hotel, 'tourism.hotel', north(900))]],
   'health.hospital': [[place(7, N.hospital, 'health.hospital', north(1500))]],
   'transport.fuel_station': [[place(8, N.fuel, 'transport.fuel_station', north(-700)), place(9, `<img src=x onerror=alert(1)> ${s}`, 'transport.fuel_station', north(-1100))]],
@@ -65,14 +66,17 @@ let served = {
 }
 const asked = []
 let slowDown = 1
+let cutOff = 0
+let sameAgain = false
 const theirs = createServer((req, res) => {
   const u = new URL(req.url, 'http://x')
   asked.push(req.url)
-  const send = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(body)) }
+  // Cut off on the way: half of a good answer, and a 200
+  const send = (status, body, headers = {}) => { const text = JSON.stringify(body); res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(status === 200 && cutOff-- > 0 ? text.slice(0, text.length / 2) : text) }
   if (slowDown-- > 0) return send(429, { error: 'slow down' }, { 'retry-after': '1' })
   const pages = served[u.pathname === '/v1/localities' ? 'towns' : u.searchParams.get('category')] ?? [[]]
   const i = Number(u.searchParams.get('cursor') ?? 0)
-  send(200, { data: pages[i] ?? [], next_cursor: i + 1 < pages.length ? String(i + 1) : null })
+  send(200, { data: pages[i] ?? [], next_cursor: sameAgain ? '0' : i + 1 < pages.length ? String(i + 1) : null })
 })
 await new Promise((resolve, reject) => { theirs.once('error', reject); theirs.listen(4021, resolve) })
 
@@ -130,12 +134,12 @@ try {
   same([run.state, run.problem], ['done', null], 'it finished, past being asked to wait')
   check(asked.length > 20 && !asked.some(u => /religion|finance|school|court|government/.test(u)) && asked.every(u => /limit=100/.test(u)), `only the kinds we use are asked for, 100 a page (${asked.length} questions)`)
   const open = await q(`SELECT id, use, what, name, town, region FROM starter_place WHERE outcome IS NULL ORDER BY id`)
-  same(open.map(x => x.id).sort(), [lc(1), pl(1), pl(5), pl(6), pl(7), pl(8), pl(9)].sort(), 'closed, abroad, not whole and a hamlet are left out, and two of one are one')
+  same(open.map(x => x.id).sort(), [lc(1), pl(1), pl(10), pl(5), pl(6), pl(7), pl(8), pl(9)].sort(), 'closed, abroad, not whole and a hamlet are left out, and two of one are one')
   same([(await row(pl(2))).outcome, (await row(pl(2))).name], ['double', null], 'the second of the two is settled')
   same(open.find(x => x.id === pl(1)), { id: pl(1), use: 'see', what: 'Sight', name: N.falls, town: 'Tolon', region: 'Northern' }, 'what is kept of one')
   check(!JSON.stringify(await q('SELECT * FROM starter_place')).match(/555019283|Never keep/), 'no phone number or address of theirs is kept')
   r = await office()
-  same([r.waitingInAll, r.waiting.see, r.waiting.hospital, r.waiting.town, r.settled], [7, 2, 1, 1, { double: 1 }], 'System counts them')
+  same([r.waitingInAll, r.waiting.see, r.waiting.hospital, r.waiting.town, r.settled], [8, 3, 1, 1, { double: 1 }], 'System counts them')
 
   console.log('== on a scout\'s list')
   const mine = await home(ama)
@@ -185,9 +189,34 @@ try {
   same([(await kojo('PATCH', `${S}/places/${id}`, { ...kept, name: `${N.hospital} Main`, provedAt: next(2000) })).json?.name, (await kojo('PATCH', `${S}/places/${id}`, { ...kept, name: 'Third', provedAt: next(3000) })).json?.data?.reason], [`${N.hospital} Office`, 'changed'], 'the pin is checked and the office\'s name stands; another name over it is refused')
 
   console.log('== brought in again')
-  served = { ...served, 'tourism.attraction': [[place(1, N.falls, 'tourism.attraction', north(500))]], 'tourism.heritage': [[]], 'transport.fuel_station': [[place(8, `${N.fuel} Renamed`, 'transport.fuel_station', north(-700))]] }
+  served = { ...served, 'tourism.attraction': [[place(1, N.falls, 'tourism.attraction', north(500))]], 'tourism.heritage': [[place(10, `Zebra Palace ${s}`, 'tourism.heritage', { lat: 8, lng: -1.2 })]], 'transport.fuel_station': [[place(8, `${N.fuel} Renamed`, 'transport.fuel_station', north(-700))]] }
   await bringIn()
   same([(await row(pl(1))).outcome, (await row(pl(6))).name, (await row(pl(8))).name, await row(pl(5)) ?? null], ['place', null, `${N.fuel} Renamed`, null], 'what is settled stays settled, a new name is taken, and what they dropped goes')
+
+  console.log('== a bad day on their side')
+  const pharmacies = n => [Array.from({ length: n }, (_, i) => place(100 + i, `Zebra Pharmacy ${i} ${s}`, 'health.pharmacy', { lat: 8 + i / 100, lng: -1.2 }))]
+  const held = async () => (await one(`SELECT count(*)::int AS n FROM starter_place WHERE outcome IS NULL AND what = 'Pharmacy'`)).n
+  const rowsNow = async () => (await one(`SELECT count(*)::int AS n FROM starter_place WHERE outcome IS NULL`)).n
+  served = { ...served, 'health.pharmacy': pharmacies(30) }
+  cutOff = 2
+  same([(await bringIn()).state, await held()], ['done', 30], 'an answer cut off twice is asked for again')
+  const all = await rowsNow()
+  served = { ...served, 'health.pharmacy': [[]], 'tourism.heritage': [[place(11, `Zebra Other Palace ${s}`, 'tourism.heritage', { lat: 8, lng: -1.3 })]] }
+  let bad = await bringIn()
+  check(bad.state === 'stopped' && /"Pharmacy" came back without 30 of the 30 we hold\. Nothing was deleted/.test(bad.problem) && await rowsNow() === all + 1, `an empty list deletes nothing, of any list (${bad.problem} ${await rowsNow()} rows, ${all} before)`)
+  served = { ...served, 'tourism.heritage': [[place(10, `Zebra Palace ${s}`, 'tourism.heritage', { lat: 8, lng: -1.2 }), place(11, `Zebra Other Palace ${s}`, 'tourism.heritage', { lat: 8, lng: -1.3 })]], 'health.pharmacy': pharmacies(14) }
+  bad = await bringIn()
+  check(bad.state === 'stopped' && /without 16 of the 30 we hold/.test(bad.problem) && await held() === 30, `under half as long, nor does that (${bad.problem} ${await held()} held)`)
+  sameAgain = true
+  bad = await bringIn()
+  check(bad.state === 'stopped' && /wasn't what we expected/.test(bad.problem) && await held() === 30, `a page that leads to itself isn't the end of a list (${bad.problem} ${await held()} held)`)
+  sameAgain = false
+  // Most are settled: their list looks long beside what is left, and still nothing goes
+  await q(`UPDATE starter_place SET use = NULL, what = NULL, name = NULL, lat = NULL, lng = NULL, town = NULL, region = NULL, outcome = 'have_it', settled_at = now() WHERE id = ANY($1)`, [Array.from({ length: 14 }, (_, i) => pl(100 + i))])
+  bad = await bringIn()
+  check(bad.state === 'stopped' && /without 16 of the 16 we hold/.test(bad.problem) && await held() === 16, `nor when what is missing is most of what is left (${bad.problem} ${await held()} held)`)
+  served = { ...served, 'health.pharmacy': pharmacies(28) }
+  same([(await bringIn()).state, await held()], ['done', 14], 'a list a little shorter is believed: the two they dropped go')
 
   console.log('== a phone, with no signal')
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] })
