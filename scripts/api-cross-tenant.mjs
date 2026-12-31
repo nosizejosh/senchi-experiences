@@ -393,8 +393,11 @@ try {
   }
 
   // Hunts and the words on their cards (#934, D386): sys-admins only
-  for (const [method, path] of [['GET', '/api/admin/hunts'], ['POST', '/api/admin/hunts'], ['POST', '/api/admin/hunts/check'], ['GET', `/api/admin/hunts/${randomUUID()}/cards`], ['POST', `/api/admin/hunts/${randomUUID()}/stop`]]) {
-    r = await b.call(method, path, method === 'POST' ? {} : undefined); check(r.status === 403, `${method} ${path.replace(/[0-9a-f-]{36}/, ':id')} as a host owner → 403 (got ${r.status})`)
+  for (const [method, path] of [['GET', '/api/admin/hunts'], ['POST', '/api/admin/hunts'], ['POST', '/api/admin/hunts/check'], ['GET', `/api/admin/hunts/${randomUUID()}/cards`], ['POST', `/api/admin/hunts/${randomUUID()}/stop`],
+    // Hunts by the ticket and their sponsors (#1114)
+    ['GET', '/api/admin/hunts/tickets'], ['POST', '/api/admin/hunts/tickets'], ['POST', '/api/admin/hunts/tickets/check'], ['POST', `/api/admin/hunts/tickets/${randomUUID()}/off`],
+    ['GET', '/api/admin/hunts/sponsors'], ['POST', '/api/admin/hunts/sponsors'], ['PUT', `/api/admin/hunts/sponsors/${randomUUID()}`], ['POST', `/api/admin/hunts/sponsors/${randomUUID()}/switch`], ['POST', '/api/admin/hunts/sponsored'], ['DELETE', `/api/admin/hunts/sponsored/${randomUUID()}`], ['POST', `/api/admin/hunts/sponsored/${randomUUID()}/paid`]]) {
+    r = await b.call(method, path, method === 'POST' || method === 'PUT' ? {} : undefined); check(r.status === 403, `${method} ${path.replace(/[0-9a-f-]{36}/, ':id')} as a host owner → 403 (got ${r.status})`)
   }
 
   // The 82Brands Home (#524, D188): every host's figures, sys-admins only; a host owner and a signed-out caller are refused

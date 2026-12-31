@@ -1,0 +1,243 @@
+import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm'
+import { booking, bookingLine, huntSponsor, huntTicket, huntTicketBooking, moneyAttention, product, scheduleException, scheduleRule, slot } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { MessageRetry, notifyGuest } from '~~/server/utils/notify'
+import { gsmText } from '~~/server/utils/sms'
+import { trace } from '../../../activity/server/utils/trace'
+import { raiseAttention } from '../../../booking/server/utils/attention'
+import { bookingToken } from '../../../booking/server/utils/bookingLink'
+import { cancelBooking } from '../../../booking/server/utils/cancelBooking'
+import { moveBooking } from '../../../booking/server/utils/moveBooking'
+import { linkKeep } from '../../../booking/server/utils/retentionPeriods'
+import { lockSlotsAndKin } from '../../../booking/server/utils/staySpace'
+import { clearPublicCaches } from '../../../catalogue/server/utils/publicCache'
+import { queueSlotSync, syncSlots } from '../../../catalogue/server/utils/slotSync'
+import { weekday } from '../../../catalogue/shared/utils/quote'
+import { CANCELLABLE } from '../../../booking/shared/utils/cancel'
+import { receiptSettings } from '../../../booking/shared/utils/receipt'
+import { logLedger } from '../../../messaging/server/utils/notices'
+import { decideAt, startsAt, ticketNews, ticketVerdict, type IfShort } from '../../shared/utils/huntTicket'
+import type { HuntTicketRules } from '../../shared/utils/huntTicketRules'
+
+/**
+ * The cutoff (#1114, D517): counted once, under locks on the hunt and its
+ * day's places, so nobody pays between the count and what follows it. Too few
+ * and the day closes; then each booking is written down as one to move or
+ * refund, and the job goes through them with the booking layer's own functions
+ * (`moveBooking()`, `cancelBooking()`), one at a time. A server that stops
+ * goes on from the list. What it can't do, it hands to a person.
+ */
+type Db = ReturnType<typeof getAdminDB>
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+export type TicketRow = typeof huntTicket.$inferSelect
+type TodoRow = typeof huntTicketBooking.$inferSelect
+
+/** After this many tries at one booking a person does it */
+const TRIES = 5
+/** A message refused this long is one a person makes */
+const GIVE_UP_MS = 86_400_000
+
+/** Its one departure: the day's places are the most it takes, and booking reads them as any other (`readSlots()`) */
+export const departure = (t: Pick<TicketRow, 'organizationId' | 'productId' | 'starts' | 'most'>, date: string) => ({ organizationId: t.organizationId, productId: t.productId, daysOfWeek: [weekday(date)], startTimes: [t.starts], capacityPerSlot: t.most, validFrom: date, validTo: date })
+
+/** Makes the slots and the public pages follow at once; the worker, or the nightly run, if that fails */
+export async function slotsFollow(productId: string) {
+  await syncSlots([productId]).catch(() => queueSlotSync(productId))
+  await clearPublicCaches()
+}
+
+/** Tickets paid for on its day, and places somebody is paying for now. From the holds, as booking counts them */
+export async function ticketCounts(db: Pick<Db, 'execute'>, t: Pick<TicketRow, 'productId' | 'onDate'>): Promise<{ sold: number, held: number }> {
+  const [r] = (await db.execute(sql`
+    select coalesce(sum(h.quantity) filter (where h.status = 'converted'), 0)::int as sold, coalesce(sum(h.quantity) filter (where h.status = 'active' and h.expires_at > now()), 0)::int as held
+    from hold h join slot s on s.id = h.slot_id where s.product_id = ${t.productId}::uuid and s.on_date = ${t.onDate}::date`)).rows as Array<{ sold: number, held: number }>
+  return { sold: Number(r!.sold), held: Number(r!.held) }
+}
+
+/** The day's places, locked: a booking being made or paid for waits, and then finds the day as we leave it */
+async function lockDay(tx: Tx, t: Pick<TicketRow, 'productId' | 'onDate'>) {
+  const slots = await tx.select({ id: slot.id }).from(slot).where(and(eq(slot.productId, t.productId), eq(slot.onDate, t.onDate)))
+  if (slots.length) await lockSlotsAndKin(tx, slots.map(s => s.id).sort())
+}
+
+/**
+ * Closes the day in the caller's transaction, which holds the ticket's row,
+ * as a host closes a date. Its start times stay: a product with none can be
+ * asked for on any day. Moving, the second day opens in the same step.
+ */
+export async function closeDay(tx: Tx, t: TicketRow, how: IfShort, sold: number, calledOff: string | null) {
+  await lockDay(tx, t)
+  const shut = { closed: true, capacity: null, closedByOrganizationId: null, note: calledOff ? 'The hunt was called off' : 'Too few players for the hunt' }
+  await tx.insert(scheduleException).values({ organizationId: t.organizationId, productId: t.productId, onDate: t.onDate, ...shut }).onConflictDoUpdate({ target: [scheduleException.productId, scheduleException.onDate], set: shut })
+  await tx.update(slot).set({ closed: true }).where(and(eq(slot.productId, t.productId), eq(slot.onDate, t.onDate)))
+  if (how === 'move') await tx.insert(scheduleRule).values(departure(t, t.moveTo!))
+  await tx.update(huntTicket).set({ status: how === 'move' ? 'moving' : 'refunding', soldThen: sold, decidedAt: new Date(), calledOff }).where(eq(huntTicket.id, t.id))
+}
+
+/**
+ * Writes down every booking still on the day that closed. Apart from closing
+ * it: a row here takes its booking's lock, and a payment landing holds that
+ * while it waits for the day's places. No booking is made after the day
+ * closes, so one pass finds them all; one being paid for is refunded, as it
+ * was told it might be.
+ */
+const listBookings = (t: TicketRow) => getAdminDB().execute(sql`
+  insert into hunt_ticket_booking (id, ticket_id, booking_id, to_do, from_date, paid)
+  select gen_random_uuid(), ${t.id}::uuid, x.id, case when x.paid then ${t.status === 'moving' ? 'move' : 'refund'} else 'refund' end, ${t.onDate}::date, x.paid from (
+    select b.id, (b.on_credit_at is not null or exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success')) as paid
+    from booking b where b.status = any(${sql.param([...CANCELLABLE])}::text[])
+      and exists (select 1 from booking_line l where l.booking_id = b.id and l.product_id = ${t.productId}::uuid and l.on_date = ${t.onDate}::date and l.status not in ('cancelled', 'declined'))
+  ) x on conflict do nothing`)
+
+/** One hunt whose cutoff has come */
+async function decide(id: string, now: Date): Promise<string | null> {
+  const done = await getAdminDB().transaction(async (tx) => {
+    const [t] = await tx.select().from(huntTicket).where(eq(huntTicket.id, id)).for('update')
+    if (!t || t.status !== 'on_sale') return null
+    await lockDay(tx, t)
+    const { sold, held } = await ticketCounts(tx, t)
+    const v = ticketVerdict({ least: t.least, decideAt: t.decideAt, startsAt: startsAt(t.onDate, t.starts), sold, held, graceMinutes: (t.rules as HuntTicketRules).graceMinutes }, now)
+    if (v === 'wait') return null
+    if (v === 'short') await closeDay(tx, t, t.ifShort, sold, null)
+    else await tx.update(huntTicket).set({ status: 'going', soldThen: sold, decidedAt: now }).where(eq(huntTicket.id, t.id))
+    return { t, v, sold }
+  })
+  if (!done) return null
+  const { t, v, sold } = done
+  await slotsFollow(t.productId)
+  const facts = { onDate: t.onDate, players: sold, least: t.least }
+  await trace(v === 'short' ? { action: 'hunt_ticket.short', subject: { type: 'hunt_ticket', id }, facts: { ...facts, method: t.ifShort } } : { action: 'hunt_ticket.going', subject: { type: 'hunt_ticket', id }, facts: { ...facts, ...(v === 'late' ? { late: true } : {}) } })
+  if (v === 'late') await raiseAttention({ kind: 'refund_not_started', key: `hunt_ticket_late:${id}`, detail: `A hunt on ${t.onDate} had ${sold} of the ${t.least} players it needed and wasn't decided before it started. If it didn't go ahead, cancel each booking with a full refund.` })
+  return `${v}, ${sold} of ${t.least}`
+}
+
+/** Hands one booking to a person, and only then calls it dealt with: `raiseAttention()` never says whether it worked */
+async function byHand(t: TicketRow, row: TodoRow, code: string, owedPesewas: number | null, why: string): Promise<void> {
+  const key = `hunt_ticket:${row.id}`
+  await raiseAttention({ kind: 'refund_not_started', key, bookingCode: code, amountPesewas: owedPesewas, detail: `The hunt on ${row.fromDate} ${t.calledOff ? 'was called off' : 'had too few players'}, and this booking ${row.toDo === 'move' ? `is to move to ${t.moveTo}` : 'is to be refunded for it'}. The site didn't: ${why} Do it on the booking, and tell the guest.` })
+  const db = getAdminDB()
+  if (!await db.$count(moneyAttention, eq(moneyAttention.dedupeKey, key))) return
+  // They tell the guest themselves
+  await db.update(huntTicketBooking).set({ state: 'raised', doneAt: new Date(), toldAt: new Date() }).where(and(eq(huntTicketBooking.id, row.id), eq(huntTicketBooking.state, 'due')))
+}
+
+/** Moves or refunds one booking. Run twice, it does nothing twice: the booking itself says whether it was done */
+async function settleOne(t: TicketRow, row: TodoRow): Promise<void> {
+  const db = getAdminDB()
+  const done = (told: boolean) => db.update(huntTicketBooking).set({ state: 'done', doneAt: new Date(), ...(told ? { toldAt: new Date() } : {}) }).where(eq(huntTicketBooking.id, row.id))
+  const [b] = await db.select().from(booking).where(eq(booking.id, row.bookingId)).limit(1)
+  if (!b) return void await done(true)
+  const lines = (await db.select().from(bookingLine).where(eq(bookingLine.bookingId, b.id))).filter(l => !['cancelled', 'declined'].includes(l.status))
+  // Ended already: by us, when an earlier run stopped before writing it down; or by the guest or staff meanwhile, and then there is nothing to say
+  if (!CANCELLABLE.has(b.status)) return void await done(!(row.tries > 0 && row.toDo === 'refund' && b.cancelReason === 'full_refund'))
+  if (row.toDo === 'move' && b.onDate === t.moveTo) return void await done(row.tries === 0)
+  const ours = lines.filter(l => l.productId === t.productId && l.onDate === row.fromDate)
+  if (!ours.length) return void await done(true)
+  const owed = row.paid ? ours.reduce((n, l) => n + (l.amountPesewas ?? 0), 0) : null
+  // A trip with a stay or another stop in it isn't ours to cancel or move for one hunt
+  if (lines.length > ours.length) return await byHand(t, row, b.code, owed, 'it has other stops, which stand.')
+  await db.update(huntTicketBooking).set({ tries: row.tries + 1, triedAt: new Date() }).where(eq(huntTicketBooking.id, row.id))
+  try {
+    if (row.toDo === 'move') await moveBooking(b.organizationId, b.code, { date: t.moveTo!, keepPrice: true, partnersAgreed: true, reason: 'Too few players by the cutoff: moved to the second day, as its page said' }, { mayRefund: false })
+    else await cancelBooking(b.code, { why: 'full_refund', organizationId: b.organizationId })
+  }
+  catch (err) {
+    // Our own refusals are plain words; anything else stays in the log
+    const said = (err as { statusCode?: number }).statusCode ? (err as Error).message : 'it failed each time it tried.'
+    console.error(`[hunt-tickets] ${b.code} not ${row.toDo === 'move' ? 'moved' : 'refunded'}: ${String((err as Error).message).split('\n')[0]!.slice(0, 160)}`)
+    if (row.tries + 1 >= TRIES) await byHand(t, row, b.code, owed, said)
+    return
+  }
+  await done(false)
+}
+
+/** Tells one ticket holder, on the booking's own contact and nobody else, once a channel */
+async function tellOne(t: TicketRow, row: TodoRow, title: string, now: Date): Promise<void> {
+  const db = getAdminDB()
+  const told = () => db.update(huntTicketBooking).set({ toldAt: new Date() }).where(eq(huntTicketBooking.id, row.id))
+  const [b] = await db.select().from(booking).where(eq(booking.id, row.bookingId)).limit(1)
+  // Forgotten, or changed again by somebody since: these words are no longer true, or have nobody to go to
+  if (!b || b.forgottenAt || (row.toDo === 'move' ? !CANCELLABLE.has(b.status) : b.cancelReason !== 'full_refund')) return void await told()
+  const r = receiptSettings()
+  const moved = row.toDo === 'move'
+  const day = moved ? b.onDate : null
+  const n = ticketNews({
+    what: moved ? 'moved' : row.paid ? 'refunded' : 'unpaid', title, code: b.code, brand: r.brand,
+    link: `${r.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`,
+    date: row.fromDate, from: t.starts, moveTo: day, until: day ? decideAt(day, t.starts, (t.rules as HuntTicketRules).cutoffHours) : null, calledOff: t.calledOff
+  })
+  const target = { bookingId: b.id, code: b.code, audience: 'guest' as const, kind: 'hunt_ticket' as const, subject: row.id }
+  const smsMissing = r.missing.filter(x => x !== 'NUXT_APP_NOTIFY_EMAIL')
+  try {
+    await notifyGuest({
+      kind: target.kind, subject: row.id,
+      booking: { id: b.id, code: b.code, contactEmail: b.contactEmail, contactPhone: b.contactPhone }, payer: { isOrganiser: true, email: null, phone: null }, ledger: logLedger(target),
+      content: {
+        // No WhatsApp template says this yet: a text goes
+        whatsapp: () => null,
+        sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(n.sms), label: `hunt_ticket for ${b.code}` },
+        email: () => r.missing.length ? { missing: r.missing } : { subject: n.subject, text: n.text, from: `${r.brand.name} <${r.from}>`, idempotencyKey: `hunt-ticket-${row.id}` }
+      }
+    })
+    await told()
+  }
+  catch (err) {
+    if (!(err instanceof MessageRetry)) throw err
+    if (now.getTime() - row.doneAt!.getTime() < GIVE_UP_MS) return
+    const key = `untold:hunt_ticket:${row.id}`
+    await raiseAttention({ kind: 'notice_failed', key, bookingCode: b.code, detail: `The guest hasn't been told that their hunt on ${row.fromDate} ${moved ? `moved to ${b.onDate}` : 'is off and their money goes back'}: no message went for a day. Ring them.` })
+    if (await db.$count(moneyAttention, eq(moneyAttention.dedupeKey, key))) await told()
+  }
+}
+
+/** Every booking dealt with: a hunt that moved is on sale again on its second day, counted again before it; a refunded one is over */
+async function finish(id: string): Promise<void> {
+  const out = await getAdminDB().transaction(async (tx) => {
+    const [t] = await tx.select().from(huntTicket).where(eq(huntTicket.id, id)).for('update')
+    if (!t || (t.status !== 'moving' && t.status !== 'refunding')) return null
+    if (await tx.$count(huntTicketBooking, and(eq(huntTicketBooking.ticketId, id), eq(huntTicketBooking.state, 'due')))) return null
+    if (t.status === 'refunding') {
+      await tx.update(huntTicket).set({ status: 'refunded' }).where(eq(huntTicket.id, id))
+      return { action: 'hunt_ticket.refunded', onDate: t.onDate }
+    }
+    const day = t.moveTo!
+    await tx.update(huntTicket).set({ status: 'on_sale', onDate: day, movedFrom: t.onDate, moveTo: null, ifShort: 'refund', decideAt: decideAt(day, t.starts, (t.rules as HuntTicketRules).cutoffHours), decidedAt: null }).where(eq(huntTicket.id, id))
+    await tx.update(huntSponsor).set({ onDate: day }).where(eq(huntSponsor.ticketId, id))
+    return { action: 'hunt_ticket.moved', onDate: day }
+  })
+  if (out) await trace({ action: out.action, subject: { type: 'hunt_ticket', id }, facts: { onDate: out.onDate } })
+}
+
+/**
+ * The job, every few minutes: decides what has come to its cutoff, goes
+ * through what was decided, and tells the ticket holders. It runs whether or
+ * not the switch is on: a hunt on sale keeps its promise.
+ */
+export async function settleTickets(now = new Date()): Promise<{ decided: number, settled: number }> {
+  const db = getAdminDB()
+  let decided = 0
+  const quietly = async (what: string, f: () => Promise<unknown>) => {
+    try { return await f() }
+    catch (err) { console.error(`[hunt-tickets] ${what}: ${String((err as { cause?: Error }).cause?.message ?? (err as Error).message).split('\n')[0]!.slice(0, 160)}`) }
+  }
+  const due = await db.select({ id: huntTicket.id }).from(huntTicket).where(and(eq(huntTicket.status, 'on_sale'), lte(huntTicket.decideAt, now))).orderBy(asc(huntTicket.decideAt))
+  for (const { id } of due) if (await quietly('Not decided', () => decide(id, now))) decided++
+
+  let settled = 0
+  const open = await db.select().from(huntTicket).where(inArray(huntTicket.status, ['moving', 'refunding']))
+  for (const t of open) {
+    // Not listed, not finished: the next run tries again
+    if (!await quietly('Bookings not listed', () => listBookings(t))) continue
+    const rows = await db.select().from(huntTicketBooking).where(and(eq(huntTicketBooking.ticketId, t.id), eq(huntTicketBooking.state, 'due'))).orderBy(asc(huntTicketBooking.createdAt), asc(huntTicketBooking.id))
+    for (const row of rows) {
+      await quietly('A booking not settled', () => settleOne(t, row))
+      settled++
+    }
+    await quietly('Not finished', () => finish(t.id))
+  }
+
+  const untold = await db.select({ row: huntTicketBooking, t: huntTicket, title: product.name }).from(huntTicketBooking).innerJoin(huntTicket, eq(huntTicket.id, huntTicketBooking.ticketId)).innerJoin(product, eq(product.id, huntTicket.productId))
+    .where(and(eq(huntTicketBooking.state, 'done'), isNull(huntTicketBooking.toldAt))).orderBy(asc(huntTicketBooking.doneAt)).limit(200)
+  for (const x of untold) await quietly('A guest not told', () => tellOne(x.t, x.row, x.title, now))
+  return { decided, settled }
+}
