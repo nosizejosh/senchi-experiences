@@ -232,6 +232,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | `LOOK_AHEAD_MS`, `CALL_SHOWN_DAYS` | `layers/rules/server/playbooks/run.ts`, `layers/tripdays/server/utils/tripDayBoard.ts` | the hourly look asks for one more at a rule's time of day up to 75 minutes ahead, so none falls between two looks; a call stays on the board for two days (technical, #1112) |
 | `LEAD_TEXT`, `LEAD_VALUE_MAX_PESEWAS`, `LEADS_READ`, `QUOTE_CHOICES`, `CSV_MAX_CHARS` | `layers/pipeline/shared/utils/pipeline.ts`, `layers/pipeline/server/utils/leads.ts`, `layers/pipeline/server/api/admin/pipeline/import.post.ts` | a lead's text lengths and largest value (GH₵10,000,000), which the database checks too; the most leads a page reads (2,000) and requests it offers to link (50), and says when there are more leads; a CSV's size (2 MB) (technical, #1095) |
 | `NOT_NAMES` | `layers/pipeline/shared/utils/salesDesk.ts` | words with a capital that aren't a person's name, for a research card: words, not numbers (D471) |
+| `CUT_OFF_MS` | `layers/memories/server/utils/contentQueue.ts` | words still being written after 15 minutes were cut off by a stop, and can be written again (technical, D513) |
 | `CARD_TITLE_WORDS`, `CONTENT_PART_CHARS` | `layers/memories/shared/utils/contentQueue.ts` | a WhatsApp card's title is at most eight words, which the desk's instructions are written for, and no part is over 2,000 characters (technical, D513) |
 | `SALES_PAGES`, `SALES_MESSAGE_CHARS`, `APPROACH_MESSAGES` | `layers/pipeline/shared/utils/salesDesk.ts` | what one reading takes: 5 pages of 80 to 12,000 characters, an address of 500; a message's longest in characters (2,000); a first contact is three messages, which its instructions are written for (technical, #1096) |
 | `HOUSEKEEPING`, `RARE_SECONDS` | `server/utils/jobPace.ts` | how often pg-boss tidies up (5 minutes), how often a job that runs hourly or less often is asked for (5 minutes), and how long its idle connection stays open (90 seconds). How often a queue is asked for work is in the environment, with defaults: `NUXT_JOBS_POLL_SECONDS` (25) and `NUXT_JOBS_GUEST_POLL_SECONDS` (10) (technical, D465) |
@@ -265,7 +266,6 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | --- | --- | --- |
 | `layers/rules/server/approvals/approvals.ts` | 1 | an approval still being done after 10 minutes was cut off, and is for a person to look at (technical, D451) |
 | `layers/rules/shared/utils/correctiveAction.ts` | 1 | an hour in a day (technical) |
-| `layers/memories/server/utils/contentQueue.ts` | 1 | words still being written after 15 minutes were cut off by a stop, and can be written again (technical, D513) |
 | `layers/pipeline/server/utils/salesDesk.ts` | 1 | a draft still being written after 10 minutes was cut off by a stop, and is taken up again (technical, D472) |
 | `layers/rules/server/playbooks/run.ts` | 1 | a playbook's action still going after 5 minutes was cut off, and is taken up again (technical, D449) |
 | `layers/booking/server/api/admin/platform/home.get.ts` | 1 | a report covers at most 400 days (technical) |
