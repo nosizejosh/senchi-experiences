@@ -548,6 +548,37 @@ describe('what the app may do by itself (#1089, D449)', () => {
  * 82Brands' own people on duty. Nothing a request, a partner or a playbook
  * says can name anybody else, or any words
  */
+describe('a scout\'s report is told to our own people alone (#1108, D495, D496)', () => {
+  const files = serverFiles().filter(f => /^layers\/field\/.*(?:fieldReport|checkIn|\/trip-days\/field\/|\/reports\/|\/check-ins\/)/.test(f.file))
+  const text = (name: string) => files.find(f => f.file.endsWith(name))!.text
+
+  it('one place writes, by email, to whoever has the kind and the attention addresses; a call is trip days\' own', () => {
+    expect(files.length).toBeGreaterThan(12)
+    const sends = files.flatMap(f => f.text.split('\n').filter(l => /\b(sendToPhone|sendTemplate|sendSms|sendWhatsApp|notifyGuest|oneEmail|alertTeam|tellTeam|emails\.send|emailAboutOrg|startCall)\(/.test(l) && !/^\s*(\*|\/\/|import )/.test(l)).map(l => `${f.file.split('/').pop()}: ${/\b(\w+)\((?=\{|s, to)/.exec(l)?.[1]}`))
+    expect(sends.sort()).toEqual(['fieldReportCalls.ts: startCall', 'fieldReportCalls.ts: startCall', 'fieldReports.ts: oneEmail'])
+    const code = text('utils/fieldReports.ts')
+    // To an address of ours, each time: the kind's owner, by the server's own record
+    expect([...code.matchAll(/await emailAbout\(r, ([^\n]+), (?:true|false)\)/g)].map(m => m[1])).toEqual(['to ? [to] : []', '[...new Set([...(owner ? [owner] : []), ...attentionRecipients()].map(e => e.toLowerCase()))]'])
+    expect(code).toMatch(/const to = await ownerEmail\(kind\)/)
+    expect(code).toMatch(/const owner = await ownerEmail\(r\.kind as ReportKind\)/)
+  })
+
+  it('no request says who hears of it', () => {
+    for (const f of files.filter(f => f.file.includes('/server/api/'))) expect(f.text, f.file).not.toMatch(/\b(to|email|recipient|recipients)\s*:\s*z\./)
+  })
+
+  it('safety is duty\'s whatever is set, and closes only with what was done', () => {
+    expect(text('utils/fieldReports.ts')).toMatch(/if \(kind === 'safety' \|\| \(r\.urgency === 'now' && await ownerOfKind\(kind\) === REPORT_DUTY\)\) return callAboutReport\(id\)/)
+    expect(text('utils/fieldReports.ts')).toMatch(/const problem = closeProblem\(r\.kind as ReportKind, note\)\n {2}if \(problem\) throw refuse\(422, problem\)\n {2}await answerReport/)
+  })
+
+  it('what is deleted each night is places and words, never of somebody still out', () => {
+    const tidy = text('utils/fieldReportPhotos.ts').split('export async function tidyFieldReports')[1]!
+    expect(tidy).toContain('isNotNull(fieldCheckIn.outAt)')
+    expect(tidy).not.toContain('.delete(')
+  })
+})
+
 describe('trip days write only to who is already on the trip (#1112)', () => {
   const dir = join(root, 'layers/tripdays/server')
   const files = serverFiles().filter(f => f.file.startsWith('layers/tripdays/'))

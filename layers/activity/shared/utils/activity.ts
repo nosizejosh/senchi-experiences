@@ -91,6 +91,8 @@ const WORDS = new Set([
   'refunds_over_sales',
   // What whoever is on duty was called about, and how they took it (#1112)
   'stop_unconfirmed', 'driver_missing', 'incident', 'driver', 'page',
+  // What a scout reported, and how urgent it was (#1108): REPORT_KINDS, REPORT_URGENCY
+  'safety', 'now', 'today', 'later',
   // What went wrong on a trip, and whose doing it was (#1113): INCIDENT_KINDS, INCIDENT_FAULTS
   'medical', 'partner_no_show', 'vehicle_breakdown', 'weather', 'late_guest', 'complaint', 'partner', 'us', 'guest', 'nobody',
   // What needed a person (server/database/schema/alerts.ts)
@@ -115,6 +117,8 @@ const FACTS: Record<string, FactKind[]> = {
   rule: ['slug'], playbook: ['slug'], measure: ['slug'], level: ['count'], value: ['amount'], limit: ['amount'],
   // A trip-day incident: its step by its short name (#1113)
   incident: ['id'], step: ['slug'], minutes: ['count'],
+  // How urgent a scout's report was (#1108)
+  urgency: ['word'],
   // A scout's prospect: its area, and what it offers (#1102)
   area: ['id'], category: ['slug'], metres: ['count'],
   // An atlas entry: who told us, and the one it was merged into (#1109)
@@ -229,7 +233,7 @@ export function activityKind(action: string): ActivityKind {
   if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.numbers_read$|\.export(?:ed)?$|\.contact_opened$|^file\.opened$/.test(action)) return 'access'
   if (action.startsWith('team.')) return 'team'
   if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted)|^company\.credit_|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
-  if (/^(?:partner|partner_check|listing|prospect|field_area|atlas|starter|place)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
+  if (/^(?:partner|partner_check|listing|prospect|field_area|field_report|check_in|atlas|starter|place)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
   if (/^booking\.(?:message_sent|payers_reminded)$|^push_|^whatsapp\./.test(action)) return 'message'
   return KIND_OF[action.split('.')[0]!] ?? 'system'
 }

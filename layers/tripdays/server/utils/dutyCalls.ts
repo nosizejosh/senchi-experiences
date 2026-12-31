@@ -6,6 +6,8 @@ import { sendToPhone, type LogTarget } from '~~/server/utils/messageLog'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { oneEmail } from '../../../booking/server/utils/sendOnce'
+import { reportUnanswered, scoutStillOut } from '../../../field/server/utils/fieldReportCalls'
+import { answerReport } from '../../../field/server/utils/fieldReports'
 import { platformOrg } from '../../../field/server/utils/scoutAccess'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { logLedger } from '../../../messaging/server/utils/notices'
@@ -43,7 +45,10 @@ const isNeeded: Record<CallKind, (id: string) => Promise<boolean>> = {
     return !!s && isPickup(s) && s.onDate >= accraDay() && s.onDate <= addDays(accraDay(), 1) && !withTheGuest(await driverOf(id), s.onDate)
   },
   // Until somebody takes it (#1113)
-  incident: incidentUnanswered
+  incident: incidentUnanswered,
+  // A scout's report, until somebody has it; a scout, until they are back (#1108)
+  field_report: reportUnanswered,
+  check_out: scoutStillOut
 }
 export const stillNeeded = (c: Pick<DutyCall, 'kind' | 'subject'>) => isNeeded[c.kind](c.subject.split(':')[1]!)
 
@@ -143,6 +148,7 @@ export async function takeCall(callId: string, userId: string, through: 'page' |
     await trace({ action: 'tripdays.call_taken', level: 'platform', userId, subject: { type: 'duty_call', id: callId }, facts: { ...factsOf(c), through, calls: c.step } })
     // Taking the call is the first response (R28)
     if (c.kind === 'incident') await answerIncident(c.subject.split(':')[1]!, userId)
+    if (c.kind === 'field_report') await answerReport(c.subject.split(':')[1]!, userId)
     return { mine: true, by: 'You', title: c.title }
   }
   const [was] = await db.select().from(dutyCall).where(eq(dutyCall.id, callId)).limit(1)
