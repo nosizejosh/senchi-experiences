@@ -351,10 +351,10 @@ For these, have a paid test booking whose trip was yesterday (the Test Lab's too
 ### H2. A low rating opens one · 4 min · sysadmin
 **Steps:**
 1. As the guest of yesterday's booking, give a stop 2 stars on the booking page.
-2. In System → Corrective actions press **Look now**, wait a few seconds and refresh.
-3. Press **Look now** again and refresh.
+2. Wait ten seconds and open System → Corrective actions, without pressing **Look now**.
+3. Press **Look now**, wait a few seconds and refresh.
 
-**Expected:** One record, "2 stars for" and the stop's name, at **Contain it**, by this time tomorrow, with the booking's code and no guest's name. The second look adds nothing.
+**Expected:** One record, already there: "2 stars for" and the stop's name, at **Contain it**, by this time tomorrow, with the booking's code and no guest's name. The look adds nothing.
 
 ### H3. Goodwill, under and at the amount · 4 min · sysadmin
 **Steps:**

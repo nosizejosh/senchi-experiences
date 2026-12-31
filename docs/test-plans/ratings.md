@@ -38,3 +38,78 @@ Where guests' ratings show beyond the product's own page (#774, D464): the stays
 **Steps:** On the partner's page, read the walk's line.
 
 **Expected:** "4.3 out of 5, from 3 guests who went", once.
+
+## B. The Google step
+
+Set up for B and C: two-step sign-in on, and a test booking whose trip was yesterday with two stops (section 0's way). Put everything back at the end (C7).
+
+### B1. Off, it isn't there · 3 min · sysadmin
+**Steps:**
+1. Rate both stops 5 on the booking page.
+
+**Expected:** "Thank you, I've got it." and nothing about Google.
+
+### B2. The link · 5 min · sysadmin
+**Steps:**
+1. In Senchi Retreat's **Settings → Booking rules → Your Google review link**, type `https://example.com/review`, a reason, and press **Save the link**.
+2. Do it again with `https://g.page/r/TestOnly/review`.
+
+**Expected:** The card says 82Brands has it switched off for every host. The first is refused: "That isn't a Google review link." The second is saved.
+
+### B3. After a good rating · 5 min · sysadmin
+**Steps:**
+1. In **System → Bookings → Answering ratings, and Google reviews**, set the Google choice to **On** and press **Review and save**. Read the note, give a reason and save.
+2. Reload the booking page. Then change one stop to 3 stars and save.
+
+**Expected:** The note says Google doesn't allow asking only happy guests, and to set the stars to 1. With two fives the page has **One more step, if you like** and **Review Senchi Retreat on Google**, which opens a new tab. With a 3 the step is gone.
+
+### B4. For everyone who rates · 3 min · sysadmin
+**Steps:**
+1. Set the stars to 1 and save. Reload the booking page, whose stops have 5 and 3.
+
+**Expected:** The step is back. On a booking nobody has rated it isn't there.
+
+## C. Answering what guests write
+
+### C1. A draft at once · 5 min · sysadmin
+**Steps:**
+1. In the same settings set **Draft a reply to what guests write** to **On** and save.
+2. As the guest, add `The captain was kind` to one stop and `Bring better shoes` to the other, and save. Wait half a minute and open **System → Approvals**.
+
+**Expected:** One item, **Answer** and the booking's code with both stops and their stars, marked **A message to a guest**. Both sentences are quoted. **Answer by** is 48 hours after the guest saved. The draft starts "Hello [guest]," and names both stops. The guest's name is nowhere.
+
+### C2. A gap left in · 2 min · sysadmin
+**Steps:**
+1. Press **Change**, add `I'll ring on [day].` and press **Change it**. Take it out and press it again.
+
+**Expected:** Refused: "[day] is still in it. Put the words there, or take it out." The second is kept.
+
+### C3. Approve, copy, say you sent it · 5 min · sysadmin
+**Steps:**
+1. Press **Approve**, then **Open the ratings**. Press **Copy the answer** and paste it in a blank note. Press **I sent it**.
+
+**Expected:** After the yes the rating says the answer is approved and nobody has sent it. What you paste has the guest's first name and your own name. After **I sent it** it says **Answered**, when, and your name. The guest got no message from the site.
+
+### C4. They write again · 4 min · sysadmin
+**Steps:**
+1. On another booking write a few words, wait for the draft, then change the words before anyone answers. Wait half a minute.
+
+**Expected:** The inbox has one item for that booking, quoting the new words. The old one is under **Answered** as **Nothing left to do** within ten minutes.
+
+### C5. No answer goes · 3 min · sysadmin
+**Steps:**
+1. Decline that one with `We spoke on the phone`. Open the host's **Catalogue → Ratings**. Press **Answer them after all**.
+
+**Expected:** Under the words: "No answer goes to them: We spoke on the phone". After the button it waits for a yes again.
+
+### C6. Late · 5 min · sysadmin
+**Steps:**
+1. In **System → Rules → R29** set the hours to 1 and save. An hour and a quarter after a guest wrote, open **System → Control room** and **Approvals**. Decline or answer the item, then refresh the control room.
+
+**Expected:** R29 is red, with how many hours the longest has waited and a button that says how many guests wait. The inbox says **It is late**. Once answered, R29 isn't red for it any more.
+
+### C7. Put it back · 3 min · sysadmin
+**Steps:**
+1. Set R29 back to 48 hours, both choices to **Off** and the stars to 4, and empty the Google link.
+
+**Expected:** The booking page has no Google step. What still waited leaves the inbox within ten minutes.

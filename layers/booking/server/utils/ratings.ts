@@ -8,6 +8,9 @@ import { clearPublicCaches } from '../../../catalogue/server/utils/publicCache'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
 import { cleanWords, lastDayOf, namesGuest, NOT_TAKEN, RATING_RULES, ratingSummary, ratingWindow, wordsStateAfter, type PrivateReason, type RatingRules, type RatingSummary, type StarTotal, type WordsState } from '../../shared/utils/ratings'
+import { CORRECTIVE_RULES } from '../../../rules/shared/utils/correctiveAction'
+import { googleStep } from './reviewReplyLink'
+import { afterRating } from './reviewReplyNudge'
 import { BookingError } from './submitBooking'
 
 /**
@@ -19,10 +22,10 @@ import { BookingError } from './submitBooking'
 /** The stops a booking may rate, with what it gave; `open` false outside the days for it */
 export async function ratingsOf(bookingId: string) {
   const db = getAdminDB()
-  const [b] = await db.select({ status: booking.status, onDate: booking.onDate, nights: booking.nights, themeSlug: booking.themeSlug, forgottenAt: booking.forgottenAt }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+  const [b] = await db.select({ org: booking.organizationId, host: organization.name, status: booking.status, onDate: booking.onDate, nights: booking.nights, themeSlug: booking.themeSlug, forgottenAt: booking.forgottenAt }).from(booking).innerJoin(organization, eq(organization.id, booking.organizationId)).where(eq(booking.id, bookingId)).limit(1)
   if (!b) return null
   // A guest we were asked to forget: nothing of theirs is taken again. After a funeral nobody is asked how it was (#885, D372)
-  if (b.forgottenAt || isQuiet(b.themeSlug)) return { open: false, until: b.onDate, minRatings: (await rulesNow(RATING_RULES)).minRatings, stops: [] }
+  if (b.forgottenAt || isQuiet(b.themeSlug)) return { open: false, until: b.onDate, minRatings: (await rulesNow(RATING_RULES)).minRatings, stops: [], google: null }
   const [lines, rules, ask] = await Promise.all([
     db.select({ productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, onDate: bookingLine.onDate })
       .from(bookingLine).where(and(eq(bookingLine.bookingId, bookingId), notInArray(bookingLine.status, [...NOT_TAKEN]), isNull(bookingLine.stayOrderId))).orderBy(bookingLine.sortOrder),
@@ -36,6 +39,8 @@ export async function ratingsOf(bookingId: string) {
   return {
     ...window,
     minRatings: rules.minRatings,
+    // After a good rating, one more step: the host's own Google page, if it gave one (#1098, D492)
+    google: window.open ? await googleStep(b.org, b.host, stops.map(l => given.find(g => g.productId === l.productId)?.stars ?? null)) : null,
     stops: window.open
       ? stops.map((l) => {
           const r = given.find(g => g.productId === l.productId)
@@ -52,6 +57,8 @@ export async function rateTrip(bookingId: string, list: Array<{ product: string,
   if (!can?.open) throw new BookingError(409, 'This trip can\'t be rated now.')
   if (list.some(x => !can.stops.some(s => s.product === x.product))) throw new BookingError(400, 'That stop wasn\'t part of your trip.')
   const [b] = await db.select({ code: booking.code, org: booking.organizationId }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+  const { stars: low } = await rulesNow(CORRECTIVE_RULES)
+  const sets = { words: false, low: false }
   await db.transaction(async (tx) => {
     // One save at a time for a booking, so two taps don't answer each other's
     const kept = await tx.execute(sql`select id from booking where id = ${bookingId}::uuid and forgotten_at is null for update`)
@@ -63,6 +70,8 @@ export async function rateTrip(bookingId: string, list: Array<{ product: string,
       const words = cleanWords(scrubContact(x.words ?? '').text)
       const wordsState = wordsStateAfter(was ? { words: was.words, state: was.wordsState as WordsState } : null, words)
       const fresh = wordsState === 'waiting' && was?.words !== words
+      sets.words ||= fresh
+      sets.low ||= x.stars <= Number(low) && was?.stars !== x.stars
       const set = {
         stars: x.stars,
         words,
@@ -76,6 +85,7 @@ export async function rateTrip(bookingId: string, list: Array<{ product: string,
   // The lists and the public API keep theirs ten minutes: beside this product's page, which is up to date, the two would say what this guest gave (#774)
   await clearPublicCaches()
   await trace({ action: 'rating.given', subject: { type: 'booking', id: b!.code }, facts: { stops: list.map(x => x.product) } })
+  await afterRating(sets)
   return ratingsOf(bookingId)
 }
 

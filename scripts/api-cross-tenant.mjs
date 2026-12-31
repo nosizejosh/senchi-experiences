@@ -503,6 +503,9 @@ try {
   for (const [p, want] of [['/api/host/senchi', 403], [base, 404]]) { r = await b.call('POST', `${p}/ratings/${ratingId}`, { action: 'show', wordsAt: new Date().toISOString() }); check(r.status === want, `read a guest's words ${want === 403 ? 'as Senchi → 403' : 'under host B\'s address → 404'} (got ${r.status})`) }
   check((await one(`SELECT words_state FROM trip_rating WHERE id = $1`, [ratingId]))?.words_state === 'waiting', 'the words still wait for Senchi')
   await q(`DELETE FROM trip_rating WHERE id = $1`, [ratingId])
+  // The Google page its guests are offered (#1098, D492)
+  r = await b.call('GET', '/api/host/senchi/review-link'); check(r.status === 403, `GET Senchi's review link → 403 (got ${r.status})`)
+  r = await b.call('PUT', '/api/host/senchi/review-link', { url: 'https://g.page/r/HostB/review', reason: 'Taken over by host B', basedOn: null }); check(r.status === 403, `send Senchi's guests to another Google page → 403 (got ${r.status})`)
 
   r = await b.call('GET', `/api/partner/${bSlug}/home`); check(r.status === 404, `host B is no partner: its partner Home → 404 (got ${r.status})`)
   // Host B becomes a partner too: still never sees or answers another partner's stop

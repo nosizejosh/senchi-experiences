@@ -397,13 +397,13 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R29', area: 'days', name: 'Ask how it was, and answer',
-    measure: 'review_reply', also: 'review_asked', measures: 'Whether each guest was asked the next morning, and hours until a review had its reply.',
+    measure: 'review_reply', also: 'review_asked', measures: 'Whether each guest was asked the next morning, and how long the oldest words nobody has answered have waited.',
     limits: [{ key: 'replyHours', kind: 'number', label: 'A review answered within', unit: 'hours', min: 1, max: 168 }],
     defaults: { replyHours: 48 },
     checked: 'daily', response: 'Ask the guest; draft a reply to each review for a person to send.',
     level: [on('askLevel', 'A guest not asked', 2), on('replyLevel', 'A review with no reply', 3)], owner: PLATFORM_OWNER,
     kept: [{ key: 'reviewAsked', label: 'Asked', page: 'reminders', where: 'System → Reminders' }],
-    built: [{ what: 'How was it? goes by itself while WhatsApp is on, never after a funeral weekend', code: 'layers/messaging/server/utils/notices.ts', decision: 'D372' }]
+    built: [{ what: 'How was it? goes by itself while WhatsApp is on, never after a funeral weekend', code: 'layers/messaging/server/utils/notices.ts', decision: 'D372' }, { what: 'Once switched on, a reply is drafted as a guest writes, and waits in System → Approvals. A person sends it', code: 'layers/booking/server/utils/reviewReplyWork.ts', decision: 'D492' }]
   },
   {
     id: 'R30', area: 'gates', name: 'Gates to the next stage',

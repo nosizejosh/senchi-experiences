@@ -1,0 +1,406 @@
+#!/usr/bin/env node
+/**
+ * Answering what guests write about a trip, and offering a good rating Google
+ * (#1098, D492), against a running server and its database:
+ *
+ * - off, as it starts: words get no draft, and no page offers Google;
+ * - Google: only with the switch on, a link of the host's own and good enough
+ *   stars; the link is the owner's, with two-step sign-in and a reason, and
+ *   only ever one of Google's; what the page sends Google is nothing;
+ * - a guest's words get a draft the moment they are saved, once a booking,
+ *   waiting in the approvals inbox with R29's clock; words from before it was
+ *   switched on don't, nor stars alone;
+ * - a yes makes it ready and sends nothing; only a person saying they sent it
+ *   stops the clock; late, R29 is red in the control room, and not once sent;
+ * - a no stops the clock too, with why, and can be taken back; a yes that ran
+ *   out is asked for again; a guest who writes again gets a new draft;
+ * - no rating is changed by any of it, and nothing is posted or sent;
+ * - one or two stars open their corrective action at once (R19, D478);
+ * - no name or word of the guest's is in the inbox's rows, the event log or the
+ *   server's log, and forgetting the guest takes our answer too.
+ *
+ * Usage: NODE_ENV=test node scripts/review-reply-check.mjs http://localhost:3000
+ * SERVER_LOG names the server's log; SHOTS a folder for screenshots;
+ * ONLY_SERVER=1 leaves the browser out. Needs the variables and seeds of
+ * scripts/ratings-check.mjs and the smoke step "The admin owns Senchi".
+ * Removes what it made. Refuses to run when NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { AxeBuilder } from '@axe-core/playwright'
+import pg from 'pg'
+import { chromium } from 'playwright-core'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { checker, inDays, person, waitFor, wakeWorker, withTwoStep } from './lib/money-test.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
+const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword, SHOTS } = process.env
+if (!url || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+if (SHOTS) mkdirSync(SHOTS, { recursive: true })
+const { check, failures } = checker()
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const q = async (text, args) => (await db.query(text, args)).rows
+const one = async (text, args) => (await q(text, args))[0]
+const s = randomUUID().slice(0, 6)
+const SLUGS = [`reply-check-boat-${s}`, `reply-check-walk-${s}`]
+const NAMES = [`Reply boat ${s}`, `Reply walk ${s}`]
+const FIRST = 'Replycheck'
+const PHONE = `+23326${String(Date.now()).slice(-7)}`
+const WORDS = `The captain sang all the way ${s}`
+const LINK = 'https://g.page/r/ReplyCheck_1/review'
+const KEYS = ['rules.review-replies', 'rules.r29']
+const [admin, anon, guest] = [person(H), person(H), person(H)]
+const adminEmail = adminEmails.split(',')[0].trim()
+const started = new Date()
+const codes = [], users = [], products = []
+let ip = 0, browser, org, before
+const from = () => `10.140.${Math.floor(++ip / 250)}.${ip % 250 + 1}`
+const twice = work => withTwoStep(db, adminEmail, work)
+const said = r => r.json?.statusMessage ?? r.status
+
+async function someone(name, slug, role) {
+  const email = `reply-check-${name}-${s}@example.com`
+  const password = `Rr-${s}-Passw0rd!`
+  await admin('POST', '/api/auth/admin/create-user', { email, password, name: `Reply check ${name}`, role: 'user' })
+  const u = await one(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [email])
+  users.push(u.id)
+  await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT gen_random_uuid(), id, $2, $3, now() FROM organization WHERE slug = $1`, [slug, u.id, role])
+  const who = person(H)
+  const r = await who('POST', '/api/auth/sign-in/email', { email, password }, from())
+  if (r.status !== 200) throw new Error(`${name} sign-in returned ${r.status}`)
+  return who
+}
+/** A booking of both experiences whose trip was yesterday */
+async function went(phone = PHONE, contact = `${FIRST} Mensah`) {
+  const r = await admin('POST', '/api/bookings', { theme: 'lake-day-out', date: inDays(20), guests: 1, stops: SLUGS, idempotencyKey: randomUUID(), contact: { name: contact, phone }, acceptTerms: true }, from())
+  if (r.status !== 201) throw new Error(`booking returned ${r.status} ${r.text.slice(0, 200)}`)
+  codes.push(r.json.code)
+  await q(`UPDATE booking SET on_date = $2, status = 'paid' WHERE code = $1`, [r.json.code, inDays(-1)])
+  await q(`UPDATE booking_line SET on_date = $2, status = 'accepted' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [r.json.code, inDays(-1)])
+  return { code: r.json.code, token: r.json.token }
+}
+const rate = (b, ...given) => guest('POST', `/api/bookings/${b.code}/ratings`, { token: b.token, ratings: given.flatMap((g, i) => g ? [{ product: SLUGS[i], stars: g[0], ...(g[1] ? { words: g[1] } : {}) }] : []) }, from())
+const see = b => guest('GET', `/api/bookings/${b.code}/ratings?token=${encodeURIComponent(b.token)}`, undefined, from())
+const repliesTo = b => q(`SELECT r.*, a.status AS answer, a.id AS asked, a.seal, a.expires_at, row_to_json(a)::text AS row FROM review_reply r LEFT JOIN approval a ON a.id = r.approval_id WHERE r.booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY r.created_at`, [b.code])
+const live = async b => (await repliesTo(b)).find(r => ['written', 'ready'].includes(r.status))
+const waits = b => waitFor(async () => await live(b), r => r?.answer === 'waiting', { ceilingMs: 40_000 })
+const inInbox = async (id) => { const i = (await admin('GET', '/api/admin/approvals')).json; return [...i.waiting, ...i.before].find(x => x.id === id) }
+const act = (id, action, who = admin) => who('POST', `/api/admin/review-replies/${id}`, { action })
+const yes = r => twice(() => admin('POST', `/api/admin/approvals/${r.asked}/approve`, { seal: r.seal }))
+async function job(queue, data = {}) {
+  const { id } = await one(`INSERT INTO pgboss.job (name, data) VALUES ($1, $2) RETURNING id`, [queue, JSON.stringify(data)])
+  await wakeWorker(db, queue)
+  const state = await waitFor(async () => (await one('SELECT state FROM pgboss.job WHERE id = $1', [id]))?.state, x => ['completed', 'failed', 'cancelled'].includes(x), { ceilingMs: 90_000 })
+  if (state !== 'completed') throw new Error(`${queue}: ${state}`)
+}
+const look = () => job('bookings.review-replies')
+/** Every job a rating woke has ended, so what isn't there won't come */
+const quiet = () => waitFor(async () => Number((await one(`SELECT count(*) AS n FROM pgboss.job WHERE name IN ('bookings.review-replies', 'rules.corrective-actions') AND state IN ('created', 'active', 'retry')`)).n), n => n === 0, { ceilingMs: 60_000 })
+async function setting(patch) {
+  const now = (await admin('GET', '/api/admin/rules/review-replies')).json
+  const r = await twice(() => admin('PUT', '/api/admin/rules/review-replies', { settings: { ...now.settings, ...patch }, reason: 'Review reply check', basedOn: now.updatedAt }))
+  if (r.status !== 200) throw new Error(`setting not saved: ${r.status} ${r.text.slice(0, 200)}`)
+}
+const r29 = async () => (await admin('GET', '/api/admin/control-room')).json.rules.find(r => r.id === 'R29')
+const replyLine = async () => (await r29()).lines.find(l => l.part === 'reply')
+
+try {
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  org = (await one(`SELECT id FROM organization WHERE slug = 'senchi'`))?.id
+  if (!org) throw new Error('Seed the catalogue first (senchi missing)')
+  before = { settings: await q(`SELECT * FROM platform_setting WHERE key = ANY($1) OR key = $2`, [KEYS, `review-link@${org}`]), measures: await q(`SELECT * FROM rule_measure WHERE measure IN ('review_reply', 'capa_clocks')`) }
+  if ((await q(`SELECT 1 FROM trip_rating WHERE words IS NOT NULL LIMIT 1`)).length) await q(`UPDATE trip_rating SET words_at = '2020-01-01' WHERE words IS NOT NULL AND words_at IS NOT NULL`)
+  if (before.settings.length) throw new Error('Replies, R29 or this host\'s Google link are set here already: run this check on a test database')
+  for (const [i, slug] of SLUGS.entries()) products.push((await one(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'experience', $3, 'per_person', 1000, 'instant', 'published', true, true, current_date) RETURNING id`, [org, slug, NAMES[i]])).id)
+  // The corrective actions began looking before any of these ratings
+  await job('rules.corrective-actions')
+
+  console.log('== off, as it starts')
+  const early = await went()
+  r = await rate(early, [5, `Early words ${s}`])
+  await quiet()
+  check(r.status === 200 && r.json.google === null && !(await repliesTo(early)).length, `words get no draft, and the page offers nothing (${r.status} ${JSON.stringify(r.json?.google)})`)
+  await job('rules.measures-now')
+  let line = await replyLine()
+  check(line?.state === 'none' && /switched off/.test(line.why ?? ''), `R29 says it is switched off, not that nobody waits (${line?.state} ${line?.why})`)
+
+  console.log('== the host\'s Google link')
+  const API = '/api/host/senchi/review-link'
+  const [owner, hostAdmin, partner] = [await someone('owner', 'senchi', 'owner'), await someone('host-admin', 'senchi', 'admin'), await someone('partner', 'dodi-world', 'owner')]
+  const none = randomUUID()
+  const got = []
+  for (const who of [anon, partner]) for (const [m, p, b] of [['GET', API], ['PUT', API, { url: LINK, reason: 'Try it', basedOn: null }], ['POST', `/api/admin/review-replies/${none}`, { action: 'sent' }]]) got.push((await who(m, p, b)).status)
+  check(got.join() === '401,401,401,403,403,403', `signed out 401, another business 403, on all three routes (${got.join()})`)
+  check((await owner('POST', `/api/admin/review-replies/${none}`, { action: 'sent' })).status === 403, 'nor does the host\'s owner say a reply was sent: that is 82Brands\'')
+  const put = (who, u, reason = 'Our own page', basedOn = null) => who('PUT', API, { url: u, reason, basedOn })
+  check((await put(hostAdmin, LINK)).status === 403, 'the host\'s admin reads it and can\'t change it')
+  r = await put(owner, LINK)
+  check(r.status === 403 && !(await one(`SELECT 1 FROM platform_setting WHERE key = $1`, [`review-link@${org}`])), `the owner needs two-step sign-in (${said(r)})`)
+  const bad = []
+  for (const u of ['https://evil.example/review', 'https://g.page.evil.example/r/x/review', 'javascript:alert(1)', 'https://www.google.com/url?q=https://evil.example']) bad.push((await twice(() => put(admin, u))).status)
+  check(bad.join() === '422,422,422,422', `only Google's own addresses (${bad.join()})`)
+  check((await twice(() => put(admin, LINK, 'x'))).status === 400, 'and never without a reason')
+
+  console.log('== after a good rating, one more step')
+  await setting({ google: 'on' })
+  const good = await went()
+  r = await rate(good, [5], [4])
+  check(r.json?.google === null, 'switched on, and this host has no link: no step')
+  r = await twice(() => put(admin, LINK))
+  check(r.status === 200 && r.json.url === LINK, `the link is saved (${r.status} ${r.json?.url})`)
+  check((await twice(() => put(admin, null, 'An old page'))).status === 409, 'a page opened before that can\'t save over it')
+  r = await see(good)
+  check(r.json?.google?.url === LINK && r.json.google.host === 'Senchi Retreat', `5 and 4 stars: offered, by the host's name (${JSON.stringify(r.json?.google)})`)
+  const html = (await guest('GET', `/booking/${good.code}?token=${encodeURIComponent(good.token)}`, undefined, from())).text
+  const a = /<a[^>]*href="https:\/\/g\.page[^>]*>/.exec(html)?.[0] ?? ''
+  check(/rel="[^"]*noreferrer/.test(a) && /referrerpolicy="no-referrer"/.test(a) && !a.includes(good.token) && !a.includes(good.code), `the page's link tells Google nothing: no booking, no address it came from (${a.slice(0, 160)})`)
+  const mixed = await went()
+  r = await rate(mixed, [5], [3])
+  check(r.json?.google === null, 'one stop at 3 stars: not offered, by default')
+  await setting({ googleFrom: 1 })
+  check((await see(mixed)).json?.google?.url === LINK, 'at 1 star, as Google asks, everyone who rates is offered it')
+  check((await see(await went())).json?.google === null, 'and nobody before they rate')
+
+  console.log('== words get a draft at once')
+  await setting({ replies: 'on', googleFrom: 4 })
+  await look()
+  check(!(await repliesTo(early)).length, 'what was written before it was switched on gets none')
+  const starsOnly = await went()
+  await rate(starsOnly, [5])
+  const b = await went()
+  r = await rate(b, [5, WORDS], [4, `Good shoes needed ${s}`])
+  const asGiven = await q(`SELECT product_id, stars, words, words_state, words_at, left_out_at FROM trip_rating WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY product_id`, [b.code])
+  let reply = await waits(b)
+  check(reply?.answer === 'waiting' && (await repliesTo(b)).length === 1, `two stops with words, one draft, in the inbox by itself (${reply?.answer})`)
+  check(!(await repliesTo(starsOnly)).length, 'stars with no words get none')
+  check(reply.message.includes(`${NAMES[0]} and ${NAMES[1]}`) && reply.message.includes('[guest]'), `it names both stops, and [guest] for the name (${reply.message.slice(0, 90).replace(/\n/g, ' ')})`)
+  check(!reply.row.includes(FIRST) && !reply.row.includes('captain') && !reply.row.includes(PHONE), 'the inbox keeps no name, number or word of the guest\'s')
+  let shown = await inInbox(reply.asked)
+  const wroteAt = Math.min(...asGiven.map(x => +x.words_at))
+  check(shown.door === 'A message to a guest' && shown.from === 'The app' && shown.said.some(x => x.words === WORDS) && shown.said.length === 2 && Date.parse(shown.due) === wroteAt + 48 * 3_600_000, `it shows what they wrote, and an answer by 48 hours after (${shown.door}, ${shown.from}, ${shown.due})`)
+  await look()
+  await look()
+  check((await repliesTo(b)).length === 1 && Number((await one(`SELECT count(*) AS n FROM approval WHERE input->>'reply' = $1`, [reply.id])).n) === 1, 'looked at again: nothing twice')
+
+  console.log('== the clock')
+  // The switch is about to be made older than those first words, which would then count
+  await q(`UPDATE trip_rating SET words = NULL, words_state = 'none', words_at = NULL WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [early.code])
+  const older = async (x, hours) => {
+    await q(`UPDATE setting_change SET created_at = now() - interval '30 days' WHERE key = 'rules.review-replies'`)
+    await q(`UPDATE trip_rating SET words_at = now() - make_interval(hours => $2) WHERE words IS NOT NULL AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [x.code, hours])
+  }
+  await older(b, 47)
+  await job('rules.measures-now')
+  line = await replyLine()
+  check(line?.state === 'amber' && line.value === '48 hours', `47 hours and a bit: close (${line?.state} ${line?.value}, ${line?.limit})`)
+  await q(`UPDATE trip_rating SET words_at = words_at - interval '1 hour 1 minute' WHERE words IS NOT NULL AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
+  await job('rules.measures-now')
+  let rule = await r29()
+  line = rule.lines.find(l => l.part === 'reply')
+  check(rule.state === 'red' && line.state === 'red' && line.value === '49 hours' && line.limit === 'At most 48 hours', `past 48 hours: red (${rule.state} ${line.value}, ${line.limit})`)
+  check(rule.tasks.some(t => t.to === 'approvals' && /1 guest waits/.test(t.label)), `with a way to the inbox (${rule.tasks.map(t => t.label).join()})`)
+  const behind = (await admin('GET', `/api/admin/control-room/behind?measure=${rule.measure}&part=reply&day=${rule.day}`)).json
+  check(JSON.stringify(behind).includes(b.code) && !JSON.stringify(behind).includes('captain'), 'and behind it the booking\'s code, never the words')
+  check((await inInbox(reply.asked)).due < new Date().toISOString(), 'the inbox has it as late')
+
+  console.log('== a yes, then a person sends it')
+  const edit = message => twice(async () => { const x = await live(b); return admin('POST', `/api/admin/approvals/${x.asked}/edit`, { seal: x.seal, change: { messages: [message] } }) })
+  r = await edit('Hello [guest], I will ring you on [day]. [sender]')
+  check(r.status === 409 && /\[day\] is still in it/.test(said(r)), `a gap left in it is refused (${said(r)})`)
+  r = await edit('Hello [guest], the captain will be glad to hear it. [sender]')
+  check(r.status === 200, `the words are changed in the inbox (${r.status} ${said(r)})`)
+  reply = await live(b)
+  check((await admin('POST', `/api/admin/approvals/${reply.asked}/approve`, { seal: reply.seal })).status === 403, 'a yes needs two-step sign-in')
+  check((await act(reply.id, 'sent')).status === 409, 'and nobody can say it was sent before one')
+  r = await yes(reply)
+  reply = await live(b)
+  check(r.status === 200 && reply.status === 'ready' && reply.sent_at === null, `approved: ready, and not sent (${reply.status})`)
+  await job('rules.measures-now')
+  check((await replyLine()).state === 'red', 'a yes alone answers nobody: still red')
+  r = await admin('GET', `/api/admin/approvals/${reply.asked}/words`)
+  check(r.json?.messages?.[0].startsWith(`Hello ${FIRST}, the captain`) && !r.json.messages[0].includes('['), `copied with the names in (${r.json?.messages?.[0]})`)
+  r = await act(reply.id, 'sent')
+  line = await replyLine()
+  check(r.status === 200 && line.state !== 'red' && /Nobody waits/.test(line.why ?? ''), `a person says they sent it: the clock stops, at once (${line.state} ${line.why})`)
+  shown = await inInbox(reply.asked)
+  check(!!shown.copies[0] && !shown.said.length && shown.due === null, 'and the inbox says when, with nothing left to copy')
+  const list = (await owner('GET', '/api/host/senchi/ratings')).json
+  check(list.replies[b.code]?.state === 'sent' && !JSON.stringify(list.replies).includes('captain'), `the host sees it was answered, not with what (${list.replies[b.code]?.state})`)
+
+  console.log('== they write again, a no, and one that ran out')
+  const c = await went()
+  await rate(c, [3, `It was fine ${s}`])
+  const first = await waits(c)
+  await rate(c, [3, `It was fine, but late ${s}`])
+  const second = await waitFor(async () => await live(c), x => x?.answer === 'waiting' && x.id !== first.id, { ceilingMs: 40_000 })
+  check(second && second.id !== first.id && (await repliesTo(c)).filter(x => x.status !== 'dropped').length === 1, 'changed words get a draft of their own, and one live reply a booking')
+  r = await yes(first)
+  check(r.status === 409, `the old one can't be approved (${said(r)})`)
+  await older(c, 60)
+  r = await admin('POST', `/api/admin/approvals/${second.asked}/decline`, { reason: 'We spoke on the phone' })
+  await job('rules.measures-now')
+  line = await replyLine()
+  check(r.status === 200 && /Nobody waits/.test(line.why ?? ''), `a no, with why, stops the clock (${line.state} ${line.why})`)
+  await look()
+  check((await live(c)).answer === 'declined', 'and it isn\'t asked for again by itself')
+  r = await act(second.id, 'ask')
+  check(r.status === 200 && (await waits(c))?.id === second.id, `until somebody asks for it (${r.status})`)
+  const again = await live(c)
+  await q(`UPDATE approval SET expires_at = now() - interval '1 minute' WHERE id = $1`, [again.asked])
+  await job('rules.approvals')
+  await look()
+  const asked = await live(c)
+  check(asked.answer === 'waiting' && asked.asked !== again.asked, `one that ran out is asked for again while the guest still waits (${asked.answer})`)
+  await q(`UPDATE trip_rating SET stars = 1 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [c.code])
+  r = await yes(asked)
+  check(r.status === 409 && (await live(c)).status === 'written', `the stars changed under it: read it again (${said(r)})`)
+
+  console.log('== no rating is touched')
+  // Only the check made these older
+  for (const x of asGiven) await q(`UPDATE trip_rating SET words_at = $3 WHERE product_id = $2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code, x.product_id, x.words_at])
+  const after = await q(`SELECT product_id, stars, words, words_state, words_at, left_out_at FROM trip_rating WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY product_id`, [b.code])
+  check(JSON.stringify(after) === JSON.stringify(asGiven), 'the stars, the words and whether they show are as the guest gave them')
+  const n = Number((await one(`SELECT count(*) AS n FROM message_log WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])).n)
+  check(n === 0, `no message went to anyone about these bookings (${n})`)
+
+  console.log('== one or two stars open their corrective action at once (R19)')
+  await quiet()
+  const lastLook = await one(`SELECT max(completed_on) AS at FROM pgboss.job WHERE name = 'rules.corrective-actions'`)
+  const [low, fine] = [await went(), await went()]
+  await rate(fine, [3])
+  await rate(low, null, [2, `Cold food ${s}`])
+  const opened = async x => one(`SELECT a.kind, a.step, a.title FROM corrective_action a JOIN corrective_action_event e ON e.action_id = a.id JOIN trip_rating t ON e.trigger_key = 'rating:' || t.id JOIN booking b ON b.id = t.booking_id WHERE b.code = $1`, [x.code])
+  const record = await waitFor(() => opened(low), Boolean, { ceilingMs: 40_000 }).catch(() => null)
+  check(record?.kind === 'rating' && record.step === 'contain' && record.title === `2 stars for ${NAMES[1]}`, `2 stars: its record is open within seconds, with nobody pressing anything (${record?.title ?? 'none'}; the last look before it: ${lastLook?.at?.toISOString?.() ?? 'none'})`)
+  check(!(await opened(fine)), '3 stars open none')
+  check((await waits(low)).message.includes(`I'm sorry about ${NAMES[1]}`), 'and its draft says sorry')
+
+  if (!process.env.ONLY_SERVER) {
+    console.log('== on a phone and a laptop')
+    browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] })
+    const errors = []
+    for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['laptop', { width: 1280, height: 860 }]]) {
+      const mobile = size === 'phone' ? { hasTouch: true, isMobile: true } : {}
+      const looks = async (p, what, include) => {
+        await p.waitForFunction(() => document.getAnimations().every(x => x.playState !== 'running' || x.effect?.target?.closest?.('[data-slot=progress],[role=status],[role=alert],ol')), null, { timeout: 10_000 }).catch(() => {})
+        const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        const { violations } = await new AxeBuilder({ page: p }).include(include).analyze()
+        check(wide <= 1 && !violations.length, `${size}: ${what} fits, with no axe problems (${wide}px over; ${violations.map(v => v.id).join() || 'none'})`)
+        if (SHOTS) { await p.locator(include).first().scrollIntoViewIfNeeded(); await p.screenshot({ path: `${SHOTS}/${size}-${what.replace(/\W+/g, '-')}.png` }) }
+      }
+      const g = await (await browser.newContext({ viewport, ...mobile })).newPage()
+      g.on('pageerror', e => errors.push(`${size}: ${e.message}`))
+      const trip = await went(`+23327${String(Date.now()).slice(-7)}`)
+      await g.goto(`${H}/booking/${trip.code}?token=${encodeURIComponent(trip.token)}`, { waitUntil: 'networkidle' })
+      const card = g.locator('section.hw')
+      const link = card.getByRole('link', { name: /Review Senchi Retreat on Google/ })
+      check(await link.count() === 0, `${size}: before a rating the page offers nothing`)
+      for (const stop of [0, 1]) await card.locator('fieldset').nth(stop).locator('label').nth(4).click()
+      await card.getByLabel('A few words, if you like').first().fill(`Typed on a ${size} ${s}`)
+      await card.getByRole('button', { name: 'Send my rating' }).click()
+      await link.waitFor({ timeout: 15_000 })
+      const at = await link.boundingBox()
+      check(await link.getAttribute('target') === '_blank' && at.height >= 44, `${size}: after five stars it offers the host's Google page, in a new tab, ${Math.round(at.height)}px high`)
+      await looks(g, 'the step after a good rating', 'section.hw')
+      await g.context().close()
+
+      const ctx = await browser.newContext({ viewport, permissions: ['clipboard-read', 'clipboard-write'], ...mobile })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(`${size}: ${e.message}`))
+      const signed = await ctx.request.post(`${H}/api/auth/sign-in/email`, { data: { email: adminEmail, password: adminPassword }, headers: { origin: H, 'x-forwarded-for': from() } })
+      if (!signed.ok()) throw new Error(`browser sign-in ${signed.status()}`)
+      const mine = await waits(trip)
+      await p.goto(`${H}/admin/82brands/system/approvals`, { waitUntil: 'networkidle' })
+      const item = p.locator(`[data-approval="${mine.asked}"]`)
+      check(await item.getByText(`Typed on a ${size}`).count() === 1 && await item.getByText('Answer by:').count() === 1, `${size}: the inbox shows their words and when to answer by`)
+      await looks(p, 'a reply waiting', `[data-approval="${mine.asked}"]`)
+      await twice(async () => {
+        await item.getByRole('button', { name: 'Approve', exact: true }).click()
+        await item.getByRole('button', { name: 'Copy', exact: true }).waitFor({ timeout: 15_000 })
+      })
+      await item.getByRole('link', { name: 'Open the ratings' }).click()
+      await p.waitForURL('**/admin/senchi/catalogue**', { timeout: 15_000 })
+      const rating = p.locator('article', { hasText: trip.code }).filter({ hasText: `Typed on a ${size}` })
+      await rating.getByRole('button', { name: `Copy the answer: booking ${trip.code}` }).click()
+      const pasted = await waitFor(() => p.evaluate(() => navigator.clipboard.readText()), t => t.startsWith(`Hello ${FIRST}`), { ceilingMs: 10_000 }).catch(() => '')
+      check(pasted.startsWith(`Hello ${FIRST},`) && !pasted.includes('['), `${size}: copied under Ratings, with the names in (${pasted.slice(0, 50).replace(/\n/g, ' ')})`)
+      await looks(p, 'an answer ready to send', '[data-reply="ready"]')
+      await rating.getByRole('button', { name: `I sent it: booking ${trip.code}` }).click()
+      await rating.getByText(/^\s*Answered /).waitFor({ timeout: 10_000 })
+      check((await repliesTo(trip))[0].status === 'sent', `${size}: and marked as sent`)
+      await p.goto(`${H}/admin/senchi/settings/booking-rules`, { waitUntil: 'networkidle' })
+      check(await p.getByLabel('Link', { exact: true }).inputValue() === LINK, `${size}: the host's link is under Settings → Booking rules`)
+      await looks(p, 'the Google link', 'section[aria-labelledby="review-link"]')
+      await ctx.close()
+    }
+    check(!errors.length, `no page errors (${errors.join('; ')})`)
+  }
+
+  console.log('== switched off again')
+  await setting({ replies: 'off' })
+  await job('rules.approvals')
+  check((await live(low)).answer === 'withdrawn', 'what waits leaves the inbox')
+  await setting({ replies: 'on' })
+  await look()
+  check((await live(low)).answer === 'waiting', 'and is asked for again once it is on')
+
+  console.log('== forgetting the guest')
+  await q(`UPDATE booking SET status = 'completed' WHERE code = ANY($1)`, [codes])
+  const copyOut = await twice(() => admin('POST', '/api/admin/guests/export', { q: PHONE }))
+  check(copyOut.json?.bookings?.some(x => x.ourReplies?.some(y => y.reply.includes('the captain will be glad'))), `their copy has what we wrote back (${copyOut.status})`)
+  const found = (await twice(() => admin('POST', '/api/admin/guests/find', { q: PHONE }))).json
+  r = await twice(() => admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: found?.bookings?.length ?? 0, signups: 0 } }))
+  const mineNow = `booking_id IN (SELECT id FROM booking WHERE code = ANY($1) AND forgotten_at IS NOT NULL)`
+  const left = await one(`SELECT count(*)::int AS n, count(message)::int AS words, count(*) FILTER (WHERE status IN ('written', 'ready'))::int AS live, count(*) FILTER (WHERE status = 'sent')::int AS sent FROM review_reply WHERE ${mineNow}`, [codes])
+  const rows = await q(`SELECT row_to_json(a)::text AS row, a.status FROM approval a WHERE a.kind = 'review_reply' AND a.input->>'reply' IN (SELECT id::text FROM review_reply WHERE ${mineNow})`, [codes])
+  check(r.status === 200 && left.n > 0 && left.words === 0 && left.live === 0 && left.sent === 1, `our words to them are gone; that one was sent stays (${r.status} ${JSON.stringify(left)})`)
+  check(rows.length > 0 && !rows.some(x => /captain|sorry|spoke on the phone|Hello/.test(x.row)) && !rows.some(x => x.status === 'waiting'), `and from the inbox, with why one was declined (${rows.length} rows)`)
+
+  console.log('== nobody named')
+  const events = await q(`SELECT action, row_to_json(e)::text || coalesce((SELECT row_to_json(w)::text FROM activity_words w WHERE w.event_id = e.id), '') AS row FROM activity_event e WHERE at >= $1 AND (action LIKE 'rating.%' OR action LIKE 'rules.approval%')`, [started])
+  const did = new Set(events.map(e => e.action))
+  check(['rating.reply_drafted', 'rating.reply_ready', 'rating.reply_sent', 'rating.reply_asked_again', 'rating.google_link_changed'].every(k => did.has(k)), `each step leaves its event (${[...did].join()})`)
+  const leak = events.find(e => new RegExp(`${FIRST}|captain|sorry about|g\\.page|\\[guest\\]|spoke on the phone`).test(e.row))
+  check(!leak, `none has a name, a word or the link (${leak?.row ?? 'none'})`)
+  if (process.env.SERVER_LOG) {
+    const log = readFileSync(process.env.SERVER_LOG, 'utf8')
+    check(!log.includes(FIRST) && !log.includes('captain') && !log.includes(PHONE) && !log.includes(PHONE.slice(4)), 'nor has the server\'s log')
+  }
+}
+catch (err) {
+  console.error(err)
+  failures.push(`stopped: ${err.message}`)
+}
+finally {
+  await browser?.close().catch(() => {})
+  await quiet().catch(() => {})
+  if (before && !before.settings.length) {
+    await q(`DELETE FROM approval WHERE kind = 'review_reply' AND created_at >= $1`, [started])
+    await q(`DELETE FROM corrective_action_event WHERE action_id IN (SELECT id FROM corrective_action WHERE created_at >= $1 AND kind = 'rating')`, [started])
+    await q(`DELETE FROM corrective_action WHERE created_at >= $1 AND kind = 'rating'`, [started]).catch(e => check(false, `the records it opened are left: ${e.message}`))
+    await q(`DELETE FROM booking WHERE code = ANY($1)`, [codes])
+    await q(`DELETE FROM platform_setting WHERE key = ANY($1) OR key = $2`, [KEYS, `review-link@${org}`])
+    await q(`DELETE FROM setting_change WHERE key = 'rules.review-replies' OR (key = $1 AND created_at >= $2)`, [`review-link@${org}`, started])
+    await q(`DELETE FROM rule_measure WHERE measure IN ('review_reply', 'capa_clocks')`)
+    for (const m of before.measures) await q(`INSERT INTO rule_measure SELECT * FROM json_populate_record(null::rule_measure, $1)`, [JSON.stringify(m)])
+  }
+  for (const id of products) await q(`DELETE FROM product WHERE id = $1`, [id])
+  for (const id of users) await q(`DELETE FROM "user" WHERE id = $1`, [id]).catch(() => {})
+  await db.end()
+}
+if (failures.length) {
+  console.error(`\n${failures.length} review reply check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll review reply checks passed')

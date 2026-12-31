@@ -9,6 +9,7 @@ import { daysBetween } from '../../../booking/shared/utils/payouts'
 import { countsAsUse } from '../../../catalogue/server/utils/planQuote'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { FAULT_WORDS, TROUBLE_WORDS, type IncidentFault, type IncidentKind } from '../../../tripdays/shared/utils/runbooks'
+import { unanswered } from '../../../booking/server/utils/reviewReplyRead'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { liveEntries } from '../entries/entries'
 import { atlasBehind } from '../../../field/server/utils/atlas'
@@ -268,7 +269,13 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
       where ${a.day}::date in ((told_at at time zone 'UTC')::date, (answered_at at time zone 'UTC')::date) or (answered_at is null and closed_at is null) order by answered_at is not null, minutes desc`)
     return { dates: { from: a.day, to: a.day }, sections: [section('What went wrong', rows.map(r => ({ label: r.code, note: `${TROUBLE_WORDS[r.kind as IncidentKind].label}, ${r.stop}: ${r.answered ? `answered after ${r.minutes} minutes` : `waiting ${r.minutes} minutes`}`, pesewas: null, to: `/admin/82brands/trip-days/incidents/${r.id}` })))], more: [{ label: 'What went wrong before', to: '/admin/82brands/trip-days/incidents' }] }
   },
+  // How long an answer is waited for (#1098): the codes and since when, never the words
+  review_reply: async () => {
+    const rows = [...Map.groupBy(await unanswered(), r => r.code).values()]
+    return { sections: [section('Bookings waiting for an answer', rows.map(([r]) => ({ label: r!.code, note: `wrote ${r!.wordsAt.toISOString().slice(0, 16).replace('T', ' ')}`, pesewas: null, to: `/admin/${r!.slug}/catalogue?tab=ratings` })))], more: [{ label: 'Approvals', to: `${SYSTEM}/approvals` }] }
+  },
   review_asked: async (a) => {
+    if (a.part === 'reply') return SOURCES.review_reply!(a)
     const { reviewDays } = await rulesOn(MESSAGE_RULES, a.day)
     const dates = lastDays(addDays(a.day, -Number(reviewDays)), LOOKS_BACK.asked)
     const rows = await rowsOf<{ id: string, theme: string, asked: boolean }>(sql`
