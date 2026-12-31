@@ -47,6 +47,7 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A cut-off by age ("older than 7 days is settled"): name what can still be open after it, such as a trip on credit or a refund waiting. (#1237)
 
 - **Standards, more lines** (add new ones here):
+  - A rule about what a model or a person may write (a price, a name, a link) is tried in the untidy ways people write it: no currency, a hyphen, a capital, words for numbers. (#1290)
   - A page that refreshes itself: take the signal away for longer than one refresh. Is what somebody needs still there? (#1113: a failed refresh emptied the page, the emergency numbers with it. The check aborted one request and looked at once.)
   - A list or a sum for "today": try a stay on its third day, and something told at 23:50 and answered at 00:40. (#1113: a guest ill on day two had no button, and the measure lost whatever crossed midnight.)
   - A page that offers something done elsewhere asks the function that does it whether it would refuse. (#1113: another day was offered on bookings that can't be moved.)

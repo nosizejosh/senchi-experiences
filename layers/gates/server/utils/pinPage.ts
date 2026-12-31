@@ -5,7 +5,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { nearestTown } from '../../../catalogue/app/lib/ghanaTowns'
 import type { GatePoint, GateView } from '../../shared/utils/gate'
 import { GATE_RULES } from '../../shared/utils/gateRules'
-import { gatePath, gateRow, gateView, MEET_KINDS, saveGate, wordsOf, type GateBy, type GateOf } from './gates'
+import { gatePath, gateRow, gateView, MEET_KINDS, saveGate, gateWordsOf, type GateBy, type GateOf } from './gates'
 
 /** Everything the page to pin a gate shows, the same for a partner signed in, for whoever was sent a link, and after a save */
 export interface PinPage {
@@ -60,5 +60,5 @@ export async function pinLandmark(of: GateOf, pin: GatePoint & { within: number 
   if (!row?.landmark) throw createError({ statusCode: 409, statusMessage: 'Pin your gate first, and name the place near it.' })
   const { sureMetres } = await rulesNow(GATE_RULES)
   if (pin.within != null && pin.within > sureMetres) throw createError({ statusCode: 422, statusMessage: `Your phone is only sure to within ${Math.round(pin.within)} m. Step into the open and try again.` })
-  await saveGate(of, { words: wordsOf(row), pin: null, there: false, landmarkPin: pin, seen: row.version }, by)
+  await saveGate(of, { words: gateWordsOf(row), pin: null, there: false, landmarkPin: pin, seen: row.version }, by)
 }
