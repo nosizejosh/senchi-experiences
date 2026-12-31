@@ -119,6 +119,7 @@ nuxt.config.ts extends: [
   layers/activity,       # the one event log, trace(), a booking's history (D402, docs/code/69)
   layers/messaging,      # WhatsApp: templates, notices, partners' Yes/No, chats (D299 to D302, docs/code/58); off unless its switch and settings are there
   layers/rules,          # the rulebook: business limits as numbered rules R1…, System → Rules (D430, docs/code/71); System → Control room and the risk register (D446 to D448, docs/code/75)
+  layers/ops,            # the ops API for desks outside the app: a token each, reads and drafts only, System → Ops access (D497, D498, docs/code/89); off by default
   layers/auth            # Better-Auth (must be last)
 ]
 ```
