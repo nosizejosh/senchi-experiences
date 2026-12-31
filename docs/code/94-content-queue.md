@@ -35,7 +35,7 @@ Outside its own files: `allow` and `take_back` in the album's `act.post.ts`, and
 
 An approval is kept, shown and emailed, and a guest's no can't reach it. So its input is `{ item, version, words }` with `words` a SHA-256 (`wordsPrint()`), and its lines never say what is in the picture or where agreements are kept. `wordsOf()` finds the words it is about, in `edited` or `words`. The seal still covers them: other words, another fingerprint. The kind's `there` makes the inbox offer no Approve, and say where to.
 
-A person's change goes to `…/items/:id/words`: it is kept in `edited`, then the approval's own `edit()` holds it to the rules and takes its fingerprint. Refused, `edited` is about no approval and is never used.
+A person's change goes to `…/items/:id/words`: it is kept in `edited`, then the approval's own `edit()` holds it to the rules and takes its fingerprint. One person at a time (`alone()`), and only onto the words they opened: the seal they send is the approval's now, or it is refused. Refused by a rule, `edited` is about no approval and is never used.
 
 ## An item's states
 
@@ -47,7 +47,7 @@ A person's change goes to `…/items/:id/words`: it is kept in `edited`, then th
 | `failed` | The Growth desk was refused or broke a rule twice. A person has the task |
 | `off` | A guest's no, or taken out by hand: words cleared. The photo can be picked again, if still allowed |
 
-`version` goes up with each writing, and the approval holds it: a yes to older words finds nothing to do.
+`version` goes up with each writing and each **Ask again**, and the approval holds it: a yes to older words finds nothing to do.
 
 ## Routes (sys-admins)
 

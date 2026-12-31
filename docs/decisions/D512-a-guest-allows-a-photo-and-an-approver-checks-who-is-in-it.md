@@ -17,4 +17,4 @@
 - **Design (D33):** Josh chose to see the row and its sheet in the pull request, not on the canvas first.
 - **Why:** a guest can answer for their own photo, not for the faces in it. And a yes nobody else on the trip can see is one they can't stop.
 - **Replaces:** in D210, "No route, page or job lets … anyone building marketing read an album", and that a photo reaches marketing copied by hand into the host's Files. The rest of D210 stands. Builds on D208, D240 to D243, D259 and D358.
-- **Migration:** `memory_item` gets the permission; `content_item` is new, row-level security on, no policy.
+- **Migration:** `memory_item` gets the permission, and each Not in our story already there counts as that person's no; `content_item` is new, row-level security on, no policy.

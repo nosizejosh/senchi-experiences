@@ -13,6 +13,7 @@
 - **What it can't promise:**
   - That a person's answers are true. They are on record, with who approved.
   - That code sees every claim, price or name. It refuses the forms it knows; the approver reads for the rest, beside the picture, which is why a yes is given only on the queue's page. A plan forgets its people's names some time after the trip (`forgetOldGroups()`), and then one first name alone gets past. A first name that is also a word (Hope, May) is seen only with a capital, inside a sentence.
+  - A name in two parts is looked for in each part, but a nickname the plan doesn't have is not.
   - It refuses some harmless phrases too ("your free afternoon"). The person writes it another way.
 - **Not in this:** the desk seeing a picture (#1264); changing the words in the approvals inbox itself (#1271); the kit in the partner's own portal.
 - **Why:** words about somebody's day are checked by a person who has seen the picture, or not published.
