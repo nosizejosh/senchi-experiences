@@ -2,6 +2,119 @@
 
 Newest first. Each release is a `release/X.Y.Z` branch merged into `master` and tagged `vX.Y.Z` (D28). Details for each item are in its pull request and issue.
 
+## 0.9.0 — 31 Dec 2026 — Rules that run the business, the field, the gate: 29 pull requests
+
+Everything since 0.8.0, from 29 pull requests merged on 31 Dec: the business run on rules, with the AI desks' drafts in Approvals, come-back messages, answers to what guests write and the Google review step, channel cost against what a product leaves, the organiser's free place, the content queue; the field, with field reports and check-ins, scouts' pay on the payout list, the partner agreement signed on a phone, spotters' tips by WhatsApp, atlas leads and Places to stay as an atlas kind; hunts sold by the ticket with sponsors; the driver's own number on the day; an ops API for desks outside the app; and the gate: one link that shows the way, from its photo to Directions on the pin. Learnings are now one file each (D487). The last release before the repository becomes `showupandgo` on 1 Jan.
+
+**Known gaps** <!-- for: tester, host -->
+- The AI gateway shown a photo, and papers read off their photos (#1329, #1264, #1104, #1266, #1268) follow in 0.9.1 once the desks' tests have run with the real model.
+- No map company answers yet: our own list of towns and straight-line road times until Josh picks one in System → Planner (D467).
+- The starter places (D482) are leads for scouts only: no guest sees them until the lawyer has read the ODbL licence (#1315).
+- WhatsApp, the AI concierge, Ask Help, People around and Tour organisers' public pages stay off until their switches (#29, D248 to D252, D269, D384, D415); come-back messages, tips, the ops API and the content queue are off by default.
+- The privacy notice and guest terms are the lawyer's before go-live (#107); an older refund could be sent twice when Paystack's answer is lost (#752), fixed before live keys.
+
+**Desks outside the app** <!-- for: sys-admin -->
+- System → Ops access gives a desk that runs outside the app a token of its own: it reads the rules, figures, pipeline and atlas you tick, and leaves drafts, tasks, leads and atlas entries for a person. Off until you switch it on (#1092).
+- A desk's token can also read what guests look for, as counts, and propose a lead for the atlas (#1111).
+
+**The business rules** <!-- for: sys-admin -->
+- See what winning a booking costs on each channel for each product, against a share of what that product's bookings leave us, in **System → Channel cost** (#1097, D501). It is off until you switch it on.
+- A campaign can't be logged for a product with fewer than five ratings (rule R9).
+- With Meta connected, the app reads what each ad set spent every morning, and can pause one that is over its limit for seven days, with an undo (D502). Without it, you get a task.
+
+**Ratings from guests** <!-- for: tester, host -->
+- See under a guest's words whether 82Brands has answered them, once answers are switched on (#1098).
+- Give your Google review link in Settings → Booking rules, so guests can be offered it after they rate their trip. It starts switched off (#1098).
+
+**Answers to guests, and Google reviews** <!-- for: sys-admin -->
+- Switch on drafted answers to what guests write: each waits in System → Approvals with its 48-hour clock, and R29 turns red when one is late (#1098, D492).
+- Switch on the Google link after a rating. Read the note about Google's rules first (#1098).
+- A rating of 1 or 2 stars opens its corrective action at once, not within the hour (#1098).
+
+**Rules** <!-- for: sys-admin -->
+- Write to guests who agreed to offers when a trip comes round again: a year after an anniversary or birthday, eleven months after a company's day, ninety days after a first trip, by default. All three are off. Switch them on in System → Rules → **Playbooks**; the first of each waits for your yes in **Approvals** (#1099, D510).
+- Choose when each goes in System → Reminders → **Come-back messages** (#1099).
+
+**Planning together** <!-- for: tester, host, partner -->
+- Whoever books a shared plan can get their own place free once enough people have paid their own share. The plan says so before anyone pays, and the price changes by itself. Off until 82Brands switches it on (#1100, D493).
+
+**82Brands** <!-- for: sys-admin -->
+- System → Groups and split payment has **The organiser's reward**: on or off, how many people must have paid, and how much of the place comes off. It never takes a trip below what its partners and host are owed (#1100, D493).
+- The control room's R12 also shows what share of a group trip's people went on to plan their own (#1100, D494).
+
+**Your group's album** <!-- for: tester -->
+- When 82Brands switches it on, you can allow one of your own photos for public use, see who allowed theirs, and take yours back at any time. **Not in our story** on anyone's photo stops it (#1101, D512).
+
+**The content queue** <!-- for: sys-admin -->
+- **System → Sales → Content queue**: the Growth desk drafts a caption, a WhatsApp card and a guide paragraph for photos guests allowed, and a launch kit for each new partner. You approve, download and publish; nothing is posted from the app. Off until you switch it on, and until the Growth desk's tests have passed (#1101, D512, D513).
+
+**Scouts**
+- System → Agreements: a partner reads our agreement on a phone, ticks each line and signs with a code sent to their own number. Then you sign, and both get a PDF. It is off, and stays off on the live site until the lawyer has said this way of signing is enough (#1105).
+- While it is on, a partner's product goes on sale only once both have signed, here or on paper (#1105).
+- System → Scouts' pay works out what each scout earned from what they did: a base and transport for enough days in the field, a fee for each verified partner, and a bonus on a partner's first completed booking. It is off until a sys-admin switches it on (#1107).
+- Take a fee back when a partner's details prove false or they never agreed. It comes off the scout's next payout (#1107).
+
+**Rules and the control room**
+- R22, what it costs to try one, has a number: last month's scouts' pay over the experiences tried in person, and the share of first packs that passed (#1107).
+
+**For whoever is on duty** <!-- for: sys-admin -->
+- Scouts can report a problem from the field, with no signal too. A safety report calls whoever is on duty at once; the rest go to whoever has that kind, with a time to answer by (#1108, D495). Off until you switch it on in System → Scouts.
+- Scouts check in each day they are out. Whoever is on duty is called when one hasn't checked out (#1108, D496).
+- **Trip days → From the field** shows who is out, what they reported and what is late.
+
+**Tips: places people tell us of** <!-- for: sys-admin -->
+- Anyone can send us a place on WhatsApp: TIP and its name, then a pin, a photo or a number. It goes into the atlas as heard of, and waits for your answer in System → Tips (#1110). It ships off.
+- What comes of a tip earns trip credit: GH₵20 when it is new, GH₵50 when guests can book it, GH₵100 after its first booking, up to GH₵600 a month. Cash is a second switch, off until the accountant has said how it is taxed.
+- A business we heard of from somebody is told so the first time we speak to them: the words come with its number, wherever you open it.
+- Rules R24 and R25 are worked out now, and are in the control room.
+
+**The atlas** <!-- for: sys-admin -->
+- System → Atlas leads proposes places worth sending a scout to: from a register, list or festival calendar you paste, and from what guests looked for and didn't find. You say yes or no to each, and a report says how each month went. Off until you switch it on (#1111).
+
+**Your data** <!-- for: everyone -->
+- The privacy notice now says that we may count which things to do the AI helper searched for and didn't find, and what trips wish for, never in your own words (#1111).
+
+**Hunts** <!-- for: sys-admin -->
+- Put a public hunt on sale by the ticket, with a least and a most number. Too few paid by the cutoff, and everyone is refunded in full or moved to a second day, by itself. Off for now: System → Hunts → By the ticket (#1114, D517).
+- Let a brand, a mall or a district assembly sponsor a hunt: its name on the printed cards, and counts afterwards, never who played. Off for now: System → Hunts → Sponsors (#1114, D518).
+
+**Approvals** <!-- for: sys-admin -->
+- Change a draft's words in System → Approvals, copy them once approved, and open its lead from there (#1271).
+
+**Your driver, on the day** <!-- for: everyone -->
+- When it's switched on (System → Reminders; off as shipped) and a driver has been entered, the booking page on the day and the morning message give the driver's own name, number and car; until then, the partner's number (#1289).
+
+**A guest's data and incidents** <!-- for: sys-admin -->
+- A new setting in Trip days → Settings (off to begin with): what was typed about an incident is in the guest's copy of their data, and is cleared as they are forgotten. System → Guests and data says so before you forget them.
+
+**Finding the gate** <!-- for: everyone -->
+- Each place has a link that shows the last stretch of road up to a photo of the gate: "80 m after the Total station, on your left". It works both ways along the road, and with no signal once opened (#1307).
+- Directions opens your phone's maps app at the gate itself, not at whatever the words find.
+- On the morning of the trip, your message says the way and has the link.
+- Being picked up? Pin your own gate from your booking page. Only whoever drives you gets it, and it is deleted after the trip.
+
+**Your gate** <!-- for: host, partner -->
+- Partners: stand at your gate, take one photo, answer two questions, and send the link to anyone. Moved? Change it once and every link you've sent is right.
+- Hosts: **Where guests meet** on each product replaces the meeting point's line. **Ask them to pin it** sends the partner a link.
+- Drivers' page: a guest who pinned their gate has **Get the guest's gate** on the day.
+
+**Scouts** <!-- for: tester -->
+- A pack now has where the gate is: the landmark's pin, the gate's pin and one photo.
+
+**Places to stay** <!-- for: sys-admin -->
+- The atlas has a ninth kind, Places to stay, for hotels, guest houses and resorts (#1318, D486). The grid asks each open area for it too, so the share covered drops until some are found.
+- A scout who makes a prospect from one of them under Places to check finds it chosen already.
+
+**Where you are going** <!-- for: everyone -->
+- Say you're going to a place our scouts have stood at, a waterfall or a hotel, in **Tell me** or **Somewhere else** on Stays, and I show what's near it (#1321, D483).
+
+**Retest** <!-- for: tester -->
+- [Senchi test plan: groups](test-plans/groups.md): T (T2, T3, T5 new)
+- [Senchi test plan: memories](test-plans/memories.md): G (changed), J (new)
+- [Senchi test plan: trip companion](test-plans/trip-companion.md): G (new)
+- [Senchi test plan: gates](test-plans/gates.md): A, B, C, D, E (all new)
+- [Senchi test plan: starter places](test-plans/starter-places.md): B (B8 new); C (changed)
+
 ## 0.8.0 — 31 Dec 2026 — The name, places and the rulebook: 98 pull requests
 
 Everything since 0.7.0, from 98 pull requests merged between 25 and 31 Dec: the platform's new name, Show Up And Go, everywhere a guest or a partner sees it; a Stays door and Tell me that take a place, with stays listed by road time from where you start (our own town list answers until a map company is chosen); the rulebook, its measures and the control room, playbooks and approvals; scouts in the field, the atlas and 26,000 starter places for them to prove; the sales pipeline and trip days with their duty roster, drivers and incidents; tour organisers; a booking's history on one event log; and the money fixes a refund Paystack doesn't answer needed. The release that goes with the repository turning private and becoming `showupandgo` on 1 Jan.
