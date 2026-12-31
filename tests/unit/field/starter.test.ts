@@ -74,7 +74,23 @@ describe('reading a page', () => {
     vi.stubEnv('NUXT_PUBLIC_BRAND_NAME', 'Test')
     await expect(readPage('/x', answers(null, null, null, null).get, async () => {})).rejects.toThrow('They didn\'t answer.')
     await expect(readPage('/x', answers(ok({ places: [] })).get, async () => {})).rejects.toBeInstanceOf(StarterStopped)
-    await expect(readPage('/x', answers(new Response('<html>', { status: 200 })).get, async () => {})).rejects.toBeInstanceOf(StarterStopped)
+    // JSON in another shape: asking again won't change it. No `next_cursor` could be a list cut short that looks whole
+    for (const body of [{ places: [] }, null, [], { data: [1] }, { data: [1], next_cursor: '' }]) {
+      const a = answers(ok(body), ok({ data: [], next_cursor: null }))
+      await expect(readPage('/x', a.get, async () => {}), JSON.stringify(body)).rejects.toThrow('wasn\'t what we expected')
+      expect(a.asked).toHaveLength(1)
+    }
+  })
+  it('asks again for an answer that is cut off on the way, or isn\'t JSON, as for no answer', async () => {
+    vi.stubEnv('NUXT_PUBLIC_BRAND_NAME', 'Test')
+    const whole = JSON.stringify({ data: [1, 2], next_cursor: null })
+    const cut = () => new Response(whole.slice(0, 12), { status: 200 })
+    const broken = () => ({ ok: true, status: 200, text: async () => { throw new Error('reset') } }) as unknown as Response
+    const waited: number[] = []
+    const a = answers(cut(), new Response('<html>Bad gateway', { status: 200 }), broken(), ok({ data: [1, 2], next_cursor: null }))
+    expect(await readPage('/x', a.get, async (ms) => { waited.push(ms) })).toEqual({ data: [1, 2], next: null })
+    expect(waited).toEqual([2000, 4000, 6000])
+    await expect(readPage('/x', answers(cut(), cut(), cut(), cut()).get, async () => {})).rejects.toThrow('They didn\'t answer.')
   })
   it('a stand-in only on localhost, and never in production', () => {
     expect(starterBase({ NUXT_STARTER_TEST_BASE: 'http://localhost:4021' }).base).toBe('http://localhost:4021')

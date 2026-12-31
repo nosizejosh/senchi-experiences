@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, count, eq, isNull, sql } from 'drizzle-orm'
 import { ourPlace, starterPlace, starterRun } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -37,12 +37,14 @@ export interface StarterPage { data: unknown[], next: string | null }
 type Get = (url: string, init: RequestInit) => Promise<Response>
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms))
 
+const ODD = 'What came back wasn\'t what we expected. Nothing more was read.'
+/** Undefined when it isn't JSON: cut off on the way, or some server between us saying it is busy */
 const asJson = (body: string) => {
   try { return JSON.parse(body) as { data?: unknown, next_cursor?: unknown } | null }
-  catch { return null }
+  catch { return undefined }
 }
 
-/** One page. Asked to wait, it waits as long as it is told, up to two minutes; no answer is tried again */
+/** One page. Asked to wait, it waits as long as it is told, up to two minutes; no answer, or one cut off, is tried again */
 export async function readPage(path: string, get: Get = fetch, wait = pause): Promise<StarterPage> {
   const { base } = starterBase()
   for (let i = 1; ; i++) {
@@ -50,8 +52,12 @@ export async function readPage(path: string, get: Get = fetch, wait = pause): Pr
     if (res?.ok) {
       const body = await res.text().catch(() => '')
       const v = body.length <= BODY_MOST ? asJson(body) : null
-      if (!v || !Array.isArray(v.data)) throw new StarterStopped('What came back wasn\'t what we expected. Nothing more was read.')
-      return { data: v.data, next: typeof v.next_cursor === 'string' && v.next_cursor ? v.next_cursor.slice(0, 500) : null }
+      if (v !== undefined) {
+        // The last page says null: one that says nothing isn't known to be the last
+        const next = v?.next_cursor
+        if (!Array.isArray(v?.data) || !(next === null || (typeof next === 'string' && next && next.length <= 500))) throw new StarterStopped(ODD)
+        return { data: v.data, next }
+      }
     }
     if (i >= TRIES) throw new StarterStopped(res?.status === 429 ? 'They asked us to slow down for now. Start again later: what came in stays.' : 'They didn\'t answer. Start again later: what came in stays.')
     await wait(res?.status === 429 ? Math.min(120, Math.max(1, Number(res.headers.get('retry-after')) || 30)) * 1000 : i * 2000)
@@ -93,6 +99,7 @@ export async function importStarter(runId: string, get?: Get) {
     }
   }
   try {
+    const held = await heldNow()
     // Read before any transaction: a second connection inside one can use up the pool
     const { sameMetres } = await rulesNow(STARTER_RULES)
     if (!await whileOpen(runId, async () => {})) return
@@ -107,12 +114,13 @@ export async function importStarter(runId: string, get?: Get) {
         added += rows.length
         passed += page.data.length - rows.length
         if (!await whileOpen(runId, tx => keepPage(tx, rows, at), { pages, added, passed })) return
-        if (!page.next || page.next === cursor) break
+        if (!page.next) break
+        if (page.next === cursor) throw new StarterStopped(ODD)
         cursor = page.next
         await pause(everyMs)
       }
     }
-    if (!await whileOpen(runId, tx => tidy(tx, at, Number(sameMetres)))) return
+    if (!await whileOpen(runId, tx => tidy(tx, at, Number(sameMetres), held))) return
     if ((await end(null)).length) await trace({ action: 'starter.imported', level: 'platform', subject: { type: 'starter_run', id: runId }, facts: { pages, added, passed } })
   }
   catch (e) {
@@ -121,8 +129,19 @@ export async function importStarter(runId: string, get?: Get) {
   }
 }
 
+/** The list a row came from: a kind's, by our name for it, or the towns' */
+const listOf = sql<string>`case when ${starterPlace.use} = 'town' then 'Town' else ${starterPlace.what} end`
+const waitingIn = async (db: Pick<FieldTx, 'select'>, which?: ReturnType<typeof oldRows>) => new Map((await db.select({ list: listOf, n: count() }).from(starterPlace).where(which ?? isNull(starterPlace.outcome)).groupBy(listOf)).map(r => [r.list, r.n]))
+/** What waits from each list before a read, to tell a short one by */
+const heldNow = () => waitingIn(getAdminDB())
+
 /** Once everything is in: what they no longer have goes, the same place twice becomes one, and what we proved already is settled */
-async function tidy(tx: FieldTx, at: Date, metres: number) {
+async function tidy(tx: FieldTx, at: Date, metres: number, held: Map<string, number>) {
+  // A list that is empty, or without most of what we hold, is their trouble and not news about Ghana: nothing goes, of any list
+  for (const [list, missing] of await waitingIn(tx, oldRows(at))) {
+    const had = held.get(list) ?? 0
+    if (missing * 2 > had) throw new StarterStopped(`Their list for "${list}" came back without ${missing} of the ${had} we hold. Nothing was deleted. Start again later: what came in stays.`)
+  }
   await tx.delete(starterPlace).where(oldRows(at))
   const rows = (await tx.select().from(starterPlace).where(isNull(starterPlace.outcome)).orderBy(starterPlace.id)).map(r => ({ id: r.id, name: r.name!, use: r.use!, lat: r.lat!, lng: r.lng! }))
   await settleStarter(tx, doubles(rows, metres), 'double')
