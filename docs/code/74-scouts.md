@@ -30,7 +30,7 @@ Better-Auth compares ids as Postgres does, which reads capitals, braces and miss
 | Route | Does |
 | --- | --- |
 | `GET /api/scout/me` | where the person signed in scouts, or null |
-| `GET /api/scout/:slug/home` | their areas, the kinds there are, and prospects with visits, packs and photos; the numbers the phone checks by; their Help |
+| `GET /api/scout/:slug/home` | their areas, the kinds there are, places nobody has checked, and prospects with visits, packs and photos; the numbers the phone checks by; their Help |
 | `POST /api/scout/:slug/prospects` | adds one; `id` is the phone's |
 | `GET`, `PATCH /api/scout/:slug/prospects/:id` | reads or changes one: `change`, and `was`, what the phone showed for those answers |
 | `POST /api/scout/:slug/prospects/:id/visits` | logs a visit; `id` is the phone's |
@@ -43,6 +43,8 @@ Every query in `prospects.ts` and `packs.ts` is by organisation **and** scout, s
 Sys-admins: `/api/admin/scouts` (areas, people, prospects with their packs, photos, `find`) through `scoutOffice.ts`, and `POST /api/admin/scouts/prospects/:id/clear`. It says whether a prospect has a contact; `POST /api/admin/scouts/prospects/:id/contact` gives it and writes down who looked (D455).
 
 **Every prospect is an entry in the atlas** ([77](77-atlas.md)), made by the database. `addProspect()` and `changeProspect()` end with `settleProspect()`, which merges it when we had heard of it. What they offer is `atlas_category` (D454): `checkProspect()` takes the kinds, and `FIRST_CATEGORIES` is what a phone goes by until the server has told it.
+
+**Places nobody has checked** (#1306, D482) come with `home` as `starters`, kept on the phone with the rest. `basePlace` on a new prospect says which one it was started from: it is kept as `base_place_id` when the row is there and no other prospect points at it, and never refuses one. Their tables, the reader and what they may be used for: [84](84-starter-places.md).
 
 ## The pack
 

@@ -31,6 +31,7 @@ Only an owner or admin of 82Brands can invite, and the email can't be one alread
 Your page works with no signal: everything is kept on your phone and sent when the signal is back.
 
 1. **Add a prospect.** Tap what they offer, type the name and tap **I'm standing here**. A photo, who to ask for and a note are extra. It takes under a minute.
+   **Nobody has checked these**, above your list, has places in your areas from a public map. Tap **Nearest to me first**, choose one and tap **Directions**. The name or pin can be wrong, and some are gone. Once you are there, type the name on their own sign and tap **I'm standing here**.
 2. **Log a visit.** Open the business, tap **Log a visit** and say what came of it.
 3. **Fill the pack.** The bar shows how much is there, and the button at the bottom always opens the next missing part.
 4. **Send the pack.** The button appears once nothing is missing. It won't go while they last said no: log a new visit first. **Take it back** opens it again.
@@ -52,6 +53,23 @@ Never ask a business how to pay them. They give that themselves once they have j
 **A business that is gone from your list** was deleted: they asked, or nobody had visited for a long time.
 
 **Sign out**, at the bottom of the list, clears the phone. If something hasn't been sent, it says so first. When somebody else signs out on this phone, in the host app or the back office, what you haven't sent stays on it until you sign in here again.
+
+## Starter places
+
+PlacesGH publishes a free list of places in Ghana. **Starter places** in System → Scouts keeps a copy, so a scout has somewhere to begin (#1306). Nobody of ours has checked any of it.
+
+1. Tap **Read PlacesGH's list**. It takes about ten minutes, and you can leave the page. If it doesn't finish, nothing changes and the card says why.
+2. Scouts see the ones in their open areas under **Nobody has checked these**, the next time their phone has signal: sights and culture, places to stay, markets and event spaces. Choose which under **Starter places** at the bottom of the page.
+3. When a scout adds one, it is a prospect like any other, in the scout's own words, and leaves everybody's list.
+
+- **They are never sold, shown to guests or counted in the atlas.** Only what a scout finds is.
+- **No phone numbers are copied.** The scout asks for one on the visit.
+- **It is read again on the first of each month** by default. New places come in, gone ones stop showing, and what scouts did is never touched.
+- **The rest is kept for later:** landmarks, hospitals and towns are shown to nobody yet.
+
+**Take it all out** needs two-step sign-in. What scouts found stays. The list isn't read again until you do it yourself.
+
+The credit under the list has to stay: the licence asks for it.
 
 ## What a pack holds
 

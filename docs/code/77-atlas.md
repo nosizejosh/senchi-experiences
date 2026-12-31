@@ -8,7 +8,7 @@ Decisions D453 to D455 (#1109). The files are `atlas*` in `layers/field/`; the t
 | --- | --- |
 | `atlas_entry` | One report of an experience: who told us, the scout's prospect it is (`prospect_id`), what the office typed, the product guests book, and the entry it was merged into (`merged_into`, `merged_how`) |
 | `atlas_apart` | Two entries somebody said are two, the smaller id first |
-| `atlas_category` | The kinds. Platform-wide; `key` never changes |
+| `atlas_category` | The kinds: eight from D454 and `stay`, Places to stay (D483). Platform-wide; `key` never changes |
 
 Row-level security is on with no policy: only the server reads them.
 

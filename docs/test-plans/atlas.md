@@ -16,7 +16,7 @@ Tests for the atlas: every experience we know of, how far each has come, and wha
 **Steps:**
 1. Open **System → Atlas**.
 
-**Expected:** a row for each of the eight kinds, from **On the water** to **Play**, and a column for each open area. Under `Atlas test` every cell reads "0 located · 0 bookable" and "3 more to find", and is coloured.
+**Expected:** a row for each of the nine kinds, from **On the water** to **Places to stay**, and a column for each open area. Under `Atlas test` every cell reads "0 located · 0 bookable" and "3 more to find", and is coloured.
 
 ### A2. Add one from a name · 3 min · sysadmin
 **Steps:**

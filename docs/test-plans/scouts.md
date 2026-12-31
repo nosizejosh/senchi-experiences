@@ -1,6 +1,6 @@
 # Senchi test plan: Scouts
 
-Tests for scouts, their areas, the businesses they find and their packs, and how a sent pack is checked (#1102 to #1104, #1106, D441 to D444, D456, D457). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/pack-draft-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
+Tests for scouts, their areas, the businesses they find and their packs, and how a sent pack is checked (#1102 to #1104, #1106, #1306, D441 to D444, D456, D457, D482). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/pack-draft-check.mjs`, `scripts/base-places-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
 
 ## 0. Test data
 
@@ -81,6 +81,26 @@ Tests for scouts, their areas, the businesses they find and their packs, and how
 
 **Expected:** 1: under **Businesses our scouts visit** the notice says 6 months within a minute, and its version at the bottom has changed. 2: the old one still says 12 months from its last visit or change; the new one says 6 months from today. 3: the notice says 12 again.
 
+### A11. Read PlacesGH's list · 15 min · sysadmin
+**Steps:**
+1. In the **Starter places** card tap **Read PlacesGH's list**. Tap it again at once. Leave the page and come back after ten minutes.
+2. Tap **Read it again**, and look when it is done.
+
+**Expected:** 1: "Reading PlacesGH's list", and the button turns until it is done. Then the card says when it was read and by whom, with about 430 sights and culture, 1,470 places to stay, 310 markets and event spaces, and 9,100 towns and neighbourhoods. 2: few or none new, changed or gone.
+
+### A12. What scouts see of it · 4 min · sysadmin
+**Steps:**
+1. After B11, set **Places to stay** to **Scouts don't** in the **Starter places** settings, with a reason. On the scout's phone, go back to the page after a minute. Put it back.
+
+**Expected:** no hotel, guest house or resort is under **Nobody has checked these**. Put back, they are there again.
+
+### A13. Take it all out · 4 min · sysadmin
+**Steps:**
+1. Tap **Take it all out**, type `TAKE OUT` and tap the red button, with two-step sign-in off, then on.
+2. Look at the scout's phone, and at the prospect from B11 in the table. Then read the list again (A11).
+
+**Expected:** 1: with it off, "Two-step sign-in required" and nothing goes. With it on, "All of it is taken out", and the card says who did it and when. 2: **Nobody has checked these** is gone from the phone, and the prospect is still there.
+
 ## B. On the scout's phone
 
 Do these on a phone, signed in as the scout, on an open area. Allow location when asked. For a business, use your own number and a made-up name.
@@ -160,6 +180,14 @@ Do these on a phone, signed in as the scout, on an open area. Allow location whe
 3. Empty it and tap **Save**.
 
 **Expected:** 1: the part says "Written down", and both lines are there when you open it. 2: what you said is added as text. 3: it says "What happens there, as they say it" again, and the pack can still be sent without it.
+
+### B11. Start from a place nobody has checked · 5 min · sysadmin
+**Steps:**
+1. After A11, open the page on an area round Senchi (40 km has plenty) and tap **Nobody has checked these**. Tap **Nearest to me first**.
+2. Turn on flight mode. Tap a hotel. Tap **Save** with nothing filled in.
+3. Type a name of your own, tap **I'm standing here** (or paste a pin in the area) and tap **Save**. Turn flight mode off.
+
+**Expected:** 1: places by name, with what each is and its town, then how far each is, the nearest first. No phone number shows anywhere. The credit to PlacesGH and OpenStreetMap is at the bottom. 2: the hotel's name is above the form, "Nobody has checked this", **Places to stay** is chosen, and the name box is empty: "Give it a name." 3: you are back on the list and the hotel isn't on it. Your prospect has the name you typed.
 
 ## C. System → Packs to check
 

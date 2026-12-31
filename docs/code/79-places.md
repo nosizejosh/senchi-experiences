@@ -120,6 +120,10 @@ Going back is the same choice. OpenStreetMap's kept answers stay and are used ag
 - **#1122, from and to:** `suggest()` and `locate()` are the two fields. "From" filled by Near me goes to the server to about a kilometre, once the page has said who hears it (D468). A pick-up needs the exact spot: that is a new question to the guest, and a new line in the notice.
 - **Google's km can't be kept** beyond the answer, by its terms as read. If a ride's price must show its distance later, that points to OpenStreetMap or our own estimate.
 
+## Starter places
+
+PlacesGH's list of places and towns is kept in tables of its own, for scouts ([84](84-starter-places.md)). **This service doesn't read them:** finding a place by those names waits for the lawyer (#1306, D482).
+
 ## Checks
 
 - `tests/unit/catalogue/places.test.ts`: each adapter against answers in its documented shape, with no network. They are written by hand: Google's and Mapbox's real ones may not be kept.
