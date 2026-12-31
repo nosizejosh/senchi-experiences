@@ -1,6 +1,6 @@
 # Senchi test plan: Scouts
 
-Tests for scouts, their areas, the businesses they find and their packs, and how a sent pack is checked (#1102 to #1104, #1106, D441 to D444, D456, D457). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/pack-draft-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
+Tests for scouts, their areas, the businesses they find and their packs, how a sent pack is checked, and field reports and check-ins (#1102 to #1104, #1106, #1108, D441 to D444, D456, D457, D495, D496). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/pack-draft-check.mjs`, `scripts/field-report-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
 
 ## 0. Test data
 
@@ -221,3 +221,76 @@ Do B4 first, so Test Canoes has a sent pack. You must not be the scout who sent 
 4. Open a passed pack with nothing in **In their own words**.
 
 **Expected:** 1: "The Supply desk can't draft now. It is switched off.", and the form can be filled in by hand. 2: a draft with **Look at these first** when something needs a look, and the form isn't changed by it. 3: the form has the draft's words. The product has yours, ends with "Bring:" and what to bring, and its price is the pack's. 4: it says there is nothing to draft from. The desk can only be switched on once its test set has passed with the real model.
+
+## D. Field reports and check-ins, on the scout's phone
+
+First, as a sys-admin: put yourself on the duty roster in **Trip days**, with a number on staging's list of numbers that may get texts. In **System → Scouts**, in **Field reports and check-ins**, choose **On**, give a reason and save. Reload the scout's page.
+
+### D1. Off, there is nothing · 2 min · sysadmin
+**Steps:**
+1. Before switching it on, open the scout's page. Switch it on and reload.
+
+**Expected:** off: no **Check in for today** and no **Report a problem**. On: both, and **Add a prospect** still beside it.
+
+### D2. Check in and out · 4 min · sysadmin
+**Steps:**
+1. Tap **Check in for today**, then **Check in** with nothing filled in. Write `Atimpoku`, and `12` as the number. Then your own number.
+2. Look at **Trip days → From the field**.
+3. Tap **I'm back: check out**. Check in again.
+
+**Expected:** 1: "Say where you are going.", then "Give a number we can ring you on, like 024 123 4567." Then the phone asks for your location, and the list says "You're out until 18:00" (or two hours from now, late in the day). 2: your scout under **Out now**, with **Ring** and **Where they checked in**. 3: it is gone from there. The second time your number is filled in.
+
+### D3. Not sent yet · 4 min · sysadmin
+**Steps:**
+1. In flight mode, check in. Read the card. Turn the signal back on.
+2. In flight mode, check out. Read the card. Turn the signal back on.
+
+**Expected:** 1: "Not sent yet, so nobody knows you are out." It goes by itself when the signal is back. 2: "You checked out. Not sent yet." with the time somebody is called if it hasn't gone. Then only **Check in for today**.
+
+### D4. A safety report with no signal · 5 min · sysadmin
+**Steps:**
+1. In flight mode, add a prospect with a photo. Then tap **Report a problem**, **Safety**, and send it with nothing written.
+2. Turn the signal back on and watch the phone on the roster.
+
+**Expected:** 1: the numbers to ring show before anything else is asked, 112 first. The list says "Not sent yet: nobody has been called", with the numbers. 2: the roster's phone gets "SAFETY report from" and the scout's first name within a few seconds, even if the photo is still going. The card says "Whoever is on duty is being called".
+
+### D5. The other kinds · 4 min · sysadmin
+**Steps:**
+1. **Report a problem**, **A partner**, then send it. Choose **Today** and send it. Take a photo and send it.
+2. Tap **Share where I am** on another, then send it.
+
+**Expected:** 1: "Say how urgent it is.", then "Write what happened, or take a photo." With the photo it goes, and **Your reports** says "Sent to us". 2: "Where you are goes with it", and the page has **Where they were**. The first has none.
+
+## E. From the field, on duty
+
+### E1. Take the call · 3 min · sysadmin
+**Steps:**
+1. After D4, open the link in the text and tap **I've got it**.
+
+**Expected:** **From the field** opens. The report says who has it and how long the answer took. The scout's list says "Somebody has it".
+
+### E2. Close a safety report · 2 min · sysadmin
+**Steps:**
+1. Tap **Close it** on it. Leave the box empty, then write what was done.
+
+**Expected:** empty, the button can't be pressed. Then it is closed, with your name and words under **Closed in the last 30 days**, and the scout's list says "Sorted".
+
+### E3. Somebody isn't back · 10 min · sysadmin
+**Steps:**
+1. Set **Not checked out: call whoever is on duty after** to 5 minutes. Check in as the scout with a time back two minutes from now, and wait.
+2. Tap **I've got it**, then **They are safe** and say how you know. Put the setting back to 30.
+
+**Expected:** 1: about seven minutes later the roster's phone gets a text with the scout's first name and "hasn't checked out", and nothing of where they went. **From the field** has them in red with **Ring**. 2: they are off the list, and nobody else is called.
+
+### E4. An issue · 3 min · sysadmin
+**Steps:**
+1. Send a report about **Our site or app** with a note that has a phone number in it. Tap **Open an issue**, read the words and open it.
+
+**Expected:** the page says "Issue #" and its number. On GitHub it has the label `field-report` and a link back, "[number]" where the phone number was, and nothing about who sent it or where.
+
+### E5. Who has which · 3 min · sysadmin
+**Steps:**
+1. In **System → Scouts**, under **Who has which field reports**, look for Safety. Give **A partner** to **Whoever is on duty**, with a reason.
+2. As somebody on the roster who isn't a sys-admin, open **From the field**.
+
+**Expected:** 1: there is no choice for Safety; the line above says it always calls whoever is on duty. Saving needs two-step sign-in. 2: safety, guests' and partners' reports, and no reports about our site.

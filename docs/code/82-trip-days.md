@@ -37,7 +37,7 @@ A driver is the same with `driver_details_by`. A part `early:<line id>` is tomor
 
 `duty_call` is the state: `calling`, `taken`, `nobody` or `over`. The people, the wait and the rounds are copied onto it as it starts. Step n is taken under the row's lock together with the job for step n + 1. `run_id` is the playbook's run, unique, so a run taken up again after a stop calls nobody twice.
 
-To call about something new, add a kind to the table's check and to `isNeeded`, which says whether it still needs anyone. The call ends by itself when that says no.
+To call about something new, add a kind to the table's check (dropped and put back wider, so the pull request needs Josh's `destructive-migration-approved`) and to `isNeeded`, which says whether it still needs anyone. The call ends by itself when that says no. Scouts' reports and scouts who aren't back came that way ([88](88-field-reports.md)); the page for them, `/trip-days/field`, is in `layers/field/` behind this layer's guard.
 
 ## Drivers
 

@@ -46,6 +46,20 @@ Your page works with no signal: everything is kept on your phone and sent when t
 
 Never ask a business how to pay them. They give that themselves once they have joined.
 
+**Check in** each day you go out, if your page has it. Say where you are going, when you will be back and a number to ring.
+
+1. Do it where there is signal. Until it is sent, nobody knows you are out, and the page says so.
+2. Back, tap **I'm back: check out**. If you don't, whoever is on duty is called soon after the time you said, and rings you.
+3. Staying longer? Tap **Staying longer: check in again** and give the new time.
+
+**Report a problem**, at the bottom of the list, tells us something is wrong: with a guest, a partner, our site or app, or somebody's safety.
+
+1. Say what it is about and how urgent it is. Write what happened, or take a photo. Leave out names, and anything about someone's health.
+2. **Safety** needs nothing more: tap **Send it**. Whoever is on duty is called as soon as it leaves your phone.
+3. **If someone is hurt, ring first.** The numbers are on the page, with no signal for the page too. A report still on your phone has called nobody.
+
+Reports and check-ins go before everything else that waits. We ask your phone where you are only when you check in, and when you tap **Share where I am**. It is deleted after 30 days by default.
+
 | It says | It means |
 | --- | --- |
 | No signal | Carry on. Everything is kept |
@@ -53,6 +67,7 @@ Never ask a business how to pay them. They give that themselves once they have j
 | It was changed somewhere else | Both answers are shown. Choose **Use mine** or **Keep what's there** |
 | … wasn't added, saved or sent | Read why, then **Change it** or **Try again**, or **Take it off** |
 | We sent it back before this reached us | Tap **Take it off**, open the pack and read why. Then send it again |
+| Not sent yet | Nobody has it. It goes first when there is signal |
 | Waiting from someone else who used this phone | It goes when they sign in on this phone again |
 
 **If a business asks us to delete what you wrote,** tell whoever invited you, delete any picture of it in your phone's own gallery, and don't add it again.
@@ -99,3 +114,13 @@ Once a partner has joined, move what you need from the pack to the partner first
 ## When two scouts find the same business
 
 The same phone number within 50 metres, by default, is the same business, so the second one is refused. The scout is told that we have it, not who found it. You can change the distance under **Scouts** at the bottom of the page, with how far past an area's edge a pin still counts and how many prospects a scout can add in a day. Changes need two-step sign-in and a reason.
+
+## Field reports and check-ins
+
+Off until you switch them on, in the **Field reports and check-ins** card. Set the [duty roster](82-trip-days.md#the-roster) first: a safety report, and a scout who hasn't checked out, call whoever is on it.
+
+- **Who has which field reports** says who is emailed about a guest, a partner or our site: whoever is on duty, the platform's owner or another sys-admin. Safety always goes to whoever is on duty.
+- **How long there is to answer** is a setting for each: 15 minutes for safety, 30 for right now, 4 hours for today and 48 for when you can, by default.
+- **Where a scout was,** where they said they were going and their number go after 30 days by default. What they wrote goes 12 months after a report is closed.
+
+Ask each scout to check in every day they go out, where there is signal. What they report is in **Trip days → [From the field](82-trip-days.md#from-the-field)**.

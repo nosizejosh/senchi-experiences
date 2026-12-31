@@ -37,6 +37,7 @@ Better-Auth compares ids as Postgres does, which reads capitals, braces and miss
 | `PATCH /api/scout/:slug/prospects/:id/pack` | changes some answers of the pack, with `change` and `was` |
 | `POST …/pack/send`, `POST …/pack/take-back` | sends it when nothing is missing, with `seen`; opens it again |
 | `POST …/photos`, `GET`, `DELETE …/photos/:photoId` | one photo of it or its papers; `id` is the phone's |
+| `POST /api/scout/:slug/reports`, `…/check-ins` and theirs | a problem from the field, and a day out ([88](88-field-reports.md)) |
 
 Every query in `prospects.ts` and `packs.ts` is by organisation **and** scout, so another scout's id is a 404. A pin put right keeps its area while it is still in it, closed or not; the status is worked out from all the visits in the order they were made; a change sent twice isn't a conflict. **Settings are read before the transaction**, never in it: with a cold cache that needs a second connection, and the pool has five. Refusals carry `data.reason`: `duplicate`, `outside`, `area_closed`, `changed` (with `now`, the answers that clash and nothing else), `day`, `check`, `id`, `sent`, `many`, `incomplete` (with `missing`), `declined`, `cleared`, `passed` (a pack we tried and passed isn't taken back or changed), `returned` (we sent it back since this phone looked: [78](78-verify-and-test.md)). The phone decides what to show by it. A request with an `x-scout` header is refused (403 `person`) from anyone but that person: what waits on a phone carries it.
 
@@ -77,7 +78,7 @@ Both go through `clear()`: it locks the prospect, checks again, writes `prospect
 
 **Help** (#1196) is the manual's own words: `home` carries the sections marked `<!-- for: scout -->` (`partsFor()`, `code/36-in-app-manual.md`), so they are kept with the rest and open with no signal. A scout still can't open the manual. Write such a section to the scout ("you"), with no link and nothing for the office.
 
-The worker is plain JavaScript and repeats `holds`, `isLater`, `inOrder` and the store's name and version; `phone-queue.test.ts` runs the same tests on both. One sender at a time (a Web Lock), so a pack sent and taken back can't arrive the wrong way round. Each answer from the server is the prospect as it is now, and takes the sent thing's place in the kept list in one step, so a signal lost right after a send never makes the phone forget it. Everything can be sent twice: the phone makes the ids, and a change that is already so is no change.
+The worker is plain JavaScript and repeats `holds`, `isLater`, `inOrder` and the store's name and version; `phone-queue.test.ts` runs the same tests on both. One sender at a time (a Web Lock), so a pack sent and taken back can't arrive the wrong way round; reports and check-ins go before everything else and need no turn ([88](88-field-reports.md)). Each answer from the server is the prospect as it is now, and takes the sent thing's place in the kept list in one step, so a signal lost right after a send never makes the phone forget it. Everything can be sent twice: the phone makes the ids, and a change that is already so is no change.
 
 ## Locks, in order
 
