@@ -17,6 +17,6 @@ export async function checksFor(prospectIds: string[], db: Pick<FieldTx, 'select
 
 /** Every call and test of one business, for the person's own copy (Guests and data): what we wrote, never who wrote it */
 export async function checksHeld(prospectId: string, db: Pick<FieldTx, 'select'>) {
-  return (await db.select({ sentAt: fieldVerify.sentAt, calledAt: fieldVerify.calledAt, testedOn: fieldVerify.testedOn, answers: fieldVerify.answers, testNote: fieldVerify.testNote, failed: fieldVerify.failed, failedNote: fieldVerify.failedNote })
+  return (await db.select({ sentAt: fieldVerify.sentAt, calledAt: fieldVerify.calledAt, testedOn: fieldVerify.testedOn, answers: fieldVerify.answers, testNote: fieldVerify.testNote, failed: fieldVerify.failed, failedNote: fieldVerify.failedNote, draft: fieldVerify.draft, wording: fieldVerify.wording })
     .from(fieldVerify).where(eq(fieldVerify.prospectId, prospectId)).orderBy(desc(fieldVerify.sentAt))).map(({ failed, ...r }) => ({ ...r, why: backWords(failed) }))
 }

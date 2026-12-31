@@ -42,7 +42,7 @@ type Row = typeof fieldProspect.$inferSelect
 const visitView = (v: typeof fieldVisit.$inferSelect): ProspectVisit => ({ id: v.id, outcome: v.outcome as VisitOutcome, note: v.note, visitedAt: v.visitedAt.toISOString() })
 export const packView = (p: typeof fieldPack.$inferSelect): PackView => ({
   kind: p.kind as PackView['kind'], bookingMode: p.bookingMode as PackView['bookingMode'], outing: p.outing as PackView['outing'], rates: p.rates, included: p.included, days: p.days, places: p.places, noticeHours: p.noticeHours,
-  meeting: p.meetingLat != null && p.meetingLng != null ? { lat: p.meetingLat, lng: p.meetingLng } : null, meetingNote: p.meetingNote, status: p.status as PackView['status'], submittedAt: p.submittedAt?.toISOString() ?? null
+  meeting: p.meetingLat != null && p.meetingLng != null ? { lat: p.meetingLat, lng: p.meetingLng } : null, meetingNote: p.meetingNote, words: p.words, status: p.status as PackView['status'], submittedAt: p.submittedAt?.toISOString() ?? null
 })
 
 /** The visits, pack and photos of these prospects, and where each pack stands with us, each by its prospect */

@@ -123,7 +123,7 @@ export const scoutCheckWords = (c: Pick<ScoutCheck, 'stage'>) =>
 /* ---- the draft product ---- */
 
 /** What the pack doesn't say and a listing needs */
-export interface ListingGiven { name: string, description: string, /** Which of the pack's prices, from 0 */ rate: number, /** How many groups they take at each time, for a price a group: the pack counts people */ groups: number, excluded: string[], meetingPoint: string, durationMinutes: number | null, minGuests: number, maxGuests: number | null, times: string[], outdoors: boolean }
+export interface ListingGiven { name: string, description: string, /** Which of the pack's prices, from 0 */ rate: number, /** How many groups they take at each time, for a price a group: the pack counts people */ groups: number, excluded: string[], meetingPoint: string, durationMinutes: number | null, minGuests: number, maxGuests: number | null, times: string[], outdoors: boolean, /** What a guest gets beside the pack's own list, confirmed by a person */ alsoIncluded: string[], /** Goes at the end of what guests do */ bring: string[] }
 
 const sellable = (basis: string) => basis === 'per_person' || basis === 'group'
 /** The prices a listing can carry, each with its place in the pack */
@@ -145,8 +145,8 @@ export function listingFromPack(pack: PackView, g: ListingGiven): ListingDetails
   const rate = pack.rates[g.rate]
   if (whyNotListed(pack) || packGaps(pack) || !rate || !sellable(rate.basis)) return null
   return {
-    name: g.name.trim(), description: g.description.trim(), kind: pack.kind as ListingDetails['kind'],
-    priceBasis: rate.basis as ListingDetails['priceBasis'], pricePesewas: rate.pesewas, included: pack.included, excluded: g.excluded,
+    name: g.name.trim(), description: [g.description.trim(), g.bring.length && `Bring: ${g.bring.join(', ')}.`].filter(Boolean).join('\n\n'), kind: pack.kind as ListingDetails['kind'],
+    priceBasis: rate.basis as ListingDetails['priceBasis'], pricePesewas: rate.pesewas, included: [...pack.included, ...g.alsoIncluded.filter((x, i, all) => ![...pack.included, ...all.slice(0, i)].some(y => y.toLowerCase() === x.toLowerCase()))], excluded: g.excluded,
     meetingPoint: g.meetingPoint.trim(), durationMinutes: g.durationMinutes, minGuests: g.minGuests, maxGuests: g.maxGuests,
     noticeHours: pack.noticeHours!, outdoors: g.outdoors, days: pack.days, times: [...new Set(g.times)].sort(), places: rate.basis === 'group' ? g.groups : pack.places, photos: []
   }

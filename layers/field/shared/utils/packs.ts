@@ -34,7 +34,7 @@ export interface PackRate { label: string, pesewas: number, basis: PackBasis }
 export const PACK_DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']] as const
 
 /** The longest answers there are: a product's own limits, or what a phone's screen can show */
-export const PACK_LIMITS = { rates: 12, rateLabel: 60, pesewas: 100_000_000, included: 20, line: 160, places: 500, noticeHours: 1440, meetingNote: 200, takenBy: 80 } as const
+export const PACK_LIMITS = { rates: 12, rateLabel: 60, pesewas: 100_000_000, included: 20, line: 160, places: 500, noticeHours: 1440, meetingNote: 200, takenBy: 80, words: 2000 } as const
 
 export interface PackFields {
   kind: PackKind | null
@@ -47,6 +47,8 @@ export interface PackFields {
   noticeHours: number | null
   meeting: Pin | null
   meetingNote: string | null
+  /** What happens there, as the partner says it (#1104); missing from a pack a phone kept before it */
+  words?: string | null
 }
 export type PackField = keyof PackFields
 export type PackStatus = 'draft' | 'submitted'
@@ -58,7 +60,7 @@ export type FieldPhotoKind = keyof typeof PHOTO_KINDS
 export interface FieldPhotoView { id: string, kind: FieldPhotoKind, takenBy: string | null }
 
 export const emptyPack = (category?: ProspectCategory): PackView => ({
-  kind: null, bookingMode: null, outing: category === 'water' ? 'water' : null, rates: [], included: [], days: [], places: null, noticeHours: null, meeting: null, meetingNote: null, status: 'draft', submittedAt: null
+  kind: null, bookingMode: null, outing: category === 'water' ? 'water' : null, rates: [], included: [], days: [], places: null, noticeHours: null, meeting: null, meetingNote: null, words: null, status: 'draft', submittedAt: null
 })
 
 const words = (v: unknown) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''
@@ -93,7 +95,9 @@ const CHECKS: { [K in PackField]: (v: unknown) => { value: PackFields[K] } | { p
   places: v => v === null || whole(v, 1, PACK_LIMITS.places) ? { value: v as number | null } : { problem: `How many they take is from 1 to ${PACK_LIMITS.places}.` },
   noticeHours: v => v === null || whole(v, 0, PACK_LIMITS.noticeHours) ? { value: v as number | null } : { problem: `The notice is up to ${PACK_LIMITS.noticeHours / 24} days.` },
   meeting: v => v === null ? { value: null } : isPin(v) ? { value: { lat: v.lat, lng: v.lng } } : { problem: 'Set where guests meet them.' },
-  meetingNote: v => words(v).length > PACK_LIMITS.meetingNote ? { problem: `Keep it under ${PACK_LIMITS.meetingNote} characters.` } : { value: words(v) || null }
+  meetingNote: v => words(v).length > PACK_LIMITS.meetingNote ? { problem: `Keep it under ${PACK_LIMITS.meetingNote} characters.` } : { value: words(v) || null },
+  // Theirs, so its lines stay as they were written
+  words: v => typeof v === 'string' && v.trim().length > PACK_LIMITS.words ? { problem: `Keep it under ${PACK_LIMITS.words} characters.` } : { value: typeof v === 'string' ? v.trim() || null : null }
 }
 export const PACK_FIELDS = Object.keys(CHECKS) as PackField[]
 
@@ -109,7 +113,7 @@ export function checkPack(given: Partial<Record<PackField, unknown>>): { fields:
   return { fields: out as Partial<PackFields> }
 }
 
-export type PackItemKey = 'sell' | 'rates' | 'included' | 'days' | 'notice' | 'meeting' | 'photos' | 'licence' | 'insurance'
+export type PackItemKey = 'sell' | 'rates' | 'included' | 'words' | 'days' | 'notice' | 'meeting' | 'photos' | 'licence' | 'insurance'
 export interface PackItem { key: PackItemKey, label: string, needed: boolean, done: boolean, /** What is there, or what is asked for */ words: string }
 
 export const noticeWords = (hours: number) => hours === 0 ? 'Same day' : hours % 24 ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : `${hours / 24} ${hours === 24 ? 'day' : 'days'}`
@@ -127,6 +131,7 @@ export function packItems(p: PackFields, photos: Array<{ kind: FieldPhotoKind }>
     { key: 'sell', label: 'What we\'d sell', needed: true, done: !!p.kind && p.kind !== 'other' && !!p.bookingMode && !!p.outing, words: p.kind === 'other' ? 'We can\'t sell this yet' : [p.kind && PACK_KINDS[p.kind], p.bookingMode && PACK_MODES[p.bookingMode].label.toLowerCase()].filter(Boolean).join(', ') || 'What a guest buys, and how' },
     { key: 'rates', label: 'What they charge', needed: need(rules.rates), done: p.rates.length > 0, words: p.rates.length ? `${rateWords(p.rates[0]!)}${p.rates.length > 1 ? `, and ${p.rates.length - 1} more` : ''}` : 'Every price, as they say it' },
     { key: 'included', label: 'What\'s included', needed: need(rules.included), done: p.included.length > 0, words: p.included.join(', ') || 'What a guest gets for that' },
+    { key: 'words', label: 'In their own words', needed: need(rules.words), done: !!p.words, words: p.words ? 'Written down' : 'What happens there, as they say it' },
     { key: 'days', label: 'Days and places', needed: need(rules.days), done: p.days.length > 0 && p.places != null, words: [packDayWords(p.days), p.places && `${p.places} each time`].filter(Boolean).join(', ') || 'When it runs, and for how many' },
     { key: 'notice', label: 'Notice they need', needed: need(rules.notice), done: p.noticeHours != null, words: p.noticeHours != null ? noticeWords(p.noticeHours) : 'How long before' },
     { key: 'meeting', label: 'Where guests meet them', needed: need(rules.meeting), done: !!p.meeting, words: p.meeting ? p.meetingNote ?? pinWords(p.meeting) : 'A pin, and what to look for' },
