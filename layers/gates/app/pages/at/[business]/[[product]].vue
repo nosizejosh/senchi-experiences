@@ -31,11 +31,8 @@ useSeoMeta({
   // The product's page is the one to find in a search; this is for somebody on their way
   robots: 'noindex, follow'
 })
-useHead({ titleTemplate: null })
-useHead(() => ({
-  link: [{ rel: 'canonical', href: link.value }],
-  script: on.value ? ldScript([{ '@context': 'https://schema.org', '@type': 'Place', 'name': title.value, 'description': said.value, 'url': link.value, 'geo': { '@type': 'GeoCoordinates', 'latitude': on.value.gate.pin.lat, 'longitude': on.value.gate.pin.lng } }]) : []
-}))
+const place = computed(() => (on.value ? ldScript([{ '@context': 'https://schema.org', '@type': 'Place', 'name': title.value, 'description': said.value, 'url': link.value, 'geo': { '@type': 'GeoCoordinates', 'latitude': on.value.gate.pin.lat, 'longitude': on.value.gate.pin.lng } }]) : []) as Array<{ type: 'application/ld+json', innerHTML: string }>)
+useHead({ titleTemplate: null, link: [{ rel: 'canonical', href: link }], script: place })
 onNuxtReady(() => {
   const g = on.value?.gate
   if (g) void keepGate(g.photo ? [g.photo.small, g.photo.large] : [])
