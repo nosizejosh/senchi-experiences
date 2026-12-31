@@ -1954,10 +1954,11 @@ jobs:
           # Warm those two as well (#243): the first visit compiles their server code
           WALK=$(echo "$EXP" | jq -r '[.[] | select(.trail)][0].slug // empty')  # its treasure trail and Look around (#128, #137)
           [ -n "$WALK" ] && node scripts/photo-page-fixture.mjs "$WALK"  # with photos of our own (#744): Unsplash is blocked here, so no other page's photos are measured
-          for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK}; do curl -s -o /dev/null http://localhost:3000$p; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK}"
+          [ -n "$WALK" ] && GATE=$(node scripts/gate-page-fixture.mjs "$WALK")  # the link to its gate (#1307), what a guest opens at the roadside
+          for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} ${GATE:-}; do curl -s -o /dev/null http://localhost:3000$p; done
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} ${GATE:-}"
           npx lhci autorun --config=./lighthouserc.cjs
-          [ -n "$STAY" ] && [ -n "$THING" ] && [ -n "$WALK" ] || { echo "::error::no stay, experience or treasure trail on sale: its page wasn't measured"; exit 1; }
+          [ -n "$STAY" ] && [ -n "$THING" ] && [ -n "$WALK" ] && [ -n "$GATE" ] || { echo "::error::no stay, experience, treasure trail or gate on sale: its page wasn't measured"; exit 1; }
 
       - name: Lighthouse gate on a phone profile, the pages of a trip (#115, D52)
         if: ${{ !cancelled() && matrix.group == 'lighthouse-trips' }}
@@ -2042,6 +2043,13 @@ jobs:
         if: matrix.group == 'people'
         # After the two above, which stop their own servers: this starts one with WhatsApp off, then one with it on
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/trip-days-check.mjs
+
+      - name: Pin the gate, its link, a guest's own, and the way there in the morning message (#1307, D484, D485)
+        if: matrix.group == 'people'
+        # The same: it starts its own server, with WhatsApp on, and opens the pages in a phone's browser
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/gate-check.mjs
 
       - name: When a trip goes wrong, runbooks, remedies and the emergency screen (#1113, D476, D477)
         if: matrix.group == 'people'
