@@ -35,8 +35,8 @@ const VERSIONS: Record<string, string> = {
   'trip-days.desk@1': '3e7f9655658f6a698d0a961d6339dcc6e87eceeb4fadb0413375dd49ee346b83',
   'growth.desk@1': '296a1293240c2cfe77f509b485d9dbc689495e8d0a1ea649dbfacc315fb824f7',
   'finance.desk@1': '00705840b152eaf1aa586e21dbcb564e3cee91fe79c6cd60073f1a6440b3a83b',
-  'guests.planner@2': '0cd1239455c8f9c6dd49a04276c755bc2fadd2016339c3445d01d7533351bc3e',
-  'guests.whatsapp@2': '16fa3d7b64d986906e4ba6fc1e94b37b7da848319bee12bdbd7da80e0bba62c6',
+  'guests.planner@2': 'a686fbb696f8f2859dee995fd3531ee3f99776e23cdd447d7d42c8a4369f28d6',
+  'guests.whatsapp@2': '61a60895beb227fb60b69754541c388485e69b8a6a7c87acfe6c0c3239f2331f',
   'help.ask@2': '069a0efc3640b7af51a572a2280bcdc5885842df7c05bb86976b5f64f733aafc'
 }
 
