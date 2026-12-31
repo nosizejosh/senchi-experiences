@@ -11,7 +11,7 @@
   },
   "atlas": {
     "name": "Senchi test plan: atlas",
-    "numbers": ["0", "A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "B5", "C1", "C2", "C3", "D1", "D2", "D3", "E1", "E2", "E3", "E4", "E5", "F1", "F2", "F3"],
+    "numbers": ["0", "A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "B5", "C1", "C2", "C3", "D1", "D2", "D3", "B6", "E1", "E2", "E3", "E4", "E5", "F1", "F2", "F3"],
     "retired": []
   },
   "back-office": {
@@ -186,7 +186,7 @@
   },
   "starter-places": {
     "name": "Senchi test plan: starter places",
-    "numbers": ["A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "C1", "D1", "C2", "C3"],
+    "numbers": ["A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "C1", "D1", "C2", "C3", "B8"],
     "retired": []
   },
   "stays": {

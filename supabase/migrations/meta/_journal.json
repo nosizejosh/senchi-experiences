@@ -1107,6 +1107,13 @@
       "when": 1798754496663,
       "tag": "0168_atlas_leads",
       "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "7",
+      "when": 1798754513155,
+      "tag": "0169_places_to_stay_kind",
+      "breakpoints": true
     }
   ]
 }

@@ -56,7 +56,7 @@ Merging loses nothing. An entry's page lists everyone who told us, and **Separat
 
 ## Kinds
 
-Add, rename or retire a kind at the bottom of the page. A new one reaches a scout's phone the next time it is online. A retired one keeps what is in it, and nobody can choose it any more.
+There are nine to begin with, **On the water** to **Places to stay**, and the grid asks every open area for each of them. Add, rename or retire a kind at the bottom of the page. A new one reaches a scout's phone the next time it is online. A retired one keeps what is in it, and nobody can choose it any more.
 
 ## Leads: what the atlas might want
 

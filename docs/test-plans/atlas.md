@@ -1,6 +1,6 @@
 # Senchi test plan: atlas
 
-Tests for the atlas: every experience we know of, how far each has come, and what an area lacks (#1109, D453 to D455), and the leads for it (#1111, D499, D500). Expected results were worked out by running the production build (`scripts/atlas-check.mjs`, 28 Dec 2026; `scripts/atlas-leads-check.mjs`, 31 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in. Report failures by number (A2, B1).
+Tests for the atlas: every experience we know of, how far each has come, and what an area lacks (#1109, D453 to D455; #1318, D486), and the leads for it (#1111, D499, D500). Expected results were worked out by running the production build (`scripts/atlas-check.mjs`, 28 Dec 2026; `scripts/atlas-leads-check.mjs`, 31 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in. Report failures by number (A2, B1).
 
 ## 0. Test data
 
@@ -16,7 +16,7 @@ Tests for the atlas: every experience we know of, how far each has come, and wha
 **Steps:**
 1. Open **System → Atlas**.
 
-**Expected:** a row for each of the eight kinds, from **On the water** to **Play**, and a column for each open area. Under `Atlas test` every cell reads "0 located · 0 bookable" and "3 more to find", and is coloured.
+**Expected:** a row for each of the nine kinds, from **On the water** to **Places to stay**, and a column for each open area. Under `Atlas test` every cell reads "0 located · 0 bookable" and "3 more to find", and is coloured.
 
 ### A2. Add one from a name · 3 min · sysadmin
 **Steps:**
@@ -76,6 +76,13 @@ Tests for the atlas: every experience we know of, how far each has come, and wha
 3. Empty the name and save.
 
 **Expected:** 1: it is in the atlas at once, **Located**, with the scout's name under **Who told us**. 2: the atlas says Test Clay House, and the scout's phone still says Test Pottery. 3: Test Pottery is back.
+
+### B6. A place to stay · 4 min · sysadmin
+**Steps:**
+1. As the scout, in `Atlas test`, add a prospect `Test Guest House`, tap **Places to stay**, with a contact.
+2. As yourself, open **System → Atlas** and look at the grid, then open the entry.
+
+**Expected:** 1: the choice has a bed drawn on it, and the scout can save. 2: the row **Places to stay** under `Atlas test` says "1 located · 0 bookable" and "2 more to find". The entry says it is **Places to stay** and **Located**.
 
 ## C. Contacts and the same thing twice
 
