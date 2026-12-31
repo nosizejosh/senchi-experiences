@@ -85,6 +85,28 @@ A group's review before a save says what follows a change: "New bookings and ask
 | How long activity is kept: money (84 months, never under 72), who looked (12 months, never under 12), everything else (24 months, never under 24), and how soon the same look again counts as one (60 minutes). Forward only both ways, from the settings' history | `layers/activity/shared/utils/activityRules.ts` `ACTIVITY_KEEP_DEFAULTS`, `ACTIVITY_KEEP_RULES` | System → Activity (`rules.activity`); owner platform | D425 (#1035) |
 | When to tell us something jumped: this many times a usual day (3), and never for fewer in a day than: refunds (5), downloads (20), failed sign-ins (20), guests forgotten on request (5) | `layers/activity/shared/utils/activityRules.ts` `ACTIVITY_ALERT_DEFAULTS`, `ACTIVITY_ALERT_RULES` | System → Activity (`rules.activity-alerts`); owner platform | D426 (#1036) |
 
+### Month ends
+
+What "so many months" means from the 29th, 30th or 31st (#1308). The settings say how many months; this is how they are counted, and it is code.
+
+**The same day of the month, or the month's last day when it has none.** 31 December and 6 months is 30 June, never 1 July. Postgres counts the same way (`day + interval '6 months'`).
+
+| Counted in months | Setting | The end day | Where |
+| --- | --- | --- | --- |
+| A gift card's use-by date, from the day it is sold | `giftCards.validMonths` (12), System → Gift cards and codes | The card pays through that day | `cardTerms()` |
+| A group's album, from the trip's last day | `albumMonths` (13), System → Guests and data (`rules.retention`) | Open through that day; deleted early the next morning | `memoryKeptUntil()` |
+| A business a scout found, from the last visit or change | `prospectMonths` (12), `prospectNoMonths` (6), the same page | As an album | `prospectKeptUntil()` |
+| Guests' details, counted back from the day the job runs (the 1st) | `guestMonths` (24), the same page | A last trip or sign-up before that day is forgotten | `retentionCutoff()` |
+
+| Day | A card of 6 months ends | An album of 13 months is kept to |
+| --- | --- | --- |
+| 29 January 2027 | 29 July 2027 | 29 February 2028 |
+| 30 January 2027 | 30 July 2027 | 29 February 2028 |
+| 31 January 2027 | 31 July 2027 | 29 February 2028 |
+| 31 December 2026 | 30 June 2027 | 31 January 2028 |
+
+Three count on purpose in their own way: a company's rate card runs to the day before (`lastCardDay()`, D223); a paper due on a month's last day stays on the last day (`monthsOn()`, D448); the activity log goes on to the next month, so nothing goes early (`goesOn()`, D425). `tests/unit/booking/month-ends.test.ts` runs them all at every month end of a year: a new one that counts in months joins it. A check script asks Postgres, never `setMonth` (`check-scripts.test.ts`).
+
 ## 2. Rules still in code: to become settings
 
 | Rule | Today | Where it lives | Owner | Sensible bounds | Batch |
