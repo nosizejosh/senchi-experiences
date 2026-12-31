@@ -229,7 +229,25 @@ async function settle(a: Approval, out: { status: 'approved' | 'failed' | 'unsur
 /** Somebody said yes to it, and it is being done */
 export const beingApproved = async (runId: string) => await getAdminDB().$count(approval, and(eq(approval.runId, runId), eq(approval.status, 'doing'))) > 0
 
-/** The inbox's own job: closes what ran out, says so of one cut off half way, and tells the team what is new */
+/**
+ * A rule's run takes its own back (`withdrawFor`). Nothing else does, so what
+ * waits with no run is looked at again, and one with nothing left to do is
+ * closed. No email: there is nothing anyone has to do. One that can't be read
+ * is left as it is for the next turn.
+ */
+async function withdrawDone(): Promise<number> {
+  let withdrawn = 0
+  for (const a of await getAdminDB().select().from(approval).where(and(eq(approval.status, 'waiting'), isNull(approval.runId), gt(approval.expiresAt, sql`now()`))).orderBy(approval.createdAt).limit(200)) {
+    try {
+      const { nothing } = await kindOf(a.kind).look(a.input)
+      if (nothing && await close(a, 'withdrawn', nothing)) withdrawn++
+    }
+    catch (e) { console.error(`[approvals] ${a.kind} not looked at: ${(e as { cause?: { code?: string } })?.cause?.code ?? (e as Error)?.name}`) }
+  }
+  return withdrawn
+}
+
+/** The inbox's own job: closes what ran out or has nothing left to do, says so of one cut off half way, and tells the team what is new */
 export async function lookAtApprovals() {
   const db = getAdminDB()
   let expired = 0
@@ -246,6 +264,7 @@ export async function lookAtApprovals() {
     if (out) await settle(a, out)
     else if (a.status === 'doing' && await settle(a, { status: 'unsure', result: 'The server stopped while this was being done, so it may have been. Don\'t ask for it again: the payment checks look for it, and this says what they find.' })) cut++
   }
+  const withdrawn = await withdrawDone()
   const news = await db.select().from(approval).where(and(isNull(approval.toldAt), or(eq(approval.status, 'waiting'), inArray(approval.status, ['expired', 'failed', 'unsure'])))).orderBy(approval.createdAt).limit(50)
   if (news.length) {
     const waiting = news.filter(a => a.status === 'waiting').length
@@ -264,7 +283,7 @@ export async function lookAtApprovals() {
     // Only what it was when it was told: one that ran out meanwhile is news again
     if (told) for (const a of news) await db.update(approval).set({ toldAt: new Date() }).where(and(eq(approval.id, a.id), eq(approval.status, a.status)))
   }
-  return { expired, cut }
+  return { expired, cut, withdrawn }
 }
 
 export const APPROVAL_WORDS: Record<Approval['status'], string> = { waiting: 'Waits for a yes', doing: 'Being done', approved: 'Approved', failed: 'Didn\'t work', unsure: 'May have been done', declined: 'Declined', expired: 'Ran out', withdrawn: 'Nothing left to do' }

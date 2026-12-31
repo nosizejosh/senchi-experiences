@@ -16,6 +16,8 @@
  *   by hand meanwhile is shown again; a stop half way repeats nothing;
  * - a rule never waits for a yes nobody was asked for, and one more of its
  *   lines crossed is in the inbox too;
+ * - what nobody can take back and has nothing left to do is closed by the
+ *   inbox's job, with no email;
  * - the team is told once, no guest is in the log, and forgetting a guest
  *   takes why a refund was asked for.
  *
@@ -27,7 +29,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person, waitFor, wakeWorker } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, waitFor, wakeWorker } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -373,6 +375,29 @@ async function work() {
   await q(`UPDATE rule_run SET status = 'passed', done_at = now(), ended_at = now(), result = 'The number is back inside its limit, so it came down.' WHERE id = $1`, [a.run_id])
   await sweep()
   check((await row(a.id)).status === 'approved', `one over before the inbox looked isn't left as being done: ${(await row(a.id)).result}`)
+
+  console.log('== nothing left to do, and nobody looking (#1276)')
+  const e = await paidBooking()
+  r = await askRefund(admin, e, 4000)
+  a = await row(r.json.id)
+  check(await waitFor(async () => (await row(a.id)).told_at, Boolean) !== null, 'the team is told of a request')
+  const heard = String((await row(a.id)).told_at)
+  await sweep()
+  check((await row(a.id)).status === 'waiting', 'one that can still be done is left waiting')
+  const back = () => admin('POST', '/api/payments/refunds', { reference: e.reference, amountPesewas: e.amount })
+  await back()
+  await sweep()
+  r = await yes(second, await row(a.id))
+  check((await row(a.id)).status === 'waiting' && r.status === 409 && sent(e).length === 1, `all of it is on its way back by hand, which Paystack can still refuse, so the request waits and a yes sends nothing: ${(await row(a.id)).status}, ${r.status}`)
+  await refundNotice(H, sk, db, 'refund.failed', { reference: e.reference, amount: e.amount })
+  await sweep()
+  check((await row(a.id)).status === 'waiting', `refused: the money is free again and the request is still there (${(await row(a.id)).status})`)
+  await back()
+  await refundNotice(H, sk, db, 'refund.processed', { reference: e.reference, amount: e.amount })
+  await sweep()
+  now = await row(a.id)
+  check(now.status === 'withdrawn' && /nothing to refund|Nothing is left/.test(now.result) && sent(e).length === 2, `all of it has gone back, so the request is closed with no tap: ${now.status}, ${now.result}`)
+  check(String(now.told_at) === heard, 'and nobody is emailed about it')
 
   console.log('== a guest forgotten')
   const phone = `+23324${String(Date.now()).slice(-7)}`

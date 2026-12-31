@@ -50,7 +50,7 @@ Then code, never the model, decides what is kept:
 | State | How it ends |
 | --- | --- |
 | `writing` | Written, failed, or, cut off by a stop, taken up again after 10 minutes |
-| `written` | In the inbox: approved, declined, run out. The last two can be asked for again. Not in the inbox after a stop: the next look puts it there |
+| `written` | In the inbox: approved, declined, run out, or closed with nothing left to do. The last three can be asked for again, the last only while the lead is open. Not in the inbox after a stop: the next look puts it there |
 | `ready` | Copied and sent by a person. A quote whose figures moved can't be copied: Copy asks the server first |
 | `failed` | A person has the task. Asked for by hand, it is tried again; the hourly look leaves it |
 | `dropped` | A newer step fell due: its words are cleared |

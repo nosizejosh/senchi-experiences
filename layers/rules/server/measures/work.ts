@@ -182,10 +182,18 @@ export async function quoteTurnaround(a: Ask): Promise<Worked[]> {
     middleHours == null ? no('leads', 'hours', 'no_quotes') : { ...is('leads', 'hours', Math.round(middleHours)), bottom: answered }
   ]
 }
+/**
+ * The bookings R15 counts, for the figure and for the list behind it: quoted in
+ * these dates to a Company, or linked in the pipeline to a company or an
+ * institution, which is no Company until it is won (D439, D481). Each once: a
+ * booking has one lead at most.
+ */
+export const companyQuotes = ({ from, to }: Dates) => sql`
+  select b.id from booking b left join pipeline_quote q on q.booking_id = b.id left join pipeline_lead l on l.id = q.lead_id
+  where (b.corporate_account_id is not null or l.kind in ('company', 'institution')) and (b.quoted_at at time zone 'UTC')::date between ${from}::date and ${to}::date`
 /** R15: companies' quotes sent this month so far. What it is measured against is the rule's own target */
 export async function quoteCoverage(a: Ask): Promise<Worked[]> {
-  const { from, to } = monthSoFar(a.day)
-  return [is('', 'count', await count(sql`select count(*) as n from booking where corporate_account_id is not null and (quoted_at at time zone 'UTC')::date between ${from}::date and ${to}::date`))]
+  return [is('', 'count', await count(sql`select count(*) as n from (${companyQuotes(monthSoFar(a.day))}) x`))]
 }
 
 // ---------------------------------------------------------------- winning and keeping guests

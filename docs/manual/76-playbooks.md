@@ -56,6 +56,7 @@ The level is the rule's own: open the rule to change it. **1** writes a task. **
 - **Approve** does what is written, and nothing else. It needs two-step sign-in. If something has changed since the page showed it, nothing is done and you read it again.
 - **Change** is there for an amount: you can make it less, not more. Then approve it as it is now.
 - **Decline** asks why, and keeps it.
+- **Nothing left to do** closes a refund request or a Sales desk draft by itself, within about ten minutes: a payment already refunded in full, or a draft to a lead that is lost. Nobody is emailed about it. While an earlier refund is still on its way, the request waits.
 - **It runs out** after 72 hours, or 48 for money, by default. Nothing is done after that. **How long they wait** changes it, for what is asked from then on.
 - **You can't approve money you asked for.** Somebody else does. **Take it back** withdraws it.
 - **May have been done** means the answer was lost or the server stopped half way. Don't ask for it again. The payment checks look for it at Paystack, and it changes to **Approved** or **Didn't work** when they know.

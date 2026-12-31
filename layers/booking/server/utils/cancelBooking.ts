@@ -30,7 +30,7 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
   const [b] = await db.select().from(booking).where(eq(booking.id, bookingId)).limit(1)
   const [lines, payments, refunds, swaps] = await Promise.all([
     db.select().from(bookingLine).where(eq(bookingLine.bookingId, bookingId)).orderBy(asc(bookingLine.sortOrder)),
-    db.select().from(payment).where(eq(payment.bookingId, bookingId)),
+    db.select().from(payment).where(eq(payment.bookingId, bookingId)).orderBy(asc(payment.paidAt), asc(payment.id)),
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId)),
     db.select({ lineId: weatherChange.lineId, refund: weatherChange.refundPesewas }).from(weatherChange).where(and(eq(weatherChange.bookingId, bookingId), eq(weatherChange.kind, 'swap'), eq(weatherChange.status, 'applied')))
   ])

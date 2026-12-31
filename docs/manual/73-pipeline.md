@@ -56,13 +56,15 @@ On a lead's page, the **Sales desk** reads and writes for you. It sends nothing:
 - **I sent it**, once you have. The first one moves a found lead to **Approached**. Then set the next step and its day.
 - **Write it again** replaces one you haven't sent. What you had stays until the new words are there. **Try again** is for one the desk couldn't write.
 
-It is also in **System → Approvals**, where you can approve or decline it. There it runs out after 72 hours by default, and **Ask again** on the lead's page brings it back.
+It is also in **System → Approvals**, where you can approve or decline it. There it runs out after 72 hours by default, and **Ask again** on the lead's page brings it back. One with nothing left to do, such as a draft to a lead you have marked lost, shows as **Nothing left to do** there.
 
 **Follow-ups.** Each hour, at 27 minutes past, the desk drafts a follow-up for every lead you have written to whose next step is due, or that has gone too long without one (rule R13). While a lead is still **Approached**, the next of your three messages is its follow-up. Once they answer, move it to **Talking** and the desk drafts from the next step.
 
 **Quotes.** Link the request to its lead, and the desk drafts the message. Where it says **[price]**, the app writes the quote engine's price: the day, how many people, the total, and what is paid when. Send the quote itself on the booking as always: that is what gives them the price to pay, and stops the clock.
 
 **Prices.** The AI never writes one, and is never told one. Only a quote has a price, and only the quote engine's. Type another in any draft and it isn't saved: give a discount on the booking instead. If the price moves before you approve, you are shown the new one to read first. If it moves after, the message can't be copied: write it again.
+
+**What counts as a company quote (R15).** A quote sent this month to a Company, or to a company or institution in the pipeline once its booking is linked to the lead. A quote nobody has linked, to a lead that isn't a Company yet, isn't counted.
 
 **Who to write to next.** Once a week, while fewer company quotes are out than rule R15 asks for, a task in System → AI desks names the next companies nobody has written to, and how many more to find. It starts once you set **Company days wanted a month** in System → Rules.
 

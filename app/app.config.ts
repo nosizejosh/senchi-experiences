@@ -1,6 +1,10 @@
 // Nuxt UI in the back office (guest pages don't load it, #243)
 export default defineAppConfig({
   ui: {
+    // A sheet's close button lies over the end of its header, so a title long enough to fill its line ran under it
+    // (#1284). `sm:pe-14` too: Nuxt UI's own `sm:px-6` would take the room back on a laptop. `ui-sweep.mjs` measures it
+    slideover: { slots: { header: 'pe-14 sm:pe-14' } },
+    modal: { slots: { header: 'pe-14 sm:pe-14' } },
     alert: {
       slots: {
         // Nuxt UI dims an alert's description to 90%, which takes coloured text on its tint under AA
