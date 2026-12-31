@@ -34,7 +34,7 @@ import { AxeBuilder } from '@axe-core/playwright'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, inDays, person, waitFor, withTwoStep } from './lib/money-test.mjs'
+import { checker, inDays, person, waitFor, wakeWorker, withTwoStep } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -146,6 +146,13 @@ async function look() {
   if (r.status !== 202 || !job) throw new Error(`no look: ${r.status} ${r.text.slice(0, 200)}`)
   const state = await waitFor(async () => (await q(`SELECT state FROM pgboss.job WHERE id = $1`, [job]))[0]?.state, v => ['completed', 'failed', 'cancelled'].includes(v), { ceilingMs: 120_000 })
   if (state !== 'completed') throw new Error(`the look ended ${state}`)
+}
+/** The approvals inbox's own job, asked for and waited for */
+async function inboxLooks() {
+  const [{ id }] = await q(`INSERT INTO pgboss.job (name, data) VALUES ('rules.approvals', '{}') RETURNING id`)
+  await wakeWorker(db, 'rules.approvals')
+  const state = await waitFor(async () => (await q('SELECT state FROM pgboss.job WHERE id = $1', [id]))[0]?.state, v => ['completed', 'failed', 'cancelled'].includes(v), { ceilingMs: 90_000 })
+  if (state !== 'completed') throw new Error(`the inbox's look ended ${state}`)
 }
 const KEYS = ['rules.ai-desk-sales', 'rules.sales-desk', 'rules.r15']
 const settingsBefore = await q(`SELECT key, value FROM platform_setting WHERE key = ANY($1)`, [KEYS])
@@ -377,6 +384,12 @@ try {
   await look()
   const both = await draftsIn(due)
   check(both.length === 2 && both[0].status === 'dropped' && both[1].status === 'written', `a new step due is a new draft, and the unsent one goes (${await kinds(due)})`)
+
+  console.log('== a lead lost while its draft waits, and nobody taps (#1276)')
+  await admin('PATCH', `${P}/${long}`, { stage: 'lost' })
+  await inboxLooks()
+  const [waited] = await q(`SELECT status, result FROM approval WHERE input->>'draft' = $1`, [(await draftsIn(long))[0].id])
+  check(waited.status === 'withdrawn' && waited.result === 'The lead is lost now.', `the inbox closes it by itself: ${waited.status}, ${waited.result}`)
 
   console.log('== a stop half way')
   await q(`UPDATE sales_draft SET status = 'writing', messages = '[]', approval_id = NULL, updated_at = now() - interval '11 minutes' WHERE id = $1`, [both[1].id])
