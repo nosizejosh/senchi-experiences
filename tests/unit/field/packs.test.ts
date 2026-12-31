@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkPack, clashes, emptyPack, noticeWords, PACK_BASES, PACK_FIELDS, PACK_KINDS, PACK_MODES, packDayWords, packItems, papersNeeded, parseCedis, sameAnswer, type PackView } from '../../../layers/field/shared/utils/packs'
+import { checkPack, clashes, emptyPack, noticeWords, packGateWords, PACK_BASES, PACK_FIELDS, PACK_KINDS, PACK_MODES, packDayWords, packItems, papersNeeded, parseCedis, sameAnswer, type PackView } from '../../../layers/field/shared/utils/packs'
 import { PACK_RULES } from '../../../layers/field/shared/utils/packRules'
 import { fieldPhotoKey } from '../../../layers/files/shared/utils/fieldPhoto'
 
@@ -22,6 +22,20 @@ describe('what the catalogue can sell today', () => {
   it('its booking modes and what a price is per are a product\'s', () => {
     expect(Object.keys(PACK_MODES).sort()).toEqual(allowed('product_booking_mode_check'))
     expect(Object.keys(PACK_BASES).sort()).toEqual(allowed('product_price_basis_check'))
+  })
+})
+
+describe('their gate (#1307)', () => {
+  const gate = { landmark: ' Total  station ', place: 'after' as const, side: 'left' as const, from: 'Accra', to: 'Akosombo', landmarkPin: { lat: 6.2, lng: 0.1 }, landmarkWithin: 6.4, within: 5, on: '2027-01-02', spot: { x: 40, y: 60 } }
+  it('is kept with both pins, tidied', () => {
+    const r = checkPack({ gate })
+    expect(r).toEqual({ fields: { gate: { ...gate, landmark: 'Total station', landmarkWithin: 6 } } })
+    expect(packGateWords({ gate: { ...gate, landmark: 'Total station' }, meeting: { lat: 6.20072, lng: 0.1 } })).toBe('80 m after the Total station, on your left from Accra')
+  })
+  it('a skipped landmark pin, a spot outside the photo and a day that isn\'t one are left out', () => {
+    expect(checkPack({ gate: { ...gate, landmarkPin: null, spot: { x: 140, y: 1 }, on: 'today' } })).toMatchObject({ fields: { gate: { landmarkPin: null, landmarkWithin: null, spot: null, on: null } } })
+    expect(checkPack({ gate: null })).toEqual({ fields: { gate: null } })
+    expect(checkPack({ gate: { ...gate, landmark: 'Call 024 123 4567' } })).toHaveProperty('problem')
   })
 })
 

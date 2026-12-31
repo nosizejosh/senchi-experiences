@@ -100,4 +100,4 @@ A stay, a day pass or a ride has terms of its own. Add it in Catalogue, then cho
 
 ## The scout's fee
 
-A scout has earned the fee for a partner when the call passes, once for each partner. Change it to **When the test passes too** at the bottom of the list. Paying it comes with #1107.
+A scout has earned the fee for a partner when the call passes, once for each partner. Change it to **When the test passes too** at the bottom of the list. Paying it is in [Scouts' pay](91-scouts-pay.md).

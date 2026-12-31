@@ -6,9 +6,10 @@
  * the list.
  */
 import type { HuntCard } from '../../../../../../server/utils/huntData'
+import type { SponsorMark } from '../../../../../../shared/utils/sponsor'
 
 const route = useRoute()
-const { data, error } = await useFetch<{ title: string, startsAt: string, endsAt: string, crossing: string | null, marshals: Array<{ name: string, phone: string }>, keepAway: string | null, cards: HuntCard[] }>(`/api/admin/hunts/${route.params.id}/cards`)
+const { data, error } = await useFetch<{ title: string, startsAt: string, endsAt: string, crossing: string | null, marshals: Array<{ name: string, phone: string }>, keepAway: string | null, sponsor: SponsorMark | null, cards: HuntCard[] }>(`/api/admin/hunts/${route.params.id}/cards`)
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'That hunt isn\'t here any more.', fatal: true })
 const h = computed(() => data.value!)
 const day = computed(() => formatDate(new Date(h.value.startsAt), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }))
@@ -49,6 +50,11 @@ const back = computed(() => route.path.replace(/\/[^/]+\/?$/, ''))
             <p class="hunt-word">{{ c.word }}</p>
             <p>You found it. Stop, open your hunt and type this.</p>
             <p class="text-sm">Please leave the card here for the other teams.</p>
+            <div v-if="h.sponsor" class="hunt-sponsor">
+              <img v-if="h.sponsor.logo" :src="h.sponsor.logo" alt="" referrerpolicy="no-referrer">
+              <p class="text-sm">With thanks to <strong>{{ h.sponsor.name }}</strong></p>
+              <p v-if="h.sponsor.line" class="text-sm">{{ h.sponsor.line }}</p>
+            </div>
           </div>
         </div>
       </section>
@@ -58,6 +64,8 @@ const back = computed(() => route.path.replace(/\/[^/]+\/?$/, ''))
 
 <style scoped>
 .hunt-card { display: grid; align-content: center; gap: 0.5rem; min-height: 15rem; padding: 1.5rem; border: 2px solid #222; border-radius: 1rem; background: #fff; color: #222; text-align: center; break-inside: avoid; }
+.hunt-sponsor { display: grid; justify-items: center; gap: 0.25rem; padding-top: 0.75rem; border-top: 1px solid #ccc; }
+.hunt-sponsor img { max-width: 10rem; max-height: 3rem; object-fit: contain; }
 .hunt-word { font-size: 2.75rem; line-height: 1.1; font-weight: 800; }
 </style>
 

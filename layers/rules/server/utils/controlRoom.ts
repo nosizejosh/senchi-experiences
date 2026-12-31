@@ -9,6 +9,7 @@ import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { AI_DESK_RULES } from '../../../concierge/shared/utils/aiDeskRules'
 import { AI_DESKS, AI_TEST_MARK, STAFF_DESK_IDS, type AiDeskId } from '../../../concierge/shared/utils/aiDesks'
 import { getConciergeSettings } from '../../../concierge/server/utils/conciergeSettings'
+import { longestWait } from '../../../booking/server/utils/reviewReplyRead'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { ASK_HELP_RULES } from '../../../manual/shared/utils/askHelpRules'
 import { missingEntries } from '../entries/entries'
@@ -102,13 +103,17 @@ async function judge(id: string, day: string, today: string, s: ControlRoomRules
     : day < today ? found.day !== day : Date.now() - found.workedAt.getTime() > s.staleHours * 3_600_000
   const said = (measure: string, found: { day: string, workedAt: Date }) => `Last worked out ${MEASURES[measure]?.now ? found.workedAt.toISOString().slice(0, 16).replace('T', ' ') : `for ${found.day}`}, so it is out of date`
   const rules = RULEBOOK.map((r): JudgedRule => {
-    // R29 has two: the first waits for the part of the app that answers reviews, so the second leads and the first is its `reply` (D431)
-    const measure = r.also && as.get(r.also) ? r.also : r.measure
-    const found = as.get(measure)
+    // R29 has two (D431): whether guests were asked, worked out each night, leads; how long a reply is waited for, read each hour, is its `reply`, and stands alone until the first night
+    const second = r.also ? as.get(r.measure) : undefined
+    const lead = as.get(r.also ?? r.measure)
+    const found = lead ?? (second && { ...second, parts: [] })
+    const measure = lead ? r.also ?? r.measure : r.measure
     if (!found || r.waits) return { id: r.id, state: 'none', lines: [{ part: '', label: r.name, state: 'none', value: 'Not worked out yet', limit: null, at: null, limitAt: null, why: r.waits ? waits(r) : 'The next run works it out' }], day: null, workedAt: null, stale: false, partly: false }
-    const reply = measure === r.also ? as.get(r.measure)?.parts.filter(p => p.part === '').map(p => ({ ...p, part: 'reply' })) ?? [] : []
+    const reply = second?.parts.filter(p => p.part === '').map(p => ({ ...p, part: 'reply' })) ?? []
     const stale = oldOne(measure, found)
-    const lines = controlLines(r.id, ask(r, { ...found, parts: [...found.parts, ...reply] })).map(l => stale ? { ...l, state: 'none' as const, why: said(measure, found) } : l)
+    // Each half is as old as its own measure
+    const old = (part: string) => part === 'reply' && second ? (oldOne(r.measure, second) ? said(r.measure, second) : null) : stale ? said(measure, found) : null
+    const lines = controlLines(r.id, ask(r, { ...found, parts: [...found.parts, ...reply] })).map((l) => { const why = old(l.part); return why ? { ...l, state: 'none' as const, why } : l })
     return { id: r.id, state: ruleControl(lines), lines, day: found.day, workedAt: found.workedAt.toISOString(), stale, partly: lines.some(l => l.unbuilt) && lines.some(l => !l.unbuilt) }
   })
   const gates = as.get('gates')
@@ -145,10 +150,11 @@ export interface ControlTask { label: string, to: string }
 export async function controlRoomTasks(): Promise<Record<string, ControlTask[]>> {
   const [w] = await getAdminDB().select({ n: sql<number>`count(*)::int` }).from(aiDeskTask).where(and(isNull(aiDeskTask.doneAt), eq(aiDeskTask.why, 'over_cap')))
   const waiting = w!.n
-  const [{ reviews, papers }, fixes] = await Promise.all([riskTasksWaiting(), correctiveWaiting()])
+  const [{ reviews, papers }, fixes, replies] = await Promise.all([riskTasksWaiting(), correctiveWaiting(), longestWait()])
   const due = [reviews ? `${reviews} ${reviews === 1 ? 'risk' : 'risks'} to review` : '', papers ? `${papers} ${papers === 1 ? 'paper' : 'papers'} to renew` : ''].filter(Boolean).join(', ')
   return {
     ...(waiting ? { R32: [{ label: waiting === 1 ? '1 piece of AI work waits for a person' : `${waiting} pieces of AI work wait for a person`, to: 'ai-desks' }] } : {}),
+    ...(replies?.bookings ? { R29: [{ label: `${replies.bookings} ${replies.bookings === 1 ? 'guest waits' : 'guests wait'} for an answer`, to: 'approvals' }] } : {}),
     ...(fixes ? { R37: [{ label: fixes, to: 'corrective-actions' }] } : {}),
     ...(due ? { R38: [{ label: due, to: 'control-room#risks' }] } : {})
   }
@@ -158,13 +164,17 @@ export async function controlRoomTasks(): Promise<Record<string, ControlTask[]>>
 async function trends(id: string, rules: JudgedRule[], today: string, days: number) {
   const wanted = RULEBOOK.flatMap((r) => {
     const top = rules.find(x => x.id === r.id)?.lines[0]
-    return CONTROL_JUDGES[r.id] ? [{ id: r.id, measure: r.also ?? r.measure, part: top?.at != null ? top.part : CONTROL_JUDGES[r.id]!.trend }] : []
+    if (!CONTROL_JUDGES[r.id]) return []
+    // R29's reply is its other measure's whole (D431), whatever its line is called
+    if (r.also && top?.at != null && top.part === 'reply') return [{ id: r.id, measure: r.measure, part: '', line: 'reply' }]
+    const part = top?.at != null ? top.part : CONTROL_JUDGES[r.id]!.trend
+    return [{ id: r.id, measure: r.also ?? r.measure, part, line: part }]
   })
   const rows = await getAdminDB().select({ measure: ruleMeasure.measure, part: ruleMeasure.part, day: ruleMeasure.day, value: ruleMeasure.value, unit: ruleMeasure.unit }).from(ruleMeasure)
     .where(and(eq(ruleMeasure.organizationId, id), sql`${ruleMeasure.day} between ${addDays(today, 1 - days)}::date and ${today}::date`, sql`(${ruleMeasure.measure}, ${ruleMeasure.part}) in (${sql.join(wanted.map(w => sql`(${w.measure}, ${w.part})`), sql`, `)})`)).orderBy(asc(ruleMeasure.day))
   return new Map(wanted.map((w) => {
     const mine = rows.filter(r => r.measure === w.measure && r.part === w.part)
-    return [w.id, { part: w.part, unit: mine[0]?.unit ?? null, days: mine.map(r => ({ day: r.day, value: r.value })) }]
+    return [w.id, { part: w.line, unit: mine[0]?.unit ?? null, days: mine.map(r => ({ day: r.day, value: r.value })) }]
   }))
 }
 

@@ -40,6 +40,9 @@ export const MEMORY_WORDS = {
   type: 'Only photos (JPEG, PNG, WebP) and clips (MP4, WebM, MOV)',
   notYours: 'Only the person who added it, or an organiser, can remove it. You can choose Not in our story instead.',
   notYourMark: 'Only the person who marked it, or an organiser, can put it back in the story.',
+  notYourYes: 'Only the person who added a photo can say whether it may be used.',
+  cantAllow: 'This one can\'t be used publicly, so there is nothing to allow.',
+  readAgain: 'The words changed since this page opened. Reload the album and read them again.',
   ended: 'This album has ended',
   forTrip: 'This album is for the people on the trip. Open it from the group\'s page.'
 } as const

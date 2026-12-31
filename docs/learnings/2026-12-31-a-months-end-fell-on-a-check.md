@@ -1,0 +1,5 @@
+## 2026-12-31 — A month's end fell on a check (#1308, #1309)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The nightly test failed on 31 December: a six-month gift card "ends 2027-06-30", and an album at "exactly 13 months" was gone. The app was right both times. In the two groups that run it, the booking page check after it was skipped, so Lighthouse and axe had no page and failed too | The first check added months with `setUTCMonth`, which turns 31 June into 1 July. The second went 13 months back to 30 November; 13 months on from there is 30 December, so counting back and on again doesn't always return to the day it began | Postgres works out the dates, as the app does: the month's last day when the day doesn't exist (`docs/code/55`, Month ends). To stand just inside a period, look for the earliest day still in it; never count back and call it the edge | `month-ends.test.ts` runs every helper that counts in months at each month end of a year; `check-scripts.test.ts` fails a script that uses `setMonth`. Like midnight above: a check that depends on today is tried on the days that are different |

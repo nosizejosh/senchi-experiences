@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
     feeRate: fee,
     /** The taxes on this kind of item while they're on (#549, D215): the price preview splits them out */
     taxes: kindTaxes,
-    blockers: [...publishBlockers({ ...p, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...(p.partnershipId ? checkBlockers(p, kept, today) : ownProductProblems(p))],
+    blockers: [...publishBlockers({ ...p, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...(p.partnershipId ? checkBlockers(p, kept, today) : ownProductProblems(p)), ...(p.status === 'published' ? [] : (await agreementBlocks([p])).values())],
     checks: CHECK_KIND_KEYS.map(k => ({ kind: k, label: CHECK_KINDS[k].label, expiresOn: latest.get(k) ?? null, status: checkStatus(latest.get(k), today, checkWarnDays) })),
     /** What its price was, who changed it and why (#710) */
     priceHistory: await priceHistory(p.id),

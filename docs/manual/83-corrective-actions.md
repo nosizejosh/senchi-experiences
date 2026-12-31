@@ -12,7 +12,7 @@ When something goes wrong, the app opens a record and keeps it until something l
 
 | It happens | By default |
 | --- | --- |
-| A low rating | 2 stars or fewer |
+| A low rating, as soon as the guest saves it | 2 stars or fewer |
 | Money back because something went wrong | GH₵500 or more on one booking: goodwill you gave, a partner's no, or a day you called off with a full refund. A guest's own cancellation doesn't count |
 | A chargeback | Any payment a guest's bank or wallet takes back. Answer the dispute in Paystack too |
 | A rule over its limit | 14 days in a row, or a third time in 90 days |

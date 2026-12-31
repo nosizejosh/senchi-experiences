@@ -1,0 +1,14 @@
+## 2026-11-29 — Railway and Supabase
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Deploy crashed: Resend "Missing API key" | The email client was created at start-up and threw without a key | Email client created lazily; sending without a key returns an error instead of crashing (D17, PR #7) | Smoke test runs without a Resend key |
+| Railway built on Node 26 | No engines pin | `engines.node: 22.x` and `.nvmrc` (D17) | — |
+| "Application failed to respond" | Railway's generated domain needs the port the app listens on | `PORT=3000` in Railway and port 3000 on the domain | TRD deploy checklist |
+| Database unreachable from Railway | Supabase's direct connection is IPv6-only; Railway egress is IPv4 | Use the **session pooler** connection string (TRD checklist) | — |
+| "Max client connections reached" under light load | Starter pool size 90 against a small pooler limit | Pools of 5 (app) and 2 (pg-boss: 1 and its listener since D465), env-tunable (D19, PR #9) | Smoke test burst |
+| Supabase over its 5 GB of egress in three weeks with no guests, about 490 MB a day (#1241) | pg-boss asks every queue for work every 2 seconds unless told otherwise. Each new job added a queue, 43 by December, and about 1,290 empty answers a minute at 280 bytes each | A queued job wakes its worker, and asking is a safety net every 25 seconds (D465) | `job-pace.test.ts`; `scripts/job-pace-check.mjs` counts the database's statements a minute with nobody there (red first: 1,437 against a limit of 800) |
+| The nightly backup was the second suspect and had sent nothing (#1241) | Production doesn't exist yet, so every run stopped at its first step: green, in 3 seconds | Read what a run did before counting what it costs. Count bytes where they leave: a small proxy between PostgreSQL and the server showed three more costs that no list of queries did, the largest being connections closed and opened again every minute | D465 has the numbers |
+| Six jobs queued together ran one every 25 seconds in the first version of that fix (#1241, found by the fresh review) | pg-boss counts wake-ups that come while a worker is busy as one, and then waits its whole interval | `burstWhenBatchFull`: after a job, ask again at once | `job-pace-check.mjs` queues six together (red first: the last hadn't started after 40 s) |
+| A new DB pool and auth instance per request | The build-time `preset` in runtimeConfig was empty, so `preset == 'node-server'` was false at run time | `isNodeServer()` treats anything not starting with `cloudflare` as a node server (D20, PR #10) | Unit test `is-node-server.test.ts` |
+| Env var changes in Railway "did nothing" | Nuxt fixes `runtimeConfig` at build time; only `NUXT_`-prefixed names override at run time | Use `NUXT_<KEY>` names, or read `process.env` for values needed at start-up (D18) | — |

@@ -14,6 +14,7 @@ definePageMeta({ layout: 'guest', auth: false })
 interface Trip { theme: string, occasion: string, tokens: ThemeTokens | null, title: string | null, invite: string | null, cover: { src: string, alt: string } | null, date: string, nights: number | null, stops: TripStop[] }
 
 const route = useRoute()
+const directions = useDirections()
 const token = String(route.params.token ?? '')
 const appName = useSiteBrand().name
 const { data, error } = await useFetch<Trip>(`/api/trips/${token}`, { key: `trip-${token}` })
@@ -74,7 +75,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <p v-if="meet.place" class="mt-0.5 text-sm">{{ meet.place }}</p>
         <p v-else-if="meet.pickup" class="mt-0.5 text-sm">Your driver collects you in Accra; the organiser has the place.</p>
         <div class="mt-3 flex flex-wrap gap-2">
-          <a v-if="meet.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="chip">Directions</a>
+          <a v-if="meet.place" :href="directions(meet.place, meet.at)" target="_blank" rel="noopener" class="chip">Directions</a>
+          <a v-if="meet.gate?.path" :href="meet.gate.path" class="chip">See the gate</a>
           <button type="button" class="chip" :disabled="!ready" @click="addToCalendar">Add to my calendar</button>
         </div>
       </div>

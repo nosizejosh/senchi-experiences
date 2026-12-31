@@ -106,6 +106,8 @@ export const affiliate = pgTable('affiliate', {
   partnerOrganizationId: uuid('partner_organization_id').references(() => organization.id, { onDelete: 'set null' }),
   /** The tour organiser this is (#992, D429): their share follows System → Groups and split payment; null for an affiliate, and once an organiser is removed */
   organiserId: uuid('organiser_id').unique().references(() => organization.id, { onDelete: 'set null' }),
+  /** The scout this pays (#1107, D503): what they earned is in `scout_pay_line`, never a share of a booking; null for an affiliate, and once the person is deleted */
+  scoutId: uuid('scout_id').unique().references(() => user.id, { onDelete: 'set null' }),
   /** Their own share, overriding the setting: margin_percent (basis points) | fixed (pesewas); null = the setting */
   shareKind: text('share_kind'),
   shareValue: integer('share_value'),
@@ -118,6 +120,7 @@ export const affiliate = pgTable('affiliate', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   check('affiliate_one_kind_check', sql`${t.organiserId} is null or ${t.partnerOrganizationId} is null`),
+  check('affiliate_scout_check', sql`${t.scoutId} is null or (${t.organiserId} is null and ${t.partnerOrganizationId} is null)`),
   check('affiliate_slug_check', sql`${t.slug} ~ '^[a-z0-9][a-z0-9-]{1,40}$'`),
   check('affiliate_share_check', sql`(${t.shareKind} is null and ${t.shareValue} is null) or (${t.shareKind} in ('margin_percent', 'fixed') and ${t.shareValue} >= 0)`)
 ])

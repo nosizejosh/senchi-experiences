@@ -1,6 +1,6 @@
 # Senchi test plan: Scouts
 
-Tests for scouts, their areas, the businesses they find and their packs, and how a sent pack is checked (#1102 to #1104, #1106, D441 to D444, D456, D457). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/pack-draft-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
+Tests for scouts, their areas, the businesses they find and their packs, how a sent pack is checked, and field reports and check-ins, what scouts are paid, and the agreement a partner signs on a phone (#1102 to #1107, #1108, D441 to D444, D456, D457, D495, D496, D503 to D506). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/pack-draft-check.mjs`, `scripts/field-report-check.mjs`, `scripts/scout-pay-check.mjs`, `scripts/agreement-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
 
 ## 0. Test data
 
@@ -91,7 +91,7 @@ Do these on a phone, signed in as the scout, on an open area. Allow location whe
 2. Tap **Add a prospect** and **Save** with nothing filled in.
 3. Add one with a pin outside the area: tap **I'm not there now: paste a pin** and paste `5.6037, -0.1870`.
 
-**Expected:** 1: under a minute, and Test Canoes is in the list under **Found**. If you aren't near the area, the pin says "Outside your open areas": paste a pin inside it instead. 2: "Give it a name." 3: "That pin is outside your open areas."
+**Expected:** 1: the form offers nine kinds, from **On the water** to **Places to stay**; it takes under a minute, and Test Canoes is in the list under **Found**. If you aren't near the area, the pin says "Outside your open areas": paste a pin inside it instead. 2: "Give it a name." 3: "That pin is outside your open areas."
 
 ### B2. A day with no signal · 6 min · sysadmin
 **Steps:**
@@ -255,3 +255,175 @@ Do B4 first, so Test Canoes has a sent pack. You must not be the scout who sent 
 3. Set it back to **Goes back to the scout**.
 
 **Expected:** 2: one record, "What a scout's pack offers didn't pass when it was tried in person", at its first step. **In the atlas** opens which one. Neither the business's name nor anything you wrote for the scout is in it.
+
+## D. Field reports and check-ins, on the scout's phone
+
+First, as a sys-admin: put yourself on the duty roster in **Trip days**, with a number on staging's list of numbers that may get texts. In **System → Scouts**, in **Field reports and check-ins**, choose **On**, give a reason and save. Reload the scout's page.
+
+### D1. Off, there is nothing · 2 min · sysadmin
+**Steps:**
+1. Before switching it on, open the scout's page. Switch it on and reload.
+
+**Expected:** off: no **Check in for today** and no **Report a problem**. On: both, and **Add a prospect** still beside it.
+
+### D2. Check in and out · 4 min · sysadmin
+**Steps:**
+1. Tap **Check in for today**, then **Check in** with nothing filled in. Write `Atimpoku`, and `12` as the number. Then your own number.
+2. Look at **Trip days → From the field**.
+3. Tap **I'm back: check out**. Check in again.
+
+**Expected:** 1: "Say where you are going.", then "Give a number we can ring you on, like 024 123 4567." Then the phone asks for your location, and the list says "You're out until 18:00" (or two hours from now, late in the day). 2: your scout under **Out now**, with **Ring** and **Where they checked in**. 3: it is gone from there. The second time your number is filled in.
+
+### D3. Not sent yet · 4 min · sysadmin
+**Steps:**
+1. In flight mode, check in. Read the card. Turn the signal back on.
+2. In flight mode, check out. Read the card. Turn the signal back on.
+
+**Expected:** 1: "Not sent yet, so nobody knows you are out." It goes by itself when the signal is back. 2: "You checked out. Not sent yet." with the time somebody is called if it hasn't gone. Then only **Check in for today**.
+
+### D4. A safety report with no signal · 5 min · sysadmin
+**Steps:**
+1. In flight mode, add a prospect with a photo. Then tap **Report a problem**, **Safety**, and send it with nothing written.
+2. Turn the signal back on and watch the phone on the roster.
+
+**Expected:** 1: the numbers to ring show before anything else is asked, 112 first. The list says "Not sent yet: nobody has been called", with the numbers. 2: the roster's phone gets "SAFETY report from" and the scout's first name within a few seconds, even if the photo is still going. The card says "Sent: nobody has said they have it yet".
+
+### D5. The other kinds · 4 min · sysadmin
+**Steps:**
+1. **Report a problem**, **A partner**, then send it. Choose **Today** and send it. Take a photo and send it.
+2. Tap **Share where I am** on another, then send it.
+
+**Expected:** 1: "Say how urgent it is.", then "Write what happened, or take a photo." With the photo it goes, and **Your reports** says "Sent to us". 2: "Where you are goes with it", and the page has **Where they were**. The first has none.
+
+## E. From the field, on duty
+
+### E1. Take the call · 3 min · sysadmin
+**Steps:**
+1. After D4, open the link in the text and tap **I've got it**.
+
+**Expected:** **From the field** opens. The report says who has it and how long the answer took. The scout's list says "Somebody has it".
+
+### E2. Close a safety report · 2 min · sysadmin
+**Steps:**
+1. Tap **Close it** on it. Leave the box empty, then write what was done.
+
+**Expected:** empty, the button can't be pressed. Then it is closed, with your name and words under **Closed in the last 30 days**, and the scout's list says "Sorted".
+
+### E3. Somebody isn't back · 10 min · sysadmin
+**Steps:**
+1. Set **Not checked out: call whoever is on duty after** to 5 minutes. Check in as the scout with a time back two minutes from now, and wait.
+2. Tap **I've got it**, then **They are safe** and say how you know. Put the setting back to 30.
+
+**Expected:** 1: about seven minutes later the roster's phone gets a text with the scout's first name and "hasn't checked out", and nothing of where they went. **From the field** has them in red with **Ring**. 2: they are off the list, and nobody else is called.
+
+### E4. An issue · 3 min · sysadmin
+**Steps:**
+1. Send a report about **Our site or app** with a note that has a phone number in it. Tap **Open an issue**, read the words and open it.
+
+**Expected:** the page says "Issue #" and its number. On GitHub it has the label `field-report` and a link back, "[number]" where the phone number was, and nothing about who sent it or where.
+
+### E5. Who has which · 3 min · sysadmin
+**Steps:**
+1. In **System → Scouts**, under **Who has which field reports**, look for Safety. Give **A partner** to **Whoever is on duty**, with a reason.
+2. As somebody on the roster who isn't a sys-admin, open **From the field**.
+
+**Expected:** 1: there is no choice for Safety; the line above says it always calls whoever is on duty. Saving needs two-step sign-in. 2: safety, guests' and partners' reports, and no reports about our site.
+
+## F. System → Scouts' pay
+
+Needs a scout with two packs waiting for their call (C1), and two-step sign-in on your own account. Staging uses test keys: no money moves.
+
+### F1. Off, and switched on · 3 min · sysadmin
+**Steps:**
+1. Pass the call of the first pack (C3). Open **System → Scouts' pay** and tap **Build the list now**.
+2. At the bottom set **Work out scouts' pay** to **On**, and save with a reason. Tap **Build the list now** again.
+
+**Expected:** 1: "Scouts' pay is switched off", and "Nothing new was earned". 2: saved. Still "Nothing new was earned": that fee came before it was on.
+
+### F2. A verified partner · 3 min · sysadmin
+**Steps:**
+1. Pass the call of the second pack. In **Scouts' pay** tap **Build the list now**, twice.
+2. Tap **See the lines** on their payout.
+
+**Expected:** 1: "1 line added to 1 payout", then "Nothing new was earned". The scout has a line "Verified partner:" with the business's name, GH₵80.00. 2: the same line, and what earned it.
+
+### F3. Take the fee back · 3 min · sysadmin
+**Steps:**
+1. Tap **Take back** on that line. Look at **Take it back** before you choose anything.
+2. Choose **Details proved false** and tap it.
+
+**Expected:** 1: the button can't be pressed. 2: "Fee taken back". The fee is crossed out, with no **Take back**. A line under nothing, "Fee taken back:" with the business's name, is on the same payout. The payout comes to GH₵0.00 and can't be marked paid. "One fee taken back." is under the scout's name.
+
+### F4. Pay a scout by hand · 4 min · sysadmin
+**Steps:**
+1. Pass the call of another pack of theirs, and build the list.
+2. Tap **Mark paid**, type `TEST-1234` and confirm.
+3. Under **Monthly statement** choose the scout and this month, and tap **PDF**.
+
+**Expected:** 1: the payout comes to GH₵80.00. With withholding tax on in **System → Taxes**, and past its yearly amount, 7.5% of it is held back. 2: it moves to **Paid** with the reference, and its lines say "Paid" with the day. 3: a page headed with the scout's name: three lines, what was earned, what was paid.
+
+### F5. Who sees it · 2 min · sysadmin
+**Steps:**
+1. Sign in as someone on 82Brands' team who isn't a sys-admin. Look for **Scouts' pay**. Open `/admin/82brands/system/scout-pay`.
+2. As a host's owner, open **Payouts**.
+
+**Expected:** 1: it isn't in the menu, and the page isn't found. 2: no scout is on the list.
+
+### F6. Off again, and on · 3 min · sysadmin
+**Steps:**
+1. Pass the call of another pack while pay is on. Then set **Work out scouts' pay** to **Off** and save. Read the note at the top.
+2. Tap **Build the list now**.
+3. Pass the call of one more pack while it is off. Switch pay on again, and build the list.
+
+**Expected:** 1: "Scouts' pay is switched off", and that anything earned while it was on still joins the list. 2: "1 line added to 1 payout": the fee earned while it was on. 3: "Nothing new was earned": that one was earned while it was off.
+
+## G. Signing the agreement on a phone
+
+Needs a scout with a business whose pack is whole (B), two phones, and two-step sign-in on your own account. On staging only numbers on `NUXT_MESSAGES_ALLOWLIST` get a text: use one of those as the partner's.
+
+### G1. Off, then on · 4 min · sysadmin
+**Steps:**
+1. As the scout, open the business. As yourself, open **System → Agreements**.
+2. Set **Sign on a phone** to **On** and save with a reason. As the scout, open the business again.
+3. In **Agreements** add the scout's own number, and look at the business once more.
+
+**Expected:** 1: the scout's page has no **The agreement**. Yours says "Signing on a phone is off". 2: "Not ready to sign": "Ask us to add your own number first, in System → Agreements." 3: "Not signed yet", with a button **Open it for** and the business's name.
+
+### G2. The partner signs · 6 min · sysadmin
+**Steps:**
+1. As the scout tap **Open it for …**, then **Sign on this phone**.
+2. Tap **Text me a code** before you tick anything.
+3. Tick each line, type a full name and tap **Text me a code**. Type six wrong numbers and tap **Sign it**.
+4. Type the numbers from the text and tap **Sign it**. Reload the page.
+
+**Expected:** 1: "Partner agreement", a note that it is a draft, twelve numbered parts, and a schedule with the pack's prices as "We pay you". 2: it says how many lines still have no tick, and goes to the first. 3: a text comes to the partner's phone, not the scout's. "That code isn't right. Look at the text again." 4: "You have signed", also after the reload, with no name and none of the words.
+
+### G3. The scout's own number is refused · 4 min · sysadmin
+**Steps:**
+1. On another whole business put the scout's own number as the one to ring. Look under **The agreement**.
+2. Put the partner's number back and open the agreement. In **Agreements** add the partner's number as another scout's. On the agreement tap **Text me a code** with everything filled in. Then change that scout's number: use a spare partner's number for this, as it stays refused.
+
+**Expected:** 1: "That is one of our own numbers. Put the partner's own there." 2: "The number we have for you is one of ours. The scout has to put your own there first." No text comes.
+
+### G4. What changed ends it · 3 min · sysadmin
+**Steps:**
+1. Open the agreement for a business. As the scout, take the pack back, change a price and send it again.
+2. Reload the agreement.
+
+**Expected:** 2: "This link has ended". The business's page offers a new one.
+
+### G5. Nothing on sale before we sign · 5 min · sysadmin
+**Steps:**
+1. In **Agreements** tap **Read and sign** on E2's business before anybody rang them. Then take its pack through **Packs to check** and put it in Catalogue. Open the product and try to publish it.
+2. In **Agreements** tap **Read and sign** on it. Choose the partner, type your name, tick the box and tap **Sign it**.
+3. Open the link in the text the partner gets. Tap **PDF** on the page.
+4. Publish the product.
+
+**Expected:** 1: "We haven't rung them on the number the code went to", with nothing to sign. Then "Not ready to publish": "The partner signed the agreement and we haven't: System → Agreements". 2: "Signed by both. Their copy is on its way". 3: the same PDF both times: the words, the schedule, both names with the time, and a fingerprint. 4: once its other checks pass, it goes on sale.
+
+### G6. Who can't · 3 min · sysadmin
+**Steps:**
+1. Sign in as someone on 82Brands' team who isn't a sys-admin, and look for **Agreements**.
+2. Change one letter near the end of an agreement's link and open it.
+
+**Expected:** 1: it isn't in the menu, and `/admin/82brands/system/agreements` isn't found. 2: the page isn't found.

@@ -269,6 +269,8 @@ try {
   same(`${again.guests} ${again.companies}`, '3333 0', 'guests and companies who came back')
   same((await read('group_loop_6m', '2019-04-30'))[''], 100, 'one trip, one person who then planned their own')
   same((await read('group_loop_6m', '2019-04-19'))[''], 0, 'and none before they did')
+  const wentOn = (await at('group_loop_6m', '2019-04-30')).people
+  same(`${wentOn.top} of ${wentOn.bottom}: ${wentOn.value}`, '1 of 2: 5000', 'and of the two people on it, neither of whom had planned one, the share who then did (#1100)')
   const channels = await read('channel_dependency', '2019-04-30')
   same(`${channels['']} ${channels['channel:airbnb']} ${channels['channel:instagram']} ${channels['channel:whatsapp'] ?? 'none'} ${channels.direct}`, '2857 2857 1429 none 5714', 'channels: the largest, Airbnb\'s two, Instagram; a friend\'s invite is direct')
   const asks = await read('partner_answers', '2019-04-30')
@@ -321,7 +323,7 @@ try {
   const [noCosts, noCash] = [(await at('cash_reserve', '2019-04-10'))[''], (await at('cash_reserve', '2019-05-10'))['']]
   check(noCosts.why === 'needs_costs' && noCash.why === 'needs_cash', `the cash reserve: ${noCosts.words} (January), ${noCash.words} (the last is over a week old)`)
   const latest = (await admin('GET', API)).json.measures
-  check(latest.length === 40 && latest.every(m => /^R\d+$/.test(m.rule) && m.parts.length > 0 && m.parts.every(p => (p.value === null) === !!p.why)), `all 40 measures have an answer, each a value or why not (${latest.length})`)
+  check(latest.length === 41 && latest.every(m => /^R\d+$/.test(m.rule) && m.parts.length > 0 && m.parts.every(p => (p.value === null) === !!p.why)), `all 41 measures have an answer, each a value or why not (${latest.length})`)
   check(latest.find(m => m.measure === 'partner_concentration_90d') && (await at('partner_concentration_90d', '2019-04-30'))[`partner:${p1}`].name === 'Dodi World', 'a partner is shown by name')
 
   console.log('== working out again changes nothing')

@@ -10,12 +10,13 @@ import type { ScoutCheck } from './verify'
 
 /**
  * What a prospect offers. The kinds are data (`atlas_category`, #1109, D454):
- * the server gives them to the phone, and these eight, the ones they began
- * as, are what a phone goes by until it has heard them.
+ * the server gives them to the phone, and these nine, the ones the
+ * migrations make (Places to stay came last, D486), are what a phone goes by
+ * until it has heard them.
  */
 export type ProspectCategory = string
 export interface ScoutCategory { key: ProspectCategory, name: string, /** Offered no more; what is in it keeps its name */ retired: boolean }
-export const FIRST_CATEGORIES: ScoutCategory[] = ([['water', 'On the water'], ['craft', 'Craft'], ['food', 'Food'], ['farm', 'Farm'], ['culture', 'Culture'], ['nature', 'Nature'], ['nightlife', 'Nightlife'], ['play', 'Play']] as const).map(([key, name]) => ({ key, name, retired: false }))
+export const FIRST_CATEGORIES: ScoutCategory[] = ([['water', 'On the water'], ['craft', 'Craft'], ['food', 'Food'], ['farm', 'Farm'], ['culture', 'Culture'], ['nature', 'Nature'], ['nightlife', 'Nightlife'], ['play', 'Play'], ['stay', 'Places to stay']] as const).map(([key, name]) => ({ key, name, retired: false }))
 export const categoryName = (key: string, all: ScoutCategory[]) => all.find(c => c.key === key)?.name ?? 'Something else'
 
 export const PROSPECT_STATUSES = { found: 'Found', talking: 'Talking', agreed: 'Agreed', declined: 'Said no' } as const

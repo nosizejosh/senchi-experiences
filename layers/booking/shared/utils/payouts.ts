@@ -141,7 +141,8 @@ export interface Statement {
   partner: string
   /** Whose statement it is; a partner's unless said. `host`: what 82Brands pays the host for its own stops (#730, D328) */
   /** `organiser`: a tour organiser's share (#992), paid as an affiliate's */
-  payee?: 'partner' | 'affiliate' | 'organiser' | 'host'
+  /** `scout`: a scout's pay (#1107) */
+  payee?: 'partner' | 'affiliate' | 'organiser' | 'host' | 'scout'
   from: string
   to: string
   rows: { onDate: string, bookingCode: string, label: string, kind: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, payout: string, status: string, paidOn: string | null, method: string | null, reference: string | null, /** A host's own stop (#730): its price, and the taxes in it */ grossPesewas?: number | null, taxesPesewas?: number | null, /** 82Brands' commission on it (#731) */ chargePercent?: number | null, chargePesewas?: number | null }[]
@@ -150,7 +151,7 @@ export interface Statement {
   payouts?: { code: string, duePesewas: number, whtRateBp: number, withheldPesewas: number, /** From checkout (#67) */ splitPesewas?: number, /** A host's subscription (#731), and the months it was for */ chargePesewas?: number, charges?: { month: string, amountPesewas: number }[], sentPesewas: number, status: string }[]
 }
 
-const KIND = { delivered: 'Delivered', late_cancel: 'Late cancellation', affiliate: 'Affiliate share' } as Record<string, string>
+const KIND = { delivered: 'Delivered', late_cancel: 'Late cancellation', affiliate: 'Affiliate share', base: 'Base', transport: 'Transport and data', partner: 'Verified partner', first_booking: 'First booking', claw_back: 'Taken back' } as Record<string, string>
 const HOW = { manual: 'mobile money', paystack: 'Paystack transfer', split: 'Paystack at checkout' } as Record<string, string>
 
 /** The statement as CSV: one row per stop, amounts in cedis, then the totals */
@@ -180,6 +181,7 @@ export const PDF_LINE = 98
 
 /** The statement as fixed-width lines for the PDF: each stop on one line, how it was paid on the next, then its reference */
 export function statementLines(st: Statement): string[] {
+  if (st.payee === 'scout') return scoutStatementLines(st)
   const head = `${'Date'.padEnd(11)}${'Booking'.padEnd(13)}${'Stop'.padEnd(30)}${'Units'.padStart(6)}${'Rate'.padStart(11)}${'Keeps'.padStart(7)}${'Amount GHS'.padStart(13)}`
   const rows = st.rows.flatMap(r => [
     `${r.onDate.padEnd(11)}${cut(r.bookingCode, 12)} ${cut(`${r.kind === 'late_cancel' ? '(cancelled) ' : ''}${r.label}`, 29)} ${String(r.units).padStart(6)}${grouped(r.unitNetPesewas).padStart(11)}${`${r.keepsPercent}%`.padStart(7)}${grouped(r.amountPesewas).padStart(13)}`,
@@ -234,5 +236,33 @@ export function statementLines(st: Statement): string[] {
           'the list is built every Monday, so the month\'s last days may join after it ends.',
           'Late cancellation: the share of the stop the partner keeps under the agreement.']),
     'Amounts in Ghana cedis.'
+  ]
+}
+
+const taxLines = (st: Statement, total: (label: string, p: number) => string) => (st.payouts ?? []).filter(p => p.withheldPesewas).flatMap(p => [
+  total(`${p.code}: due`, p.duePesewas), total(`  withholding tax ${(p.whtRateBp / 100).toFixed(2).replace(/\.?0+$/, '')}%`, -p.withheldPesewas), total(`  ${p.status === 'paid' ? 'sent' : 'to send'}`, p.sentPesewas)])
+
+/** A scout's (#1107): what earned each line takes the width a stop's units and rate do */
+function scoutStatementLines(st: Statement): string[] {
+  const wide = 66
+  const row = (day: string, what: string, amount: string) => `${day.padEnd(11)}${cut(what, wide)}${amount.padStart(14)}`
+  const total = (label: string, p: number) => `${label.padEnd(11 + wide)}${grouped(p).padStart(14)}`
+  const rule = '-'.repeat(11 + wide + 14)
+  const tax = taxLines(st, total)
+  return [
+    `Scout: ${st.partner}`, `From: ${st.host}`, `Period: ${st.from} to ${st.to}`, '',
+    row('Date', 'What earned it', 'Amount GHS'), rule,
+    ...(st.rows.length
+      ? st.rows.flatMap(r => [
+          row(r.onDate, r.label.slice(0, wide - 1), grouped(r.amountPesewas)),
+          // A long name goes on under itself, so why a fee was taken back is never cut off
+          ...(r.label.length >= wide ? [`${' '.repeat(11)}${r.label.slice(wide - 1)}`.slice(0, PDF_LINE)] : []),
+          `${' '.repeat(11)}${[r.bookingCode, !r.payout ? 'not on a payout yet' : `${r.payout}: ${r.paidOn ? `paid ${r.paidOn} by ${HOW[r.method ?? ''] ?? 'hand'}, ref ${r.reference}` : 'not paid yet'}`].filter(Boolean).join(' - ')}`.slice(0, PDF_LINE)
+        ])
+      : ['Nothing earned this month.']),
+    rule, total('Earned in the month', st.totals.owedPesewas), total('Paid', st.totals.paidPesewas), total('Still owed', st.totals.stillOwedPesewas),
+    ...(tax.length ? ['', 'Withholding tax, held back for GRA (a credit against your income tax):', ...tax] : []),
+    '', 'The base, transport and data are dated the last day of their month, and a first booking the day it',
+    'was completed. A fee taken back is dated that day, and comes off the next payout.', 'Amounts in Ghana cedis.'
   ]
 }

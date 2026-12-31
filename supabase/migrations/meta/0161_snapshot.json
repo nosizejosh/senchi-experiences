@@ -1,5 +1,5 @@
 {
-  "id": "3bbaf6aa-843e-4629-8c5b-b88c62d6ee5a",
+  "id": "ffc20022-e72b-4351-a722-15a60c8c086f",
   "prevId": "e02b3bba-1199-4537-98b1-9b7e872d0c21",
   "version": "7",
   "dialect": "postgresql",
@@ -6890,6 +6890,13 @@
           "notNull": true,
           "default": 0
         },
+        "organiser_reward_pesewas": {
+          "name": "organiser_reward_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "in_stay_pesewas": {
           "name": "in_stay_pesewas",
           "type": "integer",
@@ -7274,6 +7281,10 @@
         "booking_discount_check": {
           "name": "booking_discount_check",
           "value": "\"booking\".\"discount_pesewas\" >= 0 and (\"booking\".\"discount_pesewas\" = 0 or \"booking\".\"promo_code\" is not null)"
+        },
+        "booking_organiser_reward_check": {
+          "name": "booking_organiser_reward_check",
+          "value": "\"booking\".\"organiser_reward_pesewas\" between 0 and \"booking\".\"discount_pesewas\""
         },
         "booking_attribution_check": {
           "name": "booking_attribution_check",
@@ -21379,49 +21390,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "desk_may_read": {
-          "name": "desk_may_read",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "reading": {
-          "name": "reading",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paper": {
-          "name": "paper",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_on": {
-          "name": "expires_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "confirmed_at": {
-          "name": "confirmed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "confirmed_by": {
-          "name": "confirmed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -21461,19 +21429,6 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "field_photo_confirmed_by_user_id_fk": {
-          "name": "field_photo_confirmed_by_user_id_fk",
-          "tableFrom": "field_photo",
-          "tableTo": "user",
-          "columnsFrom": [
-            "confirmed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "field_photo_prospect_same_org_fk": {
           "name": "field_photo_prospect_same_org_fk",
           "tableFrom": "field_photo",
@@ -21497,14 +21452,6 @@
         "field_photo_kind_check": {
           "name": "field_photo_kind_check",
           "value": "\"field_photo\".\"kind\" in ('photo', 'licence', 'insurance')"
-        },
-        "field_photo_paper_check": {
-          "name": "field_photo_paper_check",
-          "value": "(\"field_photo\".\"paper\" is null or \"field_photo\".\"paper\" in ('gta_licence', 'boat_registration', 'insurance', 'vehicle_roadworthy', 'food_hygiene', 'other')) and (\"field_photo\".\"kind\" <> 'photo' or (\"field_photo\".\"reading\" is null and \"field_photo\".\"paper\" is null))"
-        },
-        "field_photo_confirmed_check": {
-          "name": "field_photo_confirmed_check",
-          "value": "(\"field_photo\".\"confirmed_at\" is null) = (\"field_photo\".\"paper\" is null) and (\"field_photo\".\"expires_on\" is null or \"field_photo\".\"confirmed_at\" is not null)"
         }
       },
       "isRLSEnabled": false

@@ -13,4 +13,4 @@ Adapted from Matt Pocock's `diagnosing-bugs` skill (MIT, see `../THIRD_PARTY.md`
 4. **Write 3 to 5 ranked, falsifiable hypotheses** ("if X is the cause, changing Y makes it go away"). Show them to Josh if he's there; don't wait if he isn't.
 5. **Probe one variable at a time.** Tag temporary logs `[DEBUG-<4 chars>]` so one grep removes them all. Never log guest phones or emails. For slowness, measure first (Lighthouse, timings), then bisect.
 6. **Fix with a regression check at the right seam:** where the bug actually happens. A unit test that can't reach the real chain gives false confidence; then the check goes in the smoke test or a check script (CLAUDE.md rule 5). Show it red without the fix, then green (D86).
-7. **Clean up:** the loop is green, no `[DEBUG-` left, and the cause is stated in the commit and in `docs/learnings.md` if it cost more than an hour or got past the smoke test.
+7. **Clean up:** the loop is green, no `[DEBUG-` left, and the cause is stated in the commit and, if it cost more than an hour or got past the smoke test, in a new file in `docs/learnings/` (D487).

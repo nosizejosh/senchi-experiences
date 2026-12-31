@@ -1,4 +1,5 @@
-import { requireHostAccess, routeId } from '../../../../../../../catalogue/server/utils/hostCatalogue'
+import { routeId } from '../../../../../../../catalogue/server/utils/hostCatalogue'
+import { requirePayoutAccess } from '../../../../../utils/payoutAccess'
 import { checkPayout, PayoutError } from '../../../../../utils/payoutList'
 
 /**
@@ -7,7 +8,7 @@ import { checkPayout, PayoutError } from '../../../../../utils/payoutList'
  * going. The host's owners and admins, or a sys-admin. Moves no money.
  */
 export default defineEventHandler(async (event) => {
-  const access = await requireHostAccess(event, { write: true })
+  const access = await requirePayoutAccess(event, { write: true })
   try {
     return await checkPayout(access.org.id, routeId(event), access.user.id)
   }

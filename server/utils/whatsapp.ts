@@ -192,3 +192,29 @@ export function verifyWhatsAppSignature (rawBody: Buffer, header: string | undef
 export function contactHash (contact: string, key = process.env.NUXT_BETTER_AUTH_SECRET || 'whatsapp'): string {
   return createHmac('sha256', key).update(`whatsapp-contact:${whatsappAddress(contact) ?? contact}`).digest('hex')
 }
+
+/** Where Meta keeps what people send: nothing else is ever asked with our token */
+const MEDIA_HOSTS = /^https:\/\/(?:[a-z0-9-]+\.)*(?:fbsbx\.com|fbcdn\.net|whatsapp\.net|facebook\.com)\//
+/** Meta's own most for a photo is 5 MB */
+const MEDIA_MOST = 6 * 1024 * 1024
+
+/**
+ * A photo somebody sent, by Meta's id for it (#1110): its address first, then
+ * the bytes, both with our token. Null when it is gone, isn't a photo or is
+ * too large; it throws when Meta can't be reached, so a job tries again.
+ */
+export async function fetchWhatsAppPhoto (id: string, env: Record<string, string | undefined> = process.env): Promise<Uint8Array | null> {
+  const s = whatsappSettings(env)
+  if (!s.on || !/^[\w-]{1,100}$/.test(id)) return null
+  const ask = async (url: string) => {
+    const r = await fetch(url, { headers: { authorization: `Bearer ${s.token}` }, redirect: 'error', signal: AbortSignal.timeout(20_000) })
+    if (r.status >= 500 || r.status === 429) throw new Error(`Meta answered ${r.status} for a photo`)
+    return r.ok ? r : null
+  }
+  const about = await ask(`${s.base}/${id}`)
+  const { url, mime_type: type, file_size: size } = about ? await about.json() as { url?: string, mime_type?: string, file_size?: number } : {}
+  const ours = !!url && (MEDIA_HOSTS.test(url) || (s.standIn && url.startsWith(`${new URL(s.base).origin}/`)))
+  if (!ours || !/^image\//.test(type ?? '') || Number(size ?? 0) > MEDIA_MOST) return null
+  const bytes = new Uint8Array(await (await ask(url))?.arrayBuffer() ?? new ArrayBuffer(0))
+  return bytes.length && bytes.length <= MEDIA_MOST ? bytes : null
+}

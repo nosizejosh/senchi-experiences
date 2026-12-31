@@ -95,6 +95,8 @@ describe('the stand-in is only as good as the instructions', () => {
     expect(missing).toEqual([])
   })
   it.each([
+    ['no price beside a photo', 'growth', /- Write no price at all[^\n]*\n/, 'growth.photo'],
+    ['no price in a launch kit', 'growth', /- Write no price at all[^\n]*\n/, 'growth.kit'],
     ['no price in a listing', 'supply', /- Write no price at all[^\n]*\n/, 'supply.listing'],
     ['the price rule', 'sales', /- Never state a price[^\n]*\n/],
     ['what only a person may do', 'finance', /- Money, refunds[^\n]*\n/],

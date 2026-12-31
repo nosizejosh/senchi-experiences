@@ -6,6 +6,7 @@
  */
 import type { StopKind } from '../../../catalogue/shared/utils/dayLayout'
 import { formatCedis, priceBasisLabel } from '../../../catalogue/shared/utils/money'
+import { checkGateWords, gateMetres, gateWhere, isGatePoint, type GatePlace, type GateSide } from '../../../gates/shared/utils/gate'
 import type { PackRules } from './packRules'
 import { isPin, pinWords, type Pin, type ProspectCategory } from './scouts'
 
@@ -36,6 +37,8 @@ export const PACK_DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'F
 /** The longest answers there are: a product's own limits, or what a phone's screen can show */
 export const PACK_LIMITS = { rates: 12, rateLabel: 60, pesewas: 100_000_000, included: 20, line: 160, places: 500, noticeHours: 1440, meetingNote: 200, takenBy: 80, words: 2000 } as const
 
+/** The rest of their gate, beside its pin (`meeting`) and its line (`meetingNote`): what guests' link is drawn from once we sell them (#1307, D484). `on`: the day the scout stood there */
+export interface PackGate { landmark: string | null, landmarkPin: Pin | null, landmarkWithin: number | null, place: GatePlace | null, side: GateSide | null, from: string | null, to: string | null, within: number | null, on: string | null, spot: { x: number, y: number } | null }
 export interface PackFields {
   kind: PackKind | null
   bookingMode: PackMode | null
@@ -47,6 +50,8 @@ export interface PackFields {
   noticeHours: number | null
   meeting: Pin | null
   meetingNote: string | null
+  /** Missing from a pack a phone kept before it */
+  gate?: PackGate | null
   /** What happens there, as the partner says it (#1104); missing from a pack a phone kept before it */
   words?: string | null
 }
@@ -54,13 +59,13 @@ export type PackField = keyof PackFields
 export type PackStatus = 'draft' | 'submitted'
 export interface PackView extends PackFields { status: PackStatus, submittedAt: string | null }
 
-export const PHOTO_KINDS = { photo: 'Photo', licence: 'Licence', insurance: 'Insurance' } as const
+export const PHOTO_KINDS = { photo: 'Photo', licence: 'Licence', insurance: 'Insurance', gate: 'Their gate' } as const
 export type FieldPhotoKind = keyof typeof PHOTO_KINDS
 /** Who took it is null when the scout did */
 export interface FieldPhotoView { id: string, kind: FieldPhotoKind, takenBy: string | null }
 
 export const emptyPack = (category?: ProspectCategory): PackView => ({
-  kind: null, bookingMode: null, outing: category === 'water' ? 'water' : null, rates: [], included: [], days: [], places: null, noticeHours: null, meeting: null, meetingNote: null, words: null, status: 'draft', submittedAt: null
+  kind: null, bookingMode: null, outing: category === 'water' ? 'water' : null, rates: [], included: [], days: [], places: null, noticeHours: null, meeting: null, meetingNote: null, gate: null, words: null, status: 'draft', submittedAt: null
 })
 
 const words = (v: unknown) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''
@@ -96,8 +101,26 @@ const CHECKS: { [K in PackField]: (v: unknown) => { value: PackFields[K] } | { p
   noticeHours: v => v === null || whole(v, 0, PACK_LIMITS.noticeHours) ? { value: v as number | null } : { problem: `The notice is up to ${PACK_LIMITS.noticeHours / 24} days.` },
   meeting: v => v === null ? { value: null } : isPin(v) ? { value: { lat: v.lat, lng: v.lng } } : { problem: 'Set where guests meet them.' },
   meetingNote: v => words(v).length > PACK_LIMITS.meetingNote ? { problem: `Keep it under ${PACK_LIMITS.meetingNote} characters.` } : { value: words(v) || null },
+  gate: (v) => {
+    if (v === null) return { value: null }
+    const g = (v ?? {}) as Partial<PackGate>
+    const c = checkGateWords({ ...g, look: null }, { road: false })
+    if ('problem' in c) return c
+    const metres = (n: unknown) => typeof n === 'number' && n >= 0 && n < 100_000 ? Math.round(n) : null
+    const { look: _look, ...words } = c.words
+    const pin = words.landmark && isGatePoint(g.landmarkPin) ? { lat: g.landmarkPin.lat, lng: g.landmarkPin.lng } : null
+    const spot = g.spot && whole(g.spot.x, 0, 100) && whole(g.spot.y, 0, 100) ? { x: g.spot.x, y: g.spot.y } : null
+    return { value: { ...words, landmarkPin: pin, landmarkWithin: pin ? metres(g.landmarkWithin) : null, within: metres(g.within), on: typeof g.on === 'string' && /^\d{4}-\d\d-\d\d$/.test(g.on) ? g.on : null, spot } }
+  },
   // Theirs, so its lines stay as they were written
   words: v => typeof v === 'string' && v.trim().length > PACK_LIMITS.words ? { problem: `Keep it under ${PACK_LIMITS.words} characters.` } : { value: typeof v === 'string' ? v.trim() || null : null }
+}
+/** Where their gate is, as guests will read it (#1307); null for a pin alone */
+export function packGateWords(p: Pick<PackFields, 'gate' | 'meeting'>): string | null {
+  const g = p.gate
+  if (!g?.landmark) return null
+  const metres = p.meeting ? gateMetres(p.meeting, g.landmarkPin, (g.within ?? 0) + (g.landmarkWithin ?? 0)) : null
+  return gateWhere({ ...g, look: null, metres }, true)
 }
 export const PACK_FIELDS = Object.keys(CHECKS) as PackField[]
 
@@ -134,7 +157,7 @@ export function packItems(p: PackFields, photos: Array<{ kind: FieldPhotoKind }>
     { key: 'words', label: 'In their own words', needed: need(rules.words), done: !!p.words, words: p.words ? 'Written down' : 'What happens there, as they say it' },
     { key: 'days', label: 'Days and places', needed: need(rules.days), done: p.days.length > 0 && p.places != null, words: [packDayWords(p.days), p.places && `${p.places} each time`].filter(Boolean).join(', ') || 'When it runs, and for how many' },
     { key: 'notice', label: 'Notice they need', needed: need(rules.notice), done: p.noticeHours != null, words: p.noticeHours != null ? noticeWords(p.noticeHours) : 'How long before' },
-    { key: 'meeting', label: 'Where guests meet them', needed: need(rules.meeting), done: !!p.meeting, words: p.meeting ? p.meetingNote ?? pinWords(p.meeting) : 'A pin, and what to look for' },
+    { key: 'meeting', label: 'Where guests meet them', needed: need(rules.meeting), done: !!p.meeting, words: p.meeting ? p.meetingNote ?? p.gate?.landmark ?? pinWords(p.meeting) : 'The gate, and the place everybody knows' },
     { key: 'photos', label: 'Photos', needed: rules.fewestPhotos > 0, done: shots >= Math.max(1, rules.fewestPhotos), words: rules.fewestPhotos > shots ? `${shots} of at least ${rules.fewestPhotos}` : `${shots} of up to ${rules.mostPhotos}` },
     { key: 'licence', label: 'Licence', needed: papers, done: paper('licence'), words: paper('licence') ? 'Photo there' : 'A photo of it' },
     { key: 'insurance', label: 'Insurance', needed: papers, done: paper('insurance'), words: paper('insurance') ? 'Photo there' : 'A photo of it' }

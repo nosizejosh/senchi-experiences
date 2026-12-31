@@ -34,7 +34,7 @@ A guest may instead ask to move your stop to the next day, to swap another stop 
 
 On the day of a stop, your **Home** shows **Today** first: each of your stops, with buttons the guest sees as you tap them, with the time.
 
-- **A pick-up:** before you leave, choose how far you are (10, 20, 30, 40 or 60 minutes) and tap **On my way**. Then **I've arrived** when you're at the gate, and **Picked up** when they're in the car. If there's no **I've arrived** or **Picked up** 15 minutes after the pick-up time (82Brands can change this), the guest is told they haven't heard from you, with your business number to call and a person to ask on WhatsApp.
+- **A pick-up:** before you leave, choose how far you are (10, 20, 30, 40 or 60 minutes) and tap **On my way**. Then **I've arrived** when you're at the gate, and **Picked up** when they're in the car. If there's no **I've arrived** or **Picked up** 15 minutes after the pick-up time (82Brands can change this), the guest is told they haven't heard from you, with your business number (or your driver's, where 82Brands has switched that on) to call and a person to ask on WhatsApp.
 - **An airport pick-up:** the card shows the flight, when it lands and who's on it; the pick-up time is the landing time. Track the flight and tap as for any pick-up. Each arrival on a booking is its own card. When it says **shares cars with the flights landing 16:20 to 16:45**, those flights ride together: the first card has the cars and your pay, the others say 0 cars, and you set off once the last flight is in.
 - **An airport drop-off:** the time on the card is when your car leaves, worked back from the flight it shows ("Flight KL 590, leaves 21:40"). Each flight is its own card.
 - **Any other stop:** **Guests arrived**, **Boarding** and **Back**. Guests can check in themselves too; you'll see "The guest checked in" with the time.
@@ -63,9 +63,32 @@ Questions about a trip go to 82Brands.
 
 If you run pick-ups, **Drivers** in the menu lists yours from today on. **Add the driver** with a name, phone number and car, colour and plate included, by 08:00 on the day at the latest. For a pick-up before 08:00, do it the evening before.
 
-We send the guest the details at 18:00 the day before, or at once if you add them after that. **Guest told** shows when they have them. **Change the driver** sends the new ones. Owners and admins can add them; members can read them.
+We send the guest the details at 18:00 the day before, or at once if you add them after that. **Guest told** shows when they have them. Where 82Brands has switched it on, the guest's booking page on the day and the morning message show your driver's number instead of your business number. **Change the driver** sends the new ones. Owners and admins can add them; members can read them.
 
 Hosts have the same page for their own pick-ups, and for partners who have no login here.
+
+When a guest pinned their own gate, their pick-up says so. On the day, an owner or admin taps **Get the guest's gate** and sends the link to the driver. It is the guest's home: send it to nobody else. It works until the trip is over, for the ride home too. If the ride moves to another day, get a new link then.
+
+## Your gate
+
+One link shows anyone the way to your gate: a photo of it, and how far it is past a place everybody knows. Guests, drivers and family open it with no sign-in.
+
+1. Stand at your gate with your phone and open **Your gate** in the menu.
+2. Tap **Take the photo**. That takes the pin too. Leave out people. Tap the photo to put the ring on the gate.
+3. Name a place near you that everybody knows, then say if your gate is before it, across from it or after it, and on which side.
+4. Say what to look for, in one line: "Blue gate. Hoot twice."
+5. Tap **Make my link**, then **Send on WhatsApp**.
+
+**Want it to say how many metres?** Next time you pass that place, stop there and tap **I'm at** it.
+
+| It says | Do this |
+| --- | --- |
+| Only sure to within 140 m | Step out from under the roof or trees and tap **Try again** |
+| This is 12 km from Senchi | You may not be at the gate. If you are, tap **Yes, pin it here** |
+| Your phone isn't sharing where you are | Allow location, or paste the pin from your maps app |
+| It starts working when you go on sale | Nothing. Nobody can open it before then |
+
+**If your gate moves,** tap **Change it**. A new photo needs a new pin; if you only want a better photo, tap **The gate hasn't moved**. Every link you've sent shows the new one. An owner or admin can pin it; members can read it. If a host sent you a link to pin it, that works without signing in, for 14 days by default.
 
 ## Photos for the group
 

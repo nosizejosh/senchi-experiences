@@ -64,6 +64,7 @@ interface Option {
   photos?: Array<{ src: string, alt: string, credit?: string }>
   /** Where to meet, for directions and the calendar (#96) */
   meetingPoint?: string | null
+  meetAt?: MapPin | null
   /** Where it happens, for the drive from the airport (#540) */
   place?: { lat: number, lng: number } | null
   town?: string | null
@@ -96,6 +97,7 @@ interface StayPickOut { slug: string, name: string, partnerName: string, photo: 
 interface StayOptionOut { key: string, sleeps: number, why: string[], totalPesewas: number | null, /** At the company's price (#641) */ agreed?: boolean, picks: StayPickOut[], tight?: boolean, roomier?: { key: string, names: string[], morePesewas: number } | null }
 
 const route = useRoute()
+const directions = useDirections()
 const slug = computed(() => occasionAt(String(route.params.theme)))
 /** Build your own (#111): an empty day with the mood set, planned under this occasion; kept apart from its own plan on the phone */
 const own = readOwn(route.query.own)
@@ -1989,7 +1991,7 @@ useHead({ titleTemplate: null })
         <!-- Where to meet, with directions (#96) -->
         <p v-if="optionFor(pickedStop.product)?.meetingPoint" class="mt-2 text-sm">
           <span class="font-bold">Meeting point:</span> {{ optionFor(pickedStop.product)!.meetingPoint }}.
-          <a :href="mapsLink(optionFor(pickedStop.product)!.meetingPoint!)" target="_blank" rel="noopener" class="font-semibold text-theme-accent underline">Directions<span class="sr-only"> (opens maps)</span></a>
+          <a :href="directions(optionFor(pickedStop.product)!.meetingPoint!, optionFor(pickedStop.product)!.meetAt)" target="_blank" rel="noopener" class="font-semibold text-theme-accent underline">Directions<span class="sr-only"> (opens maps)</span></a>
         </p>
         <!-- Which day of the trip (#201): any stop but the transfer and the stay -->
         <div v-if="hasStay && !fixed(kindOf(pickedStop))" class="mt-4">

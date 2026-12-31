@@ -107,17 +107,23 @@ self.addEventListener('sync', (event) => {
   if (event.tag === TAG) event.waitUntil(self.navigator.locks ? self.navigator.locks.request(TAG, send) : send())
 })
 
-const holds = (held, later) => held === 'add' || held === 'place' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
+const holds = (held, later) => held === 'add' || held === 'place' || held === 'report' || held === 'check-in' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
 const isLater = status => status === 401 || status === 403 || status === 408 || status === 425 || status === 429 || status >= 500
 const FAILS_IN_A_ROW = 3
+/** What somebody's safety can hang on goes before the rest (#1108) */
+const goesFirst = kind => kind === 'report' || kind === 'check-in' || kind === 'check-out'
+/** 0 is a safety report: before all, and never waiting behind a day's most of the others */
+const turn = e => e.kind === 'report' && e.send?.body?.kind === 'safety' ? 0 : goesFirst(e.kind) ? 1 : 2
+const isField = kind => goesFirst(kind) || kind === 'report-photo'
+const isPicture = e => e.kind === 'photo' || e.kind === 'report-photo'
 
 /** In order, past what is held up: the page's own (phoneQueue.ts), tried by the same tests */
 async function inOrder(waiting, refused, deliver) {
   const held = refused.filter(e => e.kind !== 'send')
   const full = new Set()
   let failed = 0
-  for (const e of waiting) {
-    if (full.has(e.kind) || held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
+  for (const e of [...waiting].sort((a, b) => turn(a) - turn(b))) {
+    if ((full.has(e.kind) && turn(e)) || held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
     const went = await deliver(e)
     if (went === 'stop') return
     failed = went === 'held' ? failed + 1 : 0
@@ -130,21 +136,23 @@ async function inOrder(waiting, refused, deliver) {
 async function request(db, e) {
   const headers = { 'x-scout': e.user }
   let body
-  if (e.kind === 'photo') {
+  if (isPicture(e)) {
     const kept = await done(db.transaction('photos').objectStore('photos').get(e.send.photo.id))
     if (!kept) return null
     body = new FormData()
     body.set('id', e.send.photo.id)
-    body.set('kind', e.send.photo.kind)
-    if (e.send.photo.takenBy) body.set('takenBy', e.send.photo.takenBy)
+    if (e.kind === 'photo') {
+      body.set('kind', e.send.photo.kind)
+      if (e.send.photo.takenBy) body.set('takenBy', e.send.photo.takenBy)
     if (e.send.told) body.set('told', '1')
+    }
     body.set('photo', kept.blob, 'photo.jpg')
   }
   else if (e.send.body) {
     headers['content-type'] = 'application/json'
     body = JSON.stringify(e.send.body)
   }
-  return await fetch(`/api/scout/${e.slug}/${e.send.path}`, { method: e.send.method, credentials: 'same-origin', headers, body, signal: AbortSignal.timeout(e.kind === 'photo' ? 90000 : 30000) })
+  return await fetch(`/api/scout/${e.slug}/${e.send.path}`, { method: e.send.method, credentials: 'same-origin', headers, body, signal: AbortSignal.timeout(isPicture(e) ? 90000 : 30000) })
 }
 
 async function send() {
@@ -157,7 +165,7 @@ async function send() {
     let res
     try { res = await request(db, e) }
     catch (err) {
-      if (e.kind !== 'photo' || err.name !== 'TimeoutError') throw err
+      if (!isPicture(e) || err.name !== 'TimeoutError') throw err
       later = true
       return 'held'
     }
@@ -195,7 +203,7 @@ async function send() {
     }
     const tx = db.transaction(['queue', 'photos', 'stuck', 'home'], 'readwrite')
     tx.objectStore('queue').delete(e.seq)
-    if (taken && e.kind === 'photo') tx.objectStore('photos').delete(e.send.photo.id)
+    if (taken && isPicture(e)) tx.objectStore('photos').delete(e.send.photo.id)
     // The starter place it settled leaves the list, and a place of ours joins its own (#1306)
     const settled = taken ? e.kind === 'starter-gone' ? e.prospect : (e.kind === 'add' || e.kind === 'place') && e.send.body.starter : null
     const place = e.kind === 'place' || e.kind === 'place-again'
@@ -207,7 +215,9 @@ async function send() {
         if (!kept || kept.home.user !== e.user) return
         const home = { ...kept.home }
         if (settled && home.starter) home.starter = home.starter.filter(s => s.id !== settled)
-        if (view && place) home.ours = [view, ...(home.ours || []).filter(p => p.id !== view.id)]
+        // Reports and check-ins (#1108): the answer is all the phone keeps of them
+        if (view && isField(e.kind)) home.field = view
+        else if (view && place) home.ours = [view, ...(home.ours || []).filter(p => p.id !== view.id)]
         else if (view && e.kind !== 'starter-gone') home.prospects = [view, ...home.prospects.filter(p => p.id !== view.id)]
         homes.put({ ...kept, home })
       }

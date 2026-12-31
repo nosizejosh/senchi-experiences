@@ -90,6 +90,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       open.value = false
     }
   }, {
+    // Where guests meet them, pinned at the gate, and its link (#1307)
+    label: partnerOnly.value ? 'Your gate' : 'Partner gate',
+    icon: 'i-lucide-map-pin',
+    to: `/admin/${tenantSlug.value}/partner/gate`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
     label: partnerOnly.value ? 'Your money' : 'Partner money',
     icon: 'i-lucide-wallet',
     to: `/admin/${tenantSlug.value}/partner/money`,

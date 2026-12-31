@@ -115,7 +115,9 @@ try {
   await admin('PUT', `/api/admin/scouts/areas/${area}/scouts`, { scouts: [ama.id, both.id] })
 
   console.log('== in the queue once it is sent')
-  const boat = await sent(ama, 'Verify boat', {}, { contactName: WHO, contactPhone: PHONE })
+  // With where its gate is, and the pin of the place everybody knows, 80 m before it (#1307)
+  const gate = { landmark: 'Total station', place: 'after', side: 'left', from: 'Accra', to: 'Ho', landmarkPin: { lat: 6.70938, lng: 0.3302 }, landmarkWithin: 6, within: 5, on: today, spot: null }
+  const boat = await sent(ama, 'Verify boat', { gate }, { contactName: WHO, contactPhone: PHONE })
   let id = await round(boat)
   let l = (await queue()).waiting.find(x => x.id === id)
   check(l?.stage === 'call' && l.waiting === 0 && !l.late && l.scout === 'Verify scout-ama' && l.area === `Verify check ${s}`, `a sent pack waits for its call, with whose it is (${l?.stage}, ${l?.waiting} hours)`)
@@ -311,6 +313,8 @@ try {
   const g = await one(`SELECT p.*, p.tested_on::text AS tested, o.slug AS host, l.status AS listing, l.details->>'pricePesewas' AS said, (SELECT days_of_week FROM schedule_rule r WHERE r.product_id = p.id) AS days FROM product p JOIN organization o ON o.id = p.organization_id JOIN partner_listing l ON l.product_id = p.id WHERE p.id = $1`, [made])
   check(g.status === 'draft' && g.net_rate_pesewas === 15_050 && g.said === '15050' && g.listing === 'accepted' && g.host === deal.host && g.tested === today && String(g.days) === '0,6' && String(g.included) === 'Life jackets,A guide' && g.needs_licence, `a draft of the host's, by a partner's listing, at the pack's own GH₵150.50, with its days and what is included (${g.status}, ${g.net_rate_pesewas})`)
   check(g.rate_in_writing === false && g.rate_is_estimate === true && g.lat === 6.7101, 'its rate was said, not written, so it is still an estimate')
+  const pinned = await one(`SELECT * FROM gate WHERE product_id = $1 OR (kind = 'business' AND organization_id = $2)`, [made, g.supplier_organization_id])
+  check(pinned?.product_id === made && pinned.landmark === 'Total station' && pinned.place === 'after' && pinned.look === 'By the blue gate' && pinned.landmark_lat === 6.70938 && pinned.checked_by === 'scout' && g.meeting_point.includes('80 m after the Total station'), `the gate the scout pinned is its own, for a partner who sells other things too (${pinned?.kind}, ${pinned?.checked_by}, ${g.meeting_point})`)
   const publish = await q(`UPDATE product SET status = 'published', terms_on_file = true, licence_on_file = true WHERE id = $1`, [made]).then(() => 'taken', x => x.constraint)
   check(publish === 'product_publish_check', `so it can't be published until it is in writing (${publish})`)
   check((await anon('GET', `/experiences/${g.slug}`)).status === 404, 'and no guest can open it')
