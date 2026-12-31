@@ -12,7 +12,7 @@
  * event. See docs/code/74-scouts.md.
  */
 import { sql } from 'drizzle-orm'
-import { check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { product } from './catalogue'
@@ -100,6 +100,9 @@ export const fieldVisit = pgTable('field_visit', {
   check('field_visit_outcome_check', sql`${t.outcome} in ('met', 'away', 'agreed', 'declined')`)
 ])
 
+/** The rest of a gate, as a scout pins it: `packs.ts` checks it */
+export interface PackGate { landmark: string | null, landmarkPin: { lat: number, lng: number } | null, landmarkWithin: number | null, place: 'before' | 'across' | 'after' | 'lane' | null, side: 'left' | 'right' | null, from: string | null, to: string | null, within: number | null, on: string | null, spot: { x: number, y: number } | null }
+
 /** One line of what a business charges */
 export interface PackRate { label: string, pesewas: number, basis: 'per_person' | 'group' | 'car' | 'night' }
 
@@ -129,6 +132,8 @@ export const fieldPack = pgTable('field_pack', {
   meetingLat: doublePrecision('meeting_lat'),
   meetingLng: doublePrecision('meeting_lng'),
   meetingNote: text('meeting_note'),
+  /** What else a gate needs (#1307, D484): the landmark and its pin, before or after it, which side, and how sure the phone was */
+  gate: jsonb('gate').$type<PackGate>(),
   /** What the partner says happens, in their own words, typed by the scout (#1104) */
   words: text('words'),
   /** draft | submitted */
@@ -161,10 +166,13 @@ export const fieldPhoto = pgTable('field_photo', {
   kind: text('kind').notNull(),
   /** Who took it, as the scout typed it; null when the scout did */
   takenBy: text('taken_by'),
+  /** Their gate from the road (#1307, D484): one a prospect, apart from the listing's photos */
+  isGate: boolean('is_gate').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   foreignKey({ name: 'field_photo_prospect_same_org_fk', columns: [t.prospectId, t.organizationId], foreignColumns: [fieldProspect.id, fieldProspect.organizationId] }).onDelete('cascade'),
   index('field_photo_prospect_idx').on(t.prospectId),
+  uniqueIndex('field_photo_gate_idx').on(t.prospectId).where(sql`${t.isGate}`),
   check('field_photo_kind_check', sql`${t.kind} in ('photo', 'licence', 'insurance')`)
 ])
 
