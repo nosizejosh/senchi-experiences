@@ -118,7 +118,9 @@ describe('a branch cut before the move, merging develop', () => {
       for (const e of moved.entries) put(`docs/learnings/${e.name}`, e.text)
       commit()
       git('checkout', '-q', 'branch')
-      expect(spawnSync('git', ['merge', '-q', '--no-edit', 'develop'], { cwd: dir }).status).not.toBe(0)
+      // the merge needs a name of its own too (CI has none), and must stop on the clash, not on anything else
+      expect(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'merge', '-q', '--no-edit', 'develop'], { cwd: dir }).status).not.toBe(0)
+      expect(git('diff', '--name-only', '--diff-filter=U').trim()).toBe('docs/learnings.md')
       execFileSync('node', ['scripts/learnings.mjs', '--move'], { cwd: dir })
       expect(readdirSync(join(dir, 'docs/learnings')).sort()).toEqual(['2026-11-28-setup-and-ci.md', '2026-12-31-mine.md'])
       const front = readFileSync(join(dir, 'docs/learnings.md'), 'utf8')
