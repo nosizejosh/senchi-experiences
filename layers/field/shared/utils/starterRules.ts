@@ -1,5 +1,5 @@
 /**
- * Starter places' settings (#1306, D267, D480): 82Brands' own, in System →
+ * Starter places' settings (#1306, D267, D482): 82Brands' own, in System →
  * Starter places.
  */
 import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'

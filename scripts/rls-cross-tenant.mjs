@@ -354,7 +354,7 @@ try {
     await client.query(`INSERT INTO field_area_scout (area_id, organization_id, user_id) VALUES ($1, $2, $3)`, [area, A, u])
     const prospect = id()
     await client.query(`INSERT INTO field_prospect (id, organization_id, area_id, scout_id, name, category, lat, lng, found_at) VALUES ($1, $2, $3, $4, 'RLS check', 'craft', 6.2, 0.1, now())`, [prospect, A, area, u])
-    // A place a scout proved (#1306, D481): guests read it by our server alone
+    // A place a scout proved (#1306, D483): guests read it by our server alone
     await client.query(`INSERT INTO our_place (id, organization_id, area_id, use, name, lat, lng, scout_id, proved_at) VALUES ($1, $2, $3, 'see', 'RLS check', 6.2, 0.1, $4, now())`, [id(), A, area, u])
     await client.query(`INSERT INTO field_visit (id, organization_id, prospect_id, scout_id, outcome, visited_at) VALUES ($1, $2, $3, $4, 'met', now())`, [id(), A, prospect, u])
     await client.query(`INSERT INTO field_pack (id, organization_id, prospect_id) VALUES ($1, $2, $3)`, [id(), A, prospect])
@@ -368,7 +368,7 @@ try {
   check((await client.query(`SELECT count(*)::int AS n FROM atlas_entry WHERE organization_id = $1`, [A])).rows[0].n >= 3, 'the atlas has an entry for every prospect')
   await client.query(`INSERT INTO atlas_apart (a, b, organization_id) SELECT least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $3`, [atlas.rows[0].id, atlas.rows[1].id, A])
 
-  // Open data to begin from (#1306, D480): no organisation's, and nobody's to read
+  // Open data to begin from (#1306, D482): no organisation's, and nobody's to read
   await client.query(`INSERT INTO starter_place (id, use, what, name, lat, lng) VALUES ('gh_pl_rlscheck0001', 'see', 'Sight', 'RLS check', 6.2, 0.1)`)
   await client.query(`INSERT INTO starter_run (id) VALUES ($1)`, [id()])
 

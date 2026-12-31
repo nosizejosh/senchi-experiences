@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** One starter place (#1306, D480): the way there, and what the scout found. Whatever they say settles it, and what the open data said of it goes */
+/** One starter place (#1306, D482): the way there, and what the scout found. Whatever they say settles it, and what the open data said of it goes */
 import { distanceMetres, farWords } from '../../../booking/shared/utils/liveDay'
 import type { Pin } from '../../shared/utils/scouts'
 import { COULD_SELL, type GoneWhy, type StarterView } from '../../shared/utils/starter'

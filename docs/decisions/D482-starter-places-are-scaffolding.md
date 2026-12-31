@@ -1,4 +1,4 @@
-## 2026-12-31 — D480: Starter places are scaffolding: each one a scout proves becomes ours, and theirs is deleted
+## 2026-12-31 — D482: Starter places are scaffolding: each one a scout proves becomes ours, and theirs is deleted
 
 - **Decision (#1306; Josh, 31 December):** we begin from PlacesGH's open data for all of Ghana, in a table of its own. A scout goes to each place. What they prove becomes our own record, and what the open data said is deleted. By the time we are done there is no such table any more. Guests only ever see ours.
   - **How it comes in:** System → Starter places reads their public API page by page. No app of theirs, no Docker and no key.

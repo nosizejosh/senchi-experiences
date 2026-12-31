@@ -5,7 +5,7 @@ import type { ScoutArea } from '../../shared/utils/scouts'
 import type { FieldTx } from './prospects'
 
 /**
- * What settles a starter place (#1306, D480): what the open data said is taken
+ * What settles a starter place (#1306, D482): what the open data said is taken
  * out in the same transaction that makes ours, so there are never two, and
  * never neither. Its id stays, or the next import would bring it back.
  */

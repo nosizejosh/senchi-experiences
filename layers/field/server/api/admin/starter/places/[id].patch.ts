@@ -2,7 +2,7 @@ import { z } from '../../../../../../shared/app/utils/zod'
 import { requireSysAdmin } from '../../../../../../payments/server/utils/requireSysAdmin'
 import { changeOurs } from '../../../../utils/starter'
 
-/** PATCH /api/admin/starter/places/:id { name?, use?, off? } — puts one of ours right, takes it off for guests and scouts, or puts it back (#1306, D481). Its pin is a scout's to move. Sys-admins */
+/** PATCH /api/admin/starter/places/:id { name?, use?, off? } — puts one of ours right, takes it off for guests and scouts, or puts it back (#1306, D483). Its pin is a scout's to move. Sys-admins */
 const body = z.object({ name: z.string().max(400).optional(), use: z.string().max(20).optional(), off: z.boolean().optional() }).strict()
 export default defineEventHandler(async (event) => {
   const me = await requireSysAdmin(event)

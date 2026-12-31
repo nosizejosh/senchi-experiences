@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Places to check (#1306, D480): starter places in the scout's open areas,
+ * Places to check (#1306, D482): starter places in the scout's open areas,
  * from open data, and the ones already on our map. All of it is on the phone,
  * so it opens with no signal; the nearest first once the phone says where it is.
  */

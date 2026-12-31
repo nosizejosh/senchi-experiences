@@ -3,7 +3,7 @@ import { STARTER_ID } from '../../../../../../shared/utils/starter'
 import { requireScout } from '../../../../../utils/scoutAccess'
 import { starterGone } from '../../../../../utils/starter'
 
-/** POST /api/scout/:slug/starter/:id/gone { why } — a starter place that isn't there, or that we have already (#1306, D480): it is settled, and what the open data said of it goes */
+/** POST /api/scout/:slug/starter/:id/gone { why } — a starter place that isn't there, or that we have already (#1306, D482): it is settled, and what the open data said of it goes */
 const body = z.object({ why: z.enum(['not_there', 'have_it']) }).strict()
 export default defineEventHandler(async (event) => {
   const { user, org } = await requireScout(event, 'update')

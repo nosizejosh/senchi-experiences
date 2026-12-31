@@ -3,7 +3,7 @@ import { requireMoneyAdmin } from '../../../../../payments/server/utils/requireS
 import { isPlaceUse, type PlaceUse } from '../../../../shared/utils/starter'
 import { dropStarter } from '../../../utils/starter'
 
-/** POST /api/admin/starter/drop { use, region? } — lets go of the starter places of one use nobody will check, everywhere or in one region (#1306, D480). Sys-admins with two-step sign-in */
+/** POST /api/admin/starter/drop { use, region? } — lets go of the starter places of one use nobody will check, everywhere or in one region (#1306, D482). Sys-admins with two-step sign-in */
 const body = z.object({ use: z.string().refine(isPlaceUse), region: z.string().trim().min(1).max(40).nullable().default(null) }).strict()
 export default defineEventHandler(async (event) => {
   const me = await requireMoneyAdmin(event)

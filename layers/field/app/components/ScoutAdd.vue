@@ -10,7 +10,7 @@ import { areaFor, checkProspect, FIRST_CATEGORIES, PROSPECT_LIMITS, sameProspect
 import type { StarterView } from '../../shared/utils/starter'
 import type { ScoutHome } from '../utils/scoutStore'
 
-const props = defineProps<{ home: ScoutHome, prospects: ProspectView[], from?: ProspectInput & { id: string } | null, /** The starter place they are standing at (#1306): its name is shown and never filled in, and the pin is only from the phone (D480) */ start?: StarterView | null, /** Added already: its area is the server's to judge */ there?: boolean }>()
+const props = defineProps<{ home: ScoutHome, prospects: ProspectView[], from?: ProspectInput & { id: string } | null, /** The starter place they are standing at (#1306): its name is shown and never filled in, and the pin is only from the phone (D482) */ start?: StarterView | null, /** Added already: its area is the server's to judge */ there?: boolean }>()
 const emit = defineEmits<{ save: [fields: ProspectFields, photo: Blob | null], close: [] }>()
 
 const category = ref<ProspectCategory | ''>(props.from?.category ?? '')

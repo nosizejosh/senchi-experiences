@@ -64,7 +64,7 @@ export const fromTown = (t: { name: string, lat: number, lng: number, kind?: Pro
   return s ? { slug: s.slug, name: s.name, lat: s.lat, lng: s.lng } : { slug: null, name: t.name, lat: t.lat, lng: t.lng, ...(t.kind && t.kind !== 'town' ? { spot: true as const } : {}) }
 }
 
-/** A place our scouts proved (#1306, D481), as `searchTowns()` takes it beside the towns above */
+/** A place our scouts proved (#1306, D483), as `searchTowns()` takes it beside the towns above */
 export type ProvenPlace = Town & { kind: 'town' | 'hotel' | 'landmark' }
 /** What GET /api/places/proven gives, without the towns we have already */
 export function asProven(list: Array<{ name: string, region: string, lat: number, lng: number, use: string }>): ProvenPlace[] {

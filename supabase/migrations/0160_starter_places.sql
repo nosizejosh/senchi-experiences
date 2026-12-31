@@ -56,7 +56,7 @@ CREATE INDEX "our_place_area_idx" ON "our_place" USING btree ("area_id");--> sta
 CREATE INDEX "starter_place_pin_idx" ON "starter_place" USING btree ("lat","lng");--> statement-breakpoint
 CREATE INDEX "starter_place_use_idx" ON "starter_place" USING btree ("use");
 --> statement-breakpoint
--- #1306, D480, D481: the open data is for scouts and the office, and what scouts proved reaches guests through one route alone. No policy: nobody reads a row through the database.
+-- #1306, D482, D483: the open data is for scouts and the office, and what scouts proved reaches guests through one route alone. No policy: nobody reads a row through the database.
 ALTER TABLE "starter_place" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "starter_run" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "our_place" ENABLE ROW LEVEL SECURITY;

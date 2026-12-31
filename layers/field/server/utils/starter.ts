@@ -14,7 +14,7 @@ import { platformOrg } from './scoutAccess'
 import { inReach, notCopied, settleStarter } from './starterSettle'
 
 /**
- * Starter places and ours (#1306, D480, D481). A starter place is read by a
+ * Starter places and ours (#1306, D482, D483). A starter place is read by a
  * scout on an area it is in, and by System → Starter places as counts; never
  * by anything a guest can reach (`tests/unit/field/starter-private.test.ts`).
  * Ours are public by `provenPlaces()`: a name, what it is and a pin.
@@ -207,7 +207,7 @@ export async function changeOurs(by: string, id: string, given: { name?: string,
 /* ---- for guests ---- */
 
 const PROVEN_MOST = 5000
-/** Ours, for a guest typing where they start: a name, what it is and a pin, and nothing else (D481). Never a starter place, a prospect or an atlas entry */
+/** Ours, for a guest typing where they start: a name, what it is and a pin, and nothing else (D483). Never a starter place, a prospect or an atlas entry */
 export async function provenPlaces() {
   const rows = await getAdminDB().select({ name: ourPlace.name, use: ourPlace.use, lat: ourPlace.lat, lng: ourPlace.lng }).from(ourPlace).where(isNull(ourPlace.offAt)).orderBy(asc(ourPlace.name)).limit(PROVEN_MOST)
   return rows.map(r => ({ ...r, use: r.use as PlaceUse, region: nearestTown(r, 60)?.town.region ?? '' }))

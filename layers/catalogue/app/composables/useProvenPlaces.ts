@@ -1,7 +1,7 @@
 import { asProven, type ProvenPlace } from '../lib/ghanaTowns'
 
 /**
- * The places our scouts proved (#1306, D481), for `searchTowns()` to find
+ * The places our scouts proved (#1306, D483), for `searchTowns()` to find
  * beside our towns. The whole list, the same for everyone, so asking for it
  * says nothing about this guest, and what they type is still sent nowhere.
  * Without signal the towns alone are found. `wanted`: false asks for nothing.

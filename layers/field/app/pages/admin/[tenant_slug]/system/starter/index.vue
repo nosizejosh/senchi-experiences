@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * System → Starter places (#1306, D480, D481): open data brought in for scouts
+ * System → Starter places (#1306, D482, D483): open data brought in for scouts
  * to check, how much is left, and the places they proved, which are ours.
  * When we are done with the open data, all of it is deleted here. Sys-admins
  * only. docs/manual/84-starter-places.md

@@ -1,5 +1,5 @@
 /**
- * @fileoverview Starter places, and the places we proved (#1306, D480, D481)
+ * @fileoverview Starter places, and the places we proved (#1306, D482, D483)
  *
  * `starter_place` is a copy of open data (PlacesGH) to begin from. It is
  * nobody's truth: no guest ever sees a row, and nothing reads it but scouts'

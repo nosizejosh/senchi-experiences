@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-/** The open data never reaches a guest (#1306, D480): three files may name its table, and one route gives guests ours */
+/** The open data never reaches a guest (#1306, D482): three files may name its table, and one route gives guests ours */
 const root = join(__dirname, '../../..')
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'server', 'layers', 'app'], { cwd: root, encoding: 'utf8' }).split('\n').filter(f => /\.(ts|vue)$/.test(f))
 const text = (f: string) => readFileSync(join(root, f), 'utf8')

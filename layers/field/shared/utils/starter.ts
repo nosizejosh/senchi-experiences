@@ -1,5 +1,5 @@
 /**
- * Starter places (#1306, D480, D481): which of the open data's kinds we use,
+ * Starter places (#1306, D482, D483): which of the open data's kinds we use,
  * for what, and the rules the scouts' phones, the import and the server share.
  * Pure; unit-tested in tests/unit/field/starter.test.ts.
  */

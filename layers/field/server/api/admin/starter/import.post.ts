@@ -3,7 +3,7 @@ import { requireMoneyAdmin } from '../../../../../payments/server/utils/requireS
 import { beginRun } from '../../../utils/starter'
 import { STARTER_QUEUE } from '../../../utils/starterImport'
 
-/** POST /api/admin/starter/import — reads the open data in, as a job of a few minutes (#1306, D480). Sys-admins with two-step sign-in. 409 while one runs */
+/** POST /api/admin/starter/import — reads the open data in, as a job of a few minutes (#1306, D482). Sys-admins with two-step sign-in. 409 while one runs */
 export default defineEventHandler(async (event) => {
   const me = await requireMoneyAdmin(event)
   const boss = await usePgBoss()

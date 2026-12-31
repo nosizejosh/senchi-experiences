@@ -1,6 +1,6 @@
 # 84 Starter places, and our own
 
-Decisions D480 and D481 (#1306). The files are `starter*` in `layers/field/`; the tables are in `server/database/schema/starter.ts`. The manual page is [84 Starter places](../manual/84-starter-places.md), the test plan `docs/test-plans/starter-places.md`.
+Decisions D482 and D483 (#1306). The files are `starter*` in `layers/field/`; the tables are in `server/database/schema/starter.ts`. The manual page is [84 Starter places](../manual/84-starter-places.md), the test plan `docs/test-plans/starter-places.md`.
 
 **The rule:** starter places are scaffolding. Nothing a guest can reach reads them, and each one ends.
 

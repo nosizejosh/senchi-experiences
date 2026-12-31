@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Starter places and ours (#1306, D480, D481), against a running server and a
+ * Starter places and ours (#1306, D482, D483), against a running server and a
  * stand-in for PlacesGH:
  *
  * - who may: sys-admins bring them in, with two-step sign-in; a scout sees

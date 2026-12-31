@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A place for our own map (#1306, D480, D481): its name as people there say it, what it is, and a pin from the phone, standing there. From a starter place, one of ours checked again, or one no list has */
+/** A place for our own map (#1306, D482, D483): its name as people there say it, what it is, and a pin from the phone, standing there. From a starter place, one of ours checked again, or one no list has */
 import { areaFor, type Pin } from '../../shared/utils/scouts'
 import { checkPlace, NAME_MOST, PLACE_USES, type OurPlaceView, type PlaceUse, type StarterView } from '../../shared/utils/starter'
 import type { ScoutHome } from '../utils/scoutStore'
@@ -7,7 +7,7 @@ import type { ScoutHome } from '../utils/scoutStore'
 const props = defineProps<{ home: ScoutHome, start?: StarterView | null, again?: OurPlaceView | null }>()
 const emit = defineEmits<{ save: [f: Pin & { name: string, use: PlaceUse }], close: [] }>()
 const was = props.start ?? props.again ?? null
-// Theirs is shown and never filled in: what we keep is what the scout reads there (D480)
+// Theirs is shown and never filled in: what we keep is what the scout reads there (D482)
 const name = ref(props.again?.name ?? '')
 const use = ref<PlaceUse | ''>(was?.use ?? '')
 const pin = ref<Pin | null>(null)

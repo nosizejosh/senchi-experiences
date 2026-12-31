@@ -8,7 +8,7 @@ import type { PlaceUse } from '../../../layers/field/shared/utils/starter'
 vi.stubGlobal('createError', (e: object) => Object.assign(new Error('refused'), e))
 const { readPage, starterBase, StarterStopped } = await import('../../../layers/field/server/utils/starterImport')
 
-/** Starter places (#1306, D480). The record is in the shape of PlacesGH's own published schema (apps/api/src/modules/places/schemas.ts) */
+/** Starter places (#1306, D482). The record is in the shape of PlacesGH's own published schema (apps/api/src/modules/places/schemas.ts) */
 const theirs = {
   id: 'gh_pl_ne83r7z9s2kq', name: '  Boti   Waterfalls ', display_name: 'Boti Waterfalls', alt_names: [], category: 'tourism.attraction', location: { lat: 6.1929081, lng: -0.2164016 },
   area: { region: { id: 'GH-EP', name: 'Eastern' }, district: { id: 'gh_ds_x', name: 'Yilo-Krobo Municipal District', type: 'municipal' }, locality: { id: 'gh_lc_x', name: 'Boti', type: 'village' }, neighbourhood: null },
@@ -83,7 +83,7 @@ describe('reading a page', () => {
   })
 })
 
-describe('a guest typing where they start (D481)', () => {
+describe('a guest typing where they start (D483)', () => {
   it('finds a place we proved, after our own towns, and starts at it', () => {
     const proven = asProven([{ name: 'Kpong Falls', region: 'Eastern', lat: 6.1, lng: 0.05, use: 'see' }, { name: 'Kpong', region: 'Eastern', lat: 6.3, lng: 0.2, use: 'town' }, { name: 'Satawa', region: 'Eastern', lat: 6.28, lng: -0.25, use: 'town' }])
     expect(searchTowns('kpong', 6, null, proven).map(t => [t.name, t.lat])).toEqual([['Kpong', 6.16], ['Kpong Falls', 6.1]])

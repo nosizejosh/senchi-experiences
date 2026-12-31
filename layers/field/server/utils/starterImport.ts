@@ -12,7 +12,7 @@ import { settleStarter } from './starterSettle'
 
 /**
  * Reads PlacesGH's open data (https://placesgh.dev, ODbL) into `starter_place`
- * (#1306, D480), page by page over its public API: no key, no copy of its
+ * (#1306, D482), page by page over its public API: no key, no copy of its
  * app. Slower than the 60 questions a minute it allows. What comes back is a
  * stranger's text: `starterFrom()` takes a few answers and drops the rest.
  */
