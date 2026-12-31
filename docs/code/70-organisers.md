@@ -37,6 +37,18 @@ Someone approved to run group trips has a public page and shared plans open to j
 - The page leaves `ref` (`o-<slug>`) on the phone through `useCameFrom`, not in the address. It never takes money off (`planQuote.ts`).
 - `earningsView()` (shared, pure) turns bookings into the page's lines, the next payment and its Monday. `organiserEarnings()` reads them. Add a field only if it is theirs: never a guest, a price, a margin or a rate.
 
+## The organiser's reward (#1100, D493)
+
+Whoever books a shared plan, a tour organiser's or anyone's, gets their place free once enough people have paid their own share. Off unless `rules.organiser_reward` is on.
+
+- **The sums** are pure, in `layers/organisers/shared/utils/organiserReward.ts`. `rewardPesewas()` is the only place that says how much, and the only guard on what is owed: the partners' rates, the host's own stops in full, the taxes and Paystack's fee. It answers the whole place or 0, never a part. Don't show an organiser why it is 0: that is our margin.
+- **The terms** are copied into `booking.rules.organiser_reward` at submit (`rewardKept()`). Everything after reads them there (`rewardTermsOf()`), never the setting.
+- **It is given** by `applyOrganiserReward()`, the first thing `advanceAfterPayment()` does, inside the payment's transaction and under the booking's lock. It moves the total, the deposit or the balance, the organiser's share and the taxes together, and sets `booking.organiser_reward_pesewas` (0161), which is also what stops a second one. It traces `booking.organiser_reward`.
+- **What the organiser had paid** goes back through `refundIfOwed()`, for each payment `organiserPayments()` names, after the transaction and again on every retry of the notice.
+- `organiser_reward_pesewas` is part of `discount_pesewas`. `booking_discount_check` wants a reason beside money off, so a booking with no code gets `ORGANISER_PLACE` as its `promo_code`: lower case with a hyphen, which no code can be. Anything that adds up what codes gave away takes `organiser_reward_pesewas` off first (R10 does).
+- **The plan's page** gets `reward` in `groupView()`, for people in the plan only: a state and counts, never an amount. `rewardWords()` is all it says.
+- **Checks:** `tests/unit/organisers/organiser-reward.test.ts`, `scripts/organiser-reward-check.mjs`.
+
 ## Pages
 
 `/o/<slug>` (indexed, `ProfilePage` JSON-LD), `/organise`, `/organise/earnings`, `/organiser-agreement` (draft, not indexed). `/g/<code>` shows `OpenTrip` to someone new, then `OpenTripJoin`; members keep the group page with `OpenTripIn` on it, and the organiser's `OpenTripSheet`. The planner's largest group is `useLargestGroup()` (D418).

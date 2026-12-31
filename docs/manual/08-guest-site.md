@@ -91,6 +91,10 @@ An organiser can make a plan a surprise (a birthday, a proposal, an anniversary)
 - While it's a surprise, the group's own link shows nothing of the plan until you join, so a forwarded link gives nothing away.
 - A booking made from the plan is marked a surprise: partners are told not to contact the person it's for (their name is never sent), and the booking page reminds the booker to keep it to themselves.
 
+### A free place for the organiser
+
+Some trips give whoever books them their own place free, once eight other people have each paid their own share. When yours does, the plan says **Your place is free once eight others have paid**, and counts them as they pay. Nobody else pays more for it. If you had already paid your share, it goes back to you. A share you cover for someone doesn't count as theirs. No line about it on the plan means this trip doesn't have it.
+
 ### A treasure hunt for the group
 
 When 82Brands has opened a hunt for a group (#934), its name shows on the shared plan's page. Each person picks a team and says yes to the safety lines there; it starts for everyone at once, and the same link shows the result afterwards, or why it was called off. How to open one: [39 Go hunts](39-go-hunts.md).
