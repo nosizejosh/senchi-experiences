@@ -35,8 +35,15 @@ const routes = [
 const params = (path: string) => [...path.matchAll(/\[{1,2}(?:\.\.\.)?(\w+)\]{1,2}/g)].map(m => m[1]!)
 /** The address with KEY where the key would be, and x for every other part that changes */
 const sample = (path: string) => path.replace(/\[{1,2}(?:\.\.\.)?(\w+)\]{1,2}/g, (_, name: string) => KEY_SHAPED.test(name) ? KEY : 'x')
-/** Whether a list's address, `*` for one part, begins this one */
+/** Whether a list's address begins this one: `*` for one part that changes and isn't key-shaped, any other part as written */
 const begins = (listed: string, path: string) => {
+  const parts = path.split('/')
+  return listed.split('/').every((p, i) => p === '*' ? params(parts[i] ?? '').some(n => !KEY_SHAPED.test(n)) : p === parts[i])
+}
+/** On NOT_KEYS: its start is listed, and every key-shaped part is one the line names */
+const excused = (path: string) => NOT_KEYS.some(n => begins(n.start, path) && !params(path.split('/').slice(n.start.split('/').length).join('/')).some(p => KEY_SHAPED.test(p)))
+/** A KEYED_PATHS line, `*` for its key or any other part that changes, against a route */
+const opens = (listed: string, path: string) => {
   const parts = path.split('/')
   return listed.split('/').every((p, i) => p === '*' ? /^\[.*\]$/.test(parts[i] ?? '') : p === parts[i])
 }
@@ -50,8 +57,13 @@ describe('a key in an address (#1383)', () => {
   })
 
   it('is masked, or its page or route is on the short list with why', () => {
-    const open = keyed.filter(r => !NOT_KEYS.some(n => begins(n.start, r.path)) && maskPath(sample(r.path)).includes(KEY))
+    const open = keyed.filter(r => !excused(r.path) && maskPath(sample(r.path)).includes(KEY))
     expect(open.map(r => r.file)).toEqual([])
+  })
+
+  it('excuses the part a line names, not whatever is filed under it', () => {
+    for (const p of ['/booking/[code]', '/api/bookings/[code]/pay', '/admin/[tenant_slug]/bookings/[code]']) expect(excused(p), p).toBe(true)
+    for (const p of ['/api/bookings/[token]', '/api/bookings/[code]/share/[token]', '/booking/[code]/invite/[secret]', '/in/[code]/guest/[token]', '/api/host/[slug]/bookings/[code]/link/[key]']) expect(excused(p), p).toBe(false)
   })
 
   it('has no line in either list that matches nothing', () => {
@@ -61,7 +73,7 @@ describe('a key in an address (#1383)', () => {
     }
     // Better-Auth's own route is a catch-all, so its link is read from the list alone
     expect(existsSync(join(root, 'server/api/auth/[...all].ts'))).toBe(true)
-    for (const k of KEYED_PATHS.filter(k => !k.path.startsWith('/api/auth/'))) expect(routes.some(r => begins(k.path, r.path)), k.path).toBe(true)
+    for (const k of KEYED_PATHS.filter(k => !k.path.startsWith('/api/auth/'))) expect(routes.some(r => opens(k.path, r.path)), k.path).toBe(true)
   })
 
   it('keeps what comes after the key, and reads the address as the router does', () => {

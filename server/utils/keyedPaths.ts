@@ -58,21 +58,25 @@ export const KEYED_PATHS: KeyedPath[] = [
   { path: '/api/admin/founding-codes/*' }
 ]
 
-/** Addresses with a key-shaped part that opens nothing by itself, so the log keeps it: it finds the booking */
+/**
+ * Addresses with a key-shaped part that opens nothing by itself, so the log
+ * keeps it: it finds the booking. Each excuses the part it names and no other:
+ * a key further along the same address is masked or listed for itself.
+ */
 export const NOT_KEYS: Array<{ start: string, why: string }> = [
-  { start: '/booking/*', why: 'a booking\'s code is its reference; the page needs the signed token in the query' },
-  { start: '/api/bookings/*', why: 'a booking\'s code; every route needs its token, or a team\'s sign-in' },
-  { start: '/api/v1/bookings/*', why: 'a booking\'s code; needs the token in the query' },
-  { start: '/around/*', why: 'a booking\'s code; needs the token in the query' },
-  { start: '/pickup/*', why: 'a booking\'s code; needs the token in the query' },
-  { start: '/admin/*/bookings/*', why: 'back office, signed in' },
-  { start: '/api/host/*/bookings/*', why: 'a host\'s team, signed in' },
-  { start: '/api/trip-days/bookings/*', why: 'on duty, signed in' },
-  { start: '/api/organiser/trips/*', why: 'the organiser, signed in' },
-  { start: '/api/admin/pipeline/*/quotes/*', why: 'a sys-admin, signed in' },
-  { start: '/api/admin/atlas/categories/*', why: 'a kind\'s name in the atlas, not a key' },
-  { start: '/in/*', why: 'the code on a flat\'s own card: it names the flat and its host; ordering needs the booking' },
-  { start: '/api/in-stay/*', why: 'the same card\'s code; ordering needs the phone\'s pass' }
+  { start: '/booking/[code]', why: 'a booking\'s code is its reference; the page needs the signed token in the query. With the phone\'s last four digits it opens that stay\'s orders, at 10 tries an hour (D309)' },
+  { start: '/api/bookings/[code]', why: 'a booking\'s code; every route needs its token, or a team\'s sign-in' },
+  { start: '/api/v1/bookings/[code]', why: 'a booking\'s code; needs the token in the query' },
+  { start: '/around/[code]', why: 'a booking\'s code; needs the token in the query' },
+  { start: '/pickup/[code]', why: 'a booking\'s code; needs the token in the query' },
+  { start: '/admin/*/bookings/[code]', why: 'back office, signed in' },
+  { start: '/api/host/*/bookings/[code]', why: 'a host\'s team, signed in' },
+  { start: '/api/trip-days/bookings/[code]', why: 'on duty, signed in' },
+  { start: '/api/organiser/trips/[code]', why: 'the organiser, signed in' },
+  { start: '/api/admin/pipeline/*/quotes/[code]', why: 'a sys-admin, signed in' },
+  { start: '/api/admin/atlas/categories/[key]', why: 'a kind\'s name in the atlas, not a key' },
+  { start: '/in/[code]', why: 'the code on a flat\'s own card: it names the flat and its host; ordering needs the booking' },
+  { start: '/api/in-stay/[code]', why: 'the same card\'s code; ordering needs the phone\'s pass' }
 ]
 
 const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
