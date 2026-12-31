@@ -266,6 +266,7 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | --- | --- | --- |
 | `layers/rules/server/approvals/approvals.ts` | 1 | an approval still being done after 10 minutes was cut off, and is for a person to look at (technical, D451) |
 | `layers/rules/shared/utils/correctiveAction.ts` | 1 | an hour in a day (technical) |
+| `layers/memories/server/utils/contentQueue.ts` | 1 | words still being written after 15 minutes were cut off by a stop (technical, `CUT_OFF_MS`, D513) |
 | `layers/pipeline/server/utils/salesDesk.ts` | 1 | a draft still being written after 10 minutes was cut off by a stop, and is taken up again (technical, D472) |
 | `layers/rules/server/playbooks/run.ts` | 1 | a playbook's action still going after 5 minutes was cut off, and is taken up again (technical, D449) |
 | `layers/booking/server/api/admin/platform/home.get.ts` | 1 | a report covers at most 400 days (technical) |
