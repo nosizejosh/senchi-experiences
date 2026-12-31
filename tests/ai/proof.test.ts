@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { AI_DESK_IDS, AI_DESKS, passesMark, type AiDeskId } from '../../layers/concierge/shared/utils/aiDesks'
 import { conciergeEnv } from '../../layers/concierge/server/utils/conciergeEnv'
 import { deskFingerprint, deskSwitchProblem, lastRun, passingRun, testRuns, type AiTestRun } from '../../layers/concierge/server/lib/deskProof'
-import { fileRuns } from './real'
+import { fileRuns, waitLine } from './real'
 import { setFiles, setPrint } from './set-print'
 import { AI_SETS } from './sets/index'
 
@@ -100,5 +100,11 @@ describe('a staff desk is switched on only once its tests have passed with the m
     expect(deskSwitchProblem('ai-desk-sales', on)).toBeNull()
     process.env.NUXT_SITE_ENV = 'production'
     expect(deskSwitchProblem('ai-desk-sales', on)).not.toBeNull()
+  })
+})
+
+describe('how long a turn took with the model, for the desks somebody waits on (#1282)', () => {
+  it('the middle one, the slowest, and those over the desk\'s own seconds', () => {
+    expect(waitLine([21_500, 1_000, 3_000], 20)).toBe('with the model, a turn took 3.0 s in the middle and 21.5 s at the most; 1 of 3 took over its 20 s')
   })
 })
