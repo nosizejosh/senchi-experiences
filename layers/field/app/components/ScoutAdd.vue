@@ -7,9 +7,10 @@
  * Also puts one right (`from`), whose photos are in its pack.
  */
 import { areaFor, checkProspect, FIRST_CATEGORIES, PROSPECT_LIMITS, sameProspect, type Pin, type ProspectCategory, type ProspectFields, type ProspectInput, type ProspectView } from '../../shared/utils/scouts'
+import type { StarterView } from '../../shared/utils/starter'
 import type { ScoutHome } from '../utils/scoutStore'
 
-const props = defineProps<{ home: ScoutHome, prospects: ProspectView[], from?: ProspectInput & { id: string } | null, /** Added already: its area is the server's to judge */ there?: boolean }>()
+const props = defineProps<{ home: ScoutHome, prospects: ProspectView[], from?: ProspectInput & { id: string } | null, /** The starter place they are standing at (#1306): its name is shown and never filled in, and the pin is only from the phone (D482) */ start?: StarterView | null, /** Added already: its area is the server's to judge */ there?: boolean }>()
 const emit = defineEmits<{ save: [fields: ProspectFields, photo: Blob | null], close: [] }>()
 
 const category = ref<ProspectCategory | ''>(props.from?.category ?? '')
@@ -76,11 +77,12 @@ function save() {
       </div>
     </fieldset>
 
-    <label class="field is-top"><span>Name</span><input v-model="name" type="text" autocomplete="off" autocapitalize="words" :maxlength="PROSPECT_LIMITS.name"></label>
+    <label class="field is-top"><span>Name</span><input v-model="name" type="text" autocomplete="off" autocapitalize="words" :maxlength="PROSPECT_LIMITS.name"><span v-if="start" class="sub">The list calls it {{ start.name }}. Write what the sign or the people there say.</span></label>
 
     <section aria-labelledby="where-h">
       <h2 id="where-h">Where is it?</h2>
-      <ScoutPin v-model="pin" :words="area?.name ?? 'Outside your open areas'" :off="!area" />
+      <ScoutPin v-model="pin" :words="area?.name ?? 'Outside your open areas'" :off="!area" :here="!!start" />
+      <ScoutFar v-if="start" :pin="pin" :start="start" :most="home.farMetres" />
     </section>
 
     <section v-if="!from" aria-labelledby="photo-h">
