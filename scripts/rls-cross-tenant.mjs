@@ -368,6 +368,12 @@ try {
   check((await client.query(`SELECT count(*)::int AS n FROM atlas_entry WHERE organization_id = $1`, [A])).rows[0].n >= 3, 'the atlas has an entry for every prospect')
   await client.query(`INSERT INTO atlas_apart (a, b, organization_id) SELECT least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $3`, [atlas.rows[0].id, atlas.rows[1].id, A])
 
+  // A spotter's tip and its reward (#1110, D507): only the server reads who sent it
+  const [spotter, tip] = [id(), id()]
+  await client.query(`INSERT INTO tip_spotter (id, organization_id, contact, contact_hash) VALUES ($1, $2, '+233200000000', $3)`, [spotter, A, `rls-${spotter}`])
+  await client.query(`INSERT INTO tip (id, organization_id, spotter_id, message_key, name) VALUES ($1, $2, $3, $4, 'RLS check')`, [tip, A, spotter, `rls-${tip}`])
+  await client.query(`INSERT INTO tip_reward (id, organization_id, tip_id, spotter_id, what, amount_pesewas) VALUES ($1, $2, $3, $4, 'new', 2000)`, [id(), A, tip, spotter])
+
   // Open data to begin from (#1306, D482): no organisation's, and nobody's to read
   await client.query(`INSERT INTO starter_place (id, use, what, name, lat, lng) VALUES ('gh_pl_rlscheck0001', 'see', 'Sight', 'RLS check', 6.2, 0.1)`)
   await client.query(`INSERT INTO starter_run (id) VALUES ($1)`, [id()])
@@ -412,6 +418,9 @@ try {
     ['atlas_entry', 0, 0, 0, 0],
     ['atlas_apart', 0, 0, 0, 0],
     ['atlas_category', 0, 0, 0, 0],
+    ['tip', 0, 0, 0, 0],
+    ['tip_reward', 0, 0, 0, 0],
+    ['tip_spotter', 0, 0, 0, 0],
     ['our_place', 0, 0, 0, 0],
     ['starter_place', 0, 0, 0, 0],
     ['starter_run', 0, 0, 0, 0],
