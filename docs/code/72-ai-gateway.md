@@ -83,6 +83,7 @@ Calls at the same moment can each pass the cap check before either is counted, a
 ## The desks at work
 
 - **Sales** (#1096): `sales.read`, `sales.write` and `sales.quote`, on a lead's page, none with a tool. [81](81-sales-desk.md). Its Try it still uses `sales.desk`.
+- **Growth** (#1101): `growth.photo` and `growth.kit`, on System → Content queue, with its reading tools. [94](94-content-queue.md). Its Try it still uses `growth.desk`.
 
 ## Desks that run themselves
 
