@@ -14,6 +14,7 @@ import { PARTNER_SCHEDULE_RULES } from '../../shared/utils/partnerScheduleRules'
 import { slotsFor } from '../../shared/utils/slots'
 import { canChange } from './partnerListings'
 import { queueSlotSync, syncSlots } from './slotSync'
+import { keepHuntTimes } from '../../../trails/server/utils/huntTicketGuard'
 
 /**
  * A partner's own days, start times and closed dates (#745, D325), on the
@@ -129,6 +130,7 @@ export async function savePartnerRules(partner: Partner, productId: string, sent
   notTooOften(partner.id)
   const out = await getAdminDB().transaction(async (tx) => {
     const p = await theirs(tx, partner.id, productId, true)
+    await keepHuntTimes(tx, p.id)
     const now = await rulesOf(tx, p.id, today)
     if (versionOf(now) !== sent.version) throw fail(409, 'Your host changed these days since you opened them. Open this page again.')
     const next = nextRules(now, sent.rules, today)

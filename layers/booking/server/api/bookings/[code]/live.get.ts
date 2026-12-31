@@ -9,7 +9,8 @@ import { bookedFor, guestLive } from '../../../utils/liveTrip'
 /**
  * GET /api/bookings/:code/live?token=… — public with the booking's signed
  * token (#132, D204). On the day of the trip: the stops with their times,
- * who runs each, a transfer partner's business number, every status tap and
+ * who runs each, a transfer partner's business number (and, when switched on and
+ * entered, the driver's own name, number and car, #1289), every status tap and
  * the share link; `{ live: false }` on any other day or for a booking that
  * isn't booked. The page asks every 30 seconds while it is open. Wrong code
  * or token: 404. 60 a minute per address.

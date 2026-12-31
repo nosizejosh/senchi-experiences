@@ -107,7 +107,13 @@ const when = (h: HuntForAdmin) => `${formatDate(new Date(h.startsAt), { weekday:
 <template>
   <div class="space-y-6 p-4 sm:p-6">
     <div>
-      <h1 class="text-xl font-semibold text-highlighted">Hunts</h1>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-xl font-semibold text-highlighted">Hunts</h1>
+        <div class="flex gap-2">
+          <UButton label="By the ticket" icon="i-lucide-ticket" color="neutral" variant="outline" :to="`${route.path.replace(/\/$/, '')}/tickets`" />
+          <UButton label="Sponsors" icon="i-lucide-handshake" color="neutral" variant="outline" :to="`${route.path.replace(/\/$/, '')}/sponsors`" />
+        </div>
+      </div>
       <p class="max-w-3xl text-sm text-muted">
         A treasure hunt on foot for one group's teams. It is made from a trail, published or not; only the group sees it, and never where a treasure is on a map. Each treasure has a card with a word: a team types the word and the find is timed here.
       </p>
