@@ -47,7 +47,8 @@ watch(() => speech.heard.value, (h) => { if (speech.listening.value && h) said.v
 const changed = computed(() => said.value.trim() !== asked.value)
 
 /* Said back: where, when and the feel; a place said is where they are going from then on, on this phone (#1270, D470) */
-const { heard, usual, usualWords } = useHeard(() => asked.value)
+const proven = useProvenPlaces()
+const { heard, usual, usualWords } = useHeard(() => asked.value, () => proven.value)
 const { to, setTo, setFrom } = useTrip()
 watch(() => heard.value, (h, was) => {
   if (h.to && h.to.name !== was?.to?.name) setTo(h.to)

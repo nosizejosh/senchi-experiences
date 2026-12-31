@@ -61,7 +61,7 @@ function say(text: string) {
     </div>
     <div v-if="open" class="mt-2 rounded-ds-l bg-ds-surface-muted p-3">
       <template v-if="open === 'to' || open === 'from'">
-        <PlaceField :key="open" :input-id="`heard-${open}`" :label="open === 'to' ? 'Which town are you going to?' : 'Which town are you starting from?'" :near="open === 'to' ? to : from" :road="rules.road" :places="open === 'to' ? PLACES_OFF : rules.places" autofocus @chose="(p, keep) => open === 'to' ? going(p, keep) : starting(p, keep)" />
+        <PlaceField :key="open" :input-id="`heard-${open}`" :label="open === 'to' ? 'Where are you going?' : 'Where are you starting from?'" :near="open === 'to' ? to : from" :road="rules.road" :places="open === 'to' ? PLACES_OFF : rules.places" autofocus @chose="(p, keep) => open === 'to' ? going(p, keep) : starting(p, keep)" />
         <button v-if="open === 'to' ? to : from" type="button" class="h-opt mt-2" @click="open === 'to' ? going(null) : starting(null)">{{ open === 'to' ? DEFAULT_TO.anywhere : 'Forget where I start' }}</button>
       </template>
       <div v-else-if="open === 'when'" class="flex flex-wrap gap-2">

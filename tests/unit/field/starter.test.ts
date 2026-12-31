@@ -106,5 +106,5 @@ describe('a guest typing where they start (D483)', () => {
     expect(fromTown(searchTowns('kpong falls', 1, null, proven)[0]!)).toEqual({ slug: null, name: 'Kpong Falls', lat: 6.1, lng: 0.05, spot: true })
     expect(fromTown(searchTowns('satawa', 1, null, proven)[0]!)).toEqual({ slug: null, name: 'Satawa', lat: 6.28, lng: -0.25 })
   })
-  it('only where it is asked for: the fields that want a town never get one', () => expect(searchTowns('satawa', 6)).toEqual([]))
+  it('without the list, towns alone are found', () => expect(searchTowns('satawa', 6)).toEqual([]))
 })
