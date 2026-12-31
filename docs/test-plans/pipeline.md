@@ -220,4 +220,4 @@ For these the desk must be on: **System → AI desks → Sales**, which needs it
 2. In another tab, change message 3 of the same draft on the lead's page and save.
 3. Back in the first tab press **Change it**. Read what it says, then press it again.
 
-**Expected:** The first press is refused: **Somebody changed it since you opened it**. The new message 3 shows above, and your words are still in the box. The second press saves what is in your boxes, so message 3 is as you had it.
+**Expected:** The first press is refused: **It has changed since you opened it**. Message 3's box has the new words, and message 1's still has yours. The second press saves both.
