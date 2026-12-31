@@ -64,6 +64,8 @@ It is also in **System → Approvals**, where you can approve or decline it. The
 
 **Prices.** The AI never writes one, and is never told one. Only a quote has a price, and only the quote engine's. Type another in any draft and it isn't saved: give a discount on the booking instead. If the price moves before you approve, you are shown the new one to read first. If it moves after, the message can't be copied: write it again.
 
+**What counts as a company quote (R15).** A quote sent this month to a Company, or to a company or institution in the pipeline once its booking is linked to the lead. A quote nobody has linked, to a lead that isn't a Company yet, isn't counted.
+
 **Who to write to next.** Once a week, while fewer company quotes are out than rule R15 asks for, a task in System → AI desks names the next companies nobody has written to, and how many more to find. It starts once you set **Company days wanted a month** in System → Rules.
 
 **What reaches the AI:** the pages' words, a company's name, its stage and its next step, without phone numbers or emails. The contact's name and an organiser's name are taken out, and your notes are never sent. Other people named on a page you paste, or in the next step, are: leave out what it doesn't need.
