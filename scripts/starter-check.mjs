@@ -160,6 +160,9 @@ try {
   same((await one('SELECT count(*)::int AS n FROM our_place WHERE organization_id = $1 AND name = $2', [org, said.name])).n, 1, 'sent twice, it is one')
   same((await ama('POST', `${S}/places`, { ...said, id: randomUUID(), starter: null, name: 'Out there', lat: 5.1, lng: -1.24 })).json?.data?.reason, 'outside', 'outside their areas is refused')
   same((await kojo('POST', `${S}/places`, { ...said, id: randomUUID(), starter: null })).json?.data?.reason, 'have_it', 'the same place again is refused')
+  // One elsewhere can't be emptied by naming it, though what the scout saw is kept
+  const sly = randomUUID()
+  same([(await ama('POST', `${S}/places`, { id: sly, starter: pl(5), use: 'market', name: `Zebra Market ${s}`, ...north(-300), provedAt: now() })).status, (await row(pl(5))).name], [200, N.far], 'naming a starter place that isn\'t in their areas leaves it as it is')
   // Two scouts at one gate, both from the list on their phones
   const [a1, a2] = await Promise.all([ama, kojo].map(w => w('POST', `${S}/places`, { id: randomUUID(), starter: pl(1), use: 'see', name: N.falls, ...north(w === ama ? 505 : 515), provedAt: now() })))
   same([a1.status, a2.status, a1.json.id === a2.json.id, (await one('SELECT count(*)::int AS n FROM our_place WHERE name = $1', [N.falls])).n], [200, 200, true, 1], 'two scouts prove one place at once: one is made, and both are told')
@@ -171,9 +174,15 @@ try {
   same([(await ama('POST', `${S}/starter/${pl(9)}/gone`, { why: 'not_there' })).status, (await row(pl(9))).outcome, (await row(pl(9))).name], [200, 'not_there', null], 'not there: it goes, for everyone')
   // Checked again: a newer look wins, an older one sent late doesn't
   const later = new Date(Date.now() + 1000).toISOString()
-  await kojo('PATCH', `${S}/places/${id}`, { use: 'hospital', name: `${N.hospital} Main`, ...north(1550), provedAt: later })
-  await ama('PATCH', `${S}/places/${id}`, { use: 'hospital', name: 'Older', ...north(1500), provedAt: said.provedAt })
+  const was = { name: said.name, use: 'hospital' }
+  await kojo('PATCH', `${S}/places/${id}`, { use: 'hospital', name: `${N.hospital} Main`, ...north(1550), provedAt: later, was })
+  await ama('PATCH', `${S}/places/${id}`, { use: 'hospital', name: 'Older', ...north(1500), provedAt: said.provedAt, was })
   same((await one('SELECT name, scout_id AS by FROM our_place WHERE id = $1', [id])), { name: `${N.hospital} Main`, by: users.kojo }, 'checked again by another scout; an older look sent late changes nothing')
+  same((await ama('POST', `${S}/places`, said)).status, 200, 'its first answer was lost: sent again after that, it is still theirs')
+  await admin('PATCH', `/api/admin/starter/places/${id}`, { name: `${N.hospital} Office` })
+  const kept = { use: 'hospital', ...north(1560), was: { name: `${N.hospital} Main`, use: 'hospital' } }
+  const next = n => new Date(Date.now() + n).toISOString()
+  same([(await kojo('PATCH', `${S}/places/${id}`, { ...kept, name: `${N.hospital} Main`, provedAt: next(2000) })).json?.name, (await kojo('PATCH', `${S}/places/${id}`, { ...kept, name: 'Third', provedAt: next(3000) })).json?.data?.reason], [`${N.hospital} Office`, 'changed'], 'the pin is checked and the office\'s name stands; another name over it is refused')
 
   console.log('== brought in again')
   served = { ...served, 'tourism.attraction': [[place(1, N.falls, 'tourism.attraction', north(500))]], 'tourism.heritage': [[]], 'transport.fuel_station': [[place(8, `${N.fuel} Renamed`, 'transport.fuel_station', north(-700))]] }
@@ -208,27 +217,30 @@ try {
   await first.tap()
   await axe(p.page, 'one place'); await shot(p.page, 'scout-starter')
   await p.page.getByRole('button', { name: 'It\'s here: put it on our map' }).tap()
+  check(await p.page.getByLabel(/Its name/).inputValue() === '' && await p.page.getByText(`The list calls it ${N.fuel} Renamed`).count() === 1, 'the name is the scout\'s to write: theirs is shown, never filled in')
+  await p.page.getByLabel(/Its name/).fill(`${N.fuel} Sign`)
   await p.page.getByRole('button', { name: 'I\'m standing here' }).tap()
   await p.page.getByText('Your phone is sure to within').waitFor()
   check(await p.page.getByText('paste a pin').count() === 0, 'a place is proved by standing there: no pin to paste')
   await axe(p.page, 'the form'); await shot(p.page, 'scout-place-form', true)
   await p.page.getByRole('button', { name: 'Save', exact: true }).tap()
   await p.page.getByRole('button', { name: /On our map/ }).tap()
-  await p.page.locator('.list .row', { hasText: 'Renamed' }).getByText('waiting to send').waitFor()
+  await p.page.locator('.list .row', { hasText: 'Sign' }).getByText('waiting to send').waitFor()
+  check(await p.page.locator('.list .row', { hasText: 'Sign' }).isDisabled(), 'and can\'t be checked again before it is sent')
   check((await row(pl(8))).name !== null, 'nothing is sent with no signal, and the phone shows it as ours')
   await shot(p.page, 'scout-ours')
   await p.ctx.setOffline(false)
   await p.page.evaluate(() => window.dispatchEvent(new Event('online')))
   same((await waitFor(() => row(pl(8)), x => x.outcome !== null)).outcome, 'place', 'the signal is back: it is sent, and the starter place goes')
-  await waitFor(() => p.page.locator('.list .row', { hasText: 'Renamed' }).innerText(), t => t.includes('checked'))
+  await waitFor(() => p.page.locator('.list .row', { hasText: 'Sign' }).innerText(), t => t.includes('checked'))
   same(p.errors, [], 'no script error on the scout\'s phone')
 
   console.log('== guests')
   const proven = async () => (await nobody('GET', '/api/places/proven')).json.places
-  const list = await waitFor(proven, l => l.some(x => x.name.includes('Renamed')), { ceilingMs: 90_000, everyMs: 1000 })
+  const list = await waitFor(proven, l => l.some(x => x.name.includes('Sign')), { ceilingMs: 90_000, everyMs: 1000 })
   same(Object.keys(list.find(x => x.name === N.falls)).sort(), ['lat', 'lng', 'name', 'region', 'use'], 'a proved place, and nothing but its name, use, pin and region')
   const read = await Promise.all(['/', '/api/places/proven', '/api/planner-rules', '/api/v1/experiences', '/sitemap.xml', '/llms-full.txt', '/api/v1/stays'].map(async x => (await nobody('GET', x)).text))
-  check(!read.some(t => t.includes(N.town) || t.includes(N.hotel)), 'a starter place and a prospect are on no public page or route')
+  check(!read.some(t => t.includes(N.town) || t.includes('Renamed') || t.includes(N.hotel)), 'a starter place and a prospect are on no public page or route')
   const g = await phone(null, HERE)
   const sent = []
   g.page.on('request', x => { if (x.method() === 'POST') sent.push(`${x.url()} ${x.postData() ?? ''}`) })
@@ -250,7 +262,7 @@ try {
   await sys.setViewportSize({ width: 390, height: 844 })
   await axe(sys, 'and on a phone'); await shot(sys, 'system-starter-phone', true)
   same((await admin('PATCH', `${A}/places/${id}`, { off: true })).status, 200, 'one of ours is taken off')
-  check(!(await home(ama)).ours.some(x => x.id === id) && !(await waitFor(proven, l => !l.some(x => x.name === `${N.hospital} Main`), { ceilingMs: 90_000, everyMs: 1000 })).some(x => x.name === `${N.hospital} Main`), 'scouts and guests no longer see it')
+  check(!(await home(ama)).ours.some(x => x.id === id) && !(await waitFor(proven, l => !l.some(x => x.name === `${N.hospital} Office`), { ceilingMs: 90_000, everyMs: 1000 })).some(x => x.name === `${N.hospital} Office`), 'scouts and guests no longer see it')
   same([(await admin('PATCH', `${A}/places/${id}`, { off: false, name: `${N.hospital} Back` })).status, (await home(ama)).ours.some(x => x.name === `${N.hospital} Back`)], [200, true], 'put back, under a name put right')
 
   console.log('== finished with')
@@ -258,7 +270,7 @@ try {
   r = await withTwoStep(db, adminEmail, () => admin('POST', `${A}/drop`, { use: 'town', region: 'Northern' }))
   same([r.json, (await row(lc(1))).outcome], [{ dropped: 1 }, 'dropped'], 'a kind nobody will check is let go')
   r = await withTwoStep(db, adminEmail, () => admin('POST', `${A}/finish`, { reason: `The scouts are done ${s}` }))
-  same([r.status, (await one('SELECT count(*)::int AS n FROM starter_place')).n, (await one('SELECT count(*)::int AS n FROM our_place WHERE area_id = ANY($1)', [areas])).n], [200, 0, 3], 'every row of the open data is gone, and ours stay')
+  same([r.status, (await one('SELECT count(*)::int AS n FROM starter_place')).n, (await one('SELECT count(*)::int AS n FROM our_place WHERE area_id = ANY($1)', [areas])).n], [200, 0, 4], 'every row of the open data is gone, and ours stay')
 
   console.log('== written down, with nobody\'s words')
   const said2 = await q(`SELECT action, facts, change FROM activity_event WHERE (action LIKE 'starter.%' OR action LIKE 'place.%') AND at > now() - interval '15 minutes'`)
