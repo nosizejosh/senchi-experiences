@@ -1,2 +1,0 @@
-**The AI desks**
-- **System → AI desks** shows every AI helper on the site: whether it is on, what it has spent against its monthly cap, the tools it may use, the calls that were refused, and the work waiting for a person. The concierge and Ask Help work as before, with their settings where they were. Five new desks (Sales, Supply, Trip days, Growth, Finance) are there, switched off, with GH₵200 a month each; nothing uses them yet (#1093, D435). Plan: concierge, H (new, sys-admin).
