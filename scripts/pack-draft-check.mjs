@@ -172,7 +172,7 @@ try {
 
   console.log('== the desk on, with a stand-in model')
   await withTwoStep(db, adminEmail, async () => {
-    r = await admin('PUT', '/api/admin/rules/ai-desk-supply', { settings: { switch: 'on', capCedis: 200, alertPercent: 80, modelCalls: 6, maxOutputTokens: 800, timeoutSeconds: 45 }, reason: 'pack draft check', basedOn: null })
+    r = await admin('PUT', '/api/admin/rules/ai-desk-supply', { settings: { switch: 'on', capCedis: 200, alertPercent: 80, modelCalls: 6, maxOutputTokens: 800, timeoutSeconds: 45, photos: 'off', mostPhotos: 2, photoMegabytes: 4 }, reason: 'pack draft check', basedOn: null })
   })
   if (r.status !== 200) throw new Error(`switching the desk on returned ${r.status} ${r.text}`)
   const state = async () => JSON.stringify([await one('SELECT * FROM field_pack WHERE prospect_id = $1', [kiln]), await one('SELECT stage, wording, product_id FROM field_verify WHERE id = $1', [id]), await one('SELECT count(*)::int AS n FROM product')])

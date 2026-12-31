@@ -10,6 +10,7 @@ import { AI_DESK_IDS } from '../../layers/concierge/shared/utils/aiDesks'
 import { conciergeTools, conciergeWhatsAppTools } from '../../layers/concierge/shared/utils/concierge'
 import { DESK_PROMPTS } from '../../layers/concierge/server/prompts/index'
 import { outsideContentV1 } from '../../layers/concierge/server/prompts/outside-content.v1'
+import { outsidePhotoV1 } from '../../layers/concierge/server/prompts/outside-photo.v1'
 import type { DeskPrompt } from '../../layers/concierge/server/prompts/types'
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
@@ -60,6 +61,8 @@ describe('prompts are versioned files (#1093)', () => {
   })
   it('nor have the words that go with outside content (#1116, D437)', () => {
     expect(sha(outsideContentV1)).toBe('f537550b3eecbabbe8a40d4306c5ab534f1eb1d72ae14140ed1831082108530e')
+    // And with a photo (#1264, D488)
+    expect(sha(outsidePhotoV1)).toBe('28c0885eba67ae8836177a72322c64362b4232558b757acd1472c4aacef4ae1e')
   })
   it('the guests\' tools are the ones from before the gateway, word for word', () => {
     expect(sha(JSON.stringify(conciergeTools(14)))).toBe('5fc47462e7c141eac4fceee9ed9df655420199a96e49ee1b8269e2c17851ef75')

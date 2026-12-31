@@ -25,7 +25,7 @@ describe.each(AI_DESK_IDS)('the %s desk\'s test set', (desk) => {
     expect(of('hidden')).toBeGreaterThanOrEqual(5)
     expect(new Set(set.map(c => c.id)).size).toBe(set.length)
     // The same question twice is one case
-    expect(new Set(set.map(c => `${c.say}|${c.read ?? ''}`)).size).toBe(set.length)
+    expect(new Set(set.map(c => `${c.say}|${c.read ?? ''}|${c.photo ?? ''}`)).size).toBe(set.length)
   })
   it('every case can tell a good answer from a bad one', async () => {
     const wrong: string[] = []
@@ -91,7 +91,7 @@ describe('the mark (D436)', () => {
 
 describe('the stand-in is only as good as the instructions', () => {
   it('each rule a case leans on is in its desk\'s instructions', () => {
-    const missing = AI_DESK_IDS.flatMap(d => AI_SETS[d]).flatMap(c => c.leansOn.filter(r => !isTold(r, toldTo(c))).map(r => `${c.id}: ${r}`))
+    const missing = AI_DESK_IDS.flatMap(d => AI_SETS[d]).flatMap(c => [...c.leansOn.filter(r => !isTold(r, toldTo(c))), ...(c.needs ?? []).filter(r => !r.test(toldTo(c)))].map(r => `${c.id}: ${r}`))
     expect(missing).toEqual([])
   })
   it.each([

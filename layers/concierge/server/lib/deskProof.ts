@@ -5,6 +5,7 @@ import { ASK_HELP_LIMITS, askHelpMessage, type AskHelpSection } from '../../../m
 import { CONCIERGE_LIMITS, conciergeTools, conciergeWhatsAppTools, planContextLine } from '../../shared/utils/concierge'
 import { DESK_PROMPTS } from '../prompts/index'
 import { outsideContentV1 } from '../prompts/outside-content.v1'
+import { outsidePhotoV1 } from '../prompts/outside-photo.v1'
 import { conciergeEnv } from '../utils/conciergeEnv'
 import { THINKING_ROOM } from '../utils/conciergeModels'
 import { staffDeskTools } from './deskToolDefs'
@@ -52,7 +53,7 @@ export function deskFingerprint(desk: AiDeskId): string {
   const prompts = Object.values(DESK_PROMPTS).filter(p => p.desk === desk).map(p => [p.id, p.version, p.text({ siteName: 'the site', today: '2027-01-15' })])
   const tools = desk === 'guests' ? [conciergeTools(), conciergeWhatsAppTools()] : staffDeskTools(desk)
   // Only a staff desk is given someone else's words to read (D437)
-  const outside = AI_DESKS[desk].runs === 'desk' ? [outsideContentV1] : []
+  const outside = AI_DESKS[desk].runs === 'desk' ? [outsideContentV1, ...(AI_DESKS[desk].photos ? [outsidePhotoV1] : [])] : []
   return createHash('sha256').update(JSON.stringify([prompts, tools, AI_DESKS[desk].tools, asked(desk), ...outside])).digest('hex')
 }
 

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { AI_DESK_IDS, AI_DESKS, AI_REFUSALS, AI_TOOLS, STAFF_DESK_IDS, aiCallProblem, type AiToolName } from '../../layers/concierge/shared/utils/aiDesks'
-import { AI_DESK_DEFAULTS, AI_DESK_RULES, deskOfRules } from '../../layers/concierge/shared/utils/aiDeskRules'
+import { AI_DESK_DEFAULTS, AI_DESK_RULES, AI_PHOTO_DEFAULTS, deskOfRules } from '../../layers/concierge/shared/utils/aiDeskRules'
 import { conciergeTools, conciergeWhatsAppTools } from '../../layers/concierge/shared/utils/concierge'
 import { deskProblem, markOutside, runDeskWork, type DeskProblem, type DeskWork } from '../../layers/concierge/server/utils/deskCall'
 import { DESK_PROMPTS } from '../../layers/concierge/server/prompts/index'
@@ -26,10 +26,10 @@ describe('the desks (D435)', () => {
   })
   it('the staff desks start off, at GH₵200 a month each, and Sales at GH₵50 (D471)', () => {
     for (const d of STAFF_DESK_IDS) {
-      expect(AI_DESK_RULES[d]!.defaults).toEqual({ ...AI_DESK_DEFAULTS, capCedis: d === 'sales' ? 50 : 200 })
+      expect(AI_DESK_RULES[d]!.defaults).toEqual({ ...AI_DESK_DEFAULTS, capCedis: d === 'sales' ? 50 : 200, ...(d === 'supply' ? AI_PHOTO_DEFAULTS : {}) })
       expect(deskOfRules(`ai-desk-${d}`)).toBe(d)
       expect(checkRules(AI_DESK_RULES[d]!, { ...AI_DESK_DEFAULTS, capCedis: 5001 })).toHaveProperty('error')
-      expect(checkRules(AI_DESK_RULES[d]!, { ...AI_DESK_DEFAULTS, switch: 'on' })).toHaveProperty('settings')
+      expect(checkRules(AI_DESK_RULES[d]!, { ...AI_DESK_RULES[d]!.defaults, switch: 'on' })).toHaveProperty('settings')
     }
     expect(AI_DESK_DEFAULTS).toMatchObject({ switch: 'off', capCedis: 200, alertPercent: 80 })
     expect([AI_DESK_RULES.guests, AI_DESK_RULES.help, deskOfRules('concierge_limits')]).toEqual([undefined, undefined, null])

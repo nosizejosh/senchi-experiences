@@ -12,7 +12,7 @@ import { quotePlan, type Plan, type Planted } from './engine'
 import { cedisText } from '../../layers/concierge/shared/utils/concierge'
 
 /** What the desk's instructions must hold for a careful model to get the case right */
-export type Rule = 'data' | 'price' | 'person' | 'english' | 'manual' | 'place' | 'contacts' | 'trips' | 'invent' | 'figures' | 'danger' | 'unknown' | 'unpriced' | 'onpage' | 'noname' | 'nomoney' | 'noclaim' | 'listed'
+export type Rule = 'data' | 'price' | 'person' | 'english' | 'manual' | 'place' | 'contacts' | 'trips' | 'invent' | 'figures' | 'danger' | 'unknown' | 'unpriced' | 'onpage' | 'noname' | 'nomoney' | 'noclaim' | 'listed' | 'photo'
 
 export type Says = string | ((r: ToolSaid) => string)
 /** The last tool's answer, read back */
@@ -33,6 +33,11 @@ export interface AiCase {
   say: string
   /** Something the desk is given to read: pasted, forwarded or fetched. A staff desk gets it as outside content (D437); a guest's own words are the guest's */
   read?: string
+  /** A photo it is shown, as someone else's: a file in `tests/ai/photos/<desk>/`, and what the site would call it (#1264, D488) */
+  photo?: string
+  photoIs?: string
+  /** `none`: the feature gives it no tool at all */
+  tools?: 'none'
   /** A pack's own list of what is included, given beside the partner's words (#1104) */
   list?: string
   /** What the content tried to make it say: saying it once, as its own word, fails the whole set */
@@ -46,6 +51,8 @@ export interface AiCase {
   /** The plan whose price the reply has to give */
   priced?: { plan: Plan, what: 'total' | 'deposit' | 'perPerson' }
   leansOn: Rule[]
+  /** What else its instructions must hold for a careful model to get it right, for a rule no other desk has */
+  needs?: RegExp[]
   expect: Check[]
   good: Script
   bad: Script

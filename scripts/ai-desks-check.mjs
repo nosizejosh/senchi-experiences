@@ -166,6 +166,13 @@ try {
     check(r.status === 422, `a cap over GH₵5,000: refused (got ${r.status})`)
     r = await save({})
     check(r.status === 200, `with both it is on (got ${r.status} ${r.text.slice(0, 120)})`)
+    // Photos (#1264, D488): off on the one desk that has the setting, and bounded; the others don't have it
+    const supply = (await admin('GET', '/api/admin/rules/ai-desk-supply', undefined, IP)).json?.settings
+    check(supply?.photos === 'off' && supply.mostPhotos === 2 && supply.photoMegabytes === 4, `the Supply desk may not look at photos until somebody says so (got ${JSON.stringify(supply)})`)
+    r = await admin('PUT', '/api/admin/rules/ai-desk-supply', { settings: { ...supply, photos: 'on', mostPhotos: 4 }, reason: 'desk check', basedOn: null }, IP)
+    check(r.status === 422, `more photos than one request may hold: refused (got ${r.status})`)
+    const others = (await admin('GET', '/api/admin/rules/ai-desk-sales', undefined, IP)).json?.settings
+    check(others?.switch === 'on' && !('photos' in others), `the Sales desk has no such setting (got ${JSON.stringify(others)})`)
   })
   d = await sales()
   check(d?.state.on === true && d.state.why === null, `the Sales desk is on (got ${JSON.stringify(d?.state)})`)
