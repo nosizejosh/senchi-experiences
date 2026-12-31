@@ -59,6 +59,8 @@ export interface BusinessRule {
   measure: string
   /** A second measure, where the plan names two (R29) */
   also?: string
+  /** A measure only its playbooks are held to: who is due something, not how the rule is doing. The control room shows the rule's own */
+  forPlaybooks?: string
   /** What is measured, in one plain sentence */
   measures: string
   /** A yes or no in code, with no number to set (R17) */
@@ -213,7 +215,9 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { guestsPercent: 25, companiesPercent: 50 },
     checked: 'monthly', response: 'Prepare come-back messages for guests who said yes to them, and a next date for each company.',
-    level: [on('level', 'Guests under theirs', 1), on('companiesLevel', 'Companies under theirs', 3)], owner: PLATFORM_OWNER
+    level: [on('level', 'Guests under theirs', 1), on('companiesLevel', 'Companies under theirs', 3)], owner: PLATFORM_OWNER,
+    forPlaybooks: 'come_backs_due',
+    built: [{ what: 'Once their playbooks are switched on: guests, and whoever booked a company\'s day, are written to by WhatsApp when a trip comes round again or nothing is booked since a first one, only with a dated yes to offers and once a year. The first of each waits in System → Approvals; later ones follow the rule\'s level', code: 'layers/messaging/server/utils/comeBackSend.ts', decision: 'D510' }]
   },
   {
     id: 'R12', area: 'winning', name: 'Groups that bring the next organiser',
@@ -483,7 +487,8 @@ export const RULEBOOK: BusinessRule[] = [
     level: 'block', owner: PLATFORM_OWNER,
     built: [
       { what: 'Phone numbers, emails and codes are taken out before the model sees a message', code: 'layers/concierge/shared/utils/concierge.ts', decision: 'D239' },
-      { what: 'People who asked to hear when an occasion opens are told only with a dated yes', code: 'layers/messaging/server/utils/openings.ts', decision: 'D339' }
+      { what: 'People who asked to hear when an occasion opens are told only with a dated yes', code: 'layers/messaging/server/utils/openings.ts', decision: 'D339' },
+      { what: 'Come-back messages go only to a number whose last answer about offers was a dated yes', code: 'layers/messaging/server/utils/comeBackDue.ts', decision: 'D511' }
     ]
   },
   {

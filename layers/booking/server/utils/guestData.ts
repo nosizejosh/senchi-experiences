@@ -6,6 +6,7 @@ import { forgetCardWords, forgetWords, trace } from '../../../activity/server/ut
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { eraAt, type RuleEra } from '../../../shared/shared/utils/ruleSettings'
 import { memoryKeptUntil, oldEnough, retentionCutoff } from '../../shared/utils/retention'
+import { comeBacksHeld } from '../../../messaging/server/utils/comeBackDue'
 import { forgetWhatsApp, whatsAppHeld } from '../../../messaging/server/utils/whatsappForget'
 import { periodsOfVersion, type RetentionRules } from '../../shared/utils/retentionRules'
 import { retentionEras } from './retentionPeriods'
@@ -311,6 +312,8 @@ export async function exportGuest(q: string, by: string) {
     // A surprise for them (#604, D266): what the organisers wrote for them and that their number is held, never the friends or the codes
     // What they and we wrote on WhatsApp in the last 30 days, contact details already taken out (#61, D302)
     whatsAppChat: 'phone' in m.key ? await whatsAppHeld(m.key.phone) : null,
+    // Offers about coming back they were sent, found by the number's keyed hash (#1099)
+    comeBackMessages: 'phone' in m.key ? await comeBacksHeld(m.key.phone) : [],
     // A business a scout wrote down with their number (#1139): everything but who the scout was
     businessWeVisited: 'phone' in m.key ? await prospectsHeld(m.key.phone) : [],
     surprisesForThem: m.surprises.map(p => ({

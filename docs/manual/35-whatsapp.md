@@ -42,6 +42,7 @@ When a guest asks to move or change a stop because of the weather, the partner g
 | Guest | Their driver's name, number and car: at 18:00 the day before, or as soon as it is entered after that |
 | Partner | A guest asks to move or change their stop for the weather, with Yes and No |
 | Guest | News when something goes wrong on their trip, in the words of whoever is on duty |
+| Guest who agreed to offers | An anniversary or birthday, a company's day or a first trip comes round again. Only once 82Brands switches these on |
 | Whoever is on duty | A call about a trip, with **I've got it** |
 | Your team | Alerts, to the numbers 82Brands sets |
 
@@ -55,6 +56,33 @@ People who tapped **Tell me when** are told when it can be booked, whether Whats
 - Nobody is told while something in its bundle is off sale (the hour starts when it is back), at night, after STOP, or twice.
 - **Texts need a yes to texts.** People who ticked words that say only WhatsApp or email hear by those alone, so with WhatsApp off their number waits. For an occasion with its own sentence, add "by text" in System → Themes if you want to text people.
 - Change the wait, or switch it off, in System → Reminders → **WhatsApp messages**.
+
+## Come-back messages <!-- for: sys-admin -->
+
+Three rules can write to guests about coming back. All are off until you switch them on.
+
+| Rule | When, by default | Who |
+| --- | --- | --- |
+| Anniversary or birthday | 12 months after the trip | The guest who booked |
+| A company's day | 11 months after it | Whoever booked it for the company |
+| A first trip | 90 days after, with nothing booked since | The guest who booked |
+
+**Who gets one:** only somebody whose number joined a **Tell me when** list and ticked offers there, the last time they joined one. Booking doesn't ask about offers yet (#1331), so expect few. Never somebody with a trip still to come, after a funeral weekend, or after STOP.
+
+**Switch one on:**
+
+1. WhatsApp is on, and **System → Reminders → WhatsApp → Message templates** says **Approved** for its message (*come_back_anniversary*, *come_back_company*, *come_back_quiet*). They are marketing messages, which Meta charges more for.
+2. In **System → Rules → Playbooks**, set the rule to **On** and say why.
+3. Within the hour of somebody being due, **System → Approvals** has "Write to 3 guests: …" with the words. **Approve** sends them, in the day's hours. The first of each rule always waits for you.
+4. After the first has gone, the rule follows R11's level: 1 writes you a task, 2 sends and tells you, 3 asks each time. The company's day follows R11's level for companies.
+
+**Good to know:**
+
+- One person gets one message a year from each rule at most, even if you undo it or it isn't delivered.
+- **A reply ends that rule for them**, whatever it says. It comes to the Inbox like any other message.
+- **Undo**, in System → Rules, stops what hasn't gone yet. Switching the rule off does too.
+- **Decline** passes over everyone due by then. Somebody due later is asked about on their own day. If nobody answers within 72 hours, it asks again while they are still due.
+- When each goes, how late is too late and how many a day: System → Reminders → **Come-back messages**.
 
 ## Alerts on your phone <!-- for: sys-admin -->
 

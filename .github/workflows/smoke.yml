@@ -2045,6 +2045,11 @@ jobs:
         # After the one above, which stops its own server: this starts one too, with WhatsApp on and Meta saying to wait
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/weather-whatsapp-check.mjs
 
+      - name: Come-back messages, only to guests who agreed to offers (#1099, D510, D511)
+        if: matrix.group == 'people'
+        # After the two above, which stop their own servers: this starts one too, with WhatsApp on and its own Meta
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/come-back-check.mjs
+
       - name: Trip days, chasers, the duty roster and drivers (#1112, D474, D475)
         if: matrix.group == 'people'
         # After the two above, which stop their own servers: this starts one with WhatsApp off, then one with it on
