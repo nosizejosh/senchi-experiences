@@ -237,7 +237,7 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
   ] },
   R12: { trend: '', judge: x => [
     ...held(x.of(''), { label: 'New organisers', limit: (num(x.limits, 'per10Trips') ?? 0) * 10, words: perTen }, x.nearPercent, 'least'),
-    ...x.parts.filter(p => p.part === 'people').map(p => bare(p, 'Of the people who went on one, the share who then planned their own'))
+    ...x.parts.filter(p => p.part === 'people').map(p => bare(p, 'Of the people on one who had never planned a trip, the share who then did'))
   ] },
   R13: { trend: '', judge: x => held(x.of(''), { label: 'The longest a lead has gone without one', limit: num(x.limits, 'days') }, x.nearPercent, 'most') },
   R14: { trend: 'waiting', judge: x => held(x.of('waiting'), { label: 'The longest anyone has waited for a quote', limit: num(x.limits, 'alertHours'), atIsOver: true }, x.nearPercent, 'most') },

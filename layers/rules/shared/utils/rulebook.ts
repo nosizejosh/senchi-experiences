@@ -217,7 +217,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R12', area: 'winning', name: 'Groups that bring the next organiser',
-    measure: 'group_loop_6m', measures: 'New organisers for every ten group trips, over six months: people who went on one and then planned their own. Beside it, what share of those people did.',
+    measure: 'group_loop_6m', measures: 'New organisers for every ten group trips, over six months: people who went on one and then planned their own. Beside it, what share of a trip\'s people did, once it was paid.',
     limits: [{ key: 'per10Trips', kind: 'number', label: 'New organisers for every 10 group trips, at least', unit: 'count', min: 1, max: 50 }],
     defaults: { per10Trips: 3 },
     checked: 'monthly', response: 'Look at what a trip\'s people are shown afterwards, and at the reward for planning one.',
