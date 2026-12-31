@@ -199,3 +199,9 @@ For these the desk must be on: **System → AI desks → Sales**, which needs it
 1. Signed in as a host's owner who isn't a sys-admin, open a lead's address.
 
 **Expected:** The page isn't found.
+
+### F10. Nothing left to approve · 3 min · sysadmin
+**Steps:**
+1. Draft a first contact on another company and leave it waiting. Set the lead to **Lost**. Wait 10 minutes, then open the lead and **System → Approvals**.
+
+**Expected:** The lead's page says **Nothing left to do** on the draft, with no **Ask again** while the lead is lost. In Approvals it is no longer waiting, and says **The lead is lost now.** No email says it ran out.
