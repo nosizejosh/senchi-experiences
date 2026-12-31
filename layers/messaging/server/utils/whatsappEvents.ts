@@ -12,6 +12,7 @@ import { scrubContact } from '../../../concierge/shared/utils/concierge'
 import { CHAT_LINES, stopWord, type Notice } from '../../shared/utils/webhookNotice'
 import { dutyPersonAt, takeByTap } from '../../../tripdays/server/utils/dutyCalls'
 import { readDutyTap } from '../../../tripdays/shared/utils/dutyOrder'
+import { answerTip, takeTip } from '../../../field/server/utils/tipInbound'
 import { answerPartnerTap, partnerPage } from './partnerReplies'
 import { answerGuest, chatFor, noteStop } from './whatsappChats'
 
@@ -41,8 +42,11 @@ export async function storeNotices(notices: Notice[]): Promise<number> {
       const partners = n.from.startsWith('+') ? (await db.select({ id: partnerProfile.organizationId }).from(partnerProfile).where(eq(partnerProfile.whatsappContact, n.from))).map(p => p.id) : []
       const stop = stopWord(n.text)
       if (stop) await setStop(n.from, stop)
+      // About a tip (#1110), from anyone, a partner too. While tips are off this is null, and everything below is as it was
+      const about = call || stop ? null : await takeTip(n)
       // A partner's tap, or a message WhatsApp Web sent without its button: the stops are theirs, not a guest's chat
       if (call && onDuty) data = { type: 'duty', personId: onDuty, callId: call }
+      else if (about) data = { ...about, chatId: await chatFor(n.from) }
       else if (partners.length && (n.payload || stop || n.media === 'unsupported')) data = { type: 'partner', partnerIds: partners, payload: n.payload, contextId: n.contextId, stop }
       else data = { type: 'guest', chatId: await chatFor(n.from), text: n.text ? scrubContact(n.text.slice(0, 2000)).text : null, media: n.media, contextId: n.contextId, partnerIds: partners, stop }
     }
@@ -101,6 +105,7 @@ async function run(d: WhatsAppEventData, eventId: string): Promise<string> {
     if (r) await sendWhatsApp(r.phone, { type: 'text', text: r.text }, 'Duty reply')
     return r ? 'duty tap answered' : 'not on duty any more'
   }
+  if (d.type === 'tip') return answerTip(d)
   if (d.type === 'partner') {
     if (!d.stop) return answerPartnerTap(d.partnerIds, d.payload)
     const [p] = await getAdminDB().select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(inArray(partnerProfile.organizationId, d.partnerIds)).limit(1)

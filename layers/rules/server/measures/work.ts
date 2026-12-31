@@ -11,6 +11,7 @@ import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { atlasMeasure } from '../../../field/server/utils/atlas'
+import { tipShareParts, tipVerdictParts } from '../../../field/server/utils/tipMeasure'
 import { driversWaiting } from '../../../tripdays/server/utils/tripDrivers'
 import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
 import { runInUse } from '../../../concierge/server/lib/deskProof'
@@ -365,13 +366,13 @@ export async function costPerTestedExperience(_: Ask): Promise<Worked[]> {
 export async function atlasCoverage(_: Ask): Promise<Worked[]> {
   return await atlasMeasure()
 }
-/** R24 */
-export async function tipVerdictDays(_: Ask): Promise<Worked[]> {
-  return [no('', 'days', 'not_built')]
+/** R24: how long tips wait for their answer (#1110, D509), worked out where tips are */
+export async function tipVerdictDays(a: Ask): Promise<Worked[]> {
+  return await tipVerdictParts(a.day)
 }
-/** R25 */
-export async function tipBadShare(_: Ask): Promise<Worked[]> {
-  return [no('', 'bp', 'not_built')]
+/** R25: each spotter's bad tips, and what they were given this month */
+export async function tipBadShare(a: Ask): Promise<Worked[]> {
+  return await tipShareParts(a.day)
 }
 
 // ---------------------------------------------------------------- trip days

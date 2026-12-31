@@ -18,6 +18,7 @@ import { reportWaitingOn } from '../../../around/server/utils/aroundChat'
 import { aroundOfBookings, forgetAround } from '../../../around/server/utils/aroundForget'
 import { dropHuntPlayers, huntsOfMembers } from '../../../trails/server/utils/huntPeople'
 import { prospectsHeld } from '../../../field/server/utils/scoutOffice'
+import { forgetSpotters, tipsHeld } from '../../../field/server/utils/tips'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /**
@@ -53,7 +54,7 @@ const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439
 /** The fields the monthly retention job lists in its audit entry (D134), as before #515: shared trip plans forget themselves System's days after the trip (D160, #664) */
 export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'stay_order.note (what they wrote on orders in their flat, #66)', 'booking_note.body (what they asked their host for in the planner, #865)', 'trip_rating.words (what they said about each stop, off its page too; the stars stay, #742)', 'around_person.first_name and what they were up for, with their tables, asks and chats (#935, #982)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
 /** The fields forgetting on request clears, for the audit entry and the page */
-export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone, link key and flights (shared trip plans, #515, #644)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)', 'group_ask (their requests to join shared plans, deleted; a no before the trip keeps only the number\'s keyed hash, #1130)', 'group_plan.wishes (the ones they wrote for the host on a shared plan, #868)', 'the photos and clips they added to their trips\' albums (destroyed with both stored copies, #589), with their album member, hearts, album keys and anniversary push address', 'group_plan.surprise (the first name, teaser, what to wear and clues the organisers wrote for them), surprise_code and surprise_phone_key, when the plan was a surprise for them (#604): their link stops, as when organisers turn the surprise off']
+export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone, link key and flights (shared trip plans, #515, #644)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)', 'group_ask (their requests to join shared plans, deleted; a no before the trip keeps only the number\'s keyed hash, #1130)', 'group_plan.wishes (the ones they wrote for the host on a shared plan, #868)', 'the photos and clips they added to their trips\' albums (destroyed with both stored copies, #589), with their album member, hearts, album keys and anniversary push address', 'tip_spotter.contact, credit_name and payee (places they told us of; the tips stay, and a reward not given yet lapses, #1110)', 'group_plan.surprise (the first name, teaser, what to wear and clues the organisers wrote for them), surprise_code and surprise_phone_key, when the plan was a surprise for them (#604): their link stops, as when organisers turn the surprise off']
 
 /** Open statuses: with a trip day still to come, forgetting would leave no way to reach the guest about it */
 const LIVE = ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid']
@@ -172,6 +173,8 @@ export async function findGuest(q: string) {
     surprises: m.surprises.map(({ id: _id, endsOn: _e, tease: _t, wear: _w, clues: _c, ...p }) => p),
     // A business a scout wrote down with this number (#1139): cleared in System → Scouts, not here
     prospects: 'phone' in key ? (await prospectsHeld(key.phone)).map(p => ({ name: p.name, foundAt: p.foundAt, keptUntil: p.keptUntil })) : [],
+    // Places they told us of (#1110): their number as a spotter goes when they are forgotten
+    tips: 'phone' in key ? (await tipsHeld(key.phone))?.tips.length ?? 0 : 0,
     asks: m.asks.map(a => ({ theme: a.theme, date: a.date, firstName: a.firstName, waiting: a.state === 'waiting' })),
     alsoUsed: m.alsoUsed,
     fields: FORGOTTEN_FIELDS
@@ -302,6 +305,8 @@ export async function exportGuest(q: string, by: string) {
     whatsAppChat: 'phone' in m.key ? await whatsAppHeld(m.key.phone) : null,
     // A business a scout wrote down with their number (#1139): everything but who the scout was
     businessWeVisited: 'phone' in m.key ? await prospectsHeld(m.key.phone) : [],
+    // Places they told us of, what came of each, and any tip about a business with this number (#1110)
+    tips: 'phone' in m.key ? await tipsHeld(m.key.phone) : null,
     surprisesForThem: m.surprises.map(p => ({
       occasion: p.theme,
       date: p.date,
@@ -350,7 +355,8 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   const [{ cards }] = (await getAdminDB().execute(sql`select count(*)::int as cards from gift_card where lower(send_to) = lower(${sendTo})`)).rows as [{ cards: number }]
   // Their chat with the business number (#61, D302): held under the number, with or without a booking
   const chats = 'phone' in key ? await whatsAppHeld(key.phone) : null
-  if (!m.bookings.length && !m.signups.length && !m.plans.length && !m.surprises.length && !m.asks.length && !cards && !chats) throw new GuestDataError(404, 'Nothing matches that phone number or email.')
+  const tips = 'phone' in key ? await tipsHeld(key.phone) : null
+  if (!m.bookings.length && !m.signups.length && !m.plans.length && !m.surprises.length && !m.asks.length && !cards && !chats && !tips) throw new GuestDataError(404, 'Nothing matches that phone number or email.')
   // Their photos and clips first (#589, D259): a store that refuses stops here, before anything else is forgotten; search again, then forget, to finish it
   const album = await forgetAlbumPeople(m.plans.map(p => p.id), { userId: by }, m.surprises.map(p => p.id))
   if (m.bookings.length || m.signups.length || m.plans.length || m.surprises.length || m.asks.length) await anonymise(m, { userId: by, reason: 'request' }, album)
@@ -363,6 +369,8 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   }
   // The chat's words and number go together, with what ties the message log to them (#61, D302)
   if ('phone' in key) await forgetWhatsApp([key.phone], by)
+  // As a spotter (#1110): the number, the name for "Found by" and what waited to be given
+  if ('phone' in key) await forgetSpotters({ phones: [key.phone] }, by, 'request')
   return { bookings: m.bookings.map(b => b.code), signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length, albumItems: album.items, alsoUsed: m.alsoUsed }
 }
 

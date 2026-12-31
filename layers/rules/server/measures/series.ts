@@ -7,6 +7,7 @@ import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { measureWords, MONTH_ENDS_AGAIN, wholeMonths, type WhyNot, type Worked } from '../../shared/measures/sums'
 import { RAISING_GROUP, RULEBOOK } from '../../shared/utils/rulebook'
 import { paidBookings, type PaidBooking } from './money'
+import { spotterNames } from '../../../field/server/utils/tipMeasure'
 import { askFor, MEASURES } from './work'
 
 /**
@@ -160,7 +161,9 @@ export async function namesOf(parts: string[]): Promise<Map<string, string>> {
     ? await Promise.all([db.select({ id: fieldArea.id, name: fieldArea.name }).from(fieldArea), db.select({ key: atlasCategory.key, name: atlasCategory.name }).from(atlasCategory)])
     : [[], []]
   const named = cells.map((p): [string, string] => { const [, area, kind] = p.split(':'); return [p, `${areas.find(a => a.id === area)?.name ?? area} · ${kinds.find(k => k.key === kind)?.name ?? kind}`] })
-  return new Map([...rows.map((r): [string, string] => [r.id, r.name]), ...named])
+  // A spotter is the name they gave us to use, or the end of their number (#1110)
+  const spotters = await spotterNames(ids(['spotter', 'earned']))
+  return new Map([...rows.map((r): [string, string] => [r.id, r.name]), ...named, ...spotters])
 }
 
 export const shown = (r: Row, names: Map<string, string>) => ({ part: r.part, name: names.get(r.part) ?? names.get(r.part.split(':')[1] ?? '') ?? null, value: r.value, unit: r.unit, top: r.top, bottom: r.bottom, why: r.why, words: measureWords({ value: r.value, unit: r.unit as Worked['unit'], why: (r.why ?? undefined) as WhyNot | undefined }) })

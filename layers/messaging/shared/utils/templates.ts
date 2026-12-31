@@ -152,6 +152,12 @@ export const WHATSAPP_TEMPLATES = {
     examples: ['3 people ask to join your trip on Sat 13 March', 'Let them in, or say not this time.'],
     link: { text: 'Open the plan', path: '/g/', example: 'abcdefghjkmn' }
   },
+  tip_news: {
+    to: 'guest',
+    when: 'A tip somebody sent is answered, or something comes of it: guests can book it, its first booking is done',
+    body: 'News from {{name}} about the place you told us of, {{1}}: {{2}} Reply MY TIPS to see where each of your tips stands.',
+    examples: ['Adukrom kente weavers', 'it is new to us, and we\'re working on it. You\'ve earned GHS 20.']
+  },
   plan_code: {
     to: 'guest',
     category: 'AUTHENTICATION',

@@ -13,6 +13,8 @@ import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { liveEntries } from '../entries/entries'
 import { atlasBehind } from '../../../field/server/utils/atlas'
 import { ATLAS_STAGE_WORDS } from '../../../field/shared/utils/atlas'
+import { tipsBehind } from '../../../field/server/utils/tipMeasure'
+import { TIP_VERDICTS, type TipVerdict } from '../../../field/shared/utils/tips'
 import { inDates, keptOn, paidBookings, type PaidBooking } from '../measures/money'
 import { accraToday } from '../measures/series'
 import { companyQuotes } from '../measures/work'
@@ -325,6 +327,16 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     if (found.experiences) return { more, sections: [section(`${a.kind === 'bookable' ? 'Guests can book' : 'Found'}${found.cell ? `: ${found.cell}` : ''}, as the atlas is now`, found.experiences.map(e => ({ label: e.name, note: ATLAS_STAGE_WORDS[e.stage], pesewas: null, to: `${SYSTEM}/atlas/${e.id}` })))] }
     const cells = (gap: boolean) => found.cells.filter(c => !!c.gap === gap).map(c => ({ label: c.label, note: `${c.located} found, ${c.bookable} bookable`, pesewas: null, to: `${SYSTEM}/atlas` }))
     return { more, sections: [section('Short of enough, as the atlas is now', cells(true)), section('With enough', cells(false))] }
+  },
+  // R24 and R25 (#1110): the tips as they are now, each by its name and what we said
+  tip_verdict_days: async (a) => {
+    const answered = a.part === 'answered'
+    const rows = await tipsBehind({ answered })
+    return { more: [{ label: 'Tips', to: `${SYSTEM}/tips` }], sections: [section(answered ? 'Tips we have answered' : 'Tips that wait for an answer, the longest first', rows.map(t => ({ label: t.name, note: t.verdict ? `in ${t.on}, answered ${t.answeredOn}: ${TIP_VERDICTS[t.verdict as TipVerdict].label}` : `in ${t.on}`, pesewas: null, to: `${SYSTEM}/tips/${t.id}` })))] }
+  },
+  tip_bad_share: async (a) => {
+    const rows = await tipsBehind({ answered: true, ...(isId(a.id) ? { spotterId: a.id } : {}) })
+    return { more: [{ label: 'Tips', to: `${SYSTEM}/tips` }], sections: [section('Tips we have answered', rows.map(t => ({ label: t.name, note: `${TIP_VERDICTS[t.verdict as TipVerdict].label}, ${t.answeredOn}`, pesewas: null, to: `${SYSTEM}/tips/${t.id}` })))] }
   },
   capa_clocks: async (a) => { const b = await correctiveBehind(a.part); return { sections: [section(b.title, b.rows)] } },
   channel_dependency: async (a) => {

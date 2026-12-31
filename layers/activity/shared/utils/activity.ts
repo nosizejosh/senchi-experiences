@@ -79,6 +79,8 @@ const WORDS = new Set([
   'builtin', 'osm', 'mapbox', 'google',
   // The atlas: how far an experience has come, who told us, and what made two entries one (#1109)
   'heard', 'located', 'verified', 'tried', 'bookable', 'tip', 'lead', 'office', 'catalogue', 'phone', 'name', 'person',
+  // Our answer to a spotter's tip, and what one earned (#1110)
+  'duplicate', 'wrong', 'own', 'live', 'booked',
   // Why a scout took a starter place off (#1306)
   'not_there', 'have_it',
   // Which check a scout's pack was sent back from (#1106); `passed` is below
@@ -228,8 +230,8 @@ const KIND_OF: Record<string, ActivityKind> = {
 export function activityKind(action: string): ActivityKind {
   if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.numbers_read$|\.export(?:ed)?$|\.contact_opened$|^file\.opened$/.test(action)) return 'access'
   if (action.startsWith('team.')) return 'team'
-  if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted)|^company\.credit_|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
-  if (/^(?:partner|partner_check|listing|prospect|field_area|atlas|starter|place)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
+  if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted)|^company\.credit_|^referral\.rewarded|^tip\.(?:earned|reward_)|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
+  if (/^(?:partner|partner_check|listing|prospect|field_area|atlas|tip|starter|place)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
   if (/^booking\.(?:message_sent|payers_reminded)$|^push_|^whatsapp\./.test(action)) return 'message'
   return KIND_OF[action.split('.')[0]!] ?? 'system'
 }
@@ -270,7 +272,7 @@ export function withoutTyped(details: string | null): string | null {
 }
 
 /** Kept from the tenant even on its own booking or organisation: 82Brands' own checks and tools */
-const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.|pipeline\.|atlas\.|starter\.)/
+const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.|pipeline\.|atlas\.|tip\.|starter\.)/
 export const activityPlatformOnly = (action: string) => PLATFORM_ONLY.test(action)
 
 /** What a supplying partner may see of a host's events: what it was asked, what it answered, its own days, listings and payouts */

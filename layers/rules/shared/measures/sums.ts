@@ -31,6 +31,7 @@ export const WHY_NOT = {
   needs_spend: 'Waits for a day\'s ad spend to be entered',
   not_tested: 'No run of its tests with this AI model is on file',
   no_incidents: 'Nothing has gone wrong today',
+  no_tips: 'No tip to say it of',
   no_risks: 'No risk is open',
   no_papers: 'No licence, registration or filing is listed',
   no_date: 'It needs a date',

@@ -258,7 +258,7 @@ async function saveSettings() {
           <tbody class="divide-y divide-default">
             <tr v-for="c in cards.cards" :key="c.id">
               <td class="p-2 font-mono">••••{{ c.last4 }}</td>
-              <td class="p-2">{{ c.source === 'referral' ? 'Referral reward' : 'Sold' }}</td>
+              <td class="p-2">{{ c.source === 'referral' ? 'Reward' : 'Sold' }}</td>
               <td class="p-2">{{ c.status }}<span v-if="c.frozenReason" class="block text-xs text-muted">{{ c.frozenReason }}</span></td>
               <td class="p-2 text-right">{{ money(c.amountPesewas) }}</td>
               <td class="p-2 text-right">{{ money(c.balancePesewas) }}</td>

@@ -48,6 +48,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'Packs to check', icon: 'i-lucide-clipboard-check', path: 'verify' },
       { label: 'Starter places', icon: 'i-lucide-map-pinned', path: 'starter' },
       { label: 'Atlas', icon: 'i-lucide-map', path: 'atlas' },
+      { label: 'Tips', icon: 'i-lucide-lightbulb', path: 'tips' },
       { label: 'Hunts', icon: 'i-lucide-flag', path: 'hunts' },
       { label: 'Themes', icon: 'i-lucide-palette', path: 'themes' },
       { label: 'Suggestions', icon: 'i-lucide-sparkles', path: 'suggestions' },

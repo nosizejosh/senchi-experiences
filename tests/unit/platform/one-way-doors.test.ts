@@ -629,3 +629,65 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
     for (const f of ['chasers', 'dutyCalls', 'dutyRoster', 'tripDrivers', 'followUps', 'incidents', 'incidentCalls', 'runbookStore']) expect(paths.some(r => r.test(`layers/tripdays/server/utils/${f}.ts`)), f).toBe(true)
   })
 })
+
+describe('spotters\' tips (#1110, D507, D508)', () => {
+  const read = (f: string) => readFileSync(join(root, 'layers/field', f), 'utf8')
+  const files = serverFiles().filter(f => /^layers\/field\/.*(\/tip[^/]*\.ts|\/tips\/)/.test(f.file))
+  const code = (f: { text: string }) => f.text.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
+
+  it('ship off, and cash off besides; each door asks before it opens', () => {
+    expect(read('shared/utils/tipRules.ts')).toMatch(/defaults: \{ tips: 'off',[^}]*cash: 'off'/)
+    const off = /if \((?:\(await rulesNow\(TIP_RULES\)\)|rules)\.tips !== 'on'\) return/
+    for (const [f, fn] of [['tipInbound', 'takeTip'], ['tipRewards', 'runTips'], ['tips', 'tellSpotter']]) {
+      const body = read(`server/utils/${f}.ts`).split(`export async function ${fn}(`)[1]!.split('\n}\n')[0]!
+      expect(body, fn).toMatch(off)
+      // Before it writes, gives or sends anything
+      const does = body.search(/\.(insert|update|transaction)\(|await (earn|give|tellNews|sendToPhone)\(/)
+      expect(does, fn).toBeGreaterThan(body.search(off))
+    }
+    expect(read('server/utils/tipPayouts.ts').match(/\(await rulesNow\(TIP_RULES\)\)\.cash !== 'on'/g)).toHaveLength(2)
+  })
+
+  it('every send is one of these, to the number the tip came from', () => {
+    const SENDS = /\b(sendToPhone|sendTemplate|sendSms|sendWhatsApp|notifyGuest|oneEmail|alertTeam|tellTeam|emails\.send|emailAboutOrg|sendCard)\(/
+    const lines = files.flatMap(f => code(f).split('\n').filter(l => SENDS.test(l) && !/^import /.test(l)).map(l => `${f.file.split('/').pop()}: ${SENDS.exec(l)![1]}`))
+    expect(lines.sort()).toEqual(['tipInbound.ts: sendWhatsApp', 'tipRewards.ts: sendCard', 'tips.ts: sendToPhone'])
+    expect(read('server/utils/tipInbound.ts')).toContain('sendWhatsApp(chat.contact, r, ')
+    expect(read('server/utils/tipRewards.ts')).toMatch(/const sendTo = w\.contact\?\.startsWith\('\+'\) \? w\.contact : null/)
+    const tell = read('server/utils/tips.ts').split('export async function tellSpotter(')[1]!.split('\n}\n')[0]!
+    expect(tell).toMatch(/sendToPhone\(\{ [^\n]*kind: 'tip_news', [^\n]*? \}, t\.contact, /)
+    expect(tell.indexOf('if (await hasStopped(t.contact)) return')).toBeGreaterThan(0)
+    expect(tell.indexOf('sendToPhone(')).toBeGreaterThan(tell.indexOf('hasStopped('))
+  })
+
+  it('no route takes an amount but what a payout showed, nor a number or words to send', () => {
+    const routes = files.filter(f => f.file.includes('/server/api/'))
+    expect(routes.length).toBe(8)
+    const bodies = routes.filter(f => /z\.object\(/.test(f.text)).map(f => [f.file.split('/admin/tips/')[1], [...f.text.split('const body = ')[1]!.split('.strict()')[0]!.matchAll(/(\w+): z\./g)].map(m => m[1])])
+    expect(Object.fromEntries(bodies)).toEqual({ '[id]/answer.post.ts': ['verdict', 'category', 'into', 'spoke'], 'spotters/[id].put.ts': ['payeeId'], 'payouts/[id]/paid.post.ts': ['reference', 'expectPesewas'] })
+    // Whatever can earn or pay asks for a sys-admin with two-step sign-in, and the rest for a sys-admin
+    for (const f of routes) expect(f.text.split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0], f.file).toContain(f.text.includes('z.object(') ? 'await requireMoneyAdmin(event)' : 'await requireSysAdmin(event)')
+  })
+
+  it('a reward is the setting\'s amount, for a tip answered new, once for each thing, and is given under one lock', () => {
+    const r = read('server/utils/tipRewards.ts')
+    expect(r).toMatch(/onConflictDoNothing\(\{ target: \[tipReward\.tipId, tipReward\.what\] \}\)/)
+    expect(r).toMatch(/const amountPesewas = Number\(rules\[AMOUNT\[w\]\]\)/)
+    const give = r.split('async function give(')[1]!.split('\n}\n')[0]!
+    expect(give).toMatch(/eq\(tipReward\.state, 'waiting'\), eq\(tip\.verdict, 'new'\)/)
+    expect(give.indexOf('lockRewards(')).toBeGreaterThan(0)
+    expect(give.indexOf('issueRewardCard(')).toBeGreaterThan(give.indexOf('shareTips('))
+    const unique = getTableConfig(schema.tipReward).uniqueConstraints.map(u => u.columns.map(c => c.name).join())
+    const indexes = getTableConfig(schema.tipReward).indexes.filter(i => i.config.unique).map(i => i.config.columns.map(c => (c as { name: string }).name).join())
+    expect([...unique, ...indexes]).toContain('tip_id,what')
+    // A transfer is never made here: cash is paid by hand, and marked
+    expect(files.map(code).join('\n')).not.toMatch(/usePayoutService|initiateTransfer|createRefund|payWithPaystack/)
+  })
+
+  it('the docs guard labels them', () => {
+    const paths = (door: string) => (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === door)!.paths
+    const labelled = (door: string, f: string) => paths(door).some(r => r.test(`layers/field/${f}`))
+    for (const f of ['server/utils/tipRewards.ts', 'server/utils/tipPayouts.ts', 'server/utils/tips.ts', 'shared/utils/tipRules.ts', 'server/api/admin/tips/[id]/answer.post.ts', 'server/api/admin/tips/payouts/[id]/paid.post.ts', 'server/api/admin/tips/spotters/[id].put.ts']) expect(labelled('Money moving', f), f).toBe(true)
+    for (const f of ['tips', 'tipInbound']) expect(labelled('Messages to real people', `server/utils/${f}.ts`), f).toBe(true)
+  })
+})

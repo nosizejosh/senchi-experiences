@@ -312,6 +312,72 @@ export async function addEntry(by: string, given: AtlasChange & { source: 'offic
   }).catch(taken)
 }
 
+/* ---- a tip's entry (#1110, D507) ---- */
+
+/** A tip as it came in: a name and a kind, heard of and no more. Its pin and phone come with our answer (`provenTip()`), so nothing is located, or counted by R23, on a stranger's word */
+export async function addTipEntry(tx: FieldTx, orgId: string, f: { name: string, category: string }): Promise<string> {
+  await lockAtlas(tx, orgId)
+  await mustExist(tx, orgId, f)
+  const [row] = await tx.insert(atlasEntry).values({ ...f, source: 'tip', organizationId: orgId }).returning({ id: atlasEntry.id })
+  await trace({ action: 'atlas.added', level: 'platform', subject: { type: 'atlas_entry', id: row!.id }, facts: { source: 'tip', category: f.category } }, tx)
+  return row!.id
+}
+
+/** What a tip might be of what we know, the surest first; its own entry left out */
+export async function likeTip(orgId: string, own: string | null, t: { name: string, category: string | null, pin: AtlasFacts['pin'], contactPhone: string | null }) {
+  const settings = await atlasSettings()
+  const { known, areas } = await readAtlas(orgId, settings.edgeMetres, getAdminDB())
+  // With neither a pin nor a phone to compare, a name alone is still worth asking about
+  return known.filter(k => !k.group.some(r => r.id === own))
+    .flatMap((k) => { const same = sameExperience({ ...t, category: t.category ?? k.facts.category, product: null }, k.facts, settings.near); return same ? [{ ...line(k, areas), sure: same.sure }] : [] })
+    .sort((a, b) => Number(b.sure) - Number(a.sure) || a.name.localeCompare(b.name)).slice(0, PAIRS_SHOWN)
+}
+/** Every experience by name, for whoever answers a tip to say which one it is */
+export async function atlasNames(orgId: string) {
+  const { known } = await readAtlas(orgId, 0, getAdminDB())
+  return known.map(k => ({ id: k.id, name: k.facts.name })).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * Somebody looked, and it is there: the entry gets the tip's pin and phone,
+ * and today as the day it was checked when we spoke to them. What the office
+ * typed on it meanwhile stays. Refused when the atlas surely had it, or when
+ * it was put with another entry since: that is a duplicate.
+ */
+export async function provenTip(tx: FieldTx, orgId: string, id: string, by: string, t: { pin: AtlasFacts['pin'], contactPhone: string | null, spoke: boolean }, settings: Settings): Promise<void> {
+  await lockAtlas(tx, orgId)
+  const [e] = await tx.select().from(atlasEntry).where(and(eq(atlasEntry.id, id), eq(atlasEntry.organizationId, orgId))).for('update').limit(1)
+  if (!e) throw atlasRefusal(409, 'Its entry has gone from the atlas. Reload the page.', { reason: 'moved' })
+  if (e.mergedInto) throw atlasRefusal(409, 'The atlas has it with another entry already, so we knew it.', { reason: 'known' })
+  const set = { ...(t.pin && e.lat == null ? { lat: t.pin.lat, lng: t.pin.lng } : {}), ...(t.contactPhone && !e.contactPhone ? { contactPhone: t.contactPhone } : {}), ...(t.spoke && !e.verifiedOn ? { verifiedOn: today(), verifiedBy: by } : {}) }
+  if (Object.keys(set).length) {
+    await tx.update(atlasEntry).set(set).where(eq(atlasEntry.id, id))
+    await trace({ action: 'atlas.changed', level: 'platform', userId: by, subject: { type: 'atlas_entry', id }, change: Object.keys(set).filter(k => k !== 'verifiedBy').map(field => ({ field, before: '-', after: '-' })) }, tx)
+  }
+  if (await settle(tx, orgId, id, by, settings) !== id) throw atlasRefusal(409, 'The atlas has the same name at the same place already, so we knew it.', { reason: 'known' })
+}
+
+/** A tip that wasn't there takes its entry with it, unless somebody has put anything on it or with it since */
+export async function dropTipEntry(tx: FieldTx, orgId: string, id: string, by: string): Promise<boolean> {
+  await lockAtlas(tx, orgId)
+  const [gone] = await tx.delete(atlasEntry).where(and(eq(atlasEntry.id, id), eq(atlasEntry.organizationId, orgId), eq(atlasEntry.source, 'tip'), sql`${atlasEntry.updatedAt} = ${atlasEntry.createdAt}`,
+    isNull(atlasEntry.mergedInto), isNull(atlasEntry.productId), sql`not exists (select 1 from ${atlasEntry} x where x.merged_into = ${id}::uuid)`)).returning({ id: atlasEntry.id })
+  if (gone) await trace({ action: 'atlas.removed', level: 'platform', userId: by, subject: { type: 'atlas_entry', id }, facts: { source: 'tip' } }, tx)
+  return !!gone
+}
+
+/** What came of some tips' entries: the experience each is part of now, how far it has come, its product and the scouts' prospects in it. Never a contact, a rate or a note */
+export async function tipEntries(orgId: string, ids: string[], db: Db = getAdminDB()) {
+  const wanted = new Set(ids)
+  if (!wanted.size) return new Map<string, { id: string, name: string, stage: AtlasStage, productId: string | null, live: boolean, prospects: string[] }>()
+  const { known } = await readAtlas(orgId, 0, db)
+  return new Map(known.flatMap(k => k.group.filter(r => wanted.has(r.id)).map(r => [r.id, { id: k.id, name: k.facts.name, stage: k.stage, productId: k.facts.product?.id ?? null, live: !!k.facts.product?.live, prospects: k.group.flatMap(x => x.prospect ? [x.prospect.id] : []) }] as const)))
+}
+/** The reports of the experiences these scouts' prospects are part of: a tip may be among them */
+export async function reportsOf(orgId: string, id: string, db: Db = getAdminDB()): Promise<string[]> {
+  return groupAtlas(await readRows(orgId, db)).find(g => g.some(r => r.id === id || r.prospect?.id === id))?.map(r => r.id) ?? []
+}
+
 /** What an entry's page can change: only what is sent, so a page left open never puts back what someone else wrote since */
 const FIELDS = ['name', 'category', 'sourceNote', 'areaId', 'lat', 'lng', 'contactName', 'contactPhone', 'about', 'rates', 'rateInWriting', 'days', 'places', 'papers', 'meetingLat', 'meetingLng', 'meetingNote', 'months', 'seasonNote', 'accessNote', 'consentWho', 'consent', 'consentOn', 'notForSale', 'notSold', 'notPhotographed', 'photoRights', 'photoRightsNote', 'verifiedOn', 'triedOn', 'triedResult', 'triedNote', 'productId']
 

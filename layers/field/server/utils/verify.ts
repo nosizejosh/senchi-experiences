@@ -16,6 +16,7 @@ import { toLookAt, type ListingDraft } from '../../shared/utils/packReading'
 import { LISTING_DESCRIPTION_MIN, LISTING_LIMITS } from '../../../catalogue/shared/utils/partnerListing'
 import { atlasCategories, notToSell, sameBusiness, tieProduct } from './atlas'
 import { packView, prospectRest, type FieldTx } from './prospects'
+import { heardBy, toldThem } from './tips'
 import { platformOrg } from './scoutAccess'
 
 /**
@@ -107,7 +108,7 @@ export async function verifyPage(id: string, me: string) {
     mine: brought.has(me),
     /** Whoever would put it right can still open it on their phone */
     scoutHere: isScoutRole(here?.role),
-    script: callScript({ site: siteBrand().name, business: line.name, scout: line.scout, pack }), asked: r.testedAt ? r.asked as AskedItem[] : askedOf(pack.outing, rules), team: (await team(org.id, db)).filter(t => !brought.has(t.id)),
+    script: callScript({ site: siteBrand().name, business: line.name, scout: line.scout, heard: line.stage === 'call' ? (await heardBy(line.prospectId))?.say : null, pack }), asked: r.testedAt ? r.asked as AskedItem[] : askedOf(pack.outing, rules), team: (await team(org.id, db)).filter(t => !brought.has(t.id)),
     past: past.filter(x => x.id !== id).map(x => ({ id: x.id, sentAt: x.sentAt.toISOString(), stage: x.stage as VerifyStage, why: backWords(x.failed), note: x.note })),
     listing: listing && { ...listing, no: whyNotListed(pack), gaps: packGaps(pack), atlas: await notToSell(db, org.id, line.prospectId),
       /** The Supply desk's draft from the partner's words (#1104): a suggestion, with what to look at in it, and why it can't draft now */
@@ -168,7 +169,9 @@ async function earnFee(tx: FieldTx, orgId: string, r: Row, by: string) {
 /** What came of a call: nobody answered, or each point confirmed or not. One that isn't sends the pack back */
 export async function recordCall(by: string, id: string, call: { answered: false } | { answered: true, points: Record<CallPoint, boolean>, note?: string | null }) {
   const rules = await rulesNow(VERIFY_RULES)
-  return await act(by, id, ['call'], async (tx, x) => {
+  const [at] = await getAdminDB().select({ prospectId: fieldVerify.prospectId }).from(fieldVerify).where(eq(fieldVerify.id, id)).limit(1)
+  const heard = at && call.answered ? await heardBy(at.prospectId) : null
+  const done = await act(by, id, ['call'], async (tx, x) => {
     const { r } = x
     if (!call.answered) {
       await tx.update(fieldVerify).set({ tries: r.tries + 1, lastTryAt: new Date() }).where(eq(fieldVerify.id, id))
@@ -188,6 +191,9 @@ export async function recordCall(by: string, id: string, call: { answered: false
     if (rules.feeAt === 'call') await earnFee(tx, x.orgId, r, by)
     return { stage: 'test' as VerifyStage }
   })
+  // The script opened with how we heard of them, when a tip led us there (#1110)
+  if (heard) await toldThem(by, heard.tipId)
+  return done
 }
 
 const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d)

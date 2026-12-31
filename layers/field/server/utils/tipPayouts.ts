@@ -1,0 +1,65 @@
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { affiliate, payout, tip, tipReward, tipSpotter } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { TIP_EARNS, type TipEarns } from '../../shared/utils/tips'
+import { TIP_RULES } from '../../shared/utils/tipRules'
+import { atlasRefusal } from './atlas'
+import type { FieldTx } from './prospects'
+import { platformOrg } from './scoutAccess'
+
+/**
+ * Spotters' cash on the payout list (#1110, D508), as an affiliate's earnings
+ * are (D228): the payee is an affiliate, so the tax number, the individuals'
+ * rate (D216) and the year's threshold are the list's own. 82Brands owes it,
+ * so its payouts are the platform organisation's, which no host's page shows:
+ * System → Tips does. Off until Rewards in cash is on.
+ */
+/** Puts what was set down for cash on each payee's open payout. Called by every build of the list, under its lock, before withholding is worked out */
+export async function addTipRewards(tx: FieldTx, o: { orgId: string | null, weekOf: string }): Promise<string[]> {
+  const org = await platformOrg()
+  if (o.orgId && o.orgId !== org.id) return []
+  // Whatever else is on one of these stays counted: an affiliate's own earnings, when 82Brands is their host too
+  const total = () => tx.execute(sql`update payout p set amount_pesewas = (select coalesce(sum(amount_pesewas), 0) from tip_reward where payout_id = p.id) + (select coalesce(sum(amount_pesewas), 0) from affiliate_earning where payout_id = p.id)
+    where p.organization_id = ${org.id}::uuid and p.status = 'owed' and exists (select 1 from tip_reward r where r.payout_id = p.id)`)
+  if ((await rulesNow(TIP_RULES)).cash !== 'on') {
+    await total()
+    return []
+  }
+  const rows = await tx.select({ id: tipReward.id, payee: tipSpotter.payeeId }).from(tipReward).innerJoin(tipSpotter, eq(tipSpotter.id, tipReward.spotterId))
+    .where(and(eq(tipReward.organizationId, org.id), eq(tipReward.state, 'cash'), isNull(tipReward.payoutId), sql`${tipSpotter.payeeId} is not null`)).for('update', { of: tipReward })
+  const touched: string[] = []
+  for (const [payee, mine] of Map.groupBy(rows, r => r.payee!)) {
+    let [open] = await tx.select({ id: payout.id, code: payout.code }).from(payout).where(and(eq(payout.organizationId, org.id), eq(payout.affiliateId, payee), eq(payout.status, 'owed'))).for('update').limit(1)
+    if (!open) {
+      const [{ n }] = (await tx.execute(sql`select count(*)::int as n from payout where week_of = ${o.weekOf}::date`)).rows as [{ n: number }]
+      ;[open] = await tx.insert(payout).values({ organizationId: org.id, affiliateId: payee, code: `PO-${o.weekOf.replaceAll('-', '')}-${String(n + 1).padStart(2, '0')}`, weekOf: o.weekOf }).returning({ id: payout.id, code: payout.code })
+    }
+    await tx.update(tipReward).set({ payoutId: open!.id }).where(inArray(tipReward.id, mine.map(r => r.id)))
+    touched.push(open!.code)
+  }
+  await total()
+  return touched
+}
+
+/** The rewards on one payout, as its lines */
+export async function tipLines(payoutId: string) {
+  return (await getAdminDB().select({ what: tipReward.what, name: tip.name, on: tipReward.givenOn, amountPesewas: tipReward.amountPesewas }).from(tipReward).innerJoin(tip, eq(tip.id, tipReward.tipId)).where(eq(tipReward.payoutId, payoutId)).orderBy(tipReward.givenOn))
+    .map(r => ({ kind: 'tip', bookingCode: '', label: `Tip: ${r.name}. ${TIP_EARNS[r.what as TipEarns]}`, onDate: r.on!, units: 1, unitNetPesewas: r.amountPesewas, keepsPercent: 100, amountPesewas: r.amountPesewas, rateFromToday: false }))
+}
+
+/** Every payout with a reward on it, those to pay first, for System → Tips */
+export async function tipPayouts() {
+  const org = await platformOrg()
+  const rows = await getAdminDB().select({ id: payout.id, code: payout.code, payee: affiliate.name, status: payout.status, duePesewas: payout.amountPesewas, withheldPesewas: payout.withheldPesewas, whtRateBp: payout.whtRateBp, reference: payout.reference, paidAt: payout.paidAt }).from(payout).innerJoin(affiliate, eq(affiliate.id, payout.affiliateId))
+    .where(and(eq(payout.organizationId, org.id), sql`exists (select 1 from tip_reward r where r.payout_id = ${payout.id})`)).orderBy(sql`${payout.status} = 'paid'`, desc(payout.weekOf), payout.code).limit(100)
+  return await Promise.all(rows.map(async r => ({ ...r, paidAt: r.paidAt?.toISOString() ?? null, toPayPesewas: r.duePesewas - r.withheldPesewas, lines: await tipLines(r.id) })))
+}
+/** A payout that is spotters' cash, while cash is on: anything else isn't this page's to pay */
+export async function tipPayoutToPay(id: string): Promise<string> {
+  if ((await rulesNow(TIP_RULES)).cash !== 'on') throw atlasRefusal(409, 'Rewards in cash are off, so nothing is paid here.')
+  const org = await platformOrg()
+  const [p] = await getAdminDB().select({ id: payout.id }).from(payout).where(and(eq(payout.id, id), eq(payout.organizationId, org.id), sql`exists (select 1 from tip_reward r where r.payout_id = ${payout.id})`)).limit(1)
+  if (!p) throw atlasRefusal(404, 'No such payout')
+  return org.id
+}
