@@ -58,21 +58,32 @@ export const townsAround = (spot: { lat: number, lng: number, name?: string }, c
 const ACCRA = TOWNS[0]!
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').trim()
 
-/** What a town becomes when it is chosen: a starting place's own page and slug when it has one */
-export const fromTown = (t: { name: string, lat: number, lng: number }): NearFrom => {
+/** What a town becomes when it is chosen: a starting place's own page and slug when it has one. `spot`: a landmark or a hotel, not a town */
+export const fromTown = (t: { name: string, lat: number, lng: number, spot?: true }): NearFrom => {
   const s = START_PLACES.find(p => p.name === t.name)
-  return s ? { slug: s.slug, name: s.name, lat: s.lat, lng: s.lng } : { slug: null, name: t.name, lat: t.lat, lng: t.lng }
+  return s ? { slug: s.slug, name: s.name, lat: s.lat, lng: s.lng } : { slug: null, name: t.name, lat: t.lat, lng: t.lng, ...(t.spot ? { spot: t.spot } : {}) }
+}
+
+/**
+ * The places our scouts proved (#1306, D481), beside the towns above once the
+ * phone has the list: searched here, so what is typed is still sent nowhere.
+ * Only the phone sets it; on the server it stays empty.
+ */
+let proven: Array<Town & { spot?: true }> = []
+export const setProven = (list: Array<{ name: string, region: string, lat: number, lng: number, use: string }>) => {
+  const towns = new Set(TOWNS.map(t => plain(t.name)))
+  proven = list.filter(p => p.use !== 'town' || !towns.has(plain(p.name))).map(({ name, region, lat, lng, use }) => ({ name, region, lat, lng, rank: 3, ...(use === 'town' ? {} : { spot: true as const }) }))
 }
 
 /** Places whose name has what was typed: names that start with it first, then the bigger towns, then the closest to `near`; the airport by its name too */
-export function searchTowns(typed: string, count: number, near?: { lat: number, lng: number } | null): Array<{ name: string, region: string, lat: number, lng: number }> {
+export function searchTowns(typed: string, count: number, near?: { lat: number, lng: number } | null): Array<{ name: string, region: string, lat: number, lng: number, spot?: true }> {
   const q = plain(typed)
   if (!q) return []
   const airport = START_PLACES.filter(p => p.airport).map(p => ({ ...p, rank: 1 as const }))
-  return [...TOWNS, ...airport]
+  return [...TOWNS as Array<Town & { spot?: true }>, ...airport, ...proven]
     .map(t => ({ t, at: ` ${plain(t.name)}`.indexOf(` ${q}`) }))
     .filter(x => x.at >= 0)
     .sort((a, b) => Math.sign(a.at) - Math.sign(b.at) || a.t.rank - b.t.rank || straightKm(near ?? ACCRA, a.t) - straightKm(near ?? ACCRA, b.t))
     .slice(0, count)
-    .map(x => ({ name: x.t.name, region: x.t.region, lat: x.t.lat, lng: x.t.lng }))
+    .map(x => ({ name: x.t.name, region: x.t.region, lat: x.t.lat, lng: x.t.lng, ...('spot' in x.t && x.t.spot ? { spot: x.t.spot } : {}) }))
 }

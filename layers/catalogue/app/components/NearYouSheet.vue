@@ -81,7 +81,8 @@ const toPlace = (p: { slug: string, name: string, lat: number, lng: number }): N
 /* Someone in Accra may have just landed: Kotoka is never a guess (it puts a pick-up on the plan), so it is offered */
 const nearby = computed(() => props.from ? [...townsAround(props.from, NEARBY).map(fromTown), ...(props.from.slug !== AIRPORT_SLUG && inAccra(props.from, props.road.accraKm) ? [toPlace(airport)] : [])] : START_PLACES.map(toPlace))
 const typed = ref('')
-const found = computed(() => searchTowns(typed.value, 6, props.from))
+const proven = useProvenPlaces()
+const found = computed(() => proven.value >= 0 ? searchTowns(typed.value, 6, props.from) : [])
 
 /* Landmarks, hotels and addresses from a map company, under our own towns (#1270, D467) */
 const code = computed(() => ghanaPostCode(typed.value))
@@ -229,7 +230,7 @@ function cedisOnly() {
       <input id="n-type" v-model="typed" type="search" class="n-type mt-3" :placeholder="places.on ? 'A town, landmark, hotel or address' : 'Another town'" autocomplete="off" enterkeyhint="search" :maxlength="places.on ? 80 : 40" @keydown.enter.prevent="first">
       <p v-if="places.on" class="mt-1 text-[0.8125rem] text-ds-ink-muted">What you type here is also looked up {{ places.name ? `with ${places.name}` : 'on my own map server' }}, and so is the road from a place you choose.</p>
       <div v-if="typed.trim()" class="mt-1" role="group" :aria-label="places.on ? 'Places found' : 'Towns found'">
-        <button v-for="t in found" :key="t.name" type="button" class="n-found" data-found @click="choose(fromTown(t))"><b>{{ t.name }}</b> <span class="text-ds-ink-muted">{{ t.region }}</span></button>
+        <button v-for="t in found" :key="`${t.name} ${t.lat} ${t.lng}`" type="button" class="n-found" data-found @click="choose(fromTown(t))"><b>{{ t.name }}</b> <span class="text-ds-ink-muted">{{ t.region }}</span></button>
         <button v-for="s in more" :key="s.id" type="button" class="n-found" data-place :disabled="placing" @click="chooseFound(s)"><b>{{ s.name }}</b> <span class="text-right text-ds-ink-muted">{{ s.area }}</span></button>
         <p v-if="more.length && places.credit" class="pt-1 text-right text-[0.8125rem] text-ds-ink-muted" translate="no">{{ places.credit }}</p>
         <p v-if="looking" class="py-3 text-sm" role="status">Looking…</p>

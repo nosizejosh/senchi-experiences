@@ -49,6 +49,10 @@ const addStep = () => book.value.steps.push({ id: `s-${crypto.randomUUID().slice
 /** A number changed is a number nobody has rung */
 const changed = (x: { rungOn: string | null }) => { x.rungOn = null }
 const place = (h: Emergency['hospitals'][number]) => h.lat == null ? '' : `${h.lat}, ${h.lng}`
+/* Hospitals our scouts proved (#1306) */
+const { data: places } = useFetch<{ places: Array<{ name: string, use: string, lat: number, lng: number }> }>('/api/places/proven', { key: 'proven-places', server: false, lazy: true })
+const proven = computed(() => (places.value?.places ?? []).filter(p => p.use === 'hospital' && !numbers.value.hospitals.some(h => h.lat === p.lat && h.lng === p.lng)).map(p => ({ label: p.name, place: p })))
+const addProven = (x: { place: { name: string, lat: number, lng: number } } | undefined) => { if (x) numbers.value.hospitals.push({ name: x.place.name, address: '', lat: x.place.lat, lng: x.place.lng, number: null, rungOn: null }) }
 function setPlace(h: Emergency['hospitals'][number], v: string) {
   const [lat, lng] = v.split(',').map(x => Number(x.trim()))
   const ok = v.trim() !== '' && Number.isFinite(lat) && Number.isFinite(lng)
@@ -109,6 +113,7 @@ function setPlace(h: Emergency['hospitals'][number], v: string) {
                   </template>
                 </li>
               </ul>
+              <UFormField v-if="editing && proven.length" label="Add one a scout has stood at" help="Its name and place come with it. Its number doesn't: find it, ring it, then write the day." class="max-w-md"><USelectMenu :model-value="undefined" :items="proven" placeholder="Choose a place" class="w-full" @update:model-value="addProven" /></UFormField>
               <UButton v-if="editing" color="neutral" variant="outline" icon="i-lucide-plus" label="Add a hospital" class="w-fit" @click="numbers.hospitals.push({ name: '', address: '', lat: null, lng: null, number: null, rungOn: null })" />
             </template>
             <template v-else>
