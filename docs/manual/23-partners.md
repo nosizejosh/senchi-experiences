@@ -63,7 +63,7 @@ Questions about a trip go to 82Brands.
 
 If you run pick-ups, **Drivers** in the menu lists yours from today on. **Add the driver** with a name, phone number and car, colour and plate included, by 08:00 on the day at the latest. For a pick-up before 08:00, do it the evening before.
 
-We send the guest the details at 18:00 the day before, or at once if you add them after that. **Guest told** shows when they have them. **Change the driver** sends the new ones. Owners and admins can add them; members can read them.
+We send the guest the details at 18:00 the day before, or at once if you add them after that. **Guest told** shows when they have them. Where 82Brands has switched it on, the guest's booking page on the day and the morning message show your driver's number instead of your business number. **Change the driver** sends the new ones. Owners and admins can add them; members can read them.
 
 Hosts have the same page for their own pick-ups, and for partners who have no login here.
 

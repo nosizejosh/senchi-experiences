@@ -168,3 +168,34 @@ As Dodi World's owner, then member.
 1. Sign in as Dodi World's member.
 
 **Expected:** Today shows the stops and what's been tapped, with "Only your organisation's owners and admins can tap" and no tap buttons.
+
+## G. The driver's own number
+
+Run on the trip from 01, on its day, with a pick-up (#1289).
+
+### G1. Off, as shipped · 3 min · guest
+**Steps:**
+1. Before changing anything, have the pick-up partner's owner add a driver on **Drivers**: `Kofi Test`, `024 000 0099`, `White Hiace, GR 1234-24`.
+2. Open the booking link from 01.
+
+**Expected:** the card has **Call `<partner>`** (the partner's business number). Nothing on it names Kofi Test or the car.
+
+### G2. On, with a driver · 3 min · sysadmin
+**Steps:**
+1. System → Reminders → **The trip on the day**: set **Guests see their driver's own number** to **On, when known**, give a reason, save.
+2. After a minute, open the booking link again.
+
+**Expected:** the card says "Driving you: Kofi Test, +233240000099, in White Hiace, GR 1234-24." and has **Call Kofi Test**, which rings that number.
+
+### G3. On, with no driver · 3 min · sysadmin
+**Steps:**
+1. Open the booking link of a trip today whose pick-up has no driver yet.
+
+**Expected:** **Call `<partner>`**, as in G1, and no driver line.
+
+### G4. The morning message · 3 min · sysadmin
+**Steps:**
+1. With WhatsApp on and the switch still on, leave a trip for tomorrow with a driver entered. Read the guest's message the next morning (from 08:00, or 90 minutes before an earlier pick-up).
+
+**Expected:** it says "Pick-up at `<time>`. Your driver is Kofi Test, +233240000099, in White Hiace, GR 1234-24." With the switch off, or no driver entered, it says "Pick-up at `<time>` with `<partner>`, `<partner's number>`."
+
