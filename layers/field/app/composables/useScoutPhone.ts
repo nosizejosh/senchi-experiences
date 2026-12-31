@@ -1,6 +1,6 @@
 import type { FieldPhotoView } from '../../shared/utils/packs'
-import type { FieldHome } from '../../shared/utils/fieldReports'
-import { DO, fieldWithWaiting, goesFirst, inOrder, isLater, placesWithWaiting, withWaiting, type Delivered, type Doing, type Queued, type Stuck, type Undone } from '../../shared/utils/phoneQueue'
+import type { FieldHome, ScoutReportView } from '../../shared/utils/fieldReports'
+import { DO, fieldWithWaiting, goesFirst, inOrder, isField, isLater, placesWithWaiting, withWaiting, type Delivered, type Doing, type Queued, type Stuck, type Undone } from '../../shared/utils/phoneQueue'
 import type { ProspectView } from '../../shared/utils/scouts'
 import type { OurPlaceView } from '../../shared/utils/starter'
 import type { KeptPhoto, ScoutHome } from '../utils/scoutStore'
@@ -33,6 +33,25 @@ export function useScoutPhone(slug: string) {
   const places = computed(() => placesWithWaiting(home.value?.starter ?? [], home.value?.ours ?? [], queue.value))
   const field = computed(() => fieldWithWaiting(home.value?.field, queue.value))
 
+  /**
+   * Safety reports nobody has heard of: waiting, or refused (#1108). Theirs;
+   * and on a phone we no longer know the scout of, whoever's: it says so with
+   * the numbers to ring rather than go quiet.
+   */
+  const unheard = computed(() => [...allQueued.value, ...allStuck.value.map(s => s.entry)].filter(e => !home.value || e.user === home.value.user)
+    .flatMap((e): ScoutReportView[] => e.kind === 'report' && e.send.body.kind === 'safety' ? [{ id: e.send.body.id, kind: 'safety', urgency: 'now', at: e.at, state: 'waiting' }] : []))
+  /** The numbers to ring, kept past the rest: a scout taken off the list may be out there still */
+  const emergency = shallowRef<FieldHome['emergency']>([])
+  const NUMBERS = 'senchi-scout-numbers'
+  watch(() => home.value?.field?.emergency, (now) => {
+    if (!now?.length) return
+    emergency.value = now
+    try { localStorage.setItem(NUMBERS, JSON.stringify(now)) }
+    catch { /* a phone that keeps nothing still has them while the page is open */ }
+  })
+
+  /** Counts what of the field was taken, to know an answer asked for before it from one after */
+  let fieldTaken = 0
   async function reread() {
     allQueued.value = await scoutStore.queue(slug)
     allStuck.value = await scoutStore.stuck(slug)
@@ -73,6 +92,7 @@ export function useScoutPhone(slug: string) {
     }
     if (res?.ok || (e.kind === 'photo-off' && res?.status === 404)) {
       await scoutStore.done(e, res.ok ? await res.json().catch(() => undefined) as ProspectView | OurPlaceView | FieldHome | undefined : undefined)
+      if (isField(e.kind)) fieldTaken++
       return 'done'
     }
     const answer: Answer = res ? await res.json().catch(() => ({})) : { statusMessage: 'Its picture is no longer on this phone. Take it again.', data: { reason: 'gone' } }
@@ -121,7 +141,13 @@ export function useScoutPhone(slug: string) {
       const user = home.value?.user
       if (user && queue.value.length) await sendFirst(user)
       if (user && queue.value.length) await (navigator.locks ? navigator.locks.request(SEND_TAG, () => send(user)) : send(user))
+      const taken = fieldTaken
       const now = await $fetch<ScoutHome>(`${API}/home`)
+      // Something went first while this was on its way: what the phone was told then is newer
+      if (taken !== fieldTaken) {
+        const kept = await scoutStore.home(slug)
+        if (kept?.user === now.user && kept.field) now.field = kept.field
+      }
       await scoutStore.keepHome(slug, now)
       const seen = await Promise.all([scoutStore.queue(slug), scoutStore.stuck(slug)])
       // All at once, so what was just sent never blinks out of the list
@@ -204,6 +230,8 @@ export function useScoutPhone(slug: string) {
   let timer: ReturnType<typeof setInterval> | undefined
   const wake = () => { if (document.visibilityState === 'visible') void refresh() }
   onMounted(async () => {
+    try { emergency.value = JSON.parse(localStorage.getItem(NUMBERS) ?? '[]') }
+    catch { /* none kept */ }
     home.value = await scoutStore.home(slug).catch(() => null)
     await reread().catch(() => {})
     await refresh()
@@ -218,6 +246,6 @@ export function useScoutPhone(slug: string) {
     window.removeEventListener('online', wake)
   })
 
-  return { home, queue, stuck, others, unsent, prospects, places, field, state, held, act, photoOff, sendAgain, takeOff }
+  return { home, queue, stuck, others, unsent, prospects, places, field, unheard, emergency, state, held, act, photoOff, sendAgain, takeOff }
 }
 export type ScoutPhone = ReturnType<typeof useScoutPhone>

@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import { fieldCheckIn, fieldReport, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { endCalls, startCall } from '../../../tripdays/server/utils/dutyCalls'
+import { endCalls, lastCall, startCall } from '../../../tripdays/server/utils/dutyCalls'
 import { REPORT_KINDS, type ReportKind } from '../../shared/utils/fieldReports'
 
 /**
@@ -37,5 +37,7 @@ export async function callAboutScout(id: string): Promise<string> {
   const r = await startCall({ kind: 'check_out', subject: `checkin:${id}`, bookingId: null, title: `${first(c.scout)}, a scout, hasn't checked out`, what: `They said they would be back by ${clock(c.backBy)}. Their number and where they went are on the page.` })
   return r.started ? 'whoever is on duty is being called' : 'whoever is on duty is being called already'
 }
+/** The last call about it, if one was ever kept */
+export const callOfReport = (id: string) => lastCall(`report:${id}`, 'field_report')
 export const stopCallingAboutReport = (id: string) => endCalls(`report:${id}`, 'field_report')
 export const stopCallingAboutScout = (id: string) => endCalls(`checkin:${id}`, 'check_out')

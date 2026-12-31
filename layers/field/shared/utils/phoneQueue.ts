@@ -161,7 +161,7 @@ export function placesWithWaiting(starter: StarterView[], ours: OurPlaceView[], 
   return { starter: starter.filter(s => !settled.has(s.id)), ours: [...out.values()] }
 }
 
-/** The field as the scout sees it (#1108), with what is still on the phone. `leaving`: back, but we don't know it yet, and call somebody when that time comes */
+/** The field as the scout sees it (#1108), with what is still on the phone. `leaving`: the one we still have them out on, though they said since that they are back or staying longer: somebody is called when its time comes */
 export interface FieldShown { checkIn: CheckInShown | null, leaving: CheckInShown | null, reports: ScoutReportView[] }
 export function fieldWithWaiting(field: FieldHome | undefined, queue: Queued[]): FieldShown {
   let [checkIn, leaving]: [CheckInShown | null, CheckInShown | null] = [field?.checkIn ?? null, null]
@@ -169,13 +169,13 @@ export function fieldWithWaiting(field: FieldHome | undefined, queue: Queued[]):
   for (const e of queue) {
     if (e.kind === 'check-in') {
       const { id, going, at, backBy } = e.send.body
-      // Checked in anew: that says they are fine as well
-      leaving = null
+      // Checked in anew: we go by the one before until this one reaches us
+      if (checkIn && !checkIn.waiting && checkIn.id !== id) leaving = checkIn
       checkIn = { id, going, at, backBy, ...(checkIn?.id === id ? {} : { waiting: true }) }
     }
     if (e.kind === 'check-out' && checkIn?.id === e.prospect) {
-      // One we never heard of leaves nobody looking for them
-      leaving = checkIn.waiting ? null : checkIn
+      // One we never heard of leaves nobody looking for them, unless they were out on another before it
+      if (!checkIn.waiting) leaving = checkIn
       checkIn = null
     }
     if (e.kind === 'report' && !reports.some(r => r.id === e.send.body.id)) {

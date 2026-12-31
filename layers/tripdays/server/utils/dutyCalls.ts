@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { dutyCall, dutyPerson, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { messageWent } from '../../../booking/shared/utils/tryAgain'
@@ -174,6 +174,12 @@ export async function takeByTap(personId: string, callId: string): Promise<{ pho
   catch (e) {
     return { phone: p.phone, text: (e as { statusCode?: number }).statusCode === 409 ? 'It sorted itself: there is nothing to do.' : 'I can\'t find that call any more.' }
   }
+}
+
+/** The latest call about something, and who took it (#1108) */
+export async function lastCall(subject: string, kind: CallKind): Promise<{ status: string, takenBy: string | null } | null> {
+  const [c] = await getAdminDB().select({ status: dutyCall.status, takenBy: dutyCall.takenBy }).from(dutyCall).where(and(eq(dutyCall.subject, subject), eq(dutyCall.kind, kind))).orderBy(desc(dutyCall.createdAt)).limit(1)
+  return c ?? null
 }
 
 /** What it was about is sorted: nobody else is called, and one nobody answered is off the board */

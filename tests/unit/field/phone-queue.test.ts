@@ -69,9 +69,12 @@ describe('reports and check-ins, with what waits (#1108)', () => {
   it('back with no signal: we still think they are out, and they are told so', () => {
     const there = { ...home, checkIn: { id: 'c1', going: 'Atimpoku', at: 'x', backBy: '2026-12-31T18:00:00Z' } }
     expect(fieldWithWaiting(there, [back('c1')])).toMatchObject({ checkIn: null, leaving: { id: 'c1' } })
-    // In and out before we ever knew: nobody is looking for them. In again: that says they are fine
+    // In and out before we ever knew: nobody is looking for them
     expect(fieldWithWaiting(home, [out('c1'), back('c1')])).toMatchObject({ checkIn: null, leaving: null })
-    expect(fieldWithWaiting(there, [back('c1'), out('c2', 'Dodi')])).toMatchObject({ checkIn: { id: 'c2', waiting: true }, leaving: null })
+    expect(fieldWithWaiting(there, [back('c1'), out('c2', 'Dodi')])).toMatchObject({ checkIn: { id: 'c2', waiting: true }, leaving: { id: 'c1' } })
+    // Staying longer with no signal: we go by the one before until this one reaches us, and still do once they are back from it
+    expect(fieldWithWaiting(there, [out('c2')])).toMatchObject({ checkIn: { id: 'c2', waiting: true }, leaving: { id: 'c1' } })
+    expect(fieldWithWaiting(there, [out('c2'), back('c2')])).toMatchObject({ checkIn: null, leaving: { id: 'c1' } })
   })
   it('a report shows once, waiting until the server has it', () => {
     const e = done('r1', DO.report({ id: 'r1', kind: 'safety', urgency: 'now', note: null, photo: false, at: '2026-12-31T10:00:00Z', where: null }))

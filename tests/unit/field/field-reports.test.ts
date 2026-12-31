@@ -69,7 +69,7 @@ describe('a safety report', () => {
   })
   it('never says somebody was called while it is still on the phone', () => {
     expect(reportStateWords({ kind: 'safety', state: 'waiting' })).toBe('Not sent yet: nobody has been called')
-    expect(reportStateWords({ kind: 'safety', state: 'sent' })).toContain('being called')
+    expect(reportStateWords({ kind: 'safety', state: 'sent' })).toBe('Sent: nobody has said they have it yet')
     expect(reportStateWords({ kind: 'site', state: 'sent' })).toBe('Sent to us')
   })
 })

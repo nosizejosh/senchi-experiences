@@ -26,6 +26,7 @@ answered: I've got it on the page, or the call taken ──▶ closed, with a no
 - **`tell` and `late` are kept in the transaction that keeps the report,** so a server that stops still calls somebody when it is back. A job that finds the report answered does nothing.
 - **`paged_at` is set before a call starts.** It is what lets somebody on duty read a kind that isn't duty's.
 - **`due_at` is worked out once,** from when the report arrived and the settings then.
+- **`late` puts right what a stopped server left:** marked as called with no call kept, it starts one; the call taken and the report not told, it is answered.
 - **Closing answers it first,** so the first to act has it.
 
 ## The phone
@@ -35,10 +36,15 @@ Four kinds of thing in the queue: `report`, `report-photo`, `check-in`, `check-o
 - **`goesFirst()`** puts reports and check-ins before everything else, and `turn()` a safety report before those. A day's most of the others never holds one up.
 - **`sendFirst()`** (`useScoutPhone.ts`) sends them without waiting for a send already on its way: each can arrive twice and be kept once, so it needs no lock.
 - **The server's answer to all four is `FieldHome`,** the whole of what the phone keeps, put in `home.field` in the same step that takes the thing off the queue.
-- **`fieldWithWaiting()`** is the field with what is still on the phone. `leaving` is a check-out we don't know of yet.
+- **`fieldWithWaiting()`** is the field with what is still on the phone. `leaving` is the check-in we still go by though the phone has a check-out, or a newer check-in, that hasn't gone.
+- **`unheard`** (`useScoutPhone.ts`) is every safety report still on the phone, refused ones too, shown with the numbers to ring when the scout is signed out or no longer one. The numbers are in `localStorage` as well, since the rest of what the phone kept is dropped then.
 - `public/scout/sw.js` has its own copy of the same rules; `phone-queue.test.ts` runs both.
 
 **Never let a screen say that somebody was called, or knows, while the thing is still on the phone.**
+
+## Check-ins that arrive out of order
+
+A check-in ends the open one only if it was made after it (`in_at`, by the phone). An older one that arrives late, from another phone or after a failed try, is kept as over already: otherwise its own check-out would then leave a scout who is out with nobody looking for them. `byOurClock()` corrects a phone whose clock is wrong: the time back moves with the time in.
 
 ## Calls
 
@@ -60,7 +66,7 @@ Refusals to the phone carry `data.reason`: `off`, `check`, `id`, `day`.
 
 ## What is kept
 
-`tidyFieldReports()` counts from `created_at`, our own clock. After `locationDays`: the pin on a report, and a check-in's pin, words and number, once it is over. After `wordsMonths` from closing: the note, the closing note and the photo; `cleared_at` says so. A photo's copy goes by a job (`drop-photo`), tried again until it is gone, and never while its report has it.
+`tidyFieldReports()` counts from `created_at`, our own clock. After `locationDays`: the pin on a report, and a check-in's pin, words and number, once it is over. After `wordsMonths` from closing: the note, the closing note and the photo; `cleared_at` says so. A photo's copy goes by a job (`drop-photo`), tried for about two days, and never while its report has it.
 
 **A new column that says where somebody was, or holds what they typed, is added to `tidyFieldReports()`.**
 

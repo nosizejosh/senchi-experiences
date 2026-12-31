@@ -4,7 +4,7 @@ import { checkReport, REPORT_KINDS, REPORT_LIMITS, REPORT_URGENCY, type FieldHom
 import type { Pin } from '../../shared/utils/scouts'
 
 defineProps<{ field: FieldHome }>()
-const emit = defineEmits<{ save: [report: Omit<FieldReportInput, 'photo'>, photo: Blob | null], close: [] }>()
+const emit = defineEmits<{ save: [report: Omit<FieldReportInput, 'photo'>, photo: Blob | null, /** They shared where they are, and the phone didn't say in time */ unfound: boolean], close: [] }>()
 const kinds = Object.entries(REPORT_KINDS) as Array<[ReportKind, { label: string, help: string }]>
 const urgencies = Object.entries(REPORT_URGENCY) as Array<[ReportUrgency, string]>
 const kind = ref<ReportKind | ''>('')
@@ -37,7 +37,9 @@ onBeforeUnmount(drop)
 const where = shallowRef<Pin | null>(null)
 const finding = ref(false)
 const unfound = ref(false)
-async function share() {
+let looking: Promise<void> = Promise.resolve()
+const share = () => { looking = find() }
+async function find() {
   finding.value = true
   unfound.value = false
   where.value = await whereAmI()
@@ -47,12 +49,21 @@ async function share() {
 
 // One report however often it is tapped
 const id = crypto.randomUUID()
+// Sent while the phone still looks for them: it goes when it has, or at a second tap without
+const sending = ref(false)
+let skip = () => {}
 async function save() {
+  if (sending.value) return skip()
   await making
-  const r = { id, kind: kind.value as ReportKind, urgency: urgency.value as ReportUrgency, note: note.value.trim() || null, at: new Date().toISOString(), where: where.value }
+  const r = { id, kind: kind.value as ReportKind, urgency: urgency.value as ReportUrgency, note: note.value.trim() || null, at: new Date().toISOString(), where: null }
   const checked = checkReport({ ...r, photo: !!photo.value })
   if ('problem' in checked) { problem.value = checked.problem; return }
-  emit('save', { ...r, ...checked.fields }, photo.value)
+  if (finding.value) {
+    sending.value = true
+    await Promise.race([looking, new Promise<void>((go) => { skip = go })])
+    sending.value = false
+  }
+  emit('save', { ...r, ...checked.fields, where: where.value }, photo.value, !where.value && (finding.value || unfound.value))
 }
 </script>
 
@@ -92,7 +103,8 @@ async function save() {
     </template>
     <div class="dock">
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
-      <button type="submit" class="big">{{ kind === 'safety' ? 'Send it: call whoever is on duty' : 'Send the report' }}</button>
+      <p v-if="sending" class="sub" role="status">It goes as soon as your phone says where you are.</p>
+      <button type="submit" class="big">{{ sending ? 'Send it now, without where I am' : kind === 'safety' ? 'Send it: call whoever is on duty' : 'Send the report' }}</button>
     </div>
   </form>
 </template>

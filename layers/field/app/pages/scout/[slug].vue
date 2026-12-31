@@ -18,7 +18,7 @@ import type { GoneWhy, OurPlaceView, PlaceUse, StarterView } from '../../../shar
 definePageMeta({ layout: 'host', auth: false })
 const slug = String(useRoute().params.slug ?? '').toLowerCase()
 if (!/^[a-z0-9-]{1,60}$/.test(slug)) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
-const { home, queue, stuck, others, unsent, prospects, places, field, state, held, act, photoOff, sendAgain, takeOff } = useScoutPhone(slug)
+const { home, queue, stuck, others, unsent, prospects, places, field, unheard, emergency, state, held, act, photoOff, sendAgain, takeOff } = useScoutPhone(slug)
 const said = ref('')
 const today = ref('')
 
@@ -74,15 +74,14 @@ function savePlace(f: Pin & { name: string, use: PlaceUse }) {
 const placeGone = (why: GoneWhy) => keep(() => act({ id: start.value!.id, name: start.value!.name }, [DO.starterGone(start.value!.id, why)]), 'It\'s off the list.')
 
 /* ---- a problem from the field, and a day out (#1108) ---- */
-const reportProblem = (r: Omit<FieldReportInput, 'photo'>, photo: Blob | null) => keep(async () => {
+const reportProblem = (r: Omit<FieldReportInput, 'photo'>, photo: Blob | null, unfound: boolean) => keep(async () => {
   const picture = photo ? { id: crypto.randomUUID(), blob: photo } : null
   // Two things, so the report never waits for its picture
   await act({ id: r.id, name: reportName(r.kind) }, [DO.report({ ...r, photo: !!picture }), ...(picture ? [DO.reportPhoto(r.id, picture.id)] : [])], picture ? [picture] : [])
-}, 'Your report is kept, and goes as soon as there is signal.')
+}, `Your report is kept, and goes as soon as there is signal.${unfound ? ' Where you are isn\'t in it: your phone didn\'t say.' : ''}`)
 const goOut = (c: CheckInInput) => keep(() => act({ id: c.id, name: 'your check-in' }, [DO.checkIn(c)]), c.where ? 'You are checked in.' : 'You are checked in, without where you are: your phone didn\'t say.')
 // Asked once more: a tap in a pocket would call off whoever looks for them
 const comeBack = (id: string) => window.confirm('Back safely? After this nobody looks for you.') && keep(() => act({ id, name: 'your check-out' }, [DO.checkOut(id, new Date().toISOString())]), 'You are checked out.', 0)
-const unheard = computed(() => field.value.reports.filter(r => r.kind === 'safety' && r.state === 'waiting'))
 const fieldOn = computed(() => !!home.value?.field?.on)
 
 /* ---- the list ---- */
@@ -244,16 +243,18 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
       <p v-if="others && (state === 'ok' || state === 'not-yours')" class="net is-wait">{{ others }} waiting from someone else who used this phone. {{ others === 1 ? 'It goes' : 'They go' }} when they sign in here again.</p>
 
       <main class="body">
-        <!-- Signed out meanwhile, a safety report waits for them to sign in: that comes first, with the numbers to ring -->
-        <FieldReportCards v-if="state === 'signed-out' && unheard.length" :reports="unheard" :emergency="home?.field?.emergency ?? []" :today="today" signed-out />
+        <!-- Signed out or no longer a scout, a safety report can't go: that comes first, with the numbers to ring -->
+        <FieldReportCards v-if="(state === 'signed-out' || state === 'not-yours') && unheard.length" :reports="unheard" :emergency="emergency" :today="today" :why="state" />
+        <!-- And somebody out can still say they are back: it is kept, and goes once they sign in -->
+        <CheckInCard v-if="state === 'signed-out' && (field.checkIn || field.leaving)" :shown="field" :on="false" :grace-minutes="home?.field?.graceMinutes ?? 0" signed-out @out="comeBack" />
         <section v-if="state === 'signed-out'" class="card"><h2>Sign in to scout</h2><p class="sub">{{ unsent ? 'What you did is still on this phone, and is sent once you sign in.' : 'For the people who find our partners.' }}</p><a :href="`/signin?redirect=${encodeURIComponent(`/scout/${slug}`)}`" class="big mt">Sign in</a></section>
         <section v-else-if="state === 'not-yours'" class="card"><h2>This is for scouts</h2><p class="sub">Ask whoever invited you to add you as a scout.</p></section>
         <p v-else-if="!home && state === 'loading'" class="sub">Opening your prospects…</p>
 
         <template v-if="home && state !== 'signed-out'">
-          <ScoutStuck v-for="s in stuck" :key="s.seq" :stuck="s" :categories="home?.categories" :can-change="canChange(s) && !['id', 'sent'].includes(s.reason)" :can-open="!!s.theirs && prospects.some(p => p.id === s.theirs)" @change="go({ at: 'change', id: s.entry.prospect, stuck: s.seq })" @open="go({ at: 'prospect', id: s.theirs! })" @again="sendAgain(s.entry)" @mine="sendAgain(overClash(s))" @off="drop(s)" />
+          <ScoutStuck v-for="s in stuck" :key="s.seq" :stuck="s" :emergency="emergency" :categories="home?.categories" :can-change="canChange(s) && !['id', 'sent'].includes(s.reason)" :can-open="!!s.theirs && prospects.some(p => p.id === s.theirs)" @change="go({ at: 'change', id: s.entry.prospect, stuck: s.seq })" @open="go({ at: 'prospect', id: s.theirs! })" @again="sendAgain(s.entry)" @mine="sendAgain(overClash(s))" @off="drop(s)" />
 
-          <FieldReportCards v-if="field.reports.length" :reports="field.reports" :emergency="home.field?.emergency ?? []" :today="today" />
+          <FieldReportCards v-if="field.reports.length" :reports="field.reports" :emergency="emergency" :today="today" />
           <CheckInCard v-if="fieldOn || field.checkIn || field.leaving" :shown="field" :on="fieldOn" :grace-minutes="home.field?.graceMinutes ?? 0" @in="go({ at: 'out' })" @out="comeBack" />
 
           <button v-if="openAreas.length" type="button" class="card near" @click="go({ at: 'near' })">
@@ -286,9 +287,9 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
         </template>
       </main>
 
-      <div v-if="home && (openAreas.length || fieldOn) && state !== 'signed-out'" class="dock"><div class="docked">
+      <div v-if="home && (fieldOn || (openAreas.length && state !== 'signed-out'))" class="dock"><div class="docked">
         <button v-if="fieldOn" type="button" class="wide" @click="go({ at: 'report' })"><ScoutIcon name="warning" />Report a problem</button>
-        <button v-if="openAreas.length" type="button" class="big" @click="go({ at: 'add' })"><ScoutIcon name="plus" />Add a prospect</button>
+        <button v-if="openAreas.length && state !== 'signed-out'" type="button" class="big" @click="go({ at: 'add' })"><ScoutIcon name="plus" />Add a prospect</button>
       </div></div>
     </template>
   </div>

@@ -4,7 +4,7 @@
  * tests/unit/field/check-ins.test.ts. Days and times are Ghana's (UTC).
  */
 import { normalisePhone } from '../../../themes/shared/utils/contact'
-import { isPin, type Pin } from './scouts'
+import { isPin, phoneTime, type Pin } from './scouts'
 
 export const CHECK_IN_LIMITS = { going: 200, hoursOut: 24 } as const
 
@@ -51,6 +51,12 @@ export function offeredBack(minutes: number, now: Date): string {
 
 /** When somebody is called: this long after they said, or after their check-in reached us when the signal was gone past then */
 export const missedAt = (backBy: Date, reached: Date, graceMinutes: number) => new Date(Math.max(backBy.getTime(), reached.getTime()) + graceMinutes * 60_000)
+
+/** When they went and when they are back, by our clock. A phone whose own is wrong (a day ahead, say) is out for as long as it said, from now: its "18:00" would be a day late */
+export function byOurClock(c: Pick<CheckInInput, 'at' | 'backBy'>, now: Date): { inAt: Date, backBy: Date } {
+  const inAt = phoneTime(c.at, now)
+  return inAt ? { inAt, backBy: new Date(c.backBy) } : { inAt: now, backBy: new Date(now.getTime() + Date.parse(c.backBy) - Date.parse(c.at)) }
+}
 
 /** The one they are out on, as their phone shows it. `waiting`: we don't know yet that they are out */
 export interface CheckInShown { id: string, going: string, at: string, backBy: string, waiting?: boolean }

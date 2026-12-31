@@ -15,14 +15,16 @@ const tomorrow = computed(() => {
   const at = backByFrom(back.value, new Date())
   return !!at && at.toISOString().slice(0, 10) !== new Date().toISOString().slice(0, 10)
 })
+// A second tap goes without where they are: checking in never hangs on the phone knowing
+let skip = () => {}
 async function save() {
-  if (finding.value) return
+  if (finding.value) return skip()
   const now = new Date()
   const c = { id, going: going.value, phone: phone.value, at: now.toISOString(), backBy: backByFrom(back.value, now)?.toISOString() ?? '', where: null }
   const checked = checkCheckIn(c)
   if ('problem' in checked) { problem.value = checked.problem; return }
   finding.value = true
-  const where = await whereAmI()
+  const where = await Promise.race([whereAmI(), new Promise<null>((go) => { skip = () => go(null) })])
   finding.value = false
   emit('save', { ...c, ...checked.fields, where })
 }
@@ -40,10 +42,11 @@ async function save() {
       <label class="field"><span>Back by</span><input v-model="back" type="time" required><span v-if="tomorrow" class="sub">That is tomorrow.</span></label>
       <label class="field"><span>A number we can ring you on</span><input v-model="phone" type="tel" autocomplete="tel" placeholder="024 123 4567"></label>
     </div>
-    <p class="sub">Where you are now is sent with it, once: we don't follow you. It is deleted after {{ field.locationDays }} {{ field.locationDays === 1 ? 'day' : 'days' }}, with where you are going and this number.</p>
+    <p class="sub">Where you are now is sent with it, once: we don't follow you. Once you have checked out, it is deleted after {{ field.locationDays }} {{ field.locationDays === 1 ? 'day' : 'days' }}, with where you are going and this number.</p>
     <div class="dock">
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
-      <button type="submit" class="big" :disabled="finding">{{ finding ? 'Finding where you are…' : 'Check in' }}</button>
+      <p v-if="finding" class="sub" role="status">Finding where you are. You aren't checked in yet.</p>
+      <button type="submit" class="big">{{ finding ? 'Check in now, without it' : 'Check in' }}</button>
     </div>
   </form>
 </template>

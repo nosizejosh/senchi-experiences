@@ -1,9 +1,9 @@
-import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm'
 import { fieldCheckIn } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
-import { checkCheckIn, missedAt, type CheckInInput, type CheckInShown } from '../../shared/utils/checkIns'
+import { byOurClock, checkCheckIn, missedAt, type CheckInInput, type CheckInShown } from '../../shared/utils/checkIns'
 import { FIELD_REPORT_RULES } from '../../shared/utils/fieldReportRules'
 import { REPORT_LIMITS } from '../../shared/utils/fieldReports'
 import { phoneTime } from '../../shared/utils/scouts'
@@ -25,7 +25,7 @@ export async function checkInOf(me: ScoutMe): Promise<{ open: CheckInShown | nul
   return { open: open ? { id: open.id, going: open.going ?? '', at: open.inAt.toISOString(), backBy: open.backBy.toISOString() } : null, phone: last?.phone ?? null }
 }
 
-/** Checks in, once for each id the phone makes. One still open is ended by it: they are here, checking in again */
+/** Checks in, once for each id the phone makes. One still open is ended by it: they are here, checking in again. One said before that and sent late (another phone, or a try that failed) ends nothing: it is kept as over */
 export async function checkIn(me: ScoutMe, input: CheckInInput): Promise<void> {
   const db = getAdminDB()
   const known = async () => (await db.select({ scoutId: fieldCheckIn.scoutId }).from(fieldCheckIn).where(eq(fieldCheckIn.id, input.id)).limit(1))[0]
@@ -44,12 +44,15 @@ export async function checkIn(me: ScoutMe, input: CheckInInput): Promise<void> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`field_check_in:${me.userId}`}))`)
     if (await tx.$count(fieldCheckIn, eq(fieldCheckIn.id, input.id))) return []
     const now = new Date()
-    const again = await tx.update(fieldCheckIn).set({ outAt: now, outHow: 'again' }).where(and(eq(fieldCheckIn.organizationId, me.orgId), eq(fieldCheckIn.scoutId, me.userId), isNull(fieldCheckIn.outAt))).returning({ id: fieldCheckIn.id })
-    const backBy = new Date(input.backBy)
-    await tx.insert(fieldCheckIn).values({ id: input.id, organizationId: me.orgId, scoutId: me.userId, going, phone, lat: where?.lat, lng: where?.lng, inAt: phoneTime(input.at, now) ?? now, backBy, createdAt: now })
+    const { inAt, backBy } = byOurClock(input, now)
+    const open = and(eq(fieldCheckIn.organizationId, me.orgId), eq(fieldCheckIn.scoutId, me.userId), isNull(fieldCheckIn.outAt))
+    const old = await tx.$count(fieldCheckIn, and(open, gt(fieldCheckIn.inAt, inAt))) > 0
+    const again = old ? [] : await tx.update(fieldCheckIn).set({ outAt: now, outHow: 'again' }).where(open).returning({ id: fieldCheckIn.id })
+    await tx.insert(fieldCheckIn).values({ id: input.id, organizationId: me.orgId, scoutId: me.userId, going, phone, lat: where?.lat, lng: where?.lng, inAt, backBy, ...(old ? { outAt: now, outHow: 'again' as const } : {}), createdAt: now })
     for (const c of again) await trace({ action: 'check_in.ended', level: 'platform', subject: { type: 'field_check_in', id: c.id }, userId: me.userId, facts: { how: 'new' } }, tx)
     await trace({ action: 'check_in.started', level: 'platform', subject: { type: 'field_check_in', id: input.id }, userId: me.userId }, tx)
-    await nextForReports({ do: 'missed', checkIn: input.id }, missedAt(backBy, now, rules.graceMinutes), tx)
+    if (old) await trace({ action: 'check_in.ended', level: 'platform', subject: { type: 'field_check_in', id: input.id }, userId: me.userId, facts: { how: 'new' } }, tx)
+    else await nextForReports({ do: 'missed', checkIn: input.id }, missedAt(backBy, now, rules.graceMinutes), tx)
     return again
   })
   for (const c of ended) await stopCallingAboutScout(c.id)

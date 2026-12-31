@@ -58,7 +58,7 @@ Never ask a business how to pay them. They give that themselves once they have j
 2. **Safety** needs nothing more: tap **Send it**. Whoever is on duty is called as soon as it leaves your phone.
 3. **If someone is hurt, ring first.** The numbers are on the page, with no signal for the page too. A report still on your phone has called nobody.
 
-Reports and check-ins go before everything else that waits. We ask your phone where you are only when you check in, and when you tap **Share where I am**. It is deleted after 30 days by default.
+Reports and check-ins go before everything else that waits. We ask your phone where you are only when you check in, and when you tap **Share where I am**. It is deleted after 30 days by default, and never while you are still out.
 
 | It says | It means |
 | --- | --- |

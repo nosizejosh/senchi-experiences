@@ -83,7 +83,7 @@ export function reportStateWords(r: Pick<ScoutReportView, 'kind' | 'state'>): st
   if (r.state === 'closed') return 'Sorted'
   if (r.state === 'answered') return 'Somebody has it'
   if (r.state === 'waiting') return r.kind === 'safety' ? 'Not sent yet: nobody has been called' : 'Waiting to send'
-  return r.kind === 'safety' ? 'Whoever is on duty is being called' : 'Sent to us'
+  return r.kind === 'safety' ? 'Sent: nobody has said they have it yet' : 'Sent to us'
 }
 
 /** A report as the desk reads it */

@@ -3,8 +3,9 @@
 import { clashRows, stuckTitle, type Stuck } from '../../shared/utils/phoneQueue'
 import type { ScoutCategory } from '../../shared/utils/scouts'
 
-const props = defineProps<{ stuck: Stuck, categories?: ScoutCategory[], /** Can be put right in the form it came from */ canChange: boolean, canOpen: boolean }>()
+const props = defineProps<{ stuck: Stuck, categories?: ScoutCategory[], /** Can be put right in the form it came from */ canChange: boolean, canOpen: boolean, /** With a safety report: nobody has heard of it, so the numbers to ring come with it (#1108) */ emergency: Array<{ name: string, number: string }> }>()
 defineEmits<{ change: [], open: [], again: [], mine: [], off: [] }>()
+const safety = computed(() => props.stuck.entry.kind === 'report' && props.stuck.entry.send.body.kind === 'safety')
 const rows = computed(() => clashRows(props.stuck, props.categories))
 </script>
 
@@ -22,6 +23,7 @@ const rows = computed(() => clashRows(props.stuck, props.categories))
     </template>
     <template v-else>
       <p>{{ stuck.said }}</p>
+      <template v-if="safety"><p class="mt">If someone is hurt, ring now.</p><FieldNumbers :numbers="emergency" class="mt" /></template>
       <button v-if="canOpen" type="button" class="small full mt" @click="$emit('open')">Open the one you have</button>
       <div class="two mt"><button v-if="canChange" type="button" class="small" @click="$emit('change')">Change it</button><button v-else type="button" class="small" @click="$emit('again')">Try again</button><button type="button" class="small" @click="$emit('off')">Take it off</button></div>
     </template>

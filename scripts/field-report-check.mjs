@@ -80,6 +80,7 @@ const github = createServer((req, res) => {
   req.on('end', () => {
     // The security scan's issues are asked for here too: only an issue that is opened counts
     if (req.method !== 'POST') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('[]') }
+    if (githubDown === 'silent') { issues.push({ silent: true }); return req.socket.destroy() }
     if (githubDown) { res.writeHead(503); return res.end() }
     issues.push(JSON.parse(raw))
     res.writeHead(201, { 'content-type': 'application/json' })
@@ -239,6 +240,18 @@ try {
   same((await calls(`report:${sent.id}`))[0].status, 'over', 'the call is over')
   r = await esi('POST', `${DESK}/reports/${sent.id}/take`); check(r.json?.mine === false, `the second is told who has it (${r.json?.by})`)
 
+  console.log('== a server that stopped half way')
+  ;({ r: sent } = await send({ kind: 'safety', note: null })); await called(`report:${sent.id}`)
+  // The call was taken, and the report never heard
+  await q(`UPDATE duty_call SET status = 'taken', taken_by = $2, taken_at = now() WHERE subject = $1`, [`report:${sent.id}`, users.esi])
+  await due('late', 'report', sent.id)
+  same((await row(sent.id)).answered_by, users.esi, 'the call taken and the report not told: its time puts it right')
+  ;({ r: sent } = await send({ kind: 'safety', note: null })); await called(`report:${sent.id}`)
+  await q(`DELETE FROM duty_call WHERE subject = $1`, [`report:${sent.id}`])
+  await due('late', 'report', sent.id)
+  check(await called(`report:${sent.id}`) >= 1, 'marked as called and no call kept: its time starts one')
+  await admin('POST', `${DESK}/reports/${sent.id}/take`)
+
   console.log('== the other kinds')
   ;({ r: sent } = await send({ kind: 'partner', urgency: 'now' }))
   const partner = sent
@@ -284,6 +297,9 @@ try {
   for (let i = 0; i < 6; i++) last = (await send({ urgency: 'later' })).res
   check(last.status === 429 && last.json.data.reason === 'day', `past the most a day, it waits on the phone (${last.status})`)
   ;({ res } = await send({ kind: 'safety', note: null })); check(res.status === 200, `a safety report still goes (${res.status})`)
+  await q(`DELETE FROM field_report WHERE scout_id = $1`, [users.kojo])
+  for (let i = 0; i < 6; i++) await send({ kind: 'safety', note: null }, kojo)
+  ;({ res } = await send({ urgency: 'later' }, kojo)); check(res.status === 200, `and six of them use up none of the others (${res.status})`)
   await settings({ aDay: 200 })
 
   console.log('== what is wrong with one')
@@ -316,6 +332,12 @@ try {
   r = await admin('POST', `${DESK}/reports/${partner.id}/issue`, words); check(r.status === 422, `nor for a partner's report (${r.status})`)
   githubDown = true
   r = await admin('POST', `${DESK}/reports/${sent.id}/issue`, words); check(r.status === 502 && !(await row(sent.id)).issue_number, `GitHub refuses it: nothing is saved (${r.status})`)
+  githubDown = 'silent'
+  r = await admin('POST', `${DESK}/reports/${sent.id}/issue`, words); const inDoubt = [r.status, r.json?.statusMessage?.includes('may be open already')]
+  r = await admin('POST', `${DESK}/reports/${sent.id}/issue`, words)
+  same([...inDoubt, r.status, issues.length], [502, true, 409, 1], 'GitHub takes it and its answer is lost: it says to look there first, and a second press at once opens no other')
+  issues.length = 0
+  await q('UPDATE field_report SET issue_asked_at = now() - interval \'3 minutes\' WHERE id = $1', [sent.id])
   githubDown = false
   const two = await Promise.all([admin('POST', `${DESK}/reports/${sent.id}/issue`, words), admin('POST', `${DESK}/reports/${sent.id}/issue`, words)])
   r = await admin('POST', `${DESK}/reports/${sent.id}/issue`, words)
@@ -334,6 +356,11 @@ try {
   const again = checkIn()
   await ama('POST', `${SCOUT_API}/check-ins`, again)
   same([(await one('SELECT out_how FROM field_check_in WHERE id = $1', [day.id])).out_how, (await q('SELECT id FROM field_check_in WHERE scout_id = $1 AND out_at IS NULL', [users.ama])).length], ['again', 1], 'checking in again ends the one before')
+  // Another phone's, or one that failed at first: said before the one they are out on, and here after it
+  const older = checkIn({ at: new Date(Date.now() - 14_400_000).toISOString(), backBy: new Date(Date.now() - 7_200_000).toISOString() })
+  r = await ama('POST', `${SCOUT_API}/check-ins`, older)
+  const olderOut = await ama('POST', `${SCOUT_API}/check-ins/${older.id}/out`, { at: new Date(Date.now() - 7_200_000).toISOString() })
+  same([r.status, r.json?.checkIn?.id, olderOut.status, olderOut.json?.checkIn?.id, (await one('SELECT out_how FROM field_check_in WHERE id = $1', [older.id])).out_how], [200, again.id, 200, again.id, 'again'], 'an older check-in and its check-out that arrive late leave them out on the newer one')
   let textsBefore = texts(FIRST).length
   await due('missed', 'checkIn', day.id)
   same((await calls(`checkin:${day.id}`)).length, 0, 'whose time then passes with nobody called')
@@ -361,13 +388,18 @@ try {
   await ama('POST', `${SCOUT_API}/check-ins`, late)
   const grace = await one(`SELECT extract(epoch FROM (start_after - now())) / 60 AS m FROM pgboss.job WHERE name = 'field.reports' AND data->>'checkIn' = $1`, [late.id])
   check(grace.m > 28 && grace.m < 31, `one that reached us after its time back gives the check-out time to follow (${Number(grace.m).toFixed(0)} minutes)`)
+  await ama('POST', `${SCOUT_API}/check-ins/${late.id}/out`, {})
+  const ahead = checkIn({ at: new Date(Date.now() + 86_400_000).toISOString(), backBy: new Date(Date.now() + 90_000_000).toISOString() })
+  await ama('POST', `${SCOUT_API}/check-ins`, ahead)
+  const soon = await one(`SELECT extract(epoch FROM (start_after - now())) / 60 AS m FROM pgboss.job WHERE name = 'field.reports' AND data->>'checkIn' = $1`, [ahead.id])
+  check(soon.m > 87 && soon.m < 91, `a phone whose clock is a day ahead, out for an hour: looked at in an hour and a half, not a day later (${Number(soon.m).toFixed(0)} minutes)`)
   for (const [bad, want] of [[{ going: ' ' }, 422], [{ phone: '12' }, 422], [{ backBy: new Date(Date.now() - 1000).toISOString() }, 422]]) { r = await ama('POST', `${SCOUT_API}/check-ins`, checkIn(bad)); check(r.status === want, `${Object.keys(bad)[0]} wrong → ${want} (${r.status})`) }
 
   console.log('== switched off with somebody out')
   await settings({ open: 'off' })
-  await due('missed', 'checkIn', late.id)
-  check(await called(`checkin:${late.id}`) >= 1, 'they are still looked for')
-  r = await ama('POST', `${SCOUT_API}/check-ins/${late.id}/out`, {}); check(r.status === 200, `and can still check out (${r.status})`)
+  await due('missed', 'checkIn', ahead.id)
+  check(await called(`checkin:${ahead.id}`) >= 1, 'they are still looked for')
+  r = await ama('POST', `${SCOUT_API}/check-ins/${ahead.id}/out`, {}); check(r.status === 200, `and can still check out (${r.status})`)
   await settings({ open: 'on' })
 
   console.log('== what is past its time')

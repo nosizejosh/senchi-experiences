@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backByFrom, checkCheckIn, missedAt, offeredBack, timeWords } from '../../../layers/field/shared/utils/checkIns'
+import { backByFrom, byOurClock, checkCheckIn, missedAt, offeredBack, timeWords } from '../../../layers/field/shared/utils/checkIns'
 
 /** A scout's day out (#1108, D496). Days and times are Ghana's */
 const c = { going: ' Atimpoku,  then Dodi ', phone: '024 123 4567', where: null, at: '2026-12-31T08:00:00Z', backBy: '2026-12-31T18:00:00Z' }
@@ -41,6 +41,10 @@ describe('the time back', () => {
     expect(missedAt(at('18:00'), at('08:00'), 30)).toEqual(at('18:30'))
     // No signal all day: the phone sends both at 19:00, and the check-out has time to follow
     expect(missedAt(at('18:00'), at('19:00'), 30)).toEqual(at('19:30'))
+  })
+  it('is by our clock: a phone a day ahead is out for as long as it said, from now', () => {
+    expect(byOurClock({ at: c.at, backBy: c.backBy }, at('09:00'))).toEqual({ inAt: at('08:00'), backBy: at('18:00') })
+    expect(byOurClock({ at: '2027-01-01T08:00:00Z', backBy: '2027-01-01T18:00:00Z' }, at('08:00'))).toEqual({ inAt: at('08:00'), backBy: at('18:00') })
   })
   it('in words', () => {
     expect(timeWords('2026-12-31T18:00:00Z', at('08:00'))).toBe('18:00')

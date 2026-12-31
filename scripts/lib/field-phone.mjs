@@ -38,7 +38,7 @@ export async function fieldPhoneChecks({ browser, base, expect }) {
     navigator.geolocation.getCurrentPosition = (...a) => { window.askedWhere++; real(...a) }
     navigator.geolocation.watchPosition = () => { window.askedWhere += 100; return 0 }
   })
-  let scout, was
+  let scout, was, org
   const post = (c, path, data, method = 'post') => c.request[method](`${base}${path}`, { data, headers: { origin: base } })
   const signIn = async (c, who, pass) => { if (!(await waitFor(() => post(c, '/api/auth/sign-in/email', { email: who, password: pass }), r => r.ok(), { ceilingMs: 45_000, everyMs: 5000 })).ok()) throw new Error(`${who} couldn't sign in`) }
   const RULES = '/api/admin/rules/field-reports'
@@ -52,7 +52,7 @@ export async function fieldPhoneChecks({ browser, base, expect }) {
     await signIn(adminCtx, adminEmail, adminPassword)
     was = (await (await adminCtx.request.get(`${base}${RULES}`)).json()).settings.open
     await turn('off')
-    const org = (await one(`SELECT id FROM organization WHERE slug = '82brands'`)).id
+    org = (await one(`SELECT id FROM organization WHERE slug = '82brands'`)).id
     await q(`INSERT INTO field_area (id, organization_id, name, lat, lng, radius_metres) VALUES ($1, $2, $3, $4, $5, 5000)`, [area, org, `Field ${s}`, HERE.lat, HERE.lng])
     const made = await post(adminCtx, '/api/auth/admin/create-user', { email, password, name: 'Efua Field', role: 'user' })
     if (!made.ok()) throw new Error(`create-user returned ${made.status()}`)
@@ -155,7 +155,7 @@ export async function fieldPhoneChecks({ browser, base, expect }) {
     const stuck = Number((await one('SELECT count(*)::int AS n FROM field_photo f JOIN field_prospect p ON p.id = f.prospect_id WHERE p.scout_id = $1', [scout])).n) === 0
     expect(hanging && got.length === 2 && stuck, `one reported while a photo is on its way doesn't wait for it (${got.length} here, the photo ${stuck ? 'still going' : 'gone already'})`)
     expect(got[0].lat === null && Math.abs((got[1]?.lat ?? 0) - HERE.lat) < 1e-6 && await asked() === 1, 'where they are goes with the one they shared it in, and not the other')
-    expect(await has('Whoever is on duty is being called'), 'and the phone says so once it is true')
+    expect(await has('Sent: nobody has said they have it yet'), 'and the phone says it has gone')
     letGo()
     await ctx.unroute('**/api/scout/82brands/**')
     await settled()
@@ -204,6 +204,9 @@ export async function fieldPhoneChecks({ browser, base, expect }) {
     await ctx.clearCookies()
     await ctx.setOffline(false)
     expect(await has(/goes once you sign in, below/) && await page.getByRole('link', { name: /112/ }).isVisible() && await page.getByRole('link', { name: 'Sign in' }).isVisible(), 'signed out meanwhile: a safety report that waits says so first, with the numbers')
+    // And they can still report, for when they have
+    expect(await page.getByRole('button', { name: 'Report a problem' }).isVisible() && !await page.getByRole('button', { name: 'Add a prospect' }).isVisible(), 'and another can still be written')
+    await seen(page, 'field signed out')
     await signIn(ctx, email, password)
     await page.reload({ waitUntil: 'networkidle' })
     got = await waitFor(() => reports('safety'), x => x.length === 3, { ceilingMs: 15_000 })
@@ -217,6 +220,21 @@ export async function fieldPhoneChecks({ browser, base, expect }) {
     await tap('Check in')
     await has(/You're out until/)
     await settled()
+    // Staying longer with no signal: we go by the first until the second reaches us
+    await ctx.setOffline(true)
+    await tap('Staying longer: check in again')
+    await page.getByLabel('Where are you going?').fill('Dodi, then Akosombo')
+    // A phone that can't find itself: a second tap doesn't wait for it
+    await page.evaluate(() => { navigator.geolocation.getCurrentPosition = () => {} })
+    await tap('Check in')
+    expect(await has(/You aren't checked in yet/), 'still looking for where they are, it says they aren\'t checked in yet')
+    await tap('Check in now, without it')
+    expect(await has(/we still have you back by/), 'longer with no signal: it says the time we still go by')
+    await seen(page, 'field longer')
+    await ctx.setOffline(false)
+    await settled()
+    day = (await waitFor(checkIns, x => x.length === 3, { ceilingMs: 15_000 })).at(-1)
+    expect(day.going === 'Dodi, then Akosombo' && day.lat === null && !day.out_at, 'and it reaches us, without where they are')
     await q(`UPDATE field_check_in SET in_at = now() - interval '3 hours', back_by = now() - interval '5 minutes' WHERE scout_id = $1 AND out_at IS NULL`, [scout])
     await turn('off')
     await page.reload({ waitUntil: 'networkidle' })
@@ -225,6 +243,24 @@ export async function fieldPhoneChecks({ browser, base, expect }) {
     await tap('I\'m back: check out')
     day = (await waitFor(checkIns, x => !!x.at(-1).out_at, { ceilingMs: 15_000 })).at(-1)
     expect(day.out_how === 'scout', `and it is taken (${day.out_how})`)
+
+    /* ---- a report nobody takes, and a scout who isn't one any more */
+    await turn('on')
+    await page.reload({ waitUntil: 'networkidle' })
+    await ctx.setOffline(true)
+    await tap('Report a problem')
+    await page.getByText('Safety', { exact: true }).click()
+    await tap('Send it: call whoever is on duty')
+    await has('Not sent yet: nobody has been called')
+    await turn('off')
+    await ctx.setOffline(false)
+    expect(await has(/Reports are off now/) && await page.locator('.stuck').getByRole('link', { name: /112/ }).isVisible(), 'switched off while a safety report waited: it says nobody has seen it, with the numbers')
+    await seen(page, 'field refused')
+    await q(`DELETE FROM member WHERE user_id = $1 AND organization_id = $2`, [scout, org])
+    await page.reload({ waitUntil: 'networkidle' })
+    expect(await has(/you aren't a scout here any more/) && await page.getByRole('link', { name: /112/ }).isVisible(), 'taken off the scouts with one unsent: it says it can\'t go, with the numbers')
+    await page.reload({ waitUntil: 'networkidle' })
+    expect(await has('Not sent yet: nobody has been called') && await page.getByRole('link', { name: /112/ }).isVisible(), 'and still does when it is opened again')
     expect(errors.length === 0, `reports and check-ins have no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
   }
   catch (e) {

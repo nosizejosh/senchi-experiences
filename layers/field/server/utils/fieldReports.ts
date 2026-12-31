@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { fieldCheckIn, fieldReport, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -16,7 +16,7 @@ import { FIELD_REPORT_RULES, REPORT_DUTY } from '../../shared/utils/fieldReportR
 import { answerMinutes, checkReport, closeProblem, REPORT_KINDS, REPORT_LIMITS, reportIssue, type DeskReport, type FieldHome, type FieldReportInput, type ReportKind, type ReportUrgency, type ScoutReportView } from '../../shared/utils/fieldReports'
 import { phoneTime } from '../../shared/utils/scouts'
 import { checkInOf } from './checkIns'
-import { callAboutReport, stopCallingAboutReport } from './fieldReportCalls'
+import { callAboutReport, callOfReport, stopCallingAboutReport } from './fieldReportCalls'
 import { dutyKinds, ownerEmail, ownerOfKind } from './fieldReportOwnersNow'
 import { nextForReports } from './fieldReportJobs'
 import { platformOrg } from './scoutAccess'
@@ -64,8 +64,8 @@ export async function sendReport(me: ScoutMe, input: FieldReportInput): Promise<
     if ('problem' in checked) throw scoutRefusal(422, checked.problem, { reason: 'check' })
     const { kind, urgency, note, where } = checked.fields
     const now = new Date()
-    // Never counted against somebody who is in trouble
-    if (kind !== 'safety' && await tx.$count(fieldReport, and(eq(fieldReport.scoutId, me.userId), gte(fieldReport.createdAt, new Date(now.toISOString().slice(0, 10))))) >= rules.aDay) throw scoutRefusal(429, `That's ${rules.aDay} reports today, the most for one day. The rest go tomorrow.`, { reason: 'day' })
+    // Safety is never refused for the day's most, nor counted in it
+    if (kind !== 'safety' && await tx.$count(fieldReport, and(eq(fieldReport.scoutId, me.userId), ne(fieldReport.kind, 'safety'), gte(fieldReport.createdAt, new Date(now.toISOString().slice(0, 10))))) >= rules.aDay) throw scoutRefusal(429, `That's ${rules.aDay} reports today, the most for one day. The rest go tomorrow.`, { reason: 'day' })
     const dueAt = new Date(now.getTime() + answerMinutes(kind, urgency, rules) * 60_000)
     await tx.insert(fieldReport).values({ id: input.id, organizationId: me.orgId, scoutId: me.userId, kind, urgency, note, lat: where?.lat, lng: where?.lng, photoDue: input.photo, saidAt: phoneTime(input.at, now) ?? now, dueAt, createdAt: now })
     await trace({ action: 'field_report.sent', level: 'platform', subject: { type: 'field_report', id: input.id }, userId: me.userId, facts: { kind, urgency } }, tx)
@@ -106,7 +106,13 @@ export async function reportIsLate(id: string): Promise<string> {
   const r = await oneRow(id)
   if (!r || r.answeredAt || r.closedAt) return 'somebody has it'
   await trace({ action: 'field_report.late', level: 'platform', subject: { type: 'field_report', id }, facts: { kind: r.kind, urgency: r.urgency } })
-  if (r.pagedAt) return 'duty is being called'
+  if (r.pagedAt) {
+    // A server that stopped half way: the call was never kept, or somebody took it and the report didn't hear
+    const call = await callOfReport(id)
+    if (!call) return callAboutReport(id)
+    if (call.takenBy) await answerReport(id, call.takenBy)
+    return call.takenBy ? 'somebody took the call' : 'duty was called'
+  }
   if (r.urgency === 'now') return callAboutReport(id)
   const owner = await ownerEmail(r.kind as ReportKind)
   return `email ${await emailAbout(r, [...new Set([...(owner ? [owner] : []), ...attentionRecipients()].map(e => e.toLowerCase()))], true)}`
@@ -200,7 +206,9 @@ export async function openReportIssue(id: string, input: { title: string, words:
   if (!mine) throw refuse(409, 'It is being opened already. Look again in a moment.')
   const base = (process.env.NUXT_APP_URL || '').replace(/\/$/, '')
   const issue = reportIssue({ title, words, photo: !!r.photoId, reportUrl: `${base}/admin/82brands/trip-days/field?report=${id}` })
-  const opened = await createIssue(issue.title, issue.body, issue.labels).catch(async (e) => {
+  const opened = await createIssue(issue.title, issue.body, issue.labels).catch(async (e: { statusCode?: number }) => {
+    // No answer is not a no: it may be open there, so it isn't asked for again at once
+    if (!e.statusCode) throw refuse(502, 'GitHub didn\'t answer, so the issue may be open already. Look there before you try again.')
     await db.update(fieldReport).set({ issueAskedAt: null }).where(eq(fieldReport.id, id))
     throw e
   })

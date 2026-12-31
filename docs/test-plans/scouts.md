@@ -252,7 +252,7 @@ First, as a sys-admin: put yourself on the duty roster in **Trip days**, with a 
 1. In flight mode, add a prospect with a photo. Then tap **Report a problem**, **Safety**, and send it with nothing written.
 2. Turn the signal back on and watch the phone on the roster.
 
-**Expected:** 1: the numbers to ring show before anything else is asked, 112 first. The list says "Not sent yet: nobody has been called", with the numbers. 2: the roster's phone gets "SAFETY report from" and the scout's first name within a few seconds, even if the photo is still going. The card says "Whoever is on duty is being called".
+**Expected:** 1: the numbers to ring show before anything else is asked, 112 first. The list says "Not sent yet: nobody has been called", with the numbers. 2: the roster's phone gets "SAFETY report from" and the scout's first name within a few seconds, even if the photo is still going. The card says "Sent: nobody has said they have it yet".
 
 ### D5. The other kinds · 4 min · sysadmin
 **Steps:**
