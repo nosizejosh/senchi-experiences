@@ -344,18 +344,34 @@ export async function atlasNames(orgId: string) {
  * typed on it meanwhile stays. Refused when the atlas surely had it, or when
  * it was put with another entry since: that is a duplicate.
  */
-export async function provenTip(tx: FieldTx, orgId: string, id: string, by: string, t: { name: string, pin: AtlasFacts['pin'], contactPhone: string | null, spoke: boolean }, settings: Settings): Promise<void> {
+export async function provenTip(tx: FieldTx, orgId: string, id: string, by: string, t: { pin: AtlasFacts['pin'], contactPhone: string | null, spoke: boolean }, settings: Settings): Promise<void> {
   await lockAtlas(tx, orgId)
   const [e] = await tx.select().from(atlasEntry).where(and(eq(atlasEntry.id, id), eq(atlasEntry.organizationId, orgId))).for('update').limit(1)
   if (!e) throw atlasRefusal(409, 'Its entry has gone from the atlas. Reload the page.', { reason: 'moved' })
   if (e.mergedInto) throw atlasRefusal(409, 'The atlas has it with another entry already, so we knew it.', { reason: 'known' })
-  // The name as whoever answered has it, unless somebody put their own on the entry meanwhile
-  const set = { ...(e.name !== t.name && e.updatedAt.getTime() === e.createdAt.getTime() ? { name: t.name } : {}), ...(t.pin && e.lat == null ? { lat: t.pin.lat, lng: t.pin.lng } : {}), ...(t.contactPhone && !e.contactPhone ? { contactPhone: t.contactPhone } : {}), ...(t.spoke && !e.verifiedOn ? { verifiedOn: today(), verifiedBy: by } : {}) }
+  const set = { ...(t.pin && e.lat == null ? { lat: t.pin.lat, lng: t.pin.lng } : {}), ...(t.contactPhone && !e.contactPhone ? { contactPhone: t.contactPhone } : {}), ...(t.spoke && !e.verifiedOn ? { verifiedOn: today(), verifiedBy: by } : {}) }
   if (Object.keys(set).length) {
     await tx.update(atlasEntry).set(set).where(eq(atlasEntry.id, id))
     await trace({ action: 'atlas.changed', level: 'platform', userId: by, subject: { type: 'atlas_entry', id }, change: Object.keys(set).filter(k => k !== 'verifiedBy').map(field => ({ field, before: '-', after: '-' })) }, tx)
   }
   if (await settle(tx, orgId, id, by, settings) !== id) throw atlasRefusal(409, 'The atlas has the same name at the same place already, so we knew it.', { reason: 'known' })
+}
+
+/** The name as whoever answers has it, on the tip's own entry too, unless somebody has put another there meanwhile: what else a stranger wrote stays in neither (D507) */
+export async function nameTipEntry(tx: FieldTx, orgId: string, id: string, was: string, name: string): Promise<void> {
+  if (was === name) return
+  await lockAtlas(tx, orgId)
+  await tx.update(atlasEntry).set({ name }).where(and(eq(atlasEntry.id, id), eq(atlasEntry.organizationId, orgId), eq(atlasEntry.source, 'tip'), eq(atlasEntry.name, was)))
+}
+/** A number a tip gave us, taken out of the entries tips made, when whoever has it asks to be forgotten. Which ones is said, never the number */
+export async function forgetTipPhones(tx: FieldTx, orgId: string, phones: string[], by: string | null): Promise<void> {
+  await lockAtlas(tx, orgId)
+  const rows = await tx.update(atlasEntry).set({ contactPhone: null }).where(and(eq(atlasEntry.organizationId, orgId), eq(atlasEntry.source, 'tip'), inArray(atlasEntry.contactPhone, phones))).returning({ id: atlasEntry.id })
+  for (const { id } of rows) await trace({ action: 'atlas.changed', level: 'platform', userId: by ?? undefined, subject: { type: 'atlas_entry', id }, change: [{ field: 'contactPhone', before: '-', after: '-' }] }, tx)
+}
+/** The names of the entries tips made that have this number */
+export async function tipEntriesWith(orgId: string, phone: string): Promise<Array<{ name: string, on: Date }>> {
+  return (await getAdminDB().select({ name: atlasEntry.name, on: atlasEntry.createdAt }).from(atlasEntry).where(and(eq(atlasEntry.organizationId, orgId), eq(atlasEntry.source, 'tip'), eq(atlasEntry.contactPhone, phone)))).map(e => ({ name: e.name ?? 'A place', on: e.on }))
 }
 
 /** A tip that wasn't there takes its entry with it, unless somebody has put anything on it or with it since */

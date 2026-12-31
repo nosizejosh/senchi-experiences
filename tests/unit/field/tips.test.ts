@@ -70,8 +70,8 @@ describe('what a tip earns (D508)', () => {
   })
   it('a partner earns the scout\'s fee in place of the first two', () => {
     expect(tipEarned(true, o(false, false))).toEqual([])
-    // On sale without a scout's pack, so without our call: it was brought all the same
-    expect(tipEarned(true, o(true, false))).toEqual(['partner'])
+    // On sale isn't enough: it may be sold by a partner we already had
+    expect(tipEarned(true, o(true, false))).toEqual([])
     expect(tipEarned(true, o(true, true, true))).toEqual(['partner', 'booked'])
   })
   it('over the share holds, at it doesn\'t, and nobody without an answer is held', () => {

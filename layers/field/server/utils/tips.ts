@@ -11,7 +11,7 @@ import { ruleLimits } from '../../../rules/server/utils/rulebook'
 import { brandLead, siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { badShareBp, heardWords, isBad, isHeld, newsWords, tipDays, tipStands, type TipEarns, type TipNews, type TipVerdict, type TipWait } from '../../shared/utils/tips'
 import { TIP_RULES } from '../../shared/utils/tipRules'
-import { atlasCategories, atlasNames, atlasRefusal, atlasSettings, dropTipEntry, likeTip, mergeEntries, provenTip, reportsOf, separate, tipEntries } from './atlas'
+import { atlasCategories, atlasNames, atlasRefusal, atlasSettings, dropTipEntry, forgetTipPhones, likeTip, mergeEntries, nameTipEntry, provenTip, reportsOf, separate, tipEntries, tipEntriesWith } from './atlas'
 import { queueCopies } from './photoCopies'
 import type { FieldTx } from './prospects'
 import { platformOrg } from './scoutAccess'
@@ -218,10 +218,12 @@ export async function answerFor(by: string, id: string, a: TipAnswer) {
     const stays = a.verdict === 'new' || a.verdict === 'own'
     const name = a.name ?? t.name
     const atlasEntryId = stays ? await enterTip(tx, { ...t, name, category: t.category ?? kind }) : t.atlasEntryId
-    if (stays && atlasEntryId) await provenTip(tx, org.id, atlasEntryId, by, { name, pin: t.lat == null ? null : { lat: t.lat, lng: t.lng! }, contactPhone: t.contactPhone, spoke: !!a.spoke }, settings)
+    if (stays && t.atlasEntryId) await nameTipEntry(tx, org.id, t.atlasEntryId, t.name, name)
+    if (stays && atlasEntryId) await provenTip(tx, org.id, atlasEntryId, by, { pin: t.lat == null ? null : { lat: t.lat, lng: t.lng! }, contactPhone: t.contactPhone, spoke: !!a.spoke }, settings)
     // The business's phone leaves the tip whatever the answer: on the entry when it is there, nowhere when it isn't
     await tx.update(tip).set({ name, ownNumber, category: t.category ?? kind, verdict: a.verdict, judgedAt: new Date(), judgedBy: by, asking: null, contactPhone: null, atlasEntryId, ...(a.spoke && !t.toldOn ? { toldOn: today(), toldBy: by } : {}) }).where(eq(tip.id, id))
     const dropped = a.verdict === 'wrong' && !!t.atlasEntryId && await dropTipEntry(tx, org.id, t.atlasEntryId, by)
+    if (!stays && t.atlasEntryId && !dropped) await nameTipEntry(tx, org.id, t.atlasEntryId, t.name, name)
     // What an earlier answer earned and nobody had been given yet goes with it
     await tx.delete(tipReward).where(and(eq(tipReward.tipId, id), eq(tipReward.state, 'waiting')))
     // A partner earns the scout's fee instead, later; somebody who asked to be forgotten earns nothing more
@@ -289,7 +291,7 @@ export async function tipsHeld(phone: string) {
   const [s] = await db.select().from(tipSpotter).where(eq(tipSpotter.contact, phone)).limit(1)
   const mine = s ? await db.select().from(tip).where(eq(tip.spotterId, s.id)).orderBy(asc(tip.receivedAt)) : []
   const rewards = s ? await db.select().from(tipReward).where(eq(tipReward.spotterId, s.id)) : []
-  const about = await db.select({ name: tip.name, on: tip.receivedAt }).from(tip).where(eq(tip.contactPhone, phone))
+  const about = [...await db.select({ name: tip.name, on: tip.receivedAt }).from(tip).where(eq(tip.contactPhone, phone)), ...await tipEntriesWith((await platformOrg()).id, phone)]
   if (!s && !about.length) return null
   return {
     foundBy: s?.creditName ?? null,
@@ -298,7 +300,7 @@ export async function tipsHeld(phone: string) {
   }
 }
 
-/** A number is forgotten: the spotter keeps no number, name or payee, what they hadn't been given lapses, and a tip about a business with it loses the phone. The tips themselves stay, saying nothing of who sent them */
+/** A number is forgotten: the spotter keeps no number, name or payee, what they hadn't been given lapses, and a tip about a business with it loses the phone, as does its entry in the atlas. The tips themselves stay, saying nothing of who sent them */
 export async function forgetSpotters(where: { phones: string[] } | { ids: string[] }, by: string | null, why: 'request' | 'retention'): Promise<number> {
   const list = 'phones' in where ? where.phones : where.ids
   if (!list.length) return 0
@@ -309,7 +311,10 @@ export async function forgetSpotters(where: { phones: string[] } | { ids: string
     await tx.select({ id: tip.id }).from(tip).innerJoin(tipSpotter, eq(tipSpotter.id, tip.spotterId)).where('phones' in where ? or(theirs, inArray(tip.contactPhone, list)) : theirs).orderBy(tip.id).for('update', { of: tip })
     await lockRewards(tx, org.id)
     const rows = await tx.select({ id: tipSpotter.id }).from(tipSpotter).where(theirs).orderBy(tipSpotter.id).for('update')
-    if ('phones' in where) await tx.update(tip).set({ contactPhone: null }).where(inArray(tip.contactPhone, list))
+    if ('phones' in where) {
+      await tx.update(tip).set({ contactPhone: null }).where(inArray(tip.contactPhone, list))
+      await forgetTipPhones(tx, org.id, list, by)
+    }
     for (const { id } of rows) {
       // What no list has taken yet, in credit or in cash: there is nobody to give it to
       await tx.update(tipReward).set({ state: 'lapsed', waits: null, givenOn: null }).where(and(eq(tipReward.spotterId, id), or(eq(tipReward.state, 'waiting'), and(eq(tipReward.state, 'cash'), isNull(tipReward.payoutId)))))
@@ -326,7 +331,7 @@ export async function clearOldTips(now = new Date()) {
   const rules = await rulesNow(TIP_RULES)
   const db = getAdminDB()
   const photos = await db.transaction(async (tx) => {
-    const old = await tx.select({ id: tip.id, org: tip.organizationId, photo: tip.photoId }).from(tip).where(and(isNotNull(tip.photoId), sql`${tip.judgedAt} < ${now.toISOString()}::timestamptz - make_interval(days => ${Number(rules.photoDays)})`)).limit(500).for('update')
+    const old = await tx.select({ id: tip.id, org: tip.organizationId, photo: tip.photoId }).from(tip).where(and(isNotNull(tip.photoId), sql`${tip.judgedAt} < ${now.toISOString()}::timestamptz - make_interval(days => ${Number(rules.photoDays)})`)).orderBy(tip.id).limit(500).for('update')
     for (const t of old) {
       await tx.update(tip).set({ photoId: null }).where(eq(tip.id, t.id))
       await queueCopies({ organizationId: t.org, prospectId: t.id, ids: [t.photo!] }, tx)

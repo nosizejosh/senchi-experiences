@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { affiliate, payout, tip, tipReward, tipSpotter } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { trace } from '../../../activity/server/utils/trace'
 import { TIP_EARNS, type TipEarns } from '../../shared/utils/tips'
 import { TIP_RULES } from '../../shared/utils/tipRules'
 import { atlasRefusal } from './atlas'
@@ -25,11 +26,13 @@ export async function addTipRewards(tx: FieldTx, o: { orgId: string | null, week
     where p.organization_id = ${org.id}::uuid and p.status = 'owed' and exists (select 1 from tip_reward r where r.payout_id = p.id)`)
   await lockRewards(tx, org.id)
   if ((await rulesNow(TIP_RULES)).cash !== 'on') {
-    // Cash went off with some on a list nobody has paid: they come off it, and are trip credit at the next look. An empty payout stays, at nothing, and takes the next ones
+    // Cash went off with some on a list nobody has paid: they come off it, and are trip credit at the next look. A payout left with nothing on it goes, or the affiliate's own earnings would join it below the smallest payout
     const off = (await tx.execute(sql`with open as (select id from payout where organization_id = ${org.id}::uuid and status = 'owed' order by id for update)
       update tip_reward r set state = case when s.forgotten_at is null then 'waiting' else 'lapsed' end, given_on = null, payout_id = null, updated_at = now() from tip_spotter s, tip_reward was, open
-      where s.id = r.spotter_id and was.id = r.id and r.payout_id = open.id returning was.payout_id as id`)).rows as Array<{ id: string }>
+      where s.id = r.spotter_id and was.id = r.id and r.payout_id = open.id returning was.payout_id as id, r.tip_id as tip, r.what, r.amount_pesewas as n`)).rows as Array<{ id: string, tip: string, what: string, n: number }>
+    for (const o of off) await trace({ action: 'tip.reward_unlisted', level: 'platform', subject: { type: 'tip', id: o.tip }, facts: { kind: o.what, amountPesewas: o.n } }, tx)
     for (const id of new Set(off.map(o => o.id))) await tx.execute(sql`update payout p set amount_pesewas = (select coalesce(sum(amount_pesewas), 0) from affiliate_earning where payout_id = p.id) where p.id = ${id}::uuid`)
+    if (off.length) await tx.execute(sql`delete from payout p where p.id in (${sql.join([...new Set(off.map(o => o.id))].map(id => sql`${id}::uuid`), sql`, `)}) and p.status = 'owed' and not exists (select 1 from affiliate_earning where payout_id = p.id) and not exists (select 1 from tip_reward where payout_id = p.id) and not exists (select 1 from payout_item where payout_id = p.id)`)
     return []
   }
   const rows = await tx.select({ id: tipReward.id, payee: tipSpotter.payeeId }).from(tipReward).innerJoin(tipSpotter, eq(tipSpotter.id, tipReward.spotterId))

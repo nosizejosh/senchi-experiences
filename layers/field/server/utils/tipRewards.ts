@@ -31,13 +31,13 @@ const AMOUNT: Record<TipEarns, keyof TipRules> = { new: 'newPesewas', live: 'liv
 /** News older than this isn't told: tips switched on again don't write about last month */
 const NEWS_DAYS = 3
 
-/** Products made since `after` that a guest has been on, with the day over and the money still ours */
-async function bookedProducts(ids: string[]): Promise<Set<string>> {
+/** Products that a guest has been on, with the day over and the money still ours. A refund on its way waits (`settled`), unless what matters is only whether anything will be left */
+async function bookedProducts(ids: string[], settled = true): Promise<Set<string>> {
   if (!ids.length) return new Set()
   const rows = (await getAdminDB().execute(sql`
     select distinct l2.product_id as id from booking_line l2 join booking b on b.id = l2.booking_id
     where l2.product_id in (${sql.join(ids.map(id => sql`${id}::uuid`), sql`, `)}) and l2.status in ('held', 'quoted', 'accepted')
-      and ${TRIP_DONE} and not ${REFUND_ON_ITS_WAY} and not ${REFUND_STILL_OWED} and ${TRIP_KEPT} > 0`)).rows as Array<{ id: string }>
+      and ${TRIP_DONE} and ${settled ? sql`not ${REFUND_ON_ITS_WAY} and not ${REFUND_STILL_OWED}` : sql`true`} and ${TRIP_KEPT} > 0`)).rows as Array<{ id: string }>
   return new Set(rows.map(r => r.id))
 }
 
@@ -93,30 +93,34 @@ async function earn(orgId: string, rules: TipRules): Promise<number> {
   return n
 }
 
-/** A first booking's reward that still waits when its money has gone back is taken off again: it is earned by a trip that was kept */
-async function unearn(orgId: string): Promise<void> {
+/** A first booking's reward that still waits when all its money has gone back is taken off again: it is earned by a trip that was kept. One with a refund still on its way isn't given yet, and keeps its amount and its place: those are returned */
+async function unearn(orgId: string): Promise<Set<string>> {
   const db = getAdminDB()
   const waiting = await db.select({ id: tipReward.id, about: tipReward.about }).from(tipReward).where(and(eq(tipReward.organizationId, orgId), eq(tipReward.state, 'waiting'), eq(tipReward.what, 'booked')))
-  const kept = await bookedProducts([...new Set(waiting.flatMap(w => w.about ? [w.about] : []))])
+  const abouts = [...new Set(waiting.flatMap(w => w.about ? [w.about] : []))]
+  const [kept, settled] = [await bookedProducts(abouts, false), await bookedProducts(abouts)]
+  const unsettled = new Set(waiting.filter(w => kept.has(w.about ?? '') && !settled.has(w.about ?? '')).map(w => w.id))
   const gone = waiting.filter(w => !kept.has(w.about ?? '')).map(w => w.id)
-  if (!gone.length) return
+  if (!gone.length) return unsettled
   await db.transaction(async (tx) => {
     await lockRewards(tx, orgId)
     await tx.delete(tipReward).where(and(inArray(tipReward.id, gone), eq(tipReward.state, 'waiting')))
   })
+  return unsettled
 }
 
 /** Gives what may be given now, oldest first. A card's code goes to the number the tip came from, after the transaction that made it */
-async function give(orgId: string, rules: TipRules): Promise<{ cards: number, cash: number, waiting: number }> {
+async function give(orgId: string, rules: TipRules, unsettled: Set<string>): Promise<{ cards: number, cash: number, waiting: number }> {
   const [limits, codes] = [await tipLimits(), (await getCodeSettings()).settings]
   const cashOn = rules.cash === 'on'
   const { made, ...out } = await getAdminDB().transaction(async (tx) => {
     await lockRewards(tx, orgId)
     // Cash went off, or its payee did, before the list took it: it waits again, and is trip credit
-    await tx.execute(sql`update tip_reward r set state = 'waiting', given_on = null, updated_at = now() from tip_spotter s where s.id = r.spotter_id and s.forgotten_at is null and r.organization_id = ${orgId}::uuid and r.state = 'cash' and r.payout_id is null and (not ${cashOn} or s.payee_id is null)`)
-    const waiting = await tx.select({ r: tipReward, contact: tipSpotter.contact, payeeId: tipSpotter.payeeId, creditName: tipSpotter.creditName, name: tip.name, verdict: tip.verdict }).from(tipReward)
+    const back = await tx.execute(sql`update tip_reward r set state = 'waiting', given_on = null, updated_at = now() from tip_spotter s where s.id = r.spotter_id and s.forgotten_at is null and r.organization_id = ${orgId}::uuid and r.state = 'cash' and r.payout_id is null and (not ${cashOn} or s.payee_id is null) returning r.tip_id as tip, r.what, r.amount_pesewas as n`)
+    for (const b of back.rows as Array<{ tip: string, what: string, n: number }>) await trace({ action: 'tip.reward_unlisted', level: 'platform', subject: { type: 'tip', id: b.tip }, facts: { kind: b.what, amountPesewas: b.n } }, tx)
+    const waiting = (await tx.select({ r: tipReward, contact: tipSpotter.contact, payeeId: tipSpotter.payeeId, creditName: tipSpotter.creditName, name: tip.name, verdict: tip.verdict }).from(tipReward)
       .innerJoin(tipSpotter, eq(tipSpotter.id, tipReward.spotterId)).innerJoin(tip, eq(tip.id, tipReward.tipId))
-      .where(and(eq(tipReward.organizationId, orgId), eq(tipReward.state, 'waiting'), eq(tip.verdict, 'new'), isNull(tipSpotter.forgottenAt))).orderBy(asc(tipReward.earnedAt), asc(tipReward.id)).for('update', { of: tipReward })
+      .where(and(eq(tipReward.organizationId, orgId), eq(tipReward.state, 'waiting'), eq(tip.verdict, 'new'), isNull(tipSpotter.forgottenAt))).orderBy(asc(tipReward.earnedAt), asc(tipReward.id)).for('update', { of: tipReward })).filter(w => !unsettled.has(w.r.id))
     const [counts, given] = [await spotterCounts(orgId, null, tx), await givenIn(orgId, today(), tx)]
     const held = (id: string) => { const c = counts.get(id) ?? { judged: 0, bad: 0 }; return isHeld(c.judged, c.bad, limits.maxPercent) }
     const may = shareTips(waiting.map(w => ({ id: w.r.id, spotterId: w.r.spotterId, amountPesewas: w.r.amountPesewas, held: held(w.r.spotterId) })), given, { month: Number(rules.monthPesewas), person: limits.personPesewas })
@@ -167,9 +171,9 @@ export async function runTips(now = new Date()): Promise<string> {
   // With a stand-in Meta (tests, on localhost only) the day's hours are always open
   if (!inDaylight(now.getUTCHours() * 60 + now.getUTCMinutes(), await rulesNow(REMINDER_RULES)) && !whatsappSettings().standIn) return 'it waits for the day'
   const org = await platformOrg()
-  await unearn(org.id)
+  const unsettled = await unearn(org.id)
   const earned = await earn(org.id, rules)
-  const g = await give(org.id, rules)
+  const g = await give(org.id, rules, unsettled)
   const told = await tellNews(org.id)
   return `${earned} earned, ${g.cards} cards, ${g.cash} for the payout list, ${g.waiting} waiting, ${told} pieces of news are out`
 }

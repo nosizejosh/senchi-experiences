@@ -108,10 +108,10 @@ export function tipStands(t: { verdict: TipVerdict | null, stage: AtlasStage | n
 export const TIP_EARNS = { new: 'New to us', live: 'Guests can book it', booked: 'Its first booking is done', partner: 'A partner brought it' } as const
 export type TipEarns = keyof typeof TIP_EARNS
 export interface TipOutcome { /** Guests can book it, by a product made since the tip came in */ live: boolean, /** A trip with it is over and the money stayed */ booked: boolean, /** Its business passed our call, as a scout's fee asks */ verified: boolean }
-/** What a tip answered "new" has earned so far. A partner earns the scout's fee in place of the first two: when the other one passed our call, or is on sale without a scout's pack */
+/** What a tip answered "new" has earned so far. A partner earns the scout's fee in place of the first two, when the other one passed our call */
 export function tipEarned(byPartner: boolean, o: TipOutcome): TipEarns[] {
   return byPartner
-    ? [...(o.verified || o.live ? ['partner' as const] : []), ...(o.booked ? ['booked' as const] : [])]
+    ? [...(o.verified ? ['partner' as const] : []), ...(o.booked ? ['booked' as const] : [])]
     : ['new', ...(o.live ? ['live' as const] : []), ...(o.booked ? ['booked' as const] : [])]
 }
 
