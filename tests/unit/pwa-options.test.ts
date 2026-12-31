@@ -13,7 +13,7 @@ const build = (path: string) => rule('senchi-build')({ request: {}, url: new URL
 
 describe('pwa-options (#33, D50)', () => {
   it('keeps guest pages for offline', () => {
-    for (const p of ['/', '/?start=stays', '/lake-day-out', '/plan/lake-day-out', '/stays/senchi-f2', '/experiences/dodi-island-cruise', '/partners/dodi-world', '/privacy', '/saved', '/saved?name=Team+day&items=p:senchi-f2']) expect(nav(p), p).toBe(true)
+    for (const p of ['/', '/stays', '/lake-day-out', '/plan/lake-day-out', '/stays/senchi-f2', '/experiences/dodi-island-cruise', '/partners/dodi-world', '/privacy', '/saved', '/saved?name=Team+day&items=p:senchi-f2']) expect(nav(p), p).toBe(true)
   })
   it('keeps a booking and a plan for 60 days in a store of their own, before the week every other page gets (#980)', () => {
     const trips = rules.findIndex(r => r.options.cacheName === 'senchi-trips')

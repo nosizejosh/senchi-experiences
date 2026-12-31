@@ -291,6 +291,23 @@ try {
   // A trial tap waits for the sheet to stop moving
   await sheet.getByRole('button', { name: 'Near me' }).tap({ trial: true })
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'places-google-phone.png') })
+  // Where they are going is never sent, whoever is chosen (D470)
+  await page.evaluate(() => localStorage.clear())
+  sent.length = 0
+  await page.goto(`${H}/stays`, { waitUntil: 'networkidle' })
+  await page.locator('[data-when-who]').tap()
+  await page.locator('[data-elsewhere]').tap()
+  const going = page.locator('#ww-place')
+  await going.fill('zebra')
+  await page.getByText('I don\'t know that town yet').waitFor()
+  check(await page.locator('[data-place]').count() === 0 && !/Google/.test(await page.locator('dialog.slide-sheet').innerText()), 'where they are going is looked for in our own list only, and no company is named')
+  await going.fill('kumas')
+  await page.locator('[data-found]').first().tap()
+  await page.locator('dialog.slide-sheet .use').tap()
+  await page.locator('[data-nowhere]').waitFor()
+  await page.goto(H, { waitUntil: 'networkidle' })
+  await page.locator('#exp-heading', { hasText: 'Closest to Kumasi' }).waitFor()
+  same(sent, [], 'and neither the words nor the place is sent, on the Stays door or Home')
   same(errors, [], 'no script error')
 
   console.log('== what is past its time goes at night')

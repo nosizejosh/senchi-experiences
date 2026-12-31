@@ -6,6 +6,10 @@ import { describe, expect, it } from 'vitest'
 import { layoutDay } from '../../../layers/catalogue/shared/utils/dayLayout'
 import { mapsLink } from '../../../layers/catalogue/shared/utils/maps'
 import { buildIcs, calendarEvents, planShareUrl, readPlanLink } from '../../../layers/catalogue/shared/utils/tripShare'
+import { DAY_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
+
+// These days are laid out around a 90-minute drive, so their times stay round; the site's own default is held to the travel estimate in trip-place.test.ts (D470)
+DAY_DEFAULTS.driveMinutes = 90
 
 const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
 
@@ -25,7 +29,7 @@ describe('calendarEvents', () => {
   it('a day out: the pick-up, the drives and each stop at its time', () => {
     expect(calendarEvents(dayOut, '2026-12-12', { places: { 'dodi-island-cruise': 'Akosombo port' } })).toEqual([
       { date: '2026-12-12', start: '07:00', end: '07:15', title: 'Pick-up: Return transfer from Accra', location: null },
-      { date: '2026-12-12', start: '07:00', end: '08:30', title: 'On the road: About 90 minutes on the Akosombo road' },
+      { date: '2026-12-12', start: '07:00', end: '08:30', title: 'On the road: About 1 h 30 on the Akosombo road' },
       { date: '2026-12-12', start: '09:00', end: '14:00', title: 'Island cruise on the Volta', location: 'Akosombo port' },
       { date: '2026-12-12', start: '14:30', end: '16:00', title: 'Riverside lunch', location: null },
       { date: '2026-12-12', start: '17:00', end: '18:30', title: 'Drive back to Accra' }

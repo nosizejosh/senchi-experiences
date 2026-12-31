@@ -5,6 +5,8 @@
  * What follows, my reply and the ways on, comes in one slide-up sheet over
  * the same page (#827, D351, `TellMeSheet`), so the answer is never lost in
  * the middle of a page and closing it leaves the page as it was.
+ * It takes a place, too (#1270, D470): towns are offered under the box after
+ * three letters of one, from a list that loads then and stays on the phone.
  */
 const props = withDefaults(defineProps<{
   /** Unique per page, for the label */
@@ -14,7 +16,7 @@ const props = withDefaults(defineProps<{
   autofocus?: boolean
   /** Leave this occasion out of the answer (on its own page) */
   exclude?: string
-}>(), { inputId: 'tell-me', placeholder: 'A quiet weekend for two in March', autofocus: false, exclude: undefined })
+}>(), { inputId: 'tell-me', placeholder: 'A quiet weekend near Akosombo', autofocus: false, exclude: undefined })
 
 interface ThemeTile {
   slug: string
@@ -38,6 +40,13 @@ const speech = useSpeech((text) => {
   ask()
 })
 watch(() => speech.heard.value, (h) => { if (speech.listening.value && h) said.value = h })
+
+/* A place being typed: spoken words come whole, so there is nothing to offer then */
+const placing = computed(() => speech.listening.value || open.value ? null : PLACE_BEING_TYPED.exec(said.value)?.[1] ?? null)
+function pickPlace(words: string) {
+  said.value = words
+  input.value?.focus()
+}
 
 const input = ref<HTMLInputElement | null>(null)
 /*
@@ -87,6 +96,7 @@ onMounted(() => {
       >
       <TalkButton :has-text="!!said.trim()" :listening="speech.listening.value" :supported="speech.supported.value" send-label="Ask" size="lg" @listen="speech.toggle()" />
     </form>
+    <LazyTellMePlaces v-if="placing" :words="said" :typed="placing" @pick="pickPlace" />
     <p v-if="speech.supported.value" class="mt-2 max-w-xl pl-5 text-xs text-ds-ink-muted">
       {{ speech.listening.value ? 'Listening. Tap stop when you are done.' : 'The mic uses your browser\'s speech-to-text.' }}
     </p>

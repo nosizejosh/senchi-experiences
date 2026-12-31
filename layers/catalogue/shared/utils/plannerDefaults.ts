@@ -52,7 +52,7 @@ export interface DayRules {
 }
 
 export const DAY_DEFAULTS: DayRules = {
-  driveMinutes: 90,
+  driveMinutes: 90, // the travel estimate to Senchi, so a day with nothing on the map says the time the rest of the site does (D470)
   pickup: 420,
   returnNotBefore: 1020,
   homeLate: 1260,
@@ -88,9 +88,11 @@ export interface RoadRules {
   outKm: number
   /** This close to Accra counts as leaving from there: no word about being collected closer */
   accraKm: number
+  /** A stay this many minutes by road from the place chosen still counts as near it (#1270, D470) */
+  reachMinutes: number
 }
 
-export const ROAD_DEFAULTS: RoadRules = { roadFactorPercent: 130, roadKmh: 60, startMinutes: 10, nameWithinKm: 25, outKm: 5, accraKm: 15 }
+export const ROAD_DEFAULTS: RoadRules = { roadFactorPercent: 130, roadKmh: 70, startMinutes: 10, nameWithinKm: 25, outKm: 5, accraKm: 15, reachMinutes: 120 }
 
 /** Airport pick-ups (`pickup.ts`, #540, D262) */
 export interface PickupRules {

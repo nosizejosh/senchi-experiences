@@ -31,6 +31,8 @@ export async function readOnSale(db: ReturnType<typeof getAdminDB>, o: { kinds: 
     bookingMode: bookingModeNow,
     photos: product.photos,
     stayFit: product.stayFit,
+    lat: product.lat,
+    lng: product.lng,
     supplierId: product.supplierOrganizationId,
     partnerName: organization.name
   }).from(product)

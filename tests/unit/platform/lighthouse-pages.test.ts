@@ -23,7 +23,7 @@ describe('the Lighthouse gate in two halves (#1188)', () => {
   it('trips measures the pages it is given and nothing else; public adds the site\'s own', () => {
     expect(urls('trips')).toEqual(extra.split(' ').map(p => `http://localhost:3000${p}`))
     const own = urls('public')
-    for (const p of ['/', '/?start=stays', '/plan/lake-day-out', '/saved', '/gift', '/near/accra', '/help', '/lake-day-out', '/stay-at-senchi']) expect(own, p).toContain(`http://localhost:3000${p}`)
+    for (const p of ['/', '/stays', '/plan/lake-day-out', '/saved', '/gift', '/near/accra', '/help', '/lake-day-out', '/stay-at-senchi']) expect(own, p).toContain(`http://localhost:3000${p}`)
     expect(JSON.parse(readFileSync(join(root, 'seeds/themes.json'), 'utf8')).themes.length).toBeLessThan(own.length)
   })
   it('with no half named, every page, as before; a word it doesn\'t know stops it', () => {

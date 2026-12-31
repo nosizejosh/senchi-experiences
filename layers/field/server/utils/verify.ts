@@ -10,6 +10,10 @@ import { afterTakenOn, listingMoney, takeOnTested } from '../../../catalogue/ser
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { askedOf, backWords, CALL_KEYS, callScript, hoursBetween, isPackLate, judgeTest, listingFromPack, middle, packGaps, VERIFY_LIMITS, waitsFrom, whyNotListed, type AskedItem, type CallPoint, type FailedAt, type ListingGiven, type TestAnswer, type TestKey, type VerifyStage, type Waits } from '../../shared/utils/verify'
 import { VERIFY_RULES, type VerifyRules } from '../../shared/utils/verifyRules'
+import { deskState } from '../../../concierge/server/utils/aiGateway'
+import { AI_REFUSALS } from '../../../concierge/shared/utils/aiDesks'
+import { toLookAt, type ListingDraft } from '../../shared/utils/packReading'
+import { LISTING_DESCRIPTION_MIN, LISTING_LIMITS } from '../../../catalogue/shared/utils/partnerListing'
 import { atlasCategories, notToSell, sameBusiness, tieProduct } from './atlas'
 import { packView, prospectRest, type FieldTx } from './prospects'
 import { platformOrg } from './scoutAccess'
@@ -93,6 +97,8 @@ export async function verifyPage(id: string, me: string) {
   const past = await db.select({ id: fieldVerify.id, sentAt: fieldVerify.sentAt, stage: fieldVerify.stage, failed: fieldVerify.failed, note: fieldVerify.failedNote }).from(fieldVerify).where(eq(fieldVerify.prospectId, line.prospectId)).orderBy(desc(fieldVerify.sentAt))
   const [p] = await db.select({ lat: fieldProspect.lat, lng: fieldProspect.lng, hasPhone: fieldProspect.contactPhone, hasName: fieldProspect.contactName }).from(fieldProspect).where(eq(fieldProspect.id, line.prospectId)).limit(1)
   const listing = line.stage === 'passed' && !line.listed ? await canBeListed(db) : null
+  const desk = listing && pack.words ? await deskState('supply') : null
+  const draft = r.draft as ListingDraft | null
   const [made] = r.productId ? await db.select({ id: product.id, name: product.name, status: product.status, host: organization.slug }).from(product).innerJoin(organization, eq(organization.id, product.organizationId)).where(eq(product.id, r.productId)).limit(1) : []
   return {
     ...line, sentAt: r.sentAt.toISOString(), calledAt: r.calledAt?.toISOString() ?? null, lastTryAt: r.lastTryAt?.toISOString() ?? null, testedOn: r.testedOn, testerId: r.testerId, testNote: r.testNote, answers: r.answers as Partial<Record<TestKey, TestAnswer>>, failedAt: r.failedAt as FailedAt | null, why: backWords(r.failed), failedNote: r.failedNote,
@@ -103,7 +109,9 @@ export async function verifyPage(id: string, me: string) {
     scoutHere: isScoutRole(here?.role),
     script: callScript({ site: siteBrand().name, business: line.name, scout: line.scout, pack }), asked: r.testedAt ? r.asked as AskedItem[] : askedOf(pack.outing, rules), team: (await team(org.id, db)).filter(t => !brought.has(t.id)),
     past: past.filter(x => x.id !== id).map(x => ({ id: x.id, sentAt: x.sentAt.toISOString(), stage: x.stage as VerifyStage, why: backWords(x.failed), note: x.note })),
-    listing: listing && { ...listing, no: whyNotListed(pack), gaps: packGaps(pack), atlas: await notToSell(db, org.id, line.prospectId) }, product: made ?? null
+    listing: listing && { ...listing, no: whyNotListed(pack), gaps: packGaps(pack), atlas: await notToSell(db, org.id, line.prospectId),
+      /** The Supply desk's draft from the partner's words (#1104): a suggestion, with what to look at in it, and why it can't draft now */
+      draft: draft && { ...draft, look: toLookAt(draft, [pack.words, ...pack.included].join('\n')) }, deskOff: desk?.why ? AI_REFUSALS[desk.why] : null }, product: made ?? null
   }
 }
 export type VerifyPage = Awaited<ReturnType<typeof verifyPage>>
@@ -119,7 +127,7 @@ async function canBeListed(db: Pick<FieldTx, 'select'>) {
 
 interface At { r: Row, orgId: string, pack: ReturnType<typeof packView>, brought: Set<string | null | undefined>, /** The scout logged a no since it was sent */ saidNo: boolean }
 /** One thing done to a pack: its prospect locked, the pack where the page saw it, and never by whoever brought the partner */
-async function act<T>(by: string, id: string, stages: VerifyStage[], work: (tx: FieldTx, x: At) => Promise<T>): Promise<T> {
+export async function act<T>(by: string, id: string, stages: VerifyStage[], work: (tx: FieldTx, x: At) => Promise<T>): Promise<T> {
   const org = await platformOrg()
   return await getAdminDB().transaction(async (tx) => {
     const [at] = await tx.select({ prospectId: fieldVerify.prospectId }).from(fieldVerify).where(and(eq(fieldVerify.id, id), eq(fieldVerify.organizationId, org.id))).limit(1)
@@ -261,6 +269,12 @@ export async function makeProduct(by: string, id: string, given: ListingGiven & 
     if (no) throw refuse(422, no)
     const details = listingFromPack(x.pack, words)
     if (!details) throw refuse(422, 'Choose one of the pack\'s prices.')
+    // What to bring ends the description, so alone it could pass for one
+    if (words.description.trim().length < LISTING_DESCRIPTION_MIN) throw refuse(422, `Say what guests do, in at least ${LISTING_DESCRIPTION_MIN} characters.`)
+    if (details.included.length > LISTING_LIMITS.lines) throw refuse(422, `Keep what is included to ${LISTING_LIMITS.lines} lines, the pack's own with it.`)
+    if (details.description.length > LISTING_LIMITS.description) throw refuse(422, `Keep what guests do, with what to bring, under ${LISTING_LIMITS.description} characters.`)
+    // What a person confirmed, kept beside what the desk had drafted
+    await tx.update(fieldVerify).set({ wording: { title: words.name, what: words.description, included: words.alsoIncluded, bring: words.bring, check: '' }, wordingAt: new Date(), wordingBy: by }).where(eq(fieldVerify.id, id))
     const made = await takeOnTested(tx, { partnershipId, details, needsLicence: x.pack.outing !== 'neither', testedOn: x.r.testedOn!, testedBy: x.r.testerId, pin: x.pack.meeting, by, money })
     await listed(tx, x, by, made.productId)
     return made.productId

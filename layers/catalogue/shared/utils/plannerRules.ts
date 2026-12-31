@@ -15,7 +15,7 @@ export const DAY_RULES: RuleGroup<DayRules> = {
   title: 'The planner\'s day',
   intro: 'How the planner lays out a day against the sky (D40): times are suggestions until each partner confirms theirs, and a schedule\'s start times win. A booking keeps the day it was made with; plans and quotes follow these.',
   fields: [
-    minutes('driveMinutes', 'Accra to Senchi by road, each way', 30, 240, 'The brief\'s 90 minutes; a pick-up\'s own travel estimate wins where it has one.'),
+    minutes('driveMinutes', 'Accra to Senchi by road, each way', 30, 240, 'Only for a day with nothing on the map. With a stop on the map, the drive is the travel estimate below, as everywhere else on the site.'),
     time('pickup', 'A transfer from Accra picks up at', 300, 600),
     time('returnNotBefore', '…and drives back no earlier than', 840, 1200, 'Spare time before it shows as free time.'),
     time('homeLate', 'Home after this is late, and the planner says so', 1140, 1380),
@@ -50,7 +50,8 @@ export const ROAD_RULES: RuleGroup<RoadRules> = {
     { key: 'startMinutes', kind: 'number', label: 'Minutes to get going', help: 'Traffic out of town, added to every trip of a kilometre or more.', unit: 'minutes', min: 0, max: 60 },
     { key: 'nameWithinKm', kind: 'number', label: 'Name a guest\'s spot by a town within', help: 'After Near me, or a pin on the map: "Near Tema". With no town this close, it says "your area".', unit: 'km', min: 5, max: 60 },
     { key: 'outKm', kind: 'number', label: 'Say how far out from', help: '"Near Dodowa, 7 km out". A thing this far from any town goes by its own name on the road, and a shared plan\'s link doesn\'t name a town for it.', unit: 'km', min: 1, max: 30 },
-    { key: 'accraKm', kind: 'number', label: 'Counts as Accra within', help: 'A guest this close to Accra isn\'t told that the car leaves from Accra. This close to Accra or Tema, travel times mention Friday evenings.', unit: 'km', min: 5, max: 40 }
+    { key: 'accraKm', kind: 'number', label: 'Counts as Accra within', help: 'A guest this close to Accra isn\'t told that the car leaves from Accra. This close to Accra or Tema, travel times mention Friday evenings.', unit: 'km', min: 5, max: 40 },
+    { key: 'reachMinutes', kind: 'number', label: 'A stay is near a place within', help: 'The furthest the Stays door looks around the place a guest chose. With nothing this close, it says where the nearest is.', unit: 'minutes', min: 30, max: 360, step: 30 }
   ],
   defaults: ROAD_DEFAULTS
 }
@@ -87,10 +88,12 @@ export interface BookingRuleSnapshot { planner_day?: unknown, near_you?: unknown
 /**
  * The layout a booking was made with (forward only, D267): its own rules, or
  * for a booking made before they were settings (none kept), the defaults,
- * which were the code's values then.
+ * which were the code's values then. The speed's default has moved since
+ * (D470), so a booking with none kept has the 60 km/h its times came from; and
+ * its drive stays 90 minutes, wherever that default goes next.
  */
 export function layoutRulesOf(snapshot: unknown): { rules: DayRules, road: RoadRules, airportWait: number, airportLead: number } {
   const r = (snapshot && typeof snapshot === 'object' ? snapshot : {}) as BookingRuleSnapshot
   const airport = rulesAsMade(PICKUP_RULES, r.airport_pickup)
-  return { rules: rulesAsMade(DAY_RULES, r.planner_day), road: rulesAsMade(ROAD_RULES, r.near_you), airportWait: airport.waitMinutes, airportLead: airport.leadMinutes }
+  return { rules: rulesAsMade(DAY_RULES, { driveMinutes: 90, ...(r.planner_day as object | undefined) }), road: rulesAsMade(ROAD_RULES, { roadKmh: 60, ...(r.near_you as object | undefined) }), airportWait: airport.waitMinutes, airportLead: airport.leadMinutes }
 }

@@ -6,7 +6,7 @@ Travel time from where the guest starts, on Home and on the /near pages, and pla
 
 | File | What it does |
 | --- | --- |
-| `layers/catalogue/shared/utils/nearYou.ts` | Starting places, `travelMinutes()` (straight km × 1.3 at 60 km/h + 10 min), `shownMinutes()` (what the guest reads; the words, the bands and `?within=` all use it), `travelWords()`, `travelBand()`, `NEAR_KINDS` (no add-ons or transfers), `leavesAccra()` (the Friday line), `byTravel()`, `roundSpot()` (2 decimals), `hoursFromGhana()`, `clockWords()` and `tripClockNote()` (both ends of a trip across a clock change). Unit tests: `tests/unit/catalogue/near-you.test.ts` |
+| `layers/catalogue/shared/utils/nearYou.ts` | Starting places, `travelMinutes()` (straight km × 1.3 at 70 km/h + 10 min), `shownMinutes()` (what the guest reads; the words, the bands and `?within=` all use it), `travelWords()`, `travelBand()`, `NEAR_KINDS` (no add-ons or transfers), `leavesAccra()` (the Friday line), `byTravel()`, `roundSpot()` (2 decimals), `hoursFromGhana()`, `clockWords()` and `tripClockNote()` (both ends of a trip across a clock change). Unit tests: `tests/unit/catalogue/near-you.test.ts` |
 | `layers/catalogue/server/api/experiences/index.get.ts` | `place` on each card, from the product's `lat`, `lng` (#135's columns) |
 | `app/pages/index.vue` | The chip beside Near you (`placeWords()`); the order and travel times once a place is chosen, read from `senchi:near-from` after the page loads (`keptPlace()`) |
 | `layers/catalogue/app/components/NearYouSheet.vue` | The sheet (a `SlideSheet`, D351): the road from here, the towns nearby, typing a town, the map, Near me (geolocation only when tapped), Homecoming's start at Kotoka with no place yet, Planning from abroad (`senchi:fx`; **Cedis only** keeps `GHS`), Forget my place |
@@ -90,8 +90,23 @@ With a map company chosen in System → Planner, typing also finds landmarks, ho
 
 - `NearFrom` gains `spot` (a landmark, hotel or address: "You, at Accra Mall") and `visit` (a place whose company doesn't let it be kept, or shown on our map: the phone remembers the nearest town instead).
 - `byTravel(…, known)` takes minutes by slug and falls back to `travelMinutes()`; `roadStops()` uses the minutes a card already has, so the road and the cards always agree.
-- The /near pages and the planner keep the estimate for now.
+- The /near pages, `/stays/near` and the planner keep the estimate (#1304).
 - The public API and the MCP tools take the same places as `near` (D469, [31](31-public-api.md)): `layers/catalogue/server/utils/nearQuery.ts`.
+
+## To, beside From (#1270, D470)
+
+| File | What it does |
+| --- | --- |
+| `layers/catalogue/shared/utils/tripPlace.ts` | `NEAR_TO_KEY`, `DEFAULT_TO`, the words for both places, stays by town and by nearness, how far "near" reaches |
+| `layers/catalogue/app/composables/useTrip.ts` | Both places, kept on the phone; `forget()` clears both |
+| `layers/catalogue/app/lib/placeSaid.ts` | A town in someone's words, for Tell me, the Stays door's box and the planner |
+| `layers/catalogue/shared/utils/nearStops.ts` | The planner's stops with a place, how near a bed is to them, "closer to dinner" |
+| `layers/catalogue/app/components/StayNear.vue`, `StaysMap.vue` | Stay near what you're doing; the map, on its tap |
+
+- The road's stops in `NearYouSheet` count stays too, and tapping one sets To.
+- `useRoadTimes()` takes From only: To is never sent (`trip-place.test.ts`, `places-check.mjs`), so times around it are our own estimate even with a map company chosen.
+- **The planner's drive** is `driveByRoad()` in `dayLayout.ts`, to `driveStop()`, which also names it. `submitBooking.ts` keeps the minutes shown with the booking.
+- **A new page that needs a place** takes it from `useTrip()` and never puts it in an address or a request. `flow-check.mjs` ("Where to") reads every request for both.
 
 ## Privacy
 

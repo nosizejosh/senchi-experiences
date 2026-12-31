@@ -31,6 +31,9 @@ interface BundleStop {
   guestPricePesewas: number | null
   priceBasis: string | null
   durationMinutes: number | null
+  /** Where a published stop is, and the town (#1270) */
+  place?: { lat: number, lng: number } | null
+  town?: string | null
 }
 interface ThemePage {
   slug: string
@@ -63,6 +66,7 @@ interface Option {
   meetingPoint?: string | null
   /** Where it happens, for the drive from the airport (#540) */
   place?: { lat: number, lng: number } | null
+  town?: string | null
   /** An airport pick-up (#540, D262): big bags a car and children's seats */
   pickup?: { bagsPerCar: number, childSeats: number | null, waitMinutes: number } | null
   /** An airport drop-off for the flight home (#644, D298) */
@@ -88,7 +92,7 @@ type PlanStop = {
   chosen?: true
 }
 /** A stay that fits the trip (GET /api/stays/suggest, #207); amounts from the quote engine */
-interface StayPickOut { slug: string, name: string, partnerName: string, photo: Option['photo'], sleeps: number | null, rooms: number, guests: number, amountPesewas: number | null, unitLabel: string, availability: string }
+interface StayPickOut { slug: string, name: string, partnerName: string, photo: Option['photo'], place?: Option['place'], town?: string | null, sleeps: number | null, rooms: number, guests: number, amountPesewas: number | null, unitLabel: string, availability: string }
 interface StayOptionOut { key: string, sleeps: number, why: string[], totalPesewas: number | null, /** At the company's price (#641) */ agreed?: boolean, picks: StayPickOut[], tight?: boolean, roomier?: { key: string, names: string[], morePesewas: number } | null }
 
 const route = useRoute()
@@ -195,6 +199,8 @@ function setWho(said: SaidWho): string | null {
 }
 /** The words from Tell me's sheet (#111, #827), read before the address is cleared */
 const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120).trim() : ''
+/** What was said, with the day the sheet read in it (`on`, #1270): "a quiet weekend" names no date by itself */
+const readTellMe = () => { const c = parsePlanChange(fromTellMe, todayIso()); return c.date || typeof route.query.on !== 'string' || !isIsoDate(route.query.on) ? c : { ...c, date: route.query.on } }
 
 // The occasion's own stay is my pick until the guest picks one: I swap it for the stay that fits best (#207)
 const ownDay = (): PlanStop[] => own ? [] : t.value.bundle.map(s => ({ product: s.product, label: s.label, ...(s.kind === 'stay_night' ? { auto: true } : {}) }))
@@ -407,7 +413,7 @@ onMounted(async () => {
   freshPlan.value = !fromG && !door && !(p && p.date >= todayIso())
   // The chat start (#111) is for a fresh plan: a plan already on the phone opens on the sky
   // Words from Tell me aren't lost to it (#827, D351): their day and number go on the saved plan, and I say which it is
-  const told = chatting.value && fromTellMe ? parsePlanChange(fromTellMe, todayIso()) : null
+  const told = chatting.value && fromTellMe ? readTellMe() : null
   // An occasion's plan nobody has shaped yet holds nothing to go back to
   const kept = !!p && (!!p.stops?.length || (!own && !(told && !p.wishes?.length)))
   if (chatting.value && kept) endChat(false)
@@ -538,6 +544,11 @@ const infoFor = (product: string) => {
     durationMinutes: b?.durationMinutes ?? o?.durationMinutes ?? null
   }
 }
+/** Where a stop is and its town: with the page for the occasion's own, so the server draws the same drive (#1270) */
+const whereOf = (product: string) => {
+  const at = optionFor(product) ?? bundleStop(product) ?? suggestions.value.flatMap(o => o.picks).find(p => p.slug === product)
+  return { place: at?.place ?? null, town: at?.town ?? null }
+}
 const layoutStops = computed<LayoutStop[]>(() => stops.value.map(s => ({
   product: s.product,
   label: s.label,
@@ -548,11 +559,22 @@ const layoutStops = computed<LayoutStop[]>(() => stops.value.map(s => ({
   ...(lineFor(s.product)?.fullTimes && lineFor(s.product)!.availability !== 'full' ? { fullTimes: lineFor(s.product)!.fullTimes, soldOutTimes: lineFor(s.product)!.soldOutTimes } : {}),
   at: s.at,
   day: s.day,
-  place: optionFor(s.product)?.place ?? null,
+  place: whereOf(s.product).place,
   ...(s.arrivals?.length ? { arrivals: s.arrivals.map((a, i) => ({ at: a.at, day: a.out ? homeDay(a) : hasStayStops.value ? a.day ?? 0 : 0, ride: a.share ? lineFor(s.product, i)?.ride?.n : undefined })), waitMinutes: optionFor(s.product)?.pickup?.waitMinutes ?? null, ...(s.arrivals[0]!.out ? { out: true, leadMinutes: optionFor(s.product)?.dropoff?.leadMinutes ?? null } : {}) } : {})
 })))
+/** Where they are going, from this phone (#1270, D470) */
+const { to: goingTo } = useTrip()
+/** The stops with a place, in the order of the day */
+const onMap = computed(() => {
+  const order = day.value.flatMap(i => i.type === 'stop' ? [i.product] : [])
+  return stopsToBeNear(layoutStops.value.map(s => ({ ...s, kind: kindOf(s), town: whereOf(s.product).town })).sort((a, b) => order.indexOf(a.product) - order.indexOf(b.product)))
+})
+/** What to sleep near: the day's stops, or with none on the map yet, the place they chose */
+const doing = computed(() => onMap.value.length || !goingTo.value ? onMap.value : [{ product: '', noun: goingTo.value.name, place: { lat: goingTo.value.lat, lng: goingTo.value.lng }, town: goingTo.value.name }])
+/** Where the drive from Accra goes: the stop its minutes are to */
+const driveTown = computed(() => { const to = driveStop(layoutStops.value); return to ? whereOf(to.product).town : null })
 /** How the day is laid out: the trip's nights and System → Planner's rules */
-const layoutOpts = computed(() => ({ nights: nights.value, rules: plannerRules.value.day, road: plannerRules.value.road, airportWait: plannerRules.value.pickup.waitMinutes, airportLead: plannerRules.value.pickup.leadMinutes }))
+const layoutOpts = computed(() => ({ nights: nights.value, rules: driveByRoad(plannerRules.value.day, layoutStops.value, plannerRules.value.road), driveTo: driveTown.value, road: plannerRules.value.road, airportWait: plannerRules.value.pickup.waitMinutes, airportLead: plannerRules.value.pickup.leadMinutes }))
 /* The flight home (#644, D298): its own day, and the car it needs, as the server works it out */
 const lastDay = computed(() => hasStayStops.value ? nights.value : 0)
 const homeDay = (a: Arrival) => Math.min(a.day ?? lastDay.value, lastDay.value + 1)
@@ -562,6 +584,27 @@ function carOf(product: string, a: Arrival) {
   return carHome(layoutStops.value, { at: a.at, day: homeDay(a) }, optionFor(product)?.dropoff?.leadMinutes ?? r.pickup.leadMinutes, lastDay.value, r.day, r.road)
 }
 const day = computed(() => layoutDay(layoutStops.value, layoutOpts.value))
+/** They said they are going somewhere this day isn't near: say so, with the way to what is (D470) */
+const awayFromTo = computed(() => {
+  const going = goingTo.value
+  const spots = [...onMap.value.map(s => s.place), ...stayStops.value.map(s => whereOf(s.product).place)].filter(p => !!p)
+  if (!going || !spots.length) return null
+  const m = Math.min(...spots.map(p => travelMinutes(going, p, plannerRules.value.road)))
+  return shownMinutes(m) > reachSteps(plannerRules.value.road.reachMinutes)[0]! ? { town: going.name, words: `This day is ${travelWords(m)} from ${going.name}.` } : null
+})
+/** The towns the trip goes through, in order (P1): where the car starts, then each once */
+const towns = computed(() => {
+  const start = day.value.some(i => i.type === 'stop' && i.arrival != null && !i.out) ? 'Kotoka airport' : stops.value.some(s => fromAccraStop(s)) ? 'Accra' : null
+  const on = day.value.flatMap(i => i.type === 'stop' && i.kind !== 'transfer' && i.kind !== 'add_on' ? [whereOf(i.product).town] : [])
+  return [...new Set([start, ...on].filter((t): t is string => !!t))]
+})
+/** Free time that starts with a drive to the next town: "About 20 min to Senchi, then 3 hours free" */
+function gapLine(n: number): string {
+  const item = day.value[n] as GapItem
+  const nextStop = day.value.slice(n + 1).find((i): i is StopItem => i.type === 'stop')
+  const leg = item.after && nextStop && nextStop.day === item.day && nextStop.kind !== 'transfer' ? legWords(whereOf(item.after), whereOf(nextStop.product), plannerRules.value.road) : null
+  return leg && item.minutes > leg.minutes ? `${leg.words}, then ${lc(freeTime(item.minutes - leg.minutes))} free` : `${freeTime(item.minutes)} free`
+}
 /** A stay makes it a trip, with nights and a day you leave (#173, #174) */
 const hasStay = computed(() => layoutStops.value.some(s => kindOf(s) === 'stay_night'))
 /** The same, read from the stops themselves, for the layout's own input */
@@ -969,10 +1012,29 @@ function chooseStay(o: StayOptionOut) {
   shape(placeStay(o, false), `${names(o)} it is${o.picks.length > 1 ? `: ${o.picks.map(p => `${p.guests} in ${p.name}`).join(', ')}` : ''}.`)
   closeSheet()
 }
-/** Other places for the stay sheet: everything but the current one */
-const otherStays = computed(() => suggestions.value.filter(o => sameRooms(o.key) !== keyOf(stayStops.value)).slice(0, 4))
+/** How near the stay on the plan is to the day's stops (#1270, D470) */
+const stayNear = computed(() => stayStops.value[0] ? nearWords(whereOf(stayStops.value[0].product).place, doing.value, plannerRules.value.road) : null)
 /** Why I picked the stay, on its card while it's still my pick */
-const stayWhy = (product: string) => currentStay.value && stayStops.value[0]?.product === product && stayStops.value.every(s => s.auto) ? why(currentStay.value) : null
+const stayWhy = (product: string) => currentStay.value && stayStops.value[0]?.product === product && stayStops.value.every(s => s.auto) ? [why(currentStay.value), stayNear.value].filter(Boolean).join(', ') : null
+const pickStay = (key: string) => { const o = suggestions.value.find(x => x.key === key); if (o) chooseStay(o) }
+/** "Somewhere closer to the cruise": the nearest place that sleeps everyone; false when that isn't what was said */
+function sleepNearer(text: string): boolean {
+  const spot = stayStops.value.length ? nearerTo(text, doing.value, suggestions.value.map(o => o.picks[0]!)) : null
+  const far = (o: StayOptionOut) => o.picks[0]!.place ? travelMinutes(o.picks[0]!.place!, spot!.place, plannerRules.value.road) : Infinity
+  const best = spot && [...suggestions.value].sort((a, b) => far(a) - far(b))[0]
+  if (!spot || !best || far(best) === Infinity) {
+    // Said about the bed, so never read as something to add; what I can't place, I say
+    if (!stayStops.value.length || !/\b(closer|closest|nearer|nearest)\b/i.test(text)) return false
+    const about = layoutStops.value.find(s => kindOf(s) !== 'stay_night' && text.toLowerCase().includes(stopNoun(s.label).replace(/^the /, '')))
+    reply.value = about ? `I don't know where ${stopNoun(about.label)} is yet, so I can't say which bed is closest.` : `Closer to what? Name a stop${doing.value[0] ? `, like "closer to ${doing.value[0].noun}"` : ' or a town'}.`
+    return true
+  }
+  const away = shownMinutes(far(best)) ? `${travelWords(far(best))} from ${spot.words}` : `right by ${spot.words}`
+  // As near as the one they have: nothing to change
+  if (currentStay.value && shownMinutes(far(currentStay.value)) <= shownMinutes(far(best))) reply.value = `${names(currentStay.value)} is already the closest I have: ${away}.`
+  else shape(placeStay(best, false), `${names(best)} is closer: ${away}.`)
+  return true
+}
 
 /*
  * Or stay the night? (#196, #207): on a day trip, the stay that fits best.
@@ -1012,6 +1074,12 @@ const { data: linkNight } = useAsyncData<StayOptionOut | null>(`${linkedKey}-nig
 function applyChange(text: string) {
   const parts: string[] = []
   const stopChange = parseStopChange(text, stops.value)
+  // About the bed alone: a stop, a day or a number said with it is what they came to change
+  const plain = parsePlanChange(text, todayIso())
+  if (!stopChange && Object.values(plain).every(v => v == null) && asksForBed(text) && sleepNearer(text)) {
+    said.value = ''
+    return
+  }
   if (stopChange && 'remove' in stopChange) {
     remove(stopChange.remove)
   }
@@ -1302,7 +1370,7 @@ if (chatting.value) {
       ownName.value = dayName(fromTellMe)
       answered.value = ['what']
     }
-    const change = parsePlanChange(fromTellMe, todayIso())
+    const change = readTellMe()
     if (change.date && change.date >= earliestIso() && change.date <= latestIso()) {
       date.value = change.date
       answered.value = [...answered.value, 'when']
@@ -1609,7 +1677,7 @@ useHead({ titleTemplate: null })
     <template v-if="!bookable">
       <DsTicket variant="filled" class="pass mt-4">
         <div class="pass-main">
-          <p class="text-[0.8125rem] font-semibold opacity-85">Coming soon</p>
+          <p class="text-[0.8125rem] font-semibold opacity-95">Coming soon</p>
           <h1 class="mt-1 font-heading text-2xl font-extrabold">{{ t.name }}</h1>
         </div>
       </DsTicket>
@@ -1622,9 +1690,10 @@ useHead({ titleTemplate: null })
       <div ref="chatTop" :class="{ 'chat-top': chatting }" :style="chatting ? { '--pass-up': `${passUp}px` } : undefined">
       <DsTicket as="section" variant="filled" stub="end" class="pass mt-4" :aria-label="hasStay ? 'Your trip' : 'Your day'">
         <div class="pass-main">
-          <p class="text-[0.8125rem] font-semibold opacity-85">{{ own ? (ownName ? ownTitle(own) : 'Build your own') : shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
+          <p class="text-[0.8125rem] font-semibold opacity-95">{{ own ? (ownName ? ownTitle(own) : 'Build your own') : shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
           <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">{{ own ? (ownName ?? ownTitle(own)) : t.name }}</h1>
           <p v-if="t.content.tagline && !shaped && !own" class="mt-2 text-sm opacity-90">{{ t.content.tagline }}</p>
+          <p v-if="towns.length > 1" class="mt-2 text-sm font-bold" data-towns>{{ towns.join(', ') }}</p>
           <button v-if="shaped && (stops.length || !own) && !chatting" type="button" class="mt-2 text-sm font-semibold underline underline-offset-2" @click="startOver">{{ own ? 'Clear my day' : 'Start over' }}</button>
           <!-- Keep or skip (#111): build your own from the ideas (an empty own day offers it below) -->
           <NuxtLink v-if="(!own || stops.length) && !chatting" :to="ideasLink" class="mt-2 block text-sm font-semibold underline underline-offset-2">{{ own ? 'Add from ideas' : 'Build your own from ideas' }}</NuxtLink>
@@ -1663,6 +1732,7 @@ useHead({ titleTemplate: null })
         <li v-if="!stops.length" class="slot is-empty">Nothing yet: your answers fill it</li>
       </ol>
       </div>
+      <p v-if="awayFromTo" class="mt-3 text-sm" data-away>{{ awayFromTo.words }} <NuxtLink to="/stays" class="inline-flex min-h-11 items-center font-bold underline underline-offset-2">See stays near {{ awayFromTo.town }}</NuxtLink></p>
       <template v-if="chatting">
         <PlanChat :thread="thread" :tiles="chatTiles" :question="thread.at(-1)?.text ?? ''" :typing="typing" :exact="exact" @pick="pickTile" @step="exactStep" @exact="exactDone" />
       </template>
@@ -1751,7 +1821,7 @@ useHead({ titleTemplate: null })
                       <template v-if="stops.find(x => x.product === item.product)?.guests">, for {{ stops.find(x => x.product === item.product)!.guests }}</template>
                     </p>
                     <p v-if="elsewhere && fromAccraStop(item)" class="mt-1 text-[0.8125rem]" data-starts-from><template v-if="elsewhere.name !== UNNAMED">You start {{ startWords(elsewhere) }}. </template>This car leaves from Accra: to be collected closer, use Ask a person at the top.</p>
-                    <p v-if="item.kind === 'stay_night' && stayWhy(item.product)" class="mt-1 text-[0.8125rem]">I picked it: {{ stayWhy(item.product) }}.</p>
+                    <p v-if="item.kind === 'stay_night' && stayWhy(item.product)" class="mt-1 text-[0.8125rem]"><b>I picked it:</b> {{ stayWhy(item.product) }}. Tap to see others{{ onMap.length ? ' near your stops' : '' }}.</p>
                     <p v-if="item.kind === 'stay_night' && stayStops[0]?.product === item.product && roomierLine(currentStay)" class="mt-1 text-[0.8125rem]">{{ roomierLine(currentStay) }} <button type="button" class="relative z-[1] font-semibold underline" @click.stop="chooseStay(roomierOption(currentStay)!)">Take it</button></p>
                   </div>
                   <span v-if="movable(item)" class="grip" aria-hidden="true" title="Hold and drag to change the time" @pointerdown.prevent="grab($event, item)" @pointermove="dragMove" @pointerup="drop" @pointercancel="drag = null"><PlanHand /></span>
@@ -1793,7 +1863,7 @@ useHead({ titleTemplate: null })
               <p class="end">{{ item.label }}<span v-if="item.nights > 1" class="block text-sm font-normal text-theme-muted">{{ dateAfter(0) }} to {{ dateAfter(item.nights) }}</span></p>
             </template>
             <button v-else-if="item.type === 'gap'" type="button" class="gap" @click="openGap(item)">
-              <span class="block font-bold">{{ freeTime(item.minutes) }} free</span>
+              <span class="block font-bold">{{ gapLine(n) }}</span>
               <span class="mt-0.5 block text-[0.8125rem] text-theme-muted">Time to slow down, or tap to add something.</span>
             </button>
             <template v-else-if="item.type === 'end'">
@@ -1935,16 +2005,7 @@ useHead({ titleTemplate: null })
         <div v-if="kindOf(pickedStop) === 'stay_night'" class="mt-4">
           <p v-if="currentStay" class="text-sm">{{ stayStops.every(s => s.auto) ? 'I picked it' : 'Why it fits' }}: {{ why(currentStay) }}.</p>
           <p v-if="roomierLine(currentStay)" class="mt-1 text-sm">{{ roomierLine(currentStay) }}</p>
-          <p class="mt-3 text-sm font-bold">{{ otherStays.length ? 'Other places that sleep all of you' : 'No other place sleeps all of you then' }}</p>
-          <ul class="mt-2 space-y-2">
-            <li v-for="o in otherStays" :key="o.key">
-              <button type="button" class="stay-alt" @click="chooseStay(o)">
-                <span class="block font-bold">{{ names(o) }}</span>
-                <span class="block text-[0.8125rem] text-theme-muted">{{ o.picks[0]!.partnerName }}<template v-if="o.totalPesewas != null">, {{ formatCedis(o.totalPesewas) }} in all<template v-if="o.agreed"> (with your company's prices)</template></template></span>
-                <span class="mt-0.5 block text-[0.8125rem]">{{ why(o).replace(/^./, c => c.toUpperCase()) }}</span>
-              </button>
-            </li>
-          </ul>
+          <LazyStayNear :stops="doing" :options="suggestions" :current="currentStay?.key ?? null" :mine="stayStops.every(s => s.auto)" :nights="nights" :road="plannerRules.road" @pick="pickStay" />
         </div>
         <div v-if="unavailable(pickedStop.product)" class="mt-4 flex flex-wrap gap-2">
           <button type="button" class="chip is-main" @click="closeSheet(); openPicker()">{{ hasStay ? 'Change the dates' : 'Change the day' }}</button>
@@ -2081,7 +2142,7 @@ useHead({ titleTemplate: null })
         </div>
         <form class="talk mt-3" @submit.prevent="said.trim() && talk(said)">
           <label for="plan-talk" class="sr-only">Change the plan in your own words</label>
-          <input id="plan-talk" ref="talkInput" v-model="said" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : chatting ? 'Or say it in your own words' : concierge.available.value ? 'Ask me anything about your day' : own && !stops.length ? 'A boat cruise, then lunch' : 'Move lunch to 3pm'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted" @focus="concierge.wake()">
+          <input id="plan-talk" ref="talkInput" v-model="said" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : chatting ? 'Or say it in your own words' : concierge.available.value ? 'Ask me anything about your day' : own && !stops.length ? 'A boat cruise, then lunch' : stayStops.length && doing.length ? `Somewhere closer to ${doing[0]!.noun}` : 'Move lunch to 3pm'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted" @focus="concierge.wake()">
           <TalkButton :has-text="!!said.trim()" :listening="speech.listening.value" :supported="speech.supported.value" :send-label="concierge.available.value ? 'Ask or change the plan' : 'Change the plan'" @listen="concierge.wake(); speech.toggle()" />
         </form>
       </div>
@@ -2100,7 +2161,7 @@ useHead({ titleTemplate: null })
 .pass-stub { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem 0.75rem; }
 /* An outline, not a light tint: text keeps the accent ink on the accent itself, which themeSkin keeps at AA (a 16% white tint took one theme to 4.1:1, #239) */
 .stub-field { position: relative; display: flex; flex-direction: column; border-radius: 12px; padding: 0.375rem 0.625rem; border: 1.5px solid color-mix(in srgb, var(--theme-accent-ink) 45%, transparent); }
-.stub-label { font-size: 0.8125rem; opacity: 0.85; }
+.stub-label { font-size: 0.8125rem; opacity: 0.95; }
 .stub-value { font-size: 0.9375rem; font-weight: 800; }
 .stub-date { position: absolute; inset: 0; opacity: 0; cursor: pointer; background: transparent; color: transparent; border: 0; }
 .stub-field:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }

@@ -146,7 +146,7 @@ const linkTo = (p: Product) => p.kind === 'stay_night' ? `/stays/${p.slug}` : `/
           Nothing saved yet. Tap the heart on anything you like and I'll keep it here.
         </p>
         <div v-if="!lists.length" class="mt-5 flex flex-wrap gap-2">
-          <NuxtLink to="/?start=stays" class="act is-main">See stays</NuxtLink>
+          <NuxtLink to="/stays" class="act is-main">See stays</NuxtLink>
           <NuxtLink to="/#occasions" class="act">See occasions</NuxtLink>
         </div>
 

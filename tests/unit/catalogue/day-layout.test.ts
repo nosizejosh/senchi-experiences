@@ -1,7 +1,10 @@
 /** The day against the sky: suggested times for an occasion's stops (#111, D40) */
 import { describe, expect, it } from 'vitest'
-import { DAY_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
-import { guessKind, insertStop, layoutDay, moveStop, moveToDay, nudgeStop, previewStart, roundUpClock, startOptions, toClock, toMinutes, type LayoutItem, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
+import { DAY_DEFAULTS, ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
+import { driveByRoad, driveStop, guessKind, insertStop, layoutDay, moveStop, moveToDay, nudgeStop, previewStart, roundUpClock, startOptions, toClock, toMinutes, type LayoutItem, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
+
+// These days are laid out around a 90-minute drive, so their times stay round; the site's own default is held to the travel estimate in trip-place.test.ts (D470)
+DAY_DEFAULTS.driveMinutes = 90
 
 const transfer: LayoutStop = { product: 'transfer-accra-return', label: 'Return transfer from Accra', kind: 'transfer', durationMinutes: 120 }
 const cruise: LayoutStop = { product: 'dodi-island-cruise', label: 'Island cruise on the Volta', kind: 'experience', durationMinutes: 300 }
@@ -202,11 +205,11 @@ describe('day by day (#201)', () => {
 
   it('keeps one night compact when everything is on the first day, and shows the free day of a two-night trip', () => {
     expect(layoutDay([transfer, cruise, stay], { nights: 1 }).map(line)).toEqual([
-      '0 07:00 Return transfer from Accra', 'travel 07:00 About 90 minutes on the Akosombo road', '0 10:00 Island cruise on the Volta',
+      '0 07:00 Return transfer from Accra', 'travel 07:00 About 1 h 30 on the Akosombo road', '0 10:00 Island cruise on the Volta',
       '0 15:15 Night with breakfast', 'night The night', 'day 1', 'travel 11:00 Check out and drive back to Accra', 'end 12:30 Home in Accra'
     ])
     expect(layoutDay([transfer, cruise, stay], { nights: 2 }).map(line)).toEqual([
-      '0 07:00 Return transfer from Accra', 'travel 07:00 About 90 minutes on the Akosombo road', '0 10:00 Island cruise on the Volta',
+      '0 07:00 Return transfer from Accra', 'travel 07:00 About 1 h 30 on the Akosombo road', '0 10:00 Island cruise on the Volta',
       '0 15:15 Night with breakfast', 'night The night', 'day 1', '1 gap 09:00 540', 'night Another night',
       'day 2', 'travel 11:00 Check out and drive back to Accra', 'end 12:30 Home in Accra'
     ])
@@ -215,7 +218,7 @@ describe('day by day (#201)', () => {
   it('lays out each day: arrival, a full day, and the day you leave with the drive after its last stop', () => {
     const items = layoutDay([transfer, { ...lunch, day: 0 }, { ...cruise, day: 1 }, { ...dinner, day: 1 }, { ...lunch, product: 'lunch-2', day: 2 }, stay], { nights: 2 })
     expect(items.map(line)).toEqual([
-      '0 07:00 Return transfer from Accra', 'travel 07:00 About 90 minutes on the Akosombo road', '0 12:00 Riverside lunch',
+      '0 07:00 Return transfer from Accra', 'travel 07:00 About 1 h 30 on the Akosombo road', '0 12:00 Riverside lunch',
       '0 14:00 Night with breakfast', 'night The night',
       'day 1', '1 10:00 Island cruise on the Volta', '1 gap 15:00 210', '1 18:30 Riverside dinner', 'night Another night',
       'day 2', 'travel 11:00 Check out', '2 12:00 Riverside lunch', 'travel 13:30 Drive back to Accra', 'end 15:00 Home in Accra'
@@ -284,12 +287,40 @@ describe('a transfer at its held departure (#566)', () => {
   })
 })
 
+describe('the drive from Accra is the estimate the rest of the site shows (#1270, D470)', () => {
+  const at = { senchi: { lat: 6.221, lng: 0.087 }, akosombo: { lat: 6.2959, lng: 0.051 } }
+  const minutes = (stops: LayoutStop[]) => driveByRoad(DAY_DEFAULTS, stops, ROAD_DEFAULTS).driveMinutes
+  const stay: LayoutStop = { product: 'lodge', label: 'Night with breakfast', kind: 'stay_night', durationMinutes: null }
+  it('goes to the first stop with a place, else the stay; a day with neither keeps the setting', () => {
+    expect(minutes([transfer, { ...cruise, place: at.akosombo }, { ...lunch, place: at.senchi }])).toBe(100)
+    expect(minutes([transfer, cruise, { ...lunch, place: at.senchi }])).toBe(90)
+    expect(driveByRoad({ ...DAY_DEFAULTS, driveMinutes: 75 }, [transfer, stay], ROAD_DEFAULTS).driveMinutes).toBe(75)
+    expect(minutes([transfer, { ...stay, place: at.senchi }])).toBe(90)
+    expect(minutes([{ ...transfer, place: at.akosombo }, { ...stay, place: at.senchi }])).toBe(90)
+    // Dinner closes the day, whatever its place in the list; a stop on another day isn't the first
+    expect(minutes([{ product: 'dinner', label: 'Riverside dinner', kind: 'meal', durationMinutes: null, place: at.senchi }, { ...cruise, place: at.akosombo }])).toBe(100)
+    expect(minutes([{ ...cruise, place: at.akosombo, day: 1 }, { ...stay, place: at.senchi }])).toBe(90)
+  })
+  it('is named after the stop its minutes are to, dinner listed first or not', () => {
+    const dinner = { product: 'dinner', label: 'Riverside dinner', kind: 'meal' as const, durationMinutes: null, place: at.senchi }
+    expect(driveStop([dinner, { ...cruise, place: at.akosombo }, { ...stay, place: at.senchi }])?.product).toBe(cruise.product)
+    expect(driveStop([{ ...cruise, place: null }, { ...stay, place: at.senchi }])?.product).toBe(stay.product)
+    expect(driveStop([{ ...cruise, place: null }])).toBeNull()
+  })
+  it('is said, and the day follows it', () => {
+    const stops = [transfer, { ...cruise, place: at.akosombo }, lunch]
+    const d = layoutDay(stops, { rules: driveByRoad(DAY_DEFAULTS, stops, ROAD_DEFAULTS), driveTo: 'Akosombo' })
+    expect(d[1]).toMatchObject({ label: 'About 1 h 40 to Akosombo', minutes: 100 })
+    expect(d.at(-1)).toMatchObject({ type: 'end', label: 'Home in Accra' })
+  })
+})
+
 describe('System → Planner sets the day (#661, D275)', () => {
   const rules = { ...DAY_DEFAULTS, driveMinutes: 120, pickup: 360, returnNotBefore: 960, buffer: 30, lunchFrom: 780, mealMinutes: 60 }
   it('the pick-up, the drive, the buffer, lunch and the drive back follow the rules', () => {
     const d = layoutDay([transfer, cruise, lunch], { rules })
     expect(d[0]).toMatchObject({ start: '06:00', kind: 'transfer' })
-    expect(d[1]).toMatchObject({ type: 'travel', label: 'About 120 minutes on the Akosombo road', minutes: 120 })
+    expect(d[1]).toMatchObject({ type: 'travel', label: 'About 2 h on the Akosombo road', minutes: 120 })
     // 06:00 + 2 h + 30 min: the cruise at 08:30 to 13:30; lunch from 13:00 rule, after the buffer at 14:00, an hour long
     expect(d[2]).toMatchObject({ start: '08:30', end: '13:30' })
     expect(d[3]).toMatchObject({ start: '14:00', end: '15:00' })

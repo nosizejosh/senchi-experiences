@@ -203,7 +203,7 @@ describe('structured data for search (#50, D96)', () => {
     expect(g[0]!.occupancy).toEqual({ '@type': 'QuantitativeValue', 'maxValue': 2, 'unitText': 'people' })
     expect(g[0]!.timeRequired).toBeUndefined()
     expect((g[0]!.offers as { priceSpecification: { unitText: string } }).priceSpecification.unitText).toBe('night')
-    expect(JSON.stringify(g.at(-1))).toContain('"name":"Stays","item":"https://example.test/?start=stays"')
+    expect(JSON.stringify(g.at(-1))).toContain('"name":"Stays","item":"https://example.test/stays"')
   })
   it('types a meal, a transfer or an add-on as a product, and one with no price as a service', () => {
     const meal = experienceLd(site, { ...records.experiences[0]!, kind: 'meal' })[0]!

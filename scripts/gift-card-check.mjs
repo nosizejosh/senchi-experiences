@@ -412,9 +412,10 @@ try {
   r = await save(x => { x.giftCards.validMonths = 6 })
   await sleep(16_000) // as above: the settings are kept 15 seconds
   const c6 = await buyCard(30000)
-  const sixMonths = new Date(); sixMonths.setUTCMonth(sixMonths.getUTCMonth() + 6)
+  // Postgres ends a short month on its last day, as the app does: 31 December and six months is 30 June
+  const sixMonths = (await db.query("SELECT (current_date + interval '6 months')::date::text AS d")).rows[0].d
   const c6Until = await until(c6.card.id)
-  check(r.status === 200 && await until(c1.card.id) === c1Until && c6Until.slice(0, 7) === sixMonths.toISOString().slice(0, 7), `6 months from now on: a new card ends ${c6Until}, an older one keeps ${c1Until}`)
+  check(r.status === 200 && await until(c1.card.id) === c1Until && c6Until.slice(0, 7) === sixMonths.slice(0, 7), `6 months from now on: a new card ends ${c6Until}, an older one keeps ${c1Until}`)
   await save(x => { x.giftCards.validMonths = 12 })
 
   console.log('== every change route: signed out 401, a host owner 403')

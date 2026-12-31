@@ -7,7 +7,7 @@ import { requireScout } from '../../../../../../utils/scoutAccess'
 const some = z.object({
   kind: z.string().max(20).nullable(), bookingMode: z.string().max(20).nullable(), outing: z.string().max(20).nullable(),
   rates: z.array(z.object({ label: z.string().max(200), pesewas: z.number(), basis: z.string().max(20) }).strict()).max(50), included: z.array(z.string().max(1000)).max(100),
-  days: z.array(z.number()).max(20), places: z.number().nullable(), noticeHours: z.number().nullable(), meeting: z.object({ lat: z.number(), lng: z.number() }).strict().nullable(), meetingNote: z.string().max(1000).nullable()
+  days: z.array(z.number()).max(20), places: z.number().nullable(), noticeHours: z.number().nullable(), meeting: z.object({ lat: z.number(), lng: z.number() }).strict().nullable(), meetingNote: z.string().max(1000).nullable(), words: z.string().max(5000).nullable()
 }).partial().strict()
 const body = z.object({ change: some, was: some }).strict()
 export default defineEventHandler(async (event) => {

@@ -102,7 +102,9 @@ try {
       // Every stop but the guest's own: its thing's card says the same time, whatever is published
       const road = (await sheet.locator('ol li').allInnerTexts()).slice(0, -1).map(t => t.split('\n').filter(Boolean))
       const cards = await nn.locator('section[aria-labelledby="exp-heading"] li', { hasText: 'by road' }).allInnerTexts()
-      expect(road.length > 0 && road.every(([, time, what]) => cards.some(c => c.includes(what.replace(/ and \d+ more$/, '')) && c.includes(time))), `Near you: each town on the road has its card's own time (${road.map(r => r.join(', ')).join(' | ')})`)
+      // A stop with only stays has no card here: its time is the Stays door's, checked in Where to below
+      const doing = road.filter(([, , what]) => !/^\d+ stays?$/.test(what))
+      expect(doing.length > 0 && doing.every(([, time, what]) => cards.some(c => c.includes(what.replace(/(, \d+ stays?| and \d+ more)+$/, '')) && c.includes(time))), `Near you: each town on the road has its card's own time (${road.map(r => r.join(', ')).join(' | ')})`)
       await axeOn(nn, 'Near you, the road')
       const names = await sheet.locator('[data-town]').allInnerTexts()
       await sheet.locator('[data-town]', { hasText: 'Ashaiman' }).tap()
@@ -205,6 +207,182 @@ try {
     await near.close()
   }
 
+  // Where to (#1270, D470): one place in both doors and the planner, never sent, and one time by road wherever it is said
+  {
+    const trip = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' })
+    await trip.route(/images\.unsplash\.com/, r => r.abort())
+    const pp = await trip.newPage()
+    pp.on('pageerror', e => errors.push(e.message))
+    const asked = []
+    pp.on('request', r => asked.push({ url: r.url(), sent: `${r.url()} ${r.postData() ?? ''} ${JSON.stringify(r.headers())}` }))
+    const scripts = async what => (await Promise.all([...new Set(asked.map(a => a.url).filter(u => u.startsWith(base) && /\.js(\?|$)/.test(u)))].map(async u => (await (await fetch(u)).text()).includes(what)))).filter(Boolean).length
+    const slide = pp.locator('dialog.slide-sheet')
+    // Still: nothing on its way from the server, nothing sliding, and the same words and place on five looks in a row
+    let going = 0
+    pp.on('request', () => going++)
+    for (const e of ['requestfinished', 'requestfailed']) pp.on(e, () => going--)
+    const settled = async () => {
+      await pp.evaluate(() => { window.__still = { at: '', n: 0 } })
+      for (let k = 0; k < 3; k++) {
+        await pp.waitForFunction(() => {
+          const at = `${scrollY} ${document.getAnimations().filter(x => x.playState === 'running' && x.effect?.getComputedTiming().iterations !== Infinity).length} ${document.body.innerText}`
+          window.__still = { at, n: at === window.__still.at && / 0 /.test(at) ? window.__still.n + 1 : 0 }
+          return window.__still.n >= 5
+        }, null, { polling: 60, timeout: 8000 }).catch(() => {})
+        if (going <= 0) return
+        await pp.waitForLoadState('networkidle').catch(() => {})
+      }
+    }
+    const box = async () => (await pp.locator('[data-to-line]').innerText()).trim()
+    const kept = key => pp.evaluate(k => JSON.parse(localStorage.getItem(k) ?? 'null'), key)
+    // The yardstick: what the public API answers, asked from here and not from the page
+    const v1 = async near => (await (await fetch(`${base}/api/v1/stays?near=${near}`)).json()).stays
+    const words = (m) => { const h = Math.floor(m / 60); return m < 60 ? `about ${m} min` : `about ${h} h${m % 60 ? ` ${m % 60}` : ''}` }
+
+    await pp.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+    expect(new URL(pp.url()).pathname === '/stays' && await box() === 'Senchi and the Volta', `Where to: the door's first address goes on to /stays, on the usual place (${pp.url().replace(base, '')}, ${await box()})`)
+    expect(await scripts('Bolgatanga') === 0 && await scripts('data-stays-map') === 0, 'Where to: the Stays door loads neither the towns nor the map')
+    const before = await pp.locator('[data-travel]').allInnerTexts()
+    expect(before.length > 0 && before.every(t => !/from/.test(t)), `Where to: with no start known, a card says just its town (${[...new Set(before)].join(', ')})`)
+    await pp.locator('[data-when-who]').tap()
+    await slide.waitFor({ timeout: 8000 })
+    await pp.locator('[data-to="Akosombo"]').waitFor({ timeout: 8000 }).catch(() => {})
+    await settled()
+    const chips = await slide.locator('[data-where] .place').allInnerTexts()
+    const near = await v1('akosombo')
+    const inTown = (await (await fetch(`${base}/api/stays/nights?guests=2&by=town&ranges=${days(9)}:1`)).json())
+    expect(chips.some(c => c.trim().startsWith(`Anywhere on the Volta, ${inTown.stays}`)) && inTown.towns.every(t => chips.some(c => c.includes(`${t.name}, ${t.stays}`))) && near.length === inTown.stays, `Where to: each town with its number of stays (${chips.map(c => c.replace(/\s+/g, ' ').trim()).join(' | ')})`)
+    await axeOn(pp, 'Where and when, on the Stays door')
+    const priceOf = async () => (await slide.locator('.answer').first().innerText()).replace(/\s+/g, ' ')
+    const anywhere = await priceOf()
+    await slide.locator('[data-to="Akosombo"]').tap()
+    await settled()
+    const there = await priceOf()
+    const range = await slide.locator('.answer').first().getAttribute('data-range')
+    const own = (await (await fetch(`${base}/api/stays/nights?guests=2&by=town&ranges=${range}`)).json()).towns.find(t => t.name === 'Akosombo').ranges[0]
+    expect(there !== anywhere && there.includes(`GH₵${(own.pricePesewas / 100).toLocaleString('en-GB')}`), `Where to: the prices follow the place (${anywhere} → ${there})`)
+    expect(/^Akosombo, /.test(await slide.locator('[data-summary]').innerText()), 'Where to: and the summary says it')
+    await slide.locator('.use').tap()
+    await settled()
+    const towns = await pp.locator('[data-town] h2').allInnerTexts()
+    expect(await box() === 'Akosombo' && towns[0] === 'In Akosombo' && towns.slice(1).every(t => /down the road|by road/.test(t)) && !/akosombo/i.test(pp.url()), `Where to: stays gather by town, that one first, and the address doesn't say it (${towns.join(' | ')}; ${new URL(pp.url()).search})`)
+    const more = pp.locator('.more-in').first()
+    if (await more.count()) await more.tap()
+    await settled()
+    const cards = await pp.locator('.stay-card').evaluateAll(els => els.map(e => ({ slug: new URL(e.querySelector('.card-link').href).pathname.split('/').at(-1), line: e.querySelector('[data-travel]')?.innerText.trim() })))
+    const wrong = cards.filter((c) => { const s = near.find(x => x.slug === c.slug); return !(c.line === 'in Akosombo' && s.travel.minutes < 30) && c.line !== `${words(s.travel.minutes)} from Akosombo` })
+    expect(cards.length > 2 && wrong.length === 0, `Where to: every card has the time the public API gives (${cards.length} cards${wrong.length ? `: ${JSON.stringify(wrong)}` : ''})`)
+    await axeOn(pp, 'Stays door, by town')
+    await pp.getByRole('button', { name: 'Map' }).tap()
+    await pp.locator('.sm-pin').first().waitFor({ timeout: 8000 }).catch(() => {})
+    const pins = (await pp.locator('.sm-pin .sm-dot').allInnerTexts()).reduce((n, t) => n + Number(t), 0)
+    await pp.locator('.sm-pin').first().tap()
+    expect(pins === cards.length && await pp.locator('.sm-row').count() > 0, `Where to: the map loads on its tap, with a place on a pin for every stay near (${pins} of ${cards.length})`)
+    await axeOn(pp, 'Stays door, the map')
+    const spend = pp.getByLabel('Spend')
+    const least = await pp.locator('.stay-card').count()
+    await spend.selectOption('treat')
+    await settled()
+    expect(await pp.locator('.stay-card').count() !== least || await pp.locator('[data-nowhere]').count() === 1, 'Where to: a filter narrows the list, or says nothing is like that')
+    await spend.selectOption('')
+    await pp.reload({ waitUntil: 'networkidle' })
+    await settled()
+    expect(await box() === 'Akosombo' && (await kept('senchi:near-to'))?.name === 'Akosombo', 'Where to: kept on the phone after a reload')
+
+    // Nowhere near: said, with the nearest offered
+    await pp.locator('[data-when-who]').tap()
+    await slide.waitFor({ timeout: 8000 })
+    await settled()
+    await slide.locator('[data-elsewhere]').tap()
+    await slide.locator('#ww-place').fill('kuma')
+    await slide.locator('[data-found]').first().tap()
+    await slide.locator('.use').tap()
+    await settled()
+    const nowhere = (await pp.locator('[data-nowhere]').innerText().catch(() => '')).replace(/\s+/g, ' ')
+    const far = (await v1('kumasi'))[0]
+    expect(/^I have nowhere within 2 h of Kumasi yet\./.test(nowhere) && nowhere.includes(`${words(far.travel.minutes)} by road`), `Where to: nothing near Kumasi, and where the nearest is (${nowhere})`)
+    await axeOn(pp, 'Stays door, nothing near')
+    await pp.goto(`${base}/`, { waitUntil: 'networkidle' })
+    await settled()
+    expect((await pp.locator('#exp-heading').innerText()).trim() === 'Closest to Kumasi', `Where to: what is hours away isn't called near (${await pp.locator('#exp-heading').innerText()})`)
+    await pp.goto(`${base}/plan/romantic-weekend`, { waitUntil: 'networkidle' })
+    await settled()
+    const away = (await pp.locator('[data-away]').innerText().catch(() => '')).replace(/\s+/g, ' ')
+    expect(/^This day is about \d h.* from Kumasi\. See stays near Kumasi$/.test(away), `Planner: a day that isn't near where they are going says so (${away})`)
+    await pp.goto(`${base}/stays`, { waitUntil: 'networkidle' })
+    await settled()
+    await pp.locator('[data-nowhere] .big').tap()
+    await settled()
+    expect(await box() !== 'Kumasi' && await pp.locator('.stay-card').count() > 0, `Where to: its button shows that town (${await box()})`)
+
+    // The other door is about the same place; said in words, it is read back, and no link has it
+    await pp.goto(`${base}/`, { waitUntil: 'networkidle' })
+    await settled()
+    expect((await pp.locator('#exp-heading').innerText()).trim() === `Near ${(await kept('senchi:near-to')).name}`, `Where to: Experiences is near it too (${await pp.locator('#exp-heading').innerText()})`)
+    await pp.locator('#tell-me').fill('A quiet weekend near sen')
+    await pp.locator('[data-tell-places] button').first().waitFor({ timeout: 8000 }).catch(() => {})
+    await axeOn(pp, 'Tell me, places offered')
+    await pp.locator('[data-tell-places] button', { hasText: 'Senchi' }).first().tap()
+    await pp.keyboard.press('Enter')
+    await slide.waitFor({ timeout: 8000 })
+    await pp.locator('[data-tile="stays"]', { hasText: 'free' }).waitFor({ timeout: 8000 }).catch(() => {})
+    await settled()
+    const heard = (await pp.locator('[data-chip]').allInnerTexts()).map(t => t.trim())
+    const links = await pp.locator('[data-tile]').evaluateAll(els => els.map(e => decodeURIComponent(e.getAttribute('href'))))
+    expect(heard.join() === 'Near Senchi,This weekend,Quiet,Starting from?' && /near Senchi\. Pick one and I'll plan it\.$/.test(await pp.locator('#tell-reply').innerText()), `Tell me: says back what it understood (${heard.join(' | ')})`)
+    expect(links.filter(l => /^\/(plan|stays)/.test(l)).length >= 2 && links.every(l => !/said=[^&]*senchi/i.test(l) && !/near=|to=/.test(l)), `Tell me: no way on carries the place (${links.join(' ')})`)
+    await axeOn(pp, 'Tell me, the chips')
+    // The day goes with Make it yours too, through /plan's own redirect
+    const ownDay = await (await fetch(`${base}${links.find(l => l.startsWith('/plan?')).replaceAll(' ', '%20')}`, { redirect: 'manual' })).headers.get('location')
+    expect(/[?&]on=\d{4}-\d\d-\d\d/.test(ownDay ?? ''), `Tell me: Make it yours keeps the day (${ownDay})`)
+    await pp.locator('[data-chip="when"]').tap()
+    await pp.getByRole('button', { name: 'Next weekend' }).tap()
+    await settled()
+    expect(await pp.evaluate(() => document.activeElement?.getAttribute('data-chip')) === 'when', 'Tell me: after a choice, focus is back on its chip')
+    expect(/, next weekend$/.test(await pp.locator('#tell-again').inputValue()) && (await pp.locator('[data-chip="when"]').innerText()).trim() === 'Next weekend', `Tell me: a chip changes the words (${await pp.locator('#tell-again').inputValue()})`)
+    await pp.locator('[data-chip="from"]').tap()
+    await pp.locator('#heard-from').fill('tema')
+    await pp.locator('[data-found]').first().tap()
+    await settled()
+    expect((await pp.locator('[data-chip="from"]').innerText()).trim() === 'From Tema' && (await kept('senchi:near-from'))?.name === 'Tema' && !/tema/i.test(await pp.locator('#tell-again').inputValue()), 'Tell me: Starting from? is kept, and isn\'t put in the words')
+    await slide.getByRole('button', { name: 'Close' }).tap()
+    await settled()
+
+    // The road's stops are places to go
+    const chip = pp.locator('.near-chip').first()
+    expect(/^From Tema, about /.test((await chip.innerText()).trim()), `Near you: the journey is beside it (${await chip.innerText()})`)
+    await chip.tap()
+    const road = pp.locator('dialog.near-sheet')
+    await road.waitFor({ timeout: 8000 })
+    await settled()
+    const stops = await road.locator('[data-stop]').allInnerTexts()
+    const go = await road.locator('[data-stop]').first().getAttribute('data-stop')
+    expect(stops.length > 1 && stops.some(s => /\d stays?/.test(s)) && (await road.locator('[data-stop]').evaluateAll(els => els.every(e => e.getBoundingClientRect().height >= 44))), `Near you: each stop can be tapped, with its stays (${stops.map(s => s.split('\n').filter(Boolean).join(', ')).join(' | ')})`)
+    await road.locator('[data-stop]').first().tap()
+    await settled()
+    expect((await pp.locator('#exp-heading').innerText()).trim() === `Near ${go}` && (await pp.locator('body').innerText()).includes(`${go}, Ghana`), `Near you: a tap goes there with them (${go})`)
+
+    // The planner says the same drive, and forgetting forgets both
+    await pp.goto(`${base}/plan/romantic-weekend`, { waitUntil: 'networkidle' })
+    await settled()
+    const drive = (await pp.locator('.travel').first().innerText()).trim()
+    const accra = await v1('accra')
+    expect(accra.some(s => drive.toLowerCase().startsWith(words(s.travel.minutes))) && /^about 1 h [34]0/i.test(drive), `Planner: the drive from Accra is the time said everywhere else (${drive})`)
+    await pp.goto(`${base}/`, { waitUntil: 'networkidle' })
+    await settled()
+    await chip.tap()
+    await road.waitFor({ timeout: 8000 })
+    await settled()
+    await road.getByRole('button', { name: 'Forget my place' }).tap()
+    await settled()
+    expect(await kept('senchi:near-to') === null && await kept('senchi:near-from') === null && (await pp.locator('#exp-heading').innerText()).trim() === 'Near you' && (await chip.innerText()).trim() === 'Where are you starting from?', 'Where to: Forget my place forgets both')
+
+    // Nothing said, typed or tapped about a place left the phone. A page with a town in its own address wasn't opened
+    const out = asked.filter(a => /akosombo|kumasi|tema\b|senchi:near|6\.296|-1\.62|0\.051/i.test(a.sent) || !(a.url.startsWith(base) || /^(data|blob):/.test(a.url) || /unsplash|exchangerate/.test(a.url)))
+    expect(asked.length > 50 && out.length === 0, `Where to: no request had where they are going or starting (${asked.length} requests${out.length ? `: ${out.slice(0, 4).map(o => o.sent.slice(0, 160)).join(' ')}` : ''})`)
+    await trip.close()
+  }
+
   // One slide-up sheet, two uses (#827, D351, D352): on a phone, by touch
   {
     const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
@@ -278,14 +456,35 @@ try {
     expect(await sheet.count() === 1 && Math.abs((await sheet.boundingBox()).y + (await sheet.boundingBox()).height - 844) < 2, 'Tell me: a short pull on the handle springs back')
     await pull(260)
     expect(await sheet.count() === 0, 'Tell me: pulling the handle down closes it')
-    await ph.locator('#tell-me').fill('A quiet weekend for two in March')
-    await ph.keyboard.press('Enter')
-    await sheet.waitFor({ timeout: 8000 }).catch(() => {})
-    await settled()
-    await sheet.locator('[data-tile="romantic-weekend"]').tap()
-    await ph.waitForURL(/\/plan\/romantic-weekend/, { timeout: 8000 }).catch(() => {})
-    await ph.getByText('Which day?').first().waitFor({ timeout: 8000 }).catch(() => {})
-    expect(await ph.getByText('A quiet weekend for two in March').count() > 0 && await ph.getByText('Which day?').count() > 0, 'Tell me: the first tile hands over to the planner, which has the words and asks which day')
+    // A day that was understood goes with them (#1270), on a phone with no plan yet
+    {
+      const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' })
+      await fresh.route(/images\.unsplash\.com/, r => r.abort())
+      const q = await fresh.newPage()
+      q.on('pageerror', e => errors.push(e.message))
+      await q.goto(`${base}/`, { waitUntil: 'networkidle' })
+      await q.locator('#tell-me').fill('A quiet weekend for two in March')
+      await q.keyboard.press('Enter')
+      await q.locator('[data-tile="romantic-weekend"]').click()
+      const date = q.locator('[aria-label="Choose the date"]')
+      await q.getByText('A quiet weekend for two in March').first().waitFor({ timeout: 8000 }).catch(() => {})
+      await q.waitForFunction(() => document.querySelector('[aria-label="Choose the date"]')?.value.slice(5, 7) === '03', null, { timeout: 8000 }).catch(() => {})
+      const day = await date.inputValue()
+      expect(day.slice(5, 7) === '03' && new Date(day).getUTCDay() === 5 && await q.getByText('Which day?').count() === 0, `Tell me: a weekend in March goes with the words, and the day isn't asked again (${day})`)
+      await fresh.close()
+    }
+    {
+      const words = 'Something romantic for two'
+      await ph.locator('#tell-me').fill(words)
+      await ph.keyboard.press('Enter')
+      await sheet.waitFor({ timeout: 8000 }).catch(() => {})
+      await settled()
+      await sheet.locator('[data-tile="romantic-weekend"]').tap()
+      await ph.waitForURL(/\/plan\/romantic-weekend/, { timeout: 8000 }).catch(() => {})
+      await ph.getByText(words).first().waitFor({ timeout: 8000 }).catch(() => {})
+      await settled()
+      expect(await ph.getByText(words).count() > 0 && await ph.getByText('Which day?').count() > 0, 'Tell me: the first tile hands over to the planner, which has the words and asks which day')
+    }
     {
       // The ticket stands alone: the day so far sits clear of it, in an outline and not the ticket's own colour
       const look = await ph.evaluate(() => {
@@ -313,7 +512,7 @@ try {
       await r.fulfill({ response: res, json: { ...body, nights: body.nights.map(n => n.date === gone ? { date: n.date, free: false, pricePesewas: null, why: 'taken', minNights: 1 } : n) } })
     })
     phoneScripts.length = 0
-    await ph.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+    await ph.goto(`${base}/stays`, { waitUntil: 'networkidle' })
     expect((await holding(phoneScripts, 'data-pick-dates')).length === 0, `Stays door: none of the ${phoneScripts.length} scripts the page loads holds the sheet's code`)
     const line = ph.locator('[data-when-who]')
     expect(await line.count() === 1 && await ph.locator('input[type="date"]').count() === 0, 'Stays door: one line says when and who, and no date field or stepper is on the page')
@@ -432,7 +631,7 @@ try {
 
   // The sheet on a laptop, by keyboard: the arrows move through the days, and a tap on the page behind closes it
   {
-    await page.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+    await page.goto(`${base}/stays`, { waitUntil: 'networkidle' })
     const sheet = page.locator('dialog.slide-sheet')
     await page.locator('[data-when-who]').focus()
     await page.keyboard.press('Enter')
@@ -468,9 +667,9 @@ try {
       await all.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {})
       return p.locator('ul.stay-grid:not([aria-hidden]) .card-link').evaluateAll(els => els.map(e => new URL(e.href).pathname.split('/').at(-1)))
     }
-    await p.goto(`${base}/?start=stays&${at}`, { waitUntil: 'networkidle' })
+    await p.goto(`${base}/stays?${at}`, { waitUntil: 'networkidle' })
     const two = await cards()
-    await p.goto(`${base}/?start=stays&${at}&children=1`, { waitUntil: 'networkidle' })
+    await p.goto(`${base}/stays?${at}&children=1`, { waitUntil: 'networkidle' })
     const family = await cards()
     const said = await p.locator('[data-left-out]').innerText().catch(() => '')
     expect(adults.every(s => two.includes(s)) && family.length > 0 && !family.some(s => adults.includes(s)) && family.length + adults.length === two.length && said === (adults.length > 1 ? `I've left out ${adults.length} stays: they're for adults only.` : `I've left out ${list.find(s => s.adultsOnly).name}: it's for adults only.`), `Stays door: with a child coming, only the stays for adults only are left out, and it says so (${two.length} to ${family.length}: "${said}")`)
@@ -617,7 +816,7 @@ try {
     })
     const p = await five.newPage()
     p.on('pageerror', e => errors.push(e.message))
-    await p.goto(`${base}/?start=stays&date=${days(43)}&nights=2&guests=5`, { waitUntil: 'networkidle' })
+    await p.goto(`${base}/stays?date=${days(43)}&nights=2&guests=5`, { waitUntil: 'networkidle' })
     const panel = p.locator('[data-together]')
     await panel.waitFor({ timeout: 8000 }).catch(() => {})
     const words = (await panel.innerText().catch(() => '')).replace(/\s+/g, ' ')
@@ -655,16 +854,18 @@ try {
     const word = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
     const some = (await (await fetch(`${base}/api/experiences`)).json()).find(x => x.kind === 'stay_night')
     expect(!!some, 'a published stay to open past midnight (#950 is only proven there)')
-    for (const [what, path] of [['Stays door', `/?start=stays&date=${today}&nights=2&guests=2`], ...(some ? [[`Stay page (${some.slug})`, `/stays/${some.slug}?date=${today}&nights=2&guests=2`]] : [])]) {
+    for (const [what, path] of [['Stays door', `/stays?date=${today}&nights=2&guests=2`], ...(some ? [[`Stay page (${some.slug})`, `/stays/${some.slug}?date=${today}&nights=2&guests=2`]] : [])]) {
       const p = await open(path)
       const line = p.locator('[data-when-who]')
       const before = await line.innerText()
       await p.clock.runFor(4 * 60_000)
-      await p.waitForFunction(t => document.querySelector('[data-when-who]')?.innerText.startsWith(t), word(tomorrow), { timeout: 5000 }).catch(() => {})
+      await p.waitForFunction(t => document.querySelector('[data-when-who]')?.innerText.split('\n').some(l => l.startsWith(t)), word(tomorrow), { timeout: 5000 }).catch(() => {})
       // The address follows a moment after the words
       await p.waitForURL(u => u.searchParams.get('date') === tomorrow, { timeout: 5000 }).catch(() => {})
+      // The place, where the door has one, is a line of its own above the days (D470)
+      const daysOf = t => t.split('\n').find(l => /^[A-Z][a-z]{2} \d/.test(l)) ?? ''
       const [after, said] = [await line.innerText(), await p.locator('[data-day-gone]').innerText().catch(() => '')]
-      expect(before.startsWith(word(today)) && after.startsWith(word(tomorrow)) && /2 nights/.test(after) && said === `${word(today)} can't be booked any more, so your nights now start on ${word(tomorrow)}.` && p.url().includes(`${path.split('?')[0]}?`) && p.url().includes(`date=${tomorrow}`), `${what}, open past midnight: the nights move on and it says so ("${before.split('\n')[0]}" to "${after.split('\n')[0]}"; "${said}")`)
+      expect(daysOf(before).startsWith(word(today)) && daysOf(after).startsWith(word(tomorrow)) && /2 nights/.test(after) && said === `${word(today)} can't be booked any more, so your nights now start on ${word(tomorrow)}.` && p.url().includes(`${path.split('?')[0]}?`) && p.url().includes(`date=${tomorrow}`), `${what}, open past midnight: the nights move on and it says so ("${daysOf(before)}" to "${daysOf(after)}"; "${said}")`)
       await line.click()
       await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
       if (!await p.locator('.day').count()) await p.locator('[data-pick-dates]').click()
@@ -673,7 +874,7 @@ try {
       await p.close()
     }
     // A weekend nobody picked moves on without a word; a plan for the day that has gone moves to the next and says so
-    const door = await open('/?start=stays')
+    const door = await open('/stays')
     await door.clock.runFor(4 * 60_000)
     expect(!(await door.locator('[data-day-gone]').innerText().catch(() => 'none')), 'Stays door, open past midnight with nothing picked: nothing to say')
     await door.close()
@@ -688,7 +889,7 @@ try {
   {
     const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
     await phone.route(/images\.unsplash\.com/, r => r.abort())
-    await phone.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+    await phone.goto(`${base}/stays`, { waitUntil: 'networkidle' })
     await phone.waitForTimeout(800)
     const cards = () => phone.locator('ul.stay-grid:not([aria-hidden]) > li').count()
     const first = await cards()

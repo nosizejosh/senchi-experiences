@@ -7,6 +7,8 @@ import { stayRateColumns } from '../../utils/stayRateColumns'
 import { bookingModeNow } from '../../utils/instantPause'
 import { stayRules } from '../../../shared/utils/stayFit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { ROAD_RULES } from '../../../shared/utils/plannerRules'
+import { townOf } from '../../utils/townOf'
 import { soldOutDays } from '../../../shared/utils/slots'
 import type { PriceBasis } from '../../../shared/utils/quote'
 import { productRating } from '../../../../booking/server/utils/ratings'
@@ -94,6 +96,8 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...rest,
+    // The town it is in, for its one line of travel (#1270, D470)
+    town: townOf(rest, await rulesNow(ROAD_RULES)),
     // The host's own product has no partner page to link (#750)
     ownProduct: hostId === supplierId,
     // Weekend and peak nights (#209): the price is then the lowest, "from", and the page lists each

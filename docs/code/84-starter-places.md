@@ -64,4 +64,4 @@ Two scouts who prove one starter place both hear yes: the first is kept, the sec
 
 ## Checks
 
-`tests/unit/field/starter.test.ts`, `starter-private.test.ts`, `phone-queue.test.ts`; `scripts/starter-check.mjs` (smoke, admin group) goes through all of it with a stand-in for PlacesGH, a phone with no signal and a guest. **The real API hasn't been read by our code yet:** the build session can't reach it. The shapes are from their published code, and its answers were read by hand on 31 December 2026.
+`tests/unit/field/starter.test.ts`, `starter-private.test.ts`, `phone-queue.test.ts`; `scripts/starter-check.mjs` (smoke, admin group) goes through all of it with a stand-in for PlacesGH, a phone with no signal and a guest. **The real API hasn't been read by our code yet:** the build session's shell can't reach it. The shapes are from their published code, and two real records read in a browser on 31 December 2026 matched them.

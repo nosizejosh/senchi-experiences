@@ -169,7 +169,7 @@ export const fieldPhoto = pgTable('field_photo', {
 ])
 
 /** What a desk drafted from the partner's words, or a person confirmed of it (#1104) */
-export interface PackWording { title: string, what: string, included: string[], bring: string[] }
+export interface PackWording { title: string, what: string, included: string[], bring: string[], /** What the desk said to ask or look at; empty once confirmed */ check: string }
 
 /**
  * One time a pack was sent to us, and what we made of it (#1106, D456): a

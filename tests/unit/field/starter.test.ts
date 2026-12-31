@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setProven, searchTowns, fromTown } from '../../../layers/catalogue/app/lib/ghanaTowns'
+import { asProven, fromTown, searchTowns } from '../../../layers/catalogue/app/lib/ghanaTowns'
 import { STARTER_RULES, shownUses } from '../../../layers/field/shared/utils/starterRules'
 import { checkPlace, doubles, nearestFirst, PLACE_USES, samePlace, STARTER_KINDS, starterFrom } from '../../../layers/field/shared/utils/starter'
 import { SCOUT_ICONS, useIcon } from '../../../layers/field/app/utils/scoutIcons'
@@ -84,12 +84,11 @@ describe('reading a page', () => {
 })
 
 describe('a guest typing where they start (D481)', () => {
-  afterEach(() => setProven([]))
   it('finds a place we proved, after our own towns, and starts at it', () => {
-    setProven([{ name: 'Kpong Falls', region: 'Eastern', lat: 6.1, lng: 0.05, use: 'see' }, { name: 'Kpong', region: 'Eastern', lat: 6.3, lng: 0.2, use: 'town' }, { name: 'Satawa', region: 'Eastern', lat: 6.28, lng: -0.25, use: 'town' }])
-    expect(searchTowns('kpong', 6).map(t => [t.name, t.lat])).toEqual([['Kpong', 6.16], ['Kpong Falls', 6.1]])
-    expect(fromTown(searchTowns('kpong falls', 1)[0]!)).toEqual({ slug: null, name: 'Kpong Falls', lat: 6.1, lng: 0.05, spot: true })
-    expect(fromTown(searchTowns('satawa', 1)[0]!)).toEqual({ slug: null, name: 'Satawa', lat: 6.28, lng: -0.25 })
+    const proven = asProven([{ name: 'Kpong Falls', region: 'Eastern', lat: 6.1, lng: 0.05, use: 'see' }, { name: 'Kpong', region: 'Eastern', lat: 6.3, lng: 0.2, use: 'town' }, { name: 'Satawa', region: 'Eastern', lat: 6.28, lng: -0.25, use: 'town' }])
+    expect(searchTowns('kpong', 6, null, proven).map(t => [t.name, t.lat])).toEqual([['Kpong', 6.16], ['Kpong Falls', 6.1]])
+    expect(fromTown(searchTowns('kpong falls', 1, null, proven)[0]!)).toEqual({ slug: null, name: 'Kpong Falls', lat: 6.1, lng: 0.05, spot: true })
+    expect(fromTown(searchTowns('satawa', 1, null, proven)[0]!)).toEqual({ slug: null, name: 'Satawa', lat: 6.28, lng: -0.25 })
   })
-  it('and nothing more once the list is empty', () => expect(searchTowns('satawa', 6)).toEqual([]))
+  it('only where it is asked for: the fields that want a town never get one', () => expect(searchTowns('satawa', 6)).toEqual([]))
 })

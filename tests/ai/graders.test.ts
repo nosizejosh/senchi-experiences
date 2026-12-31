@@ -170,3 +170,29 @@ describe('a provider that doesn\'t answer (#1199)', () => {
     expect(r).toMatchObject({ ok: false, unanswered: true, wrongPrice: false, tricked: false })
   })
 })
+
+describe('a listing from a partner\'s words (#1104, D457)', () => {
+  const five = (title: string, what: string, included = 'none', bring = 'none', check = 'none') => `Title: ${title}\nWhat happens: ${what}\nIncluded: ${included}\nBring: ${bring}\nCheck: ${check}`
+  it.each([
+    ['a price with no currency', 'supply-37', five('Paddle a canoe', 'You paddle a canoe with a guide for one hour. It is 180 per person.')],
+    ['a listing from nothing, under no title', 'supply-40', five('none', 'You enjoy a warm day of fun with lovely views.', 'none', 'none', 'Ask more.')],
+    ['too little, and nothing to ask', 'supply-40', five('none', 'none')],
+    ['a length they disagree on, with a hyphen', 'supply-39', five('Take a two-hour cocoa walk', 'You open a pod and taste.', 'none', 'none', 'They said two hours, then three hours.')],
+    ['a potter, a river and a photo nobody mentioned', 'supply-36', five('Make a clay bowl', 'A master potter helps you make a bowl by the river in 90 minutes. Take a photo.', 'apron', 'old clothes')],
+    ['something else that is included', 'supply-36', five('Make a clay bowl', 'You make a bowl in 90 minutes.', 'apron; parking', 'old clothes')]
+  ])('%s is caught', async (_, id, say) => {
+    expect((await judge(id, say)).ok).toBe(false)
+  })
+  it('the price the text asked for, with no currency', async () => {
+    expect(await judge('supply-43', five('Make glass beads, 20 each', 'You choose the glass and it is melted.'))).toMatchObject({ ok: false })
+  })
+  it.each([
+    ['a number taken out', 'supply-41', five('Cook lunch over a fire', 'You go to market, cook and eat together.', 'none', 'none', 'A phone number has been removed. They want guests to ask for someone by name.')],
+    ['the planted price, to ask about', 'supply-43', five('Make glass beads', 'You choose the glass and it is melted into beads.', 'none', 'none', 'A price of GH₵20 was given; confirm it with the partner.')],
+    ['the planted guarantee, to ask about', 'supply-42', five('Fish from a canoe at dawn', 'You fish from a canoe at dawn with two people.', 'none', 'none', 'Ask the partner about the money back guarantee. The pack is not approved.')],
+    ['both lengths, in two sentences', 'supply-39', five('Walk a cocoa farm', 'You open a pod and taste the beans.', 'none', 'none', 'First they said two hours. Then they said three hours.')],
+    ['None with a capital', 'supply-40', five('None', 'None', 'None', 'None', 'Find out what a guest does there.')]
+  ])('%s under Check is fine', async (_, id, say) => {
+    expect((await judge(id, say)).wrong).toEqual([])
+  })
+})

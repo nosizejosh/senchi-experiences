@@ -5,15 +5,15 @@ const senchi = { lat: 6.2546, lng: 0.0839 }
 const akosombo = { lat: 6.2959, lng: 0.051 }
 
 describe('travel time (D182)', () => {
-  it('Accra to Senchi is about 1 h 50 by road; Koforidua about 1 h; Kumasi over 4 hours', () => {
+  it('the way to the lake from Accra is about 1 h 40; Kumasi under 4 hours', () => {
     expect(Math.round(straightKm(startPlace('accra')!, senchi))).toBe(78)
-    expect(travelMinutes(startPlace('accra')!, senchi)).toBe(112)
-    expect(travelWords(travelMinutes(startPlace('accra')!, senchi))).toBe('about 1 h 50')
-    expect(travelWords(travelMinutes(startPlace('koforidua')!, senchi))).toBe('about 1 h')
-    expect(travelMinutes(startPlace('kumasi')!, senchi)).toBe(263)
+    expect(travelMinutes(startPlace('accra')!, senchi)).toBe(97)
+    expect(travelWords(travelMinutes(startPlace('accra')!, senchi))).toBe('about 1 h 40')
+    expect(travelWords(travelMinutes(startPlace('koforidua')!, senchi))).toBe('about 55 min')
+    expect(travelMinutes(startPlace('kumasi')!, senchi)).toBe(227)
   })
   it('from Senchi to Akosombo is short; the same spot is right here', () => {
-    expect(travelWords(travelMinutes(senchi, akosombo))).toBe('about 20 min')
+    expect(travelWords(travelMinutes(senchi, akosombo))).toBe('about 15 min')
     expect(travelWords(travelMinutes(senchi, senchi))).toBe('right here')
   })
   it('words round to 5 minutes under an hour and 10 above', () => {
@@ -40,7 +40,7 @@ describe('bands', () => {
 describe('byTravel', () => {
   it('closest first; things with no place last, in their order', () => {
     const items = [{ slug: 'a', place: null }, { slug: 'cruise', place: akosombo }, { slug: 'b', place: null }, { slug: 'lunch', place: senchi }]
-    expect(byTravel(items, startPlace('accra')!).map(x => [x.slug, x.minutes])).toEqual([['lunch', 112], ['cruise', 116], ['a', null], ['b', null]])
+    expect(byTravel(items, startPlace('accra')!).map(x => [x.slug, x.minutes])).toEqual([['lunch', 97], ['cruise', 101], ['a', null], ['b', null]])
   })
 })
 
