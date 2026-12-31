@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain JavaScript, run with no build
-import { checkDatabase, commandOf, exportLines, findStep, groupsIn, smokeSteps } from '../../../scripts/smoke-step.mjs'
+import { checkDatabase, commandOf, exportLines, findStep, groupsIn, pgEnv, smokeSteps } from '../../../scripts/smoke-step.mjs'
 
 interface Step { name: string, groups: string[], env: Record<string, string>, run: string }
 const { env, steps } = smokeSteps(readFileSync(join(__dirname, '../../../.github/workflows/smoke.yml'), 'utf8')) as { env: Record<string, string>, steps: Step[] }
@@ -45,6 +45,16 @@ describe('one smoke step on this machine (#798)', () => {
     expect(lines.some(l => l.startsWith('export NUXT_DATABASE_URL=') && l.includes('localhost'))).toBe(true)
     expect(lines.some(l => l.includes('FRESH_BUILD_SKIP'))).toBe(false)
     expect(exportLines({ A: 'it\'s' })).toEqual(['export A=\'it\'\\\'\'s\''])
+  })
+
+  it('no step names the database, so another one on this machine gets the whole setup (#1278)', () => {
+    const named = steps.flatMap(s => `${s.run}\n${Object.values(s.env).join('\n')}`.split('\n').filter(l => /-d senchi\b|:5432\/senchi\b/.test(l)).map(l => `${s.name}: ${l.trim().slice(0, 80)}`))
+    expect(named).toEqual([])
+  })
+
+  it('points psql where the app is pointed (#1278)', () => {
+    expect(pgEnv(env.NUXT_DATABASE_URL)).toEqual({ PGHOST: env.PGHOST, PGPORT: '5432', PGUSER: env.PGUSER, PGPASSWORD: env.PGPASSWORD, PGDATABASE: env.PGDATABASE })
+    expect(pgEnv('postgres://u:p%40ss@[::1]:6000/second')).toEqual({ PGHOST: '::1', PGPORT: '6000', PGUSER: 'u', PGPASSWORD: 'p@ss', PGDATABASE: 'second' })
   })
 
   it('refuses a database that isn\'t on this machine, without printing it', () => {
