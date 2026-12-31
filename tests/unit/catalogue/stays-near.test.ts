@@ -16,13 +16,13 @@ describe('stays near a place', () => {
     expect(names(stayPlaces(records, road))).toEqual(expect.arrayContaining(['Senchi', 'Akosombo', 'Accra', 'Kumasi']))
     expect(stayPlaces(records.slice(2), road)).toEqual([])
   })
-  it('lists only those with a stay within reach: Kumasi is about 4 h 20 from the nearest', () => {
+  it('lists only those with a stay within reach: Kumasi is about 3 h 50 from the nearest', () => {
     expect(names(listedPlaces(records, road))).toEqual(expect.arrayContaining(['Senchi', 'Akosombo', 'Accra']))
     expect(names(listedPlaces(records, road))).not.toContain('Kumasi')
     expect(names(listedPlaces(records, { ...road, reachMinutes: 360 }))).toContain('Kumasi')
   })
   it('nearest first, its own town at nought', () => {
     const at = (n: string) => stayPlaces(records, road).find(p => p.name === n)!
-    expect(staysFrom(records, at('Akosombo'), road).map(s => [s.stay.slug, s.minutes])).toEqual([['chalet', 0], ['f2', 25]])
+    expect(staysFrom(records, at('Akosombo'), road).map(s => [s.stay.slug, s.minutes])).toEqual([['chalet', 0], ['f2', 20]])
   })
 })

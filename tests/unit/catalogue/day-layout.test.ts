@@ -292,14 +292,14 @@ describe('the drive from Accra is the estimate the rest of the site shows (#1270
   const minutes = (stops: LayoutStop[]) => driveByRoad(DAY_DEFAULTS, stops, ROAD_DEFAULTS).driveMinutes
   const stay: LayoutStop = { product: 'lodge', label: 'Night with breakfast', kind: 'stay_night', durationMinutes: null }
   it('goes to the first stop with a place, else the stay; a day with neither keeps the setting', () => {
-    expect(minutes([transfer, { ...cruise, place: at.akosombo }, { ...lunch, place: at.senchi }])).toBe(120)
-    expect(minutes([transfer, cruise, { ...lunch, place: at.senchi }])).toBe(110)
-    expect(minutes([transfer, stay])).toBe(90)
-    expect(minutes([transfer, { ...stay, place: at.senchi }])).toBe(110)
-    expect(minutes([{ ...transfer, place: at.akosombo }, { ...stay, place: at.senchi }])).toBe(110)
+    expect(minutes([transfer, { ...cruise, place: at.akosombo }, { ...lunch, place: at.senchi }])).toBe(100)
+    expect(minutes([transfer, cruise, { ...lunch, place: at.senchi }])).toBe(90)
+    expect(driveByRoad({ ...DAY_DEFAULTS, driveMinutes: 75 }, [transfer, stay], ROAD_DEFAULTS).driveMinutes).toBe(75)
+    expect(minutes([transfer, { ...stay, place: at.senchi }])).toBe(90)
+    expect(minutes([{ ...transfer, place: at.akosombo }, { ...stay, place: at.senchi }])).toBe(90)
     // Dinner closes the day, whatever its place in the list; a stop on another day isn't the first
-    expect(minutes([{ product: 'dinner', label: 'Riverside dinner', kind: 'meal', durationMinutes: null, place: at.senchi }, { ...cruise, place: at.akosombo }])).toBe(120)
-    expect(minutes([{ ...cruise, place: at.akosombo, day: 1 }, { ...stay, place: at.senchi }])).toBe(110)
+    expect(minutes([{ product: 'dinner', label: 'Riverside dinner', kind: 'meal', durationMinutes: null, place: at.senchi }, { ...cruise, place: at.akosombo }])).toBe(100)
+    expect(minutes([{ ...cruise, place: at.akosombo, day: 1 }, { ...stay, place: at.senchi }])).toBe(90)
   })
   it('is named after the stop its minutes are to, dinner listed first or not', () => {
     const dinner = { product: 'dinner', label: 'Riverside dinner', kind: 'meal' as const, durationMinutes: null, place: at.senchi }
@@ -310,7 +310,7 @@ describe('the drive from Accra is the estimate the rest of the site shows (#1270
   it('is said, and the day follows it', () => {
     const stops = [transfer, { ...cruise, place: at.akosombo }, lunch]
     const d = layoutDay(stops, { rules: driveByRoad(DAY_DEFAULTS, stops, ROAD_DEFAULTS), driveTo: 'Akosombo' })
-    expect(d[1]).toMatchObject({ label: 'About 2 h to Akosombo', minutes: 120 })
+    expect(d[1]).toMatchObject({ label: 'About 1 h 40 to Akosombo', minutes: 100 })
     expect(d.at(-1)).toMatchObject({ type: 'end', label: 'Home in Accra' })
   })
 })
