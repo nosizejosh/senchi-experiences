@@ -168,7 +168,7 @@ async function book(stops, date) {
   made.eventKeys.push(`charge.success:${id}`)
   await handled(db, `charge.success:${id}`, 80)
   const lines = await q('SELECT l.*, b.status AS booking_status FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 ORDER BY l.sort_order', [r.json.code])
-  return { code: r.json.code, lines, line: lines[0].id }
+  return { code: r.json.code, token: r.json.token, lines, line: lines[0].id }
 }
 const statusOf = async code => (await one('SELECT status FROM booking WHERE code = $1', [code])).status
 const events = (action, code) => q('SELECT * FROM activity_event WHERE action = $1 AND at >= $2 AND ($3::text IS NULL OR booking_code = $3) ORDER BY at', [action, startedAt, code ?? null])
@@ -204,7 +204,7 @@ async function makeUser(who, orgId, role, name) {
 const host = (await one(`SELECT id FROM organization WHERE slug = 'senchi'`))?.id
 const platform = (await one('SELECT id FROM organization WHERE is_platform'))?.id
 if (!host || !platform) throw new Error('Seed the catalogue first')
-const MINE = `key IN ('rules.r26', 'rules.r27', 'rules.playbooks', 'rules.trip_days')`
+const MINE = `key IN ('rules.r26', 'rules.r27', 'rules.playbooks', 'rules.trip_days', 'rules.live_day')`
 const before = { settings: await q(`SELECT key, value, updated_by, updated_at FROM platform_setting WHERE ${MINE}`), roster: await q('SELECT id FROM duty_person WHERE ended_at IS NULL') }
 
 async function work() {
@@ -483,12 +483,78 @@ async function work() {
   await taps(PARTNER, `ask:yes:${b7.line}`)
   check(await waitFor(() => statusOf(b7.code), x => x !== 'awaiting_partner') !== 'awaiting_partner', `the partner's Yes on the chaser confirms the booking (${await statusOf(b7.code)})`)
 
+  console.log('== the guest\'s own driver on the day (#1289)')
+  // An hour from now, so the morning message is due whatever hour this runs at
+  const clockNow = new Date()
+  const inAnHour = Math.min(clockNow.getUTCHours() * 60 + clockNow.getUTCMinutes() + 60, 1439)
+  const soon = [Math.floor(inAnHour / 60), inAnHour % 60].map(n => String(n).padStart(2, '0')).join(':')
+  const todayTrip = async (stops) => {
+    const b = await book(stops, inDays(1))
+    await q('UPDATE booking SET on_date = current_date WHERE code = $1', [b.code])
+    for (const l of b.lines) await q('UPDATE booking_line SET on_date = current_date, start_time = $2 WHERE id = $1', [l.id, soon])
+    return b
+  }
+  const driven = await todayTrip([SLUG.car])
+  const undriven = await todayTrip([SLUG.car])
+  const ama = { name: 'Ama Check', phone: '024 000 0086', car: 'Blue Vitz, GR 9-24' }
+  r = await first('PUT', `${API}/stops/${driven.line}/driver`, ama); await idle()
+  check(r.status === 200, `a driver for one of two pick-ups today (${r.status})`)
+  const dayOf = async b => (await anon('GET', `/api/bookings/${b.code}/live?token=${b.token}`, undefined, `10.98.0.${++ip}`)).json
+  const pickupOf = async (b) => {
+    const s = (await dayOf(b))?.stops?.find(x => x.lineId === b.line)
+    return s && { driver: s.driver, phone: s.phone }
+  }
+  /** Sends this trip's morning message again, and gives its meeting blank */
+  const morning = async (b) => {
+    const mine = () => sent(GUEST, 'trip_today').filter(m => words(m).includes(b.code))
+    // One the minute's own sweep claimed first is let finish, then forgotten
+    await waitFor(async () => Number((await one(`SELECT count(*) AS n FROM message_log WHERE kind = 'trip_today' AND status = 'sending'`)).n), n => n === 0, { ceilingMs: 60_000 })
+    await q(`DELETE FROM message_log WHERE kind = 'trip_today' AND subject = (SELECT id::text FROM booking WHERE code = $1) || ':' || current_date::text`, [b.code])
+    const had = mine().length
+    await q(`INSERT INTO pgboss.job (name, data) VALUES ('whatsapp.sweep', '{}')`)
+    await wakeWorker(db, 'whatsapp.sweep')
+    const got = await waitFor(mine, x => x.length > had, { ceilingMs: 90_000 })
+    return got.length > had ? words(got.at(-1))[1] : ''
+  }
+  const theirs = m => !m.includes('Ama Check') && !m.includes(DRIVER) && m.includes('with Check Boats') && m.includes(PARTNER)
+  let shown = await pickupOf(driven)
+  let msg = await morning(driven)
+  check(shown?.driver === null && shown.phone === PARTNER && theirs(msg), `switched off, as shipped: the partner's number on the page and in the morning (${JSON.stringify(shown)}; ${msg})`)
+  await setting('rules.live_day', { lateMinutes: 15, nearMetres: 300, endHours: 3, drivers: 'on' })
+  await settle()
+  shown = await pickupOf(driven)
+  check(shown?.driver?.name === 'Ama Check' && shown.driver.phone === DRIVER && shown.driver.car === ama.car, `on: the page has the driver's own name, number and car (${JSON.stringify(shown)})`)
+  msg = await morning(driven)
+  check(msg === `Pick-up at ${soon}. Your driver is Ama Check, ${DRIVER}, in ${ama.car}.`, `and so does the morning message (${msg})`)
+  const named = await waitFor(() => events('tripdays.driver_in_morning', driven.code), x => x.length)
+  check(named.length >= 1 && JSON.stringify(named[0]).includes(driven.line), `which is written down by the line's id (${named.length})`)
+  shown = await pickupOf(undriven)
+  msg = await morning(undriven)
+  check(shown?.driver === null && shown.phone === PARTNER && theirs(msg) && !(await events('tripdays.driver_in_morning', undriven.code)).length, `no driver entered: the partner's number, as before (${JSON.stringify(shown)}; ${msg})`)
+  const link = await anon('POST', `/api/bookings/${driven.code}/share`, { token: driven.token, on: true }, `10.98.0.${++ip}`)
+  const family = await anon('GET', `/api/live/${String(link.json?.path ?? '').split('/').pop()}`, undefined, `10.98.0.${++ip}`)
+  check(family.status === 200 && family.json?.stops?.length > 0 && !family.text.includes('Ama Check') && !family.text.includes(DRIVER.slice(1)) && !family.text.includes(ama.car), `the family link has no driver (${link.status}, ${family.status})`)
+  // A later day's pick-up waits for its own day, as the message does
+  const stay = await todayTrip([SLUG.car, SLUG.own, SLUG.other])
+  // Only a trip with a night has a second day: the third stop's product stands in for it from here on
+  await q(`UPDATE product SET kind = 'stay_night' WHERE slug = $1`, [SLUG.other])
+  await q('UPDATE booking SET nights = 1 WHERE code = $1', [stay.code])
+  await q('UPDATE booking_line SET day = 1, on_date = current_date + 1 WHERE id = $1', [stay.lines[1].id])
+  await first('PUT', `${API}/stops/${stay.lines[1].id}/driver`, { ...ama, name: 'Tomorrow Check' }); await idle()
+  const later = (await dayOf(stay))?.stops?.find(x => x.lineId === stay.lines[1].id)
+  check(!!later && later.date === inDays(1) && later.transfer && later.driver === null, `tomorrow's pick-up has no driver on today's page (${JSON.stringify(later && { date: later.date, driver: later.driver })})`)
+  // The tidy clears the row (driverDays after the trip): gone from both
+  await q('DELETE FROM trip_driver WHERE booking_line_id = $1', [driven.line])
+  shown = await pickupOf(driven)
+  msg = await morning(driven)
+  check(shown?.driver === null && theirs(msg), `the row cleared: gone from the page and the message (${JSON.stringify(shown)}; ${msg})`)
+
   console.log('== nothing about anyone in the logs')
   const out = readFileSync(LOG, 'utf8').slice(logFrom)
   const numbers = /24 ?000 ?008[1-6]|20 ?555 ?018[12]/
-  check(out.length > 1000 && !numbers.test(out) && !out.includes(NAME) && !out.includes('Kofi Check') && !out.includes('[unhandled]'), 'the server\'s log')
+  check(out.length > 1000 && !numbers.test(out) && !out.includes(NAME) && !out.includes('Kofi Check') && !out.includes('Ama Check') && !out.includes('[unhandled]'), 'the server\'s log')
   const trail = JSON.stringify(await q('SELECT e.*, w.about, w.reason, w.error FROM activity_event e LEFT JOIN activity_words w ON w.event_id = e.id WHERE e.at >= $1', [startedAt]))
-  check(trail.includes('tripdays.chased') && !numbers.test(trail) && !trail.includes(NAME) && !trail.includes('Kofi Check'), 'the event log')
+  check(trail.includes('tripdays.chased') && !numbers.test(trail) && !trail.includes(NAME) && !trail.includes('Kofi Check') && !trail.includes('Ama Check'), 'the event log')
 }
 
 const hadTwoStep = (await one('SELECT two_factor_enabled AS was FROM "user" WHERE email = $1', [adminEmail]))?.was ?? false
