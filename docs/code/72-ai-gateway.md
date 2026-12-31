@@ -158,6 +158,6 @@ A run counts for one desk, one model, and the exact instructions, tools and leve
 
 ## Checks
 
-- `tests/ai/one-door.test.ts`, `prompt-versions.test.ts`, `desks.test.ts`, `photos.test.ts`, `sets.test.ts`, `proof.test.ts`.
+- `tests/ai/one-door.test.ts`, `prompt-versions.test.ts`, `desks.test.ts`, `photos.test.ts`, `ask-photo.test.ts`, `sets.test.ts`, `proof.test.ts`.
 - `scripts/ai-desks-check.mjs` (smoke, browser group): the real server with a stand-in model: off, over the cap and a tool that isn't its own are each refused, traced and left for a person; the price is the engine's; no number or email reaches the model; nothing said is in the log; a guest's message takes the same door.
 - `scripts/concierge-check.mjs` and `ask-help-check.mjs`, unchanged, prove the two desks that were there before.
