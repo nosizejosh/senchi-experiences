@@ -347,9 +347,60 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
     // A guest's copy counts what they added and names the trip (B6), never an item's content
     expect(readers).toEqual(['layers/booking/server/utils/guestData.ts'])
     expect(readFileSync(join(root, readers[0]!), 'utf8').match(/memory_item[^\n]*/g)).toEqual(['memory_item i where i.member_id = ${memoryMember.id})`,'])
-    const admin = files.filter(f => f.file.startsWith('layers/memories/server/api/admin/'))
+    const admin = files.filter(f => f.file.startsWith('layers/memories/server/api/admin/memories/'))
     expect(admin.length).toBe(2)
     for (const f of admin) expect(f.text, f.file).toMatch(/await requireFileAdmin\(event, \{ twoStep: true \}\)/)
+  })
+
+  it('the content queue (#1101, D512) reads an album photo in one file, only one whose adder allowed it, and asks again on every read', () => {
+    const queue = files.filter(f => /^layers\/memories\/server\/.*content-?queue/i.test(f.file))
+    // Nothing else in the admin routes of this layer: a new way in is a line here, read by Josh
+    expect(files.filter(f => f.file.startsWith('layers/memories/server/api/admin/')).map(f => f.file.split('/')[5])).toEqual(expect.arrayContaining(['memories', 'content-queue']))
+    expect(new Set(files.filter(f => f.file.startsWith('layers/memories/server/api/admin/')).map(f => f.file.split('/')[5]))).toEqual(new Set(['memories', 'content-queue']))
+    // The bytes: only the photos' own file reaches the album's store or an item's keys
+    expect(queue.filter(f => /objectKey|smallKey|memoryStorage/.test(f.text)).map(f => f.file)).toEqual(expect.arrayContaining(['layers/memories/server/utils/contentQueuePhotos.ts']))
+    expect(queue.filter(f => /memoryStorage|\bobjectKey\b/.test(f.text)).map(f => f.file)).toEqual(['layers/memories/server/utils/contentQueuePhotos.ts'])
+    const p = queue.find(f => f.file.endsWith('/contentQueuePhotos.ts'))!.text
+    // Both ways of reading ask for the permission in the query, then for every other reason
+    expect(p.match(/isNotNull\(memoryItem\.publicOkAt\)/g)).toHaveLength(2)
+    expect(p.match(/allowed\(\)\./g)).toHaveLength(2)
+    expect(p).toMatch(/const why = await whyNot\(photo, afterDays\)\n {2}return why \? \{ why \} : \{ photo \}/)
+    // It gives bytes to nobody but through photoNow(), and copies none
+    const q = queue.find(f => f.file.endsWith('/contentQueue.ts'))!.text
+    const bytes = q.slice(q.indexOf('export async function photoToSee'), q.indexOf('/* ---------- The page'))
+    expect(bytes.indexOf('await photoNow(id)')).toBeGreaterThan(0)
+    expect(bytes.indexOf('await photoNow(id)')).toBeLessThan(bytes.indexOf('await photoBytes('))
+    const down = q.slice(q.indexOf('export async function pictureToDownload'), q.indexOf('/** An allowed photo, for the person'))
+    for (const [first, then] of [['await rulesOn()', "d.status !== 'ready'"], ["d.status !== 'ready'", 'await sourceOf('], ['await sourceOf(', 'await photoBytes(']] as const) expect([first, down.indexOf(first) >= 0 && down.indexOf(first) < down.indexOf(then)]).toEqual([first, true])
+    for (const f of queue) expect(f.text, f.file).not.toMatch(/\.upload\(|destroyMemory|sendSms|sendWhatsApp|sendPush|notifyGuest|emails\.send|\bfetch\(|\$fetch/)
+    // Every route but the list needs two-step sign-in
+    const routes = queue.filter(f => f.file.includes('/api/admin/content-queue/'))
+    expect(routes.length).toBe(9)
+    for (const f of routes) expect(f.text, f.file).toMatch(f.file.endsWith('content-queue/index.get.ts') ? /const me = await requireSysAdmin\(event\)/ : /await requireFileAdmin\(event, \{ twoStep: true \}\)/)
+  })
+
+  it('only whoever added a photo allows it, to the words they read; a take-back and anyone\'s Not in our story stop it (#1101, D512)', () => {
+    const act = readFileSync(join(root, 'layers/memories/server/api/memories/[code]/act.post.ts'), 'utf8')
+    // The permission is set in one place in the whole server
+    expect(files.filter(f => /publicOkAt: new Date\(\)|public_ok_at\s*=/.test(f.text)).map(f => f.file)).toEqual(['layers/memories/server/api/memories/[code]/act.post.ts'])
+    const allow = act.slice(act.indexOf("what === 'allow'"), act.indexOf("what === 'take_back'"))
+    expect(allow).toMatch(/if \(item\.memberId !== a\.me\.id\) throw createError\(\{ statusCode: 403/)
+    expect(allow.indexOf('item.memberId !== a.me.id')).toBeLessThan(allow.indexOf('publicOkAt: new Date()'))
+    expect(allow).toMatch(/body\?\.words !== PHOTO_USE_VERSION \|\| typeof body\.ai !== 'boolean'/)
+    for (const part of [act.slice(act.indexOf("what === 'hide'"), act.indexOf("what === 'unhide'")), act.slice(act.indexOf("what === 'take_back'"))]) {
+      expect(part).toMatch(/publicOkAt: null/)
+      expect(part).toMatch(/await stopContentFor\(item\.id\)/)
+    }
+  })
+
+  it('the content queue is ready only through an approval, and what it writes is never published by the app (#1101, D513)', () => {
+    const ready = files.filter(f => /update\(contentItem\)\.set\(\{[^}]*status: 'ready'/.test(f.text)).map(f => f.file)
+    expect(ready).toEqual(['layers/memories/server/utils/contentQueueApproval.ts'])
+    const a = readFileSync(join(root, ready[0]!), 'utf8')
+    expect(a).toMatch(/door: 'publish'/)
+    expect(a).toMatch(/eq\(contentItem\.status, 'written'\), eq\(contentItem\.version, version\), eq\(contentItem\.approvalId, a\.id\)/)
+    // No public page, API or feed reads the queue
+    expect(files.filter(f => /\bcontentItem\b|content_item/.test(f.text)).map(f => f.file).filter(f => !f.startsWith('layers/memories/server/utils/contentQueue') && f !== 'server/database/schema/memories.ts')).toEqual([])
   })
 
   it('the guest of honour\'s invite (D258): only an organiser makes one; only a tap spends it, once, with the key in the same transaction', () => {
@@ -401,7 +452,7 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
 
   it('the album\'s files are a door', () => {
     const photos = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Sharing guests\' photos publicly')!
-    for (const f of ['layers/memories/server/utils/destroyMemory.ts', 'layers/memories/server/utils/memoryRetention.ts', 'layers/memories/server/api/admin/memories/remove.post.ts', 'layers/memories/server/api/admin/memories/run.post.ts']) expect(photos.paths.some(r => r.test(f)), f).toBe(true)
+    for (const f of ['layers/memories/server/utils/destroyMemory.ts', 'layers/memories/server/utils/memoryRetention.ts', 'layers/memories/server/api/admin/memories/remove.post.ts', 'layers/memories/server/api/admin/memories/run.post.ts', 'layers/memories/server/api/memories/[code]/act.post.ts', 'layers/memories/server/utils/contentQueuePhotos.ts', 'layers/memories/server/utils/contentQueueApproval.ts', 'layers/memories/shared/utils/contentQueue.ts', 'layers/memories/server/api/admin/content-queue/items/[id]/picture.get.ts']) expect(photos.paths.some(r => r.test(f)), f).toBe(true)
   })
 })
 
@@ -518,7 +569,7 @@ describe('what the app may do by itself (#1089, D449)', () => {
     const kinds = at('approvals/kinds.ts').replace(/\/\*[\s\S]*?\*\//g, '')
     const reach = [...kinds.matchAll(/^import (?:type )?\{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|\.\/seal|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim()))
     expect(kinds.match(/^import /gm)!.length).toBe([...kinds.matchAll(/^import (?:type )?\{[^}]*\} from '[^']*'/gm)].length)
-    expect(reach.sort()).toEqual(['ACTIONS', 'ACTION_KEYS', 'BookingError', 'getAdminDB', 'nameOf', 'playbook', 'prepareRefund', 'RefundUnclear', 'rulesNow', 'salesDraftKind', 'sendRefund', 'approveRunFor', 'type ActionKey', 'type Door', 'type PreparedRefund'].sort())
+    expect(reach.sort()).toEqual(['ACTIONS', 'ACTION_KEYS', 'BookingError', 'contentKind', 'getAdminDB', 'nameOf', 'playbook', 'prepareRefund', 'RefundUnclear', 'rulesNow', 'salesDraftKind', 'sendRefund', 'approveRunFor', 'type ActionKey', 'type Door', 'type PreparedRefund'].sort())
     expect(kinds.match(/sendRefund\(/g)).toHaveLength(1)
     expect(kinds).toMatch(/const refund: Kind = \{\n {2}label: '[^']*',\n {2}door: 'money',[\s\S]*sendRefund\(held!\.prepared/)
     expect(kinds).toMatch(/door: ACTIONS\[key\]\.door,/)
@@ -528,6 +579,10 @@ describe('what the app may do by itself (#1089, D449)', () => {
     const sales = readFileSync(join(root, 'layers/pipeline/server/utils/salesDeskApproval.ts'), 'utf8')
     expect([...sales.matchAll(/^import \{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim())).sort()).toEqual(['getAdminDB', 'priceRequest', 'rulesNow', 'trace'])
     expect(sales).toMatch(/door: 'new_contact',/)
+    // The content queue's (#1101, D513) is publishing, so only ever level 3 too; it marks words ready for a person to publish
+    const content = readFileSync(join(root, 'layers/memories/server/utils/contentQueueApproval.ts'), 'utf8')
+    expect([...content.matchAll(/^import \{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim()).filter(n => !n.startsWith('type '))).sort()).toEqual(['getAdminDB', 'kitAsk', 'kitNow', 'namesOnTrip', 'photoAsk', 'photoNow', 'placeOfPhoto', 'rulesNow', 'trace'])
+    expect(content).toMatch(/door: 'publish',/)
     // Failed only when the refund's own row says so
     expect(kinds).toMatch(/out\?\.status === 'failed' \? [^\n]* : \{ status: 'unsure'/)
   })

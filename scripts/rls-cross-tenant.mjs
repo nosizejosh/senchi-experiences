@@ -332,6 +332,8 @@ try {
     await client.query(`INSERT INTO sales_card (id, organization_id, lead_id, facts) VALUES ($1, $2, $3, '[]')`, [id(), org, lead])
     await client.query(`INSERT INTO sales_draft (id, organization_id, lead_id, kind, about) VALUES ($1, $2, $3, 'approach', 'approach')`, [id(), org, lead])
     await client.query(`INSERT INTO sales_batch (organization_id, week, quotes_out, quotes_wanted, lead_ids) VALUES ($1, '2027-01-04', 0, 1, '[]')`, [org])
+    // …and the content queue (#1101, D512): a launch kit, which needs no album
+    await client.query(`INSERT INTO content_item (id, organization_id, kind, partner_organization_id, product_id, photo_id, made, status) SELECT $1, $2, 'kit', p.supplier_organization_id, p.id, $1, 'camera', 'off' FROM product p LIMIT 1`, [id(), org])
   }
 
   // A partner's listings (#138, D292): both for the partner, only the sent one for the host
@@ -409,6 +411,7 @@ try {
     ['sales_card', 0, 0, 0, 0],
     ['sales_draft', 0, 0, 0, 0],
     ['sales_batch', 0, 0, 0, 0],
+    ['content_item', 0, 0, 0, 0],
     ['atlas_entry', 0, 0, 0, 0],
     ['atlas_apart', 0, 0, 0, 0],
     ['atlas_category', 0, 0, 0, 0],

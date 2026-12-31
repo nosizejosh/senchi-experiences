@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
 import { MEMORY_RULES } from '../../shared/utils/memoryRules'
+import { mayAskPhotoUse } from '../../shared/utils/contentQueueYes'
+import { CONTENT_QUEUE_RULES } from '../../shared/utils/contentQueueRules'
 import { albumLimitsOf, type AlbumLimits, type MemoryRules } from '../../shared/utils/memoryLimits'
 import type { H3Event } from 'h3'
 import { and, asc, count, desc, eq, inArray, isNull, max, notInArray, sql } from 'drizzle-orm'
@@ -193,6 +195,11 @@ export interface AlbumItemView {
   /** May this member clear Not in our story / remove it */
   canUnhide: boolean
   canRemove: boolean
+  /** Whoever added it said it may be used publicly (#1101, D512): everyone on the trip sees that, so any of them can stop it */
+  publicOk: boolean
+  /** May this member say so, or take it back */
+  canAllow: boolean
+  canTakeBack: boolean
 }
 
 export interface AlbumView {
@@ -222,7 +229,7 @@ export async function albumView(a: Album): Promise<AlbumView> {
   const db = getAdminDB()
   const g = a.group
   const limits = albumLimitsOf(await albumRules(g))
-  const [[t], groupPeople, members, items, hearts, stamp] = await Promise.all([
+  const [[t], groupPeople, members, items, hearts, stamp, queue] = await Promise.all([
     db.select({ name: theme.name, tokens: theme.tokens }).from(theme).where(eq(theme.slug, g.themeSlug)).limit(1),
     db.select({ id: groupMember.id, firstName: groupMember.firstName }).from(groupMember).where(and(eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))).orderBy(asc(groupMember.createdAt)),
     db.select({ id: memoryMember.id, groupMemberId: memoryMember.groupMemberId, honour: memoryMember.honour, showPartner: memoryMember.showPartnerInMain, partnerName: organization.name, firstName: groupMember.firstName, leftAt: groupMember.leftAt })
@@ -231,7 +238,8 @@ export async function albumView(a: Album): Promise<AlbumView> {
     // Both shelves: the page shows the photographer's set on its own shelf, or on the wall for someone who asked (#587)
     db.select().from(memoryItem).where(eq(memoryItem.groupId, g.id)).orderBy(desc(memoryItem.takenAt)),
     db.select({ itemId: memoryHeart.itemId, memberId: memoryHeart.memberId }).from(memoryHeart).innerJoin(memoryItem, eq(memoryItem.id, memoryHeart.itemId)).where(eq(memoryItem.groupId, g.id)),
-    albumStamp(g.id)
+    albumStamp(g.id),
+    rulesNow(CONTENT_QUEUE_RULES)
   ])
   // The guest of honour is credited by the surprise's first name while the plan keeps it (D180, D258)
   const nameOf = (m: typeof members[number]) => creditName(m.honour ? g.surprise?.forName ?? null : m.leftAt ? null : m.firstName)
@@ -269,7 +277,10 @@ export async function albumView(a: Album): Promise<AlbumView> {
       hearted: mine.some(h => h.memberId === a.me.id),
       hidden: i.hiddenFromStory,
       canUnhide: i.hiddenFromStory && (organiser || i.hiddenBy === a.me.id),
-      canRemove: i.shelf === 'group' && (organiser || i.memberId === a.me.id)
+      canRemove: i.shelf === 'group' && (organiser || i.memberId === a.me.id),
+      publicOk: !!i.publicOkAt,
+      canAllow: !i.publicOkAt && mayAskPhotoUse({ kind: i.kind, shelf: i.shelf, hidden: i.hiddenFromStory, mine: i.memberId === a.me.id, themeSlug: g.themeSlug, on: queue.switch === 'on' }),
+      canTakeBack: !!i.publicOkAt && i.memberId === a.me.id
     }
   })
   // Faces for "tap a face": everyone who has added something, in the order they joined the album

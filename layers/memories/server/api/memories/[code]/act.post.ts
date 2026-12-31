@@ -1,13 +1,18 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import { memoryHeart, memoryItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest } from '~~/server/utils/rateLimit'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { trace } from '../../../../../activity/server/utils/trace'
+import { mayAskPhotoUse, PHOTO_USE_VERSION } from '../../../../shared/utils/contentQueueYes'
+import { CONTENT_QUEUE_RULES } from '../../../../shared/utils/contentQueueRules'
 import { MEMORY_WORDS } from '../../../../shared/utils/memories'
+import { stopContentFor } from '../../../utils/contentQueuePhotos'
 import { MemoryRefused, destroyMemory } from '../../../utils/destroyMemory'
 import { albumItem, requireAlbum } from '../../../utils/memoryData'
 import { memoryStorage } from '../../../utils/memoryStore'
 
-const DOES = ['heart', 'unheart', 'hide', 'unhide', 'remove'] as const
+const DOES = ['heart', 'unheart', 'hide', 'unhide', 'remove', 'allow', 'take_back'] as const
 type Do = typeof DOES[number]
 
 /**
@@ -19,6 +24,13 @@ type Do = typeof DOES[number]
  * - remove: the member who added it, or an organiser (403 otherwise), for
  *   good, through destroyMemory() alone: both stored copies and the row.
  *   The photographer's set is theirs to take back alone (403, #587).
+ * - allow (#1101, D512): only the member who added the photo, for that photo:
+ *   it may be used publicly. `words` is the version of the words they read
+ *   and `ai` whether AI was used on it. Refused while the content queue is
+ *   off, for a clip, the photographer's set, a photo marked Not in our story
+ *   and a quiet occasion.
+ * - take_back: the same member, at any time, whatever the switch says. That,
+ *   and anyone's hide, takes what was written for the photo out of the queue.
  * 120 a minute per member.
  */
 export default defineEventHandler(async (event) => {
@@ -26,7 +38,7 @@ export default defineEventHandler(async (event) => {
   if (!allowRequest(`memories-act:${a.me.id}`, 120, 60_000)) {
     throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
   }
-  const body = (await readBody(event).catch(() => null)) as { do?: string, item?: string } | null
+  const body = (await readBody(event).catch(() => null)) as { do?: string, item?: string, words?: string, ai?: boolean } | null
   const what = DOES.find(d => d === body?.do) as Do | undefined
   if (!what) throw createError({ statusCode: 400, statusMessage: 'Unknown action' })
   const item = await albumItem(a.group.id, String(body?.item ?? ''))
@@ -42,10 +54,29 @@ export default defineEventHandler(async (event) => {
   else if (what === 'hide') {
     // Already hidden: whoever set it stays the one who may undo it
     if (!item.hiddenFromStory) await db.update(memoryItem).set({ hiddenFromStory: true, hiddenBy: a.me.id }).where(and(eq(memoryItem.id, item.id), eq(memoryItem.hiddenFromStory, false)))
+    // Someone doesn't want it seen: whoever added it would have to say yes again, once that is settled (D512)
+    await db.update(memoryItem).set({ publicOkAt: null, publicOkWords: null, publicOkAi: false }).where(and(eq(memoryItem.id, item.id), isNotNull(memoryItem.publicOkAt)))
+    await stopContentFor(item.id)
   }
   else if (what === 'unhide') {
     if (item.hiddenFromStory && !organiser && item.hiddenBy !== a.me.id) throw createError({ statusCode: 403, statusMessage: MEMORY_WORDS.notYourMark })
     await db.update(memoryItem).set({ hiddenFromStory: false, hiddenBy: null }).where(eq(memoryItem.id, item.id))
+  }
+  else if (what === 'allow') {
+    if (item.memberId !== a.me.id) throw createError({ statusCode: 403, statusMessage: MEMORY_WORDS.notYourYes })
+    const { switch: on } = await rulesNow(CONTENT_QUEUE_RULES)
+    if (!mayAskPhotoUse({ kind: item.kind, shelf: item.shelf, hidden: item.hiddenFromStory, mine: true, themeSlug: a.group.themeSlug, on: on === 'on' })) throw createError({ statusCode: 409, statusMessage: MEMORY_WORDS.cantAllow })
+    // A page open since before the words changed: they read others
+    if (body?.words !== PHOTO_USE_VERSION || typeof body.ai !== 'boolean') throw createError({ statusCode: 409, statusMessage: MEMORY_WORDS.readAgain })
+    const [said] = await db.update(memoryItem).set({ publicOkAt: new Date(), publicOkWords: PHOTO_USE_VERSION, publicOkAi: body.ai })
+      .where(and(eq(memoryItem.id, item.id), eq(memoryItem.hiddenFromStory, false), isNull(memoryItem.publicOkAt))).returning({ id: memoryItem.id })
+    if (said) await trace({ action: 'memory.public_allowed', level: 'platform', subject: { type: 'memory_item', id: item.id }, facts: { group: a.group.id, member: a.me.id } })
+  }
+  else if (what === 'take_back') {
+    if (item.memberId !== a.me.id) throw createError({ statusCode: 403, statusMessage: MEMORY_WORDS.notYourYes })
+    const [was] = await db.update(memoryItem).set({ publicOkAt: null, publicOkWords: null, publicOkAi: false }).where(and(eq(memoryItem.id, item.id), isNotNull(memoryItem.publicOkAt))).returning({ id: memoryItem.id })
+    await stopContentFor(item.id)
+    if (was) await trace({ action: 'memory.public_taken_back', level: 'platform', subject: { type: 'memory_item', id: item.id }, facts: { group: a.group.id, member: a.me.id } })
   }
   else {
     try {
