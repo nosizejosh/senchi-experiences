@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import type { FieldHome } from '../../../layers/field/shared/utils/fieldReports'
 import { sameAnswer } from '../../../layers/field/shared/utils/packs'
-import { changedAnswers, clashRows, DO, holds, inOrder, isLater, overClash, placesWithWaiting, starterOf, stuckTitle, withoutClash, withWaiting, type Delivered, type Doing, type QueueKind, type Queued, type Stuck } from '../../../layers/field/shared/utils/phoneQueue'
+import { changedAnswers, clashRows, DO, fieldWithWaiting, goesFirst, holds, inOrder, isLater, overClash, placesWithWaiting, starterOf, stuckTitle, withoutClash, withWaiting, type Delivered, type Doing, type QueueKind, type Queued, type Stuck } from '../../../layers/field/shared/utils/phoneQueue'
 import type { ProspectView } from '../../../layers/field/shared/utils/scouts'
 
 /** What waits on a scout's phone (#1103, D443) */
@@ -10,7 +11,7 @@ const root = join(__dirname, '../../..')
 const there: ProspectView = { id: 'p1', name: 'Kente', category: 'craft', lat: 6.2, lng: 0.1, contactName: null, contactPhone: null, note: null, areaId: 'a', area: 'Senchi', status: 'found', version: 1, foundAt: '2026-12-20T09:00:00Z', updatedAt: '2026-12-20T09:00:00Z', visits: [], pack: null, photos: [] }
 let seq = 0
 const done = (prospect: string, d: Doing): Queued => ({ ...d, seq: ++seq, slug: '82brands', user: 'u', at: '2026-12-28T10:00:00Z', prospect, name: 'Kente' })
-const KINDS: QueueKind[] = ['add', 'change', 'visit', 'pack', 'photo', 'photo-off', 'send', 'back', 'place', 'place-again', 'starter-gone']
+const KINDS: QueueKind[] = ['add', 'change', 'visit', 'pack', 'photo', 'photo-off', 'send', 'back', 'place', 'place-again', 'starter-gone', 'report', 'report-photo', 'check-in', 'check-out']
 
 describe('the list with what waits in it', () => {
   it('shows a day\'s work at once, in order', () => {
@@ -56,6 +57,33 @@ describe('places to check, with what waits (#1306)', () => {
   })
 })
 
+describe('reports and check-ins, with what waits (#1108)', () => {
+  const home: FieldHome = { on: true, emergency: [], backBy: 1080, graceMinutes: 30, locationDays: 30, phone: null, checkIn: null, reports: [] }
+  const out = (id: string, going = 'Atimpoku') => done(id, DO.checkIn({ id, going, phone: '0241234567', where: null, at: '2026-12-31T08:00:00Z', backBy: '2026-12-31T18:00:00Z' }))
+  const back = (id: string) => done(id, DO.checkOut(id, '2026-12-31T17:00:00Z'))
+  it('checked in with no signal says it hasn\'t gone, and says nothing more once it has', () => {
+    expect(fieldWithWaiting(home, [out('c1')]).checkIn).toMatchObject({ id: 'c1', going: 'Atimpoku', waiting: true })
+    const there = { ...home, checkIn: { id: 'c1', going: 'Atimpoku', at: '2026-12-31T08:00:00.000Z', backBy: '2026-12-31T18:00:00.000Z' } }
+    expect(fieldWithWaiting(there, [out('c1')]).checkIn?.waiting).toBeUndefined()
+  })
+  it('back with no signal: we still think they are out, and they are told so', () => {
+    const there = { ...home, checkIn: { id: 'c1', going: 'Atimpoku', at: 'x', backBy: '2026-12-31T18:00:00Z' } }
+    expect(fieldWithWaiting(there, [back('c1')])).toMatchObject({ checkIn: null, leaving: { id: 'c1' } })
+    // In and out before we ever knew: nobody is looking for them
+    expect(fieldWithWaiting(home, [out('c1'), back('c1')])).toMatchObject({ checkIn: null, leaving: null })
+    expect(fieldWithWaiting(there, [back('c1'), out('c2', 'Dodi')])).toMatchObject({ checkIn: { id: 'c2', waiting: true }, leaving: { id: 'c1' } })
+    // Staying longer with no signal: we go by the one before until this one reaches us, and still do once they are back from it
+    expect(fieldWithWaiting(there, [out('c2')])).toMatchObject({ checkIn: { id: 'c2', waiting: true }, leaving: { id: 'c1' } })
+    expect(fieldWithWaiting(there, [out('c2'), back('c2')])).toMatchObject({ checkIn: null, leaving: { id: 'c1' } })
+  })
+  it('a report shows once, waiting until the server has it', () => {
+    const e = done('r1', DO.report({ id: 'r1', kind: 'safety', urgency: 'now', note: null, photo: false, at: '2026-12-31T10:00:00Z', where: null }))
+    expect(fieldWithWaiting(home, [e]).reports).toEqual([{ id: 'r1', kind: 'safety', urgency: 'now', at: '2026-12-31T10:00:00Z', state: 'waiting' }])
+    expect(fieldWithWaiting({ ...home, reports: [{ id: 'r1', kind: 'safety', urgency: 'now', at: 'x', state: 'answered' }] }, [e]).reports).toHaveLength(1)
+    expect(fieldWithWaiting(undefined, [])).toEqual({ checkIn: null, leaving: null, reports: [] })
+  })
+})
+
 /** The worker's own copy of the rules, taken out of the file the browser runs */
 const sw = readFileSync(join(root, 'public/scout/sw.js'), 'utf8')
 const worker = new Function(`${/^const holds = [\s\S]*?^}$/m.exec(sw)![0]}\nreturn { holds, isLater, inOrder }`)() as { holds: typeof holds, isLater: typeof isLater, inOrder: typeof inOrder }
@@ -90,6 +118,20 @@ describe.each([['the page', inOrder], ['its worker, with the app closed', worker
     expect(await went(['pack', 'photo'], {}, ['send'])).toEqual(['pack', 'photo'])
     expect(await went(['send', 'pack'], { send: 'refused' })).toEqual(['send', 'pack'])
   })
+  it('a report, a check-in and a check-out go before photos and prospects that waited longer; a safety report before them all (#1108)', async () => {
+    expect(await went(['add', 'photo', ['check-in', 'c1'], ['report', 'r1'], ['report-photo', 'r1'], ['check-out', 'c1']])).toEqual(['check-in c1', 'report r1', 'check-out c1', 'add', 'photo', 'report-photo r1'])
+    const out: string[] = []
+    const report = (prospect: string, kind: string) => ({ kind: 'report', prospect, send: { body: { kind } } }) as unknown as Queued
+    // The day's most of the others is reached: a safety report still goes
+    await send([{ kind: 'photo', prospect: 'p1' } as Queued, report('r1', 'partner'), report('r2', 'site'), report('r3', 'safety'), report('r4', 'safety')], [], async (e) => { out.push(e.prospect); return e.prospect === 'r1' ? 'full' : 'done' })
+    expect(out).toEqual(['r3', 'r4', 'r1', 'p1'])
+    out.length = 0
+    await send([report('r2', 'safety')], [report('r1', 'partner')], async (e) => { out.push(e.prospect); return 'done' })
+    expect(out).toEqual(['r2'])
+  })
+  it('a picture waits for its report, and a check-out for its check-in', async () => {
+    expect(await went([['report', 'r1'], ['report-photo', 'r1'], ['check-in', 'c1'], ['check-out', 'c1'], 'visit'], { 'report': 'held', 'check-in': 'refused' })).toEqual(['report r1', 'check-in c1', 'visit'])
+  })
   it('a photo too big for the signal waits, and the rest go', async () => {
     expect(await went(['photo', 'visit', ['photo', 'p2'], ['add', 'p3']], { photo: 'held' })).toEqual(['photo', 'visit', 'photo p2', 'add p3'])
   })
@@ -106,6 +148,7 @@ describe('what waits for what', () => {
       expect(holds(k, 'send'), k).toBe(true)
     }
     expect(holds('pack', 'visit')).toBe(false)
+    expect(KINDS.filter(goesFirst)).toEqual(['report', 'check-in', 'check-out'])
     expect(holds('pack', 'pack')).toBe(true)
     // Six photos already: another can still be taken off, and a licence still goes
     expect(holds('photo', 'photo-off') || holds('photo', 'photo')).toBe(false)

@@ -306,6 +306,11 @@ try {
     await client.query(`INSERT INTO duty_call (id, organization_id, kind, subject, title, what, people, wait_minutes, rounds) VALUES ($1, $2, 'incident', $3, 'RLS check', 'x', '[]', 10, 3)`, [id(), org, `incident:${id()}`])
     await client.query(`INSERT INTO runbook_version (id, organization_id, kind, version, content, reason) VALUES ($1, $2, 'weather', 1, '{}', 'RLS check')`, [id(), org])
   }
+  // Scouts' reports and days out (#1108): where they were and what they wrote, read by the server alone
+  for (const org of [A, B]) {
+    await client.query(`INSERT INTO field_report (id, organization_id, kind, urgency, note, said_at, due_at) VALUES ($1, $2, 'safety', 'now', 'RLS check', now(), now())`, [id(), org])
+    await client.query(`INSERT INTO field_check_in (id, organization_id, going, phone, in_at, back_by) VALUES ($1, $2, 'RLS check', '+233200000000', now(), now())`, [id(), org])
+  }
   await client.query(`INSERT INTO rule_entry (id, organization_id, kind, day, line, amount_pesewas, how) VALUES ($1, $2, 'cost', '2020-01-01', 'tools', 1, 'typed')`, [id(), A])
   // What ads sell and cost (#1097): 82Brands' own, and only the server reads them
   for (const org of [A, B]) {
@@ -422,6 +427,8 @@ try {
     ['duty_person', 0, 0, 0, 0],
     ['duty_day', 0, 0, 0, 0],
     ['duty_call', 0, 0, 0, 0],
+    ['field_report', 0, 0, 0, 0],
+    ['field_check_in', 0, 0, 0, 0],
     ['trip_driver', 0, 0, 0, 0],
     ['runbook_version', 0, 0, 0, 0],
     ['trip_incident', 0, 0, 0, 0],

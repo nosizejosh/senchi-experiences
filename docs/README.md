@@ -137,6 +137,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [87 Review replies: answering what guests write inside R29's clock, and the Google step](code/87-review-replies.md)
 - [90 Channel cost: a campaign held to what its product leaves us, R9 where it is logged, Meta's spend and the ad set it may pause](code/90-channel-cost.md)
 - [84 Starter places: open data scouts check, how each becomes ours, and how to work with the table](code/84-starter-places.md)
+- [88 Field reports, and a scout's day out: a report's routes and clocks, the phone's order, the calls, what is kept](code/88-field-reports.md)
 - [89 The ops API: a desk's token, its tools, and why what it leaves is a draft](code/89-ops-api.md)
 - [94 The content queue: photos guests allowed, launch kits, the gate every read goes through, and how AI is always said](code/94-content-queue.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)

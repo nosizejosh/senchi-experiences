@@ -19,7 +19,8 @@
  * the page's script arrives still opens its panel, and Pay waits for the
  * script instead of losing the tap.
  *
- * Scout mode with no signal (#1103, D443), in scripts/lib/scout-phone.mjs:
+ * Scout mode with no signal (#1103, D443), in scripts/lib/scout-phone.mjs, and its reports and
+ * check-ins (#1108, D495, D496), in scripts/lib/field-phone.mjs:
  * `--only=scout` runs it alone, and SCOUT_SHOTS=<folder> keeps a picture of
  * every screen.
  *
@@ -30,6 +31,7 @@
 import { chromium } from 'playwright-core'
 import { AxeBuilder } from '@axe-core/playwright'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { fieldPhoneChecks } from './lib/field-phone.mjs'
 import { scoutPhoneChecks } from './lib/scout-phone.mjs'
 
 const base = (process.argv.slice(2).find(a => !a.startsWith('--')) ?? 'http://localhost:3000').replace(/\/$/, '')
@@ -92,9 +94,10 @@ async function guestChecks() {
 
 try {
   const only = process.argv.find(a => a.startsWith('--only='))?.slice(7)
-  if (only && only !== 'scout') throw new Error(`--only=${only}: there is only --only=scout`)
+  if (only && !['scout', 'field'].includes(only)) throw new Error(`--only=${only}: there is only --only=scout, and --only=field for reports and check-ins alone`)
   if (!only) await guestChecks()
   if (!only || only === 'scout') await scoutPhoneChecks({ browser, base, expect })
+  if (!only || only === 'scout' || only === 'field') await fieldPhoneChecks({ browser, base, expect })
 }
 catch (e) {
   fails.push(String(e?.message ?? e).split('\n')[0])

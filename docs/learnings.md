@@ -699,3 +699,12 @@ The first fix closed a refund request while an earlier refund of the same paymen
 | What happened | Why | Now |
 |---|---|---|
 | Someone paid seconds before their booking was cancelled, Paystack's notice came after, and nothing went back | `refundIfOwed()` takes a cancellation to have counted every payment with an earlier `paid_at`. This one wasn't in yet, so it wasn't counted | `settleCharge()` puts its refund down as it applies the payment. `hunt-ticket-check.mjs` pays, cancels, then sends the notice twice |
+## The built server didn't start, with every unit test green (31 Dec 2026, #1108)
+
+| What happened | Why | Now |
+|---|---|---|
+| "Cannot access 'reportUnanswered' before initialization" as the production build started. Tests, types and lint had all passed | `dutyCalls.ts` lists by kind who to ask whether a call is still needed, as the file loads. That file and the field layer's need each other, and in the one built file a `const` isn't there yet | What one layer lists from another at load time is a function declaration, which is there from the start. Only the built server shows it: start it before calling server work done |
+
+## Something said earlier arrived later and won (31 Dec 2026, #1108)
+
+A scout's old check-in, sent late from a second phone, ended the one they were out on, and its own check-out then left nobody looking for them. The fresh review found it, not a check. What a phone sends from its queue is compared by when it was said, not by when it came. `field-report-check.mjs` sends an old pair after a new one.

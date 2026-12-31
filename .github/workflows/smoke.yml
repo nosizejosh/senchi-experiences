@@ -2133,6 +2133,11 @@ jobs:
         # The same: it starts its own server, with WhatsApp off
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/incident-check.mjs
 
+      - name: Problems reported from the field, and scouts who don't come back (#1108, D495, D496)
+        if: matrix.group == 'people'
+        # The same again: its jobs call whoever is on duty
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/field-report-check.mjs
+
       - name: No unhandled server errors
         if: ${{ !cancelled() }}
         run: |

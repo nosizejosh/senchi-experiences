@@ -57,12 +57,12 @@ export const dutyDay = pgTable('duty_day', {
  * | over (sorted by itself before anyone took it)
  */
 export const DUTY_CALL_STATUSES = ['calling', 'taken', 'nobody', 'over'] as const
-export const DUTY_CALL_KINDS = ['stop_unconfirmed', 'driver_missing', 'incident'] as const
+export const DUTY_CALL_KINDS = ['stop_unconfirmed', 'driver_missing', 'incident', 'field_report', 'check_out'] as const
 export const dutyCall = pgTable('duty_call', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
   kind: text('kind').$type<typeof DUTY_CALL_KINDS[number]>().notNull(),
-  /** What it is about: stop:<line id>, incident:<id> */
+  /** What it is about: stop:<line id>, incident:<id>, report:<id> of a scout's, checkin:<id> of one who isn't back (#1108) */
   subject: text('subject').notNull(),
   bookingId: uuid('booking_id').references(() => booking.id, { onDelete: 'set null' }),
   /** The playbook's run that asked for it (`rule_run.id`); null when a person did */
@@ -87,7 +87,7 @@ export const dutyCall = pgTable('duty_call', {
   // One call about one thing at a time, whoever else asks for it
   uniqueIndex('duty_call_once').on(t.kind, t.subject).where(sql`${t.status} = 'calling'`),
   index('duty_call_subject_idx').on(t.subject, t.createdAt),
-  check('duty_call_kind_check', sql`${t.kind} in ('stop_unconfirmed', 'driver_missing', 'incident') and ${t.subject} ~ '^(stop|incident):[0-9a-f-]{36}$'`),
+  check('duty_call_kind_check', sql`${t.kind} in ('stop_unconfirmed', 'driver_missing', 'incident', 'field_report', 'check_out') and ${t.subject} ~ '^(stop|incident|report|checkin):[0-9a-f-]{36}$'`),
   check('duty_call_status_check', sql`${t.status} in ('calling', 'taken', 'nobody', 'over') and (${t.status} = 'taken') = (${t.takenAt} is not null)`),
   check('duty_call_counts_check', sql`${t.waitMinutes} between 1 and 240 and ${t.rounds} between 1 and 20 and ${t.step} >= 0`)
 ])

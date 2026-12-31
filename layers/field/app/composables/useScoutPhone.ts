@@ -1,5 +1,6 @@
 import type { FieldPhotoView } from '../../shared/utils/packs'
-import { DO, inOrder, isLater, placesWithWaiting, withWaiting, type Delivered, type Doing, type Queued, type Stuck, type Undone } from '../../shared/utils/phoneQueue'
+import type { FieldHome, ScoutReportView } from '../../shared/utils/fieldReports'
+import { DO, fieldWithWaiting, goesFirst, inOrder, isField, isLater, placesWithWaiting, withWaiting, type Delivered, type Doing, type Queued, type Stuck, type Undone } from '../../shared/utils/phoneQueue'
 import type { ProspectView } from '../../shared/utils/scouts'
 import type { OurPlaceView } from '../../shared/utils/starter'
 import type { KeptPhoto, ScoutHome } from '../utils/scoutStore'
@@ -30,30 +31,53 @@ export function useScoutPhone(slug: string) {
   const prospects = computed(() => withWaiting(home.value?.prospects ?? [], queue.value))
 
   const places = computed(() => placesWithWaiting(home.value?.starter ?? [], home.value?.ours ?? [], queue.value))
+  const field = computed(() => fieldWithWaiting(home.value?.field, queue.value))
 
+  /**
+   * Safety reports nobody has heard of: waiting, or refused (#1108). Theirs;
+   * and on a phone we no longer know the scout of, whoever's: it says so with
+   * the numbers to ring rather than go quiet.
+   */
+  const unheard = computed(() => [...allQueued.value, ...allStuck.value.map(s => s.entry)].filter(e => !home.value || e.user === home.value.user)
+    .flatMap((e): ScoutReportView[] => e.kind === 'report' && e.send.body.kind === 'safety' ? [{ id: e.send.body.id, kind: 'safety', urgency: 'now', at: e.at, state: 'waiting' }] : []))
+  /** The numbers to ring, kept past the rest: a scout taken off the list may be out there still */
+  const emergency = shallowRef<FieldHome['emergency']>([])
+  const NUMBERS = 'senchi-scout-numbers'
+  watch(() => home.value?.field?.emergency, (now) => {
+    if (!now?.length) return
+    emergency.value = now
+    try { localStorage.setItem(NUMBERS, JSON.stringify(now)) }
+    catch { /* a phone that keeps nothing still has them while the page is open */ }
+  })
+
+  /** Counts what of the field was taken, to know an answer asked for before it from one after */
+  let fieldTaken = 0
   async function reread() {
     allQueued.value = await scoutStore.queue(slug)
     allStuck.value = await scoutStore.stuck(slug)
   }
 
+  const isPicture = (e: Queued) => e.kind === 'photo' || e.kind === 'report-photo'
   /** One thing as the request it is; null when its picture is no longer on the phone */
   async function request(e: Queued): Promise<Response | null> {
     const headers: Record<string, string> = { 'x-scout': e.user }
     let body: string | FormData | undefined
-    if (e.kind === 'photo') {
+    if (isPicture(e)) {
       const blob = await scoutStore.photo(e.send.photo.id)
       if (!blob) return null
       body = new FormData()
       body.set('id', e.send.photo.id)
-      body.set('kind', e.send.photo.kind)
-      if (e.send.photo.takenBy) body.set('takenBy', e.send.photo.takenBy)
+      if (e.kind === 'photo') {
+        body.set('kind', e.send.photo.kind)
+        if (e.send.photo.takenBy) body.set('takenBy', e.send.photo.takenBy)
+      }
       body.set('photo', blob, 'photo.jpg')
     }
     else if ('body' in e.send) {
       headers['content-type'] = 'application/json'
       body = JSON.stringify(e.send.body)
     }
-    return await fetch(`${API}/${e.send.path}`, { method: e.send.method, headers, body, signal: AbortSignal.timeout(e.kind === 'photo' ? 90_000 : 30_000) })
+    return await fetch(`${API}/${e.send.path}`, { method: e.send.method, headers, body, signal: AbortSignal.timeout(isPicture(e) ? 90_000 : 30_000) })
   }
 
   /** A refusal is kept for the scout to settle, never dropped; no answer leaves it waiting. The same as `deliver` in public/scout/sw.js */
@@ -63,11 +87,12 @@ export function useScoutPhone(slug: string) {
     try { res = await request(e) }
     catch (err) {
       // A photo too big for this signal waits; the rest still go
-      if (e.kind === 'photo' && (err as Error).name === 'TimeoutError') return 'held'
+      if (isPicture(e) && (err as Error).name === 'TimeoutError') return 'held'
       throw err
     }
     if (res?.ok || (e.kind === 'photo-off' && res?.status === 404)) {
-      await scoutStore.done(e, res.ok ? await res.json().catch(() => undefined) as ProspectView | OurPlaceView | undefined : undefined)
+      await scoutStore.done(e, res.ok ? await res.json().catch(() => undefined) as ProspectView | OurPlaceView | FieldHome | undefined : undefined)
+      if (isField(e.kind)) fieldTaken++
       return 'done'
     }
     const answer: Answer = res ? await res.json().catch(() => ({})) : { statusMessage: 'Its picture is no longer on this phone. Take it again.', data: { reason: 'gone' } }
@@ -89,16 +114,40 @@ export function useScoutPhone(slug: string) {
     await inOrder(own(await scoutStore.queue(slug)), own(await scoutStore.stuck(slug)).map(x => x.entry), deliver)
   }
 
+  /**
+   * What goes first, past a send that is already on its way (#1108): a photo
+   * can take a minute and a half on a weak signal, and somebody hurt can't
+   * wait for it. Sent twice is sent once, so it needs no turn of its own.
+   */
+  async function sendFirst(user: string) {
+    const mine = (await scoutStore.queue(slug)).filter(e => e.user === user && goesFirst(e.kind))
+    if (!mine.length) return
+    await inOrder(mine, (await scoutStore.stuck(slug)).filter(s => s.user === user).map(s => s.entry), deliver)
+    const [kept] = await Promise.all([scoutStore.home(slug), reread()])
+    if (kept?.user === home.value?.user) home.value = kept
+  }
+
   let busy = false
   let again = false
   async function refresh(): Promise<void> {
-    if (busy) { again = true; return }
+    if (busy) {
+      again = true
+      if (home.value) await sendFirst(home.value.user).catch(() => {})
+      return
+    }
     busy = true
     again = false
     try {
       const user = home.value?.user
+      if (user && queue.value.length) await sendFirst(user)
       if (user && queue.value.length) await (navigator.locks ? navigator.locks.request(SEND_TAG, () => send(user)) : send(user))
+      const taken = fieldTaken
       const now = await $fetch<ScoutHome>(`${API}/home`)
+      // Something went first while this was on its way: what the phone was told then is newer
+      if (taken !== fieldTaken) {
+        const kept = await scoutStore.home(slug)
+        if (kept?.user === now.user && kept.field) now.field = kept.field
+      }
       await scoutStore.keepHome(slug, now)
       const seen = await Promise.all([scoutStore.queue(slug), scoutStore.stuck(slug)])
       // All at once, so what was just sent never blinks out of the list
@@ -181,6 +230,8 @@ export function useScoutPhone(slug: string) {
   let timer: ReturnType<typeof setInterval> | undefined
   const wake = () => { if (document.visibilityState === 'visible') void refresh() }
   onMounted(async () => {
+    try { emergency.value = JSON.parse(localStorage.getItem(NUMBERS) ?? '[]') }
+    catch { /* none kept */ }
     home.value = await scoutStore.home(slug).catch(() => null)
     await reread().catch(() => {})
     await refresh()
@@ -195,6 +246,6 @@ export function useScoutPhone(slug: string) {
     window.removeEventListener('online', wake)
   })
 
-  return { home, queue, stuck, others, unsent, prospects, places, state, held, act, photoOff, sendAgain, takeOff }
+  return { home, queue, stuck, others, unsent, prospects, places, field, unheard, emergency, state, held, act, photoOff, sendAgain, takeOff }
 }
 export type ScoutPhone = ReturnType<typeof useScoutPhone>
