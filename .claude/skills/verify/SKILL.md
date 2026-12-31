@@ -33,13 +33,15 @@ Walk by hand in one database and run the check scripts in another (`NUXT_DATABAS
 
 **Red first across builds:** never rebuild under a running server: it loads parts of `.output` as they are first used, so it ends up half old and half new (#777's first red run). Copy each build out (`cp -r .output /tmp/builds/<name>`) and start the server from the copy.
 
+**One server at a time on a database.** Two share its job queue, so the good build quietly settles the broken one's payments and a red line passes (#1100: the floor's own lines were green with the floor taken out). `$!` of a subshell isn't the server: before each run, `pgrep -af server/index.mjs` shows exactly one, from the build you mean.
+
 **Red and green side by side:** `unshare -n` gives a second server and its stand-ins their own ports (bring `lo` up in it first), with Postgres reached by its socket and a second database. `guest-data-check.mjs` needs the server started in the checkout, where it looks for stored files: a build copied to `/tmp/builds` fails two of its lines.
 
 A schema change: also migrate a second, empty database from zero (CLAUDE.md rule 6).
 
 ## 2. Run the checks for the area
 
-Pick from the smoke test's steps; each script takes the base URL. Wait 11 s between sign-in-heavy scripts (rate limit, #126): two run back to back get a 429, which can look like "Booking opens in February 2027" (#1061). `group-check.mjs` a second time needs the server restarted: a number gets three codes an hour, kept in its memory (#1149). `tax-check.mjs` takes longer than 4 minutes on two cores: give it 9 (#1214).
+Pick from the smoke test's steps; each script takes the base URL. Wait 11 s between sign-in-heavy scripts (rate limit, #126): two run back to back get a 429, which can look like "Booking opens in February 2027" (#1061). `group-check.mjs` a second time needs the server restarted: a number gets three codes an hour, kept in its memory (#1149). `tax-check.mjs` takes longer than 4 minutes on two cores: give it 9 (#1214). The step "Ratings only from guests" keeps F2 rated for the gates, so run again on the same database it fails two lines about the stays list: `delete from trip_rating` for `senchi-f2` first (#1098).
 
 | Area | Run |
 | --- | --- |
@@ -96,6 +98,8 @@ VP=phone PAGES=/admin/senchi/catalogue SHOTS=/tmp/verify node scripts/ui-sweep.m
 ```bash
 node scripts/ready.mjs <pull request number>
 ```
+
+Its secret scan needs the whole history: `git fetch --unshallow origin develop` first in a shallow clone. A made-up key or token for the smoke test needs `betterleaks:allow` in a comment on its line, in the commit that adds it (#1097: found at the very end, it meant rewriting the branch).
 
 It runs the whole unit suite and lint without the smoke test's settings, the type check as CI counts it, `db:generate` (expecting no schema changes), the docs guard on the description, and a trial merge with the base and every other open pull request. Paste its lines into Proof. A clash with another pull request doesn't fail it: say in both which merges first.
 
