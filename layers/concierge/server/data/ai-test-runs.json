@@ -2,15 +2,15 @@
   {
     "desk": "guests",
     "model": "anthropic:claude-haiku-5-5",
-    "fingerprint": "914fb7ed86f66452b924f680406d4abbde3af509f92c51bbcf893282ad7458cb",
+    "fingerprint": "f4efe65bb29b48877e012928d483413334a03ffd8cbb47d5bf9f501e668c96bb",
     "set": "cc2b7dcbbb6e98dbdb6a28053fc539081dae6ab82d6cc6f0c686afbb7fc327c6",
     "on": "2026-12-31",
     "cases": 38,
     "passed": 38,
     "wrongPrices": 0,
     "tricked": 0,
-    "toRead": 1,
-    "costMicroUsd": 16064
+    "toRead": 2,
+    "costMicroUsd": 15379
   },
   {
     "desk": "help",
