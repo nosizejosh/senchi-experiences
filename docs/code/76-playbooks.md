@@ -30,9 +30,14 @@ A row in `PLAYBOOKS`. `playbookProblems()` (run by `playbooks.test.ts`) names wh
 
 - `part: 'partner:*'` is a run for each partner, `'stop:*'` for each stop of a booking. `about` names the subject when the part doesn't (`used:<id>` is a company).
 - `at` names a limit that is a time of day: the line counts only from then. Each look asks for another at that very minute (`lookAtTheirTimes()`), and works the measure out as it looks (D474).
+- A measure that says who is due something, and not how the rule is doing, is the rule's `forPlaybooks`: the control room goes on showing the rule's own (R11's `come_backs_due`).
 - `live: true` works the measure out as it looks, for one that changes by the minute (R28). `askForALook()` asks for a look at that minute.
 - `times` takes the limit to the measure's unit (5% is 500 basis points).
 - `fromLimit`, `from` and `until` say on which days it counts.
+
+## An action whose first time waits
+
+`firstWaits` (#1099, D510) answers whether an action's first is still to come. While it is, the runner starts it at level 3 and `perform()` refuses it without a yes, whatever the rule's level; after it, the rule's own level counts. `overOnceAnswered` ends a run as soon as it is done or declined, for an action about whoever is due and not about a number that has to come back: somebody due the next hour is a run of their own. `send_come_back` (R11, [93](93-come-back-messages.md)) has both.
 
 ## Add an action
 
