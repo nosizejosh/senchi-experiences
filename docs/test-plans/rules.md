@@ -41,7 +41,7 @@ Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432
 **Steps:**
 1. Choose **Pending a measure**, then **Measured**.
 
-**Expected:** Three wait: R22, R24 and R25. Twenty-one are measured, R1, R2, R3, R8, R23, R27, R28 and R38 among them. **Partly measured** has R19 and R30, and each says which part when opened.
+**Expected:** One waits: R22. Seventeen are measured, R1, R2, R3, R8, R23, R24 and R38 among them. **Partly measured** has R19 and R30, and each says which part when opened.
 
 ## B. Changing one
 

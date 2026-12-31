@@ -60,6 +60,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 77. [The atlas: every experience we know of](manual/77-atlas.md) (sys-admins)
 78. [Packs to check: from a scout's pack to a tried product](manual/78-packs-to-check.md) (sys-admins)
 84. [Starter places: open data, until scouts prove it](manual/84-starter-places.md) (sys-admins)
+92. [Tips: places people tell us of](manual/92-tips.md) (sys-admins)
 76. [Playbooks and approvals: what the rules do, and what waits for a yes](manual/76-playbooks.md) (sys-admins)
 83. [Corrective actions: until it can't happen the same way again](manual/83-corrective-actions.md) (sys-admins)
 34. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
@@ -130,6 +131,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [75 The control room: each rule's number against its limit, the gates and stop rules, what is behind a figure, the week, the risk register and dated papers](code/75-control-room.md)
 - [83 Corrective actions: what opens one, its steps and clocks, what closes it, and what shows that a fix held](code/83-corrective-actions.md)
 - [84 Starter places: open data scouts check, how each becomes ours, and how to work with the table](code/84-starter-places.md)
+- [92 Spotters' tips: a WhatsApp message to an atlas entry, our answer, what it earns, cash and forgetting](code/92-spotter-tips.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
 

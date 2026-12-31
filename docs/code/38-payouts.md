@@ -11,6 +11,7 @@ Decision D124 (#46). What a host owes each partner, how it is paid, and the part
 | `payout` | One per host, partner and bill: `code` `PO-<yyyymmdd of its Monday>-<nn>`, `status` owed, sending, awaiting_otp, paid or failed, `amount_pesewas` (the sum of its items), `method` manual or paystack, `reference`, `transfer_code`, `failure`, `sent_at` (when the last transfer was claimed; migration 0036). At most one `owed` per host and partner (partial unique index). RLS: the host's members read. |
 | `payout.affiliate_id` | An affiliate's payout (#533, D228, migration 0062): set instead of `partner_organization_id` (now null for these; `payout_payee_check` wants exactly one). At most one `owed` per host and affiliate (`payout_affiliate_open_idx`). |
 | `affiliate_earning.payout_id` | The payout an earning is on; null until a build takes it, or for earnings marked paid by hand. |
+| `tip_reward.payout_id` | A spotter's reward in cash (#1110, D508), on the platform organisation's own payout to an affiliate. `addTipRewards()` adds them in every build, before withholding; off with Rewards in cash ([92](92-spotter-tips.md)). |
 | `payout_item` | One stop on a payout: `kind` delivered or late_cancel, copies of the booking code, label, day, units, unit rate and share kept, and the amount. Unique per booking line, so a stop is paid once. |
 
 | `payout.split_pesewas` | What the partner already has from checkout for this payout (#67, D290, migration 0088): the sum of its `payout_credit` rows. Left to pay is amount − withheld − split − charge, everywhere. |

@@ -68,6 +68,7 @@ Written once in `layers/messaging/shared/utils/templates.ts`, all in English and
 | `partner_chase` | partner | We still need your answer for {{name}}: {{1}}, {{2}}, {{3}}. Please answer by {{4}}, Ghana time, so the guest knows their day is safe. This is booking {{5}}; tap Yes or No. | A stop tomorrow still has no answer at R26's time, then every hour, three times at most; or somebody on duty taps Ask again |
 | `driver_ask` | partner | A {{name}} pick-up needs its driver: {{1}}, {{2}}, {{3}}. Please send the driver's name, phone number and car by {{4}}, Ghana time. This is booking {{5}}; add them with the button below. | A pick-up has no driver at R27's time; or somebody on duty asks |
 | `driver_details` | guest | Your driver for your {{name}} trip on {{1}} is {{2}}, phone {{3}}, in {{4}}. Pick-up is {{5}}. Your booking is {{6}}, and its page has the plan. | Their driver is entered or changed: at once from the day before, else that evening |
+| `tip_news` | guest | News from {{name}} about the place you told us of, {{1}}: {{2}} Reply MY TIPS to see where each of your tips stands. | A tip somebody sent is answered, or something comes of it: guests can book it, its first booking is done |
 | `trip_news` | guest | News about your {{name}} trip, booking {{1}}: {{2}} A person is looking after it, and the details are on your booking page. | Something went wrong on a trip day, and whoever is on duty writes to the guest |
 | `duty_page` | team | You're on duty for {{name}}: {{1}}. {{2}} Tap I've got it, or the next person is called in {{3}} minutes. | A stop or a driver is still missing, for whoever is on duty |
 
@@ -80,6 +81,8 @@ Written once in `layers/messaging/shared/utils/templates.ts`, all in English and
 `GET /api/whatsapp/webhook` answers Meta's set-up call when the verify token matches. `POST` checks `X-Hub-Signature-256` over the raw body, ignores any other number's notices, stores each once in `whatsapp_event` by Meta's id, and answers 200; the jobs `whatsapp.event` (delivery, partners) and `whatsapp.chat` (guests) do the work, and a failure is tried five times. A stored notice has no number in it, and its words (contact details taken out first) are cleared once used.
 
 Someone who hides their number arrives with Meta's id for them (`from_user_id`) and no `from`; chats answer to that id. A partner is known only by number.
+
+**A tip** (#1110, D507): after STOP and a duty tap, `takeTip()` sees a message first, from anyone. When it is about a tip it is written down at once and stored as `type: 'tip'`, with no words in it; else, and always while tips are off, it goes on as below. A shared pin, a photo's id, its caption and the first number on a contact card are read for this alone ([92](92-spotter-tips.md)).
 
 ## Partners' Yes and No (#507, D301)
 
