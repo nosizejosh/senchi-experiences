@@ -7,11 +7,12 @@
  * public/scout/sw.js too, which sends the queue with the app closed.
  */
 import type { PackRules } from '../../shared/utils/packRules'
-import type { Queued, Stuck, Undone } from '../../shared/utils/phoneQueue'
+import { starterOf, type Queued, type Stuck, type Undone } from '../../shared/utils/phoneQueue'
+import type { OurPlaceView, StarterView } from '../../shared/utils/starter'
 import type { ProspectView, ScoutArea, ScoutCategory } from '../../shared/utils/scouts'
 
 export const SCOUT_DB = 'senchi-scout'
-export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules, /** Missing on a phone that hasn't been online since they became data (#1109) */ categories?: ScoutCategory[], /** Their part of the manual, as HTML (#1196); none on a phone that last had signal before it was sent */ help?: string }
+export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules, /** What is left to check in their areas, ours there, and how far off is asked about (#1306); missing from a home kept before it */ starter?: StarterView[], ours?: OurPlaceView[], farMetres?: number, /** Missing on a phone that hasn't been online since they became data (#1109) */ categories?: ScoutCategory[], /** Their part of the manual, as HTML (#1196); none on a phone that last had signal before it was sent */ help?: string }
 export interface KeptPhoto { id: string, prospect: string, blob: Blob }
 
 function open(): Promise<IDBDatabase> {
@@ -65,15 +66,22 @@ export const scoutStore = {
    * answered takes its place in the list in the same step, so a signal lost
    * right after never makes the phone forget what was sent
    */
-  done: (e: Queued, now?: ProspectView) => write(['queue', 'photos', 'home'], (tx) => {
+  done: (e: Queued, now?: ProspectView | OurPlaceView) => write(['queue', 'photos', 'home'], (tx) => {
     tx.objectStore('queue').delete(e.seq)
     if (e.kind === 'photo') tx.objectStore('photos').delete(e.send.photo.id)
-    if (!now) return
+    const settled = starterOf(e)
+    const place = e.kind === 'place' || e.kind === 'place-again'
+    if (!now && !settled) return
     const store = tx.objectStore('home')
     const r = store.get(e.slug) as IDBRequest<{ slug: string, home: ScoutHome } | undefined>
     r.onsuccess = () => {
       const kept = r.result
-      if (kept?.home.user === e.user) store.put({ ...kept, home: { ...kept.home, prospects: [now, ...kept.home.prospects.filter(p => p.id !== now.id)] } })
+      if (kept?.home.user !== e.user) return
+      const home = { ...kept.home }
+      if (settled) home.starter = home.starter?.filter(s => s.id !== settled)
+      if (now && place) home.ours = [now as OurPlaceView, ...(home.ours ?? []).filter(p => p.id !== now.id)]
+      else if (now && e.kind !== 'starter-gone') home.prospects = [now as ProspectView, ...home.prospects.filter(p => p.id !== now.id)]
+      store.put({ ...kept, home })
     }
   }),
   refused: (s: Stuck) => write(['queue', 'stuck'], (tx) => {
@@ -87,7 +95,7 @@ export const scoutStore = {
   }),
   /** Taken off the phone. One that was never added takes everything done to it along */
   takeOff: async (s: Stuck) => {
-    const also = s.entry.kind === 'add' ? (await all<Queued>('queue')).filter(q => q.prospect === s.entry.prospect) : []
+    const also = s.entry.kind === 'add' || s.entry.kind === 'place' ? (await all<Queued>('queue')).filter(q => q.prospect === s.entry.prospect) : []
     await write(['queue', 'stuck', 'photos'], (tx) => {
       tx.objectStore('stuck').delete(s.seq)
       for (const e of [s.entry, ...also]) {

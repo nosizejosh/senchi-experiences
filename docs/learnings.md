@@ -370,6 +370,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | `in-stay-check.mjs` and `whatsapp-check.mjs` failed when midnight (UTC, which is Accra's clock) fell during or just before their run | Each settled "today", or a time some hours ahead, at its start, and the server answered for the day it was by then. WhatsApp's check also took a date from one moment and a time of day from another, which don't match once the gap to midnight is shorter than the offset | A check that needs one day throughout waits for the new day when little of this one is left (`sameDayFor()`, `scripts/lib/new-day.mjs`); a date and its time come from one moment | Run a check with the clock of the server, the database and the script pinned just before midnight (libfaketime). A new check that builds today's date does the same |
 
+## A month's end fell on a check (31 Dec 2026, #1308, #1309)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The nightly test failed on 31 December: a six-month gift card "ends 2027-06-30", and an album at "exactly 13 months" was gone. The app was right both times. In the two groups that run it, the booking page check after it was skipped, so Lighthouse and axe had no page and failed too | The first check added months with `setUTCMonth`, which turns 31 June into 1 July. The second went 13 months back to 30 November; 13 months on from there is 30 December, so counting back and on again doesn't always return to the day it began | Postgres works out the dates, as the app does: the month's last day when the day doesn't exist (`docs/code/55`, Month ends). To stand just inside a period, look for the earliest day still in it; never count back and call it the edge | `month-ends.test.ts` runs every helper that counts in months at each month end of a year; `check-scripts.test.ts` fails a script that uses `setMonth`. Like midnight above: a check that depends on today is tried on the days that are different |
+
 ## A floor written into the pages and not the server (25 Dec 2026, #858)
 
 | Symptom | Cause | Fix | Caught by |
@@ -649,6 +655,11 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 
 R23 said it waited for the atlas after the atlas answered it. The test for that read any function declared `(_: Ask)` as having nothing to give, and `atlasCoverage(_: Ask)` returns a figure: the name of an argument is not what a function does. It now reads "nothing" only from a body that returns `no()` lines and no more.
 
+## Rows come back in no order unless one is asked for (31 Dec 2026, #1310)
+
+| What happened | Why | Now |
+|---|---|---|
+| The `people` smoke group failed once on a refund shared by two payers: "half of it refused says so" (409, 0). The same code had passed the night before | The payments were read with no order, and `splitRefund()` took the payers as they came. Postgres gives rows as it keeps them, and a changed row can be kept again after the others. So whose refund was asked for first, and who got an odd pesewa, could differ from one read to the next | `splitRefund()` puts them in order itself, by when they paid and then by id, so every sum it shares out has it, and a cancellation reads its payments in that order too. The unit test tries every order; in `incident-check.mjs` the one who paid first is the row written second. A sum that rounds, or stops part way, sorts what it is given |
 ## The planner's pass was under 4.5:1 on two occasions, and the gate passed (31 Dec 2026, #1302)
 
 | What happened | Why | Now |
@@ -662,3 +673,18 @@ R23 said it waited for the atlas after the atlas answered it. The test for that 
 | A draft to a lead since lost stayed in Approvals, and the team was emailed that it ran out | Only a rule's run had a way to take its approval back. `approvals-check.mjs` always tapped Approve before asking what had happened | The inbox's job looks again at whatever waits with no run; the check closes one with nobody tapping |
 
 The first fix closed a refund request while an earlier refund of the same payment was only pending, and Paystack can still refuse that one. The refund's `look()` now says it can't be done for the moment; only money that can't come back says nothing is left.
+## A sheet's title ran under its close button, and the gate passed (31 Dec 2026, #1284)
+
+| What happened | Why | Now |
+|---|---|---|
+| On a phone a long title went under the close button | Nuxt UI lays the button over the header. Axe measures names and contrast, not what covers what. The one-off `pe-14` fixed one sheet, on a phone only: from 640 px `sm:px-6` took the room back | The room is in `app/app.config.ts`, for both widths. `ui-sweep.mjs` opens a slideover and a modal with a long title, and the smoke test runs it at both widths |
+## R15 counted only quotes to companies already won (31 Dec 2026, #1275)
+
+| What happened | Why | Now |
+|---|---|---|
+| Quotes out to companies still being won counted as none, so R15 could stay red | The measure read `corporate_account_id`, which a lead gets only when it is won. `measures-check.mjs` had a quote to a Company and none to a lead | `companyQuotes()` reads the pipeline too, for the figure and the list behind it; the check has one of each kind of lead |
+## A smoke step on a second database got half a setup (31 Dec 2026, #1278)
+
+| What happened | Why | Now |
+|---|---|---|
+| `activity-check` failed on a second local database with nothing wrong (#1096) | `smoke-step.mjs` moved the app with `NUXT_DATABASE_URL`, but forty lines of the workflow named `senchi` for psql, so "The admin owns Senchi Retreat" wrote its row in the other one | The job sets `PG*` once and no step names the database; `smoke-step.mjs` sets them from the address. `smoke-step.test.ts` fails a step that names it |

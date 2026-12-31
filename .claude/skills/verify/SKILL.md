@@ -29,7 +29,7 @@ for i in $(seq 1 30); do curl -sf localhost:3000/api/health && break; sleep 2; d
 
 Then make the admin an owner of Senchi, as the smoke step "The admin owns Senchi Retreat, as on staging" does (`node scripts/smoke-step.mjs "The admin owns Senchi"`): without it `activity-check.mjs` fails with nothing wrong (#1095).
 
-Walk by hand in one database and run the check scripts in another: paid bookings left by a walk change the payout, report and retention checks' totals, which then fail for no reason (#811). A check stopped half way (a time limit, Ctrl+C) leaves the admin's two-step sign-in on and its settings changed, so later checks fail with 403s: start again on a fresh database (#1089).
+Walk by hand in one database and run the check scripts in another (`NUXT_DATABASE_URL` points the server and `smoke-step.mjs` at it, psql lines and all, #1278): paid bookings left by a walk change the payout, report and retention checks' totals, which then fail for no reason (#811). A check stopped half way (a time limit, Ctrl+C) leaves the admin's two-step sign-in on and its settings changed, so later checks fail with 403s: start again on a fresh database (#1089).
 
 **Red first across builds:** never rebuild under a running server: it loads parts of `.output` as they are first used, so it ends up half old and half new (#777's first red run). Copy each build out (`cp -r .output /tmp/builds/<name>`) and start the server from the copy.
 

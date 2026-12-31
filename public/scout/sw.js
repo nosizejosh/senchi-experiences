@@ -107,21 +107,23 @@ self.addEventListener('sync', (event) => {
   if (event.tag === TAG) event.waitUntil(self.navigator.locks ? self.navigator.locks.request(TAG, send) : send())
 })
 
-const holds = (held, later) => held === 'add' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
+const holds = (held, later) => held === 'add' || held === 'place' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
 const isLater = status => status === 401 || status === 403 || status === 408 || status === 425 || status === 429 || status >= 500
 const FAILS_IN_A_ROW = 3
 
 /** In order, past what is held up: the page's own (phoneQueue.ts), tried by the same tests */
 async function inOrder(waiting, refused, deliver) {
   const held = refused.filter(e => e.kind !== 'send')
+  const full = new Set()
   let failed = 0
   for (const e of waiting) {
-    if (held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
+    if (full.has(e.kind) || held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
     const went = await deliver(e)
     if (went === 'stop') return
     failed = went === 'held' ? failed + 1 : 0
     if (failed === FAILS_IN_A_ROW) return
-    if (went === 'held' || (went === 'refused' && e.kind !== 'send')) held.push(e)
+    if (went === 'full') full.add(e.kind)
+    if (went === 'held' || went === 'full' || (went === 'refused' && e.kind !== 'send')) held.push(e)
   }
 }
 
@@ -188,17 +190,25 @@ async function send() {
       // Signed out, or someone else is signed in: it waits for the page, which says so
       if (res.status === 401 || res.status === 403) return 'stop'
       later = true
-      return 'held'
+      return about.reason === 'day' ? 'full' : 'held'
     }
     const tx = db.transaction(['queue', 'photos', 'stuck', 'home'], 'readwrite')
     tx.objectStore('queue').delete(e.seq)
     if (taken && e.kind === 'photo') tx.objectStore('photos').delete(e.send.photo.id)
-    if (view) {
+    // The starter place it settled leaves the list, and a place of ours joins its own (#1306)
+    const settled = taken ? e.kind === 'starter-gone' ? e.prospect : (e.kind === 'add' || e.kind === 'place') && e.send.body.starter : null
+    const place = e.kind === 'place' || e.kind === 'place-again'
+    if (view || settled) {
       const homes = tx.objectStore('home')
       const r = homes.get(e.slug)
       r.onsuccess = () => {
         const kept = r.result
-        if (kept && kept.home.user === e.user) homes.put({ ...kept, home: { ...kept.home, prospects: [view, ...kept.home.prospects.filter(p => p.id !== view.id)] } })
+        if (!kept || kept.home.user !== e.user) return
+        const home = { ...kept.home }
+        if (settled && home.starter) home.starter = home.starter.filter(s => s.id !== settled)
+        if (view && place) home.ours = [view, ...(home.ours || []).filter(p => p.id !== view.id)]
+        else if (view && e.kind !== 'starter-gone') home.prospects = [view, ...home.prospects.filter(p => p.id !== view.id)]
+        homes.put({ ...kept, home })
       }
     }
     if (!taken) tx.objectStore('stuck').put({ seq: e.seq, slug: e.slug, user: e.user, entry: e, said: answer.statusMessage || 'We couldn\'t take this one.', reason: about.reason || '', now: about.now || null, theirs: about.prospect || null })

@@ -452,12 +452,12 @@ try {
   const inviteAudit = (await db.query("SELECT action, details FROM audit_log WHERE category = 'memories' AND action IN ('memory_invite_made', 'memory_invite_used') AND details LIKE $1", [`%${S.id}%`])).rows
   check(inviteAudit.filter(x => x.action === 'memory_invite_used').length === 2 && inviteAudit.length === 7 && !inviteAudit.some(x => [t1, t2].some(t => x.details.includes(t))), `audited with ids, never the link (${inviteAudit.length} rows)`)
 
-  // The earliest last day whose 13 months aren't over: on the 31st, 13 months before can be a 30th, whose 13 months ended yesterday
+  // The earliest last day whose 13 months aren't over: on 31 December, 13 months before is 30 November, whose 13 months ended yesterday, on the 30th (docs/code/55, Month ends)
   const keepUntil = (await db.query("SELECT min(d)::date::text AS d FROM generate_series(current_date - interval '13 months', current_date - interval '12 months', interval '1 day') d WHERE (d + interval '13 months')::date >= current_date")).rows[0].d
   await db.query('UPDATE group_plan SET ends_on = $2, on_date = $2 WHERE id = $1', [A.id, keepUntil])
   check(await runJob('memories.retention'), 'the nightly job runs')
   const still = (await db.query('SELECT count(*)::int AS n FROM memory_item WHERE group_id = $1', [A.id])).rows[0].n
-  check(still === 2, `exactly 13 months after: nothing is destroyed (${still} items)`)
+  check(still === 2, `a trip that ended ${keepUntil}, its 13 months not over: nothing is destroyed (${still} items)`)
   const keys = (await db.query('SELECT object_key FROM memory_item WHERE group_id = $1', [A.id])).rows.map(x => x.object_key)
   await db.query("UPDATE group_plan SET ends_on = ends_on - 2, on_date = on_date - 2 WHERE id = $1", [A.id])
   done = await runJob('memories.retention') && (await db.query('SELECT count(*)::int AS n FROM memory_member WHERE group_id = $1', [A.id])).rows[0].n === 0

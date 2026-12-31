@@ -11,7 +11,8 @@
  * The step gets the smoke test's own env (test values only, never .env), then
  * its own. A variable set in this shell wins over the smoke test's, so
  * NUXT_DATABASE_URL can point at a second database, on this machine only:
- * steps make and delete rows. FRESH_BUILD_SKIP is left out: it is right only
+ * steps make and delete rows. Their psql lines follow it (#1278): the PG*
+ * variables are set from that address, whatever this shell had. FRESH_BUILD_SKIP is left out: it is right only
  * in CI, and here the stale-build guard (#442) should speak. It runs as GitHub runs it (bash -e), and ends with the step's own
  * exit code. The database and the server must be up first:
  * .claude/skills/verify/SKILL.md, part 1.
@@ -69,6 +70,12 @@ export function checkDatabase(url) {
   if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) throw new Error('NUXT_DATABASE_URL in this shell is not a database on this machine. Smoke steps make and delete rows: unset it, or point it at localhost.')
 }
 
+/** The variables psql reads, from the address the app is given: a step's psql and its server then use one database (#1278) */
+export function pgEnv(url) {
+  const u = new URL(url)
+  return { PGHOST: u.hostname.replace(/^\[|\]$/g, ''), PGPORT: u.port || '5432', PGUSER: decodeURIComponent(u.username), PGPASSWORD: decodeURIComponent(u.password), PGDATABASE: decodeURIComponent(u.pathname.slice(1)) }
+}
+
 function main(argv) {
   const { env, steps } = smokeSteps(readFileSync(join(root, '.github/workflows/smoke.yml'), 'utf8'))
   if (argv.includes('--env')) {
@@ -88,6 +95,7 @@ function main(argv) {
   }
   const all = { ...env, ...step.env, ...process.env }
   checkDatabase(all.NUXT_DATABASE_URL)
+  Object.assign(all, pgEnv(all.NUXT_DATABASE_URL))
   console.log(`== ${step.name}`)
   const r = spawnSync('bash', ['-e', '-c', run], { cwd: root, stdio: 'inherit', env: all })
   if (r.error) throw r.error

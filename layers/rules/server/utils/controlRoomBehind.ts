@@ -15,6 +15,7 @@ import { atlasBehind } from '../../../field/server/utils/atlas'
 import { ATLAS_STAGE_WORDS } from '../../../field/shared/utils/atlas'
 import { inDates, keptOn, paidBookings, type PaidBooking } from '../measures/money'
 import { accraToday } from '../measures/series'
+import { companyQuotes } from '../measures/work'
 import { CASH_ACCOUNTS, COST_LINES, firstSpend, type Entry } from '../../shared/measures/entries'
 import { lastDays, lastMonths, lastQuarter, LOOKS_BACK, monthSoFar, tripKind, wholeMonths, type Dates } from '../../shared/measures/sums'
 
@@ -228,7 +229,7 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
   },
   quote_coverage: async (a) => {
     const dates = monthSoFar(a.day)
-    return { dates, sections: [await bookings('Companies\' quotes sent', await idsOf(sql`select id from booking where corporate_account_id is not null and (quoted_at at time zone 'UTC')::date between ${dates.from}::date and ${dates.to}::date`))] }
+    return { dates, sections: [await bookings('Companies\' quotes sent', await idsOf(companyQuotes(dates)))] }
   },
   partner_concentration_90d: async (a) => {
     const dates = lastDays(a.day, 90)
