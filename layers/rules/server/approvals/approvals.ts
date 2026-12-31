@@ -304,7 +304,7 @@ export async function inbox(userId: string) {
       from: a.source === 'playbook' ? `${rule}'s playbook` : a.source === 'desk' ? `The ${a.desk} desk` : who(a.requestedBy) ?? 'Someone who has left',
       status: over ? 'expired' as const : a.status, words: APPROVAL_WORDS[over ? 'expired' : a.status], result: over ? SAID.expired : a.result, reason: a.reason, by: who(a.decidedBy), editedBy: who(a.editedBy),
       fields: (k.fields ?? []).map(f => ({ ...f, value: Number(a.input[f.key]), was: a.firstInput ? Number(a.firstInput[f.key]) : null })),
-      cannot: cannotApprove({ door: k.door, requestedBy: a.requestedBy, editedBy: a.editedBy }, userId) ?? (a.now?.short ? 'It can\'t go as it is.' : null), mine: a.requestedBy === userId,
+      cannot: cannotApprove({ door: k.door, requestedBy: a.requestedBy, editedBy: a.editedBy }, userId) ?? k.there ?? (a.now?.short ? 'It can\'t go as it is.' : null), mine: a.requestedBy === userId,
       at: a.createdAt.toISOString(), expiresAt: a.expiresAt.toISOString(), decidedAt: a.decidedAt?.toISOString() ?? null
     }
   }

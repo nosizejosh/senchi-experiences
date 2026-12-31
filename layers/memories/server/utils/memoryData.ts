@@ -200,6 +200,8 @@ export interface AlbumItemView {
   /** May this member say so, or take it back */
   canAllow: boolean
   canTakeBack: boolean
+  /** Told to whoever added it, in place of the question: someone else marked it Not in our story (never who) */
+  publicStopped: boolean
 }
 
 export interface AlbumView {
@@ -279,8 +281,9 @@ export async function albumView(a: Album): Promise<AlbumView> {
       canUnhide: i.hiddenFromStory && (organiser || i.hiddenBy === a.me.id),
       canRemove: i.shelf === 'group' && (organiser || i.memberId === a.me.id),
       publicOk: !!i.publicOkAt,
-      canAllow: !i.publicOkAt && mayAskPhotoUse({ kind: i.kind, shelf: i.shelf, hidden: i.hiddenFromStory, mine: i.memberId === a.me.id, themeSlug: g.themeSlug, on: queue.switch === 'on' }),
-      canTakeBack: !!i.publicOkAt && i.memberId === a.me.id
+      canAllow: !i.publicOkAt && mayAskPhotoUse({ kind: i.kind, shelf: i.shelf, hidden: i.hiddenFromStory, stopped: i.publicNoBy.length > 0, mine: i.memberId === a.me.id, themeSlug: g.themeSlug, on: queue.switch === 'on' }),
+      canTakeBack: !!i.publicOkAt && i.memberId === a.me.id,
+      publicStopped: queue.switch === 'on' && !i.hiddenFromStory && i.publicNoBy.length > 0 && i.memberId === a.me.id
     }
   })
   // Faces for "tap a face": everyone who has added something, in the order they joined the album

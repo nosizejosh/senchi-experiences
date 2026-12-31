@@ -228,7 +228,7 @@ const KIND_OF: Record<string, ActivityKind> = {
 
 /** Which filter an event is under: its action says it, whoever writes it (#1037). A message to a guest is named by its kind alone, so its two senders say `message` */
 export function activityKind(action: string): ActivityKind {
-  if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.numbers_read$|\.export(?:ed)?$|\.contact_opened$|^file\.opened$/.test(action)) return 'access'
+  if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.numbers_read$|\.export(?:ed)?$|\.contact_opened$|^file\.opened$|^memory\.photo_opened$/.test(action)) return 'access'
   if (action.startsWith('team.')) return 'team'
   if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted)|^company\.credit_|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
   if (/^(?:partner|partner_check|listing|prospect|field_area|atlas|starter|place)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'

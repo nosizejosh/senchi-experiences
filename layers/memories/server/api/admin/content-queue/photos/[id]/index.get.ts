@@ -8,7 +8,7 @@ export default defineEventHandler(async (event) => {
   const id = routeId(event)
   try {
     const p = await photoToSee(id, getQuery(event).small === '1')
-    setHeaders(event, { 'content-type': p.type, 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', 'content-length': p.bytes.length })
+    setHeaders(event, { 'content-type': p.type, 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', 'content-disposition': `inline; filename="${p.name}"`, 'content-length': p.bytes.length })
     return p.bytes
   }
   catch (err) { contentFail(err) }

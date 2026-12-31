@@ -5,8 +5,8 @@
  */
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 
-/** Whether a guest is asked about a photo at all: their own, in the group's album, not marked Not in our story, never from a quiet occasion, and only while the queue is on */
-export const mayAskPhotoUse = (p: { kind: string, shelf: string, hidden: boolean, mine: boolean, themeSlug: string, on: boolean }) => p.on && p.mine && p.kind === 'photo' && p.shelf === 'group' && !p.hidden && !isQuiet(p.themeSlug)
+/** Whether a guest is asked about a photo at all: their own, in the group's album, not marked Not in our story, nor stopped by someone else, never from a quiet occasion, and only while the queue is on */
+export const mayAskPhotoUse = (p: { kind: string, shelf: string, hidden: boolean, stopped: boolean, mine: boolean, themeSlug: string, on: boolean }) => p.on && p.mine && p.kind === 'photo' && p.shelf === 'group' && !p.hidden && !p.stopped && !isQuiet(p.themeSlug)
 
 /**
  * The version of MemoriesAllow.vue's words, kept with each yes, as the

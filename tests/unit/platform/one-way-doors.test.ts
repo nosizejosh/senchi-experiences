@@ -342,8 +342,11 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
     expect(key).toMatch(/const gm = await memberOf\(event, g\.id\)\n {2}if \(!gm\) throw albumNoKey\(\)/)
   })
 
+  const LOOKS_FILE = 'layers/activity/server/utils/looks.ts'
   it('no route outside the album and the sys-admin\'s abuse and job routes touches album items; nothing reads them for marketing', () => {
-    const readers = files.filter(f => /\bmemoryItem\b|memory_item/.test(f.text)).map(f => f.file).filter(f => !f.startsWith('layers/memories/') && f !== 'server/database/schema/memories.ts')
+    const readers = files.filter(f => /\bmemoryItem\b|memory_item/.test(f.text)).map(f => f.file).filter(f => !f.startsWith('layers/memories/') && f !== 'server/database/schema/memories.ts' && f !== LOOKS_FILE)
+    // Who opened an allowed photo (#1101): named by its id for the event, never read
+    expect(files.find(f => f.file === LOOKS_FILE)!.text.match(/[^\n]*(?:memoryItem|memory_item)[^\n]*/g)).toEqual([expect.stringContaining("content-queue\\/photos\\/([^/]+)$/, again: true, event: m => ({ action: 'memory.photo_opened', subject: { type: 'memory_item', id: m[1]! } })")])
     // A guest's copy counts what they added and names the trip (B6), never an item's content
     expect(readers).toEqual(['layers/booking/server/utils/guestData.ts'])
     expect(readFileSync(join(root, readers[0]!), 'utf8').match(/memory_item[^\n]*/g)).toEqual(['memory_item i where i.member_id = ${memoryMember.id})`,'])
@@ -375,7 +378,7 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
     for (const f of queue) expect(f.text, f.file).not.toMatch(/\.upload\(|destroyMemory|sendSms|sendWhatsApp|sendPush|notifyGuest|emails\.send|\bfetch\(|\$fetch/)
     // Every route but the list needs two-step sign-in
     const routes = queue.filter(f => f.file.includes('/api/admin/content-queue/'))
-    expect(routes.length).toBe(9)
+    expect(routes.length).toBe(10)
     for (const f of routes) expect(f.text, f.file).toMatch(f.file.endsWith('content-queue/index.get.ts') ? /const me = await requireSysAdmin\(event\)/ : /await requireFileAdmin\(event, \{ twoStep: true \}\)/)
   })
 
@@ -396,6 +399,8 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
   it('the content queue is ready only through an approval, and what it writes is never published by the app (#1101, D513)', () => {
     const ready = files.filter(f => /update\(contentItem\)\.set\(\{[^}]*status: 'ready'/.test(f.text)).map(f => f.file)
     expect(ready).toEqual(['layers/memories/server/utils/contentQueueApproval.ts'])
+    // An approval is kept, shown and emailed: it holds the words' fingerprint, never the words nor what is in the picture
+    expect(readFileSync(join(root, 'layers/memories/server/utils/contentQueue.ts'), 'utf8')).toMatch(/input: \{ item: d\.id, version: d\.version, words: wordsPrint\(d, d\.words\) \}/)
     const a = readFileSync(join(root, ready[0]!), 'utf8')
     expect(a).toMatch(/door: 'publish'/)
     expect(a).toMatch(/eq\(contentItem\.status, 'written'\), eq\(contentItem\.version, version\), eq\(contentItem\.approvalId, a\.id\)/)
@@ -581,7 +586,7 @@ describe('what the app may do by itself (#1089, D449)', () => {
     expect(sales).toMatch(/door: 'new_contact',/)
     // The content queue's (#1101, D513) is publishing, so only ever level 3 too; it marks words ready for a person to publish
     const content = readFileSync(join(root, 'layers/memories/server/utils/contentQueueApproval.ts'), 'utf8')
-    expect([...content.matchAll(/^import \{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim()).filter(n => !n.startsWith('type '))).sort()).toEqual(['getAdminDB', 'kitAsk', 'kitNow', 'namesOnTrip', 'photoAsk', 'photoNow', 'placeOfPhoto', 'rulesNow', 'trace'])
+    expect([...content.matchAll(/^import \{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|node:crypto|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim()).filter(n => !n.startsWith('type '))).sort()).toEqual(['getAdminDB', 'kitAsk', 'kitNow', 'namesOnTrip', 'photoAsk', 'photoNow', 'placeOfPhoto', 'rulesNow', 'trace'])
     expect(content).toMatch(/door: 'publish',/)
     // Failed only when the refund's own row says so
     expect(kinds).toMatch(/out\?\.status === 'failed' \? [^\n]* : \{ status: 'unsure'/)

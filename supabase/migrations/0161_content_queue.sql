@@ -11,6 +11,7 @@ CREATE TABLE "content_item" (
 	"people_where" text,
 	"shows" text,
 	"words" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"edited" jsonb,
 	"note" text,
 	"version" integer DEFAULT 0 NOT NULL,
 	"status" text DEFAULT 'writing' NOT NULL,
@@ -21,7 +22,7 @@ CREATE TABLE "content_item" (
 	"used_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "content_item_kind_check" CHECK (("content_item"."kind" = 'post' and "content_item"."memory_item_id" is not null and "content_item"."people" is not null and "content_item"."partner_organization_id" is null and "content_item"."product_id" is null and "content_item"."photo_id" is null) or ("content_item"."kind" = 'kit' and "content_item"."memory_item_id" is null and "content_item"."people" is null and "content_item"."partner_organization_id" is not null and "content_item"."product_id" is not null and "content_item"."photo_id" is not null)),
+	CONSTRAINT "content_item_kind_check" CHECK (("content_item"."kind" = 'post' and "content_item"."memory_item_id" is not null and ("content_item"."people" is not null or "content_item"."status" = 'off') and "content_item"."partner_organization_id" is null and "content_item"."product_id" is null and "content_item"."photo_id" is null) or ("content_item"."kind" = 'kit' and "content_item"."memory_item_id" is null and "content_item"."people" is null and "content_item"."partner_organization_id" is not null and "content_item"."product_id" is not null and "content_item"."photo_id" is not null)),
 	CONSTRAINT "content_item_made_check" CHECK ("content_item"."made" in ('camera', 'ai_edited', 'ai_made')),
 	CONSTRAINT "content_item_people_check" CHECK ("content_item"."people" is null or ("content_item"."people" = 'none' and "content_item"."people_where" is null) or ("content_item"."people" = 'agreed' and "content_item"."people_where" is not null)),
 	CONSTRAINT "content_item_status_check" CHECK ("content_item"."status" in ('writing', 'written', 'ready', 'failed', 'off'))
@@ -31,6 +32,7 @@ ALTER TABLE "content_item" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "memory_item" ADD COLUMN "public_ok_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "memory_item" ADD COLUMN "public_ok_words" text;--> statement-breakpoint
 ALTER TABLE "memory_item" ADD COLUMN "public_ok_ai" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "memory_item" ADD COLUMN "public_no_by" uuid[] DEFAULT '{}'::uuid[] NOT NULL;--> statement-breakpoint
 ALTER TABLE "content_item" ADD CONSTRAINT "content_item_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "content_item" ADD CONSTRAINT "content_item_memory_item_id_memory_item_id_fk" FOREIGN KEY ("memory_item_id") REFERENCES "public"."memory_item"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "content_item" ADD CONSTRAINT "content_item_partner_organization_id_organization_id_fk" FOREIGN KEY ("partner_organization_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

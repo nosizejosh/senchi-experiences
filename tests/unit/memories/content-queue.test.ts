@@ -40,9 +40,9 @@ describe('which photo may enter', () => {
     expect(whyNotPhoto(photo(), { today: '2027-03-16', afterDays: 3 })).toBeNull()
   })
   it('a guest is asked only about their own photo, while the queue is on', () => {
-    const p = { kind: 'photo', shelf: 'group', hidden: false, mine: true, themeSlug: 'lake-day-out', on: true }
+    const p = { kind: 'photo', shelf: 'group', hidden: false, stopped: false, mine: true, themeSlug: 'lake-day-out', on: true }
     expect(mayAskPhotoUse(p)).toBe(true)
-    for (const o of [{ on: false }, { mine: false }, { kind: 'clip' }, { shelf: 'partner' }, { hidden: true }, { themeSlug: 'funeral-weekend' }]) expect([o, mayAskPhotoUse({ ...p, ...o })]).toEqual([o, false])
+    for (const o of [{ on: false }, { mine: false }, { kind: 'clip' }, { shelf: 'partner' }, { hidden: true }, { stopped: true }, { themeSlug: 'funeral-weekend' }]) expect([o, mayAskPhotoUse({ ...p, ...o })]).toEqual([o, false])
   })
 })
 
@@ -72,7 +72,7 @@ describe('AI is always said', () => {
 describe('what can\'t be published', () => {
   it('good words can', () => {
     expect(problem({})).toBeNull()
-    expect(problem({ card: 'The best part is the hour after lunch.' })).toBeNull()
+    for (const card of ['The best part is the hour after lunch.', 'The first stop in the region is the pier.', 'A lake, a boat, and lunch by the river.', 'You\'ll want a hat on deck.', 'Bring a friend, or two.', 'It\'s 90 minutes to the island.', 'Lunch is at 1:30 pm.', 'Who would you take?']) expect([card, problem({ card })]).toEqual([card, null])
     expect(problem({ guide: 'Senchi Retreat is a walled garden. It is not on the lake.' })).toBeNull()
   })
   it.each([
@@ -93,6 +93,19 @@ describe('what can\'t be published', () => {
     ['a claim: safe', { guide: 'It is completely safe.' }],
     ['a claim: the best', { caption: 'The best cruise there is.' }],
     ['a claim: the only one', { caption: 'The only island cruise in Ghana.' }],
+    ['a claim with a curly mark', { caption: 'Ghana’s best afternoon.' }],
+    ['a claim: number-one', { caption: 'The number-one cruise.' }],
+    ['a claim: stars', { card: 'Five stars, every time.' }],
+    ['a claim: the only one here', { card: 'The only cruise on the Volta.' }],
+    ['words in single marks', { caption: '‘Best day of my life,’ she said.' }],
+    ['an offer in words', { card: 'Buy one get one this week.' }],
+    ['something thrown in', { card: 'Lunch thrown in.' }],
+    ['a price in words alone', { card: 'A day out at ninety-nine.' }],
+    ['another ending', { card: 'See dodiworld.africa for days.' }],
+    ['an address spelt out', { card: 'Look for dodi dot com.' }],
+    ['how the picture was made', { caption: 'No AI was used for this one.' }],
+    ['the retreat by the lake', { guide: 'The retreat is by the lake.' }],
+    ['a flat with a lake view', { guide: 'Every flat has a lake view.' }],
     ['the retreat on the water', { guide: 'Senchi Retreat is a waterfront stay.' }],
     ['a part that is empty', { card: '  ' }],
     ['a part that is too long', { caption: 'word '.repeat(R.captionWords + 1) }]
@@ -103,12 +116,18 @@ describe('what can\'t be published', () => {
     expect(problem({ caption: 'Kojo at the front of the boat.' }, ['Kojo'])).toMatch(/name of someone on the trip/)
     expect(problem({ caption: 'Lunch at Ama\'s Kitchen after the boat.' }, ['Ama'])).toBeNull()
     expect(problem({ caption: 'Full of grace, that boat.' }, ['Grace'])).toBeNull()
+    expect(problem({ caption: 'Hope for a breeze.' }, ['Hope'])).toBeNull()
+    for (const [caption, name] of [['The boat, and Hope at the front.', 'Hope'], ['There goes esi, first off the boat.', 'Esi'], ['ESI on deck.', 'Esi'], ['Jo at the rail.', 'Jo']] as const) expect([caption, problem({ caption }, [name])]).toEqual([caption, expect.stringMatching(/name of someone/)])
   })
   it('what a colleague says is in the picture has no names, no contacts, and says something', () => {
     expect(showsProblem('Two people at the rail of a boat', ['Kojo'])).toBeNull()
     expect(showsProblem('Kojo at the rail of a boat', ['Kojo'])).toMatch(/names/)
     expect(showsProblem('Ring 024 555 0177 about this', [])).toMatch(/phone numbers/)
     expect(showsProblem('A boat', [])).toMatch(/10 to 300/)
+    // The plan has forgotten its names: a name in two parts and an account are still seen, the place's own name isn't one
+    expect(showsProblem('Kwame Mensah and his daughter on a boat', [])).toMatch(/names/)
+    expect(showsProblem('Taken by @amak on a boat', [])).toMatch(/accounts/)
+    expect(showsProblem('A boat leaving for Dodi Island at noon', [], 'Dodi Island cruise')).toBeNull()
   })
 })
 

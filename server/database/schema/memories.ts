@@ -143,6 +143,8 @@ export const memoryItem = pgTable('memory_item', {
   publicOkWords: text('public_ok_words'),
   /** They said AI was used to make or change it: it is never used without saying so */
   publicOkAi: boolean('public_ok_ai').notNull().default(false),
+  /** Who else on the trip said Not in our story, each by their own id. While one is here it can't be allowed, whoever puts it back in the story: only they take their own out (D512) */
+  publicNoBy: uuid('public_no_by').array().notNull().default(sql`'{}'::uuid[]`),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -222,6 +224,8 @@ export const contentItem = pgTable('content_item', {
   shows: text('shows'),
   /** The parts, as the desk wrote them, then as they were approved */
   words: jsonb('words').$type<Record<string, string>>().notNull().default({}),
+  /** A person's change to them. An approval holds a fingerprint of the ones it is about, never the words, so they go when this row does */
+  edited: jsonb('edited').$type<Record<string, string>>(),
   /** What the desk wants a colleague to know. Never published */
   note: text('note'),
   /** One more each time it is written: a yes to an older writing finds nothing to do */
@@ -241,7 +245,7 @@ export const contentItem = pgTable('content_item', {
   uniqueIndex('content_item_photo_idx').on(t.memoryItemId).where(sql`${t.status} <> 'off'`),
   uniqueIndex('content_item_partner_idx').on(t.partnerOrganizationId).where(sql`${t.status} <> 'off'`),
   index('content_item_org_idx').on(t.organizationId, t.createdAt),
-  check('content_item_kind_check', sql`(${t.kind} = 'post' and ${t.memoryItemId} is not null and ${t.people} is not null and ${t.partnerOrganizationId} is null and ${t.productId} is null and ${t.photoId} is null) or (${t.kind} = 'kit' and ${t.memoryItemId} is null and ${t.people} is null and ${t.partnerOrganizationId} is not null and ${t.productId} is not null and ${t.photoId} is not null)`),
+  check('content_item_kind_check', sql`(${t.kind} = 'post' and ${t.memoryItemId} is not null and (${t.people} is not null or ${t.status} = 'off') and ${t.partnerOrganizationId} is null and ${t.productId} is null and ${t.photoId} is null) or (${t.kind} = 'kit' and ${t.memoryItemId} is null and ${t.people} is null and ${t.partnerOrganizationId} is not null and ${t.productId} is not null and ${t.photoId} is not null)`),
   check('content_item_made_check', sql`${t.made} in ('camera', 'ai_edited', 'ai_made')`),
   check('content_item_people_check', sql`${t.people} is null or (${t.people} = 'none' and ${t.peopleWhere} is null) or (${t.people} = 'agreed' and ${t.peopleWhere} is not null)`),
   check('content_item_status_check', sql`${t.status} in ('writing', 'written', 'ready', 'failed', 'off')`)

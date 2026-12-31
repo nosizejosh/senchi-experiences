@@ -40,6 +40,8 @@ export interface Kind {
   door: Door | null
   /** The fields an approver may change, for the page */
   fields?: Array<{ key: string, label: string, unit: 'pesewas', help: string }>
+  /** Where a yes is said when the inbox can't show what it is to: it then offers none, and says this */
+  there?: string
   look: (input: Record<string, unknown>) => Promise<Looked>
   edit?: (input: Record<string, unknown>, change: unknown) => Record<string, unknown>
   hold?: (tx: Tx, a: Approval, by: string) => Promise<Held>

@@ -46,7 +46,7 @@ function change() {
 }
 async function save() {
   const a = props.item.approval!
-  if (!await call('edit', `/api/admin/approvals/${a.id}/edit`, { seal: a.seal, change: { words: texts.value } })) return
+  if (!await call('edit', `${base.value}/words`, { seal: a.seal, words: texts.value })) return
   editing.value = false
   toast.add({ title: 'Changed. Read it, then approve it', color: 'success' })
   emit('changed')
@@ -116,7 +116,7 @@ async function share(text: string) {
         </div>
         <p v-if="item.stopped" class="text-sm text-error">{{ item.stopped }} What you already published can't be called back from here.</p>
         <template v-else>
-          <p v-if="item.people" class="text-sm text-muted">On record: {{ item.people }}.</p>
+          <p v-if="item.people" class="text-sm text-muted">On record: {{ item.people }}<template v-if="item.where"> (kept: {{ item.where }})</template>.</p>
           <p v-if="item.state === 'failed'" class="text-sm text-muted">The desk couldn't write it. Why is in System → AI desks. Try again, or take it out.</p>
           <p v-if="item.state === 'cut_off'" class="text-sm text-muted">The server stopped while it was being written. Write it again.</p>
           <p v-if="item.state === 'writing'" class="text-sm text-muted">Reload the page in a minute.</p>

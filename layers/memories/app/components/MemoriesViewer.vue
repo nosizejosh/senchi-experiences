@@ -98,6 +98,7 @@ function onKey(e: KeyboardEvent) {
           <button v-else-if="it.canTakeBack" type="button" class="chip on" :disabled="busy" @click="run('take_back')">Public use allowed · Take it back</button>
         </div>
         <p v-if="it.publicOk && !it.canTakeBack" class="note px-4 pt-2">{{ it.byName === 'a friend' ? 'A friend' : it.byName }} said this photo may be used publicly. If you don't want that, choose <b>Not in our story</b>: that stops it.</p>
+        <p v-if="it.publicStopped" class="note px-4 pt-2">Someone on the trip marked this photo Not in our story, so it can't be used publicly.</p>
         <p v-if="it.shelf === 'partner'" class="note px-4 pt-2">From your photographer, {{ it.byName }}. Only they can take it back.</p>
         <p v-if="it.hidden && !it.canUnhide" class="note px-4 pt-2">Someone marked it Not in our story. Only they, or an organiser, can put it back.</p>
         <p v-if="error" class="px-4 pt-2 text-sm font-bold" role="alert">{{ error }}</p>

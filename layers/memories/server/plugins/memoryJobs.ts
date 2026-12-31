@@ -1,4 +1,5 @@
 import type { PgBoss } from 'pg-boss'
+import { clearLeaversContent } from '../utils/contentQueuePhotos'
 import { MEMORY_ANNIVERSARY_QUEUE, MEMORY_RETENTION_QUEUE, runMemoryAnniversary, runMemoryRetention } from '../utils/memoryRetention'
 
 /**
@@ -17,6 +18,9 @@ export default defineNitroPlugin((nitroApp) => {
       await boss.work(MEMORY_RETENTION_QUEUE, async () => {
         const r = await runMemoryRetention()
         console.log(`[memories] ended ${r.albums} albums; ${r.items} items destroyed; ${r.failed} left for tomorrow`)
+        // The content queue's words for photos whose adder left the plan (#1101, D512)
+        const cleared = await clearLeaversContent()
+        if (cleared) console.log(`[memories] ${cleared} taken out of the content queue: whoever added them left`)
       })
       await boss.work(MEMORY_ANNIVERSARY_QUEUE, async () => {
         const r = await runMemoryAnniversary()

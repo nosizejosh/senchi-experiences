@@ -37,11 +37,10 @@ export function photoAsk(a: PhotoAbout, r: ContentQueueRules): ContentAsk {
 export function kitAsk(a: { partner: string, place: AskedPlace, picture: string }, r: ContentQueueRules): ContentAsk {
   const question = clean([
     `Write the message ${a.partner} can send to its own customers, now that ${a.place.name} can be booked on our site.`,
-    `It goes with a picture: ${ended(a.picture) || a.place.name}.`,
-    'The page of what they offer is above.',
+    'The page of what they offer is above, and what the picture that goes with it shows.',
     `At most ${r.kitWords} words in MESSAGE.`
   ].join(' '))
-  const outside = [{ what: 'the page of what they offer', text: pageOf(a.place) }]
+  const outside = [{ what: 'the page of what they offer', text: pageOf(a.place) }, { what: 'what their picture shows, in their words', text: ended(a.picture) || a.place.name }]
   return { prompt: 'growth.kit', question, outside, known: [question, ...outside.map(o => o.text)].join('\n') }
 }
 /** Said once when what it wrote can't be kept */

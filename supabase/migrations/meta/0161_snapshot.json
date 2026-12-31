@@ -1,5 +1,5 @@
 {
-  "id": "274fac37-bfbe-4111-a8f9-03745ff8defb",
+  "id": "2ebe9274-13c3-4712-816b-56db5ebd6018",
   "prevId": "e02b3bba-1199-4537-98b1-9b7e872d0c21",
   "version": "7",
   "dialect": "postgresql",
@@ -14595,6 +14595,12 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
+        "edited": {
+          "name": "edited",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "note": {
           "name": "note",
           "type": "text",
@@ -14814,7 +14820,7 @@
       "checkConstraints": {
         "content_item_kind_check": {
           "name": "content_item_kind_check",
-          "value": "(\"content_item\".\"kind\" = 'post' and \"content_item\".\"memory_item_id\" is not null and \"content_item\".\"people\" is not null and \"content_item\".\"partner_organization_id\" is null and \"content_item\".\"product_id\" is null and \"content_item\".\"photo_id\" is null) or (\"content_item\".\"kind\" = 'kit' and \"content_item\".\"memory_item_id\" is null and \"content_item\".\"people\" is null and \"content_item\".\"partner_organization_id\" is not null and \"content_item\".\"product_id\" is not null and \"content_item\".\"photo_id\" is not null)"
+          "value": "(\"content_item\".\"kind\" = 'post' and \"content_item\".\"memory_item_id\" is not null and (\"content_item\".\"people\" is not null or \"content_item\".\"status\" = 'off') and \"content_item\".\"partner_organization_id\" is null and \"content_item\".\"product_id\" is null and \"content_item\".\"photo_id\" is null) or (\"content_item\".\"kind\" = 'kit' and \"content_item\".\"memory_item_id\" is null and \"content_item\".\"people\" is null and \"content_item\".\"partner_organization_id\" is not null and \"content_item\".\"product_id\" is not null and \"content_item\".\"photo_id\" is not null)"
         },
         "content_item_made_check": {
           "name": "content_item_made_check",
@@ -15154,6 +15160,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "public_no_by": {
+          "name": "public_no_by",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::uuid[]"
         },
         "created_at": {
           "name": "created_at",

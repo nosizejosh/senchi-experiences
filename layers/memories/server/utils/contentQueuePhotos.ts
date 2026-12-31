@@ -1,5 +1,5 @@
-import { and, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm'
-import { contentItem, groupMember, groupPlan, memoryItem, memoryMember, product, theme } from '~~/server/database/schema'
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
+import { contentItem, groupMember, groupTraveller, groupPlan, memoryItem, memoryMember, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { albumStateOf, albumToday } from './memoryData'
 import { memoryStorage } from './memoryStore'
@@ -60,8 +60,10 @@ export async function photosToWrite(afterDays: number, most = 60) {
 
 /** The first names of the people on the trip, while the plan keeps them: no words may hold one */
 export async function namesOnTrip(p: Pick<AllowedPhoto, 'groupId' | 'surprise'>): Promise<string[]> {
-  const rows = await getAdminDB().select({ name: groupMember.firstName }).from(groupMember).where(eq(groupMember.groupId, p.groupId))
-  return [...new Set([...rows.map(r => r.name), p.surprise?.forName].filter((n): n is string => !!n && n !== 'Guest'))]
+  const db = getAdminDB()
+  // The list too: people somebody else put down, children among them
+  const [members, listed] = await Promise.all([db.select({ name: groupMember.firstName }).from(groupMember).where(eq(groupMember.groupId, p.groupId)), db.select({ name: groupTraveller.firstName }).from(groupTraveller).where(eq(groupTraveller.groupId, p.groupId))])
+  return [...new Set([...[...members, ...listed].map(r => r.name), p.surprise?.forName].filter((n): n is string => !!n && n !== 'Guest'))]
 }
 
 /** What is on sale at the stop it was taken at; null when it was at none, or it isn't on sale any more */
@@ -75,11 +77,21 @@ export async function placeOfPhoto(stop: string | null) {
 /** An allowed photo's bytes from the album's own store */
 export const photoBytes = async (p: Pick<AllowedPhoto, 'objectKey' | 'smallKey'>, small = false) => (await memoryStorage()).read(small && p.smallKey ? p.smallKey : p.objectKey)
 
+/** What an item is once it is out of the queue: nothing written, and nothing about who is in the picture */
+export const GONE = { status: 'off' as const, words: {}, edited: null, note: null, shows: null, people: null, peopleWhere: null }
+
 /**
  * Whoever added it took it back, or someone on the trip marked it Not in our
- * story: what was written for it goes, words and all, ready or not. An
- * approval still waiting for it finds nothing to do and is closed.
+ * story: what was written for it goes, words and all, ready or not. Its
+ * approval never held them, and one still waiting finds nothing to do.
  */
 export async function stopContentFor(memoryItemId: string) {
-  await getAdminDB().update(contentItem).set({ status: 'off', words: {}, note: null, shows: null }).where(and(eq(contentItem.memoryItemId, memoryItemId), ne(contentItem.status, 'off')))
+  await getAdminDB().update(contentItem).set(GONE).where(and(eq(contentItem.memoryItemId, memoryItemId), ne(contentItem.status, 'off')))
+}
+
+/** Each night, with the albums' own job: the words for photos whose adder has left the plan. They were out of use the moment they left (`photoNow()`) */
+export async function clearLeaversContent(): Promise<number> {
+  const db = getAdminDB()
+  const left = db.select({ id: memoryItem.id }).from(memoryItem).innerJoin(memoryMember, eq(memoryMember.id, memoryItem.memberId)).innerJoin(groupMember, eq(groupMember.id, memoryMember.groupMemberId)).where(isNotNull(groupMember.leftAt))
+  return (await db.update(contentItem).set(GONE).where(and(ne(contentItem.status, 'off'), inArray(contentItem.memoryItemId, left))).returning({ id: contentItem.id })).length
 }

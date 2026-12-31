@@ -11,15 +11,15 @@ import { staffDeskExec } from '../../../concierge/server/utils/deskTools'
 import { leaveTask } from '../../../concierge/server/utils/deskTasks'
 import { AI_REFUSALS } from '../../../concierge/shared/utils/aiDesks'
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
-import { askApproval, decline, nudge } from '../../../rules/server/approvals/approvals'
+import { askApproval, decline, edit as editApproval, nudge } from '../../../rules/server/approvals/approvals'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { contentFileName, contentProblem, contentCopies, pictureMadeAllowed, CONTENT_PARTS, readContent, showsProblem, type ContentWords, type PictureMade } from '../../shared/utils/contentQueue'
 import { CONTENT_QUEUE_RULES, type ContentQueueRules } from '../../shared/utils/contentQueueRules'
 import { sniffMemoryType } from '../../shared/utils/memories'
 import { againWords, type ContentAsk } from '../lib/contentQueueWork'
-import { contentPeopleWords, siteAddress, sourceOf, type Item, type Source } from './contentQueueApproval'
+import { contentPeopleWords, siteAddress, sourceOf, wordsOf, wordsPrint, type Item, type Source } from './contentQueueApproval'
 import { kitBytes, kitNow, partnersWithoutKit } from './contentQueueKits'
-import { namesOnTrip, photoBytes, photoNow, photosToWrite, placeOfPhoto } from './contentQueuePhotos'
+import { GONE, namesOnTrip, photoBytes, photoNow, photosToWrite, placeOfPhoto } from './contentQueuePhotos'
 
 /**
  * The content queue (#1101, D512, D513): a person picks a photo a guest
@@ -104,7 +104,7 @@ async function write(d: Item, by: string, rules: ContentQueueRules): Promise<{ i
       await leaveTask({ desk: 'growth', why: 'drafted', title: d.kind === 'kit' ? 'Write a launch kit by hand' : 'Write a photo\'s words by hand', note: `${w.problem} It is in System → Content queue.`, about: about(d) })
       throw new ContentError(422, `What it wrote broke a rule twice, so it was thrown away. ${w.problem} ${d.version ? 'The words you had are still here.' : LEFT}`)
     }
-    const [done] = await db.update(contentItem).set({ status: 'written', words: w.words, note: w.note, version: sql`${contentItem.version} + 1`, approvalId: null }).where(mine).returning()
+    const [done] = await db.update(contentItem).set({ status: 'written', words: w.words, edited: null, note: w.note, version: sql`${contentItem.version} + 1`, approvalId: null }).where(mine).returning()
     // Taken back while it was being written: its words are thrown away
     if (!done) throw new ContentError(409, 'It was taken out of the queue while it was being written.')
     await trace({ action: 'content.written', level: 'platform', userId: by, subject: about(d), facts: { kind: d.kind, photo: d.memoryItemId ?? d.photoId, partner: d.partnerOrganizationId, version: done.version } })
@@ -120,13 +120,10 @@ async function write(d: Item, by: string, rules: ContentQueueRules): Promise<{ i
 
 async function putInInbox(d: Item) {
   const db = getAdminDB()
-  const why = [
-    d.kind === 'kit' ? 'A new partner has something on sale and no launch kit.' : 'Whoever added this photo said it may be used publicly.',
-    ...(d.shows ? [`A colleague says it shows: ${d.shows}`] : []),
-    ...(d.note ? [`The desk says: ${d.note}`] : [])
-  ]
+  // Never what is in the picture, nor the words: this is kept, and emailed
+  const why = [d.kind === 'kit' ? 'A new partner has something on sale and no launch kit.' : 'Whoever added this photo said it may be used publicly.']
   let id: string | undefined
-  try { id = (await askApproval({ kind: 'content', input: { item: d.id, version: d.version, words: d.words }, why, source: 'desk', desk: 'growth' }))?.id }
+  try { id = (await askApproval({ kind: 'content', input: { item: d.id, version: d.version, words: wordsPrint(d, d.words) }, why, source: 'desk', desk: 'growth' }))?.id }
   catch (e) {
     const x = e as { statusCode?: number, statusMessage?: string }
     if (x.statusCode !== 409) throw e
@@ -143,8 +140,8 @@ export async function draftPhoto(photoId: string, given: { shows: string, people
   const rules = await rulesOn()
   const p = await photoNow(photoId, rules.afterDays)
   if ('why' in p) throw new ContentError(409, p.why)
-  const names = await namesOnTrip(p.photo)
-  const bad = showsProblem(given.shows, names)
+  const [names, place] = await Promise.all([namesOnTrip(p.photo), placeOfPhoto(p.photo.stop)])
+  const bad = showsProblem(given.shows, names, place?.name)
   if (bad) throw new ContentError(422, bad)
   if (!pictureMadeAllowed(given.made, p.photo.publicOkAi)) throw new ContentError(422, 'Whoever added it says AI was used to make or change it, so it can\'t be "A photo, no AI".')
   const where = given.people === 'agreed' ? given.peopleWhere?.trim() ?? '' : null
@@ -174,7 +171,7 @@ export async function draftKit(given: { partner: string, product: string, photo:
 export async function writeContentAgain(id: string, by: string) {
   const rules = await rulesOn()
   const was = await itemOf(id)
-  const [d] = await getAdminDB().update(contentItem).set({ status: 'writing', askedBy: by })
+  const [d] = await getAdminDB().update(contentItem).set({ status: 'writing', askedBy: by, ...await asChanged(was) })
     .where(and(eq(contentItem.id, id), or(inArray(contentItem.status, ['written', 'failed']), and(eq(contentItem.status, 'writing'), lt(contentItem.updatedAt, new Date(Date.now() - CUT_OFF_MS)))))).returning()
   if (!d) throw new ContentError(409, was.status === 'ready' ? 'It is approved already. Take it out of the queue to start again.' : 'It is being written. Reload the page in a minute.')
   // The yes the old words waited for goes with them. Answered a moment ago: nothing is left to close
@@ -188,14 +185,37 @@ export async function askContentAgain(id: string) {
   const d = await itemOf(id)
   const [a] = d.approvalId ? await getAdminDB().select({ status: approval.status }).from(approval).where(eq(approval.id, d.approvalId)).limit(1) : []
   if (d.status !== 'written' || (a && ['waiting', 'doing'].includes(a.status))) throw new ContentError(409, 'It doesn\'t need asking for again. Reload the page.')
-  await putInInbox(d)
+  const [now] = await getAdminDB().update(contentItem).set(await asChanged(d)).where(and(eq(contentItem.id, d.id), eq(contentItem.status, 'written'))).returning()
+  if (now) await putInInbox(now)
   return { asked: true }
+}
+
+/** A person's change is kept as the words from here on: asked for or written again, it isn't lost */
+async function asChanged(d: Item): Promise<Pick<Item, 'words' | 'edited'>> {
+  const [a] = d.approvalId ? await getAdminDB().select({ input: approval.input }).from(approval).where(eq(approval.id, d.approvalId)).limit(1) : []
+  return { words: (a && wordsOf(d, a.input.words)) || d.words, edited: null } as Pick<Item, 'words' | 'edited'>
+}
+
+/**
+ * A person's change, held to the same rules (`look()`). The words are kept here
+ * and the approval is given their fingerprint, by its own `edit()`: a stop
+ * between the two leaves it about the words it was about
+ */
+export async function changeContentWords(id: string, seal: string, given: Record<string, string>, by: string) {
+  await rulesOn()
+  const d = await itemOf(id)
+  const words = Object.fromEntries((CONTENT_PARTS[d.kind] as readonly string[]).map(k => [k, given[k]?.trim() ?? '']))
+  if (Object.values(words).some(w => !w)) throw new ContentError(400, 'Send every part, none of them empty.')
+  if (d.status !== 'written' || !d.approvalId) throw new ContentError(409, 'It isn\'t waiting for a yes. Reload the page.')
+  const [kept] = await getAdminDB().update(contentItem).set({ ...await asChanged(d), edited: words }).where(and(eq(contentItem.id, id), eq(contentItem.status, 'written'), eq(contentItem.updatedAt, d.updatedAt))).returning({ id: contentItem.id })
+  if (!kept) throw new ContentError(409, 'Somebody changed it since you opened it. Reload the page.')
+  return editApproval(d.approvalId, seal, { words: wordsPrint(d, words) }, by)
 }
 
 /** Out of the queue, words and all. The photo stays in its album, allowed, and can be picked again */
 export async function takeContentOut(id: string, by: string) {
   const d = await itemOf(id)
-  const [done] = await getAdminDB().update(contentItem).set({ status: 'off', words: {}, note: null, shows: null }).where(and(eq(contentItem.id, id), ne(contentItem.status, 'off'))).returning({ id: contentItem.id })
+  const [done] = await getAdminDB().update(contentItem).set(GONE).where(and(eq(contentItem.id, id), ne(contentItem.status, 'off'))).returning({ id: contentItem.id })
   if (!done) return { ok: true }
   if (d.approvalId && d.status === 'written') await decline(d.approvalId, 'Taken out of the queue', by).catch(() => {})
   await trace({ action: 'content.taken_out', level: 'platform', userId: by, subject: about(d), facts: { kind: d.kind, was: d.status } })
@@ -232,13 +252,16 @@ export async function pictureToDownload(id: string, by: string): Promise<{ name:
 }
 
 /** An allowed photo, for the person who decides what to do with it. Never one that isn't allowed, whatever its address */
-export async function photoToSee(id: string, small: boolean): Promise<{ type: string, bytes: Uint8Array }> {
+export async function photoToSee(id: string, small: boolean): Promise<{ type: string, name: string, bytes: Uint8Array }> {
   await rulesOn()
   const p = await photoNow(id)
   if ('why' in p) throw new ContentError(404, p.why)
   const bytes = await photoBytes(p.photo, small)
   if (!bytes) throw new ContentError(404, 'The photo isn\'t there any more.')
-  return { type: sniffMemoryType(bytes) ?? 'application/octet-stream', bytes }
+  // Saved from the page, it says what it is: nobody has approved it, and AI where anyone said so
+  const [d] = await getAdminDB().select({ made: contentItem.made }).from(contentItem).where(and(eq(contentItem.memoryItemId, id), ne(contentItem.status, 'off'))).limit(1)
+  const made = d?.made ?? (p.photo.publicOkAi ? 'ai_edited' as const : 'camera' as const)
+  return { type: sniffMemoryType(bytes) ?? 'application/octet-stream', name: contentFileName({ about: 'not-approved', made, id }), bytes }
 }
 
 /* ---------- The page ---------- */
@@ -250,7 +273,7 @@ export async function contentQueuePage(by: string) {
   const [state, rows, [me], toWrite, partners] = await Promise.all([
     deskState('growth'),
     db.select({ d: contentItem, a: approval, partner: organization.name }).from(contentItem).leftJoin(approval, eq(approval.id, contentItem.approvalId)).leftJoin(organization, eq(organization.id, contentItem.partnerOrganizationId))
-      .where(and(eq(contentItem.organizationId, await platformId()), ne(contentItem.status, 'off'))).orderBy(desc(contentItem.updatedAt)).limit(100),
+      .where(and(eq(contentItem.organizationId, await platformId()), ne(contentItem.status, 'off'))).orderBy(sql`${contentItem.status} = 'ready'`, desc(contentItem.updatedAt)).limit(200),
     db.select({ twoStep: userTable.twoFactorEnabled }).from(userTable).where(eq(userTable.id, by)).limit(1),
     // Off, nobody looks at a guest's photo, not even its first line
     on ? photosToWrite(rules.afterDays) : { photos: [], more: 0, early: 0 },
@@ -261,20 +284,21 @@ export async function contentQueuePage(by: string) {
     const stopped = 'why' in s ? s.why : null
     const waits = d.status === 'written' && a?.status === 'waiting' && a.expiresAt > new Date()
     // What waits is the approval's own words, changed or not
-    const now = (waits ? (a.input as { words: ContentWords }).words : d.words) as ContentWords
+    const now = (a && d.status === 'written' ? wordsOf(d, a.input.words) : null) ?? d.words as ContentWords
     return {
       id: d.id, kind: d.kind, at: d.updatedAt.toISOString(), stopped, partner,
       title: d.kind === 'kit' ? `Launch kit: ${partner}` : 'Guest\'s photo',
       place: 'why' in s ? null : s.kit?.name ?? s.ask.outside[0]?.text.split('\n')[0] ?? null,
-      picture: stopped ? null : d.kind === 'kit' ? (s as Source).kit!.photo.src : on ? `/api/admin/content-queue/photos/${d.memoryItemId}` : null,
-      made: d.made, people: contentPeopleWords(d), shows: d.shows, note: d.note,
+      picture: stopped ? null : d.kind === 'kit' ? (s as Source).kit!.photo.src : on ? `/api/admin/content-queue/photos/${d.memoryItemId}?small=1` : null,
+      made: d.made, people: contentPeopleWords(d), where: d.peopleWhere, shows: stopped ? null : d.shows, note: stopped ? null : d.note,
       state: d.status === 'writing' && d.updatedAt.getTime() < Date.now() - CUT_OFF_MS ? 'cut_off' as const : d.status !== 'written' ? d.status : waits || a?.status === 'doing' ? 'waiting' as const : a?.status === 'declined' ? 'declined' as const : a?.status === 'withdrawn' ? 'withdrawn' as const : 'ran_out' as const,
-      parts: (CONTENT_PARTS[d.kind] as readonly (keyof ContentWords)[]).flatMap(key => now[key] ? [{ key, text: now[key]! }] : []),
+      // Stopped, nothing of it is shown again
+      parts: stopped ? [] : (CONTENT_PARTS[d.kind] as readonly (keyof ContentWords)[]).flatMap(key => now[key] ? [{ key, text: now[key]! }] : []),
       // Whole, with the line about AI and our link: only once somebody said yes, and only while it may still be used
       copies: d.status === 'ready' && !('why' in s) && on ? contentCopies(d.kind, now, d.made, s.links) : [],
       file: d.status === 'ready' && !('why' in s) ? contentFileName({ about: s.about, made: d.made, id: d.id }) : null,
       reason: a?.status === 'declined' ? a.reason : null, usedAt: d.usedAt?.toISOString() ?? null,
-      approval: waits ? { id: a.id, seal: a.seal, cannot: a.now?.short ? a.will.split('\n')[0]! : null, expiresAt: a.expiresAt.toISOString(), changed: !!a.firstInput } : null
+      approval: waits ? { id: a.id, seal: a.seal, cannot: a.now?.cant ? a.will.split('\n')[0]! : null, expiresAt: a.expiresAt.toISOString(), changed: !!a.firstInput } : null
     }
   }))
   const places = new Map(await Promise.all([...new Set(toWrite.photos.map(p => p.stop))].map(async s => [s, (await placeOfPhoto(s))?.name ?? null] as const)))

@@ -8,7 +8,7 @@
  */
 import type { ContentQueuePage } from '../../../../../server/utils/contentQueue'
 
-const { data, refresh, pending, error } = await useFetch<AdminContentQueuePage>('/api/admin/content-queue', { key: 'admin-content-queue' })
+const { data, refresh, pending, error } = await useFetch<ContentQueuePage>('/api/admin/content-queue', { key: 'admin-content-queue' })
 type Photo = ContentQueuePage['photos'][number]
 type Partner = ContentQueuePage['partners'][number]
 const photo = ref<Photo | null>(null)

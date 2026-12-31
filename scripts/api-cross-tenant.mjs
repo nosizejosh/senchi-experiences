@@ -176,7 +176,7 @@ try {
   const drafted = await q(`SELECT 1 FROM sales_draft WHERE lead_id = $1 UNION ALL SELECT 1 FROM sales_card WHERE lead_id = $1`, [made.leadId])
   check(leads.length === 1 && leads[0].stage === 'found' && !drafted.length, `and the pipeline is as it was (${JSON.stringify(leads)}, ${drafted.length} drafts)`)
   // The content queue (#1101, D512): a host's owner sees no guest's photo and no kit, by any address
-  for (const [m, path, body] of [['GET', ''], ['GET', `/photos/${randomUUID()}`], ['POST', `/photos/${randomUUID()}/draft`, { shows: 'Two people on a boat', people: 'none', made: 'camera' }], ['POST', '/kits', { partner: randomUUID(), product: randomUUID(), photo: randomUUID(), made: 'camera' }], ['GET', `/items/${randomUUID()}/picture`], ...['again', 'ask', 'out', 'used'].map(w => ['POST', `/items/${randomUUID()}/${w}`])]) {
+  for (const [m, path, body] of [['GET', ''], ['GET', `/photos/${randomUUID()}`], ['POST', `/photos/${randomUUID()}/draft`, { shows: 'Two people on a boat', people: 'none', made: 'camera' }], ['POST', '/kits', { partner: randomUUID(), product: randomUUID(), photo: randomUUID(), made: 'camera' }], ['GET', `/items/${randomUUID()}/picture`], ['POST', `/items/${randomUUID()}/words`, { seal: 'x', words: { caption: 'XT taken' } }], ...['again', 'ask', 'out', 'used'].map(w => ['POST', `/items/${randomUUID()}/${w}`])]) {
     r = await b.call(m, `/api/admin/content-queue${path}`, body)
     check(r.status === 403, `${m} the content queue${path && ` ${path.split('/').filter(p => p && !/^[0-9a-f-]{36}$/.test(p)).join('/')}`} → 403 (got ${r.status})`)
   }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { contentItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -5,7 +6,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { z } from '../../../shared/app/utils/zod'
 import { trace } from '../../../activity/server/utils/trace'
 import type { Kind } from '../../../rules/server/approvals/kinds'
-import { contentProblem, contentCopies, kitLink, pictureMadeAllowed, PICTURE_MADE_WORDS, CONTENT_PARTS, postLink, type ContentWords } from '../../shared/utils/contentQueue'
+import { contentProblem, kitLink, pictureMadeAllowed, PICTURE_MADE_WORDS, CONTENT_PARTS, postLink, type ContentWords } from '../../shared/utils/contentQueue'
 import { CONTENT_QUEUE_RULES, type ContentQueueRules } from '../../shared/utils/contentQueueRules'
 import { kitAsk, photoAsk, type ContentAsk } from '../lib/contentQueueWork'
 import { kitNow, type KitNow } from './contentQueueKits'
@@ -48,16 +49,21 @@ export async function sourceOf(d: Item, rules: ContentQueueRules): Promise<Sourc
   return { about: k.kit.slug, theme: '', names: [], photo: null, kit: k.kit, guestSaidAi: false, links: { social: link, whatsapp: link }, ask: kitAsk({ partner: k.kit.partner, place: k.kit, picture: k.kit.photo.alt }, rules) }
 }
 
-const contentInput = z.object({ item: z.uuid(), version: z.number().int().min(1), words: z.record(z.string(), z.string().max(4000)) })
-const only = (d: Item, words: Record<string, string>): ContentWords => Object.fromEntries((CONTENT_PARTS[d.kind] as readonly string[]).map(p => [p, words[p]?.trim() ?? '']))
+/** `words` is their fingerprint: an approval, its history and its emails never hold the words, so a guest's no leaves none behind */
+const contentInput = z.object({ item: z.uuid(), version: z.number().int().min(1), words: z.string().regex(/^[0-9a-f]{64}$/) })
+export const wordsPrint = (d: Pick<Item, 'kind'>, w: Record<string, string>) => createHash('sha256').update(JSON.stringify((CONTENT_PARTS[d.kind] as readonly string[]).map(p => w[p] ?? ''))).digest('hex')
+/** The words an approval is about: a person's change, or as they were */
+export const wordsOf = (d: Item, print: unknown): ContentWords | null => ([d.edited, d.words].find(w => w && wordsPrint(d, w) === print) as ContentWords | undefined) ?? null
 /** Off, nothing is approved. The words, the photo and the permission wait as they are */
 const OFF = 'The content queue is switched off, so it can\'t be approved. Switch it on in System → Content queue, or decline it.'
 
-export const contentPeopleWords = (d: Pick<Item, 'kind' | 'people' | 'peopleWhere'>) => d.kind === 'kit' ? null : d.people === 'none' ? 'nobody in the photo can be recognised' : `everyone who can be recognised in the photo has agreed in writing, a parent for a child (kept: ${d.peopleWhere})`
+export const contentPeopleWords = (d: Pick<Item, 'kind' | 'people'>) => d.kind === 'kit' || !d.people ? null : d.people === 'none' ? 'nobody in the photo can be recognised' : 'everyone who can be recognised in the photo has agreed in writing, a parent for a child'
 
 export const contentKind: Kind = {
   label: 'Words and a picture to publish',
   door: 'publish',
+  // The inbox shows neither the picture nor the words, so it offers no Approve. The queue's own page shows both, and does
+  there: 'Approve it in System → Content queue, where the picture and the words are.',
   async look(input) {
     const { item, version, words } = contentInput.parse(input)
     const nothing = (why: string) => ({ title: 'Words and a picture to publish', will: '', now: null, nothing: why })
@@ -69,33 +75,34 @@ export const contentKind: Kind = {
     const rules = await rulesNow(CONTENT_QUEUE_RULES)
     const s = await sourceOf(d, rules)
     if ('why' in s) return nothing(s.why)
+    const w = wordsOf(d, words)
+    if (!w) return nothing('The words were changed since.')
     const title = d.kind === 'kit' ? `A launch kit for ${s.kit!.partner}` : `A guest's photo${s.about === s.theme ? '' : ` at ${s.ask.outside[0]!.text.split('\n')[0]}`}`
-    const said = contentCopies(d.kind, only(d, words), d.made, s.links).map(c => `${c.label}:\n${c.text}`).join('\n\n')
-    const now = { item, version, made: d.made, people: d.people, where: d.peopleWhere, picture: d.memoryItemId ?? d.photoId, allowedAt: s.photo?.publicOkAt?.toISOString() ?? null, links: s.links }
-    if (rules.switch !== 'on') return { title, will: `${OFF}\n\n${said}`, now: { ...now, short: true }, cant: OFF }
-    // As long as it was when it was written, whatever the lengths are set to since
-    const bad = contentProblem(d.kind, only(d, words), { rules: longest(rules), known: s.ask.known, names: s.names })
-    if (bad) return { title, will: `${bad} Change it in System → Content queue, or decline it.\n\n${said}`, now: { ...now, short: true }, cant: bad }
+    const stands = createHash('sha256').update(JSON.stringify([d.made, d.people, d.peopleWhere, d.memoryItemId ?? d.photoId, s.photo?.publicOkAt?.toISOString() ?? null, s.links])).digest('hex')
+    const now = { item, version, stands }
+    const cant = rules.switch !== 'on' ? OFF : contentProblem(d.kind, w, { rules: longest(rules), known: s.ask.known, names: s.names })
+    if (cant) return { title, will: `${cant}${cant === OFF ? '' : ' Change it in System → Content queue, or decline it.'}`, now: { ...now, cant: true }, cant }
     return {
       title,
       will: [
-        `Look at the picture first, in System → Content queue. ${d.kind === 'post' ? `By approving you say that ${contentPeopleWords(d)}, and that it is "${PICTURE_MADE_WORDS[d.made]}".` : `By approving you say that the picture is "${PICTURE_MADE_WORDS[d.made]}".`}`,
-        `It is then ready to download and copy. Nothing is posted or sent: ${d.kind === 'kit' ? 'you give it to the partner yourself' : 'you post it yourself'}.`,
-        said
+        d.kind === 'post' ? `By approving you say that ${contentPeopleWords(d)}, and that it is "${PICTURE_MADE_WORDS[d.made]}".` : `By approving you say that the picture is "${PICTURE_MADE_WORDS[d.made]}".`,
+        `It is then ready to download and copy. Nothing is posted or sent: ${d.kind === 'kit' ? 'you give it to the partner yourself' : 'you post it yourself'}.`
       ].join('\n\n'),
       now
     }
   },
   edit(input, change) {
-    const was = contentInput.parse(input)
     const next = contentInput.pick({ words: true }).safeParse(change)
-    if (!next.success || Object.keys(was.words).some(k => !next.data.words[k]?.trim())) throw createError({ statusCode: 400, statusMessage: 'Send every part, none of them empty.' })
-    return { ...was, words: Object.fromEntries(Object.keys(was.words).map(k => [k, next.data.words[k]!.trim()])) }
+    if (!next.success) throw createError({ statusCode: 400, statusMessage: 'Change the words in System → Content queue.' })
+    return { ...contentInput.parse(input), words: next.data.words }
   },
   async act(a, by) {
     const { item, version, words } = contentInput.parse(a.input)
-    const [done] = await getAdminDB().update(contentItem).set({ status: 'ready', words, readyBy: by, readyAt: new Date() })
-      .where(and(eq(contentItem.id, item), eq(contentItem.status, 'written'), eq(contentItem.version, version), eq(contentItem.approvalId, a.id))).returning()
+    const db = getAdminDB()
+    const [d] = await db.select().from(contentItem).where(eq(contentItem.id, item)).limit(1)
+    const w = d && wordsOf(d, words)
+    const [done] = !w ? [] : await db.update(contentItem).set({ status: 'ready', words: w, edited: null, readyBy: by, readyAt: new Date() })
+      .where(and(eq(contentItem.id, item), eq(contentItem.status, 'written'), eq(contentItem.version, version), eq(contentItem.approvalId, a.id), eq(contentItem.updatedAt, d.updatedAt))).returning()
     if (!done) return { status: 'failed', result: 'It was taken back or written again meanwhile. Open System → Content queue.' }
     await trace({ action: 'content.ready', level: 'platform', userId: by, subject: { type: 'content_item', id: done.id }, facts: { kind: done.kind, photo: done.memoryItemId ?? done.photoId, partner: done.partnerOrganizationId } })
     return READY

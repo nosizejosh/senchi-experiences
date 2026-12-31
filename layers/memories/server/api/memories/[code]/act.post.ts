@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { memoryHeart, memoryItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest } from '~~/server/utils/rateLimit'
@@ -54,22 +54,24 @@ export default defineEventHandler(async (event) => {
   else if (what === 'hide') {
     // Already hidden: whoever set it stays the one who may undo it
     if (!item.hiddenFromStory) await db.update(memoryItem).set({ hiddenFromStory: true, hiddenBy: a.me.id }).where(and(eq(memoryItem.id, item.id), eq(memoryItem.hiddenFromStory, false)))
-    // Someone doesn't want it seen: whoever added it would have to say yes again, once that is settled (D512)
-    await db.update(memoryItem).set({ publicOkAt: null, publicOkWords: null, publicOkAi: false }).where(and(eq(memoryItem.id, item.id), isNotNull(memoryItem.publicOkAt)))
+    // Someone doesn't want it seen. An organiser may put it back in the story, but not in the queue: each lifts only their own no (D512)
+    if (item.memberId !== a.me.id) await db.update(memoryItem).set({ publicNoBy: sql`array_append(array_remove(${memoryItem.publicNoBy}, ${a.me.id}::uuid), ${a.me.id}::uuid)` }).where(eq(memoryItem.id, item.id))
+    const [stopped] = await db.update(memoryItem).set({ publicOkAt: null, publicOkWords: null, publicOkAi: false }).where(and(eq(memoryItem.id, item.id), isNotNull(memoryItem.publicOkAt))).returning({ id: memoryItem.id })
     await stopContentFor(item.id)
+    if (stopped) await trace({ action: 'memory.public_stopped', level: 'platform', subject: { type: 'memory_item', id: item.id }, facts: { group: a.group.id, member: a.me.id } })
   }
   else if (what === 'unhide') {
     if (item.hiddenFromStory && !organiser && item.hiddenBy !== a.me.id) throw createError({ statusCode: 403, statusMessage: MEMORY_WORDS.notYourMark })
-    await db.update(memoryItem).set({ hiddenFromStory: false, hiddenBy: null }).where(eq(memoryItem.id, item.id))
+    await db.update(memoryItem).set({ hiddenFromStory: false, hiddenBy: null, publicNoBy: sql`array_remove(${memoryItem.publicNoBy}, ${a.me.id}::uuid)` }).where(eq(memoryItem.id, item.id))
   }
   else if (what === 'allow') {
     if (item.memberId !== a.me.id) throw createError({ statusCode: 403, statusMessage: MEMORY_WORDS.notYourYes })
     const { switch: on } = await rulesNow(CONTENT_QUEUE_RULES)
-    if (!mayAskPhotoUse({ kind: item.kind, shelf: item.shelf, hidden: item.hiddenFromStory, mine: true, themeSlug: a.group.themeSlug, on: on === 'on' })) throw createError({ statusCode: 409, statusMessage: MEMORY_WORDS.cantAllow })
+    if (!mayAskPhotoUse({ kind: item.kind, shelf: item.shelf, hidden: item.hiddenFromStory, stopped: item.publicNoBy.length > 0, mine: true, themeSlug: a.group.themeSlug, on: on === 'on' })) throw createError({ statusCode: 409, statusMessage: MEMORY_WORDS.cantAllow })
     // A page open since before the words changed: they read others
     if (body?.words !== PHOTO_USE_VERSION || typeof body.ai !== 'boolean') throw createError({ statusCode: 409, statusMessage: MEMORY_WORDS.readAgain })
     const [said] = await db.update(memoryItem).set({ publicOkAt: new Date(), publicOkWords: PHOTO_USE_VERSION, publicOkAi: body.ai })
-      .where(and(eq(memoryItem.id, item.id), eq(memoryItem.hiddenFromStory, false), isNull(memoryItem.publicOkAt))).returning({ id: memoryItem.id })
+      .where(and(eq(memoryItem.id, item.id), eq(memoryItem.hiddenFromStory, false), sql`cardinality(${memoryItem.publicNoBy}) = 0`, isNull(memoryItem.publicOkAt))).returning({ id: memoryItem.id })
     if (said) await trace({ action: 'memory.public_allowed', level: 'platform', subject: { type: 'memory_item', id: item.id }, facts: { group: a.group.id, member: a.me.id } })
   }
   else if (what === 'take_back') {

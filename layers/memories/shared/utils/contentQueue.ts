@@ -5,7 +5,7 @@
  * docs/code/94-content-queue.md
  */
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
-import { priceProblem } from '../../../pipeline/shared/utils/salesDesk'
+import { namesSomeone, priceProblem } from '../../../pipeline/shared/utils/salesDesk'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import type { ContentQueueRules } from './contentQueueRules'
 
@@ -79,12 +79,28 @@ export function readContent(kind: ContentKind, reply: string): { words: ContentW
 export const contentWordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length
 export const mostWords = (part: ContentPart, r: ContentQueueRules): number => ({ caption: r.captionWords, cardTitle: CARD_TITLE_WORDS, card: r.cardWords, guide: r.guideWords, message: r.kitWords })[part]
 
-const LINK = /https?:|www\.|\b[a-z0-9-]+\.(?:com|net|org|gh|co|io|app|example)\b|@\w/i
-const SAID = /["“”„«»]/
-const CLAIM = /\b(?:(?:100 ?%|completely|totally|perfectly|entirely) safe|licen[sc]ed|insured|award[- ]?winning|voted|number one|no\. ?1|(?:ghana|africa|the world|the region)'s (?:best|finest|only|first|top)|(?:the|our) (?:best|finest)(?! (?:part|bit|time|way|seats?|light|hour|moment|reason|thing)\b)|the (?:only|first) [\p{L} -]{1,40}? (?:in (?:ghana|africa|accra|the (?:region|country|world))|of its kind)|best (?:in|of) (?:ghana|africa|accra|the)|guarantee[ds]?|five[- ]star|top[- ]rated)\b/iu
+/** One spelling of each mark, so a curly one gets nothing past */
+const flat = (s: string) => s.normalize('NFKC').replace(/[’‘ʼ]/g, '\'').replace(/[“”„«»]/g, '"').replace(/[‐‑‒–]/g, '-')
+/** Any word with an ending like an address's: a full stop with no space after it is worth a second look too */
+const LINK = /https?:|www\.|[A-Za-z0-9-]{2,}\.[a-z]{2,}(?:\/|\b)|\bdot (?:com|org|net|gh|africa)\b|@\w/i
+const SAID = /"|(?:^|[\s(])'[^'\n]{3,}[,.!?]'/
+const CLAIM = /\b(?:(?:100 ?%|completely|totally|perfectly|entirely) safe|safest|licen[sc]ed|insured|award[- ]?winning|voted|rated|number[- ](?:one|1)|no\. ?1|(?:ghana|africa|the world|the region|the volta)'s (?:best|finest|only|first|top|favou?rite)|(?:the|our) (?:best|finest)(?! (?:part|bit|time|way|seats?|light|hour|moment|reason|thing)\b)|the only [\p{L} -]{1,40}? (?:in|on|of) (?:ghana|africa|accra|its kind|the (?:region|country|world|volta|lake|river))|best (?:in|of) (?:ghana|africa|accra|the)|guarantee[ds]?|(?:five|5)[- ]stars?)\b/iu
+/** Prices the sales desk's rule isn't looking for: offers in words, and a number in words nothing gave it */
+const OFFER = /\b(?:a steal|bargain|buy one|thrown in|save (?:a|an|up to|half|over)|(?:entry|entrance|booking) fees?|for nothing)\b/i
+const TENS = /\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?\b/gi
+const TEN_WORDS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
+const ONE_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+/** "Ninety minutes" stands where the page says 90, in words or figures */
+function wordNumberKnown(n: string, known: string): boolean {
+  const [ten, one] = n.toLowerCase().split(/[- ]/)
+  const figure = (TEN_WORDS.indexOf(ten!) + 2) * 10 + (one ? ONE_WORDS.indexOf(one) + 1 : 0)
+  return known.toLowerCase().includes(n.toLowerCase()) || new RegExp(`(?<![\\d.,])${figure}(?![\\d]|[.,]\\d)`).test(known)
+}
+/** How a picture was made is said by code, once and rightly */
+const ABOUT_AI = /\bA\.?I\b|\bartificial intelligence\b|\bcomputer[- ]generated\b/
 /** The retreat, said to be on the water (never so, whoever writes it) */
-const RETREAT = /\b(?:retreat|flats?|walled garden)\b/i
-const ON_WATER = /\b(?:lakeside|waterfront|lakefront|riverside|on the (?:lake|water|river|volta))\b/i
+const RETREAT = /\b(?:retreat|flats?|walled garden|senchi(?= (?:on|by|beside)\b))\b/i
+const ON_WATER = /\b(?:lake-?side|water-?front|lake-?front|river-?side|(?:lake|river|water) views?|(?:on|by|beside|overlooking) the (?:lake|water|river|volta))\b/i
 
 /**
  * What can't be published in these words, or null: a part missing or too long,
@@ -95,7 +111,7 @@ const ON_WATER = /\b(?:lakeside|waterfront|lakefront|riverside|on the (?:lake|wa
  */
 export function contentProblem(kind: ContentKind, words: ContentWords, o: { rules: ContentQueueRules, known: string, names?: string[] }): string | null {
   for (const part of CONTENT_PARTS[kind] as readonly ContentPart[]) {
-    const text = words[part]?.trim() ?? ''
+    const text = flat(words[part] ?? '').trim()
     const where = `${CONTENT_PART_WORDS[part]}: `
     if (!text) return `${where}it is empty.`
     const most = mostWords(part, o.rules)
@@ -105,22 +121,38 @@ export function contentProblem(kind: ContentKind, words: ContentWords, o: { rule
     if (SAID.test(text)) return `${where}it has words in quotation marks. Nobody said them, so leave the marks out.`
     const claim = CLAIM.exec(text)
     if (claim) return `${where}"${claim[0]}" is a claim nobody can check.`
-    if (priceProblem(text, o.known)) return `${where}it reads as a price, something free or off, or a number nothing gave it. The page has the price, so leave it out.`
+    if (ABOUT_AI.test(text)) return `${where}it says how the picture was made. That is added when you copy, where AI was used.`
+    const tens = (text.match(TENS) ?? []).some(n => !wordNumberKnown(n, o.known))
+    if (tens || OFFER.test(text) || priceProblem(text, o.known)) return `${where}it reads as a price, something free or off, or a number nothing gave it. The page has the price, so leave it out.`
     const wet = text.split(/(?<=[.!?])\s+/).find(s => RETREAT.test(s) && ON_WATER.test(s) && !/\b(?:not|isn't|never)\b/i.test(s))
     if (wet) return `${where}it puts the retreat on the water. It is a walled garden, 15 minutes' drive from the lake.`
-    const name = (o.names ?? []).find(n => n.length > 2 && namedIn(text, n) && !namedIn(o.known, n))
+    const name = (o.names ?? []).find(n => namedIn(text, n) && !namedIn(o.known, n))
     if (name) return `${where}it has the name of someone on the trip.`
   }
   return null
 }
-const namedIn = (text: string, name: string) => new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(text)
+/** First names that are ordinary words too: only with a capital, and not where any word would have one */
+const ORDINARY = new Set(['hope', 'grace', 'joy', 'mercy', 'patience', 'blessing', 'gift', 'faith', 'comfort', 'charity', 'prince', 'precious', 'rose', 'may', 'will', 'mark', 'sunny', 'happy', 'lucky', 'bright', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'april', 'june', 'august', 'summer', 'art', 'bill', 'frank', 'love', 'angel', 'star', 'an', 'so', 'jay', 'ray', 'sky', 'dawn', 'eve', 'pat', 'sue', 'rich', 'guy', 'king', 'victor', 'christian'])
+/** A name, however it is typed. `known` ones (a business that has it) are let through by the caller */
+function namedIn(text: string, name: string): boolean {
+  const n = name.trim()
+  if (n.length < 2) return false
+  const it = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (!ORDINARY.has(n.toLowerCase())) return new RegExp(`(?<![\\p{L}\\p{N}])${it}(?![\\p{L}\\p{N}])`, 'iu').test(text)
+  return new RegExp(`(?<=[\\p{L}\\p{N},] )${it}(?![\\p{L}\\p{N}])`, 'u').test(text)
+}
 
-/** What a colleague says is in the picture, checked before a model sees it */
-export function showsProblem(shows: string, names: string[]): string | null {
-  const s = shows.trim()
+/**
+ * What a colleague says is in the picture, checked before a model sees it.
+ * The plan forgets its people's names after a while, so a name in two parts,
+ * an account and a link are refused by their look; one first name alone then
+ * gets through, and the page asks for none.
+ */
+export function showsProblem(shows: string, names: string[], place = ''): string | null {
+  const s = flat(shows).trim()
   if (s.length < 10 || s.length > 300) return 'Say what is in the picture, in 10 to 300 characters.'
-  if (scrubContact(s).removed.length) return 'Leave phone numbers, emails and codes out of what is in the picture.'
-  if (names.some(n => n.length > 2 && namedIn(s, n))) return 'Leave names out of what is in the picture.'
+  if (scrubContact(s).removed.length || LINK.test(s)) return 'Leave phone numbers, emails, accounts, links and codes out of what is in the picture.'
+  if (names.some(n => namedIn(s, n)) || namesSomeone(s, place)) return 'Leave names out of what is in the picture.'
   return null
 }
 

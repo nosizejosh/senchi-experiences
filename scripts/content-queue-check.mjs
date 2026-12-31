@@ -19,7 +19,8 @@
  * - AI is said in the file's name and in all there is to copy, and a guest who
  *   said so can't be overruled;
  * - a take-back, anyone's Not in our story, a removal and leaving the plan
- *   each stop it at once, ready or not;
+ *   each stop it at once, ready or not; what was written goes, and an approval
+ *   never held it; what someone stopped, only they can let be allowed again;
  * - a new partner's kit: its own photo, words, and its tagged link;
  * - nothing is posted or sent, and no log or event has a name or a word of it.
  *
@@ -151,7 +152,7 @@ const ABOUT = { shows: 'Three people from behind at the rail of a boat, green hi
 const draft = (photo, o = {}) => twice(() => admin('POST', `${C}/photos/${photo}/draft`, { ...ABOUT, ...o }))
 const doing = (id, what) => twice(() => admin('POST', `${C}/items/${id}/${what}`))
 const yes = (a, seal = a.seal) => twice(() => admin('POST', `/api/admin/approvals/${a.id}/approve`, { seal }))
-const change = (a, words) => twice(() => admin('POST', `/api/admin/approvals/${a.id}/edit`, { seal: a.seal, change: { words } }))
+const change = (i, words) => twice(() => admin('POST', `${C}/items/${i.id}/words`, { seal: i.approval.seal, words }))
 /** The bytes too: person() reads an answer as text */
 let session = ''
 const bytes = path => twice(async () => {
@@ -178,11 +179,17 @@ async function inboxLooks() {
   const state = await waitFor(async () => (await q('SELECT state FROM pgboss.job WHERE id = $1', [id]))[0]?.state, v => ['completed', 'failed', 'cancelled'].includes(v), { ceilingMs: 90_000 })
   if (state !== 'completed') throw new Error(`the inbox's look ended ${state}`)
 }
+async function nightly() {
+  const [{ id }] = await q(`INSERT INTO pgboss.job (name, data) VALUES ('memories.retention', '{}') RETURNING id`)
+  await wakeWorker(db, 'memories.retention')
+  const state = await waitFor(async () => (await q('SELECT state FROM pgboss.job WHERE id = $1', [id]))[0]?.state, v => ['completed', 'failed', 'cancelled'].includes(v), { ceilingMs: 90_000 })
+  if (state !== 'completed') throw new Error(`the albums' night ended ${state}`)
+}
 const KEYS = ['rules.ai-desk-growth', 'rules.content-queue']
 const settingsBefore = await q(`SELECT key, value FROM platform_setting WHERE key = ANY($1)`, [KEYS])
 
 try {
-  if ((await q(`SELECT 1 FROM ai_desk_spend WHERE desk = 'growth' UNION ALL SELECT 1 FROM ai_desk_task WHERE desk = 'growth' UNION ALL SELECT 1 FROM content_item`)).length) throw new Error('The Growth desk or the content queue has work here already: run this on a fresh database')
+  if ((await q(`SELECT 1 FROM ai_desk_spend WHERE desk = 'growth' UNION ALL SELECT 1 FROM ai_desk_task WHERE desk = 'growth' UNION ALL SELECT 1 FROM content_item UNION ALL SELECT 1 FROM memory_item WHERE public_ok_at IS NOT NULL`)).length) throw new Error('The Growth desk or the content queue has work here already: run this on a fresh database')
   ready = true
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
@@ -194,7 +201,7 @@ try {
 
   console.log('== who may')
   const some = randomUUID()
-  const changes = [['GET', `${C}/photos/${first}`], ['POST', `${C}/photos/${first}/draft`, ABOUT], ['POST', `${C}/kits`, { partner: some, product: some, photo: some, made: 'camera' }], ['GET', `${C}/items/${some}/picture`], ...['again', 'ask', 'out', 'used'].map(w => ['POST', `${C}/items/${some}/${w}`])]
+  const changes = [['GET', `${C}/photos/${first}`], ['POST', `${C}/photos/${first}/draft`, ABOUT], ['POST', `${C}/kits`, { partner: some, product: some, photo: some, made: 'camera' }], ['GET', `${C}/items/${some}/picture`], ['POST', `${C}/items/${some}/words`, { seal: 'x', words: { caption: 'Hello' } }], ...['again', 'ask', 'out', 'used'].map(w => ['POST', `${C}/items/${some}/${w}`])]
   const routes = [['GET', C], ...changes]
   const hostAdmin = await someone('host-admin', 'senchi', 'admin')
   const partnerOwner = await someone('partner-owner', 'dodi-world', 'owner')
@@ -231,7 +238,8 @@ try {
   let seenByStaff = await bytes(`${C}/photos/${first}`)
   const nowhere = await bytes(`${C}/photos/${randomUUID()}`)
   check(seenByStaff.status === 404 && nowhere.status === 404, `not allowed yet: the team can't open it, and it answers as one that isn't there (${seenByStaff.status} ${nowhere.status})`)
-  check(JSON.parse(seenByStaff.buf).statusMessage === JSON.parse(nowhere.buf).statusMessage, 'in the same words')
+  const saidOf = x => /"statusMessage":\s*"([^"]*)"/.exec(x.buf.toString())?.[1]
+  check(!!saidOf(nowhere) && saidOf(seenByStaff) === saidOf(nowhere), `in the same words (${saidOf(nowhere)})`)
   r = await allow(A, 'Esi', first); check(r.status === 200, `she says yes (${r.status})`)
   const [row] = await q('SELECT public_ok_words, public_ok_ai FROM memory_item WHERE id = $1', [first])
   check(row.public_ok_words === WORDS_VERSION && row.public_ok_ai === false, `kept with the version of the words (${row.public_ok_words})`)
@@ -241,6 +249,7 @@ try {
   const wall = await (await fetch(`${H}/g/${A.code}/memories`, { headers: { cookie: `senchi_album=${A.people.Yaw}` } })).text()
   check(wall.includes('1 photo may be used publicly') && wall.includes('our team can open that one'), 'and the wall says our team can open that one')
   seenByStaff = await bytes(`${C}/photos/${first}?small=1`)
+  check(/^inline; filename="not-approved-[0-9a-f]{6}\.jpg"$/.test(seenByStaff.headers.get('content-disposition')), `saved from there, its name says nobody approved it (${seenByStaff.headers.get('content-disposition')})`)
   check(seenByStaff.status === 200 && seenByStaff.headers.get('cache-control') === 'private, no-store' && seenByStaff.headers.get('x-content-type-options') === 'nosniff', `the team opens it, never cached (${seenByStaff.status} ${seenByStaff.headers.get('cache-control')})`)
   check((await bytes(`${C}/photos/${priv}`)).status === 404, 'and nothing else in the album')
   p = await page()
@@ -270,7 +279,8 @@ try {
   r = await doing(it.id, 'out'); check(r.status === 200 && !(await page()).items.length && (await page()).photos[0]?.id === first, `taken out, it can be picked again (${r.status})`)
 
   console.log('== what a person says first')
-  for (const [what, o, why] of [['a guest\'s name', { shows: 'Kojo and two friends at the rail of a boat' }, /names/], ['too little', { shows: 'A boat' }, /10 to 300/], ['a phone number', { shows: 'A boat, ring 024 555 0177 to ask' }, /phone numbers/], ['agreed, and nowhere it is kept', { people: 'agreed' }, /written agreements/]]) {
+  await q(`INSERT INTO group_traveller (id, group_id, first_name, added_by) SELECT gen_random_uuid(), group_id, 'Abla', id FROM group_member WHERE group_id = $1 AND role = 'organiser'`, [A.id])
+  for (const [what, o, why] of [['a guest\'s name', { shows: 'Kojo and two friends at the rail of a boat' }, /names/], ['a child on the list, by name', { shows: 'Little Abla at the front of a boat' }, /names/], ['too little', { shows: 'A boat' }, /10 to 300/], ['a phone number', { shows: 'A boat, ring 024 555 0177 to ask' }, /phone numbers/], ['a name the plan doesn\'t know', { shows: 'Kwame Mensah and his daughter on a boat' }, /names/], ['agreed, and nowhere it is kept', { people: 'agreed' }, /written agreements/]]) {
     r = await draft(first, o)
     check(r.status === 422 && why.test(r.json?.statusMessage) && !seen.length, `${what}: refused before a model is asked (${r.status} ${r.json?.statusMessage})`)
   }
@@ -298,17 +308,31 @@ try {
   r = await draft(first); check(r.status === 409, `one photo is in the queue once (${r.status} ${r.json?.statusMessage})`)
 
   console.log('== a yes, to what was read')
-  const [inInbox] = (await admin('GET', '/api/admin/approvals')).json.waiting.filter(a => a.kind === 'Words and a picture to publish')
-  check(inInbox?.door === 'Publishing' && /Look at the picture first/.test(inInbox.will) && /nobody in the photo can be recognised/.test(inInbox.will) && /you post it yourself/.test(inInbox.will), `the inbox says what a yes says: who is in it, and that nothing is posted (${inInbox?.will.slice(0, 160)})`)
+  const inbox = async () => (await admin('GET', '/api/admin/approvals')).json.waiting.filter(a => a.kind === 'Words and a picture to publish')
+  const [inInbox] = await inbox()
+  check(/Approve it in System → Content queue/.test(inInbox?.cannot), `the inbox shows neither picture nor words, so it says where to approve (${inInbox?.cannot})`)
+  /** All that is kept of an approval: a guest's no can't reach there, so nothing it could take back may be there */
+  const keptOf = async id => (await q(`SELECT row_to_json(a)::text AS t FROM approval a WHERE id = $1`, [id]))[0].t
+  const hers = new RegExp(`says (?:post|edit)${w0}|rail of a boat|Photo agreements|breeze picks up`)
+  check(!hers.test(await keptOf(it.approval.id)), 'and what is kept of it holds no word of the draft, nor what is in the picture')
+  check(inInbox?.door === 'Publishing' && /nobody in the photo can be recognised/.test(inInbox.will) && /you post it yourself/.test(inInbox.will), `the inbox says what a yes says: who is in it, and that nothing is posted (${inInbox?.will.slice(0, 160)})`)
   check(!it.copies.length && (await bytes(`${C}/items/${it.id}/picture`)).status === 409, 'before it, there is nothing to copy or download')
   r = await admin('POST', `/api/admin/approvals/${it.approval.id}/approve`, { seal: it.approval.seal }); check(r.status === 403, `a yes needs two-step sign-in (${r.status})`)
   const words = Object.fromEntries(it.parts.map(x => [x.key, x.text]))
   const old = it.approval
-  r = await change(it.approval, { ...words, card: 'Yours for 95 each.' })
+  r = await change(it, { ...words, card: '' }); check(r.status === 400, `a part left empty isn't a change (${r.status} ${r.json?.statusMessage})`)
+  r = await change(it, { ...words, card: 'Yours for 95 each.' })
   it = await itemFor(it.id)
   check(r.status === 409 && /reads as a price/.test(r.json?.statusMessage) && it.approval.seal === old.seal && !it.parts.some(x => x.text.includes('Yours for')), `a price a person types isn't taken either (${r.status} ${r.json?.statusMessage})`)
-  await change(it.approval, { ...words, card: `Bring one person, says edit${w0}.` })
+  r = await change(it, { ...words, card: `Bring one person, says edit${w0}.` })
+  check(r.status === 200 && (await itemFor(it.id)).parts.some(x => x.text.includes(`says edit${w0}`)), `their own words are, and the page shows them (${r.status} ${r.json?.statusMessage ?? ''})`)
+  check(!hers.test(await keptOf(it.approval.id)), 'the approval holds none of those either')
   r = await yes(old); check(r.status === 409, `a yes to the words as they were is refused (${r.status})`)
+  await twice(() => admin('POST', `/api/admin/approvals/${it.approval.id}/decline`, { reason: 'Later' }))
+  it = await itemFor(it.id)
+  check(it.state === 'declined' && it.parts.some(x => x.text.includes(`says edit${w0}`)), `declined, a person's change is still there (${it.state})`)
+  r = await doing(it.id, 'ask')
+  check(r.status === 200 && (await itemFor(it.id)).state === 'waiting' && (await itemFor(it.id)).parts.some(x => x.text.includes(`says edit${w0}`)), `and asked for again, it is what waits (${r.status})`)
   it = await itemFor(it.id)
   r = await yes(it.approval)
   it = await itemFor(it.id)
@@ -327,30 +351,44 @@ try {
   let aiItem = await itemFor(await approved(ai, { made: 'ai_edited', people: 'agreed', peopleWhere: 'Drive, Photo agreements, March' }))
   pic = await bytes(`${C}/items/${aiItem.id}/picture`)
   check(aiItem.copies.length === 3 && aiItem.copies.every(c => c.text.includes('Image edited with AI.')) && /-ai-edited-[0-9a-f]{6}\.jpg"$/.test(pic.headers.get('content-disposition')), `in all there is to copy, and in the file's name (${pic.headers.get('content-disposition')})`)
-  check(/agreed in writing.*Photo agreements/.test(aiItem.people), 'and where the agreements are kept is on record')
+  check(/agreed in writing/.test(aiItem.people) && /Photo agreements/.test(aiItem.where) && !hers.test(await keptOf((await q('SELECT approval_id AS id FROM content_item WHERE id = $1', [aiItem.id]))[0].id)), 'and where the agreements are kept is on record, with the photo and not in the approval')
 
   console.log('== a no counts at once')
   const stopped = async (id, photo, what) => {
     const now = await itemFor(id)
     const b = await bytes(`${C}/items/${id}/picture`)
     const look = await bytes(`${C}/photos/${photo}`)
-    const kept = (await q('SELECT words::text AS w, status FROM content_item WHERE id = $1', [id]))[0]
-    check(!now?.copies.length && [404, 409].includes(b.status) && look.status === 404 && (!kept || kept.status !== 'off' || kept.w === '{}'), `${what}: nothing to copy or download, and the team can't open it (${now?.state ?? 'gone'} ${b.status} ${look.status} ${kept?.w ?? 'no row'})`)
+    const kept = (await q(`SELECT status, words::text || coalesce(edited::text, '') || coalesce(shows, '') || coalesce(note, '') || coalesce(people_where, '') AS w FROM content_item WHERE id = $1`, [id]))[0]
+    check(!now?.copies.length && !now?.parts.length && [404, 409].includes(b.status) && look.status === 404, `${what}: nothing to copy or download, and the team can't open it (${now?.state ?? 'gone'} ${b.status} ${look.status})`)
+    return kept
+  }
+  /** …and nothing written for it is kept, now rather than tonight */
+  const cleared = async (id, photo, what) => {
+    const kept = await stopped(id, photo, what)
+    check(!kept || (kept.status === 'off' && kept.w === '{}'), `and what was written for it is gone (${kept ? `${kept.status} ${kept.w}` : 'no row'})`)
   }
   await act(A, 'Esi', { do: 'take_back', item: ai })
-  await stopped(aiItem.id, ai, 'she takes it back, approved as it was')
+  await cleared(aiItem.id, ai, 'she takes it back, approved as it was')
   check((await inAlbum(A, 'Esi', ai)).canAllow && !(await page()).photos.some(x => x.id === ai), 'the photo stays in the album, private again')
   const by = async (what, stop) => {
     const photo = await add(A, 'Esi', 4)
     await allow(A, 'Esi', photo)
     const id = await approved(photo)
     await stop(photo)
-    await stopped(id, photo, what)
+    await cleared(id, photo, what)
     return photo
   }
   const hidden = await by('someone else marks it Not in our story', photo => act(A, 'Yaw', { do: 'hide', item: photo }))
   await act(A, 'Kojo', { do: 'unhide', item: hidden })
-  check(!(await inAlbum(A, 'Esi', hidden)).publicOk && (await bytes(`${C}/photos/${hidden}`)).status === 404, 'put back in the story by an organiser, it needs her yes again')
+  mine = await inAlbum(A, 'Esi', hidden)
+  r = await allow(A, 'Esi', hidden)
+  check(!mine.publicOk && !mine.canAllow && mine.publicStopped && r.status === 409 && (await bytes(`${C}/photos/${hidden}`)).status === 404, `put back in the story by an organiser, it still can't be allowed: that is for whoever stopped it (${r.status})`)
+  check(!(await inAlbum(A, 'Kojo', hidden)).publicStopped, 'and only she is told that someone did')
+  for (const who of ['Kojo', 'Esi']) for (const what of ['hide', 'unhide']) await act(A, who, { do: what, item: hidden })
+  check(!(await inAlbum(A, 'Esi', hidden)).canAllow, 'nor does the organiser, or she herself, lift it by marking it and putting it back')
+  await act(A, 'Yaw', { do: 'hide', item: hidden })
+  await act(A, 'Yaw', { do: 'unhide', item: hidden })
+  check((await inAlbum(A, 'Esi', hidden)).canAllow, 'he puts it back himself, and she may be asked again')
   await by('she removes it', photo => act(A, 'Esi', { do: 'remove', item: photo }))
   const waiting = await add(A, 'Esi', 1)
   await allow(A, 'Esi', waiting)
@@ -374,6 +412,8 @@ try {
   await q(`UPDATE group_member SET left_at = now() WHERE group_id = $1 AND first_name = 'Mansa'`, [Gone.id])
   await stopped(leftItem, left, 'she leaves the plan, so she can\'t reach it to take it back')
   check(/has left/.test((await itemFor(leftItem)).stopped), 'and the page says why')
+  await nightly()
+  await cleared(leftItem, left, 'after the night\'s job')
 
   console.log('== two at once, and the most a trip may have')
   const twoAt = await add(A, 'Yaw', 3)
@@ -512,9 +552,9 @@ try {
   check(r.status === 200 && !(await inAlbum(A, 'Kojo', last)).publicOk, `and a guest can still take a photo back (${r.status})`)
 
   console.log('== nothing sent, nobody named')
-  const events = await q(`SELECT action, level, row_to_json(e)::text || coalesce((SELECT row_to_json(w)::text FROM activity_words w WHERE w.event_id = e.id), '') AS row FROM activity_event e WHERE at >= $1 AND (action LIKE 'content.%' OR action LIKE 'memory.public%' OR (subject_type = 'approval' AND e.facts->>'tool' = 'content'))`, [started])
+  const events = await q(`SELECT action, level, row_to_json(e)::text || coalesce((SELECT row_to_json(w)::text FROM activity_words w WHERE w.event_id = e.id), '') AS row FROM activity_event e WHERE at >= $1 AND (action LIKE 'content.%' OR action LIKE 'memory.p%' OR (subject_type = 'approval' AND e.facts->>'tool' = 'content'))`, [started])
   const did = new Set(events.map(e => e.action))
-  check(['memory.public_allowed', 'memory.public_taken_back', 'content.written', 'content.ready', 'content.downloaded', 'content.used', 'content.taken_out'].every(k => did.has(k)), `each step leaves its event (${[...did].join()})`)
+  check(['memory.public_allowed', 'memory.public_taken_back', 'memory.public_stopped', 'memory.photo_opened', 'content.written', 'content.ready', 'content.downloaded', 'content.used', 'content.taken_out'].every(k => did.has(k)), `each step leaves its event (${[...did].join()})`)
   const told = new RegExp(`Esi|Kojo|Yaw|says post${w0}|says edit${w0}|rail of a boat|Photo agreements`)
   check(events.every(e => e.level === 'platform') && !events.some(e => told.test(e.row)), `all 82Brands' own, with no name, word or picture in them (${events.find(e => told.test(e.row))?.row ?? 'none'})`)
   if (process.env.SERVER_LOG) {
