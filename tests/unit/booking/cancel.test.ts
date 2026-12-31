@@ -142,6 +142,11 @@ describe('splitting a refund over payments', () => {
     const two = [pay('x', 5_000, at), pay('y', 5_000, at)]
     for (const list of [two, [...two].reverse()]) expect(splitRefund(7_000, list).map(x => [x.id, x.amountPesewas])).toEqual([['y', 5_000], ['x', 2_000]])
   })
+  it('one with no day it was paid counts as the oldest, in either order (#1310)', () => {
+    const none = { ...pay('n', 10_000, null as never), payerId: 'nobody' }
+    const dated = { ...pay('a', 10_000, '2027-01-01T00:00:00Z'), payerId: 'ama' }
+    for (const list of [[none, dated], [dated, none]]) expect(splitRefund(10_001, list).map(x => [x.id, x.amountPesewas])).toEqual([['n', 5_001], ['a', 5_000]])
+  })
   it('gives the date in Ghana', () => {
     expect(ghanaToday(new Date('2027-03-01T23:30:00Z'))).toBe('2027-03-01')
   })
