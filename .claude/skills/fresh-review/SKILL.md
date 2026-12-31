@@ -71,6 +71,10 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A switch that goes off while money or a message is half way: what ends what had begun? (#1110: a reward on a payout nobody had paid could then be neither paid nor given another way.)
   - Forgetting somebody: follow the value to every place it was copied to, and do whatever would still make something for them. (#1110: the number was in the atlas too, and an answer given afterwards made a card nobody could receive.)
   - The fix itself: a second way to earn, pass or be let in is new behaviour. Who else does it let in? (#1110: widening when a fee is earned paid it for places nobody had brought.)
+  - A task that is about whoever is due, not about a number that comes back: somebody new is due before anyone sees the last ones done. Do they get a task, or wait behind it? (#1099: the check's first run found a guest who would have waited two weeks.)
+  - Something claimed now and sent later is judged again as it goes. For each thing asked again, say what a change meanwhile should do: a yes taken back stops it, a setting changed doesn't, and the switch is asked before it is claimed too, not only as it is sent. (#1099: a yes given after the rule was off used up the guests' year and sent nothing.)
+  - A record matched by one of several contacts (phone or email) and then written to: whose answer changes? (#1347: somebody else's yes to offers, by a shared email.)
+  - A check that starts its own server leaves every table the next check reads as it found it, rows known by another id among them. Run the next check in the smoke test after it. (#1099: a STOP left under Meta's id failed `whatsapp-check.mjs`.)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
