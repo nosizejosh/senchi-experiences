@@ -173,6 +173,19 @@ As the sys-admin, the day after G1's trip. It can't be undone: use only PH and E
 
 **Expected:** "Kept for 24 months: on the 1st of each month, guests whose last trip and last sign-up were before \<today's date 24 months ago> are forgotten the same way, unless they booked or signed up again. What was given before the months last changed keeps the months it was given under. Nobody is that old yet." The privacy notice has a section "How long we keep it" saying 24 months after your last trip or sign-up, removed at the next monthly clear-out.
 
+### C10. An incident is in their copy · 6 min · sysadmin
+**Steps:**
+1. In **Trip days** → Settings, set "What we type about an incident…" to **In their copy, and cleared as they are forgotten**, with a reason.
+2. Book a paid trip for tomorrow with a new email of your own, **EM2**. On its day, on the board, tap **Something's wrong** on a stop, **Complaint**, **Add a note**: "Test note". Close it: **Nobody**, "Test end".
+3. System → Guests and data, find EM2 and **Download their copy**.
+
+**Expected:** The booking in the file has "incidents": one, with "kind": "Complaint", the day, the stop, "Test note" under "notes" and "Test end" under "howItEnded". No name of whoever typed it.
+
+### C11. Forgetting clears what was typed, at once · 4 min · sysadmin
+**Steps:** The day after the trip, find EM2, tap **Forget this guest**, read the dialog, type FORGET. Then open the incident (Trip days → **What went wrong before**). Set the setting back to **As before**.
+
+**Expected:** The dialog says "What our team typed about the incident on their trips is cleared; the kind, the day and whose doing it was stay." The incident is still listed, **Complaint** and **Nobody**, and its page shows no note and no words.
+
 ## D. Shared trip plans (#515, D231)
 
 As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or sign-up.

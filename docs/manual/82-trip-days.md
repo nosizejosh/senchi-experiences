@@ -56,7 +56,7 @@ Its page has the steps to follow. Tick each one as you do it. Beside a step you 
 
 **Close it** asks whose doing it was and what it came to. That decides whose [corrective action](83-corrective-actions.md) it opens: the partner's only when it was their doing. **What went wrong before**, at the bottom of the board, lists the last 90 days.
 
-What people typed is removed after the guest asks to be forgotten or their details run out. What kind of trouble it was stays.
+What people typed is removed after the guest asks to be forgotten or their details run out. What kind of trouble it was stays. A sys-admin can also have it go **as** they are forgotten, and be part of the copy of their data: **Settings** on this page, "What we type about an incident, when a guest asks for their data or to be forgotten" (off to begin with).
 
 ## Runbooks
 
