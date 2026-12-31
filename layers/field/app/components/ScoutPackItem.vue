@@ -25,6 +25,7 @@ type Line = { label: string, cedis: string, basis: PackBasis }
 const line = (): Line => ({ label: '', cedis: '', basis: 'per_person' })
 const lines = ref<Line[]>(start.rates.length ? start.rates.map(r => ({ label: r.label, cedis: String(r.pesewas / 100), basis: r.basis })) : [line()])
 const included = ref(start.included.join('\n'))
+const theirWords = ref(start.words ?? '')
 /* ---- days, places, notice ---- */
 const days = ref<number[]>([...start.days])
 const places = ref<number | ''>(start.places ?? '')
@@ -44,6 +45,7 @@ function answers(): Partial<Record<keyof PackFields, unknown>> | string {
     return { rates: used.map(l => ({ label: l.label, pesewas: parseCedis(String(l.cedis)) ?? 0, basis: l.basis })) }
   }
   if (props.item === 'included') return { included: included.value.split('\n') }
+  if (props.item === 'words') return { words: theirWords.value }
   if (props.item === 'days') return { days: days.value, places: places.value === '' ? null : places.value }
   if (props.item === 'notice') return { noticeHours: notice.value === '' ? null : notice.value }
   return { meeting: meeting.value, meetingNote: meetingNote.value }
@@ -125,6 +127,8 @@ function pick(e: Event) {
     </template>
 
     <label v-else-if="item === 'included'" class="field is-top"><span>What does a guest get for that?</span><span class="sub">One on each line: a guide, life jackets, a drink.</span><textarea v-model="included" rows="7" :disabled="locked" /></label>
+
+    <label v-else-if="item === 'words'" class="field is-top"><span>What happens there, as they tell it?</span><span class="sub">Ask them to walk you through it, start to end: what a guest does, how long it takes, what to bring or wear. Write what they say, or say it into your keyboard's microphone. No recording is kept. Leave out names and phone numbers.</span><textarea v-model="theirWords" rows="10" :maxlength="PACK_LIMITS.words" :disabled="locked" /></label>
 
     <template v-else-if="item === 'days'">
       <fieldset :disabled="locked">

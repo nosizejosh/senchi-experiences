@@ -3,6 +3,7 @@
 import { LISTING_DESCRIPTION_MIN, LISTING_LIMITS } from '../../../catalogue/shared/utils/partnerListing'
 import { rateWords } from '../../shared/utils/packs'
 import { listingRates } from '../../shared/utils/verify'
+import type { ListingDraft } from '../../shared/utils/packReading'
 import type { VerifyPage } from '../../server/utils/verify'
 
 const props = defineProps<{ page: VerifyPage }>()
@@ -12,7 +13,7 @@ const l = computed(() => props.page.listing)
 const agreements = computed(() => (l.value?.agreements ?? []).map(a => ({ value: a.id, label: `${a.partner}, for ${a.host}` })))
 const agreement = ref<string>()
 const rates = computed(() => listingRates(props.page.pack).map(r => ({ value: r.at, label: `${r.label}: ${rateWords(r)}` })))
-const form = reactive({ name: props.page.name, description: '', rate: rates.value[0]?.value, excluded: '', groups: 1, meetingPoint: props.page.pack.meetingNote ?? '', hours: undefined as number | undefined, minGuests: 1, maxGuests: props.page.pack.places ?? undefined as number | undefined, times: '', outdoors: props.page.pack.outing !== 'neither' })
+const form = reactive({ name: props.page.name, description: '', rate: rates.value[0]?.value, excluded: '', alsoIncluded: '', bring: '', groups: 1, meetingPoint: props.page.pack.meetingNote ?? '', hours: undefined as number | undefined, minGuests: 1, maxGuests: props.page.pack.places ?? undefined as number | undefined, times: '', outdoors: props.page.pack.outing !== 'neither' })
 const times = computed(() => form.times.split(/[\s,;]+/).filter(Boolean).map(t => t.replace(/^(\d):/, '0$1:')))
 const badTime = computed(() => times.value.find(t => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))
 const existing = ref(false)
@@ -25,10 +26,23 @@ const stopped = computed(() => l.value?.no ?? l.value?.gaps ?? l.value?.atlas?.w
 const products = computed(() => (l.value?.products ?? []).filter(p => p.partnershipId === agreement.value).map(p => ({ value: p.id, label: p.name })))
 const productId = ref<string>()
 watch(agreement, () => { productId.value = undefined })
+const byLine = (v: string) => v.split('\n').map(x => x.trim()).filter(Boolean)
+const wording = () => JSON.stringify([form.name, form.description, form.alsoIncluded, form.bring])
+/** The four parts as they were before anyone typed in them, or as the last draft left them */
+const untouched = ref(wording())
+const typed = computed(() => wording() !== untouched.value)
+/** The desk's words, in the form to be changed: all four parts, so nothing of an earlier draft is left among them */
+function use(d: ListingDraft) {
+  form.name = d.title.slice(0, LISTING_LIMITS.name) || props.page.name
+  form.description = d.what.slice(0, LISTING_LIMITS.description)
+  form.alsoIncluded = d.included.join('\n')
+  form.bring = d.bring.join('\n')
+  untouched.value = wording()
+}
 const byHand = computed(() => !!stopped.value || existing.value)
 const make = () => send('product', 'product', { method: 'POST', body: byHand.value
   ? { productId: productId.value }
-  : { partnershipId: agreement.value, name: form.name, description: form.description, rate: form.rate, groups: form.groups || 1, excluded: form.excluded.split('\n').map(x => x.trim()).filter(Boolean), meetingPoint: form.meetingPoint, durationMinutes: form.hours ? Math.round(form.hours * 60) : null, minGuests: form.minGuests || 1, maxGuests: form.maxGuests || null, times: times.value, outdoors: form.outdoors }
+  : { partnershipId: agreement.value, name: form.name, description: form.description, rate: form.rate, groups: form.groups || 1, excluded: byLine(form.excluded), alsoIncluded: byLine(form.alsoIncluded), bring: byLine(form.bring), meetingPoint: form.meetingPoint, durationMinutes: form.hours ? Math.round(form.hours * 60) : null, minGuests: form.minGuests || 1, maxGuests: form.maxGuests || null, times: times.value, outdoors: form.outdoors }
 }, answer => !byHand.value ? 'The draft product is in Catalogue' : answer.tied ? 'This is its product now' : 'This is its product now. The atlas has the product under another entry: merge the two there')
 </script>
 
@@ -48,7 +62,8 @@ const make = () => send('product', 'product', { method: 'POST', body: byHand.val
         <UAlert v-if="stopped" color="neutral" variant="subtle" :title="stopped" />
         <UCheckbox v-else v-model="existing" label="It is in Catalogue already" />
         <UFormField v-if="byHand" label="Its product"><USelectMenu v-model="productId" :items="products" value-key="value" :disabled="!agreement" :placeholder="!agreement ? 'Choose the agreement first' : products.length ? 'Choose' : 'None under this agreement'" class="w-full" /></UFormField>
-        <form v-else id="product-form" class="grid gap-4 sm:grid-cols-2" @submit.prevent="make">
+        <VerifyDraft v-if="!byHand" :page="page" :typed="typed" @use="use" />
+        <form v-if="!byHand" id="product-form" class="grid gap-4 sm:grid-cols-2" @submit.prevent="make">
           <UFormField label="Name" class="sm:col-span-2"><UInput v-model="form.name" :maxlength="LISTING_LIMITS.name" class="w-full" /></UFormField>
           <UFormField label="What guests do" :help="`At least ${LISTING_DESCRIPTION_MIN} characters. Only what you saw or they said.`" class="sm:col-span-2"><UTextarea v-model="form.description" :rows="4" autoresize :maxlength="LISTING_LIMITS.description" class="w-full" /></UFormField>
           <UFormField label="Which price" :help="priceMeans"><USelect v-model="form.rate" :items="rates" class="w-full" /></UFormField>
@@ -58,6 +73,8 @@ const make = () => send('product', 'product', { method: 'POST', body: byHand.val
           <UFormField label="Fewest guests in a booking"><UInputNumber v-model="form.minGuests" :min="1" :max="LISTING_LIMITS.guests" class="w-full" /></UFormField>
           <UFormField label="Most guests in a booking"><UInputNumber v-model="form.maxGuests" :min="1" :max="LISTING_LIMITS.guests" class="w-full" /></UFormField>
           <UFormField v-if="perGroup" label="Groups they take at each start time" help="The pack counts people. One boat is one group."><UInputNumber v-model="form.groups" :min="1" :max="LISTING_LIMITS.places" class="w-full" /></UFormField>
+          <UFormField label="Also included" :help="`One on each line, beside the pack's own: ${page.pack.included.join(', ')}.`"><UTextarea v-model="form.alsoIncluded" :rows="2" autoresize class="w-full" /></UFormField>
+          <UFormField label="What to bring" help="One on each line. It goes at the end of what guests do."><UTextarea v-model="form.bring" :rows="2" autoresize class="w-full" /></UFormField>
           <UFormField label="Not included" help="One on each line." class="sm:col-span-2"><UTextarea v-model="form.excluded" :rows="2" autoresize class="w-full" /></UFormField>
           <USwitch v-model="form.outdoors" label="Outdoors" description="Rain can move it." class="sm:col-span-2" />
         </form>

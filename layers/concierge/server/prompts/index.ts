@@ -6,6 +6,7 @@ import { salesReadV2 } from './sales-read.v2.ts'
 import { salesWriteV2 } from './sales-write.v2.ts'
 import { salesQuoteV2 } from './sales-quote.v2.ts'
 import { supplyDeskV1 } from './supply-desk.v1.ts'
+import { supplyListingV1 } from './supply-listing.v1.ts'
 import { tripDaysDeskV1 } from './trip-days-desk.v1.ts'
 import { growthDeskV1 } from './growth-desk.v1.ts'
 import { financeDeskV1 } from './finance-desk.v1.ts'
@@ -23,6 +24,7 @@ export const DESK_PROMPTS = {
   'sales.write': salesWriteV2,
   'sales.quote': salesQuoteV2,
   'supply.desk': supplyDeskV1,
+  'supply.listing': supplyListingV1,
   'trip-days.desk': tripDaysDeskV1,
   'growth.desk': growthDeskV1,
   'finance.desk': financeDeskV1

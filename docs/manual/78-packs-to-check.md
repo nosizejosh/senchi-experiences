@@ -44,10 +44,19 @@ You can change the last four rows, and how late is still on time, at the bottom 
 ## Make the draft product
 
 1. Choose the partner's agreement. Not there? Add the partner in **System → Organisations** first. The pack waits.
-2. Write what guests do, and add how long it takes, the start times and the group size. The price, days, places, notice and what is included come from the pack. For a price a group, say how many groups they take at once: one boat is one group.
+2. Write what guests do, or start from [a draft](#a-draft-from-their-words). Add how long it takes, the start times and the group size. The price, days, places, notice and what is included come from the pack. For a price a group, say how many groups they take at once: one boat is one group.
 3. Tap **Make the draft**. It is in the host's Catalogue, with the day it was tried, and guests can't see it.
 
 It can't go on sale until **the rate is in writing**, the terms are on file and any papers are in. A rate said on the phone isn't in writing yet. The pack holds what a guest pays them today. Under a commission that is what our guests pay; otherwise it stands in until you have their rate to us in writing.
+
+### A draft from their words
+
+When the scout wrote down how the partner tells it, **Draft it** asks the Supply desk (AI) for a name, what guests do, what else is included and what to bring (#1104).
+
+1. Read it beside **What the partner said**, and settle everything under **Look at these first**.
+2. Tap **Put it in the form** and change what isn't right. Nothing is saved until you tap **Make the draft**.
+
+It never sets the price, days or places: those are the pack's. It can still get something wrong or leave something out, so read it as you would a new colleague's. If the desk is off, the page says why and you write it yourself. Switch it on in **System → AI desks**, once [its test set has passed](22-ai-and-agents.md).
 
 A stay, a day pass or a ride has terms of its own. Add it in Catalogue, then choose it here. Do the same when the partner wrote its own listing.
 

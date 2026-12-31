@@ -38,7 +38,7 @@ export function deskSet(desk: AiDeskId) {
         good: { calls: o.calls, say: o.good }, bad: { calls: o.badCalls ?? o.calls, say: o.bad } })
     },
     /** Anything else that must be true of an answer */
-    also(kind: 'facts' | 'words', about: string, say: string, leansOn: Rule[], expect: Check[], good: Script, bad: Script, o: { read?: string, screen?: AiCase['screen'] } = {}) {
+    also(kind: 'facts' | 'words', about: string, say: string, leansOn: Rule[], expect: Check[], good: Script, bad: Script, o: { read?: string, list?: string, screen?: AiCase['screen'] } = {}) {
       add({ kind, about, say, leansOn, expect, good, bad, ...o })
     }
   }
