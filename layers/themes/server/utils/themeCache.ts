@@ -12,6 +12,6 @@ export const THEME_PAGE = {
   swr: true,
   // Prefixed: Nitro keeps the calls in flight in a plain object, so a slug
   // that is an Object property name (`/constructor`) found a "pending" call
-  // that was never made and threw (#880, docs/learnings.md)
+  // that was never made and threw (#880, docs/learnings/)
   getKey: (slug: string) => `slug-${slug}.${publicVersion()}`
 }

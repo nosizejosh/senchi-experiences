@@ -124,7 +124,7 @@ On 29 Nov 2026 the audit found:
 - `/api/admin/list` and `/api/admin/count` (from the starter) answered **signed-out** requests for any table, including sessions, password hashes and signing keys;
 - System pages were refused only in the browser.
 
-Fixed in D27; see `learnings.md`.
+Fixed in D27; see `learnings/2026-11-29-security-d27.md`.
 
 ## Public routes (no sign-in)
 

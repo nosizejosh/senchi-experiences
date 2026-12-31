@@ -1,0 +1,6 @@
+## 2026-12-31 — D487: one file for each learning
+
+- **Decision:** each learning is a file of its own, `docs/learnings/<yyyy-mm-dd>-<short-title>.md`, its first line `## <date> — <title> (#issue)`. `docs/learnings.md` is the front page: the habits and how to reproduce a production problem, never an entry. The index is made when asked (`node scripts/learnings.mjs`, with words to search) and is not committed, because a committed list is one more file every chat writes. The docs guard fails a section or a row on the front page, a file the index can't read, and an entry that gains a table row. An old entry is still put right where it is.
+- **Why:** every chat appended to one file, so six pull requests in one batch clashed six times there (#1290). Appending newest last doesn't end it: two branches that add lines at the end of one file still clash, and `tests/unit/docs/learnings.test.ts` shows both.
+- **The move:** `node scripts/learnings.mjs --move` made one file of each of the 72 sections there were. A section with no date of its own took the day its heading was first written. A branch cut before this keeps its new section in `docs/learnings.md` when the merge clashes and runs the same command; a row it added to an old section goes in a new file by hand.
+- **Replaces:** "newest at the bottom of each section" in `docs/learnings.md`.
