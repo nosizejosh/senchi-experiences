@@ -22,6 +22,8 @@ cp CLAUDE.md /tmp/review-<n>/
 cp docs/decisions/D<n1>-*.md docs/decisions/D<n2>-*.md /tmp/review-<n>/   # D214 onward; older ones: awk '/— D(<n>):/{p=1;print;next} /^## /{p=0} p' docs/decisions.md
 ```
 
+For a reviewer to run tests in a worktree of its own, link both `node_modules` and `.nuxt` into it: without `.nuxt` no Vitest file starts (#1111).
+
 Add the `docs/code/` pages the change touches. Nothing from the chat: no summary of what you meant, and no list of what you already checked.
 
 ## 2. Two axes, two reviewers, in parallel
@@ -65,8 +67,50 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - "This never happened" is tried on something that had already been finished once: does it undo only what was wrong, or the real work before it too? (#1126: a test booking's rating reopened a closed record, and leaving it out erased the real one.)
   - "It changed since" also asks whether it is different: change it, and put it back. (#1126: putting a limit back to where it was counted as a lasting change.)
   - A setting read "as it was then" has one "then" in every place that judges the same row. Lower it and raise it between the event and each reader. (#1126: one place opened a record and the next, a minute later, called it void.)
-  - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126)
+  - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126, and again in #1097: a short count after an unknown day closed a breach that went on)
+  - A figure a person types that a job reads once a day: type it at nine, after the job has run. Does the rule ever see it, or does each morning lack its own day? (#1097: spend typed every day could never have opened a task.)
+  - One outside thing (an ad set, a calendar, an account) held by two of our rows, one after the other: is the day they meet counted once, and does the older row end? (#1097: a day's ad spend was counted twice.)
+  - A guard that lets one more file through: write three ways round the exemption and run them. (#1097: a post with a query beside it got past "nothing it can post but on or off".)
   - A rule that refuses words by their pattern (a price, a name, a link): write ten ways round it and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
+  - Something a person may take back: list every row, email, task and event it was copied to, and what each keeps after a no. A record that is kept for good holds a fingerprint or an id, never the words. (#1101: the approval kept a draft a guest had stopped.)
+  - A no that only its owner may lift: try everyone else marking it again and then unmarking it, the owner of the thing included. And marks made before the new column existed. (#1101: an organiser could lift somebody else's, twice.)
+  - A form that opens on one version and sends the seal it finds when it is saved writes over what came between. The seal is kept from when it opened. (#1101)
+  - A promise that starts on a day (what may be sent, kept or shown): follow what was there before it, what a phone kept before it and sent after, and what arrives between the migration and the deploy. A new column's default says no, unless the thing itself says yes. (#1104: a paper photographed under the old privacy notice could be sent to an AI.)
+  - Words copied into another record (a title, a message) from something that can be cleared or forgotten: do they go with it? An id does; a name doesn't. (#1268: a corrective action kept a cleared business's name.)
+  - Several things put on together, one refused: can the rest still follow, and is the first one still the first? (#1266: one photo went on, and closed the door on the others.)
+  - A reader that knows a fixed list of warnings: put a stray word beside a known one, and try one it doesn't know. Neither may pass as no warning. (#1104)
+  - A payment that sets off a refund to somebody else: the other one is refused. Does whoever paid still get their receipt, and is the refund asked for again on every retry? (#1100: the last payer's notice failed eight times over the organiser's refund.)
+  - "Send back what they paid", on a payment that already has a goodwill on it, and by every way of paying: a gift card is one. (#1100: both kept the money and said nothing.)
+  - A floor ("never below what is owed") names everything that has already left: money given back by hand too. (#1100)
+  - A promise shown to a role ("the organiser") is tried with two people in that role, and with each later step that could break it. (#1100: two were each promised one free place, and a setting made a promised one vanish after the split.)
+  - A share of people: can everyone in the bottom ever be in the top? (#1100: people who had organised before counted against R12 for good.)
+  - A switch that pays or allows something: switch it on, off and on again. Is anything earned or signed before the gap paid twice, or lost? And do the page's words while it is off tell somebody to do by hand what the switch does later? (#1107: "pay by hand" beside lines that still joined the list.)
+  - Somebody whose account is deleted: is anything owed to them worked out from rows that lose their name? (#1107: a scout's fees went with the account.)
+  - What was agreed, and what is sold: change the second after the first is final. (#1105: terms changed after both had signed, and went on sale.)
+  - "Never to X's number": X's old number, a second one nobody told us of, and the number changed after we rang it. (#1105: all three were open.)
+  - A yes that opens more than it was given for: one signature, date or setting, and every product, version or partner behind it. (#1105: one signed agreement let all of a partner's products on sale, and the lawyer's yes covered words not yet written.)
+  - A new link that is a key: the access log's mask (`server/middleware/0.common.ts`), the guest worker's kept pages (`pwa-options.ts`) and `no-store`. (#1105: missing from all three; #1383 has the older links.)
+  - A record made final by hand (countersigned, paid out): what does it read outside its lock just before? Hold that row from another connection. (#1105: a price saved that moment wasn't seen.)
+  - Something kept "for N days" and touched again on a repeat: which of its dates does the deleting look at, and what kept from the first time outlives what the privacy notice says? (#1111: asking again each month moved one date on, and the first day and the code stayed for good.)
+  - Nobody is told what fewer than N people did: try one person who says it three ways, in two places, and with a booking beside it. A total that adds two sources up counts one person twice. (#1111)
+  - Words read for what somebody wants: a "no" before a list covers the whole list, and "can't wait" isn't one. (#1111: "no fishing, hiking or swimming" asked for two of them.)
+  - Before storing somebody's words, ask whether something of ours would do: a topic from our own list, a count. (#1111: two words of a search could be a name; rules to keep names out leaked, and a fixed list needed none.)
+  - A line that shows a limit holds back: on the build with the limit taken out, does it fail for that reason? Planted rows can fill the list by themselves. (#1111: "waits when there is no room" passed both ways.)
+  - A check's tidying up works after a run that failed, too: by its own names, not only the ids it knows. (#1111: a red run added a row twice, the tidying stopped on it, and the next check failed for no reason of its own.)
+  - A refusal that depends on something the first answer clears: answer, then change the answer. (#1110: a spotter's own number left the tip with any answer, so "their own business" could be put right to "new" and was paid.)
+  - "Once for each of these", where these can be put together or kept apart later: pay one, join it to another, look again, separate them, look again. (#1110: two tips about one place each earned its first booking.)
+  - A switch that goes off while money or a message is half way: what ends what had begun? (#1110: a reward on a payout nobody had paid could then be neither paid nor given another way.)
+  - Forgetting somebody: follow the value to every place it was copied to, and do whatever would still make something for them. (#1110: the number was in the atlas too, and an answer given afterwards made a card nobody could receive.)
+  - The fix itself: a second way to earn, pass or be let in is new behaviour. Who else does it let in? (#1110: widening when a fee is earned paid it for places nobody had brought.)
+  - A task that is about whoever is due, not about a number that comes back: somebody new is due before anyone sees the last ones done. Do they get a task, or wait behind it? (#1099: the check's first run found a guest who would have waited two weeks.)
+  - Something claimed now and sent later is judged again as it goes. For each thing asked again, say what a change meanwhile should do: a yes taken back stops it, a setting changed doesn't, and the switch is asked before it is claimed too, not only as it is sent. (#1099: a yes given after the rule was off used up the guests' year and sent nothing.)
+  - A record matched by one of several contacts (phone or email) and then written to: whose answer changes? (#1347: somebody else's yes to offers, by a shared email.)
+  - A check that starts its own server leaves every table the next check reads as it found it, rows known by another id among them. Run the next check in the smoke test after it. (#1099: a STOP left under Meta's id failed `whatsapp-check.mjs`.)
+
+  - A form inside a list that refreshes by itself: fail one refresh, change the record from somewhere else, and have somebody else answer it. Are the words being typed still there? In Nuxt a `useFetch` that fails empties `data`, so `v-if="error"` in place of the list takes the form with it. (#1271)
+  - A record that says it answers or covers other rows: does it name them, or say "all up to this time"? Save one more between the read and the lock, leave one out and bring it back, and change the one thing its words depend on (the stars, not the text). (#1098)
+  - Something approved for a person to do by hand: can it be taken back before it is done, and recorded when it was done just before the approval went out of date? (#1098)
+  - A `catch` that swallows a refusal as "nothing to do" looks for that one reason, and logs every other. (#1098)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
