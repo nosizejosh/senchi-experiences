@@ -355,7 +355,9 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
       }),
       ...each(x.each('risk'), p => held(p, { label: `${nameOf(p)}, since its review`, limit: review }, x.nearPercent, 'most'))
     ]
-  } }
+  } },
+  // At its limit our own list already answers, so the last one taken is the breach
+  R39: { trend: '', judge: x => held(x.of(''), { label: 'Look-ups this month', limit: num(x.limits, 'lookups'), atIsOver: true }, x.nearPercent, 'most') }
 }
 
 /** A day of a rule's trend in words */

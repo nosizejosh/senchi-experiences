@@ -128,7 +128,7 @@ try {
   console.log('== nothing worked out yet')
   let room = (await admin('GET', API)).json
   const rule = id => room.rules.find(x => x.id === id)
-  same(room.rules.length, 38, 'rules')
+  same(room.rules.length, 39, 'rules')
   same([...new Set(room.rules.map(x => x.state))].join(), 'none', 'their colours')
   check(room.rules.every(x => x.lines[0]?.why), 'each says why')
   same(room.gates.filter(g => g.met).length, 0, 'gates met')
@@ -185,7 +185,7 @@ try {
   same(`${r16.was} ${r16.state} ${r16.changed} ${r16.says.limit}`, 'green red true At most 40.0%', 'R16: the week before, this one, changed, its limit then')
   check(!!r16.response && !week.rules.find(x => x.id === 'R17').response, 'only a red one brings what to do')
   same(`${week.counts.red} ${week.before.green}`, '1 1', 'counts')
-  same(week.rules.length, 38, 'every rule is in it')
+  same(week.rules.length, 39, 'every rule is in it')
 
   console.log('== what is behind each figure adds up to it')
   made.company = randomUUID()

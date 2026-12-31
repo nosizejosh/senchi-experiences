@@ -10,7 +10,7 @@ import { ORGANISER_RULES } from '../../../layers/organisers/shared/utils/organis
 
 /**
  * The rulebook (#1086, D430). The seed is typed out below from the issues
- * (#1086, #1125, #1126), not read back from the registry, so a limit changed
+ * (#1086, #1125, #1126, #1270), not read back from the registry, so a limit changed
  * by accident fails here.
  */
 const root = join(__dirname, '../../..')
@@ -55,15 +55,16 @@ const SEED: Record<string, { limits: Record<string, number | string>, checked: s
   R35: { limits: {}, checked: 'event', level: 'block' },
   R36: { limits: { outsidePercent: 30, directPercent: 60 }, checked: 'weekly', level: [1] },
   R37: { limits: { containHours: 24, causeDays: 7, closeDays: 30, checkDays: 60, overdue: 5 }, checked: 'daily', level: [1] },
-  R38: { limits: { reviewDays: 35, lapseDays: 30 }, checked: 'daily', level: [1] }
+  R38: { limits: { reviewDays: 35, lapseDays: 30 }, checked: 'daily', level: [1] },
+  R39: { limits: { lookups: 10000, address: 500 }, checked: 'live', level: [1] }
 }
 
-/** The plan's names for the measures, R1 to R38; R29 has two */
-const MEASURES = 'kept_share_30d fixed_cost_share_quarter cash_reserve vat_turnover_12m refund_share_60d company_overdue company_concentration_12m cost_to_win ads_need_ratings codes_budget repeat_rate_12m group_loop_6m lead_next_step_age quote_turnaround quote_coverage partner_concentration_90d product_on_sale partner_answers stop_rating_last10 partner_paid_days bookings_per_partner cost_per_tested_experience atlas_coverage tip_verdict_days tip_bad_share stops_confirmed_by driver_details_by incident_first_response review_reply gates stop_rules ai_spend ai_tests agent_actions personal_data channel_dependency capa_clocks risk_review'.split(' ')
+/** The plan's names for the measures, R1 to R39; R29 has two */
+const MEASURES = 'kept_share_30d fixed_cost_share_quarter cash_reserve vat_turnover_12m refund_share_60d company_overdue company_concentration_12m cost_to_win ads_need_ratings codes_budget repeat_rate_12m group_loop_6m lead_next_step_age quote_turnaround quote_coverage partner_concentration_90d product_on_sale partner_answers stop_rating_last10 partner_paid_days bookings_per_partner cost_per_tested_experience atlas_coverage tip_verdict_days tip_bad_share stops_confirmed_by driver_details_by incident_first_response review_reply gates stop_rules ai_spend ai_tests agent_actions personal_data channel_dependency capa_clocks risk_review place_lookups'.split(' ')
 
 describe('the registry (#1086, D430)', () => {
-  it('holds R1 to R38, each once, with a measure of its own', () => {
-    expect(RULEBOOK.map(r => r.id).sort()).toEqual(Array.from({ length: 38 }, (_, i) => `R${i + 1}`).sort())
+  it('holds R1 to R39, each once, with a measure of its own', () => {
+    expect(RULEBOOK.map(r => r.id).sort()).toEqual(Array.from({ length: 39 }, (_, i) => `R${i + 1}`).sort())
     expect(MEASURES.map((_, i) => rule(`R${i + 1}`).measure)).toEqual(MEASURES)
     expect(RULEBOOK.filter(r => r.also).map(r => `${r.id} ${r.also}`)).toEqual(['R29 review_asked'])
   })
@@ -179,7 +180,7 @@ describe('what the page says', () => {
     expect(by('blocked')).toEqual(['R17', 'R33', 'R34'])
     expect(rule('R17').except).toMatch(/until they are next edited/)
     expect(by('part')).toEqual(['R5', 'R6', 'R10', 'R14', 'R18', 'R26', 'R27', 'R28', 'R29', 'R31', 'R35'])
-    expect(by('built')).toEqual(['R32', 'R37'])
+    expect(by('built')).toEqual(['R32', 'R37', 'R39'])
     expect(by('unbuilt')).toEqual(['R9'])
     expect(by('pending')).toEqual(['R22', 'R24', 'R25'])
     expect(by('partly')).toEqual(['R19', 'R30'])

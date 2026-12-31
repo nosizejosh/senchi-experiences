@@ -308,6 +308,7 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const dates = lastDays(a.day, LOOKS_BACK.refused)
     return { dates, ...only(`${SYSTEM}/activity?q=ai.refused&from=${dates.from}&to=${dates.to}`, 'Activity, what was refused', 'Each refusal is a line in the activity log.') }
   },
+  place_lookups: async () => only(`${SYSTEM}/planner`, 'Planner', 'Who answers, and this month\'s look-ups, are under Finding places and roads. What anyone typed isn\'t kept.'),
   risk_review: async (a) => {
     const rows = await rowsOf<{ name: string, on: string | null, paper: boolean }>(sql`
       select name, reviewed_on::text as on, false as paper from risk where closed_at is null ${isId(a.id) ? sql`and id = ${a.id}::uuid` : sql``}
