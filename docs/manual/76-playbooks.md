@@ -18,6 +18,8 @@ When a rule's number crosses its limit, its playbook runs: it writes you a task,
 | --- | --- |
 | R5, R18 | Pauses one partner's instant booking: its stops are sold on request until you undo it |
 | R6 | Takes a company's credit terms off, so new bookings are paid like anyone's |
+| R8 | Pauses a campaign's ad set at Meta when it has cost too much for 7 days, or asks you to where the app can't ([90 Channel cost](90-channel-cost.md#when-one-is-over-for-7-days)) |
+| R11 | Writes to guests who agreed to offers when a trip comes round again: three playbooks ([35 WhatsApp](35-whatsapp.md#come-back-messages)) |
 | R26 | Asks a partner again about a stop tomorrow with no answer, then calls whoever is on duty ([82 Trip days](82-trip-days.md)) |
 | R27 | Sends a guest their driver, or asks who is driving, then calls whoever is on duty |
 | R28 | Calls whoever is on duty again when nobody has answered an incident in time ([82 Trip days](82-trip-days.md#when-something-goes-wrong)) |
@@ -43,11 +45,13 @@ What was done stays under **Done, and still in force**, also after the number co
 - **A partner** is booked at once again, unless another rule paused it too. It says so, and you undo that one as well.
 - **A company** gets the same credit terms back, unless another task holds them off too. If somebody has given it new ones since, those stay. If System → Bookings allows less by now, it says what the company had, and you give it new terms on its own page.
 - **A partner asked again, or a call:** nothing more is sent about it. What was sent stays sent.
+- **An ad set** is turned on again and starts spending, if the app paused it. One you paused by hand, you turn on yourself.
+- **Come-back messages:** the ones that haven't gone don't. What was sent stays sent.
 - **A banner** comes down. It also comes down by itself when the number is back.
 
 ## Levels
 
-The level is the rule's own: open the rule to change it. **1** writes a task. **2** does it, tells you and offers the undo; it opens after 20 tasks done as they were written. **3** prepares it and waits for a yes in **System → Approvals**. Anything that moves money, writes to someone new, deletes or publishes always waits for a yes, whatever the level.
+The level is the rule's own: open the rule to change it. **1** writes a task. **2** does it, tells you and offers the undo; it opens after 20 tasks done as they were written. What the app can't do by itself is a task at any level. **3** prepares it and waits for a yes in **System → Approvals**. Anything that moves money, writes to someone new, deletes or publishes always waits for a yes, whatever the level. So does the first come-back message of each rule; later ones follow R11's level.
 
 ## Approvals
 

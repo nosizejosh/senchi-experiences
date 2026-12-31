@@ -30,16 +30,22 @@ A row in `PLAYBOOKS`. `playbookProblems()` (run by `playbooks.test.ts`) names wh
 
 - `part: 'partner:*'` is a run for each partner, `'stop:*'` for each stop of a booking. `about` names the subject when the part doesn't (`used:<id>` is a company).
 - `at` names a limit that is a time of day: the line counts only from then. Each look asks for another at that very minute (`lookAtTheirTimes()`), and works the measure out as it looks (D474).
+- A measure that says who is due something, and not how the rule is doing, is the rule's `forPlaybooks`: the control room goes on showing the rule's own (R11's `come_backs_due`).
 - `live: true` works the measure out as it looks, for one that changes by the minute (R28). `askForALook()` asks for a look at that minute.
+- `reached: true` crosses at the limit, not past it (R8's seventh day).
 - `times` takes the limit to the measure's unit (5% is 500 basis points).
 - `fromLimit`, `from` and `until` say on which days it counts.
+
+## An action whose first time waits
+
+`firstWaits` (#1099, D510) answers whether an action's first is still to come. While it is, the runner starts it at level 3 and `perform()` refuses it without a yes, whatever the rule's level; a task pressed meanwhile goes to the inbox. After it, the rule's own level counts. `overOnceAnswered` ends a run as soon as it is done or declined, for an action about whoever is due and not about a number that has to come back: somebody due the next hour is a run of their own. `send_come_back` (R11, [93](93-come-back-messages.md)) has both.
 
 ## Add an action
 
 A key in `ACTION_KEYS` and a row in `ACTIONS`:
 
 - **`door`** is the one-way door it is behind, or null. Money, a message to someone new, a delete and publishing each have one, and then it is only ever level 3. `one-way-doors.test.ts` lists all that `actions.ts` may use (`MAY_USE`): a new function is a line there, read by Josh.
-- **`ready()`** looks and says; it changes nothing. A person does what these words say, so they name what changes and what doesn't.
+- **`ready()`** looks and says; it changes nothing. A person does what these words say, so they name what changes and what doesn't. `byHand` in its answer says that only a person can do it now: the run is a level 1 task, whatever the rule's level (#1097).
 - **`act()`** goes through the other layers' own functions, never their tables. `by` is null when the app does it by itself.
 - **`undo()`** puts back what stood before, and leaves what somebody changed since.
 
@@ -48,6 +54,10 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 ## Trip days' four
 
 `chase_partner`, `chase_driver`, `call_duty_partner` and `call_duty_driver` (R26, R27, D474) are `layers/tripdays/`'s own functions: [82](82-trip-days.md). `call_duty_incident` (R28, D476) is the same call about an incident nobody has taken. An undo stops what is still to be sent; it can't take back a message.
+
+## A campaign's ad set
+
+`pause_ad_set` (R8, D502) is [90](90-channel-cost.md)'s: at Meta, only the ad set named for that campaign, only off, and on again by its undo.
 
 ## A partner's instant booking, paused
 

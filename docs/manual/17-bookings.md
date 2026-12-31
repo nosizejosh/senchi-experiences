@@ -231,6 +231,8 @@ The same page has the rules for calendars shared with Airbnb, Booking.com and ot
 - **The guest asked to cancel:** the booking's own terms decide what's refunded, by how close the day is. You see the refund and what's kept before you confirm. The refund also has whatever you already owed the guest, for an order you couldn't do or a cheaper weather change: the box says how much, and the terms keep none of it. If you refunded a weather change without its own button, ask 82Brands first.
 - **Full refund:** everything paid goes back, for example when a partner or the weather stops the day. This sets the terms aside, so say why in the box; it's kept in the booking's history.
 
+A ticket for a public hunt that moved to its second day gets everything back whichever you choose, until the box's date.
+
 The refund goes back to the card or mobile money it came from. If the amount changed while the box was open, the box shows the new amount and asks again. If you're told **it may have gone**, Paystack didn't answer clearly: don't send it again, 82Brands looks in Paystack first. Cancelling needs two-step sign-in. It can't be undone.
 
 ## Not here yet

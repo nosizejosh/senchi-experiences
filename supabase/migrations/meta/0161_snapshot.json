@@ -1,5 +1,5 @@
 {
-  "id": "323fd25e-4370-4f0c-8788-a298e237a05a",
+  "id": "ffc20022-e72b-4351-a722-15a60c8c086f",
   "prevId": "e02b3bba-1199-4537-98b1-9b7e872d0c21",
   "version": "7",
   "dialect": "postgresql",
@@ -6890,6 +6890,13 @@
           "notNull": true,
           "default": 0
         },
+        "organiser_reward_pesewas": {
+          "name": "organiser_reward_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "in_stay_pesewas": {
           "name": "in_stay_pesewas",
           "type": "integer",
@@ -7274,6 +7281,10 @@
         "booking_discount_check": {
           "name": "booking_discount_check",
           "value": "\"booking\".\"discount_pesewas\" >= 0 and (\"booking\".\"discount_pesewas\" = 0 or \"booking\".\"promo_code\" is not null)"
+        },
+        "booking_organiser_reward_check": {
+          "name": "booking_organiser_reward_check",
+          "value": "\"booking\".\"organiser_reward_pesewas\" between 0 and \"booking\".\"discount_pesewas\""
         },
         "booking_attribution_check": {
           "name": "booking_attribution_check",
@@ -27964,234 +27975,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.review_reply": {
-      "name": "review_reply",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "booking_id": {
-          "name": "booking_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "covers": {
-          "name": "covers",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "message": {
-          "name": "message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'written'"
-        },
-        "approval_id": {
-          "name": "approval_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ready_by": {
-          "name": "ready_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ready_at": {
-          "name": "ready_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_by": {
-          "name": "sent_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "review_reply_live_idx": {
-          "name": "review_reply_live_idx",
-          "columns": [
-            {
-              "expression": "booking_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"review_reply\".\"status\" in ('written', 'ready')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "review_reply_booking_idx": {
-          "name": "review_reply_booking_idx",
-          "columns": [
-            {
-              "expression": "booking_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "review_reply_org_idx": {
-          "name": "review_reply_org_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "review_reply_organization_id_organization_id_fk": {
-          "name": "review_reply_organization_id_organization_id_fk",
-          "tableFrom": "review_reply",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "review_reply_approval_id_approval_id_fk": {
-          "name": "review_reply_approval_id_approval_id_fk",
-          "tableFrom": "review_reply",
-          "tableTo": "approval",
-          "columnsFrom": [
-            "approval_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "review_reply_ready_by_user_id_fk": {
-          "name": "review_reply_ready_by_user_id_fk",
-          "tableFrom": "review_reply",
-          "tableTo": "user",
-          "columnsFrom": [
-            "ready_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "review_reply_sent_by_user_id_fk": {
-          "name": "review_reply_sent_by_user_id_fk",
-          "tableFrom": "review_reply",
-          "tableTo": "user",
-          "columnsFrom": [
-            "sent_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "review_reply_booking_same_org_fk": {
-          "name": "review_reply_booking_same_org_fk",
-          "tableFrom": "review_reply",
-          "tableTo": "booking",
-          "columnsFrom": [
-            "booking_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "review_reply_status_check": {
-          "name": "review_reply_status_check",
-          "value": "\"review_reply\".\"status\" in ('written', 'ready', 'sent', 'dropped')"
-        },
-        "review_reply_sent_check": {
-          "name": "review_reply_sent_check",
-          "value": "(\"review_reply\".\"status\" = 'sent') = (\"review_reply\".\"sent_at\" is not null)"
-        },
-        "review_reply_message_check": {
-          "name": "review_reply_message_check",
-          "value": "coalesce(char_length(\"review_reply\".\"message\"), 0) <= 1500 and (\"review_reply\".\"status\" not in ('written', 'ready') or \"review_reply\".\"message\" is not null)"
-        }
-      },
       "isRLSEnabled": false
     }
   },

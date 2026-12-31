@@ -94,7 +94,13 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(true)
   })
 
-  it.each(['message_log', 'whatsapp_chat', 'whatsapp_event', 'whatsapp_stop'])('WhatsApp table %s has RLS on and no policy (server only, D299)', (name) => {
+  it.each(['message_log', 'whatsapp_chat', 'whatsapp_event', 'whatsapp_stop', 'come_back'])('WhatsApp table %s has RLS on and no policy (server only, D299)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['hunt_ticket', 'hunt_ticket_booking', 'sponsor', 'hunt_sponsor'])('hunts by the ticket and their sponsors: %s has RLS on and no policy, since 82Brands alone runs them, through the server (D517, D518)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)
@@ -113,6 +119,12 @@ describe('row-level security coverage (D24)', () => {
   })
 
   it.each(['rule_measure', 'rule_run', 'approval'])('the rules\' table %s has RLS on and no policy: the server reads it, for sys-admins (D431, D449, D451)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['ad_campaign', 'ad_spend'])('what ads sell and cost, %s, has RLS on and no policy: the server reads it, for sys-admins (D501, D502)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)

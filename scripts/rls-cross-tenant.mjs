@@ -296,6 +296,8 @@ try {
   for (const org of [A, B]) await client.query(`INSERT INTO rule_measure (id, organization_id, measure, day, unit, value) VALUES ($1, $2, 'kept_share_30d', '1999-01-01', 'bp', 1)`, [id(), org])
   // What the rules asked or did (#1089, D449): 82Brands' own, whoever's id a row carried: only the server reads it
   for (const org of [A, B]) await client.query(`INSERT INTO rule_run (id, organization_id, playbook, rule_id, level, action, status, crossed, title, will) VALUES ($1, $2, 'rls-check', 'R5', 1, 'raise_flag', 'open', '[]', 'RLS check', 'x')`, [id(), org])
+  // Who was written to about coming back (#1099, D510): only the server reads it
+  for (const org of [A, B]) await client.query(`INSERT INTO come_back (id, organization_id, rule, person_hash, due_on) VALUES ($1, $2, 'rls_check', encode(sha256($3::bytea), 'hex'), '1999-01-01')`, [id(), org, org])
   for (const org of [A, B]) await client.query(`INSERT INTO approval (id, organization_id, kind, input, title, will, why, seal, source, expires_at) VALUES ($1, $2, 'refund', '{}', 'RLS check', 'x', '[]', repeat('0', 64), 'person', now())`, [id(), org])
   // Who is on duty, who was called and who drives (#1112): numbers of 82Brands' people and of drivers, so only the server reads them
   for (const org of [A, B]) {
@@ -305,6 +307,12 @@ try {
     await client.query(`INSERT INTO runbook_version (id, organization_id, kind, version, content, reason) VALUES ($1, $2, 'weather', 1, '{}', 'RLS check')`, [id(), org])
   }
   await client.query(`INSERT INTO rule_entry (id, organization_id, kind, day, line, amount_pesewas, how) VALUES ($1, $2, 'cost', '2020-01-01', 'tools', 1, 'typed')`, [id(), A])
+  // What ads sell and cost (#1097): 82Brands' own, and only the server reads them
+  for (const org of [A, B]) {
+    const c = id()
+    await client.query(`INSERT INTO ad_campaign (id, organization_id, channel, campaign, ratings, ratings_needed, started_on) VALUES ($1, $2, 'rls-check', 'rls-check', 5, 5, '2020-01-01')`, [c, org])
+    await client.query(`INSERT INTO ad_spend (id, organization_id, campaign_id, day, amount_pesewas, micros, currency) VALUES ($1, $2, $3, '2020-01-01', 1, 1, 'GHS')`, [id(), org, c])
+  }
   // The risk register and its papers (#1125): 82Brands' own, and only the server reads them
   for (const org of [A, B]) {
     const [r, o] = [id(), id()]
@@ -373,6 +381,13 @@ try {
   await client.query(`INSERT INTO starter_place (id, use, what, name, lat, lng) VALUES ('gh_pl_rlscheck0001', 'see', 'Sight', 'RLS check', 6.2, 0.1)`)
   await client.query(`INSERT INTO starter_run (id) VALUES ($1)`, [id()])
 
+  // A hunt by the ticket and its sponsor (#1114): a host's own product, and still not the host's to read
+  const [ticketId, sponsorId] = [id(), id()]
+  await client.query(`INSERT INTO hunt_ticket (id, organization_id, product_id, on_date, starts, ends, least, most, decide_at, if_short, rules) VALUES ($1, $2, $3, current_date + 30, '10:00', '12:00', 8, 24, now() + interval '27 days', 'refund', '{}')`, [ticketId, A, prodAOwn])
+  await client.query(`INSERT INTO hunt_ticket_booking (id, ticket_id, booking_id, to_do, from_date, paid) SELECT $1, $2, b.id, 'refund', current_date + 30, true FROM booking b WHERE b.organization_id = $3 LIMIT 1`, [id(), ticketId, A])
+  await client.query(`INSERT INTO sponsor (id, organization_id, kind, name) VALUES ($1, $2, 'mall', 'RLS check')`, [sponsorId, A])
+  await client.query(`INSERT INTO hunt_sponsor (id, organization_id, sponsor_id, ticket_id, title, on_date, places, funds_pesewas) VALUES ($1, $2, $3, $4, 'RLS check', current_date + 30, '["cards"]', 0)`, [id(), A, sponsorId, ticketId])
+
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
   await client.query(
@@ -386,7 +401,10 @@ try {
     ['rule_measure', 0, 0, 0, 0],
     ['rule_run', 0, 0, 0, 0],
     ['approval', 0, 0, 0, 0],
+    ['come_back', 0, 0, 0, 0],
     ['rule_entry', 0, 0, 0, 0],
+    ['ad_campaign', 0, 0, 0, 0],
+    ['ad_spend', 0, 0, 0, 0],
     ['duty_person', 0, 0, 0, 0],
     ['duty_day', 0, 0, 0, 0],
     ['duty_call', 0, 0, 0, 0],
@@ -416,6 +434,10 @@ try {
     ['our_place', 0, 0, 0, 0],
     ['starter_place', 0, 0, 0, 0],
     ['starter_run', 0, 0, 0, 0],
+    ['hunt_ticket', 0, 0, 0, 0],
+    ['hunt_ticket_booking', 0, 0, 0, 0],
+    ['sponsor', 0, 0, 0, 0],
+    ['hunt_sponsor', 0, 0, 0, 0],
     ['partner_listing', 1, 0, 2, 0],
     ['product_photo', 1, 0, 2, 0],
     ['product', 2, 1, 1, 0],

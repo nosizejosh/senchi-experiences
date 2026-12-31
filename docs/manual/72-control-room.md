@@ -35,6 +35,8 @@ A rule waiting for a figure of yours isn't called **Inside**. One with a part th
 
 Tap it for each of its numbers against its limit, what to do, and its last days, 90 by default. The dashed line is the limit. Drag a finger along the line, or use the arrow keys, to read a day; every day is in the table under it. **Its limits and history** opens the rule in **System → Rules**, where a limit is changed.
 
+R12 has a second line: of the people on a paid group trip who had never planned one, the share who then did. It is only watched, and sees only until we forget people's numbers (60 days after the trip by default).
+
 ## See what is behind a number
 
 Tap a number at the top, or **What is behind it** on a rule. You get the bookings, stops, entries or accounts it was worked out from, with their sum. Each opens its own page. Bookings are shown by their codes, never a guest's name.

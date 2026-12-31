@@ -1,0 +1,2 @@
+ALTER TABLE "booking" ADD COLUMN "organiser_reward_pesewas" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "booking" ADD CONSTRAINT "booking_organiser_reward_check" CHECK ("booking"."organiser_reward_pesewas" between 0 and "booking"."discount_pesewas");

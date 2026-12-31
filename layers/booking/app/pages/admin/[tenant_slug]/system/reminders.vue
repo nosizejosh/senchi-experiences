@@ -23,5 +23,7 @@
     <!-- WhatsApp's switch, templates and its own messages' timings (#43, D299, D300) -->
     <AdminWhatsAppCard />
     <AdminRuleSettings group="whatsapp_messages" />
+    <!-- When come-back messages go (#1099, D510); each one's switch is a playbook in System → Rules -->
+    <AdminRuleSettings group="come_backs" />
   </div>
 </template>
