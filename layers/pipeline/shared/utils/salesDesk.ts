@@ -167,6 +167,11 @@ export const fillPrice = (text: string, f: QuoteFigures | null) => f ? text.repl
 /** The same price of the same thing: any difference and what was said yes to is out of date */
 export const sameFigures = (a: QuoteFigures | null, b: QuoteFigures | null) => !!a && !!b && (['total', 'perPerson', 'payNow', 'balance', 'balanceDue', 'date', 'guests'] as const).every(k => (a[k] ?? null) === (b[k] ?? null))
 
+export const PRICE_UNKNOWN = { cant: 'The price couldn\'t be checked just now. Reload the page.' }
+/** Why a ready quote's words can't be copied, from the price the engine gives now; null when it is still the price somebody said yes to */
+export const quoteStale = (now: { cant: string } | { figures: QuoteFigures }, agreed: QuoteFigures | null): string | null =>
+  'cant' in now ? now.cant : sameFigures(now.figures, agreed) ? null : 'The price has changed since. Write it again.'
+
 /** Where a message is signed: [sender] on a line of its own or after a few words of goodbye, or after a full stop. "I'm [sender]" and "[sender] here" open one */
 const SIGNED = /(?:^|\n)(?![^\n]*\b(?:I'm|I am|[Tt]his is|name is|[Ii]t's|Hello|Hi|Dear)\b)[^\n.!?]{0,30}\[sender\](?=[ \t\W]{0,3}(?:\n|$)|,[^\n]{0,40}(?:\n|$)|\s+\p{Lu})|[.!?]\s+\[sender\](?=\s*(?:\n|$)|\s+\p{Lu})/u
 /** The messages, from under their MESSAGE lines. One ends where it is signed: a note the model leaves after it is to us, never to the lead */

@@ -140,11 +140,11 @@ async function work() {
 
   console.log('== who may')
   const none = randomUUID()
-  const routes = [['GET', API], ['POST', API], ['POST', `${API}/${none}/approve`], ['POST', `${API}/${none}/edit`], ['POST', `${API}/${none}/decline`]]
+  const routes = [['GET', API], ['POST', API], ['POST', `${API}/${none}/approve`], ['POST', `${API}/${none}/edit`], ['POST', `${API}/${none}/decline`], ['GET', `${API}/${none}/words`]]
   const codes = async who => (await Promise.all(routes.map(([m, p]) => who(m, p, m === 'POST' ? {} : undefined)))).map(x => x.status).join(' ')
   const [out, wrong] = [await codes(anon), await codes(plain)]
-  check(out === '401 401 401 401 401', `signed out: ${out}`)
-  check(wrong === '403 403 403 403 403', `signed in, no sys-admin: ${wrong}`)
+  check(out === '401 401 401 401 401 401', `signed out: ${out}`)
+  check(wrong === '403 403 403 403 403 403', `signed in, no sys-admin: ${wrong}`)
 
   console.log('== a rule at level 3 waits for a yes')
   await breach(725)
