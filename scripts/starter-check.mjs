@@ -13,7 +13,7 @@
  *   a place, a prospect or a "not there"; a pin copied from theirs is refused;
  *   two scouts at one gate make one; nothing settled comes back;
  * - on a phone with no signal, and sent when it is back; a guest then finds it
- *   by typing, and what they type is sent nowhere;
+ *   by typing, to start from or go to (#1321), and that is sent nowhere;
  * - finished with: not a row is left, and ours stay.
  *
  * Usage: NODE_ENV=test node scripts/starter-check.mjs http://localhost:3000
@@ -272,13 +272,80 @@ try {
   check(!read.some(t => t.includes(N.town) || t.includes('Renamed') || t.includes(N.hotel)), 'a starter place and a prospect are on no public page or route')
   const g = await phone(null, HERE)
   const sent = []
-  g.page.on('request', x => { if (x.method() === 'POST') sent.push(`${x.url()} ${x.postData() ?? ''}`) })
+  g.page.on('request', x => { sent.push(`${decodeURIComponent(x.url())} ${x.postData() ?? ''} ${JSON.stringify(x.headers())}`) })
   await g.page.goto(H, { waitUntil: 'networkidle' })
   await g.page.locator('.near-chip').tap()
   await g.page.locator('#n-type').fill('zebra falls')
   await g.page.locator('[data-found]').first().tap()
   same((await g.page.locator('.near-chip').innerText()).trim(), `From ${N.falls}`, 'a guest types its name and starts from it')
-  check(!sent.some(x => /zebra/i.test(x)), 'and what they typed was sent nowhere')
+
+  // The same places as where they are going (#1321): the Stays door, and in their own words
+  const goingTo = async () => JSON.parse(await g.page.evaluate(() => localStorage.getItem('senchi:near-to')) ?? 'null')
+  const slide = g.page.locator('dialog.slide-sheet')
+  await g.page.goto(`${H}/stays`, { waitUntil: 'networkidle' })
+  await g.page.locator('[data-when-who]').tap()
+  await slide.locator('[data-elsewhere]').tap()
+  await slide.locator('#ww-place').fill('zebra falls')
+  await slide.locator('[data-found]', { hasText: N.falls }).tap({ timeout: 8000 })
+  await slide.locator('.use').tap()
+  same((await goingTo())?.name, N.falls, 'Somewhere else on the Stays door finds it, and the phone keeps it')
+  await slide.waitFor({ state: 'hidden' })
+  const door = (await waitFor(() => g.page.locator('[data-nowhere]').innerText().catch(() => ''), t => t.includes(N.falls), { ceilingMs: 10_000 })).replace(/\s+/g, ' ')
+  check(door.startsWith(`I have nowhere within 2 h of ${N.falls} yet.`) && /by road/.test(door), `it says how far the nearest stay is from it (${door.slice(0, 160)})`)
+  await shot(g.page, 'guest-stays-from-one', true); await axe(g.page, 'stays from a proved place')
+  await g.page.evaluate(() => localStorage.removeItem('senchi:near-to'))
+  await g.page.goto(H, { waitUntil: 'networkidle' })
+  await g.page.locator('#tell-me').fill('A quiet weekend near zebra fal')
+  await g.page.locator('[data-tell-places] button', { hasText: N.falls }).tap({ timeout: 8000 })
+  await axe(g.page, 'Tell me, offering one')
+  await g.page.keyboard.press('Enter')
+  const chip = await waitFor(() => g.page.locator('[data-chip="to"]').innerText(), t => t.includes('Zebra'), { ceilingMs: 10_000 })
+  const ways = await g.page.locator('[data-tile]').evaluateAll(l => l.map(e => decodeURIComponent(e.getAttribute('href'))))
+  same([chip.trim(), (await goingTo())?.name, ways.length > 2, ways.some(l => /zebra/i.test(l))], [`Near ${N.falls}`, N.falls, true, false], 'Tell me offers it, says it back and keeps it, and no way on carries it')
+  await shot(g.page, 'guest-tell-me-one', true); await axe(g.page, 'Tell me, near a proved place')
+  await g.page.locator('[data-chip="from"]').tap()
+  await g.page.locator('#heard-from').fill('zebra falls')
+  await g.page.locator('[data-found]', { hasText: N.falls }).tap({ timeout: 8000 })
+  same((await g.page.locator('[data-chip="from"]').innerText()).trim(), `From ${N.falls}`, 'and its Starting from chip finds it')
+
+  // Our list comes late, or not at all: what they picked stands, and the towns are found as ever
+  let letGo
+  const opened = new Promise(z => { letGo = z })
+  let none = false
+  await g.page.route('**/api/places/proven', async (r) => { if (none) return r.abort(); await opened; await r.continue() })
+  await g.page.evaluate(() => localStorage.clear())
+  await g.page.goto(H, { waitUntil: 'domcontentloaded' })
+  await g.page.locator('#tell-me').fill(`A quiet weekend near ${N.falls}`)
+  await g.page.keyboard.press('Enter')
+  await g.page.locator('[data-chip="to"]').tap()
+  await g.page.locator('#heard-to').fill('akosom')
+  await g.page.locator('[data-found]').first().tap()
+  same((await goingTo())?.name, 'Akosombo', 'a town is found before our list is here')
+  letGo()
+  // My answer says "near" only once the list has read the words
+  await waitFor(() => g.page.locator('#tell-reply').innerText(), t => / near /.test(t), { ceilingMs: 10_000 })
+  same([(await goingTo())?.name, (await g.page.locator('[data-chip="to"]').innerText()).trim(), / near Akosombo\./.test(await g.page.locator('#tell-reply').innerText())], ['Akosombo', 'Near Akosombo', true], 'the list comes late, and doesn\'t change what they picked')
+  none = true
+  await g.page.goto(`${H}/stays`, { waitUntil: 'networkidle' })
+  await g.page.locator('[data-when-who]').tap()
+  await slide.locator('[data-elsewhere]').tap()
+  await slide.locator('#ww-place').fill('kuma')
+  same((await slide.locator('[data-found]').first().innerText()).includes('Kumasi'), true, 'with no list at all, the towns are found')
+  await g.page.unroute('**/api/places/proven')
+  // Forgotten, like a town
+  await g.page.evaluate(p => localStorage.setItem('senchi:near-to', p), JSON.stringify({ slug: null, name: N.falls, lat: 10.4, lng: -1.2, spot: true }))
+  await g.page.goto(H, { waitUntil: 'networkidle' })
+  const heading = (await g.page.locator('#exp-heading').innerText()).trim()
+  await g.page.locator('.near-chip[aria-haspopup]').tap()
+  await g.page.getByRole('button', { name: 'Forget my place' }).tap()
+  same([heading.includes(N.falls), await goingTo()], [true, null], 'kept, it is what Experiences are near; Forget my place forgets it')
+  await g.page.goto(H, { waitUntil: 'networkidle' })
+  await g.page.locator('#tell-me').fill(`A quiet weekend near ${N.falls}`)
+  await g.page.keyboard.press('Enter')
+  await waitFor(() => g.page.locator('[data-chip="to"]').innerText(), t => t.includes('Zebra'), { ceilingMs: 10_000 })
+  await g.page.locator('[data-tile]').first().tap()
+  await g.page.waitForURL(/\/plan/); await g.page.waitForLoadState('networkidle')
+  check(sent.length > 20 && !sent.some(x => /zebra/i.test(x)), `and it was sent nowhere, on the way or in a page's address (${sent.length} requests, ${sent.filter(x => /zebra/i.test(x)).slice(0, 2).join(' ').slice(0, 200)})`)
   same(g.errors, [], 'no script error for the guest')
 
   console.log('== System')

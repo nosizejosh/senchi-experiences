@@ -11,12 +11,14 @@ import type { NearFrom } from '../../shared/utils/nearYou'
 import type { PlannerRules } from '../../shared/utils/plannerDefaults'
 import { PLANNER_DEFAULTS } from '../../shared/utils/plannerDefaults'
 import type { Heard } from '../composables/useHeard'
-import { sayFeel, sayWhen } from '../lib/placeSaid'
+import { placeSaid, sayFeel, sayWhen } from '../lib/placeSaid'
 import { PLACES_OFF } from '../../shared/utils/places'
+import type { ProvenPlace } from '../lib/ghanaTowns'
 import PlaceField from './PlaceField.vue'
 
-const props = defineProps<{ words: string, heard: Heard, rules: PlannerRules | null }>()
-const emit = defineEmits<{ words: [text: string] }>()
+const props = defineProps<{ words: string, heard: Heard, rules: PlannerRules | null, proven: ProvenPlace[] }>()
+/** `picked`: chosen by hand, so what the words say is no longer asked about it */
+const emit = defineEmits<{ words: [text: string], picked: [which: 'to' | 'from'] }>()
 const { to, from, setTo, setFrom } = useTrip()
 const rules = computed(() => props.rules ?? PLANNER_DEFAULTS)
 const open = ref<'to' | 'when' | 'feel' | 'from' | null>(null)
@@ -29,18 +31,25 @@ function close() {
   open.value = null
   nextTick(() => (root.value?.querySelector<HTMLElement>(`[data-chip="${was}"]`) ?? root.value?.querySelector<HTMLElement>('[data-chip]'))?.focus())
 }
-/** The place said is changed where it stands; one that was only kept has no words to change */
-function put(was: string | null, now: string) {
-  if (was) emit('words', props.words.replace(was, now).replace(/\s+/g, ' ').trim())
+/** The place said is changed where it stands; one that was only kept has no words to change. A name the words alone would read as another place, or none, isn't put in them: the chip says it */
+function put(which: 'to' | 'from', place: NearFrom | null) {
+  const was = props.heard[`${which}Was`]
+  const now = (by: string) => props.words.replace(was!, by).replace(/\s+/g, ' ').trim()
+  if (was) {
+    const named = place && now(`${which === 'to' ? 'near' : 'from'} ${place.name}`)
+    const read = named ? placeSaid(named, { proven: props.proven })[which] : null
+    emit('words', named && read?.lat === place!.lat && read.lng === place!.lng ? named : now(''))
+  }
+  emit('picked', which)
 }
 function going(place: NearFrom | null, keep: NearFrom | null = place) {
   setTo(place, keep)
-  put(props.heard.toWas, place ? `near ${place.name}` : '')
+  put('to', place)
   close()
 }
 function starting(place: NearFrom | null, keep: NearFrom | null = place) {
   setFrom(place, keep)
-  put(props.heard.fromWas, place ? `from ${place.name}` : '')
+  put('from', place)
   close()
 }
 const WHENS = ['this weekend', 'next weekend', 'midweek'] as const
@@ -61,7 +70,7 @@ function say(text: string) {
     </div>
     <div v-if="open" class="mt-2 rounded-ds-l bg-ds-surface-muted p-3">
       <template v-if="open === 'to' || open === 'from'">
-        <PlaceField :key="open" :input-id="`heard-${open}`" :label="open === 'to' ? 'Which town are you going to?' : 'Which town are you starting from?'" :near="open === 'to' ? to : from" :road="rules.road" :places="open === 'to' ? PLACES_OFF : rules.places" autofocus @chose="(p, keep) => open === 'to' ? going(p, keep) : starting(p, keep)" />
+        <PlaceField :key="open" :input-id="`heard-${open}`" :label="open === 'to' ? 'Where are you going?' : 'Where are you starting from?'" :near="open === 'to' ? to : from" :road="rules.road" :places="open === 'to' ? PLACES_OFF : rules.places" autofocus @chose="(p, keep) => open === 'to' ? going(p, keep) : starting(p, keep)" />
         <button v-if="open === 'to' ? to : from" type="button" class="h-opt mt-2" @click="open === 'to' ? going(null) : starting(null)">{{ open === 'to' ? DEFAULT_TO.anywhere : 'Forget where I start' }}</button>
       </template>
       <div v-else-if="open === 'when'" class="flex flex-wrap gap-2">

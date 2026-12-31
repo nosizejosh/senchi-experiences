@@ -78,6 +78,11 @@ it('a place being typed: after near, in, to or from, and three letters', () => {
   expect(typed('A quiet weekend near Ako')).toBe('Ako')
   expect(typed('from cape co')).toBe('cape co')
   expect(typed('near Akosombo')).toBe('Akosombo')
+  // A place of ours can have a longer name, with "the" before it (#1321)
+  expect(typed('near the Royal Sen')).toBe('Royal Sen')
+  expect(typed('at Afrikiko’s river gar')).toBe('Afrikiko’s river gar')
+  // The last place said is the one being typed
+  for (const s of ['from Kumasi to Ako', 'weekend in Accra near Ako', 'in May near Ako', 'from Boti Falls to Ako']) expect(typed(s), s).toBe('Ako')
   for (const s of ['A quiet weekend', 'near Ak', 'near', 'dinner for two', 'near 14 High Street']) expect(typed(s), s).toBeNull()
 })
 

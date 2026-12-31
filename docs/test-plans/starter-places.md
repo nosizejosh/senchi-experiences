@@ -93,6 +93,20 @@ Open data brought in for scouts to check, and what they prove (#1306). On stagin
 
 **Expected:** the chip says "From" and the name, and the times change. The unproved one isn't found.
 
+### C2. Go to one · 4 min · guest
+**Steps:**
+1. In a new private window open **Stays**, tap the place and nights, then **Somewhere else**. Type the name from B2, tap it, and tap **Show stays**.
+2. Tap the place again and choose **Anywhere on the Volta**. On the home page write "A quiet weekend near" and the first letters of the name in the Tell me box. Tap the place offered, then send.
+3. Tap an occasion and look at the page's address.
+
+**Expected:** 1: the box says the place, and stays are listed with "about … from" it (or "I have nowhere within 2 h of" it, with the nearest). 2: the first chip is "Near" and the place, and the answer says it too. 3: the address has your words without the place.
+
+### C3. A name that could be anywhere · 2 min · guest
+**Steps:**
+1. In a new private window write "two nights near the market" in the Tell me box and send.
+
+**Expected:** the first chip is **Where?**. I don't pick a market for you.
+
 ## D. Trip days
 
 ### D1. A hospital a scout stood at · 3 min · sysadmin

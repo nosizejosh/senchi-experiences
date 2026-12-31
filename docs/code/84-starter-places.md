@@ -60,7 +60,7 @@ Two scouts who prove one starter place both hear yes: the first is kept, the sec
 | `GET /api/admin/starter` | sys-admins | counts, the last import, ours |
 | `POST /api/admin/starter/import`, `/drop` `{ use, region? }`, `/finish` `{ reason }` | sys-admins, two-step | bring in, let go of some, delete all |
 | `PATCH /api/admin/starter/places/:id` | sys-admins | rename, take off, put back |
-| `GET /api/places/proven` | anyone | ours: name, use, pin, region; a minute's cache |
+| `GET /api/places/proven` | anyone | ours: name, use, pin, region; a minute's cache. The guest pages ask through `useProvenPlaces()` ([47 Near you](47-near-you.md)) |
 
 ## Checks
 
