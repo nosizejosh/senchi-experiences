@@ -76,6 +76,7 @@ A stay can be part of another (`product.part_of_product_id`). `layers/booking/sh
 - `productRating()` is what `/api/experiences/:slug` answers as `rating`: null under `minRatings`. The page and `experienceLd()` read that one value, so they can't differ (D96).
 - Words go through `scrubContact()` before they are kept. Forgetting a guest, and the monthly clear-out, empty them (`FORGET_WORDS`).
 - **Lists, partners' pages and the public API (#774, D464):** `starTotals(productIds)` reads the stars of many products in one query; `ratingBrief()` says whether one may show, `partnerRating()` adds up those that do (never one too few have rated: the difference would give one guest away). The stays list and a partner's page read them live; `loadGeoRecords()` (ideas, `/api/experiences`, `/api/v1`) keeps them ten minutes, and `leaveOut()` clears it. `<RatedMark>` draws one.
+- **Answering them, and the Google step** (#1098): [87](87-review-replies.md).
 - **Tests:** `tests/unit/booking/ratings.test.ts`, `scripts/ratings-check.mjs`.
 
 ## People around (#935, D387)

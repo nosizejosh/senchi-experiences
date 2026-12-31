@@ -209,6 +209,10 @@ For **a group paying in shares** (only when System → Weather offers it, #642),
 
 Whether your own guests are offered People around (#935): **Yes** by default, though nobody sees it while 82Brands has it off. **No** takes it from your guests at once, those who turned it on too. We don't tell you which guests use it ([40 People around](40-people-around.md)).
 
+### Your Google review link
+
+After a guest rates their trip, their booking page can offer them your page on Google (#1098). Put your link here: in your Google Business Profile press **Ask for reviews** and copy it. Only Google's own addresses are taken, and only the owner can change it, with two-step sign-in and a reason. With no link, guests are never offered one. 82Brands decides whether it is on, and from how many stars. The guest writes on Google themselves; we send Google nothing about them.
+
 ### Channel calendars
 
 The same page has the rules for calendars shared with Airbnb, Booking.com and other channels ([Channels](09-catalogue.md#channels), #65). They apply from the next read.

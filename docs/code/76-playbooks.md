@@ -73,6 +73,8 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 
 `sales_draft` (#1096, D472) is a kind whose input is words: `look()` puts all of them in `will`, `edit()` takes new ones, and its `act()` marks a draft ready to copy. They are changed and copied in the inbox or on the lead's page, through the same routes.
 
+`review_reply` (#1098, D492) is a reply to a guest, one message, drafted by the app itself (`desk: 'app'`). It uses three things any kind may: `doorSays` (its door in its own words), and from `beside()` `said`, somebody else's words read as the inbox is shown and never kept with it, and `due`, when a rule says it should be done by. [87](87-review-replies.md).
+
 A playbook's action needs no kind of its own: `perform()` asks for the approval it is done under, claimed for that run (`claimedFor()`).
 
 **What waits with no run is closed when nothing is left to do.** A playbook takes its own back when its number comes back inside its limit (`withdrawFor`). A refund request or a desk's draft has nobody to do that, so the job calls its `look()` again every turn and closes it as **Nothing left to do** when it answers `nothing`, without an email (#1276). `nothing` means it can't come back: money only spoken for (a refund still on its way, a payment held for one) answers `cant`, and the request waits. A new kind with no run follows the same rule.

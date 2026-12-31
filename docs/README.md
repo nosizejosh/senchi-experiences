@@ -129,6 +129,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [79 Places and roads: one service, any map company, what is kept, what it costs](code/79-places.md)
 - [75 The control room: each rule's number against its limit, the gates and stop rules, what is behind a figure, the week, the risk register and dated papers](code/75-control-room.md)
 - [83 Corrective actions: what opens one, its steps and clocks, what closes it, and what shows that a fix held](code/83-corrective-actions.md)
+- [87 Review replies: answering what guests write inside R29's clock, and the Google step](code/87-review-replies.md)
 - [84 Starter places: open data scouts check, how each becomes ours, and how to work with the table](code/84-starter-places.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)

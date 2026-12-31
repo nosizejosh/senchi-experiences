@@ -34,7 +34,7 @@ A kind that fires by itself is a function in `correctiveActionSources.ts` and a 
 
 ## The look
 
-`rules.corrective-actions`, 57 minutes past each hour, after the measures and the playbooks. Doing it twice changes nothing. A source that fails is named in the log and the others go on.
+`rules.corrective-actions`, 57 minutes past each hour, after the measures and the playbooks, and at once when a guest saves a low rating (`afterRating()`, #1098). Doing it twice changes nothing. A source that fails is named in the log and the others go on.
 
 - **The rules' colours and GitHub** are read about every four hours, since both are large answers (D465). `corrective_rule_day` keeps each rule's worst colour of the day. Red stays red that day, and a day nobody could say about neither starts, breaks nor adds to a run. `rulesInTrouble()` reads every red day there is, not a window of them: a run cut off by a window would begin on another day each day, and fire each day.
 - **`corrective_look.started_at`** is when the app began. Nothing from before it opens a record.
