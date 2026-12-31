@@ -202,7 +202,8 @@ async function work() {
   check(c.state === 'unknown' && c.why === 'needs_spend' && c.spentPesewas === null, `nothing entered is not 0 (${c.state}, ${c.why})`)
   await spend('easter-2027', 'tiktok', NINE, '60')
   c = await of('easter-2027')
-  check(c.eachPesewas === 40_000 && c.limitPesewas === 10_000 && c.spentPesewas === 54_000 && c.costPesewas === null && c.state === 'over' && c.over === 7, `GH₵400 left on each of ${c.eachOf}, so at most GH₵100; GH₵540 spent and none won: over for ${c.over} days`)
+  check(c.eachPesewas === 40_000 && c.limitPesewas === 10_000 && c.spentPesewas === 54_000 && c.costPesewas === null && c.state === 'over' && c.over === 8, `GH₵400 left on each of ${c.eachOf}, so at most GH₵100; GH₵540 spent and none won: over for ${c.over} days`)
+  check((await over(T))?.value === '8', `yesterday's spend typed after the morning's run counts at once (${JSON.stringify(await over(T))})`)
   await booking({ product: cruise, on: day(-3), source: 'tiktok', campaign: 'easter-2027' })
   await booking({ product: cruise, on: day(-3), source: 'instagram', campaign: 'easter-2027' })
   c = await of('easter-2027')
@@ -219,18 +220,18 @@ async function work() {
   console.log('== over for seven days, with nothing the app can pause')
   await setting('rules.playbooks', { 'cost-pause': 'on' })
   await measure()
-  check((await over(T))?.value === '7', `the measure says so (${JSON.stringify(await over(T))})`)
+  check((await over(T))?.value === '8', `the morning's run says so too (${JSON.stringify(await over(T))})`)
   for (const n of [1, 2, 3]) {
     await forget(T)
     await level(n)
     await look()
     const t = await run(T)
-    check(t?.status === 'open' && t.level === 1 && /no ad set at Meta is named/.test(t.will) && /easter-2027 on tiktok, for Check cruise/.test(t.title) && /7 days in a row/.test(t.crossed[0].says), `level ${n}: a task (${t?.status}): ${t?.title}. ${t?.will}`)
+    check(t?.status === 'open' && t.level === 1 && /no ad set at Meta is named/.test(t.will) && /easter-2027 on tiktok, for Check cruise/.test(t.title) && /8 days in a row.*a breach at 7 days/.test(t.crossed[0].says), `level ${n}: a task (${t?.status}): ${t?.title}. ${t?.will}`)
   }
   await look()
   check((await runs(T)).length === 1, 'looked at again: still one')
   r = await answer(await run(T), 'accept')
-  check(r.json?.status === 'done' && /Paused by hand/.test(r.json.result) && (await run(T)).accepted, `done, as a person says: ${r.json?.result}`)
+  check(r.json?.status === 'done' && /Paused by hand/.test(r.json.result) && !(await run(T)).accepted, `done, as a person says, and not counted towards level 2: ${r.json?.result}`)
   r = await answer(await run(T), 'undo')
   check(/The app paused nothing here/.test(r.json?.result), `its undo claims nothing: ${r.json?.result}`)
   check(posts().length === 0, 'nothing was changed at Meta')
@@ -276,6 +277,19 @@ async function work() {
   await read()
   c = await of('lake')
   check(c.spentPesewas === 7 * five + 100 && /doesn't take our token/.test(c.readProblem), `a refusal keeps what was read, and says why: ${c.readProblem}`)
+  // Told on the second morning without an answer, not on the first nor again on the fourth. The server has no email key here, and says so for each email it would send
+  if (process.env.SERVER_LOG) {
+    const emails = () => (readFileSync(process.env.SERVER_LOG, 'utf8').match(/^\[email\] |^\[outbox\] email/gm) ?? []).length
+    const told = []
+    for (const back of [2, 3, 5]) {
+      const had = emails()
+      await q('UPDATE ad_campaign SET read_to = $2 WHERE id = $1', [M, day(-back)])
+      await read()
+      told.push(emails() - had)
+    }
+    await q('UPDATE ad_campaign SET read_to = $2 WHERE id = $1', [M, day(-1)])
+    check(told.join() === '0,1,0', `the team is told on the second morning Meta doesn't answer, once (${told})`)
+  }
   meta.refuse = null
   meta.currency = 'EUR'
   await read()
@@ -305,6 +319,7 @@ async function work() {
   await look()
   t = await run(M)
   const [did] = await q(`SELECT actor_kind, facts FROM activity_event WHERE action = 'rules.playbook_done' AND subject_id = $1`, [t.id])
+  check(did?.facts?.campaign === M, 'the event log says which campaign, by its id')
   check(t.status === 'done' && t.level === 2 && t.decided_by === null && t.told_at !== null && meta.sets.get(RUNS).status === 'PAUSED' && did?.actor_kind === 'job', `${t.result} (by a ${did?.actor_kind}, and told)`)
   check(meta.sets.get(QUIET).status === 'ACTIVE' && posts().length === 1 && posts()[0].path.endsWith(`/${RUNS}`) && posts()[0].body === 'status=PAUSED', `that ad set and no other, with one word (${posts().map(x => `${x.path} ${x.body}`)})`)
   await look()
@@ -333,7 +348,7 @@ async function work() {
   meta.deaf = true
   await look()
   t = await run(M)
-  check(t.status === 'failed' && /Meta still has it on/.test(t.result), `Meta says yes and does nothing: ${t.result}`)
+  check(t.status === 'failed' && /Meta still has it on/.test(t.result) && t.before === null, `Meta says yes and does nothing: ${t.result}`)
   meta.deaf = false
   r = await answer(t, 'accept')
   check(r.json?.status === 'done' && meta.sets.get(RUNS).status === 'PAUSED', `tried again by a person: ${r.json?.result}`)
@@ -343,6 +358,10 @@ async function work() {
   await look()
   t = await run(M)
   check(t.status === 'open' && t.level === 1 && /doesn't take our token/.test(t.will), `with Meta refusing, a task at level 2 too: ${t.will}`)
+  r = await answer(t, 'accept')
+  check(r.json?.status === 'done' && /Paused by hand/.test(r.json.result), `and a person who paused it by hand is believed: ${r.json?.result}`)
+  await forget(M); await look()
+  t = await run(M)
   meta.refuse = null
   r = await answer(t, 'accept')
   check(r.status === 409 && meta.sets.get(RUNS).status === 'ACTIVE', `Meta back, it is written again before anything is done: ${said(r)}`)
@@ -352,6 +371,18 @@ async function work() {
   t = await run(M)
   check(t.status === 'nothing', `off already above it: ${t.result}`)
   delete meta.sets.get(RUNS).effective
+
+  console.log('== two breaches, one ad set')
+  await forget(M); await look()
+  const first = await run(M)
+  await q('UPDATE rule_run SET ended_at = now() WHERE id = $1', [first.id])
+  meta.sets.get(RUNS).status = 'ACTIVE'
+  await look()
+  const second = await run(M)
+  r = await answer(first, 'undo')
+  check(second.id !== first.id && /another task holds it too/.test(r.json?.result) && meta.sets.get(RUNS).status === 'PAUSED', `undoing the older one doesn't lift the newer: ${r.json?.result}`)
+  r = await answer(second, 'undo')
+  check(meta.sets.get(RUNS).status === 'ACTIVE', `undoing the newer turns it on: ${r.json?.result}`)
 
   console.log('== level 3 waits for a yes')
   await forget(M)
@@ -368,6 +399,21 @@ async function work() {
   await admin('POST', `${API}/campaigns/${M}/end`, { endedOn: day(0) })
   r = await answer(t, 'undo')
   check(r.status === 409 && meta.sets.get(RUNS).status === 'PAUSED', `an ended campaign isn't turned on from here: ${said(r)}`)
+  // Its ad set logged again from the day before: each day is one campaign's, whichever read it
+  await q('UPDATE ad_campaign SET ended_on = $2 WHERE id = $1', [M, day(-3)])
+  const N = (await log({ channel: 'instagram', campaign: 'lake', startedOn: day(-2), adSetId: RUNS })).json.id
+  await q(`DELETE FROM rule_entry WHERE campaign = 'lake'`)
+  await read()
+  const parts = (await page()).products.find(x => x.channel === 'instagram')
+  const truth = 7 * five + Math.round(6 * usd * 100)
+  check(parts.spentPesewas === truth, `ended and logged again, its days are counted once (${parts.spentPesewas}, Meta's ${truth})`)
+  await q('DELETE FROM ad_campaign WHERE id = $1', [N])
+  const L2 = (await log({ channel: 'facebook', campaign: 'lake-two', startedOn: day(-2), adSetId: RUNS })).json.id
+  await read()
+  const gaps = (await admin('GET', '/api/admin/rule-entries')).json.missing.spend.filter(x => x.campaign.startsWith('lake'))
+  p = await page()
+  check(!gaps.length && p.products.find(x => x.channel === 'instagram').spentPesewas + p.products.find(x => x.channel === 'facebook').spentPesewas === truth, `under another name too, and the old one is asked for no more (${JSON.stringify(gaps)})`)
+  await q('DELETE FROM ad_campaign WHERE id = $1', [L2])
   await q('UPDATE ad_campaign SET ended_on = NULL WHERE id = $1', [M])
   await forget(M)
   meta.sets.get(RUNS).status = 'ACTIVE'

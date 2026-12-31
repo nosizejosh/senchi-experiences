@@ -148,8 +148,23 @@ export const adsFileProblems = (text: string) => [
   ...(text.match(/\bfetch\s*\(/g)?.length === 1 ? [] : ['not one request']),
   ...(text.match(/graph\.facebook\.com/g)?.length === 1 ? [] : ['the address, more than once']),
   ...(/messag(?:es|ing)\b|phone|whatsapp|recipient/i.test(text.replace(/\/\*[\s\S]*?\*\//g, '')) ? ['something about a message'] : []),
-  ...([...text.matchAll(/\bask\([^,()]+, \{\}, (.*)\)/g)].map(m => m[1]).join() === '{ status: on ? \'ACTIVE\' : \'PAUSED\' }' ? [] : ['something else is posted'])
+  ...(thirdArguments(text, 'ask').join() === '{ status: on ? \'ACTIVE\' : \'PAUSED\' }' ? [] : ['something else is posted'])
 ]
+/** What each call of a function is given third, whatever the first two are: what `ask()` posts */
+function thirdArguments(text: string, name: string): string[] {
+  return [...text.matchAll(new RegExp(`\\b${name}\\(`, 'g'))].flatMap((m) => {
+    const args = ['']
+    let depth = 0
+    for (const c of text.slice(m.index + m[0].length)) {
+      if (depth === 0 && c === ')') break
+      if ('([{'.includes(c)) depth++
+      if (')]}'.includes(c)) depth--
+      if (depth === 0 && c === ',') args.push('')
+      else args[args.length - 1] += c
+    }
+    return args[2] ? [args[2].trim()] : []
+  })
+}
 export const findHardDeletes = (files: { file: string, text: string }[]) =>
   files.flatMap(f => f.text.split('\n').map((l, i) => ({ f: f.file, i: i + 1, l })).filter(x => HARD_DELETE.test(x.l)).map(x => `${x.f}:${x.i}  ${x.l.trim()}`))
 
@@ -168,7 +183,7 @@ describe('hard blocks in the code (D88)', () => {
     // Each way it could come to send something is seen
     expect(adsFileProblems(`${ads}\nawait fetch('x')`)).toEqual(['not one request'])
     expect(adsFileProblems(`${ads}\nawait ask('123/messages')`)).toEqual(['something about a message'])
-    expect(adsFileProblems(`${ads}\nawait ask(id, {}, { daily_budget: '1' })`)).toEqual(['something else is posted'])
+    for (const more of ['ask(id, {}, { daily_budget: \'1\' })', 'ask(id, { fields: \'id\' }, { daily_budget: \'1\' })', 'ask(`${id}/copies`, asked(1, 2), body)']) expect(adsFileProblems(`${ads}\nawait ${more}`), more).toEqual(['something else is posted'])
     expect(readFileSync(join(root, 'server/utils/drivers.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(\)/)
     expect(readFileSync(join(root, 'server/utils/sms.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(env\), to\)/)
     // Pushes ask the outbox inside the sender, like email and SMS (D149)

@@ -199,8 +199,13 @@ export const ACTIONS: Record<ActionKey, Action> = {
     async ready(subject, _p, name) {
       return { title: `Pause ads: ${name}`, ...await pauseAdsReady(idIn(subject, 'campaign')) }
     },
-    act: (run, by) => pauseAds(idIn(run.subject, 'campaign'), by, run.before, was => getAdminDB().update(ruleRun).set({ before: was }).where(eq(ruleRun.id, run.id))),
-    undo: run => resumeAds(idIn(run.subject, 'campaign'), run.before)
+    act: (run, by) => pauseAds(idIn(run.subject, 'campaign'), { by, will: run.will, before: run.before }, was => getAdminDB().update(ruleRun).set({ before: was }).where(eq(ruleRun.id, run.id))),
+    async undo(run) {
+      const other = await alsoHeldBy(run)
+      // One done by hand holds nothing at Meta
+      if (run.before && other?.before) return `Still paused: another task holds it too, since ${dayOf(other)}. Undo that one as well to turn it back on.`
+      return resumeAds(idIn(run.subject, 'campaign'), run.before)
+    }
   }
 }
 const NO_MORE = 'Nothing more is sent about it. What was sent stays sent.'

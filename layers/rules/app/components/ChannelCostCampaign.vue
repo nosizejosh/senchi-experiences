@@ -11,8 +11,7 @@ const busy = ref(false)
 const problem = ref('')
 const day = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const overWords = computed(() => !props.c.over ? null
-  : props.c.over >= props.page.days ? `Over for ${props.page.days} ${props.page.days === 1 ? 'day' : 'days'} or more in a row: rule R8 is crossed.`
-    : `Over for ${props.c.over} ${props.c.over === 1 ? 'day' : 'days'} in a row. At ${props.page.days}, rule R8 is crossed.`)
+  : `Over for ${props.c.over} ${props.c.over === 1 ? 'day' : 'days'} in a row${props.c.over >= props.page.days ? ': rule R8 is crossed.' : `. At ${props.page.days}, rule R8 is crossed.`}`)
 const metaWords = computed(() => {
   if (!props.c.adSetId) return 'No ad set at Meta: its spend is typed, and only a person can pause it.'
   if (!props.page.meta.connected) return `Ad set ${props.c.adSetId}. Meta isn't connected, so its spend is typed.`

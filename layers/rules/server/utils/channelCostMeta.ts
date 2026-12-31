@@ -33,9 +33,9 @@ export function metaAdsSettings(env: Record<string, string | undefined> = proces
   return { on: !missing.length, missing, token, account, base: `${standIn ? override : 'https://graph.facebook.com'}/${version}` }
 }
 
-/** Meta said no, or nothing: `message` is ours and safe to show and keep */
+/** Meta said no, or nothing: `message` is ours and safe to show and keep. `unchanged`: whatever was asked for surely didn't happen */
 export class MetaAdsError extends Error {
-  constructor(message: string, readonly code: number | null = null) { super(message); this.name = 'MetaAdsError' }
+  constructor(message: string, readonly code: number | null = null, readonly unchanged = false) { super(message); this.name = 'MetaAdsError' }
 }
 /** Meta's error codes, from the ad set's reference and its rate limits */
 export function metaAdsRefusal(code: number | null): string {
@@ -47,7 +47,9 @@ export function metaAdsRefusal(code: number | null): string {
   return code == null ? 'Meta didn\'t answer. Try again in a few minutes.' : `Meta refused (code ${code}).`
 }
 
-type Ask = (path: string, query?: Record<string, string>, body?: Record<string, string>) => Promise<Record<string, unknown>>
+/** All that is ever sent to be changed: an ad set, on or off */
+type Change = { status: 'ACTIVE' | 'PAUSED' }
+type Ask = (path: string, query?: Record<string, string>, body?: Change) => Promise<Record<string, unknown>>
 const asker = (s: ReturnType<typeof metaAdsSettings>): Ask => async (path, query = {}, body) => {
   let res: Response
   let said: Record<string, unknown> | null
@@ -125,10 +127,11 @@ export function metaAds(env: Record<string, string | undefined> = process.env) {
     /** Turns it on or off, and reads it back: what Meta says it is now, not what we asked for */
     async turn(id: string, on: boolean): Promise<AdSet> {
       await adSet(id)
-      const r = await ask(id, {}, { status: on ? 'ACTIVE' : 'PAUSED' })
+      // A refusal with a code is Meta's no; without one the answer was lost, and it may have been done
+      const r = await ask(id, {}, { status: on ? 'ACTIVE' : 'PAUSED' }).catch((e) => { throw e instanceof MetaAdsError && e.code != null ? new MetaAdsError(e.message, e.code, true) : e })
       if (r.success !== true) throw new MetaAdsError('Meta didn\'t say it was done. Look at the ad set in Ads Manager.')
       const now = await adSet(id)
-      if (now.on !== on) throw new MetaAdsError(`Meta still has it ${on ? 'off' : 'on'}. Look at it in Ads Manager.`)
+      if (now.on !== on) throw new MetaAdsError(`Meta still has it ${on ? 'off' : 'on'}. Look at it in Ads Manager.`, null, true)
       return now
     }
   }

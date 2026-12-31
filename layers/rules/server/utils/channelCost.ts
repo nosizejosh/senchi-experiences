@@ -11,6 +11,7 @@ import { lastDays, LOOKS_BACK, no, realDay, type Dates, type Worked } from '../.
 import { CHANNEL_COST_RULES } from '../../shared/utils/channelCostRules'
 import { businessRule } from '../../shared/utils/rulebook'
 import { liveEntries } from '../entries/entries'
+import { tellTeam } from '../playbooks/tell'
 import { keptOn, OUR_LINKS, paidBookings, type PaidBooking } from '../measures/money'
 import { accraToday, platformId } from '../measures/series'
 import { MetaAdsError, metaAds, metaAdsSettings, type AdSet } from './channelCostMeta'
@@ -46,8 +47,10 @@ async function wonIn(paid: PaidBooking[], dates: Dates): Promise<WonBooking[]> {
   const products = Map.groupBy(lines.rows as Array<{ booking: string, product: string }>, l => l.booking)
   return mine.map(b => ({ id: b.id, day: b.day, channel: b.channel, campaign: b.campaign, products: (products.get(b.id) ?? []).map(l => l.product), keptPesewas: kept.get(b.id) ?? 0 }))
 }
+/** Days in a row are counted no further than R8 could ever ask for */
+const mostDays = () => { const f = businessRule('R8')!.limits.find(x => x.key === 'days'); return f?.kind === 'number' ? f.max : 1 }
 /** Far enough back for the days in a row, each with its own look back */
-const reach = (day: string, l: CostLimits): Dates => ({ from: addDays(lastDays(day, Math.max(LOOKS_BACK.won, l.contributionDays)).from, -l.days), to: day })
+const reach = (day: string, l: CostLimits): Dates => ({ from: addDays(lastDays(day, Math.max(LOOKS_BACK.won, l.contributionDays)).from, -mostDays()), to: day })
 
 const limitsFrom = (r8: Record<string, number | string | null>, s: { contributionDays: number, leastBookings: number }): CostLimits =>
   ({ maxPercent: Number(r8.maxPercent), days: Number(r8.days), contributionDays: Number(s.contributionDays), leastBookings: Number(s.leastBookings) })
@@ -55,15 +58,17 @@ const limitsFrom = (r8: Record<string, number | string | null>, s: { contributio
 /**
  * R8's parts for its playbook (`over:<campaign>`): the days in a row each
  * campaign has cost too much. None while nothing is logged. Switched off,
- * nobody can say, so no task starts and none that is open ends.
+ * nobody can say, so no task starts and none that is open ends. The newest day
+ * follows the switch as it is now, an older one as it was.
  */
 export async function channelCostParts(a: { day: string, paid: () => Promise<PaidBooking[]>, entries: () => ReturnType<typeof liveEntries> }): Promise<Worked[]> {
   const all = (await logged()).map(asCampaign)
   if (!all.length) return []
-  if (!await channelCostOn()) return all.filter(c => !c.endedOn && c.startedOn <= a.day).map(c => no(`over:${c.id}`, 'days', 'switched_off'))
-  const [r8, s, entries] = await Promise.all([ruleLimitsOn('R8', a.day), rulesOn(CHANNEL_COST_RULES, a.day), a.entries()])
-  const l = limitsFrom(r8, s)
-  return overParts(all, entries, await wonIn(await a.paid(), reach(a.day, l)), a.day, l)
+  const then = await rulesOn(CHANNEL_COST_RULES, a.day)
+  if (!(a.day < addDays(accraToday(), -1) ? then.on === 'on' : await channelCostOn())) return all.filter(c => !c.endedOn && c.startedOn <= a.day).map(c => no(`over:${c.id}`, 'days', 'switched_off'))
+  const [r8, entries] = await Promise.all([ruleLimitsOn('R8', a.day), a.entries()])
+  const l = limitsFrom(r8, then)
+  return overParts(all, entries, await wonIn(await a.paid(), reach(a.day, l)), a.day, l, mostDays())
 }
 
 // ---------------------------------------------------------------- the page
@@ -123,10 +128,10 @@ export async function channelCostPage(): Promise<ChannelCostPage> {
   const all = rows.map(asCampaign)
   const shown = rows.map((r, i): ShownCampaign => {
     const c = all[i]!
-    const over = daysOver(c, all, entries, bookings, day, l)
-    return { ...costOf([c], all, entries, bookings, day, l), id: r.id, channel: r.channel, campaign: r.campaign, product: nameOf(r.productId), startedOn: r.startedOn, endedOn: r.endedOn, by: people.find(p => p.id === r.loggedBy)?.name ?? 'Someone who has left', over: 'why' in over ? null : over.days, ratings: r.ratings, adSetId: r.adSetId, readAt: r.readAt?.toISOString() ?? null, readProblem: r.readProblem }
+    const over = daysOver(c, all, entries, bookings, day, l, mostDays())
+    return { ...costOf([c], all, entries, bookings, day, l), id: r.id, channel: r.channel, campaign: r.campaign, product: nameOf(r.productId), startedOn: r.startedOn, endedOn: r.endedOn, by: people.find(p => p.id === r.loggedBy)?.name ?? 'Someone who has left', over: over.why && !over.days ? null : over.days, ratings: r.ratings, adSetId: r.adSetId, readAt: r.readAt?.toISOString() ?? null, readProblem: r.readProblem }
   })
-  // A pair counts while a campaign of it ran, or money was spent on it, in these days
+  // A pair counts while a campaign of it ran in these days
   const recent = all.filter(c => c.startedOn <= day && (!c.endedOn || c.endedOn >= base.from))
   const products = [...Map.groupBy(recent, c => `${c.channel} ${c.productId}`).values()].map((cs): ShownProduct => ({ ...costOf(cs, all, entries, bookings, day, l), channel: cs[0]!.channel, product: nameOf(cs[0]!.productId), campaigns: cs.length }))
   const order = { over: 0, unknown: 1, inside: 2, idle: 3 }
@@ -245,6 +250,15 @@ export async function metaAdSets(): Promise<Array<AdSet & { campaign: string | n
 
 // ---------------------------------------------------------------- Meta's spend
 
+/** Mornings without an answer before the team is told: one can be Meta's own trouble */
+const DAYS_BEFORE_TELLING = 2
+/** An ended campaign with nothing more to read: the days Meta may still put right are over, and its last cost nothing or its ad set is another's */
+async function settled(c: Row, readDays: number, next: string | undefined): Promise<boolean> {
+  if (!c.endedOn || !c.readTo || c.readTo <= c.endedOn || addDays(c.endedOn, readDays) >= accraToday()) return false
+  const [last] = await getAdminDB().select({ micros: adSpend.micros }).from(adSpend).where(eq(adSpend.campaignId, c.id)).orderBy(desc(adSpend.day)).limit(1)
+  return !!next || last?.micros === 0
+}
+
 /** What Meta's money is in cedis: the rate for the dollar System → Concierge keeps, the only one there is. Null for any other money */
 const perUnit = (currency: string, usdToCedis: number) => currency === 'GHS' ? 1 : currency === 'USD' ? usdToCedis : null
 
@@ -252,23 +266,29 @@ const perUnit = (currency: string, usdToCedis: number) => currency === 'GHS' ? 1
  * Reads what each logged ad set spent, to the end of yesterday. A day Meta
  * leaves out cost nothing, and is only taken so once Meta has shown us that very
  * ad set: refused, it leaves days out the same way. One that fails keeps
- * what was read before, says so on the page, and the next morning reads from
- * where it stopped. An ended one is read until its last days are settled.
+ * what was read before and says so on the page, the team is told on its second
+ * day, and the next read goes back as far behind where it stopped as any does.
+ * An ended one is read until a day after its end cost nothing, or until its ad
+ * set was logged again.
  */
 export async function readMetaSpend(signal?: AbortSignal): Promise<{ read: number, failed: number }> {
   const out = { read: 0, failed: 0 }
   if (!await metaConnected()) return out
   const [s, { settings: money }] = await Promise.all([settingsNow(), getConciergeSettings({ fresh: true })])
-  const [to, again] = [addDays(accraToday(), -1), addDays(accraToday(), -Number(s.readDays))]
+  const to = addDays(accraToday(), -1)
   const db = getAdminDB()
   const meta = metaAds()
   let days = 0
-  for (const c of await logged()) {
+  const all = await logged()
+  const late: Row[] = []
+  for (const c of all) {
     if (signal?.aborted) break
-    // One day past its last, so its end is a 0 when it is
-    const last = c.endedOn ? [addDays(c.endedOn, 1), to].sort()[0]! : to
-    const from = [c.startedOn, c.readTo && c.readTo < again ? addDays(c.readTo, 1) : c.readTo ? again : c.startedOn].sort().at(-1)!
-    if (!c.adSetId || from > last) continue
+    if (!c.adSetId) continue
+    // Logged again, its days are the newer campaign's from that one's start (`withMetaSpend()`)
+    const next = all.filter(x => x.id !== c.id && x.adSetId === c.adSetId && x.startedOn > c.startedOn).map(x => x.startedOn).sort()[0]
+    const last = next && next < to ? next : to
+    const from = [c.startedOn, c.readTo ? addDays(c.readTo, 1 - Number(s.readDays)) : c.startedOn].sort().at(-1)!
+    if (from > last || await settled(c, Number(s.readDays), next)) continue
     try {
       await meta.adSet(c.adSetId)
       const spent = await meta.spend(c.adSetId, from, last)
@@ -292,8 +312,14 @@ export async function readMetaSpend(signal?: AbortSignal): Promise<{ read: numbe
       if (!(e instanceof MetaAdsError)) throw e
       out.failed++
       await db.update(adCampaign).set({ readAt: new Date(), readProblem: e.message }).where(eq(adCampaign.id, c.id))
+      if (!c.endedOn && addDays(c.readTo ?? addDays(c.startedOn, -1), DAYS_BEFORE_TELLING) === to) late.push({ ...c, readProblem: e.message })
     }
   }
+  // Without its spend a campaign can't be over, so nobody would hear of it from the rule
+  if (late.length) await tellTeam({
+    name: 'ad-spend', ids: late.map(c => `${c.id} ${c.readTo}`), title: 'Meta\'s ad spend isn\'t being read', what: 'Ad spend is missing, so rule R8 can\'t be tested.', path: '82brands/system/channel-cost',
+    text: `${late.map(c => `${c.campaign} on ${c.channel}: ${c.readProblem}`).join('\n')}\n\nUntil it is read, or typed in Costs and cash, nobody can say whether these cost too much, and nothing is paused.`
+  })
   if (out.read || out.failed) await trace({ action: 'rules.ad_spend_read', level: 'platform', outcome: out.failed ? 'failure' : 'success', facts: { items: out.read, failed: out.failed, days } })
   return out
 }
@@ -337,24 +363,31 @@ export async function pauseAdsReady(id: string): Promise<{ will: string, stands?
 const failed = (e: unknown) => e instanceof MetaAdsError ? refuse(e.message, 409) : e
 /**
  * Pauses it. `remember` keeps the ad set before anything changes, so a stop
- * half way finds what it did and an undo knows it was on. With nothing the app
- * can pause, a person who says it is done is believed; the app never says so by itself.
+ * half way finds what it did and an undo knows it was on; it is let go again
+ * when Meta surely changed nothing, or a person's own pause would be taken for
+ * ours. Where only a person can, one who read exactly that (`will`) and says it
+ * is done is believed; the app never says so by itself.
  */
-export async function pauseAds(id: string, by: string | null, before: unknown, remember: (was: { adSet: string }) => Promise<unknown>): Promise<string> {
-  const c = await campaignOf(id)
-  if (!c?.adSetId || !await metaConnected()) {
-    if (!by) throw refuse('Meta isn\'t connected any more, so nothing was paused. Pause it in Ads Manager.', 409)
-    return 'Paused by hand, as you said. The app changed nothing.'
+export async function pauseAds(id: string, run: { by: string | null, will: string, before: unknown }, remember: (was: { adSet: string } | null) => Promise<unknown>): Promise<string> {
+  const ready = await pauseAdsReady(id)
+  if (ready.byHand) {
+    if (run.by && run.will === ready.will) return 'Paused by hand, as you said. The app changed nothing.'
+    throw refuse(`Nothing was paused. ${ready.will}`, 409)
   }
+  const c = await campaignOf(id)
+  if (!c?.adSetId || !await metaConnected()) throw refuse('Nothing was paused: it has ended, or Meta isn\'t connected any more.', 409)
   try {
     const meta = metaAds()
     const now = await meta.adSet(c.adSetId)
-    if (!now.on) return before ? 'Paused at Meta. Undo turns it back on.' : 'It was off at Meta already, so nothing changed.'
+    if (!now.on) return run.before ? 'Paused at Meta. Undo turns it back on.' : 'It was off at Meta already, so nothing changed.'
     await remember({ adSet: c.adSetId })
     await meta.turn(c.adSetId, false)
     return 'Paused at Meta. Undo turns it back on.'
   }
-  catch (e) { throw failed(e) }
+  catch (e) {
+    if (e instanceof MetaAdsError && e.unchanged) await remember(null)
+    throw failed(e)
+  }
 }
 /** Turns the ad set the app paused back on. One somebody turned on since is left, and one it never paused isn't touched */
 export async function resumeAds(id: string, before: unknown): Promise<string> {

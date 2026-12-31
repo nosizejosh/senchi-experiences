@@ -79,9 +79,12 @@ describe('what a campaign costs to win one', () => {
   it('entered as 0 it has stopped, and the days after are known', () => {
     expect(cost([...daily('2027-05-10', '2027-05-12', 1_000), spend('2027-05-13', 0)], three)).toMatchObject({ state: 'inside', spentPesewas: 3_000 })
   })
-  it('ended, nothing after is asked for', () => {
+  it('ended, nothing after is asked for, and what is spent after isn\'t its own', () => {
     const c = { ...easter, endedOn: '2027-05-12' }
     expect(cost(daily('2027-05-10', '2027-05-12', 1_000), three, { c })).toMatchObject({ state: 'inside', spentPesewas: 3_000 })
+    const on = daily('2027-05-10', DAY, 1_000)
+    expect(cost(on, three, { c })).toMatchObject({ spentPesewas: 3_000 })
+    expect(notLogged([c], on, [], DAY)).toEqual([{ channel: 'instagram', campaign: 'easter', spentPesewas: 18_000, won: 0 }])
   })
   it('only R8\'s last 30 days count', () => {
     const c = { ...easter, startedOn: '2027-04-01' }
@@ -106,25 +109,35 @@ describe('what a campaign costs to win one', () => {
 describe('days in a row over it', () => {
   // GH₵60 a day from the 10th and none won: over GH₵100 from the 11th
   const entries = daily('2027-05-10', DAY, 6_000)
-  const over = (day: string, e = entries, b = three, l = L) => daysOver(easter, [easter], e, b, day, l)
-  it('are counted to R8\'s days and no further', () => {
-    expect([over('2027-05-10'), over('2027-05-11'), over('2027-05-16'), over('2027-05-17'), over(DAY)]).toEqual([{ days: 0 }, { days: 1 }, { days: 6 }, { days: 7 }, { days: 7 }])
-    expect(over(DAY, entries, three, { ...L, days: 14 })).toEqual({ days: 14 })
+  const over = (day: string, e = entries, b = three, most = L.days) => daysOver(easter, [easter], e, b, day, L, most)
+  it('are counted as far as they are asked for', () => {
+    expect([over('2027-05-10'), over('2027-05-11'), over('2027-05-16'), over('2027-05-17'), over(DAY)]).toEqual([0, 1, 6, 7, 7].map(days => ({ days, why: null })))
+    expect(over(DAY, entries, three, 14)).toEqual({ days: 14, why: null })
   })
   it('a day inside starts the count again', () => {
     // One booking on the 13th brings GH₵240 over one: still over. Three bring it to GH₵80
     const brought = [1, 2, 3].map(() => won('2027-05-13', 40_000, byEaster))
-    expect(over('2027-05-13', entries, [...three, ...brought])).toEqual({ days: 0 })
-    expect(over('2027-05-15', entries, [...three, ...brought])).toEqual({ days: 1 })
+    expect(over('2027-05-13', entries, [...three, ...brought])).toEqual({ days: 0, why: null })
+    expect(over('2027-05-15', entries, [...three, ...brought])).toEqual({ days: 1, why: null })
   })
   it('say why when nobody can', () => {
-    expect(over(DAY, entries.filter(e => e.day !== '2027-05-20'))).toEqual({ why: 'needs_spend' })
-    expect(over(DAY, entries, [])).toEqual({ why: 'few_bookings' })
+    expect(over(DAY, entries.filter(e => e.day !== '2027-05-20'))).toEqual({ days: 0, why: 'needs_spend' })
+    expect(over(DAY, entries, [])).toEqual({ days: 0, why: 'few_bookings' })
+  })
+  it('a day nobody can say about, once it is out of the 30, doesn\'t read as back inside', () => {
+    // Over since 12 May with the 25th never entered: unknown while it is in the window, to 23 June
+    const long = daily('2027-05-10', '2027-07-05', 6_000).filter(e => e.day !== '2027-05-25')
+    const at = (day: string) => overParts([easter], long, three.map(b => ({ ...b, day: '2027-05-01' })), day, L, 60)[0]!
+    expect([at('2027-05-24').value, at('2027-06-23').value, at('2027-06-24').value, at('2027-06-29').value, at('2027-06-30').value]).toEqual([14, null, null, null, 7])
+    expect(at('2027-06-24').why).toBe('needs_spend')
+  })
+  it('are kept past R8\'s own, so raising those closes no breach that goes on', () => {
+    expect(overParts([easter], entries, three, DAY, L, 60)[0]!.value).toBe(20)
   })
   it('make R8\'s playbook cross on the seventh day, not the sixth or the eighth, and end when it is back', () => {
     const p = playbook('cost-pause')!
     const limits = limitsToUse(businessRule('R8')!, null)
-    const at = (day: string, e = entries, open: string[] = []) => judge(p, overParts([easter], e, three, day, L).map(w => ({ measure: 'cost_to_win', day, part: w.part, value: w.value, unit: w.unit, why: w.why ?? null })), limits, open)
+    const at = (day: string, e = entries, open: string[] = []) => judge(p, overParts([easter], e, three, day, L, 60).map(w => ({ measure: 'cost_to_win', day, part: w.part, value: w.value, unit: w.unit, why: w.why ?? null })), limits, open)
     const subject = `campaign:${easter.id}`
     expect(at('2027-05-16').map(v => [v.subject, v.state])).toEqual([[subject, 'clear']])
     expect(at('2027-05-17').map(v => [v.subject, v.state])).toEqual([[subject, 'crossed']])
@@ -135,7 +148,7 @@ describe('days in a row over it', () => {
     expect(subject).toMatch(/^[a-z0-9:-]{0,80}$/)
   })
   it('only of campaigns running that day', () => {
-    expect(overParts([{ ...easter, endedOn: '2027-05-20' }, { ...easter, id: 'x', campaign: 'later', startedOn: '2027-06-10' }], entries, three, DAY, L)).toEqual([])
+    expect(overParts([{ ...easter, endedOn: '2027-05-20' }, { ...easter, id: 'x', campaign: 'later', startedOn: '2027-06-10' }], entries, three, DAY, L, 60)).toEqual([])
   })
 })
 
@@ -233,7 +246,13 @@ describe('Meta\'s adapter', () => {
     expect(await metaAds(env).turn(SET, false)).toMatchObject({ on: false })
     expect(asked.map(a => [a.method, a.body])).toEqual([['GET', ''], ['POST', 'status=PAUSED'], ['GET', '']])
     answers(set(), { body: { success: true } }, set())
-    await expect(metaAds(env).turn(SET, false)).rejects.toThrow('Meta still has it on')
+    const still = await metaAds(env).turn(SET, false).catch(x => x)
+    expect([still.message, still.unchanged]).toEqual(['Meta still has it on. Look at it in Ads Manager.', true])
+    // Refused with a code, nothing happened; with the answer lost, nobody knows
+    answers(set(), { status: 400, body: { error: { code: 200 } } })
+    expect((await metaAds(env).turn(SET, false).catch(x => x)).unchanged).toBe(true)
+    answers(set(), { status: 502, body: {} })
+    expect((await metaAds(env).turn(SET, false).catch(x => x)).unchanged).toBe(false)
     answers(set(), { body: { success: false } })
     await expect(metaAds(env).turn(SET, false)).rejects.toThrow('didn\'t say it was done')
   })

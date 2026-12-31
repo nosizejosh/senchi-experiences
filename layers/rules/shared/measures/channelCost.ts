@@ -46,18 +46,17 @@ const overlap = (a: Dates, b: Dates): Dates => ({ from: a.from > b.from ? a.from
 const inside = (day: string, d: Dates) => day >= d.from && day <= d.to
 /**
  * What it cost in some of its days. Days it ran with nothing entered are
- * missing, never 0 (D432), those before its first entry too. Once it ended
- * nothing more is asked for, and what was entered after still counts.
+ * missing, never 0 (D432), those before its first entry too. What was spent
+ * under its name after it was logged as ended isn't its own: `notLogged()` has it.
  */
 function spentOn(c: AdCampaign, entries: Entry[], dates: Dates): number | null {
   const since = entries.filter(e => e.kind === 'spend' && e.line === c.channel && e.day >= c.startedOn)
   const mine = since.filter(e => e.campaign === c.campaign)
   const ran = overlap(dates, { from: c.startedOn, to: c.endedOn ?? dates.to })
-  if (ran.from <= ran.to) {
-    const first = mine.map(e => e.day).sort()[0]
-    if (!first || first > ran.from || spendGaps(since, c.channel, ran).some(g => g.campaign === c.campaign)) return null
-  }
-  return mine.reduce((n, e) => inside(e.day, dates) ? n + e.amountPesewas : n, 0)
+  if (ran.from > ran.to) return 0
+  const first = mine.map(e => e.day).sort()[0]
+  if (!first || first > ran.from || spendGaps(since, c.channel, ran).some(g => g.campaign === c.campaign)) return null
+  return mine.reduce((n, e) => inside(e.day, ran) ? n + e.amountPesewas : n, 0)
 }
 
 /** Some campaigns of one product on one channel, over the days R8 looks back on */
@@ -81,32 +80,42 @@ export function costOf(cs: AdCampaign[], all: AdCampaign[], entries: Entry[], bo
   return { ...out, state: spent > limit * Math.max(1, won.size) ? 'over' : 'inside', why: null }
 }
 
-/** The days in a row up to `day` a campaign has been over, counted no further than R8's; null when nobody can say about `day` */
-export function daysOver(c: AdCampaign, all: AdCampaign[], entries: Entry[], bookings: WonBooking[], day: string, l: CostLimits): { days: number } | { why: WhyNot } {
+/**
+ * The days in a row up to `day` a campaign has been over, counted no further
+ * than `most`. A day nobody can say about ends the count and is said in `why`:
+ * it was neither over nor back inside, so what came before it isn't forgotten.
+ */
+export function daysOver(c: AdCampaign, all: AdCampaign[], entries: Entry[], bookings: WonBooking[], day: string, l: CostLimits, most: number): { days: number, why: WhyNot | null } {
   let days = 0
-  for (let d = day; days < l.days && d >= c.startedOn; d = addDays(d, -1)) {
+  for (let d = day; days < most && d >= c.startedOn; d = addDays(d, -1)) {
     const at = costOf([c], all, entries, bookings, d, l)
-    if (at.state === 'unknown' && d === day) return { why: at.why! }
+    if (at.state === 'unknown') return { days, why: at.why }
     if (at.state !== 'over') break
     days++
   }
-  return { days }
+  return { days, why: null }
 }
 
-/** R8's parts for the playbook: each campaign running on the day, by the days it has been over */
-export function overParts(all: AdCampaign[], entries: Entry[], bookings: WonBooking[], day: string, l: CostLimits): Worked[] {
+/**
+ * R8's parts for the playbook: each campaign running on the day, by the days it
+ * has been over. Fewer than R8's with an unknown day before them is no answer:
+ * read as back inside, it would close a breach that goes on, and start it again
+ * a week later. Counted past R8's days, so raising them closes none either.
+ */
+export function overParts(all: AdCampaign[], entries: Entry[], bookings: WonBooking[], day: string, l: CostLimits, most: number): Worked[] {
   return all.filter(c => c.startedOn <= day && (c.endedOn == null || c.endedOn >= day)).map((c): Worked => {
-    const over = daysOver(c, all, entries, bookings, day, l)
-    return 'why' in over ? no(`over:${c.id}`, 'days', over.why) : is(`over:${c.id}`, 'days', over.days)
+    const over = daysOver(c, all, entries, bookings, day, l, Math.max(most, l.days))
+    return over.why && over.days < l.days ? no(`over:${c.id}`, 'days', over.why) : is(`over:${c.id}`, 'days', over.days)
   })
 }
 
 export interface NotLogged { channel: string, campaign: string, spentPesewas: number, won: number }
-/** Ad spend over R8's days that no logged campaign has: nobody said what it was for, so it is held against no product */
+/** Ad spend over R8's days that no logged campaign has, or that went on after one was logged as ended: nobody said what it was for, so it is held against no product */
 export function notLogged(all: AdCampaign[], entries: Entry[], bookings: WonBooking[], day: string): NotLogged[] {
   const window = lastDays(day, LOOKS_BACK.won)
   const logged = (channel: string | null, campaign: string | null, on: string) => all.some(c => c.channel === channel && c.campaign === campaign && inside(on, ownDays(c, all)))
-  const by = Map.groupBy(entries.filter(e => e.kind === 'spend' && e.amountPesewas > 0 && inside(e.day, window) && !logged(e.line, e.campaign, e.day)), e => `${e.line} ${e.campaign}`)
+  const ran = (e: Entry) => all.some(c => c.channel === e.line && c.campaign === e.campaign && e.day >= c.startedOn && (!c.endedOn || e.day <= c.endedOn))
+  const by = Map.groupBy(entries.filter(e => e.kind === 'spend' && e.amountPesewas > 0 && inside(e.day, window) && !ran(e)), e => `${e.line} ${e.campaign}`)
   return [...by.values()].map((es) => {
     const { line: channel, campaign } = es[0]!
     return { channel, campaign, spentPesewas: es.reduce((n, e) => n + e.amountPesewas, 0), won: campaign ? bookings.filter(b => b.channel === channel && b.campaign === campaign && inside(b.day, window) && !logged(channel, campaign, b.day)).length : 0 }
