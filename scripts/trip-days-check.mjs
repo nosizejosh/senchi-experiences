@@ -484,9 +484,10 @@ async function work() {
   check(await waitFor(() => statusOf(b7.code), x => x !== 'awaiting_partner') !== 'awaiting_partner', `the partner's Yes on the chaser confirms the booking (${await statusOf(b7.code)})`)
 
   console.log('== the guest\'s own driver on the day (#1289)')
-  // An hour from now, so the morning message is due whatever hour this runs at
+  // An hour from now, so the morning message is due at any hour. Within ten minutes of midnight that hour is tomorrow: wait for the new day
+  await waitFor(() => new Date(), d => d.getUTCHours() * 60 + d.getUTCMinutes() < 1430, { ceilingMs: 11 * 60_000 })
   const clockNow = new Date()
-  const inAnHour = Math.min(clockNow.getUTCHours() * 60 + clockNow.getUTCMinutes() + 60, 1439)
+  const inAnHour = Math.min(clockNow.getUTCHours() * 60 + clockNow.getUTCMinutes() + 60, 1439) // 23:00 on: 23:59
   const soon = [Math.floor(inAnHour / 60), inAnHour % 60].map(n => String(n).padStart(2, '0')).join(':')
   const todayTrip = async (stops) => {
     const b = await book(stops, inDays(1))
@@ -540,9 +541,9 @@ async function work() {
   await q(`UPDATE product SET kind = 'stay_night' WHERE slug = $1`, [SLUG.other])
   await q('UPDATE booking SET nights = 1 WHERE code = $1', [stay.code])
   await q('UPDATE booking_line SET day = 1, on_date = current_date + 1 WHERE id = $1', [stay.lines[1].id])
-  await first('PUT', `${API}/stops/${stay.lines[1].id}/driver`, { ...ama, name: 'Tomorrow Check' }); await idle()
+  const entered = await first('PUT', `${API}/stops/${stay.lines[1].id}/driver`, { ...ama, name: 'Tomorrow Check' }); await idle()
   const later = (await dayOf(stay))?.stops?.find(x => x.lineId === stay.lines[1].id)
-  check(!!later && later.date === inDays(1) && later.transfer && later.driver === null, `tomorrow's pick-up has no driver on today's page (${JSON.stringify(later && { date: later.date, driver: later.driver })})`)
+  check(entered.status === 200 && !!later && later.date === inDays(1) && later.transfer && later.driver === null, `tomorrow's pick-up, its driver entered, shows none on today's page (${entered.status} ${JSON.stringify(later && { date: later.date, driver: later.driver })})`)
   // The tidy clears the row (driverDays after the trip): gone from both
   await q('DELETE FROM trip_driver WHERE booking_line_id = $1', [driven.line])
   shown = await pickupOf(driven)
