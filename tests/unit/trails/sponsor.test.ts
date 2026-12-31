@@ -62,11 +62,16 @@ describe('where its name goes', () => {
 
 describe('the report counts, and nothing else', () => {
   const r = { finishPercent: 100, reportFrom: 5 }
-  const teams = [{ players: 4, finds: 8 }, { players: 3, finds: 7 }, { players: 2, finds: 0 }]
+  const teams = [{ players: 4, finds: 8 }, { players: 3, finds: 7 }, { players: 3, finds: 0 }]
   it('players who said yes, and those whose team found them all', () => {
-    expect(sponsorReport({ calledOff: false, treasures: 8, teams, clips: null }, r)).toEqual({ held: true, few: false, players: 9, finishers: 4, clips: null })
+    expect(sponsorReport({ calledOff: false, treasures: 8, teams, clips: null }, r)).toEqual({ held: true, few: false, players: 10, finishers: 4, clips: null })
     expect(sponsorReport({ calledOff: false, treasures: 8, teams, clips: null }, { ...r, finishPercent: 80 }).finishers).toBe(7)
     expect(sponsorReport({ calledOff: false, treasures: 8, teams, clips: null }, { ...r, finishPercent: 25 }).finishers).toBe(7)
+  })
+  it('one or two who finished, or who didn\'t, could be named: that number is left out', () => {
+    const says = (a: number, b: number) => sponsorReport({ calledOff: false, treasures: 8, teams: [{ players: a, finds: 8 }, { players: b, finds: 0 }], clips: null }, r).finishers
+    expect([says(5, 1), says(4, 2), says(1, 5), says(3, 3), says(6, 0), says(0, 6)]).toEqual([null, null, null, 3, 6, 0])
+    expect(reportWords('Sat 13 Mar', { held: true, few: false, players: 6, finishers: null, clips: null })[2]).toBe('Finished it: not given, since the number would say who')
   })
   it('too few to say, whatever the setting is stored as', () => {
     const few = { held: true, few: true, players: null, finishers: null, clips: null }
@@ -74,12 +79,12 @@ describe('the report counts, and nothing else', () => {
     expect(sponsorReport({ calledOff: false, treasures: 8, teams: [{ players: 2, finds: 8 }], clips: 1 }, { ...r, reportFrom: 0 })).toEqual(few)
   })
   it('clips nobody counts yet are said to be that, never 0', () => {
-    const words = reportWords('Hill Town Hunt', 'Sat 13 Mar', sponsorReport({ calledOff: false, treasures: 8, teams, clips: null }, r))
-    expect(words).toEqual(['Hill Town Hunt, Sat 13 Mar', 'Players: 9', 'Finished it: 4', 'Clips shared: not counted yet'])
-    expect(reportWords('H', 'd', sponsorReport({ calledOff: false, treasures: 8, teams, clips: 0 }, r)).at(-1)).toBe('Clips shared: 0')
+    const words = reportWords('Sat 13 Mar', sponsorReport({ calledOff: false, treasures: 8, teams, clips: null }, r))
+    expect(words).toEqual(['The hunt you sponsored, Sat 13 Mar', 'Players: 10', 'Finished it: 4', 'Clips shared: not counted yet'])
+    expect(reportWords('d', sponsorReport({ calledOff: false, treasures: 8, teams, clips: 0 }, r)).at(-1)).toBe('Clips shared: 0')
   })
   it('a hunt called off has nothing to count', () => {
-    expect(reportWords('H', 'd', sponsorReport({ calledOff: true, treasures: 8, teams, clips: null }, r))[1]).toBe('It was called off, so there is nothing to count.')
+    expect(reportWords('d', sponsorReport({ calledOff: true, treasures: 8, teams, clips: null }, r))[1]).toBe('It was called off, so there is nothing to count.')
   })
   it('the query adds people up in the database and reads nobody', () => {
     const code = readFileSync('layers/trails/server/utils/sponsorData.ts', 'utf8')

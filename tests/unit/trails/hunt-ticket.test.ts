@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { decideAt, promiseWords, startsAt, ticketBlockers, ticketNews, ticketVerdict, type TicketAsk, type TicketNews, type TicketProduct } from '../../../layers/trails/shared/utils/huntTicket'
 import { HUNT_TICKET_RULES } from '../../../layers/trails/shared/utils/huntTicketRules'
 import { HUNT_RULES } from '../../../layers/trails/shared/utils/huntRules'
@@ -11,7 +11,7 @@ const trail = { mode: 'walk' as const, title: 'The town', intro: 'A walk round t
 const ask = (more: Partial<TicketAsk> = {}): TicketAsk => ({ product: 'x', date: '2027-03-13', from: '10:00', to: '12:00', least: 8, most: 24, ifShort: 'refund', moveTo: '', agreed: false, ...more })
 const product = (more: Partial<TicketProduct> = {}): TicketProduct => ({ priced: true, anyDay: false, closed: [], kind: 'experience', priceBasis: 'per_person', bookingMode: 'instant', inStay: 'no', allotment: 0, trail, runs: false, standing: false, ...more })
 const NOW = new Date('2027-02-01T00:00:00Z')
-const stops = (a: Partial<TicketAsk> = {}, p: Partial<TicketProduct> | null = {}, r = rules, now = NOW, latest = '2028-08-01') => ticketBlockers(ask(a), p && product(p), r, HUNT_RULES.defaults, now, latest)
+const stops = (a: Partial<TicketAsk> = {}, p: Partial<TicketProduct> | null = {}, r = rules, now = NOW, soonest = 0) => ticketBlockers(ask(a), p && product(p), r, HUNT_RULES.defaults, now, { latest: '2028-08-01', earliest: at => new Date(at.getTime() + soonest * 86_400_000).toISOString().slice(0, 10) })
 const move = { ifShort: 'move' as const, moveTo: '2027-03-20', agreed: true }
 
 describe('putting a public hunt on sale (#1114)', () => {
@@ -51,6 +51,9 @@ describe('putting a public hunt on sale (#1114)', () => {
     // 10:00 on the 14th is counted at 10:00 on the 11th, a day after the 13th's count on the 10th
     expect(stops({ ...move, moveTo: '2027-03-14' })).toEqual([])
     expect(stops({ ...move, moveTo: '2028-09-01' })).toEqual(['The second day is further ahead than people can book'])
+    // Moving a booking is refused inside the first day people can book from: nobody would be moved
+    expect(stops({ ...move, moveTo: '2027-03-16' }, {}, rules, NOW, 7)).toEqual(['The second day is sooner than people can book by then (System → Bookings, the first day people can book from): choose a later one'])
+    expect(stops({ ...move, moveTo: '2027-03-17' }, {}, rules, NOW, 7)).toEqual([])
   })
 })
 
@@ -108,5 +111,20 @@ describe('the money is the booking layer\'s (D35, D88)', () => {
     const one = code.slice(code.indexOf('async function settleOne'), code.indexOf('/** Tells one ticket holder'))
     expect(one.indexOf('lines.length > ours.length')).toBeGreaterThan(0)
     expect(one.indexOf('lines.length > ours.length')).toBeLessThan(one.indexOf('moveBooking('))
+  })
+})
+
+describe('the rest of the app keeps a hunt\'s promise (D517)', () => {
+  // A new product has no hunt yet
+  const fresh = ['layers/catalogue/server/utils/partnerListings.ts']
+  it('whatever writes a product\'s days asks the hunt guard first', () => {
+    const files = ['layers', 'server'].flatMap(d => readdirSync(d, { recursive: true, encoding: 'utf8' }).map(f => `${d}/${f.replace(/\\/g, '/')}`)).filter(f => f.endsWith('.ts') && !f.includes('node_modules'))
+    const writers = files.filter(f => /\.(insert|update|delete)\((scheduleRule|scheduleException)\)/.test(readFileSync(f, 'utf8')))
+    expect(writers.length).toBeGreaterThan(5)
+    expect(writers.filter(f => !fresh.includes(f) && !f.includes('/trails/server/utils/huntTicket') && !/await keepHunt(Times|Day)\(/.test(readFileSync(f, 'utf8')))).toEqual([])
+  })
+  it('a save in Catalogue and a cancellation ask it too', () => {
+    expect(readFileSync('layers/catalogue/server/api/host/[slug]/products/[id].patch.ts', 'utf8')).toContain('await huntProductProblem(')
+    expect(readFileSync('layers/booking/server/utils/cancelBooking.ts', 'utf8').match(/await promisedInFull\(/g)).toHaveLength(2)
   })
 })

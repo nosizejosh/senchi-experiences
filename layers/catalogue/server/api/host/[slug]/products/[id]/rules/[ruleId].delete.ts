@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { keepHuntTimes } from '~~/layers/trails/server/utils/huntTicketGuard'
 import { trace } from '~~/layers/activity/server/utils/trace'
 
 /** DELETE /api/host/:slug/products/:id/rules/:ruleId (#28) */
@@ -8,6 +9,7 @@ export default defineEventHandler(async (event) => {
   const { org, user } = await requireHostAccess(event, { write: true })
   const productId = routeId(event)
   const ruleId = routeId(event, 'ruleId')
+  await keepHuntTimes(getAdminDB(), productId)
   const deleted = await getAdminDB().delete(scheduleRule)
     .where(and(eq(scheduleRule.id, ruleId), eq(scheduleRule.productId, productId), eq(scheduleRule.organizationId, org.id)))
     .returning({ id: scheduleRule.id })

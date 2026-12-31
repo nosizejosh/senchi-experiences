@@ -97,15 +97,22 @@ async function book(p, date, guests, more = []) {
   if (r.json?.code) codes.push(r.json.code)
   return { ...r.json, http: r.status }
 }
-async function pay(b) {
+const checkout = async (b) => {
   const c = await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, `10.92.0.${++ip}`)
   if (c.status !== 200) throw new Error(`checkout for ${b.code}: ${c.status} ${c.text.slice(0, 200)}`)
-  const id = paystack.state.nextId++
-  paystack.state.charges.set(c.json.reference, { amount: c.json.amountPesewas, status: 'success', id })
-  await notify(H, sk, 'charge.success', { id, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
-  eventKeys.push(`charge.success:${id}`)
-  await handled(db, `charge.success:${id}`)
-  return { id, amount: c.json.amountPesewas }
+  return { reference: c.json.reference, amount: c.json.amountPesewas, id: paystack.state.nextId++ }
+}
+/** Paystack's notice of a payment, which may come long after it was paid */
+async function lands(c, paidAt) {
+  paystack.state.charges.set(c.reference, { amount: c.amount, status: 'success', id: c.id, paidAt })
+  await notify(H, sk, 'charge.success', { id: c.id, reference: c.reference, amount: c.amount, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${c.id}`)
+  await handled(db, `charge.success:${c.id}`)
+}
+async function pay(b) {
+  const c = await checkout(b)
+  await lands(c)
+  return { id: c.id, amount: c.amount }
 }
 const row = async b => (await q('SELECT status, cancel_reason, on_date::text AS day, total_pesewas AS total FROM booking WHERE code = $1', [b.code]))[0]
 const sentBack = pays => paystack.state.refunds.filter(r => pays.some(p => String(r.transaction) === String(p.id))).length
@@ -169,6 +176,9 @@ try {
   await cutoff(a)
   await job()
   check((await ticket(a)).status === 'on_sale', 'at the cutoff, one short and one paying: it waits for them')
+  // They pay, and the notice is on its way as the hunt is refunded
+  const crossing = await checkout(b2)
+  const paidAt = new Date().toISOString()
   await q(`UPDATE hunt_ticket SET decide_at = now() - interval '31 minutes' WHERE id = $1`, [a])
   await job()
   t = await ticket(a)
@@ -178,6 +188,10 @@ try {
   const [owed] = await q(`SELECT coalesce(sum(r.amount_pesewas), 0)::int AS n FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = p.booking_id WHERE b.code = $1`, [b1.code])
   check(owed.n === p1.amount, `all of it: ${owed.n} of ${p1.amount} pesewas`)
   check(r2.status === 'cancelled' && !(await q('SELECT 1 FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = p.booking_id WHERE b.code = $1', [b2.code])).length, `whoever hadn't paid is let go, with nothing to refund (${r2.status})`)
+  await lands(crossing, paidAt)
+  check((await row(b2)).status === 'cancelled' && sentBack([crossing]) === 1, `paid just before it was let go, heard of after: all of it goes back (${sentBack([crossing])} refund)`)
+  await lands(crossing, paidAt)
+  check(sentBack([crossing]) === 1, 'and the same notice again sends nothing more')
   const [att] = await q(`SELECT kind, detail, amount_pesewas AS n FROM money_attention WHERE booking_code = $1 AND dedupe_key LIKE 'hunt_ticket:%'`, [mixed.code])
   check(!['cancelled', 'refunded'].includes(rm.status) && sentBack([pm]) === 0 && att?.n === 20000 && t.byHand.join() === mixed.code, `a booking with another stop stands, and a person is asked (${rm.status}, ${att?.n})`)
   const late = [(await book(A, d1, 1)).http, (await book(A, d2, 1)).http]
@@ -188,21 +202,37 @@ try {
   await job()
   check(paystack.state.refunds.length === before[0] && (await q(`SELECT count(*)::int AS n FROM message_log WHERE kind = 'hunt_ticket'`))[0].n === before[1], 'run again: nothing is refunded or said twice')
 
+  console.log('== what the rest of the app may not change')
+  const at = (m, path, body, product = A) => admin(m, `/api/host/senchi/products/${product.id}${path}`, body)
+  const [shut] = await q('SELECT id FROM schedule_exception WHERE product_id = $1 AND on_date = $2', [A.id, d1])
+  check((await at('DELETE', `/exceptions/${shut.id}`)).status === 409, 'a day a hunt left can\'t be opened again')
   console.log('== enough, then called off')
   r = await sell(ask(A, d2, { least: 2 }))
   check(r.status === 200, `the same product can have another hunt afterwards (${r.status} ${JSON.stringify(r.json?.data?.blockers ?? '')})`)
   const g = r.json.id
+  const [rule] = await q('SELECT id FROM schedule_rule WHERE product_id = $1 AND valid_from = $2', [A.id, d2])
+  const kept = [await at('DELETE', `/rules/${rule.id}`), await at('POST', '/rules', { daysOfWeek: [1], startTimes: ['09:00'], capacityPerSlot: 5, validFrom: d1, validTo: null }), await at('PATCH', '', { status: 'unpublished' }), await at('PATCH', '', { priceBasis: 'group' }), await at('POST', '/exceptions', { onDate: d2, closed: false, capacity: 50, note: null })].map(x => x.status)
+  check(kept.every(x => x === 409), `on sale, its times, its places and how it is sold stay (${kept.join(' ')})`)
+  check((await at('PATCH', '', { description: 'A walk in the garden' })).status === 200, 'its other words can change')
   const b3 = await book(A, d2, 2)
   const p3 = await pay(b3)
+  // As a group priced by hand is: booked, with no places taken
+  await q('DELETE FROM hold WHERE booking_id = (SELECT id FROM booking WHERE code = $1)', [b3.code])
   await cutoff(g)
   await job()
   t = await ticket(g)
   check(t.status === 'going' && (await row(b3)).status !== 'cancelled' && (await sell(ask(A, inDays(34)))).status === 422, `exactly the least number goes ahead, and holds the product (${t.status})`)
   const off = (players, more = {}) => admin('POST', `/api/admin/hunts/tickets/${g}/off`, { reason: 'Heavy rain all day', players, confirm: true, ...more })
   check((await off(1)).status === 409 && (await off(2, { confirm: false })).status === 400, 'called off for another number than have paid, or with no yes: refused')
-  check((await off(2)).status === 200, 'called off for the number that was read')
+  // On a company's credit: nothing of theirs is Paystack's to send back
+  const b9 = await book(A, d2, 1)
+  await pay(b9)
+  await q('UPDATE booking SET on_credit_at = now() WHERE code = $1', [b9.code])
+  check((await off(3)).status === 200, 'called off for the number that was read')
   await job()
   check((await ticket(g)).status === 'refunded' && (await row(b3)).status === 'cancelled' && sentBack([p3]) === 1, 'everyone is refunded')
+  t = await ticket(g)
+  check((await row(b9)).status !== 'cancelled' && t.byHand.join() === b9.code && await told(b9) === 0, `but a company on credit: Finance settles it, and nobody is told money is coming (${t.byHand})`)
 
   console.log('== moved to its second day')
   const M = await product('Check hunt two')
@@ -227,10 +257,14 @@ try {
   for (let i = 0; i < 4; i++) await job()
   t = await ticket(m)
   check(t.status === 'on_sale' && t.onDate === m2 && t.movedFrom === m1 && t.ifShort === 'refund' && t.byHand.join() === b5.code, `after five tries a person has the other, and it is on sale for the second day (${t.status}, ${t.byHand})`)
+  check(t.sold === 2, `the one a person still has to move has paid, so it counts (${t.sold})`)
+  const terms = (await admin('GET', `/api/host/senchi/bookings/${b4.code}/cancel?why=guest`)).json
+  check(terms?.termsApply === false && terms.refundPesewas === 20000 && terms.promisedUntil === t.decideAt, `if the new day doesn't suit, all of it goes back, whatever the terms (${terms?.refundPesewas}, until ${terms?.promisedUntil})`)
   check(Date.parse(`${m2}T10:00:00Z`) - Date.parse(t.decideAt) === 72 * 3_600_000, 'counted again three days before it')
   await cutoff(m)
   await job()
   check((await ticket(m)).status === 'refunded' && (await row(b4)).status === 'cancelled' && sentBack([p4]) === 1 && await told(b4) === 2, 'short again: refunded, not moved twice, and told so')
+  check((await q(`SELECT 1 FROM money_attention WHERE booking_code = $1 AND dedupe_key LIKE 'hunt_ticket_off:%'`, [b5.code])).length === 1, 'and a person is told not to move the other one any more')
 
   console.log('== a server that stopped half way')
   const S = await product('Check hunt three')
@@ -279,6 +313,10 @@ try {
   check(r.status === 422 && /on bookings and invoices/.test(r.text), `not on a hunt whose product has its name (${r.status})`)
   await q('UPDATE product SET name = $2 WHERE id = $1', [N.id, 'Check hunt four'])
   check((await putOn({ hunt: null, ticket: n1 })).status === 200, 'renamed, it can be')
+  r = await at('PATCH', '', { name: `${SPONSOR} walk` }, N)
+  check(r.status === 409, `and its product can't be given the name afterwards (${r.status})`)
+  r = await admin('POST', `/api/admin/hunts/tickets/${n1}/off`, { reason: `${SPONSOR} pulled out`, players: 0, confirm: true })
+  check(r.status === 422, `nor do ticket holders read it as the reason (${r.status})`)
   const b8 = await book(N, d1, 1)
   await pay(b8)
   const seen = await Promise.all([`/api/bookings/${b8.code}?token=${encodeURIComponent(b8.token)}`, `/api/bookings/${b8.code}/trip?token=${encodeURIComponent(b8.token)}`, `/api/host/senchi/bookings/${b8.code}`].map(p => admin('GET', p)))
@@ -293,7 +331,7 @@ try {
     const [p] = await q(`INSERT INTO group_member (id, group_id, first_name, phone, phone_checked, role, token_hash) VALUES (gen_random_uuid(), $1, $2, $3, true, 'member', $4) RETURNING id`, [plan.id, name, `+2332498${RUN.replace(/\D/g, '1').slice(0, 4).padEnd(4, '0')}${i}`, randomUUID()])
     people.push(p.id)
   }
-  for (const [idx, who] of [[0, people.slice(0, 4)], [1, people.slice(4)]]) {
+  for (const [idx, who] of [[0, people.slice(0, 3)], [1, people.slice(3)]]) {
     const [team] = await q('INSERT INTO hunt_team (id, hunt_id, idx, name) VALUES (gen_random_uuid(), $1, $2, $3) RETURNING id', [h.id, idx, `Teammark ${idx}`])
     for (const p of who) await q(`INSERT INTO hunt_player (id, hunt_id, team_id, member_id, ready_at, safety_version) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5)`, [h.id, team.id, p, p === people[6] ? null : new Date(), p === people[6] ? null : 'hunt-check'])
     for (const x of doc.treasures.slice(0, idx ? 2 : 3)) await q('INSERT INTO hunt_find (id, hunt_id, team_id, treasure, member_id, found_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, now())', [h.id, team.id, x.id, who[0]])
@@ -303,7 +341,7 @@ try {
   check(await report() === null, 'no report while it is on')
   await q(`UPDATE hunt SET ends_at = now() - interval '1 second' WHERE id = $1`, [h.id])
   await job()
-  check(JSON.stringify(await report()) === JSON.stringify({ few: false, held: true, clips: null, players: 6, finishers: 4 }) || (r = await report(), r?.players === 6 && r.finishers === 4 && r.clips === null), `counts: six played, four finished, clips not counted (${JSON.stringify(await report())})`)
+  check(JSON.stringify(await report()) === JSON.stringify({ few: false, held: true, clips: null, players: 6, finishers: 3 }) || (r = await report(), r?.players === 6 && r.finishers === 3 && r.clips === null), `counts: six played, three finished, clips not counted (${JSON.stringify(await report())})`)
   const all = (await admin('GET', '/api/admin/hunts/sponsors')).text
   check(!/Efuamark|Teammark|\+23324|WORD /.test(all) && all.includes(SPONSOR), 'and nobody who played is in anything the page is given')
   await q('DELETE FROM hunt_player WHERE hunt_id = $1', [h.id])
@@ -311,7 +349,8 @@ try {
   check((await report())?.players === 6, 'the counts stay when the players are forgotten')
 
   console.log('== what is written down')
-  const events = (await q(`SELECT action, count(*)::int AS n FROM activity_event WHERE action LIKE 'hunt_ticket.%' OR action LIKE 'sponsor.%' GROUP BY 1`)).map(x => x.action)
+  const mine = [...(await q('SELECT id FROM hunt_ticket WHERE product_id = ANY($1)', [products])), ...(await q('SELECT id FROM hunt_sponsor WHERE sponsor_id = ANY($1)', [made.sponsors]))].map(x => x.id).concat(made.sponsors)
+  const events = (await q('SELECT DISTINCT action FROM activity_event WHERE subject_id = ANY($1)', [mine])).map(x => x.action)
   const want = ['hunt_ticket.opened', 'hunt_ticket.short', 'hunt_ticket.going', 'hunt_ticket.called_off', 'hunt_ticket.moved', 'hunt_ticket.refunded', 'sponsor.added', 'sponsor.changed', 'sponsor.switched_on', 'sponsor.put_on', 'sponsor.paid', 'sponsor.report_made']
   check(want.every(x => events.includes(x)), `each step has its event (${want.filter(x => !events.includes(x)).join(' ') || 'all'})`)
   const logs = process.env.SERVER_LOG

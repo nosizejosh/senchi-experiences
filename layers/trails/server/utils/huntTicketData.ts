@@ -1,14 +1,16 @@
-import { and, asc, desc, eq, gte, inArray, or, sql } from 'drizzle-orm'
-import { booking, huntTicket, huntTicketBooking, organization, product, scheduleException, scheduleRule, trail } from '~~/server/database/schema'
+import { and, asc, desc, eq, gte, inArray, sql } from 'drizzle-orm'
+import { booking, huntSponsor, huntTicket, huntTicketBooking, organization, product, scheduleException, scheduleRule, sponsor, trail } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { bookingModeNow } from '../../../catalogue/server/utils/instantPause'
-import { BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
+import { BOOKING_RULES, earliestBookable, latestBookable } from '../../../booking/shared/utils/bookingRules'
 import { HUNT_RULES } from '../../shared/utils/huntRules'
 import { decideAt, startsAt, ticketBlockers, type IfShort, type TicketAsk, type TicketProduct } from '../../shared/utils/huntTicket'
 import { HUNT_TICKET_RULES } from '../../shared/utils/huntTicketRules'
+import { namesSponsor } from '../../shared/utils/sponsor'
 import type { TrailDoc } from '../../shared/utils/trail'
+import { huntStanding } from './huntTicketGuard'
 import { closeDay, departure, slotsFollow, ticketCounts, type TicketRow } from './huntTicketSettle'
 
 /**
@@ -21,13 +23,10 @@ import { closeDay, departure, slotsFollow, ticketCounts, type TicketRow } from '
 const refuse = (statusCode: number, statusMessage: string, data?: Record<string, unknown>) => createError({ statusCode, statusMessage, ...(data ? { data } : {}) })
 const today = () => new Date().toISOString().slice(0, 10)
 
-/** On sale, being settled, or going ahead and not over */
-const standing = () => or(inArray(huntTicket.status, ['on_sale', 'moving', 'refunding']), and(eq(huntTicket.status, 'going'), gte(huntTicket.onDate, today())))
-
 /** Read before a transaction, so it never waits on a second connection */
 const settingsNow = async () => {
   const [rules, hunts, ahead] = await Promise.all([rulesNow(HUNT_TICKET_RULES), rulesNow(HUNT_RULES), rulesNow(BOOKING_RULES)])
-  return { rules, hunts, latest: latestBookable(ahead) }
+  return { rules, hunts, latest: latestBookable(ahead), earliest: (at: Date) => earliestBookable(ahead, at) }
 }
 async function weigh(ask: TicketAsk, s: Awaited<ReturnType<typeof settingsNow>>, db: Pick<ReturnType<typeof getAdminDB>, 'select' | '$count'> = getAdminDB()) {
   const [p] = await db.select({ id: product.id, organizationId: product.organizationId, name: product.name, status: product.status, price: product.guestPricePesewas, kind: product.kind, priceBasis: product.priceBasis, bookingMode: bookingModeNow, inStay: product.inStay, allotment: product.dailyInstantAllotment, draft: trail.draft })
@@ -38,10 +37,10 @@ async function weigh(ask: TicketAsk, s: Awaited<ReturnType<typeof settingsNow>>,
     const shut = await db.select({ day: scheduleException.onDate }).from(scheduleException).where(and(eq(scheduleException.productId, p.id), eq(scheduleException.closed, true), gte(scheduleException.onDate, today())))
     const times = await db.select({ from: scheduleRule.validFrom, to: scheduleRule.validTo }).from(scheduleRule).where(eq(scheduleRule.productId, p.id))
     const closed = shut.map(x => x.day)
-    const stands = await db.$count(huntTicket, and(eq(huntTicket.productId, p.id), standing()))
+    const stands = await db.$count(huntTicket, and(eq(huntTicket.productId, p.id), huntStanding()))
     facts = { priced: p.price != null && p.price > 0, anyDay: p.status === 'published' && !times.length, kind: p.kind, priceBasis: p.priceBasis, bookingMode: p.bookingMode, inStay: p.inStay, allotment: p.allotment, trail: p.draft as TrailDoc | null, runs: times.some(r => (!r.to || r.to >= today()) && !(r.from === r.to && closed.includes(r.from))), closed, standing: stands > 0 }
   }
-  return { product: p ?? null, blockers: ticketBlockers(ask, facts, s.rules, s.hunts, new Date(), s.latest) }
+  return { product: p ?? null, blockers: ticketBlockers(ask, facts, s.rules, s.hunts, new Date(), s) }
 }
 export const checkTicket = async (ask: TicketAsk) => ({ blockers: (await weigh(ask, await settingsNow())).blockers })
 
@@ -89,6 +88,9 @@ export async function callOffTicket(id: string, o: { reason: string, players: nu
     if (!t) throw refuse(404, 'That hunt isn\'t here any more.')
     if (t.status !== 'on_sale' && t.status !== 'going') throw refuse(409, t.status === 'refunded' ? 'It is off already.' : 'It is being settled now. Look again in a few minutes.')
     if (startsAt(t.onDate, t.starts) <= new Date()) throw refuse(409, 'It has started, so its tickets are refunded one by one, on each booking.')
+    // It is in a text and an email, where no sponsor's name goes (D518)
+    const [by] = await tx.select({ name: sponsor.name }).from(huntSponsor).innerJoin(sponsor, eq(sponsor.id, huntSponsor.sponsorId)).where(eq(huntSponsor.ticketId, id)).limit(1)
+    if (by && namesSponsor(why, by.name)) throw refuse(422, 'The ticket holders read this, so leave the sponsor\'s name out of it.')
     const { sold } = await ticketCounts(tx, t)
     if (sold !== o.players) throw refuse(409, `${sold} players have tickets now, not ${o.players}. Look at it again, then call it off.`, { players: sold })
     await closeDay(tx, t, 'refund', sold, why)

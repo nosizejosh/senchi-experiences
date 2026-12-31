@@ -5,9 +5,9 @@
  * player, on one day, with a least and a most number. The bookings, holds,
  * payments and refunds are the booking layer's; this keeps what was promised
  * (what happens when too few have paid by the cutoff) and what became of it.
- * `hunt_ticket_booking` is the list of bookings to move or refund, written in
- * the same transaction as the decision, so a server that stops half way
- * goes on where it was.
+ * `hunt_ticket_booking` is the list of bookings to move or refund, written
+ * once the day has closed and before any is touched, so a server that stops
+ * half way goes on where it was.
  *
  * Only the server reads and writes: RLS is on with no policy. No guest's
  * name or contact is kept here. docs/code/67-go-hunts.md

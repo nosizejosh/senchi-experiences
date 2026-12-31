@@ -86,7 +86,7 @@ export const REPORT_FLOOR = 3
  * to say (`few`). `clips`: null because the site doesn't count clips yet
  * (#890, slice 4); it is never written as 0.
  */
-export interface SponsorReport { held: boolean, few: boolean, players: number | null, finishers: number | null, clips: number | null }
+export interface SponsorReport { held: boolean, few: boolean, players: number | null, /** Null, with players known: so few finished, or so few didn't, that it would say who */ finishers: number | null, clips: number | null }
 
 /** From the hunt's teams: how many people in each said yes and could play, and how many treasures it found */
 export function sponsorReport(h: { calledOff: boolean, treasures: number, teams: Array<{ players: number, finds: number }>, clips: number | null }, rules: { finishPercent: number, reportFrom: number }): SponsorReport {
@@ -94,12 +94,19 @@ export function sponsorReport(h: { calledOff: boolean, treasures: number, teams:
   const players = h.teams.reduce((n, t) => n + t.players, 0)
   if (players < Math.max(REPORT_FLOOR, rules.reportFrom)) return { held: true, few: true, players: null, finishers: null, clips: null }
   const need = Math.max(1, Math.ceil(h.treasures * rules.finishPercent / 100))
-  return { held: true, few: false, players, finishers: h.teams.filter(t => t.finds >= need).reduce((n, t) => n + t.players, 0), clips: h.clips }
+  const finishers = h.teams.filter(t => t.finds >= need).reduce((n, t) => n + t.players, 0)
+  // One or two on either side can be picked out by anyone who was there
+  const tells = [finishers, players - finishers].some(n => n > 0 && n < REPORT_FLOOR)
+  return { held: true, few: false, players, finishers: tells ? null : finishers, clips: h.clips }
 }
 
-/** The report as it is sent on: counts, in words. Nobody who played is in it, and nothing here could say who */
-export function reportWords(title: string, day: string, r: SponsorReport): string[] {
-  if (!r.held) return [`${title}, ${day}`, 'It was called off, so there is nothing to count.']
-  if (r.few) return [`${title}, ${day}`, 'Too few people played to give numbers without saying who they were.']
-  return [`${title}, ${day}`, `Players: ${r.players}`, `Finished it: ${r.finishers}`, r.clips == null ? 'Clips shared: not counted yet' : `Clips shared: ${r.clips}`]
+/**
+ * The report as it is sent on: counts, in words, under the day alone. A hunt's
+ * own title is somebody's words ("Ama's 40th") and stays with us.
+ */
+export function reportWords(day: string, r: SponsorReport): string[] {
+  const head = `The hunt you sponsored, ${day}`
+  if (!r.held) return [head, 'It was called off, so there is nothing to count.']
+  if (r.few) return [head, 'Too few people played to give numbers without saying who they were.']
+  return [head, `Players: ${r.players}`, `Finished it: ${r.finishers ?? 'not given, since the number would say who'}`, r.clips == null ? 'Clips shared: not counted yet' : `Clips shared: ${r.clips}`]
 }

@@ -81,7 +81,7 @@ async function paid() {
 const placeNames = (keys: string[]) => SPONSOR_PLACES.filter(x => keys.includes(x.key)).map(x => x.label.toLowerCase()).join(', ')
 async function copyReport(x: Sponsored) {
   try {
-    await navigator.clipboard.writeText(reportWords(x.title, day(x.onDate), x.report!).join('\n'))
+    await navigator.clipboard.writeText(reportWords(day(x.onDate), x.report!).join('\n'))
     toast.add({ title: 'Copied', color: 'success' })
   }
   catch { toast.add({ title: 'Could not copy it: select the lines instead', color: 'error' }) }
@@ -160,10 +160,10 @@ async function copyReport(x: Sponsored) {
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0 space-y-1">
             <p class="font-medium text-highlighted">{{ x.title }}, {{ day(x.onDate) }}</p>
-            <p class="text-sm text-muted">{{ x.sponsor }} · on {{ placeNames(x.places) }}</p>
+            <p class="text-sm text-muted">{{ x.sponsor }} · {{ x.byTicket ? 'its name shows nowhere yet: it goes on once ticket holders can play' : `on ${placeNames(x.places)}` }}</p>
             <p class="text-sm">{{ x.fundsPesewas ? `${staffCedis(x.fundsPesewas)} agreed, ${x.receivedOn ? `arrived ${day(x.receivedOn)}` : 'not arrived yet'}` : 'No money agreed' }}</p>
             <ul v-if="x.report" class="text-sm">
-              <li v-for="l in reportWords(x.title, day(x.onDate), x.report).slice(1)" :key="l">{{ l }}</li>
+              <li v-for="l in reportWords(day(x.onDate), x.report).slice(1)" :key="l">{{ l }}</li>
             </ul>
             <p v-else class="text-sm text-muted">{{ x.byTicket ? 'Its counts come once ticket holders can play it.' : 'Its counts come a few minutes after the hunt ends.' }}</p>
           </div>

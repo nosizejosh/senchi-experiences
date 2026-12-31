@@ -46,11 +46,20 @@ export async function slotsFollow(productId: string) {
   await clearPublicCaches()
 }
 
-/** Tickets paid for on its day, and places somebody is paying for now. From the holds, as booking counts them */
-export async function ticketCounts(db: Pick<Db, 'execute'>, t: Pick<TicketRow, 'productId' | 'onDate'>): Promise<{ sold: number, held: number }> {
+/**
+ * Players with a ticket paid for, in part or whole, and places somebody is
+ * paying for now. Counted from the bookings, not the places: a group priced by
+ * hand takes none (`takeQuotedNights()`). Someone a person still has to move
+ * from the first day has paid too, so the second count has them.
+ */
+export async function ticketCounts(db: Pick<Db, 'execute'>, t: Pick<TicketRow, 'id' | 'productId' | 'onDate'>): Promise<{ sold: number, held: number }> {
   const [r] = (await db.execute(sql`
-    select coalesce(sum(h.quantity) filter (where h.status = 'converted'), 0)::int as sold, coalesce(sum(h.quantity) filter (where h.status = 'active' and h.expires_at > now()), 0)::int as held
-    from hold h join slot s on s.id = h.slot_id where s.product_id = ${t.productId}::uuid and s.on_date = ${t.onDate}::date`)).rows as Array<{ sold: number, held: number }>
+    select
+      (select coalesce(sum(coalesce(l.units, l.guests, b.guests)), 0)::int from booking_line l join booking b on b.id = l.booking_id
+        where l.product_id = ${t.productId}::uuid and l.status not in ('cancelled', 'declined') and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')
+          and (l.on_date = ${t.onDate}::date or exists (select 1 from hunt_ticket_booking x where x.ticket_id = ${t.id}::uuid and x.booking_id = b.id and x.to_do = 'move' and x.state = 'raised' and x.from_date = l.on_date))) as sold,
+      (select coalesce(sum(h.quantity), 0)::int from hold h join slot s on s.id = h.slot_id
+        where s.product_id = ${t.productId}::uuid and s.on_date = ${t.onDate}::date and h.status = 'active' and h.expires_at > now()) as held`)).rows as Array<{ sold: number, held: number }>
   return { sold: Number(r!.sold), held: Number(r!.held) }
 }
 
@@ -78,13 +87,13 @@ export async function closeDay(tx: Tx, t: TicketRow, how: IfShort, sold: number,
  * Writes down every booking still on the day that closed. Apart from closing
  * it: a row here takes its booking's lock, and a payment landing holds that
  * while it waits for the day's places. No booking is made after the day
- * closes, so one pass finds them all; one being paid for is refunded, as it
- * was told it might be.
+ * closes, so one pass finds them all. One not paid for yet, or a group whose
+ * shares aren't all in, is refunded and never moved: it has no ticket.
  */
 const listBookings = (t: TicketRow) => getAdminDB().execute(sql`
   insert into hunt_ticket_booking (id, ticket_id, booking_id, to_do, from_date, paid)
-  select gen_random_uuid(), ${t.id}::uuid, x.id, case when x.paid then ${t.status === 'moving' ? 'move' : 'refund'} else 'refund' end, ${t.onDate}::date, x.paid from (
-    select b.id, (b.on_credit_at is not null or exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success')) as paid
+  select gen_random_uuid(), ${t.id}::uuid, x.id, case when x.paid and x.status <> 'awaiting_payment' then ${t.status === 'moving' ? 'move' : 'refund'} else 'refund' end, ${t.onDate}::date, x.paid from (
+    select b.id, b.status, (b.on_credit_at is not null or exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success')) as paid
     from booking b where b.status = any(${sql.param([...CANCELLABLE])}::text[])
       and exists (select 1 from booking_line l where l.booking_id = b.id and l.product_id = ${t.productId}::uuid and l.on_date = ${t.onDate}::date and l.status not in ('cancelled', 'declined'))
   ) x on conflict do nothing`)
@@ -100,6 +109,8 @@ async function decide(id: string, now: Date): Promise<string | null> {
     if (v === 'wait') return null
     if (v === 'short') await closeDay(tx, t, t.ifShort, sold, null)
     else await tx.update(huntTicket).set({ status: 'going', soldThen: sold, decidedAt: now }).where(eq(huntTicket.id, t.id))
+    // Written down with the decision: once it says `going`, no later run looks at it again
+    if (v === 'late') await tx.insert(moneyAttention).values({ kind: 'refund_not_started', dedupeKey: `hunt_ticket_late:${t.id}`, detail: `A hunt on ${t.onDate} had ${sold} of the ${t.least} players it needed and wasn't decided before it started. If it didn't go ahead, cancel each booking with a full refund.` }).onConflictDoNothing({ target: moneyAttention.dedupeKey })
     return { t, v, sold }
   })
   if (!done) return null
@@ -107,7 +118,6 @@ async function decide(id: string, now: Date): Promise<string | null> {
   await slotsFollow(t.productId)
   const facts = { onDate: t.onDate, players: sold, least: t.least }
   await trace(v === 'short' ? { action: 'hunt_ticket.short', subject: { type: 'hunt_ticket', id }, facts: { ...facts, method: t.ifShort } } : { action: 'hunt_ticket.going', subject: { type: 'hunt_ticket', id }, facts: { ...facts, ...(v === 'late' ? { late: true } : {}) } })
-  if (v === 'late') await raiseAttention({ kind: 'refund_not_started', key: `hunt_ticket_late:${id}`, detail: `A hunt on ${t.onDate} had ${sold} of the ${t.least} players it needed and wasn't decided before it started. If it didn't go ahead, cancel each booking with a full refund.` })
   return `${v}, ${sold} of ${t.least}`
 }
 
@@ -136,6 +146,8 @@ async function settleOne(t: TicketRow, row: TodoRow): Promise<void> {
   const owed = row.paid ? ours.reduce((n, l) => n + (l.amountPesewas ?? 0), 0) : null
   // A trip with a stay or another stop in it isn't ours to cancel or move for one hunt
   if (lines.length > ours.length) return await byHand(t, row, b.code, owed, 'it has other stops, which stand.')
+  // A company's bank transfers aren't Paystack's to send back, and one that hasn't paid is owed nothing: Finance settles it
+  if (b.onCreditAt) return await byHand(t, row, b.code, owed, 'it is on a company\'s credit, so its money and its invoice are settled by hand.')
   await db.update(huntTicketBooking).set({ tries: row.tries + 1, triedAt: new Date() }).where(eq(huntTicketBooking.id, row.id))
   try {
     if (row.toDo === 'move') await moveBooking(b.organizationId, b.code, { date: t.moveTo!, keepPrice: true, partnersAgreed: true, reason: 'Too few players by the cutoff: moved to the second day, as its page said' }, { mayRefund: false })
@@ -197,6 +209,14 @@ async function finish(id: string): Promise<void> {
     if (!t || (t.status !== 'moving' && t.status !== 'refunding')) return null
     if (await tx.$count(huntTicketBooking, and(eq(huntTicketBooking.ticketId, id), eq(huntTicketBooking.state, 'due')))) return null
     if (t.status === 'refunding') {
+      // Somebody a person hadn't moved yet has no day to move to any more: said again, for the refund
+      await tx.execute(sql`
+        insert into money_attention (id, kind, dedupe_key, booking_code, detail)
+        select gen_random_uuid(), 'refund_not_started', 'hunt_ticket_off:' || x.id, b.code, ${`The hunt this booking was to move to, on ${t.onDate}, is off as well. Don't move it: refund all of its hunt on the booking, and tell the guest.`}
+        from hunt_ticket_booking x join booking b on b.id = x.booking_id
+        where x.ticket_id = ${id}::uuid and x.to_do = 'move' and x.state = 'raised' and b.status = any(${sql.param([...CANCELLABLE])}::text[])
+          and exists (select 1 from booking_line l where l.booking_id = b.id and l.product_id = ${t.productId}::uuid and l.on_date = x.from_date and l.status not in ('cancelled', 'declined'))
+        on conflict (dedupe_key) do nothing`)
       await tx.update(huntTicket).set({ status: 'refunded' }).where(eq(huntTicket.id, id))
       return { action: 'hunt_ticket.refunded', onDate: t.onDate }
     }

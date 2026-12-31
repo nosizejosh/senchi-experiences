@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm'
 import { hunt, huntSponsor, huntTicket, organization, product, sponsor } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -46,7 +46,8 @@ export async function saveSponsor(id: string | null, input: SponsorInput, userId
 }
 
 async function notInProductNames(tx: Pick<ReturnType<typeof getAdminDB>, 'select'>, sponsorId: string, name: string) {
-  const sold = await tx.select({ product: product.name }).from(huntSponsor).innerJoin(huntTicket, eq(huntTicket.id, huntSponsor.ticketId)).innerJoin(product, eq(product.id, huntTicket.productId)).where(eq(huntSponsor.sponsorId, sponsorId))
+  const sold = await tx.select({ product: product.name }).from(huntSponsor).leftJoin(huntTicket, eq(huntTicket.id, huntSponsor.ticketId)).leftJoin(hunt, eq(hunt.id, huntSponsor.huntId))
+    .innerJoin(product, or(eq(product.id, huntTicket.productId), eq(product.id, hunt.productId))).where(eq(huntSponsor.sponsorId, sponsorId))
   if (sold.some(p => namesSponsor(p.product, name))) throw refuse(422, NAMED)
 }
 const NAMED = 'The product\'s name has the sponsor\'s in it, and that name is on bookings and invoices. Rename the product first.'
@@ -80,8 +81,9 @@ export async function putSponsorOn(ask: PutOnAsk, userId: string): Promise<{ id:
     if (!s.enabled) throw refuse(409, 'Read the sponsor\'s words and switch it on first.')
     let of: { title: string, onDate: string }
     if (ask.hunt) {
-      const [h] = await tx.select().from(hunt).where(eq(hunt.id, ask.hunt)).limit(1)
+      const [h] = await tx.select({ title: hunt.title, startsAt: hunt.startsAt, endsAt: hunt.endsAt, stoppedAt: hunt.stoppedAt, product: product.name }).from(hunt).leftJoin(product, eq(product.id, hunt.productId)).where(eq(hunt.id, ask.hunt)).limit(1)
       if (!h || h.stoppedAt || h.endsAt <= new Date()) throw refuse(409, 'That hunt is over or was called off.')
+      if (h.product && namesSponsor(h.product, s.name)) throw refuse(422, NAMED)
       of = { title: h.title, onDate: h.startsAt.toISOString().slice(0, 10) }
     }
     else {
@@ -100,9 +102,11 @@ export async function putSponsorOn(ask: PutOnAsk, userId: string): Promise<{ id:
 
 /** Takes it off a hunt still to come, while no money has arrived for it */
 export async function takeSponsorOff(id: string, userId: string): Promise<void> {
-  const [gone] = await getAdminDB().delete(huntSponsor).where(and(eq(huntSponsor.id, id), isNull(huntSponsor.receivedOn), isNull(huntSponsor.report))).returning({ id: huntSponsor.id })
-  if (!gone) throw refuse(409, 'Its money has arrived or its report is made, so it stays. Switch the sponsor off to take its name away.')
-  await trace({ action: 'sponsor.taken_off', userId, subject: { type: 'hunt_sponsor', id } })
+  await getAdminDB().transaction(async (tx) => {
+    const [gone] = await tx.delete(huntSponsor).where(and(eq(huntSponsor.id, id), isNull(huntSponsor.receivedOn), isNull(huntSponsor.report))).returning({ id: huntSponsor.id })
+    if (!gone) throw refuse(409, 'Its money has arrived or its report is made, so it stays. Switch the sponsor off to take its name away.')
+    await trace({ action: 'sponsor.taken_off', userId, subject: { type: 'hunt_sponsor', id } }, tx)
+  })
 }
 
 const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`))

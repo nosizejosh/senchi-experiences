@@ -58,7 +58,7 @@ export const momentWords = (d: Date) => `${shortDay(d.toISOString().slice(0, 10)
  * (`huntBlockers()`), so nobody pays for one that could never be. Its marshals
  * and the walk round it are asked for when it is opened.
  */
-export function ticketBlockers(a: TicketAsk, p: TicketProduct | null, rules: HuntTicketRules, hunts: HuntRules, now: Date, latest: string): string[] {
+export function ticketBlockers(a: TicketAsk, p: TicketProduct | null, rules: HuntTicketRules, hunts: HuntRules, now: Date, days: { latest: string, /** The first day people can book at a moment */ earliest: (at: Date) => string }): string[] {
   const out: string[] = []
   if (rules.open !== 'on') out.push('Selling hunts by the ticket is off: System → Planner, Hunts by the ticket')
   if (!p) return [...out, 'Choose the product it is sold as']
@@ -76,8 +76,7 @@ export function ticketBlockers(a: TicketAsk, p: TicketProduct | null, rules: Hun
   if (whole && a.most > holds) out.push(`${TEAMS_MAX} teams of ${hunts.teamPeople} hold ${holds} players at most`)
   const doc = p.trail ?? EMPTY_TRAIL
   if (!p.trail) out.push('Write its trail first: Catalogue, the product, Treasure trail')
-  const days = a.ifShort === 'move' ? [a.date, a.moveTo] : [a.date]
-  for (const [i, date] of days.entries()) {
+  for (const [i, date] of (a.ifShort === 'move' ? [a.date, a.moveTo] : [a.date]).entries()) {
     const most = Math.min(Math.max(2, whole ? a.most : 2), holds)
     const day = huntBlockers({
       trail: doc,
@@ -95,7 +94,7 @@ export function ticketBlockers(a: TicketAsk, p: TicketProduct | null, rules: Hun
     }, hunts).filter(b => p.trail || !b.startsWith('Use at least'))
     out.push(...(i ? day.map(b => `The second day: ${b.charAt(0).toLowerCase()}${b.slice(1)}`) : day))
     if (p.closed.includes(date)) out.push(`${i ? 'The second day' : 'The day'} is closed for this product: Catalogue, the product, Closed dates`)
-    if (date > latest) out.push(`${i ? 'The second day' : 'The day'} is further ahead than people can book`)
+    if (date > days.latest) out.push(`${i ? 'The second day' : 'The day'} is further ahead than people can book`)
   }
   const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d))
   const isTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(a.from)
@@ -105,6 +104,7 @@ export function ticketBlockers(a: TicketAsk, p: TicketProduct | null, rules: Hun
     if (a.ifShort === 'move' && isDay(a.moveTo)) {
       if (a.moveTo <= a.date) out.push('The second day must come after the first')
       // Whoever is moved has at least a day to say it doesn't suit them
+      else if (a.moveTo < days.earliest(first)) out.push('The second day is sooner than people can book by then (System → Bookings, the first day people can book from): choose a later one')
       else if (decideAt(a.moveTo, a.from, rules.cutoffHours).getTime() < addDay(first).getTime()) out.push('Leave more time before the second day: it is counted again before that one')
     }
   }
