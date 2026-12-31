@@ -26,7 +26,7 @@ import AxeBuilder from '@axe-core/playwright'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, person, withTwoStep } from './lib/money-test.mjs'
+import { checker, person, waitFor, withTwoStep } from './lib/money-test.mjs'
 import { clearEvents } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -51,11 +51,11 @@ const admin = person(H), anon = person(H)
 const twice = work => withTwoStep(db, adminEmail, work)
 const KEY = 'rules.ops-api'
 const settingsBefore = []
-let browser, ready = false, booking
+let browser, ready = false, guestId, companyId
 
 /** What may be in no answer: planted where each read looks, and in a guest's booking */
 const PHONE = '+233555067891'
-const SECRETS = [`Esi Lead ${s}`, `Kwabena Entry ${s}`, `Akua Guest ${s}`, `Note about her ${s}`, `Ring her sister ${s}`, `Organised by Yaw ${s}`, PHONE, PHONE.replace('+233', '0'), '055 506 7891', `esi-${s}@example.com`, `Loom rate ${s}`, '6.4512345']
+const SECRETS = [`Esi Lead ${s}`, `Kwabena Entry ${s}`, `Akua Guest ${s}`, `Note about her ${s}`, `Ring her sister ${s}`, `Organised by Yaw ${s}`, PHONE, PHONE.replace('+233', '0'), '055 506 7891', `esi-${s}@example.com`, `Loom rate ${s}`, '6.4512345', `Zebra Owes ${s}`, `Adwoa Staff ${s}`]
 const N = { company: `Zebra Foods ${s}`, entry: `Zebra Looms ${s}`, area: `Zebra Area ${s}` }
 const PAGE = 'https://example.com/zebra'
 
@@ -106,6 +106,8 @@ try {
   const platform = (await one(`SELECT id FROM organization WHERE is_platform`)).id
   const host = await someone('host', 'senchi', 'owner')
 
+  // A run just before this one left its settings in the server's copy, for 15 seconds
+  await waitFor(async () => (await admin('GET', '/api/admin/ops')).json.on, on => on === false)
   console.log('== who may make a token')
   const T = '/api/admin/ops/tokens'
   const ask = { desk: 'finance', label: `Ops check ${s}`, tools: ['read_rules'], days: 1 }
@@ -131,10 +133,10 @@ try {
   check((await ops(all.token, 'read_rules')).status === 200, 'switched on, it opens')
   same([(await ops(null, 'read_rules')).status, (await admin('POST', '/api/ops/read_rules', {})).status, (await admin('GET', '/api/ops')).status, (await admin('POST', '/api/ops/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status], [401, 401, 401, 401], 'no token, and a sys-admin\'s cookie alone: 401 at every door')
   const wrong = []
-  for (const t of ['ops_', `ops_${'a'.repeat(43)}`, all.token.slice(0, -1), `${all.token}x`, row.token_hash, `ops_${row.token_hash.slice(0, 43)}`]) wrong.push((await ops(t, 'read_rules', {}, '10.131.1.1')).status)
+  for (const t of ['ops_', `ops_${'a'.repeat(43)}`, all.token.slice(0, -1), `${all.token}x`, row.token_hash, `ops_${row.token_hash.slice(0, 43)}`]) wrong.push((await ops(t, 'read_rules', {}, `10.132.${Math.floor(Math.random() * 250)}.1`)).status)
   check(wrong.every(x => x === 401), `a wrong token, or its hash: 401 (${wrong})`)
-  const flood = []
-  for (let i = 0; i < 22; i++) flood.push((await ops(`ops_${'b'.repeat(43)}`, 'read_rules', {}, '10.131.1.2')).status)
+  const flood = [], floodFrom = `10.131.${2 + Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}`
+  for (let i = 0; i < 22; i++) flood.push((await ops(`ops_${'b'.repeat(43)}`, 'read_rules', {}, floodFrom)).status)
   check(flood.slice(0, 20).every(x => x === 401) && flood.at(-1) === 429, `the 21st wrong one in a minute waits (${flood.at(-1)})`)
   const narrow = await token('finance', ['read_rules'])
   const got = {}
@@ -157,10 +159,22 @@ try {
   areas.push((await one(`INSERT INTO field_area (id, organization_id, name, lat, lng, radius_metres) VALUES (gen_random_uuid(), $1, $2, 6.4512345, 0.21, 3000) RETURNING id`, [platform, N.area])).id)
   for (const [kind, name] of [['company', N.company], ['organiser', `Organised by Yaw ${s}`]]) leads.push((await one(`INSERT INTO pipeline_lead (id, organization_id, kind, name, contact_name, contact_role, stage, next_step, next_on, notes, source) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, 'found', $6, current_date, $7, $8) RETURNING id`, [platform, kind, name, SECRETS[0], SECRETS[9], SECRETS[4], SECRETS[3], PHONE])).id)
   entries.push((await one(`INSERT INTO atlas_entry (id, organization_id, source, name, category, area_id, lat, lng, contact_name, contact_phone, about, tried_on, tried_result, tried_note, consent_who, rates) VALUES (gen_random_uuid(), $1, 'office', $2, 'craft', $3, 6.4512345, 0.21, $4, $5, $6, current_date, 'good', $6, $4, $7) RETURNING id`, [platform, `${N.entry} ${PHONE}`, areas[0], SECRETS[1], PHONE, SECRETS[3], JSON.stringify([{ label: SECRETS[10], pesewas: 100, basis: 'per_person' }])])).id)
-  // As if somebody's number had got into a task some other way: the last look takes it out
   await q(`INSERT INTO ai_desk_task (id, desk, work_key, why, title, note) VALUES (gen_random_uuid(), 'growth', $1, 'drafted', $2, $3)`, [`ops-check-${s}`, `Zebra task ${s}`, `Call ${PHONE} or ${SECRETS[9]}`])
-  booking = await one(`SELECT id, contact_name FROM booking LIMIT 1`)
-  if (booking) await q(`UPDATE booking SET contact_name = $2 WHERE id = $1`, [booking.id, SECRETS[2]])
+  await q(`INSERT INTO ai_desk_task (id, desk, work_key, why, title, subject_type, subject_id) VALUES (gen_random_uuid(), 'growth', $1, 'drafted', $2, 'sales_batch', '2026-12-28')`, [`ops-check-b-${s}`, `Zebra batch ${s}`])
+  const senchi = (await one(`SELECT id FROM organization WHERE slug = 'senchi'`)).id
+  guestId = randomUUID()
+  await q(`INSERT INTO booking (id, organization_id, code, idempotency_key, request_hash, theme_slug, status, on_date, guests, total_pesewas, contact_name, contact_phone, contact_email, terms_accepted_at) VALUES ($1, $2, $3, gen_random_uuid(), 'x', 'lake-day-out', 'requested', current_date + 30, 2, 100000, $4, $5, $6, now())`, [guestId, senchi, `OPSC-${s.slice(0, 6).toUpperCase().replace(/[^A-HJ-NP-Z]/g, 'Q')}`, SECRETS[2], PHONE, SECRETS[9]])
+  // A company that owes, and a partner whose guests got money back, as the measures' job would write them; the day the week ended, and the latest
+  companyId = randomUUID()
+  await q(`INSERT INTO corporate_account (id, organization_id, name) VALUES ($1, $2, $3)`, [companyId, senchi, `Zebra Owes ${s}`])
+  const partner = await one(`SELECT id, name FROM organization WHERE is_partner AND NOT is_host AND NOT is_platform AND name IS NOT NULL ORDER BY name LIMIT 1`)
+  const week = (await ops(all.token, 'read_statuses')).json.to
+  await q('CREATE TEMP TABLE ops_measures AS SELECT * FROM rule_measure')
+  await q(`DELETE FROM rule_measure WHERE measure IN ('company_overdue', 'refund_share_60d')`)
+  for (const [measure, part, unit, value] of [['company_overdue', `company:${companyId}`, 'days', 90], ['refund_share_60d', `partner:${partner.id}`, 'bp', 9000]]) await q(`INSERT INTO rule_measure (id, organization_id, measure, day, part, unit, value, top, bottom, worked_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, 9, 10, now())`, [platform, measure, week, part, unit, value])
+  const owner = await someone('staff', '82brands', 'admin', 'sys-admin')
+  await q(`UPDATE "user" SET name = $2 WHERE id = $1`, [owner.id, `Adwoa Staff ${s}`])
+  await q(`UPDATE pipeline_lead SET owner_id = $2 WHERE id = $1`, [leads[0], owner.id])
   const said = {}
   for (const t of reads) { const x = await ops(all.token, t); said[t] = x; check(x.status === 200, `${t} answers (${x.status})`) }
   const leaks = Object.entries(said).flatMap(([t, x]) => SECRETS.filter(w => x.text.includes(w)).map(w => `${t}: ${w}`))
@@ -170,10 +184,16 @@ try {
   const e = said.read_atlas.json.entries.find(x => x.name.startsWith(N.entry))
   check(e?.name === `${N.entry} [number removed]` && e.stage === 'tried' && e.area === N.area, `the atlas has the entry, its number taken out of its name (${e?.name}, ${e?.stage})`)
   const t = said.read_tasks.json.tasks.find(x => x.title === `Zebra task ${s}`)
-  same(t?.note, 'Call [number removed] or [email removed]', 'a task\'s number and email are taken out as it leaves')
+  check(!!t && !('note' in t) && !said.read_tasks.json.tasks.some(x => x.title === `Zebra batch ${s}`), 'its own tasks by title, and not the app\'s, which can name a lead')
   check(['from', 'to', 'counts', 'rules'].every(k => k in said.read_statuses.json) && said.read_statuses.json.rules.length === said.read_rules.json.rules.length, 'a week of statuses, one for each rule')
-  const staff = (await q(`SELECT name FROM "user" WHERE role = 'sys-admin' AND length(name) > 5`)).map(x => x.name)
-  same(Object.entries(said).filter(([, x]) => staff.some(n => x.text.includes(n))).map(([k]) => k), [], 'nor anybody on the team by name')
+  const board = await admin('GET', '/api/admin/pipeline')
+  check(board.text.includes(`Adwoa Staff ${s}`) && board.text.includes(SECRETS[0]), 'the pipeline\'s own page does say who owns it and who to ask for')
+  const figures = said.read_measures.json.measures
+  const owes = figures.find(x => x.measure === 'company_overdue')?.parts[0], back = figures.find(x => x.measure === 'refund_share_60d')?.parts[0]
+  same([owes?.part, owes?.name, owes?.value, back?.part, back?.name], ['company', 'A company', 90, 'partner', 'A partner'], 'what a company owes and a partner gave back come with no name')
+  const labels = JSON.stringify(said.read_statuses.json.rules)
+  check(labels.includes('A business') && !labels.includes(partner.name) && !labels.includes(companyId), 'nor in the week\'s statuses, where a rule was crossed by one')
+  check(!labels.includes('removed]') && /20\d\d-\d\d-\d\d/.test(labels), 'and a day in them is still a day')
   check((await ops(all.token, 'read_atlas', { limit: 1 })).json.entries.length === 1 && (await ops(all.token, 'read_atlas', { area: N.area })).json.inAll === 1, 'a limit and an area are kept to')
 
   console.log('== what it leaves is a draft')
@@ -202,6 +222,7 @@ try {
   for (const [name, c] of Object.entries(CALLS)) for (const [k, v] of Object.entries(THEIRS)) extra.push((await ops(all.token, name, { ...c.args, [k]: v })).status)
   check(extra.length === 40 && extra.every(x => x === 400), `what a person decides, brought to each of them: 400, all ${extra.length} times`)
   same([(await ops(all.token, 'create_lead', CALLS.create_lead.args)).status, (await ops(all.token, 'create_lead', { ...CALLS.create_lead.args, name: `Ama ${PHONE}` })).status, (await ops(all.token, 'create_atlas_entry', { ...CALLS.create_atlas_entry.args, kind: 'nothing' })).status, (await ops(all.token, 'create_atlas_entry', { ...CALLS.create_atlas_entry.args, area: 'Nowhere' })).status], [409, 422, 422, 422], 'a lead we have, a number for a name, a kind and an area there aren\'t')
+  same([(await ops(all.token, 'create_atlas_entry', CALLS.create_atlas_entry.args)).status, (await ops(all.token, 'create_atlas_entry', { ...CALLS.create_atlas_entry.args, name: `ZEBRA drums ${s}`, area: undefined })).status, (await ops(all.token, 'create_draft', { ...CALLS.create_draft.args, source: 'https://wa.me/233241234567' })).status, (await ops(all.token, 'create_draft', { ...CALLS.create_draft.args, title: `${'x'.repeat(107)} a@bc.gh` })).status], [409, 409, 400, 400], 'an entry we have, a number in a link, and a title too long once its email is out')
   same(changedIn(was, await everything()).filter(x => !LOG.includes(x.split(' ')[0])), [], 'and none of those left anything')
 
   console.log('== the same through MCP')
@@ -214,6 +235,8 @@ try {
   check((await mcp(one_.token, 'tools/call', { name: 'read_atlas', arguments: {} })).json.error?.code === -32602, 'another\'s tool isn\'t there')
   r = await mcp(one_.token, 'tools/call', { name: 'create_task', arguments: { title: 'x', done: true } })
   check(r.json.result.isError && r.json.result.structuredContent.error.data.problem === 'There is no "done" to give.', 'a refusal says what is wrong')
+  r = await anon('POST', '/api/ops/mcp', Array.from({ length: 20 }, (_, i) => ({ jsonrpc: '2.0', id: i, method: 'tools/call', params: { name: 'read_pipeline', arguments: {} } })), undefined, { authorization: `Bearer ${one_.token}` })
+  check(r.status === 400, `twenty calls in one message: refused (${r.status})`)
   same([(await anon('POST', '/api/ops/mcp', [])).status, (await anon('GET', '/api/ops/mcp', undefined, undefined, { authorization: `Bearer ${one_.token}` })).status], [401, 405], 'without a token nothing; there is no stream')
 
   console.log('== its limits')
@@ -223,6 +246,12 @@ try {
   same([at.filter(x => x.status === 200).length, at.filter(x => x.status === 429 && x.json.data.why === 'over_cap').length], [5, 7], 'five a day, for twelve asked at once')
   await q(`UPDATE ops_token SET left_on = left_on - 1 WHERE id = $1`, [few.id])
   check((await ops(few.token, 'create_task', { title: `Zebra next ${s}` })).status === 200, 'and again the next day')
+  await q(`UPDATE ops_token SET left_today = 4 WHERE id = $1`, [few.id])
+  const twiceLead = await token('sales', ['create_lead'])
+  await ops(twiceLead.token, 'create_lead', CALLS.create_lead.args)
+  same((await one(`SELECT left_today AS n FROM ops_token WHERE id = $1`, [twiceLead.id])).n, 0, 'a call that left nothing isn\'t one of the day\'s')
+  await q(`INSERT INTO ai_desk_task (id, desk, work_key, why, title) SELECT gen_random_uuid(), 'trip-days', $1 || g, 'drafted', $2 FROM generate_series(1, 20) g`, [`ops-check-c-${s}`, `Zebra full ${s}`])
+  check((await ops(few.token, 'create_task', { title: `Zebra late ${s}` })).status === 409, 'no more than the page shows can wait under a desk')
   await setRules({ aMinute: 3 })
   const quick = await token('trip-days', ['read_tasks'])
   const fast = []
@@ -232,8 +261,12 @@ try {
   console.log('== written down, and never the words')
   const events = await q(`SELECT action, outcome, actor_kind, actor_ref, subject_id, facts FROM activity_event WHERE action LIKE 'ops.%' AND at >= $1 ORDER BY at`, [started])
   const mine = events.filter(x => x.subject_id === few.id && x.action === 'ops.called')
-  check(mine.length === 6 && mine.every(x => x.facts.desk === 'trip-days' && x.facts.tool === 'create_task' && x.actor_kind === 'agent' && x.actor_ref === 'ops'), `each call names its desk and tool (${mine.length})`)
+  check(mine.length === 7 && mine.every(x => x.facts.desk === 'trip-days' && x.facts.tool === 'create_task' && x.actor_kind === 'agent' && x.actor_ref === 'ops'), `each call names its desk and tool (${mine.length})`)
   same(events.filter(x => x.subject_id === few.id && x.action === 'ops.refused').length, 7, 'so does each refusal')
+  const why = events.filter(x => x.action === 'ops.refused').map(x => `${x.facts.reason} ${x.facts.tool ?? '-'}`)
+  same(['switched_off -', 'not_its_tool read_atlas', 'no_such_tool -', 'bad_arguments create_draft', 'too_many -', 'over_cap create_task'].filter(w => !why.includes(w)), [], 'each reason a call was refused for is there')
+  check(events.some(x => x.subject_id === one_.id && x.action === 'ops.refused' && x.facts.tool === 'read_atlas'), 'so is a tool asked for over MCP that the token hasn\'t')
+  same(events.filter(x => x.subject_id === quick.id && x.action === 'ops.refused').length, 1, 'a flood is one line a minute')
   const inside = await one(`SELECT actor_kind, actor_ref FROM activity_event WHERE action = 'pipeline.lead_added' AND subject_id = $1`, [leads.at(-1)])
   same(inside, { actor_kind: 'agent', actor_ref: 'ops' }, 'the lead it added is the desk\'s in the log, nobody else\'s')
   const log = JSON.stringify(await q(`SELECT e.facts, e.change, w.* FROM activity_event e LEFT JOIN activity_words w ON w.event_id = e.id WHERE e.at >= $1`, [started]))
@@ -300,7 +333,12 @@ finally {
     await q(`DELETE FROM atlas_entry WHERE id = ANY($1)`, [entries])
     await q(`DELETE FROM field_area WHERE id = ANY($1)`, [areas])
     await q(`DELETE FROM ops_token WHERE label LIKE $1`, [`%${s}`])
-    if (booking) await q(`UPDATE booking SET contact_name = $2 WHERE id = $1`, [booking.id, booking.contact_name])
+    if (guestId) await q(`DELETE FROM booking WHERE id = $1`, [guestId])
+    if (companyId) {
+      await q(`DELETE FROM corporate_account WHERE id = $1`, [companyId])
+      await q(`DELETE FROM rule_measure WHERE measure IN ('company_overdue', 'refund_share_60d')`)
+      await q(`INSERT INTO rule_measure SELECT * FROM ops_measures WHERE measure IN ('company_overdue', 'refund_share_60d')`)
+    }
     await q(`DELETE FROM platform_setting WHERE key = $1`, [KEY])
     for (const x of settingsBefore) await q(`INSERT INTO platform_setting (key, value) VALUES ($1, $2)`, [x.key, x.value])
     await q(`DELETE FROM setting_change WHERE key = $1 AND created_at >= $2`, [KEY, started])

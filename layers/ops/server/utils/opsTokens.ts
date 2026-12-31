@@ -45,6 +45,9 @@ export async function mayLeave(id: string, aDay: number): Promise<boolean> {
   return rows.length === 1
 }
 
+/** One counted for a call that then left nothing */
+export const leftNothing = (id: string) => getAdminDB().update(opsToken).set({ leftToday: sql`greatest(${opsToken.leftToday} - 1, 0)` }).where(eq(opsToken.id, id))
+
 export async function makeOpsToken(by: string, o: { desk: string, label: string, tools: string[], days: number }) {
   const { tokenDays } = await rulesNow(OPS_RULES)
   const label = o.label.replace(/\s+/g, ' ').trim()

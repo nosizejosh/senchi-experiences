@@ -6,13 +6,16 @@
  */
 import { z } from '../../../shared/app/utils/zod'
 import { AI_DESK_KEEPS } from '../../../concierge/shared/utils/aiDesks'
+import { scrubContact } from '../../../concierge/shared/utils/concierge'
 import { ATLAS_STAGES, ATLAS_TEXT } from '../../../field/shared/utils/atlas'
 import { LEAD_KINDS, LEAD_STAGES, LEAD_TEXT } from '../../../pipeline/shared/utils/pipeline'
 import { publicUrl } from '../../../pipeline/shared/utils/salesDesk'
 import { OPS_DRAFT_KINDS, OPS_TEXT, type OpsDraftKind, type OpsToolName } from '../../shared/utils/opsTools'
 
-const words = (max: number, about: string, min = 1) => z.string().trim().min(min).max(max).describe(about)
-const page = z.string().trim().max(OPS_TEXT.url).refine(u => !!publicUrl(u), 'Give the public address of the page it comes from.')
+/** Held to its length as it will be kept: what stands for a number taken out can be longer than the number */
+const words = (max: number, about: string, min = 1) => z.string().trim().min(min).max(max).refine(s => { const n = scrubContact(s).text.trim().length; return n >= min && n <= max }, `Without the numbers and emails in it, it has to be ${min} to ${max} characters.`).describe(about)
+/** A public page. A number in the address itself can be somebody's (wa.me/233…), so one that long is refused */
+const page = z.string().trim().max(OPS_TEXT.url).refine((u) => { const url = publicUrl(u); return !!url && !scrubContact(url.replace(/%[0-9a-f]{2}/gi, ' ')).removed.length }, 'Give the public address of the page it comes from, with nobody\'s number in it.')
 const rows = z.number().int().min(1).max(500).optional().describe('The most rows to answer with. The settings may give fewer')
 
 export const OPS_ARGS = {

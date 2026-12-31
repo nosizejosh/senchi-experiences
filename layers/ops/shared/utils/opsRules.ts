@@ -31,7 +31,7 @@ export const OPS_RULES: RuleGroup<OpsRules> = {
     { key: 'tokenDays', kind: 'number', label: 'The longest a token may last', unit: 'days', min: 1, max: 365 },
     { key: 'aMinute', kind: 'number', label: 'Calls a minute, for one token', unit: 'count', min: 1, max: 120 },
     { key: 'aDay', kind: 'number', label: 'Things one token may leave in a day', help: 'Drafts, tasks, leads and atlas entries together.', unit: 'count', min: 1, max: 500 },
-    { key: 'rows', kind: 'number', label: 'Rows in one answer, at most', unit: 'count', min: 10, max: 500 },
+    { key: 'rows', kind: 'number', label: 'Leads, entries or drafts in one answer, at most', unit: 'count', min: 10, max: 500 },
     { key: 'keepDays', kind: 'number', label: 'Used and dropped drafts are deleted after', unit: 'days', min: 1, max: 365 }
   ],
   defaults: { switch: 'off', tokenDays: 90, aMinute: 30, aDay: 50, rows: 100, keepDays: 30 }

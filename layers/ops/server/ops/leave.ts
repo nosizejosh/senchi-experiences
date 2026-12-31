@@ -13,15 +13,17 @@
  * that brings one. This file adds and never changes or deletes (`ops.test.ts`),
  * and `scripts/ops-check.mjs` counts every table before and after each.
  */
+import { eq } from 'drizzle-orm'
 import { opsDraft } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '../../../activity/server/utils/trace'
-import { AI_DESKS } from '../../../concierge/shared/utils/aiDesks'
+import { AI_DESK_KEEPS, AI_DESKS } from '../../../concierge/shared/utils/aiDesks'
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
-import { leaveTask } from '../../../concierge/server/utils/deskTasks'
+import { leaveTask, waitingCounts } from '../../../concierge/server/utils/deskTasks'
 import { addEntry, atlasOffice } from '../../../field/server/utils/atlas'
 import { addLead, PipelineError } from '../../../pipeline/server/utils/leads'
 import { publicUrl } from '../../../pipeline/shared/utils/salesDesk'
+import { DRAFTS_SHOWN } from '../utils/opsDrafts'
 import type { OpsArgs } from './args'
 import type { OpsAsk } from './reads'
 
@@ -36,6 +38,7 @@ const plainName = (s: string) => {
 
 export async function leaveDraft(a: OpsArgs<'create_draft'>, ask: OpsAsk) {
   const [title, body] = [clean(a.title), clean(a.body)]
+  if (await getAdminDB().$count(opsDraft, eq(opsDraft.status, 'waiting')) >= DRAFTS_SHOWN) throw no(409, `${DRAFTS_SHOWN} drafts wait for a person already. Leave more once they have seen to those.`)
   const id = await getAdminDB().transaction(async (tx) => {
     const [row] = await tx.insert(opsDraft).values({ desk: ask.desk, tokenId: ask.tokenId, kind: a.kind, title, body, sourceUrl: a.source ? publicUrl(a.source) : null, status: 'waiting' }).returning({ id: opsDraft.id })
     await trace({ action: 'ops.draft_left', level: 'platform', subject: { type: 'ops_draft', id: row!.id }, facts: { desk: ask.desk } }, tx)
@@ -45,6 +48,8 @@ export async function leaveDraft(a: OpsArgs<'create_draft'>, ask: OpsAsk) {
 }
 
 export async function leaveOpsTask(a: OpsArgs<'create_task'>, ask: OpsAsk) {
+  // The page shows no more than these, so one more would hide what somebody hasn't seen
+  if (((await waitingCounts())[ask.desk] ?? 0) >= AI_DESK_KEEPS.tasksShown) throw no(409, `${AI_DESK_KEEPS.tasksShown} tasks wait under this desk already. Leave more once a person has seen to those.`)
   const id = await leaveTask({ desk: ask.desk, why: 'drafted', title: a.title, note: a.note })
   if (!id) throw no(503, 'The task could not be kept just now. Try again in a minute.')
   return { id, status: 'waiting', where: 'System → AI desks, for a person to do' }
@@ -72,6 +77,6 @@ export async function leaveAtlasEntry(a: OpsArgs<'create_atlas_entry'>) {
     areaId = areas.find(x => x.open && x.name.toLowerCase() === a.area!.trim().toLowerCase())?.id ?? null
     if (!areaId) throw no(422, 'area: there is no open area with that name. read_atlas lists them.')
   }
-  const { id, merged } = await addEntry(null, { source: 'lead', name: plainName(a.name), category: a.kind, about: clean(a.why), sourceNote: publicUrl(a.source)!, ...(areaId ? { areaId } : {}) })
-  return { id, status: 'heard', merged, where: merged ? 'System → Atlas, with the entry we had for it already' : 'System → Atlas, only heard of until a scout finds it' }
+  const { id } = await addEntry(null, { source: 'lead', name: plainName(a.name), category: a.kind, about: clean(a.why), sourceNote: publicUrl(a.source)!, ...(areaId ? { areaId } : {}) })
+  return { id, status: 'heard', where: 'System → Atlas, only heard of until a scout finds it' }
 }

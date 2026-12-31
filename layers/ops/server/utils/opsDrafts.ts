@@ -13,7 +13,8 @@ import type { OpsDraftKind } from '../../shared/utils/opsTools'
  * one place that makes a draft is `layers/ops/server/ops/leave.ts`.
  */
 export const OPS_TIDY_QUEUE = 'ops.tidy'
-const DRAFTS_SHOWN = 50
+/** The most the page shows, and so the most that may wait */
+export const DRAFTS_SHOWN = 50
 
 export async function listOpsDrafts() {
   const db = getAdminDB()

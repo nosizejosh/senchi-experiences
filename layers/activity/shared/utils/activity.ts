@@ -75,6 +75,8 @@ const WORDS = new Set([
   'approach', 'follow_up',
   // An AI desk: its switch, why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093), and a task it left on purpose (#1200)
   'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
+  // Why a desk outside the app was refused (#1092)
+  'bad_arguments', 'no_such_tool',
   // Who finds places and roads (#1270)
   'builtin', 'osm', 'mapbox', 'google',
   // The atlas: how far an experience has come, who told us, and what made two entries one (#1109)

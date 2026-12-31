@@ -9,11 +9,11 @@ export type OpsToolKind = 'reads' | 'drafts'
 
 export const OPS_TOOLS = {
   read_rules: { kind: 'reads', label: 'Rules', does: 'The numbered rules, their limits and what crossing one does' },
-  read_measures: { kind: 'reads', label: 'Measures', does: 'The latest figure for each rule' },
-  read_statuses: { kind: 'reads', label: 'Statuses', does: 'A week of the control room: red, amber or green, and what changed' },
+  read_measures: { kind: 'reads', label: 'Measures', does: 'The latest figure for each rule. What one company or partner owes or did comes with no name' },
+  read_statuses: { kind: 'reads', label: 'Statuses', does: 'A week of the control room: red, amber or green, and what changed, with no business named' },
   read_pipeline: { kind: 'reads', label: 'Pipeline', does: 'Leads by stage and next step, never who to ask for or a note' },
   read_atlas: { kind: 'reads', label: 'Atlas', does: 'Experiences by name, kind, area and stage, never a contact, a rate or a pin' },
-  read_tasks: { kind: 'reads', label: 'Tasks', does: 'What this desk has left that still waits for a person' },
+  read_tasks: { kind: 'reads', label: 'Tasks', does: 'The titles of what this desk has left that still waits for a person' },
   create_draft: { kind: 'drafts', label: 'Leave a draft', does: 'Words for a person to copy and use, or drop, on this page' },
   create_task: { kind: 'drafts', label: 'Leave a task', does: 'A task under this desk in System → AI desks' },
   create_lead: { kind: 'drafts', label: 'Add a lead', does: 'A lead at Found, with no owner, in System → Pipeline' },

@@ -13,8 +13,11 @@
 
   - **A call that brings what a person decides is refused** (400), not quietly trimmed: a stage, a status, a pin, a contact, a price, an owner.
   - **Nobody's contact in any answer.** Each reading names the fields it passes on. A lead's contact, next step and notes, an organiser's name, an entry's contact, rates, pin and notes, and who on the team owns a rule are not among them. Then every string has phone numbers, emails and codes taken out as it leaves, whoever typed it.
+  - **No business is named beside its own figures.** What a company owes, or a partner's guests got back, comes as "A company" or "A partner"; in the week's statuses every business's name is taken out, and so are the words of a risk (R38), which somebody typed.
   - **An organiser is a person** (D239), so a desk can't add one, and reads "An organiser" for those we have.
-- **A lead and an entry name the public page they came from.** The server never opens it (D471).
+- **A lead and an entry name the public page they came from.** The server never opens it (D471), and an address with somebody's number in it is refused.
+- **The same thing isn't added twice.** An entry with the name and kind of one we have, in the same area or with either area not known, is refused (409), as a lead's name is. A lead read somewhere has no pin or phone, so it could never merge by itself (D453).
+- **No more waits than a page shows:** 50 drafts, and 20 tasks under a desk. Past that a desk is told to wait for a person.
 - **Proof:** `scripts/ops-check.mjs` reads every table whole before and after each of the four, and holds that one row in one table is all that changed. `tests/unit/ops/ops.test.ts` holds the list of tools and the functions they may use.
 - **For Josh to read:** drafts have a place of their own rather than the approvals inbox. A yes there does something (D451), and nothing here is done by the app.
 - **Why:** a desk that can only leave drafts can be wrong, or fooled by a page it read, and the most it spoils is something a person reads first.

@@ -7,7 +7,7 @@
  * nothing (`ops.test.ts`).
  */
 import { and, asc, eq } from 'drizzle-orm'
-import { opsDraft } from '~~/server/database/schema'
+import { corporateAccount, opsDraft, organization } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { atlasOffice } from '../../../field/server/utils/atlas'
 import { AI_DESK_KEEPS, AI_DESKS, type AiDeskId } from '../../../concierge/shared/utils/aiDesks'
@@ -29,15 +29,28 @@ export async function readRules(a: OpsArgs<'read_rules'>) {
   }
 }
 
+/** Parts that are one business's own: what a company owes, what a partner's guests got back (`namesOf()`) */
+const BUSINESS: Record<string, string> = { company: 'A company', used: 'A company', partner: 'A partner' }
+/** The name of every business on the site, out of words that are given: the longest first, so none is left half said */
+async function businessesOut() {
+  const db = getAdminDB()
+  const [orgs, companies] = await Promise.all([db.select({ name: organization.name }).from(organization).where(eq(organization.isPlatform, false)), db.select({ name: corporateAccount.name }).from(corporateAccount)])
+  const names = [...new Set([...orgs, ...companies].map(x => x.name.trim()).filter(n => n.length > 1))].sort((x, y) => y.length - x.length)
+  return (s: string | null) => names.reduce<string | null>((t, n) => t?.replaceAll(n, 'A business') ?? null, s)
+}
+
 export async function readMeasures(a: OpsArgs<'read_measures'>) {
-  return { measures: (await latestMeasures()).filter(m => !a.rule || m.rule === a.rule).map(m => ({ rule: m.rule, measure: m.measure, day: m.day, parts: m.parts.map(p => ({ part: p.part, name: p.name, value: p.value, unit: p.unit, why: p.why, words: p.words })) })) }
+  const kind = (part: string) => part.split(':')[0]!
+  return { measures: (await latestMeasures()).filter(m => !a.rule || m.rule === a.rule).map(m => ({ rule: m.rule, measure: m.measure, day: m.day, parts: m.parts.map(p => ({ part: BUSINESS[kind(p.part)] ? kind(p.part) : p.part, name: BUSINESS[kind(p.part)] ?? p.name, value: p.value, unit: p.unit, why: p.why, words: p.words })) })) }
 }
 
 export async function readStatuses(a: OpsArgs<'read_statuses'>) {
-  const w = await controlRoomWeek(a.day)
+  const [w, out] = await Promise.all([controlRoomWeek(a.day), businessesOut()])
+  // A risk is in words somebody typed (R38, D447)
+  const label = (id: string, s: string) => id === 'R38' ? 'A risk' : out(s)
   return {
     from: w.from, to: w.to, counts: w.counts, before: w.before,
-    rules: w.rules.map(r => ({ id: r.id, name: r.name, state: r.state, was: r.was, changed: r.changed, says: r.says, day: r.day, partly: r.partly ?? false }))
+    rules: w.rules.map(r => ({ id: r.id, name: r.name, state: r.state, was: r.was, changed: r.changed, says: r.says && { label: label(r.id, r.says.label), value: out(r.says.value), limit: out(r.says.limit), why: out(r.says.why) }, day: r.day, partly: r.partly ?? false }))
   }
 }
 
@@ -73,7 +86,8 @@ export async function readTasks(_a: OpsArgs<'read_tasks'>, ask: OpsAsk) {
   ])
   return {
     desk: AI_DESKS[ask.desk].name,
-    tasks: tasks.slice(0, ask.rows).map(t => ({ id: t.id, title: t.title, note: t.note, times: t.times, since: t.createdAt.toISOString() })),
+    // Not the app's own, nor a note: those can name a lead, which is another tool's to give
+    tasks: tasks.filter(t => t.why === 'drafted' && !t.subjectType).slice(0, ask.rows).map(t => ({ id: t.id, title: t.title, times: t.times, since: t.createdAt.toISOString() })),
     // The page of System → AI desks shows as many, and so does this
     mostShown: AI_DESK_KEEPS.tasksShown,
     drafts: drafts.map(d => ({ id: d.id, kind: d.kind, title: d.title, since: d.createdAt.toISOString() }))

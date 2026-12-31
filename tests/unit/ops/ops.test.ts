@@ -52,11 +52,17 @@ describe('what a desk may call', () => {
     }
   })
   it('a page is a public address; an organiser is a person, so a person adds one', () => {
-    for (const source of ['http://localhost/a', 'https://10.0.0.1/a', 'file:///etc/passwd', 'javascript:alert(1)', 'https://example.com/?m=ama@example.com', '']) {
+    for (const source of ['http://localhost/a', 'https://10.0.0.1/a', 'file:///etc/passwd', 'javascript:alert(1)', 'https://example.com/?m=ama@example.com', 'https://wa.me/233241234567', 'https://example.com/call/024%20123%204567', '']) {
       expect(OPS_ARGS.create_lead.safeParse({ ...LEAST.create_lead, source }).success, source).toBe(false)
       expect(OPS_ARGS.create_atlas_entry.safeParse({ ...LEAST.create_atlas_entry, source }).success, source).toBe(false)
     }
     expect(OPS_ARGS.create_lead.safeParse({ ...LEAST.create_lead, kind: 'organiser' }).success).toBe(false)
+  })
+  it('is held to its length as it is kept, with what stands for a number in it', () => {
+    const title = `${'x'.repeat(107)} a@bc.gh`
+    expect(title.length).toBeLessThan(120)
+    expect(OPS_ARGS.create_draft.safeParse({ ...LEAST.create_draft, title }).success).toBe(false)
+    expect(OPS_ARGS.create_draft.safeParse({ ...LEAST.create_draft, title: title.slice(20) }).success).toBe(true)
   })
   it('a refusal names the argument, never what was sent in it', () => {
     const r = OPS_ARGS.create_draft.safeParse({ ...LEAST.create_draft, kind: 'Ama 0241234567' })
@@ -85,7 +91,7 @@ describe('nothing it does is more than a draft (#1092)', () => {
   })
   it('uses only these functions of the other layers', () => {
     const used = (f: string) => [...text(f).matchAll(/import (?!type)\{([^}]+)\} from '(?!~~)(\.\.[^']+)'/g)].flatMap(m => m[1]!.split(',').map(x => x.trim()).filter(x => x && !x.startsWith('type '))).sort()
-    expect(used(LEAVE)).toEqual(['AI_DESKS', 'PipelineError', 'addEntry', 'addLead', 'atlasOffice', 'leaveTask', 'publicUrl', 'scrubContact', 'trace'])
+    expect(used(LEAVE)).toEqual(['AI_DESKS', 'AI_DESK_KEEPS', 'DRAFTS_SHOWN', 'PipelineError', 'addEntry', 'addLead', 'atlasOffice', 'leaveTask', 'publicUrl', 'scrubContact', 'trace', 'waitingCounts'])
     expect(used(READS)).toEqual(['AI_DESKS', 'AI_DESK_KEEPS', 'atlasOffice', 'controlRoomWeek', 'latestMeasures', 'listLeads', 'theRulebook', 'waitingTasks'])
   })
   it('no file of its sends, pays, publishes, asks a model or opens an address', () => {
@@ -103,6 +109,8 @@ describe('who gets in (D498)', () => {
     const desk = files.filter(f => f.startsWith('layers/ops/server/api/ops/'))
     const page = files.filter(f => f.startsWith('layers/ops/server/api/admin/'))
     expect([desk.length, page.length]).toEqual([3, 4])
+    // One message a time, or twenty calls count as one
+    expect(text('layers/ops/server/api/ops/mcp.ts')).toContain('if (Array.isArray(body)) throw')
     for (const f of desk) expect(text(f), f).toMatch(/defineEventHandler\(async \(event\) => \{\n {2}const \{ caller(?:, rules)? \} = await requireOpsCaller\(event\)\n/)
     for (const f of page) expect(text(f), f).toMatch(/defineEventHandler\(async \(event\) => \{\n {2}(?:const me = )?await require(?:SysAdmin|MoneyAdmin)\(event\)\n/)
     expect(text('layers/ops/server/api/admin/ops/tokens/index.post.ts')).toContain('await requireMoneyAdmin(event)')

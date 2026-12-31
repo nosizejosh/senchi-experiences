@@ -18,14 +18,14 @@ Content-Type: application/json
 | --- | --- |
 | `GET /api/ops` | Whose token it is, and its tools with the JSON Schema each takes |
 | `POST /api/ops/:tool` | One call: arguments as JSON, the answer as JSON |
-| `/api/ops/mcp` | The same tools over MCP (Streamable HTTP, `protocol.ts`, [31](31-public-api.md)). The token on every message; only its own tools are listed |
+| `/api/ops/mcp` | The same tools over MCP (Streamable HTTP, `protocol.ts`, [31](31-public-api.md)). The token on every message, one message a POST; only its own tools are listed |
 
 | Status | Why |
 | --- | --- |
 | 400 | `data.problem` names the argument, never what was in it |
 | 401 | No token, or one that opens nothing: wrong, run out, revoked, or its maker is no longer a sys-admin |
 | 403 | `data.why`: `switched_off`, or `not_its_tool` |
-| 409, 422 | What the pipeline or the atlas says itself |
+| 409, 422 | What the pipeline or the atlas says itself, or as much waits as a page shows |
 | 429 | `data.why`: `too_many` a minute, or `over_cap` for the day. Or 20 wrong tokens in a minute from one address |
 
 ## The tools
@@ -33,15 +33,15 @@ Content-Type: application/json
 | Tool | Asks | Never gives |
 | --- | --- | --- |
 | `read_rules` | `theRulebook()` | who owns a rule |
-| `read_measures` | `latestMeasures()` | |
-| `read_statuses` | `controlRoomWeek()` | |
+| `read_measures` | `latestMeasures()` | which company or partner a figure is of: `BUSINESS` |
+| `read_statuses` | `controlRoomWeek()` | any business's name (`businessesOut()`), or a risk's words |
 | `read_pipeline` | `listLeads()` | contact, role, source, next step's words, notes, owner; an organiser's name |
 | `read_atlas` | `atlasOffice()` | pin, and whether there is a contact |
-| `read_tasks` | `waitingTasks()` of its own desk, and its drafts | another desk's |
+| `read_tasks` | `waitingTasks()` of its own desk, and its drafts, by title | a note, another desk's, or one the app left: those can name a lead |
 | `create_draft` | inserts `ops_draft` | |
 | `create_task` | `leaveTask()` | |
 | `create_lead` | `addLead()` | |
-| `create_atlas_entry` | `addEntry()` with source `lead`; merged by itself with the one it surely is (D453) | |
+| `create_atlas_entry` | `addEntry()` with source `lead`; 409 for one we have (`notKnown()`) | |
 
 ## Files
 
@@ -69,9 +69,14 @@ Content-Type: application/json
 
 A token never gains a tool: make another.
 
+## What comes after
+
+- A lead has no next step, so it counts in R13 from the day it is added, and turns it red if nobody takes it up. The Sales desk's weekly batch can name it (D473); it drafts nothing to it until a person moves it on.
+- An unexpected error is logged by the database's code alone: its message quotes what was being saved.
+
 ## What happened
 
-`trace()` writes `ops.called`, `.refused` and `.failed` (desk, token's id, tool, reason), `.token_made`, `.token_revoked`, `.draft_left`, `.draft_used`, `.draft_dropped`. All of `ops.` is 82Brands' alone. What a call adds is traced by its own layer too (`pipeline.lead_added`), by an agent whose way in is `ops`.
+`trace()` writes `ops.called`, `.refused` and `.failed` (desk, token's id, tool, reason: `OPS_REFUSALS`, `bad_arguments`, `no_such_tool`, `declined`), `.token_made`, `.token_revoked`, `.draft_left`, `.draft_used`, `.draft_dropped`. All of `ops.` is 82Brands' alone. What a call adds is traced by its own layer too (`pipeline.lead_added`), by an agent whose way in is `ops`.
 
 ## Checks
 
