@@ -2048,6 +2048,11 @@ jobs:
         # The same: it starts its own server, with WhatsApp off
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/incident-check.mjs
 
+      - name: Spotters' tips by WhatsApp, what they earn, cash and forgetting (#1110, D507, D508, D509)
+        if: matrix.group == 'people'
+        # The same: it starts its own server, with WhatsApp on and stand-ins for Meta and Arkesel
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/tips-check.mjs
+
       - name: No unhandled server errors
         if: ${{ !cancelled() }}
         run: |
