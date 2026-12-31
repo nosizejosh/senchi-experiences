@@ -66,6 +66,9 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A setting read "as it was then" has one "then" in every place that judges the same row. Lower it and raise it between the event and each reader. (#1126: one place opened a record and the next, a minute later, called it void.)
   - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126)
   - A rule that refuses words by their pattern (a price, a name, a link): write ten ways round it and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
+  - Something a person may take back: list every row, email, task and event it was copied to, and what each keeps after a no. A record that is kept for good holds a fingerprint or an id, never the words. (#1101: the approval kept a draft a guest had stopped.)
+  - A no that only its owner may lift: try everyone else marking it again and then unmarking it, the owner of the thing included. And marks made before the new column existed. (#1101: an organiser could lift somebody else's, twice.)
+  - A form that opens on one version and sends the seal it finds when it is saved writes over what came between. The seal is kept from when it opened. (#1101)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
