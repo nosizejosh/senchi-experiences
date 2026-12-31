@@ -224,13 +224,13 @@ Do B4 first, so Test Canoes has a sent pack. You must not be the scout who sent 
 
 ### C9. The papers, by hand and with the AI · 6 min · sysadmin
 **Steps:**
-1. Open a pack that waits for its call, with a licence and an insurance photo, and the Supply desk off. Under **Licence and insurance**, choose what the first paper is, tick **It shows no last day** and tap **Confirm it**.
+1. Add the papers' photos on a scout's phone after this release, and send the pack. At the bottom of **Packs to check** set **A pack's licence and insurance** to **Written down too**, with a reason. Open the pack, with the Supply desk off. Under **Licence and insurance**, choose what the first paper is, tick **It shows no last day** and tap **Confirm it**.
 2. Tap **Change it**, untick that, set a day last year and confirm.
 3. In **System → AI desks**, turn on **Supply** and **It may look at photos**. On the pack, tap **Read it with AI** for the second paper.
 4. Tap **Use it** beside the kind, then beside the day, and **Confirm it**.
 5. With the account of the scout who sent it, if that is a sys-admin too, open the same pack.
 
-**Expected:** 1: "The Supply desk can't read it now. It is switched off.", then **No date** and "It shows no last day. Ask them for one." 2: **Out of date**. 3: "Read by AI. Check it against the photo.", with the kind, the day and the words it copied. The form is still empty. 4: **Confirm it** can't be tapped until both are chosen; then **In date** when the day is ahead, with your name. 5: it shows what was confirmed, with nothing to tap. Supply can only be switched on once its test set has passed with the real model.
+**Expected:** 1: "The Supply desk can't read it now. It is switched off.", then **No date** and "It shows no last day. Ask them for one." 2: **Out of date**. 3: "Read by AI. Check it against the photo.", with the kind, the day and the words it copied. The form is still empty. 4: **Confirm it** can't be tapped until both are chosen; then **In date** when the day is ahead, with your name. 5: it shows what was confirmed, with nothing to tap. A paper added before this release has no **Read it with AI**, and says to read it yourself. Supply can only be switched on once its test set has passed with the real model.
 
 ### C10. A paper with a note for the AI · 4 min · sysadmin
 **Steps:**
@@ -250,8 +250,8 @@ Do B4 first, so Test Canoes has a sent pack. You must not be the scout who sent 
 
 ### C12. A failed test opens a corrective action · 5 min · sysadmin
 **Steps:**
-1. At the bottom of **Packs to check** set **A test in person that fails** to **Opens a corrective action too**, with a reason. Open a pack that waits for its test, tap **No** for the price, say what to put right and tap **Send it back**.
+1. At the bottom of **Packs to check** set **A test in person that fails** to **Opens a corrective action too**, with a reason. Open a pack that waits for its test, choose who tried it, tap **Yes** for every line but the price and **No** for that, say what to put right and tap **Send it back**.
 2. In **System → Corrective actions** tap **Look now**. Wait a minute and reload.
 3. Set it back to **Goes back to the scout**.
 
-**Expected:** 2: one record, "… didn't pass when its pack was tried in person", at its first step. Nothing you wrote for the scout is in it.
+**Expected:** 2: one record, "What a scout's pack offers didn't pass when it was tried in person", at its first step. **In the atlas** opens which one. Neither the business's name nor anything you wrote for the scout is in it.

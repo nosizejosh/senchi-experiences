@@ -73,22 +73,22 @@ Seven columns on `field_photo`. `reading` is the desk's; `paper`, `expires_on`, 
 
 `readPaper()` (`server/utils/packReadingPapers.ts`), as `draftListing()` does, asks with nothing locked:
 
-1. `desk_may_read`: false on every photo from before the privacy notice said papers may be sent. The migration set them; new rows are true.
+1. `desk_may_read`: false unless the phone's app says it had the notice that lets an AI read a paper when it kept the photo (`told`, from `DO.photo()`, sent on by the page and by `sw.js`). An older app says nothing.
 2. `askDesk()` with `supply.paper` and the photo in `outside`, and no tools ([72](72-ai-gateway.md)).
-3. `readPaperLines()` (`shared/utils/packReadingPapers.ts`) reads four labelled lines, and refuses anything else whole. The kind and the marks are from fixed lists. The day counts only when `paperDay()` reads the same one from the words the desk copied. Nothing else it wrote is kept.
+3. `readPaperLines()` (`shared/utils/packReadingPapers.ts`) reads four labelled lines, and refuses anything else whole. The kind and the marks are from fixed lists; a mark counts with other words round it, and other words alone are refused. The day counts only when `paperDay()` reads the same one from the words the desk copied. A paper marked `two_dates`, `start_only` or `not_a_paper` has no day. Nothing else it wrote is kept.
 4. `paperLooks()` says what to mind, each time the page is read.
 
-`confirmPaper()` is the only thing that writes the kind and the day. `papersOf()` is what the page reads; `papersHeld()` is the business's own copy.
+`confirmPaper()` is the only thing that writes the kind and the day. It takes `seen`, when what the page showed was confirmed, and answers 409 `moved` when that isn't so any more. Both, and the card, need `papersKept` on. `papersOf()` is what the page reads; `papersHeld()` is the business's own copy.
 
 ## The pack's photos on its draft (#1266, D490)
 
-`photosOffered()` (`shared/utils/verifyPhotos.ts`) says which may be used, from who took each and the atlas's rights over all its reports (`photosFor()`). `makeProduct()` refuses a wrong choice before it makes anything. `putPhotos()` (`server/utils/verifyPhotos.ts`) runs after it: looks under the lock, draws each with `addListingPhoto()` with nothing locked, then looks again and writes them on the product and its listing together. One that fails is left out, with why. A drawing that goes nowhere is swept the next night (`sweepListingPhotos()`).
+`photosOffered()` (`shared/utils/verifyPhotos.ts`) says which may be used, from who took each and the atlas's rights over all its reports (`photosFor()`). `makeProduct()` refuses a wrong choice before it makes anything. `putPhotos()` (`server/utils/verifyPhotos.ts`) runs after it: looks under the lock, draws each with `addListingPhoto()` with nothing locked, then looks again and writes them on the product and its listing together. When one can't be used none goes on, and the answer has which and why. A drawing that goes nowhere is swept the next night (`sweepListingPhotos()`).
 
 It asks for a draft with no photos, made here: a product with no `partner_listing` of its own has none to hang them from.
 
 ## A test that fails (#1268, D490)
 
-Nothing here tells anyone. `failedTests()` (`layers/rules`) reads `failed_at = 'test'`, once `failedOpens` was on when it was written down, and `triedAgain()` reads a pass ([83](83-corrective-actions.md)).
+Nothing here tells anyone. `failedTests()` (`layers/rules`) reads `failed_at = 'test'`, once `failedOpens` was on when it was written down, and `triedAgain()` reads a pass. The record's subjects are the pack's entry and all it was merged into; its title names no business ([83](83-corrective-actions.md)).
 
 ## To change something
 

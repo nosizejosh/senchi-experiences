@@ -22,16 +22,16 @@ A **No** asks what the scout should put right. **Send it back** opens the pack a
 
 ## Read the papers
 
-**Licence and insurance** has the photo of each paper the pack came with. Write down what it is and its last day, for each (#1104).
+Turn on **A pack's licence and insurance** at the bottom of the list first. Then **Licence and insurance** on a pack's page has the photo of each paper the pack came with. Write down what it is and its last day, for each (#1104).
 
 1. Tap the photo to see it large.
 2. Tap **Read it with AI**. The Supply desk says what the paper is and the last day it found, with the words it copied from it.
 3. Hold both against the photo. Tap **Use it** for each one that is right, or choose and type them yourself.
-4. Tap **Confirm it**. Until then nothing is written down.
+4. Tap **Confirm it**. Until then nothing is written down. If somebody else wrote it down meanwhile, the page shows what they wrote.
 
 It says when something needs a look: a day that has gone, a paper that isn't what the scout added it as, or a stain over the day. It never works a day out: for "valid for twelve months", do that yourself. **It has words written to steer an assistant** means somebody wrote a note to the AI on the paper: ask the partner why.
 
-The whole photo goes to the AI company, with all that is written on it. So it is off until you turn on both the Supply desk and **It may look at photos**, in **System → AI desks**. Papers we were given before the privacy notice said so are never sent. Without the AI, write them down yourself.
+The whole photo goes to the AI company, with all that is written on it. So it is off until you turn on both the Supply desk and **It may look at photos**, in **System → AI desks**. Papers a scout took before the privacy notice said so are never sent. Without the AI, write them down yourself.
 
 What you confirm here isn't a check on the partner yet. Record that on the partner's page, with the document, before a water or tour product can go on sale.
 
@@ -74,9 +74,9 @@ Turn on **A pack's photos on its draft product** at the bottom of the list first
 2. Say what each shows, for guests who can't see it.
 3. **Make the draft** puts them on it.
 
-The scout's own photos can be used. One somebody else took waits for their yes: get it, and set **Photos we have** to **We may use them** in the atlas. Ask anyone who is in a picture too. Papers are never offered.
+The scout's own photos can be used. One somebody else took waits for their yes: get it, and set **Photos we have** to **We may use them** in the atlas. That covers the whole place, so check that the yes is from the person named. Ask anyone who is in a picture too. Papers are never offered.
 
-A photo that didn't go on says why. Try it again under **In Catalogue** on the pack's page. Once the product has a photo, change them in Catalogue.
+If one can't be used, none goes on, and the page says which and why. Untick it, or try again, under **In Catalogue** on the pack's page. Once the product has a photo, change them in Catalogue.
 
 ### A draft from their words
 
