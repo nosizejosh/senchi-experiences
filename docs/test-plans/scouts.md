@@ -294,7 +294,7 @@ Needs a scout with a business whose pack is whole (B), two phones, and two-step 
 ### E3. The scout's own number is refused · 4 min · sysadmin
 **Steps:**
 1. On another whole business put the scout's own number as the one to ring. Look under **The agreement**.
-2. Put the partner's number back and open the agreement. In **Agreements** change the scout's number to the partner's. On the agreement tap **Text me a code** with everything filled in. Then put the scout's number back.
+2. Put the partner's number back and open the agreement. In **Agreements** add the partner's number as another scout's. On the agreement tap **Text me a code** with everything filled in. Then change that scout's number: use a spare partner's number for this, as it stays refused.
 
 **Expected:** 1: "That is one of our own numbers. Put the partner's own there." 2: "The number we have for you is one of ours. The scout has to put your own there first." No text comes.
 
@@ -307,12 +307,12 @@ Needs a scout with a business whose pack is whole (B), two phones, and two-step 
 
 ### E5. Nothing on sale before we sign · 5 min · sysadmin
 **Steps:**
-1. Take the pack of E2's business through **Packs to check** and put it in Catalogue. Open the product and try to publish it.
+1. In **Agreements** tap **Read and sign** on E2's business before anybody rang them. Then take its pack through **Packs to check** and put it in Catalogue. Open the product and try to publish it.
 2. In **Agreements** tap **Read and sign** on it. Choose the partner, type your name, tick the box and tap **Sign it**.
 3. Open the link in the text the partner gets. Tap **PDF** on the page.
 4. Publish the product.
 
-**Expected:** 1: "Not ready to publish": "The partner signed the agreement and we haven't: System → Agreements". 2: "Signed by both. Their copy is on its way". 3: the same PDF both times: the words, the schedule, both names with the time, and a fingerprint. 4: once its other checks pass, it goes on sale.
+**Expected:** 1: "We haven't rung them on the number the code went to", with nothing to sign. Then "Not ready to publish": "The partner signed the agreement and we haven't: System → Agreements". 2: "Signed by both. Their copy is on its way". 3: the same PDF both times: the words, the schedule, both names with the time, and a fingerprint. 4: once its other checks pass, it goes on sale.
 
 ### E6. Who can't · 3 min · sysadmin
 **Steps:**

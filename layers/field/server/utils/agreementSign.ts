@@ -7,7 +7,7 @@ import { trace } from '../../../activity/server/utils/trace'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { phoneEnding, signerName, tickedAll, type AgreementLine } from '../../shared/utils/agreement'
 import { AGREEMENT_TEXTS } from '../../shared/utils/agreementText'
-import { agreementOf, changedSince, codeHash, endAgreements, isIntact, isOurNumber, packRulesNow, signingNow, signingOff, signRefusal, type AgreementRow } from './agreement'
+import { agreementOf, changedSince, codeHash, endAgreements, hasNumber, isIntact, isOurNumber, packRulesNow, signingNow, signingOff, signRefusal, versionOpen, type AgreementRow } from './agreement'
 
 /**
  * The partner's side (#1105, D505): read it, tick each line, type a name and
@@ -44,7 +44,7 @@ export async function signView(token: string): Promise<SignView> {
   const seller = receiptSettings().sellerName
   if (a.status === 'signed' || a.status === 'countersigned') return { state: a.status, seller, ending: phoneEnding(a.phone) }
   if (a.status === 'void') return { state: 'ended', seller }
-  if (!(await signingNow()).open) return { state: 'off', seller }
+  if (!(await signingNow()).open || !versionOpen(a.version)) return { state: 'off', seller }
   if (a.opensUntil <= new Date()) return { state: 'late', seller }
   if (await changedSince(a, await packRulesNow())) return { state: 'ended', seller }
   return { state: 'open', seller, party: a.party, draft: AGREEMENT_TEXTS[a.version]?.draft ?? true, body: a.body, schedule: a.schedule, ending: phoneEnding(a.phone), codeSent: !!a.codeUntil && a.codeUntil > new Date() && a.codeTries < TRIES }
@@ -53,14 +53,16 @@ export async function signView(token: string): Promise<SignView> {
 /** Still open, unchanged, and theirs alone to sign, or why not. One that changed ends */
 async function openRow(token: string): Promise<AgreementRow> {
   const a = await rowOf(token)
-  if (!(await signingNow()).open) throw signingOff()
+  if (!(await signingNow()).open || !versionOpen(a.version)) throw signingOff()
   if (a.status === 'signed' || a.status === 'countersigned') throw signRefusal(409, 'You have signed this already.', 'signed')
   if (a.status === 'void' || a.opensUntil <= new Date()) throw signRefusal(409, 'This link has ended. Ask for a new one.', 'ended')
   if (await changedSince(a, await packRulesNow())) {
     await endAgreements(getAdminDB(), [a.id], 'changed')
-    await trace({ action: 'agreement.ended', subject: { type: 'field_prospect', id: a.prospectId }, facts: { agreement: a.id, why: 'changed' } })
+    await trace({ action: 'agreement.ended', subject: { type: 'field_prospect', id: a.prospectId }, facts: { agreement: a.id, why: 'changed', was: 'open' } })
     throw signRefusal(409, 'Something in it changed since this link was made. Ask for a new one.', 'ended')
   }
+  // Whoever brought them has a number with us, or we couldn't say the code didn't go there
+  if (!await hasNumber(a.scoutId)) throw signRefusal(409, 'We need the scout\'s own number first. Ask them to ring us.', 'scout')
   if (await isOurNumber(a.phone)) {
     await trace({ action: 'agreement.refused', subject: { type: 'field_prospect', id: a.prospectId }, outcome: 'failure', facts: { agreement: a.id, why: 'our_number' } })
     throw signRefusal(409, 'The number we have for you is one of ours. The scout has to put your own there first.', 'number')
@@ -84,6 +86,8 @@ export async function sendSignCode(token: string): Promise<{ sent: true, ending:
   }
   const r = await sendSms(a.phone, gsmText(`${code} signs your agreement with ${receiptSettings().sellerName}. Read it first, then type this yourself. It works for ${rules.codeMinutes} minutes.`), 'Agreement code')
   const sent = r.status === 'sent' || r.status === 'unclear'
+  // Nothing went, so it isn't one of the link's codes and the page doesn't ask for it. The minute's wait stays
+  if (!sent) await getAdminDB().update(partnerAgreement).set({ codeHash: null, codeUntil: null, codesSent: sql`greatest(${partnerAgreement.codesSent} - 1, 0)` }).where(and(eq(partnerAgreement.id, a.id), eq(partnerAgreement.codeHash, codeHash(a.id, code))))
   await trace({ action: 'agreement.code_sent', subject: { type: 'field_prospect', id: a.prospectId }, outcome: sent ? 'success' : 'failure', facts: { agreement: a.id, sms: r.status } })
   if (!sent) throw signRefusal(503, r.status === 'held' ? 'This test site only texts our own team, so no code went.' : 'We couldn\'t text you just now. Try again in a minute.', 'not_sent')
   return { sent: true, ending: phoneEnding(a.phone) }

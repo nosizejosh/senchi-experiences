@@ -9,17 +9,18 @@
  * D505), with 82Brands as the party (D24). A DRAFT until the lawyer has read
  * it.
  */
-export interface AgreementText { /** Draft words: said on the page, and why signing stays off on the live site */ draft: boolean, title: string, intro: string, clauses: Array<{ title: string, lines: string[] }>, sign: string }
+export interface AgreementText { /** Draft words: said on the page, and the live site neither opens nor signs one (`signingOpen()`). Taken off in the pull request that brings the lawyer's yes to this version */ draft: boolean, /** What the words say in numbers: we don't sign for a partner whose agreement in Catalogue says otherwise */ terms: { scale: Array<{ minDaysBefore: number, partnerKeepsPercent: number }>, ratesFixedUntil: string, guestDataDays: number }, title: string, intro: string, clauses: Array<{ title: string, lines: string[] }>, sign: string }
 
 export const AGREEMENT_TEXTS: Record<string, AgreementText> = {
   1: {
     draft: true,
+    terms: { scale: [{ minDaysBefore: 14, partnerKeepsPercent: 0 }, { minDaysBefore: 7, partnerKeepsPercent: 50 }, { minDaysBefore: 0, partnerKeepsPercent: 100 }], ratesFixedUntil: '2027-07-31', guestDataDays: 30 },
     title: 'Partner agreement',
     intro: 'This is between {seller} ("we"), which runs {site}, and {party} ("you").',
     clauses: [
       { title: 'What we sell', lines: ['We may sell what is in the schedule below to our guests. We may show your name, your logo, your photos and a description of it.', 'We set the price guests pay, and we take their payment.'] },
       { title: 'Your price', lines: ['We pay you the price in the schedule for each booking you confirm.', 'You keep that price until 31 July 2027. After that you can change it with 60 days\' written notice. A booking already confirmed keeps its price.', 'You don\'t offer guests we send you a price of your own for the same thing.'] },
-      { title: 'Bookings', lines: ['We ask you for each booking by message, with its reference, the date, the time, how many people and anything they need.', 'Between 7am and 8pm you say yes or no within 4 hours. For anything we ask later, you answer by 10am the next day.', 'If the schedule says it is booked at once, we may sell those places without asking. We tell you within 1 hour.', 'We both check the booking again 24 hours before.'] },
+      { title: 'Bookings', lines: ['We ask you for each booking by message, with its reference, the date, the time, how many people and anything they need.', 'Each message says by when to answer yes or no. In the day that is 4 hours, unless you and we agree on others. For anything we ask late in the day or at night, it is the next morning.', 'If the schedule says it is booked at once, we may sell those places without asking. We tell you within 1 hour.', 'We both check the booking again 24 hours before.'] },
       { title: 'When we pay you', lines: ['Within 7 days after the service, by mobile money or to your bank. You get a statement every month.', 'You never charge a guest for anything they have paid us for.'] },
       { title: 'If the guest cancels', lines: ['14 days or more before: we pay you nothing.', '7 to 13 days before: we pay you half your price.', 'Less than 7 days before, or if they don\'t come: we pay you all of it.'] },
       { title: 'If you cancel', lines: ['We give the guest all their money back. You owe us nothing more if you tell us at once and offer another date.', 'If you cancel less than 48 hours before, for a reason you could control, you pay what it costs us above your price to replace it.', 'Bad weather, or anything unsafe, costs neither of us. When you say it isn\'t safe, that is final.'] },
@@ -35,3 +36,21 @@ export const AGREEMENT_TEXTS: Record<string, AgreementText> = {
 }
 /** The one new links get */
 export const AGREEMENT_NOW = '1'
+
+/** The whole text with the names in it, as it is read and kept */
+export function agreementBody(version: string, names: { seller: string, site: string, party: string }): string {
+  const t = AGREEMENT_TEXTS[version]!
+  const fill = (s: string) => s.replace(/\{(seller|site|party)\}/g, (_, k: keyof typeof names) => names[k])
+  return [t.title, fill(t.intro), ...t.clauses.map((c, i) => [`${i + 1}. ${c.title}`, ...c.lines.map(fill)].join('\n')), fill(t.sign)].join('\n\n')
+}
+
+/** What the partner's agreement in Catalogue says that these words don't: guests, payouts and reminders go by that one */
+export function termsApart(version: string, deal: { cancellationScale: AgreementText['terms']['scale'], ratesFixedUntil: string | null, guestDataDays: number }): string[] {
+  const t = AGREEMENT_TEXTS[version]!.terms
+  const flat = (x: typeof t.scale) => JSON.stringify([...x].sort((a, b) => b.minDaysBefore - a.minDaysBefore).map(l => [l.minDaysBefore, l.partnerKeepsPercent]))
+  return [
+    ...(flat(deal.cancellationScale) !== flat(t.scale) ? ['what they keep when a guest cancels'] : []),
+    ...(deal.ratesFixedUntil && deal.ratesFixedUntil !== t.ratesFixedUntil ? ['until when the price holds'] : []),
+    ...(deal.guestDataDays !== t.guestDataDays ? ['how long they keep guests\' details'] : [])
+  ]
+}

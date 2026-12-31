@@ -1,4 +1,5 @@
 import { z } from '../../../../../shared/app/utils/zod'
+import { getAuthSession } from '~~/server/utils/auth'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { signAgreement } from '../../../utils/agreementSign'
 
@@ -9,5 +10,7 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'cache-control', 'private, no-store')
   const input = body.safeParse(await readBody(event).catch(() => null))
   if (!input.success) throw createError({ statusCode: 400, statusMessage: 'Type your name and the six numbers we texted you.', data: { reason: 'code' } })
-  return await signAgreement(String(getRouterParam(event, 'token') ?? ''), input.data)
+  // Somebody of ours signed in on this phone: it isn't the partner's, whatever the page says
+  const staff = !!(await getAuthSession(event).catch(() => null))?.user
+  return await signAgreement(String(getRouterParam(event, 'token') ?? ''), { ...input.data, on: staff ? 'scout' : input.data.on })
 })

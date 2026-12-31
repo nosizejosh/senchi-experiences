@@ -18,7 +18,7 @@ const API = `/api/agreement/${token}`
 const { data, error, refresh } = await useFetch<SignView>(API, { key: `agreement-${token.slice(0, 12)}` })
 if (error.value || !data.value) throw createError({ statusCode: error.value?.statusCode === 429 ? 429 : 404, statusMessage: error.value?.statusCode === 429 ? 'Too many requests. Please try again in a minute.' : 'This link doesn\'t open anything', fatal: true })
 useSeoMeta({ title: `Partner agreement · ${brand.name}`, robots: 'noindex, nofollow' })
-useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer' }] })
+useHead({ titleTemplate: null })
 
 /** Opened from the scout's page, on the scout's phone */
 const handed = route.query.on === 'scout'

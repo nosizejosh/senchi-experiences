@@ -86,25 +86,28 @@ Never tick, type or sign for them. If a line is wrong, stop, change the pack and
 
 It is off. **Leave it off on the live site until the lawyer has said that the words, and this way of signing, are enough.** Until then sign on paper, and put the day under **Signed on** on the partner's page.
 
-1. Open **System → Agreements**. Under **Scouts' own numbers**, add each scout's mobile. A partner's code never goes to one of these, and no partner of a scout with no number here can sign.
+1. Open **System → Agreements**. Under **Scouts' own numbers**, add each scout's mobile. Ring it first, so you know it is theirs. A partner's code never goes to one of these, or to one they had before. No partner of a scout with no number here can sign, and you can't sign for anyone until every scout has one.
 2. At the bottom set **Sign on a phone** to **On**, and save with a reason. You need two-step sign-in.
-3. On the live site, also set **The lawyer has said yes** to **Yes**.
+3. On the live site, also set **The lawyer has said yes** to **Yes**. It still stays off while the words are marked a draft: that mark goes with an update, once the lawyer has read them.
 
 While it is on, nothing new of any partner goes on sale without an agreement both have signed, here or on paper.
 
 ## Signing for us
 
-1. Open **System → Agreements** and tap **Read and sign** on the one that waits for us.
-2. Read the schedule and the words. If the same number is down for another business, ring them first.
-3. Choose which partner in Catalogue it is, type your full name, tick that you have read it, and tap **Sign it**. This can't be undone.
+1. Ring them first, in [Packs to check](78-packs-to-check.md). We only sign for a partner we rang on the number their code went to.
+2. Open **System → Agreements** and tap **Read and sign**. Read the schedule and the words. If the same number is down for another business, find out why.
+3. Choose which partner in Catalogue it is. If the names differ, confirm that they are the same business. Type your full name, tick that you have read it, and tap **Sign it**. This can't be undone.
 
 The partner gets a text with a link to the PDF. You get it by email, and **PDF** on the page has it. **Text their copy again** sends the text once more.
 
-You can't sign for a partner you brought. If their pack changed since they signed, tap **End it**, say why, and have them sign again.
+You can't sign for a partner you brought. If their pack changed since they signed, tap **End it**, say why, and have them sign again. If it changes after you both signed, the scout opens a new one and the old one stays here.
+
+When a scout leaves, their number stays refused. **Forget** under **No longer scouts** deletes it.
 
 ## When an agreement looks wrong
 
-- **A product won't go on sale.** Its page says who hasn't signed.
+- **A product won't go on sale.** Its page says why: who hasn't signed, or that what they offer changed since. One that didn't come from a scout's pack needs the paper agreement.
+- **"Their agreement in Catalogue says something else".** Put the cancellation terms, the day the price holds until, or the days they keep guests' details right on the partner's page, or sign on paper.
 - **Nothing in the list to choose.** Add the partner in Catalogue, with an agreement in force and paid by net rate. A partner paid by commission signs on paper.
 - **Their copy didn't go.** Tap **Text their copy again**, or send them the PDF.
 - **A business asks to be deleted.** An agreement we haven't both signed goes with it. One we have both signed is our contract, and stays.

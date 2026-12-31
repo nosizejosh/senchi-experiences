@@ -51,8 +51,8 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'n
       </template>
       <template v-else-if="at.problem"><b class="block">Not ready to sign</b><p class="sub">{{ at.problem }}</p></template>
       <template v-else>
-        <b class="block">Not signed yet</b>
-        <p class="sub">It is made from the pack. Read the prices together first.</p>
+        <b class="block">{{ at.moved ? 'It changed since you both signed' : 'Not signed yet' }}</b>
+        <p class="sub">{{ at.moved ? 'They have to sign the new one.' : 'It is made from the pack.' }} Read the prices together first.</p>
         <button type="button" class="wide mt" :aria-disabled="busy" @click="make">{{ busy ? 'One moment' : `Open it for ${name}` }}</button>
       </template>
     </div>

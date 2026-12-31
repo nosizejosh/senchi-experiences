@@ -691,10 +691,10 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
 
   it('is off, and the live site needs the lawyer\'s yes beside the switch; off, no link, code, signature or countersignature', () => {
     expect(AGREEMENT_RULES.defaults).toMatchObject({ signing: 'off', lawyer: 'waiting' })
-    expect(shared).toMatch(/open: signingOpen\(rules, isLive\(\)\)/)
+    expect(shared).toMatch(/open: signingOpen\(rules, isLive\(\), AGREEMENT_TEXTS\[AGREEMENT_NOW\]!\.draft\)/)
     expect(fn(make, 'makeAgreement')).toMatch(/\{\n {2}const \{ open, rules: sign \} = await signingNow\(\)\n {2}if \(!open\) throw signingOff\(\)/)
     for (const f of ['sendSignCode', 'signAgreement']) expect(fn(sign, f), f).toMatch(/\{\n {2}const a = await openRow\(token\)/)
-    expect(sign).toMatch(/async function openRow\([^\n]*\n {2}const a = await rowOf\(token\)\n {2}if \(!\(await signingNow\(\)\)\.open\) throw signingOff\(\)/)
+    expect(sign).toMatch(/async function openRow\([^\n]*\n {2}const a = await rowOf\(token\)\n {2}if \(!\(await signingNow\(\)\)\.open \|\| !versionOpen\(a\.version\)\) throw signingOff\(\)/)
     expect(fn(office, 'countersign')).toMatch(/\{\n {2}if \(!\(await signingNow\(\)\)\.open\) throw/)
   })
 
@@ -708,7 +708,10 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
     expect(sign).toMatch(/if \(await isOurNumber\(a\.phone\)\) \{[\s\S]{0,260}throw signRefusal/)
     expect(fn(office, 'countersign')).toMatch(/if \(await isOurNumber\(a\.phone, tx\)\) throw/)
     // The scout's own number has to be known before a link is made
-    expect(make).toMatch(/: !mine \? /)
+    expect(make).toMatch(/: !await hasNumber\(me\.userId, db\) \? /)
+    expect(sign).toMatch(/if \(!await hasNumber\(a\.scoutId\)\) throw/)
+    // One they had before is refused too: every row is asked, not the one they have now
+    expect(fn(shared, 'isOurNumber')).toMatch(/from\(scoutPhone\)\.where\(eq\(scoutPhone\.phone, phone\)\)/)
     const files = serverFiles().filter(f => /layers\/field\/server\/(utils\/agreement|api\/(admin\/)?agreements?\/|api\/scout\/.*agreement)/.test(f.file))
     expect(files.length).toBeGreaterThan(10)
     // The one phone a request carries is a scout's own, from a sys-admin
@@ -725,7 +728,7 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
     for (const [f, what] of [['[id]/countersign.post.ts', 'sign an agreement'], ['[id]/end.post.ts', 'end an agreement'], ['[id]/copy.post.ts', 'message a partner'], ['scouts/[id].put.ts', 'change a scout\\\'s number']]) expect(first(`layers/field/server/api/admin/agreements/${f}`), f).toEqual(['  const me = await requireSysAdmin(event)', `  await requireTwoStep(me.id, '${what}')`])
     for (const f of ['index.get.ts', '[id]/index.get.ts', '[id]/pdf.get.ts']) expect(first(`layers/field/server/api/admin/agreements/${f}`)[0], f).toMatch(/await requireSysAdmin\(event\)$/)
     const c = fn(office, 'countersign')
-    expect(c).toMatch(/for\('update'\)[\s\S]*a\.status !== 'signed'[\s\S]*!isIntact\(a\) \|\| a\.textHash !== given\.expectHash[\s\S]*broughtBy\(tx, [^\n]*\.has\(by\.id\)[\s\S]*changedSince\(a, rules, tx\)[\s\S]*status: 'countersigned'/)
+    expect(c).toMatch(/from\(fieldProspect\)[^\n]*for\('update'\)[\s\S]*from\(partnerAgreement\)[^\n]*for\('update'\)[\s\S]*a\.status !== 'signed'[\s\S]*!isIntact\(a\) \|\| a\.textHash !== given\.expectHash[\s\S]*broughtBy\(tx, [^\n]*\.has\(by\.id\)[\s\S]*changedSince\(a, rules, tx\)[\s\S]*if \(!await rang\(tx, a\)\) throw[\s\S]*status: 'countersigned'/)
     expect(serverFiles().filter(f => /status: 'countersigned'/.test(f.text)).map(f => f.file)).toEqual([expect.stringContaining(`${U}agreementOffice.ts`)])
   })
 
@@ -735,6 +738,9 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
     expect(sql).toMatch(/BEFORE UPDATE OR DELETE ON "partner_agreement" FOR EACH ROW/)
     for (const c of ['version', 'body', 'schedule', 'party', 'phone', 'text_hash']) expect(sql).toMatch(new RegExp(`\\(NEW\\.id,[^)]*NEW\\.${c}[,)]`))
     expect(sql).toMatch(/OLD\.countersigned_at IS NOT NULL THEN RAISE EXCEPTION 'an agreement both signed is kept'/)
+    expect(sql).toMatch(/BEFORE TRUNCATE ON "partner_agreement"/)
+    // Nor is one a partner just signed cleared for being quiet
+    expect(at(`${U}prospectClear.ts`)).toMatch(/a\.signed_at[^`]*from partner_agreement a where a\.prospect_id = field_prospect\.id/)
   })
 
   it('keeps a product off sale before the countersignature, at the one place that puts one on', () => {
@@ -744,7 +750,17 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
     expect(puts).toEqual([expect.stringContaining('products/[id].patch.ts')])
     const gate = at(`${U}agreementGate.ts`)
     // Its own unsigned agreement is asked first, and whatever the switch says
-    expect(gate).toMatch(/const at = waiting\.get\(p\.id\)\n {4}if \(at\) out\.set\(p\.id, AGREEMENT_WAITS\[at\]\)\n {4}else if \(open && !signed\.has/)
+    expect(gate).toMatch(/const at = newest\.get\(p\.id\)\n {4}if \(at\?\.status === 'open' \|\| at\?\.status === 'signed'\) out\.set[^\n]*\n {4}else if \(at\) \{\n[^\n]*packMoved\(at, packRules\)[^\n]*\n {4}\}\n {4}else if \(open && !paper\.has/)
+  })
+
+  it('its links are keys: never in the access log, nor kept by a phone', () => {
+    const mask = new RegExp(/replace\(\/(.+)\/g, '\$1…'\)/.exec(at('server/middleware/0.common.ts'))![1]!, 'g')
+    const key = `${'a'.repeat(22)}.${'B-_9'.repeat(10)}xyz`
+    for (const p of ['/sign/', '/sign/copy/', '/api/agreement/']) expect(`${p}${key}`.replace(mask, '$1…'), p).toBe(`${p}…`)
+    expect(`/api/agreement/${key}/code`.replace(mask, '$1…')).toBe('/api/agreement/…/code')
+    expect('/c/tok_en-1'.replace(mask, '$1…')).toBe('/c/…')
+    expect(at('pwa-options.ts')).toMatch(/\|sign\|signin\|/)
+    expect(at('nuxt.config.ts')).toMatch(/'\/sign\/\*\*': \{ headers: \{ 'cache-control': 'private, no-store'/)
   })
 
   it('the docs guard labels it', () => {

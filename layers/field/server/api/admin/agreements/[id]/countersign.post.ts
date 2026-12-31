@@ -5,7 +5,7 @@ import { requireSysAdmin } from '../../../../../../payments/server/utils/require
 import { countersign } from '../../../../utils/agreementOffice'
 
 /** POST /api/admin/agreements/:id/countersign — signs for us, after the partner (#1105, D506): a sys-admin with two-step sign-in, never whoever brought them, who types their name and names the words they read by their fingerprint. Then both get their copy */
-const body = z.object({ name: z.string().max(200), partnershipId: z.uuid(), expectHash: z.string().regex(/^[0-9a-f]{64}$/), confirm: z.literal(true) }).strict()
+const body = z.object({ name: z.string().max(200), partnershipId: z.uuid(), expectHash: z.string().regex(/^[0-9a-f]{64}$/), otherName: z.boolean().optional(), confirm: z.literal(true) }).strict()
 export default defineEventHandler(async (event) => {
   const me = await requireSysAdmin(event)
   await requireTwoStep(me.id, 'sign an agreement')

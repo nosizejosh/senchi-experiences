@@ -1,5 +1,5 @@
 {
-  "id": "b6865d4c-5ea5-4636-8adc-5bcb776cce3e",
+  "id": "a0d8b906-8b83-45be-9b4c-f51a5b49f321",
   "prevId": "50c26f5b-1390-4b2e-978c-b93bb7a6fb8d",
   "version": "7",
   "dialect": "postgresql",
@@ -21773,6 +21773,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "called_phone": {
+          "name": "called_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "test_day": {
           "name": "test_day",
           "type": "date",
@@ -22331,6 +22337,12 @@
         "schedule": {
           "name": "schedule",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seller": {
+          "name": "seller",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -22966,10 +22978,17 @@
       "name": "scout_phone",
       "schema": "",
       "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
         "user_id": {
           "name": "user_id",
           "type": "uuid",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
         "organization_id": {
@@ -22984,6 +23003,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "current": {
+          "name": "current",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -22992,7 +23018,60 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "scout_phone_person_idx": {
+          "name": "scout_phone_person_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "phone",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "scout_phone_current_idx": {
+          "name": "scout_phone_current_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"scout_phone\".\"current\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "scout_phone_number_idx": {
+          "name": "scout_phone_number_idx",
+          "columns": [
+            {
+              "expression": "phone",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "scout_phone_user_id_user_id_fk": {
           "name": "scout_phone_user_id_user_id_fk",

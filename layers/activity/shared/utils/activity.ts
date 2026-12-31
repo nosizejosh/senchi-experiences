@@ -61,7 +61,7 @@ const WORDS = new Set([
   // Why a scout's fee was taken back (#1107)
   'false_details', 'never_agreed',
   // Why an agreement ended, or wasn't signed (#1105)
-  'office', 'our_number',
+  'office', 'our_number', 'replaced', 'changed', 'signed',
   // Why, when code decided it
   'full_refund', 'late_payment', 'overpaid', 'partner_declined', 'partner_timeout', 'timeout', 'applicant_removed', 'retention', 'request', 'closed', 'too_many', 'cut_off',
   'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed', 'day_started', 'unpaid', 'found', 'none',

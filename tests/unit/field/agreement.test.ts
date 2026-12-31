@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { agreementBody, agreementHashInput, agreementLines, agreementParts, agreementSchedule, foldLines, sameSchedule, signerName, signingOpen, tickedAll } from '../../../layers/field/shared/utils/agreement'
+import { agreementHashInput, agreementLines, agreementParts, agreementSchedule, foldLines, sameSchedule, signerName, signingOpen, tickedAll } from '../../../layers/field/shared/utils/agreement'
 import { AGREEMENT_RULES } from '../../../layers/field/shared/utils/agreementRules'
-import { AGREEMENT_NOW, AGREEMENT_TEXTS } from '../../../layers/field/shared/utils/agreementText'
+import { AGREEMENT_NOW, AGREEMENT_TEXTS, agreementBody, termsApart } from '../../../layers/field/shared/utils/agreementText'
 import { emptyPack, type PackFields } from '../../../layers/field/shared/utils/packs'
 import { PDF_LINE } from '../../../layers/booking/shared/utils/payouts'
 
@@ -12,7 +12,7 @@ const pack: PackFields = { ...emptyPack(), kind: 'experience', bookingMode: 'on_
 
 describe('the standard agreement, by version (#1105, D505)', () => {
   it('never changes once it is there: new words are a new version, with its own fingerprint here', () => {
-    expect(Object.fromEntries(Object.entries(AGREEMENT_TEXTS).map(([v, { draft: _d, ...t }]) => [v, sha(JSON.stringify(t))]))).toEqual({ 1: 'd4ee9e393f9045083f25377f27f1b1341c74582400015b0349cbc78f6db82f39' })
+    expect(Object.fromEntries(Object.entries(AGREEMENT_TEXTS).map(([v, { draft: _d, ...t }]) => [v, sha(JSON.stringify(t))]))).toEqual({ 1: '67575126fc858dbe328ff58fdfa808f29c6b31dc376477742581745c5271c36a' })
     expect(AGREEMENT_TEXTS[AGREEMENT_NOW]).toBeDefined()
   })
   it('is whole, with the names in it and nothing left to fill', () => {
@@ -55,6 +55,19 @@ describe('the schedule, from the pack', () => {
   })
 })
 
+describe('what the partner\'s agreement in Catalogue says', () => {
+  const same = { cancellationScale: [{ minDaysBefore: 0, partnerKeepsPercent: 100 }, { minDaysBefore: 14, partnerKeepsPercent: 0 }, { minDaysBefore: 7, partnerKeepsPercent: 50 }], ratesFixedUntil: null, guestDataDays: 30 }
+  it('is these words\', in whatever order, or it says what isn\'t', () => {
+    expect(termsApart('1', same)).toEqual([])
+    expect(termsApart('1', { ...same, ratesFixedUntil: '2027-07-31' })).toEqual([])
+    expect(termsApart('1', { cancellationScale: [{ minDaysBefore: 0, partnerKeepsPercent: 100 }], ratesFixedUntil: '2027-12-31', guestDataDays: 60 })).toHaveLength(3)
+  })
+  it('and the words say those numbers', () => {
+    const t = AGREEMENT_TEXTS['1']!.clauses.flatMap(c => c.lines).join(' ')
+    for (const w of ['until 31 July 2027', '14 days or more before', '7 to 13 days before: we pay you half', 'delete it within 30 days']) expect(t).toContain(w)
+  })
+})
+
 describe('its fingerprint', () => {
   const a = { version: '1', party: names.party, body: agreementBody('1', names), schedule: agreementSchedule(pack, true) }
   it('is the same however the database hands the row back, and another for any other word', () => {
@@ -71,12 +84,16 @@ describe('who can sign, and when', () => {
   it('is off, and the live site needs the lawyer\'s yes beside the switch', () => {
     expect(AGREEMENT_RULES.defaults).toMatchObject({ signing: 'off', lawyer: 'waiting' })
     const on = { signing: 'on', lawyer: 'waiting' } as const
-    expect([signingOpen(AGREEMENT_RULES.defaults, false), signingOpen(on, false), signingOpen(on, true), signingOpen({ ...on, lawyer: 'yes' }, true), signingOpen({ signing: 'off', lawyer: 'yes' }, true)]).toEqual([false, true, false, true, false])
+    const yes = { ...on, lawyer: 'yes' } as const
+    expect([signingOpen(AGREEMENT_RULES.defaults, false, true), signingOpen(on, false, true), signingOpen(on, true, false), signingOpen(yes, true, false), signingOpen({ signing: 'off', lawyer: 'yes' }, true, false)]).toEqual([false, true, false, true, false])
+    // Draft words never open it there, whatever the settings say
+    expect(signingOpen(yes, true, true)).toBe(false)
   })
 })
 
 describe('the PDF', () => {
-  const a = { version: '1', party: names.party, body: agreementBody('1', names), schedule: agreementSchedule({ ...pack, meetingNote: 'gate '.repeat(38).trim() }, true), textHash: 'a'.repeat(64), phone: '+233240000321', seller: names.seller, signedName: 'Kofi Mensah', signedAt: '2027-01-05T10:20:30.000Z', signedOn: 'own', countersignedName: 'Josh O', countersignedAt: '2027-01-06T09:00:00.000Z' }
+  const lines = agreementSchedule({ ...pack, meetingNote: 'gate '.repeat(38).trim() }, true)
+  const a = { status: 'countersigned', ticked: lines.map(l => l.key), version: '1', party: names.party, body: agreementBody('1', names), schedule: lines, textHash: 'a'.repeat(64), phone: '+233240000321', seller: names.seller, signedName: 'Kofi Mensah', signedAt: '2027-01-05T10:20:30.000Z', signedOn: 'own', countersignedName: 'Josh O', countersignedAt: '2027-01-06T09:00:00.000Z' }
   const text = agreementLines(a)
   it('has every word, the schedule, both signatures and the fingerprint, inside the page\'s width', () => {
     expect(Math.max(...text.map(l => l.length))).toBeLessThanOrEqual(PDF_LINE)
@@ -90,6 +107,12 @@ describe('the PDF', () => {
   })
   it('says so while we haven\'t signed', () => {
     expect(agreementLines({ ...a, countersignedName: null, countersignedAt: null }).join(' ')).toContain('Not signed by Seller Ltd yet: it doesn\'t count until it is')
+  })
+  it('shows a tick only where one was made, and says when it ended unsigned', () => {
+    const none = agreementLines({ ...a, status: 'void', ticked: null, signedName: null, signedAt: null, countersignedName: null, countersignedAt: null }).join('\n')
+    expect(none).not.toContain('[x]')
+    expect(none.match(/\[ \] /g)).toHaveLength(a.schedule.length)
+    expect(none).toContain('Ended without a signature of Seller Ltd')
   })
   it('folds a word longer than the line', () => {
     expect(foldLines('x'.repeat(200), 96, '  ').every(l => l.length <= 96)).toBe(true)

@@ -1,14 +1,16 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-import { eq, inArray, sql } from 'drizzle-orm'
-import { dutyPerson, fieldPack, fieldProspect, partnerAgreement, scoutPhone } from '~~/server/database/schema'
+import { and, eq, inArray, sql } from 'drizzle-orm'
+import { dutyPerson, fieldPack, fieldProspect, member, partnerAgreement, scoutPhone, user } from '~~/server/database/schema'
 import { attentionPhones } from '~~/server/utils/attentionPhones'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { isScoutRole } from '~~/server/utils/permissions'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { siteEnv } from '../../../payments/server/utils/liveKeys'
 import { PACK_RULES, type PackRules } from '../../shared/utils/packRules'
 import { papersNeeded } from '../../shared/utils/packs'
 import { agreementHashInput, agreementSchedule, sameSchedule, signingOpen, type AgreementLine, type AgreementVoidWhy } from '../../shared/utils/agreement'
+import { AGREEMENT_NOW, AGREEMENT_TEXTS } from '../../shared/utils/agreementText'
 import { AGREEMENT_RULES } from '../../shared/utils/agreementRules'
 import { packView, type FieldTx } from './prospects'
 
@@ -24,8 +26,10 @@ const isLive = (env = process.env) => siteEnv(env) === 'production' || env.RAILW
 /** The settings, and whether anyone can sign now. Read before a transaction, as every setting here is (docs/code/74-scouts.md) */
 export async function signingNow() {
   const rules = await rulesNow(AGREEMENT_RULES)
-  return { rules, open: signingOpen(rules, isLive()) }
+  return { rules, open: signingOpen(rules, isLive(), AGREEMENT_TEXTS[AGREEMENT_NOW]!.draft) }
 }
+/** Can one made with this version be signed here? Draft words never on the live site */
+export const versionOpen = (version: string) => !isLive() || AGREEMENT_TEXTS[version]?.draft === false
 export const signingOff = () => signRefusal(409, 'Signing on a phone isn\'t open. Ask us for the agreement on paper.', 'off')
 
 /* ----- Links: a row's id and a signature, so nothing is stored that opens it ----- */
@@ -55,7 +59,7 @@ export const isIntact = (a: AgreementRow) => agreementHash(a) === a.textHash
 
 /* ----- Whose number it is ----- */
 
-/** Is this one of ours: a scout's, whoever is on duty, or 82Brands' own (its alerts, and the WhatsApp guests write to)? A code never goes to one, whoever's partner it is for */
+/** Is this one of ours: a scout's, now or before, whoever is on duty, or 82Brands' own (its alerts, and the WhatsApp guests write to)? A code never goes to one, whoever's partner it is for */
 export async function isOurNumber(phone: string, db: Pick<FieldTx, 'select'> = getAdminDB()): Promise<boolean> {
   if (attentionPhones().includes(phone) || phone === normalisePhone(String(useRuntimeConfig().public.supportWhatsapp ?? ''))) return true
   const [scout] = await db.select({ id: scoutPhone.userId }).from(scoutPhone).where(eq(scoutPhone.phone, phone)).limit(1)
@@ -89,7 +93,22 @@ export async function changedSince(a: AgreementRow, rules: PackRules, db: Pick<F
   return now && sameSchedule(now, a.schedule) ? null : 'the pack'
 }
 
+/** Both signed it, and the pack says something else now. Its number and name may move: the contract stands */
+export async function packMoved(a: Pick<AgreementRow, 'prospectId' | 'schedule'>, rules: PackRules, db: Pick<FieldTx, 'select'> = getAdminDB()): Promise<boolean> {
+  const now = a.prospectId ? await scheduleNow(a.prospectId, rules, db) : null
+  return !now || !sameSchedule(now, a.schedule)
+}
+
+/** The scouts we have no number of now, by name: while there is one, nobody can say a code didn't go to a scout */
+export async function scoutsWithoutNumber(orgId: string, db: Pick<FieldTx, 'select'> = getAdminDB()): Promise<string[]> {
+  const people = await db.select({ name: user.name, role: member.role, phone: scoutPhone.phone }).from(member).innerJoin(user, eq(user.id, member.userId)).leftJoin(scoutPhone, and(eq(scoutPhone.userId, user.id), eq(scoutPhone.current, true))).where(eq(member.organizationId, orgId))
+  return people.filter(p => isScoutRole(p.role) && !p.phone).map(p => p.name)
+}
+/** Whether a scout has a number with us now */
+export const hasNumber = async (userId: string | null, db: Pick<FieldTx, 'select'> = getAdminDB()) => !!userId && (await db.select({ id: scoutPhone.id }).from(scoutPhone).where(and(eq(scoutPhone.userId, userId), eq(scoutPhone.current, true))).limit(1)).length > 0
+
 /** Ends agreements that aren't signed by both; one that is never changes */
 export async function endAgreements(tx: Pick<FieldTx, 'update'>, ids: string[], why: AgreementVoidWhy) {
-  if (ids.length) await tx.update(partnerAgreement).set({ status: 'void', voidWhy: why, voidAt: new Date(), codeHash: null, codeUntil: null }).where(sql`${inArray(partnerAgreement.id, ids)} and ${partnerAgreement.status} in ('open', 'signed')`)
+  if (!ids.length) return
+  await tx.update(partnerAgreement).set({ status: 'void', voidWhy: why, voidAt: new Date(), codeHash: null, codeUntil: null }).where(sql`${inArray(partnerAgreement.id, ids)} and ${partnerAgreement.status} in ('open', 'signed')`)
 }

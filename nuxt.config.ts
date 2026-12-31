@@ -116,6 +116,8 @@ export default defineNuxtConfig({
     '/host/sw.js': { headers: { 'cache-control': 'no-cache, no-store, must-revalidate' } },
     // Scout mode's own worker (#1103, D443), the same way
     '/scout/sw.js': { headers: { 'cache-control': 'no-cache, no-store, must-revalidate' } },
+    // A partner's agreement (#1105, D505): never kept by a phone or on the way
+    '/sign/**': { headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' } },
     '/manifest.webmanifest': { headers: { 'cache-control': 'no-cache' } }
   },
 

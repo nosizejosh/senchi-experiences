@@ -184,7 +184,7 @@ export async function recordCall(by: string, id: string, call: { answered: false
       return { stage: 'returned' as VerifyStage }
     }
     willing(x)
-    await tx.update(fieldVerify).set({ stage: 'test', calledAt: new Date(), calledBy: by }).where(eq(fieldVerify.id, id))
+    await tx.update(fieldVerify).set({ stage: 'test', calledAt: new Date(), calledBy: by, calledPhone: sql`(select p.contact_phone from field_prospect p where p.id = ${r.prospectId}::uuid)` }).where(eq(fieldVerify.id, id))
     await trace({ action: 'prospect.call_passed', ...about(r, by) }, tx)
     if (rules.feeAt === 'call') await earnFee(tx, x.orgId, r, by)
     return { stage: 'test' as VerifyStage }

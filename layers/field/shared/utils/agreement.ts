@@ -3,7 +3,6 @@
  * D505, D506). Pure, so the tests run it. docs/code/91-scout-pay-and-signing.md
  */
 import { formatCedis, priceBasisLabel } from '../../../catalogue/shared/utils/money'
-import { AGREEMENT_TEXTS } from './agreementText'
 import type { AgreementRules } from './agreementRules'
 import { noticeWords, PACK_KINDS, PACK_MODES, packDayWords, type PackFields } from './packs'
 
@@ -12,8 +11,8 @@ export interface AgreementLine { key: string, label: string, text: string }
 export type AgreementVoidWhy = 'replaced' | 'changed' | 'office' | 'cleared'
 export const AGREEMENT_VOID_WORDS: Record<AgreementVoidWhy, string> = { replaced: 'A new link was made', changed: 'What it was made from changed', office: 'We ended it', cleared: 'The business asked to be cleared' }
 
-/** Two settings on the live site: the switch, and that the lawyer has said yes. Staging and a laptop follow the switch */
-export const signingOpen = (r: Pick<AgreementRules, 'signing' | 'lawyer'>, live: boolean) => r.signing === 'on' && (r.lawyer === 'yes' || !live)
+/** The live site needs three: the switch, the lawyer's yes, and words that aren't a draft, so a yes to one version opens no other. Staging and a laptop follow the switch */
+export const signingOpen = (r: Pick<AgreementRules, 'signing' | 'lawyer'>, live: boolean, draft: boolean) => r.signing === 'on' && (!live || (r.lawyer === 'yes' && !draft))
 
 /** A name as somebody types it: at least two letters, and nothing but what names have */
 export function signerName(v: unknown): string | null {
@@ -33,13 +32,6 @@ export function agreementSchedule(p: PackFields, papers: boolean): AgreementLine
     ...line('meeting', 'Where guests meet you', p.meetingNote || (p.meeting ? `${p.meeting.lat.toFixed(5)}, ${p.meeting.lng.toFixed(5)}` : null)),
     ...line('papers', 'Your papers', papers ? 'Your licence and your insurance, in date. We hold copies before the first booking' : null)
   ]
-}
-
-/** The whole text with the names in it, as it is read and kept */
-export function agreementBody(version: string, names: { seller: string, site: string, party: string }): string {
-  const t = AGREEMENT_TEXTS[version]!
-  const fill = (s: string) => s.replace(/\{(seller|site|party)\}/g, (_, k: keyof typeof names) => names[k])
-  return [t.title, fill(t.intro), ...t.clauses.map((c, i) => [`${i + 1}. ${c.title}`, ...c.lines.map(fill)].join('\n')), fill(t.sign)].join('\n\n')
 }
 
 /** What the fingerprint is taken of, the same however the database hands the row back */
@@ -67,7 +59,7 @@ export function foldLines(text: string, width = 96, inset = ''): string[] {
   return now ? [...out, now] : out
 }
 
-export interface SignedAgreement { version: string, party: string, body: string, schedule: AgreementLine[], textHash: string, phone: string, seller: string, signedName: string | null, signedAt: string | null, signedOn: string | null, countersignedName: string | null, countersignedAt: string | null }
+export interface SignedAgreement { status: string, ticked: string[] | null, version: string, party: string, body: string, schedule: AgreementLine[], textHash: string, phone: string, seller: string, signedName: string | null, signedAt: string | null, signedOn: string | null, countersignedName: string | null, countersignedAt: string | null }
 const stamp = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} GMT`
 /** The agreement as lines of a PDF: the text, the schedule, both signatures and its fingerprint */
 export function agreementLines(a: SignedAgreement): string[] {
@@ -75,11 +67,11 @@ export function agreementLines(a: SignedAgreement): string[] {
   const rule = '-'.repeat(96)
   return [
     ...parts.slice(0, -1).flatMap(p => [...(p.heading ? [p.heading] : []), ...p.lines.flatMap(l => foldLines(p.heading ? `- ${l}` : l, 96, p.heading ? '  ' : '')), '']),
-    rule, 'Schedule', '', ...a.schedule.flatMap(l => foldLines(`[x] ${l.label}: ${l.text}`, 96, '    ')), '', rule,
+    rule, 'Schedule', '', ...a.schedule.flatMap(l => foldLines(`[${a.ticked?.includes(l.key) ? 'x' : ' '}] ${l.label}: ${l.text}`, 96, '    ')), '', rule,
     ...parts.slice(-1).flatMap(p => p.lines.flatMap(l => foldLines(l))), '',
     ...(a.signedName ? foldLines(`Signed for ${a.party}: ${a.signedName}`, 96, '  ') : ['Not signed yet']),
     ...(a.signedAt ? foldLines(`${stamp(a.signedAt)}, each line of the schedule ticked, confirmed with a code sent to their number ending ${phoneEnding(a.phone)}`, 94).map(l => `  ${l}`) : []), '',
-    ...(a.countersignedName ? foldLines(`Signed for ${a.seller}: ${a.countersignedName}`, 96, '  ') : [`Not signed by ${a.seller} yet: it doesn't count until it is`]),
+    ...(a.countersignedName ? foldLines(`Signed for ${a.seller}: ${a.countersignedName}`, 96, '  ') : [a.status === 'void' ? `Ended without a signature of ${a.seller}. It doesn't count` : `Not signed by ${a.seller} yet: it doesn't count until it is`]),
     ...(a.countersignedAt ? [`  ${stamp(a.countersignedAt)}, signed in with two-step sign-in`] : []), '',
     `Version ${a.version}. Fingerprint of the words and the schedule (SHA-256):`, a.textHash
   ]

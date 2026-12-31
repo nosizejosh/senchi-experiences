@@ -21,11 +21,11 @@ export const PROSPECT_RETENTION_QUEUE = 'field.retention'
 
 /**
  * The last anyone did with it, by our clock: a visit or a change moves
- * `updated_at`; the pack, photos and our own checks have theirs. The table is named in
+ * `updated_at`; the pack, photos, agreements and our own checks have theirs. The table is named in
  * full: Drizzle leaves it off a column when a query reads one table, and `id`
  * in here would then be the visit's own, so every visit would be missed.
  */
-export const prospectLast = sql<Date>`greatest(field_prospect.updated_at, (select max(k.updated_at) from field_pack k where k.prospect_id = field_prospect.id), (select max(f.created_at) from field_photo f where f.prospect_id = field_prospect.id), (select max(v.created_at) from field_visit v where v.prospect_id = field_prospect.id), (select max(c.updated_at) from field_verify c where c.prospect_id = field_prospect.id))`.mapWith(fieldProspect.updatedAt)
+export const prospectLast = sql<Date>`greatest(field_prospect.updated_at, (select max(k.updated_at) from field_pack k where k.prospect_id = field_prospect.id), (select max(f.created_at) from field_photo f where f.prospect_id = field_prospect.id), (select max(v.created_at) from field_visit v where v.prospect_id = field_prospect.id), (select max(c.updated_at) from field_verify c where c.prospect_id = field_prospect.id), (select max(greatest(a.created_at, a.signed_at, a.countersigned_at)) from partner_agreement a where a.prospect_id = field_prospect.id))`.mapWith(fieldProspect.updatedAt)
 
 const keptUntil = (p: { status: string, createdAt: Date, last: Date }, eras: RuleEra<RetentionRules>[]) => prospectKeptUntil(p, eraAt(eras, p.createdAt))
 /** Until when each is kept, for System → Scouts */

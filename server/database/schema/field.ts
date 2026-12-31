@@ -12,7 +12,7 @@
  * event. See docs/code/74-scouts.md.
  */
 import { sql } from 'drizzle-orm'
-import { check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core'
+import { boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { payout } from './booking'
@@ -193,6 +193,8 @@ export const fieldVerify = pgTable('field_verify', {
   lastTryAt: timestamp('last_try_at', { withTimezone: true }),
   calledAt: timestamp('called_at', { withTimezone: true }),
   calledBy: uuid('called_by').references(() => user.id, { onDelete: 'set null' }),
+  /** The number that call went to (#1105, D506): we sign only for a partner we rang on the one their code went to */
+  calledPhone: text('called_phone'),
   /** The day booked for the test, and who goes */
   testDay: date('test_day'),
   testerId: uuid('tester_id').references(() => user.id, { onDelete: 'set null' }),
@@ -321,6 +323,8 @@ export const partnerAgreement = pgTable('partner_agreement', {
   /** The text itself as it was read, with the names in it */
   body: text('body').notNull(),
   schedule: jsonb('schedule').$type<AgreementLine[]>().notNull(),
+  /** Who we are in it, as it was then: a later name of ours never shows on it */
+  seller: text('seller').notNull(),
   /** The business's name in it */
   party: text('party').notNull(),
   /** The partner's own number, as the scout wrote it down: the only one a code goes to */
@@ -339,7 +343,7 @@ export const partnerAgreement = pgTable('partner_agreement', {
   signedName: text('signed_name'),
   ticked: jsonb('ticked').$type<string[]>(),
   signedAt: timestamp('signed_at', { withTimezone: true }),
-  /** scout | own: whose phone it was signed on */
+  /** scout | own: opened by somebody of ours who was signed in, or from the scout's page; else from the link alone. What we saw, not proof of whose phone it was */
   signedOn: text('signed_on'),
   countersignedBy: uuid('countersigned_by').references(() => user.id, { onDelete: 'set null' }),
   countersignedName: text('countersigned_name'),
@@ -366,15 +370,21 @@ export const partnerAgreement = pgTable('partner_agreement', {
 ])
 
 /**
- * A scout's own number (#1105, D505): never one a partner's code goes to.
- * With none here, no partner of theirs can sign on a phone. The server's
- * alone: RLS on, no policy.
+ * A scout's own numbers (#1105, D505), the one they have now and the ones
+ * before: none is ever one a partner's code goes to. With none now, no
+ * partner of theirs can sign on a phone. The server's alone: RLS on, no policy.
  */
 export const scoutPhone = pgTable('scout_phone', {
-  userId: uuid('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
   organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
   phone: text('phone').notNull(),
+  /** The one they have now */
+  current: boolean('current').notNull().default(true),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
+  uniqueIndex('scout_phone_person_idx').on(t.userId, t.phone),
+  uniqueIndex('scout_phone_current_idx').on(t.userId).where(sql`${t.current}`),
+  index('scout_phone_number_idx').on(t.phone),
   check('scout_phone_check', sql`${t.phone} ~ '^\\+[1-9][0-9]{7,14}$'`)
 ])

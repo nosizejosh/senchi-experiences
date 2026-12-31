@@ -11,7 +11,8 @@
  * - what changed since, a tampered link and one that ran out sign nothing;
  * - we sign after them: a sys-admin with two-step sign-in who didn't bring
  *   them, on the words shown; the PDF to both; the database refuses any
- *   change of it;
+ *   change of it; only for a partner we rang on that number, with every
+ *   scout's number known, and a pack nobody is changing at that moment;
  * - nothing is published before that, and paper still counts;
  * - a cleared business takes its unsigned agreement with it, never a contract;
  * - no number, name or code in an event or the log; the three pages on a
@@ -20,17 +21,18 @@
  * Usage: node scripts/agreement-check.mjs http://localhost:3000. The server
  * and this need NUXT_SMS_API_BASE=http://localhost:4011, NUXT_SMS_API_KEY and
  * +233240000099 on NUXT_MESSAGES_ALLOWLIST. SERVER_LOG names the server's
- * log; SHOTS a folder for screenshots. Removes what it made. Refuses to run
+ * log; KEEP_SIGN=1 leaves one agreement open and signing on, its address in
+ * .sign-page, for Lighthouse; SHOTS a folder for screenshots. Removes what it made. Refuses to run
  * when NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { AxeBuilder } from '@axe-core/playwright'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, person, withTwoStep } from './lib/money-test.mjs'
+import { checker, person, waitFor, withTwoStep } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -38,19 +40,30 @@ if (process.env.NODE_ENV === 'production') {
 }
 const H = process.argv[2] ?? 'http://localhost:3000'
 requireFreshBuild(H)
-const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword, NUXT_SMS_API_BASE: smsBase, SHOTS, SERVER_LOG } = process.env
+const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword, NUXT_SMS_API_BASE: smsBase, RESEND_BASE_URL: mailBase, SHOTS, SERVER_LOG } = process.env
 if (!url || !adminEmails || !adminPassword || !smsBase?.startsWith('http://localhost:')) {
   console.error('NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS, NUXT_SUPER_ADMIN_INITIAL_PASSWORD and NUXT_SMS_API_BASE=http://localhost:4011 must be set')
   process.exit(2)
 }
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 const { check, failures } = checker()
-const sms = []
+const sms = [], tokens = []
+let smsDown = false
 const texts = createServer((req, res) => {
   let raw = ''
   req.on('data', (c) => { raw += c })
-  req.on('end', () => { sms.push(JSON.parse(raw)); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ status: 'success', data: [{ id: `ark-${sms.length}` }] })) })
+  req.on('end', () => {
+    if (smsDown) { res.writeHead(401, { 'content-type': 'application/json' }); res.end(JSON.stringify({ status: 'error', message: 'Invalid API key' })); return }
+    sms.push(JSON.parse(raw)); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ status: 'success', data: [{ id: `ark-${sms.length}` }] })) })
 })
+// Resend's own library reads RESEND_BASE_URL: with it, and a key, on the server too, our copy by email is looked at as well
+const mails = []
+const mail = createServer((req, res) => {
+  let raw = ''
+  req.on('data', (c) => { raw += c })
+  req.on('end', () => { mails.push(JSON.parse(raw)); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id: randomUUID() })) })
+})
+if (mailBase) await new Promise(r => mail.listen(Number(new URL(mailBase).port), r))
 await new Promise(r => texts.listen(Number(new URL(smsBase).port), r))
 const db = new pg.Client({ connectionString: url })
 await db.connect()
@@ -64,7 +77,7 @@ const started = new Date()
 const NAME = `Agreement ${s}`
 const PARTNER = '+233240000099'
 const users = [], partners = [], productIds = [], prospects = []
-let ip = 0, area, platform, browser, north = 0
+let ip = 0, area, platform, browser, leftOpen, leftScout, north = 0
 const admin = person(H), anon = person(H)
 /** A new address each time, so the hour's limits of one address don't stop the check itself */
 const from = () => `10.160.${Math.floor(++ip / 250)}.${ip % 250 + 1}`
@@ -112,21 +125,13 @@ const publish = async (id) => { const r = await admin('PATCH', `/api/host/senchi
 const scoutApi = id => `/api/scout/82brands/prospects/${id}/agreement`
 const rules = async () => (await admin('GET', '/api/admin/rules/agreements')).json
 const put = async (settings) => { const now = await rules(); return admin('PUT', '/api/admin/rules/agreements', { settings: { ...now.settings, ...settings }, reason: 'agreement-check', basedOn: now.updatedAt }) }
-const make = async (scout, id) => { const r = await scout.who('POST', scoutApi(id)); return { ...r, token: r.json?.link?.replace('/sign/', '') } }
+const make = async (scout, id) => { const r = await scout.who('POST', scoutApi(id)); return { ...r, token: tokens[tokens.push(r.json?.link?.replace('/sign/', '')) - 1] } }
+const rung = (id, phone = PARTNER) => q('UPDATE field_verify SET called_at = now(), called_phone = $2 WHERE prospect_id = $1', [id, phone])
 const row = id => one('SELECT * FROM partner_agreement WHERE prospect_id = $1 ORDER BY created_at DESC LIMIT 1', [id])
 const code = async (token) => { const r = await anon('POST', `/api/agreement/${token}/code`, undefined, from()); return { ...r, code: r.status === 200 ? sms.at(-1).message.match(/^(\d{6}) /)?.[1] : null } }
 const aMinuteOn = id => q(`UPDATE partner_agreement SET code_sent_at = code_sent_at - interval '61 seconds' WHERE prospect_id = $1`, [id])
 const keysOf = async token => (await anon('GET', `/api/agreement/${token}`)).json.schedule.map(l => l.key)
 const sign = (token, body) => anon('POST', `/api/agreement/${token}/sign`, { name: 'Kofi Mensah', on: 'own', ...body }, from())
-/** From link to signature, as a partner does it */
-async function signed(scout, id) {
-  const { token } = await make(scout, id)
-  const c = await code(token)
-  const r = await sign(token, { ticked: await keysOf(token), code: c.code })
-  if (r.status !== 200) throw new Error(`signing returned ${r.status} ${r.text}`)
-  return token
-}
-
 try {
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
@@ -187,6 +192,8 @@ try {
     r = await make(ama, boat)
     check(r.status === 409 && /one of our own/.test(r.text), `then there is none either (${r.status})`)
     await admin('PUT', `${API}/scouts/${ama.id}`, { phone: '024 000 0055' })
+    check((await make(ama, boat)).status === 409, 'a number they had before is still theirs')
+    await q('DELETE FROM scout_phone WHERE user_id = $1 AND NOT current', [ama.id])
     await admin('PUT', `${API}/scouts/${kojo.id}`, { phone: '024 000 0056' })
     check((await make(kojo, boat)).status === 404, 'another scout\'s partner isn\'t found')
     const bare = await prospect(ama, 'bare')
@@ -214,6 +221,12 @@ try {
     console.log('== signing')
     const ticked = await keysOf(l.token)
     check((await sign(l.token, { ticked, code: '123456' })).status === 409, 'before a code was sent nothing signs')
+    smsDown = true
+    r = await code(l.token)
+    const none = await row(boat)
+    check(r.status === 503 && none.codes_sent === 0 && !none.code_hash && (await anon('GET', `/api/agreement/${l.token}`)).json.codeSent === false, `a text that didn't go isn't one of the link's codes (${r.status})`)
+    smsDown = false
+    await aMinuteOn(boat)
     let n = sms.length
     let c = await code(l.token)
     check(c.status === 200 && sms.length === n + 1 && sms.at(-1).recipients.join() === '233240000099' && /^\d{6} signs your agreement with 82Brands \(CI\)\./.test(sms.at(-1).message) && sms.at(-1).message.length <= 160, `one text, to their number (${sms.at(-1)?.message.length} characters)`)
@@ -232,6 +245,9 @@ try {
     r = await sign(l.token, { ticked, code: c.code })
     check(r.status === 409 && /one of ours/.test(r.text), `while the number is any scout's, nothing signs (${r.status})`)
     await q(`UPDATE scout_phone SET phone = '+233240000056' WHERE user_id = $1`, [kojo.id])
+    await q('UPDATE scout_phone SET current = false WHERE user_id = $1', [ama.id])
+    check((await sign(l.token, { ticked, code: c.code })).status === 409, 'nor while we have no number of the scout who brought them')
+    await q('UPDATE scout_phone SET current = true WHERE user_id = $1', [ama.id])
     r = await Promise.all([sign(l.token, { ticked, code: c.code }), sign(l.token, { ticked, code: c.code })])
     check(r.map(x => x.status).sort().join() === '200,409', `the code signs, and two at once sign once (${r.map(x => x.status)})`)
     let a = await row(boat)
@@ -276,7 +292,21 @@ try {
     check((await ours({ expectHash: 'b'.repeat(64) })).status === 409, 'other words than the ones shown are refused')
     check((await ours({ name: '1' })).status === 422 && (await ours({ confirm: undefined })).status === 400, 'so is no name, and what nobody confirmed')
     const share = await partnerDeal('share', 'commission')
-    check((await ours({ partnershipId: share.deal })).status === 409, 'and a partner paid by commission')
+    r = await ours()
+    check(r.status === 409 && /haven't rung them/.test(r.text), `and one nobody rang (${r.status})`)
+    await rung(boat, '+233240000077')
+    check((await ours()).status === 409, 'or rang on another number')
+    await rung(boat)
+    await q('UPDATE scout_phone SET current = false WHERE user_id = $1', [kojo.id])
+    r = await ours()
+    check(r.status === 409 && r.text.includes(`${NAME} kojo`), `nobody signs while any scout's number is missing (${r.status})`)
+    await q('UPDATE scout_phone SET current = true WHERE user_id = $1', [kojo.id])
+    check((await ours({ partnershipId: share.deal })).status === 409, 'a partner paid by commission is refused')
+    check((await ours({ partnershipId: paperless.deal })).status === 409, 'so is another partner than its product\'s')
+    await q(`UPDATE partnership SET guest_data_days = 60 WHERE id = $1`, [deal.deal])
+    r = await ours()
+    check(r.status === 409 && /guests' details/.test(r.text), `and one whose terms in Catalogue aren't these words' (${r.status})`)
+    await q(`UPDATE partnership SET guest_data_days = 30 WHERE id = $1`, [deal.deal])
     await q('UPDATE field_prospect SET scout_id = $2 WHERE id = $1', [boat, me])
     check((await ours()).status === 403, 'whoever brought them can\'t sign')
     await q('UPDATE field_prospect SET scout_id = $2 WHERE id = $1', [boat, ama.id])
@@ -284,30 +314,63 @@ try {
     r = await ours()
     check(r.status === 409 && /the pack/.test(r.text), `nor anyone, once the pack isn't what they signed (${r.status})`)
     await q('UPDATE field_pack SET places = 12 WHERE prospect_id = $1', [boat])
+    // A price being saved this moment: we wait for it, and see it
+    const held = new pg.Client({ connectionString: url })
+    await held.connect()
+    await held.query('BEGIN')
+    await held.query('SELECT 1 FROM field_prospect WHERE id = $1 FOR UPDATE', [boat])
+    await held.query('UPDATE field_pack SET places = 14 WHERE prospect_id = $1', [boat])
+    const waiting = ours()
+    // The database itself says that somebody waits for that row
+    const stuck = await waitFor(async () => Number((await one(`SELECT count(*) AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE '%field_prospect%'`)).n), x => x > 0, { ceilingMs: 8_000 })
+    await held.query('COMMIT')
+    await held.end()
+    r = await waiting
+    check(stuck > 0 && r.status === 409 && /the pack/.test(r.text), `a pack being changed is waited for, and seen (${r.status})`)
+    await q('UPDATE field_pack SET places = 12 WHERE prospect_id = $1', [boat])
     n = sms.length
     r = await Promise.all([ours(), ours()])
     check(r.map(x => x.status).sort().join() === '200,409', `signed, once (${r.map(x => x.status)})`)
     const done = r.find(x => x.status === 200).json
+    // Without a key here nothing goes by email, and the page says so
+    if (mailBase) check(done.us === 'sent' && mails.length === 1 && [mails[0].to].flat().join() === adminEmail && Buffer.from(mails[0].attachments[0].content, 'base64').toString('latin1').includes('Josh Test'), `ours goes by email to whoever signed, with the PDF on it (${done.us})`)
+    else check(done.us === 'not_sent', `with no email set up, it says ours didn't go (${done.us})`)
     check(done.partner === 'sent' && sms.length === n + 1 && sms.at(-1).recipients.join() === '233240000099', `their copy goes to their number (${done.partner}; ours by email: ${done.us})`)
     a = await row(boat)
-    check(a.status === 'countersigned' && a.partnership_id === deal.deal && a.copy_status === 'sent' && !!(await one('SELECT signed_on FROM partnership WHERE id = $1', [deal.deal])).signed_on, 'and the day is on the partner\'s page')
+    check(a.status === 'countersigned' && a.partnership_id === deal.deal && a.copy_status === 'sent' && !(await one('SELECT signed_on FROM partnership WHERE id = $1', [deal.deal])).signed_on, 'and it isn\'t written down as a paper one')
     const link = sms.at(-1).message.match(/https?:\/\/\S+/)[0]
     const pdf = await fetch(link).then(async x => ({ status: x.status, type: x.headers.get('content-type'), text: await x.text() }))
     check(pdf.status === 200 && pdf.type === 'application/pdf' && pdf.text.startsWith('%PDF') && pdf.text.includes('Kofi Mensah') && pdf.text.includes('Josh Test') && pdf.text.includes(a.text_hash) && !pdf.text.includes('0000099'), `the link opens the PDF, with both names and the fingerprint (${pdf.status})`)
     check((await admin('GET', `${API}/${a.id}/pdf`)).text.startsWith('%PDF'), 'ours is on the page')
+    await q('UPDATE field_pack SET places = 20 WHERE prospect_id = $1', [boat])
+    r = await publish(product)
+    const asked = (await ama.who('GET', scoutApi(boat))).json
+    check(r.status === 422 && /changed since both signed/.test(r.why) && asked.moved === true && !asked.problem, `terms that changed since aren't sold (${r.status})`)
+    l = await make(ama, boat)
+    check(l.status === 200 && /hasn't signed/.test((await publish(product)).why), 'they are signed again, beside the one on record')
+    const again = await row(boat)
+    check((await admin('POST', `${API}/${again.id}/end`, { note: 'agreement-check', confirm: true })).status === 200 && !(await admin('GET', `${API}/${again.id}/pdf`)).text.includes('[x]') && (await admin('GET', `${API}/${again.id}/pdf`)).text.includes('never in force'), 'one nobody signed has no ticks in its PDF, and says it ended')
+    await q('UPDATE field_pack SET places = 12 WHERE prospect_id = $1', [boat])
+    r = await publish(await draft(deal, 'by-hand'))
+    check(r.status === 422 && /No agreement signed by both/.test(r.why), `another product of the same partner isn't in that schedule, so it stays a draft (${r.status})`)
     r = await publish(product)
     check(r.status === 200, `now it goes on sale (${r.status} ${r.status === 200 ? '' : r.why})`)
 
     console.log('== it never changes')
+    const second0 = await prospect(ama, 'nobody')
+    check(!!(await db.query('TRUNCATE partner_agreement').then(() => null, e => e.message)), 'the database refuses to empty them out')
     const refused = async (sql, params) => db.query(sql, params).then(() => null, e => e.message)
-    for (const [what, sql] of [['its words', 'body = body || \'x\''], ['its price', 'schedule = \'[]\''], ['their name', 'signed_name = \'Ama\''], ['our name', 'countersigned_name = \'Ama\''], ['its state', 'status = \'void\', void_why = \'office\', void_at = now(), countersigned_at = null, countersigned_name = null'], ['its fingerprint', 'text_hash = repeat(\'a\', 64)']]) check(!!await refused(`UPDATE partner_agreement SET ${sql} WHERE id = $1`, [a.id]), `the database refuses a change of ${what}`)
+    for (const [what, sql] of [['its words', 'body = body || \'x\''], ['its price', 'schedule = \'[]\''], ['their name', 'signed_name = \'Ama\''], ['our name', 'countersigned_name = \'Ama\''], ['its state', 'status = \'void\', void_why = \'office\', void_at = now(), countersigned_at = null, countersigned_name = null'], ['its fingerprint', 'text_hash = repeat(\'a\', 64)'], ['who we are in it', 'seller = \'Another\''], ['whose it is', `prospect_id = '${second0}'`]]) check(!!await refused(`UPDATE partner_agreement SET ${sql} WHERE id = $1`, [a.id]), `the database refuses a change of ${what}`)
     check(/kept/.test(await refused('DELETE FROM partner_agreement WHERE id = $1', [a.id]) ?? ''), 'and to delete it')
     check((await admin('POST', `${API}/${a.id}/end`, { note: 'a try', confirm: true })).status === 409, 'the page can\'t end it either')
 
     console.log('== ended, and switched off')
     const second = await prospect(ama, 'second')
-    await signed(ama, second)
+    const own = await make(ama, second)
+    const c2 = await code(own.token)
+    r = await ama.who('POST', `/api/agreement/${own.token}/sign`, { name: 'Kofi Mensah', ticked: await keysOf(own.token), code: c2.code, on: 'own' }, from())
     let b = await row(second)
+    check(r.status === 200 && b.signed_on === 'scout', `signed in as a scout, it is the scout's phone whatever the page says (${b.signed_on})`)
     const p2 = await draft(await partnerDeal('second'), 'second', second)
     check((await put({ signing: 'off' })).status === 200, 'off')
     check((await publish(p2)).status === 422, 'off, a product whose agreement waits for us still stays a draft')
@@ -339,6 +402,8 @@ try {
       const watch = async (ctx) => { const tab = await ctx.newPage(); tab.on('pageerror', x => errors.push(`${size}: ${x.message}`)); return tab }
       const name = `${size}-shop`
       const id = await prospect(ama, name)
+      await rung(id)
+      await partnerDeal(name)
       let tab = await watch(scout)
       await tab.goto(`${H}/scout/82brands`, { waitUntil: 'networkidle' })
       await tab.getByRole('button', { name: new RegExp(`${NAME} ${name}`) }).first().click()
@@ -374,7 +439,7 @@ try {
       check(await signIt.isDisabled(), `${size}: nothing is signed for us by one tap`)
       await looksFine(tab, 'reading and signing')
       await tab.getByText('Choose the partner').click()
-      await tab.getByRole('option', { name: new RegExp(`${NAME} boat Ltd`) }).click()
+      await tab.getByRole('option', { name: new RegExp(`${NAME} ${name} Ltd`) }).click()
       await tab.getByLabel('Your full name').fill('Josh Test')
       await tab.getByRole('checkbox', { name: /I have read it/ }).click()
       await signIt.click()
@@ -382,18 +447,28 @@ try {
       check((await row(id)).status === 'countersigned', `${size}: we signed it from the page`)
       for (const ctx of [office, scout, partner]) await ctx.close()
     }
+    if (process.env.KEEP_SIGN) {
+      leftOpen = await prospect(ama, 'kept')
+      leftScout = ama.id
+      const k = await make(ama, leftOpen)
+      check(k.status === 200, `one left open for Lighthouse (${k.status})`)
+      writeFileSync('.sign-page', k.json.link)
+    }
     check(!errors.length, `no errors on any page (${errors.join('; ') || 'none'})`)
   })
 
   console.log('== what is written down')
+  const whys = (await q(`SELECT facts->>'why' AS why, facts->>'was' AS was FROM activity_event WHERE action = 'agreement.ended' AND at >= $1`, [started])).map(e => `${e.why ?? ''}:${e.was ?? ''}`)
+  check(['replaced:open', 'changed:open', ':signed'].every(x => whys.includes(x)), `why each one ended is there (${[...new Set(whys)]})`)
   const events = await q(`SELECT action, facts::text AS facts, level FROM activity_event WHERE action LIKE 'agreement.%' AND at >= $1`, [started])
   check(['opened', 'code_sent', 'code_wrong', 'refused', 'signed', 'countersigned', 'copy_sent', 'ended', 'scout_number'].every(x => events.some(e => e.action === `agreement.${x}`)), `each thing done is an event (${[...new Set(events.map(e => e.action))].length})`)
   check(events.every(e => e.level === 'platform') && !events.some(e => /24 ?000|Kofi|Josh|Agreement /.test(e.facts ?? '')), 'for sys-admins alone, with no name or number in it')
   const typed = await q(`SELECT w.reason FROM activity_words w JOIN activity_event e ON e.id = w.event_id WHERE e.action = 'agreement.ended' AND e.at >= $1`, [started])
-  check(!typed.some(w => /0099/.test(w.reason ?? '')), 'nor in the words beside it')
+  check(typed.length > 0 && !typed.some(w => /0099/.test(w.reason ?? '')), 'nor in the words beside it')
   if (SERVER_LOG) {
     const log = readFileSync(SERVER_LOG, 'utf8')
     check(!log.includes(NAME) && !log.includes('240000099') && !log.includes('Kofi Mensah') && !sms.some(m => log.includes(m.message.slice(0, 6))), 'nor in the server\'s log, and no code')
+    check(log.includes('/sign/…') && tokens.filter(Boolean).every(t => !log.includes(t)) && !/\/sign\/copy\/[\w-]/.test(log), 'and no link that opens one')
   }
 }
 catch (e) {
@@ -402,21 +477,27 @@ catch (e) {
 }
 finally {
   await browser?.close().catch(() => {})
+  const keep = leftOpen
   const gone = async (sql, params) => q(sql, params).catch(e => console.error(`left behind: ${e.message}`))
   await gone('ALTER TABLE partner_agreement DISABLE TRIGGER partner_agreement_fixed')
-  await gone('DELETE FROM partner_agreement WHERE party LIKE $1', [`${NAME}%`])
+  await gone('DELETE FROM partner_agreement WHERE party LIKE $1 AND ($2::uuid IS NULL OR prospect_id IS DISTINCT FROM $2)', [`${NAME}%`, keep || null])
   await gone('ALTER TABLE partner_agreement ENABLE TRIGGER partner_agreement_fixed')
+  // Left for Lighthouse: its business, its area and its scout stay with it, and signing stays on
+  if (keep) { prospects.splice(prospects.indexOf(keep), 1); users.splice(users.indexOf(leftScout), 1) }
   await gone('DELETE FROM scout_pay_line WHERE prospect_id = ANY($1)', [prospects])
   await gone('DELETE FROM field_prospect WHERE id = ANY($1)', [prospects])
-  if (area) { await gone('DELETE FROM field_area_scout WHERE area_id = $1', [area]); await gone('DELETE FROM field_area WHERE id = $1', [area]) }
+  if (area && !keep) { await gone('DELETE FROM field_area_scout WHERE area_id = $1', [area]); await gone('DELETE FROM field_area WHERE id = $1', [area]) }
   await gone('DELETE FROM atlas_entry WHERE name LIKE $1', [`${NAME}%`])
   await gone('DELETE FROM product WHERE id = ANY($1)', [productIds])
   await gone('DELETE FROM partnership WHERE partner_organization_id = ANY($1)', [partners])
   await gone('DELETE FROM organization WHERE id = ANY($1)', [partners])
-  await gone(`DELETE FROM platform_setting WHERE key = 'rules.agreements'`)
-  await gone(`DELETE FROM setting_change WHERE key = 'rules.agreements'`)
+  if (!keep) {
+    await gone(`DELETE FROM platform_setting WHERE key = 'rules.agreements'`)
+    await gone(`DELETE FROM setting_change WHERE key = 'rules.agreements'`)
+  }
   await gone('DELETE FROM "user" WHERE id = ANY($1)', [users])
   texts.close()
+  mail.close()
   await db.end()
 }
 console.log(failures.length ? `\n${failures.length} FAILED` : '\nAll agreement checks passed')

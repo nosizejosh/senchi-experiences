@@ -49,6 +49,7 @@ async function open(id: string) {
     name.value = ''
     deal.value = undefined
     sure.value = false
+    sameOne.value = false
     ending.value = false
     note.value = ''
     showing.value = true
@@ -56,19 +57,25 @@ async function open(id: string) {
   catch (e) { toast.add({ title: 'It didn\'t open', description: fetchProblem(e).message, color: 'error' }) }
 }
 const deals = computed(() => (one.value?.deals ?? []).map(d => ({ value: d.id, label: `${d.partner}, for ${d.host}` })))
+const chosen = computed(() => one.value?.deals.find(d => d.id === deal.value))
+const sameOne = ref(false)
+watch(deal, () => { sameOne.value = false })
 const inTheWay = computed(() => {
   const a = one.value
   if (!a || a.status !== 'signed') return null
   if (!data.value?.open) return 'Signing isn\'t switched on, below.'
   if (!a.intact) return 'These words aren\'t the ones that were signed. End this one.'
   if (a.changed) return `Something changed since they signed: ${a.changed}. End this one, and have them sign again.`
+  if (a.unknown.length) return `Add the own number of ${a.unknown.join(', ')} first, under Scouts' own numbers. Until then nobody can say the code didn't go to a scout.`
+  if (!a.rang) return 'We haven\'t rung them on the number the code went to. Do that first, in Packs to check.'
   if (!a.mayCountersign) return 'You brought this partner, so somebody else signs.'
+  if (chosen.value?.apart.length) return null
   return deals.value.length ? null : 'Add the partner in Catalogue first, with an agreement in force and paid by net rate.'
 })
 async function sign() {
   const a = one.value!
-  const words = (r: { partner: string }) => r.partner === 'sent' ? 'Signed by both. Their copy is on its way' : 'Signed by both. Their copy didn\'t go: send it from here'
-  if (await send(() => $fetch<{ partner: string }>(`/api/admin/agreements/${a.id}/countersign`, { method: 'POST', body: { name: name.value, partnershipId: deal.value, expectHash: a.textHash, confirm: true } }), words)) await open(a.id)
+  const words = (r: { partner: string, us: string }) => `Signed by both. ${r.partner === 'sent' ? 'Their copy is on its way' : 'Their copy didn\'t go: send it from here'}${r.us === 'sent' ? '' : '. Ours didn\'t go by email: tap PDF'}`
+  if (await send(() => $fetch<{ partner: string, us: string }>(`/api/admin/agreements/${a.id}/countersign`, { method: 'POST', body: { name: name.value, partnershipId: deal.value, expectHash: a.textHash, otherName: sameOne.value, confirm: true } }), words)) await open(a.id)
 }
 const ending = ref(false)
 const note = ref('')
@@ -83,6 +90,7 @@ function change(s: AgreementOffice['scouts'][number]) {
   phone.value = s.phone ?? ''
   scout.value = s
 }
+const forget = (id: string) => send(() => $fetch(`/api/admin/agreements/scouts/${id}`, { method: 'PUT', body: { phone: null } }), 'Numbers forgotten')
 async function savePhone() {
   if (await send(() => $fetch(`/api/admin/agreements/scouts/${scout.value!.id}`, { method: 'PUT', body: { phone: phone.value.trim() || null } }), 'Number saved')) scout.value = null
 }
@@ -96,8 +104,8 @@ async function savePhone() {
     </div>
     <UAlert v-if="error" color="error" variant="subtle" title="This didn't load" :description="asApiError(error)?.data?.statusMessage ?? 'Try again in a moment.'" />
     <template v-else-if="data">
-      <UAlert v-if="!data.open" color="neutral" variant="subtle" icon="i-lucide-signature" title="Signing on a phone is off" :description="data.switchedOn && !data.lawyer ? 'It is switched on, and waits for the lawyer\'s yes, below.' : 'Leave it off until the lawyer has said the words, and this way of signing, are enough. Until then sign on paper, and put the day on the partner\'s page.'" />
-      <UAlert v-else-if="data.drafts" color="warning" variant="subtle" icon="i-lucide-triangle-alert" title="The words are a draft" description="A lawyer hasn't read them yet. Use this to try it out, not to sign with a real partner." />
+      <UAlert v-if="!data.open" color="neutral" variant="subtle" icon="i-lucide-signature" title="Signing on a phone is off" :description="data.switchedOn && data.draft ? 'It is switched on, and waits for words that aren\'t a draft: a new version, once the lawyer has read them.' : data.switchedOn ? 'It is switched on, and waits for the lawyer\'s yes, below.' : 'Leave it off until the lawyer has said the words, and this way of signing, are enough. Until then sign on paper, and put the day on the partner\'s page.'" />
+      <UAlert v-else-if="data.draft" color="warning" variant="subtle" icon="i-lucide-triangle-alert" title="The words are a draft" description="A lawyer hasn't read them yet. Use this to try it out, not to sign with a real partner." />
 
       <UCard>
         <p v-if="!data.agreements.length" class="text-sm text-muted">None yet. A scout opens one from a business's page once its pack is filled.</p>
@@ -128,6 +136,16 @@ async function savePhone() {
         </ul>
       </UCard>
 
+      <UCard v-if="data.left.length">
+        <template #header>
+          <h2 class="font-semibold text-highlighted">No longer scouts</h2>
+          <p class="text-sm text-muted">We still refuse their numbers. Forget one when you don't need to any more.</p>
+        </template>
+        <ul class="divide-y divide-default" aria-label="No longer scouts">
+          <li v-for="s in data.left" :key="s.id" class="flex items-center gap-3 py-3 first:pt-0 last:pb-0"><span class="min-w-0 flex-1 break-words text-highlighted">{{ s.name }}</span><UButton label="Forget" :aria-label="`Forget the numbers of ${s.name}`" size="sm" color="neutral" variant="outline" :loading="busy" @click="forget(s.id)" /></li>
+        </ul>
+      </UCard>
+
       <AdminRuleSettings group="agreements" @saved="refresh" />
     </template>
 
@@ -135,7 +153,7 @@ async function savePhone() {
       <template #body>
         <div v-if="one" class="space-y-6">
           <section class="space-y-1 text-sm" aria-label="Who signed">
-            <p v-if="one.signedAt"><b>{{ one.signedName }}</b> signed for {{ one.party }}, {{ when(one.signedAt) }}, {{ one.signedOn === 'scout' ? 'on the scout\'s phone' : 'on a phone of their own' }}. The code went to {{ one.phone }}.</p>
+            <p v-if="one.signedAt"><b>{{ one.signedName }}</b> signed for {{ one.party }}, {{ when(one.signedAt) }}, {{ one.signedOn === 'scout' ? 'on the scout\'s phone' : 'from the link sent to them' }}. The code went to {{ one.phone }}.</p>
             <p v-else>Not signed. The code goes to {{ one.phone }}.</p>
             <p v-if="one.countersignedAt"><b>{{ one.countersignedName }}</b> signed for us, {{ when(one.countersignedAt) }}, for {{ one.partner ?? 'a partner since removed' }}.</p>
             <p v-if="one.scout" class="text-muted">Brought by {{ one.scout }}. Version {{ one.version }}{{ one.draft ? ', a draft' : '' }}.</p>
@@ -155,9 +173,11 @@ async function savePhone() {
             <p v-if="inTheWay" class="text-sm text-warning">{{ inTheWay }}</p>
             <template v-else>
               <UFormField label="Whose agreement in Catalogue is it?" name="deal"><USelectMenu v-model="deal" :items="deals" value-key="value" placeholder="Choose the partner" class="w-full" /></UFormField>
+              <p v-if="chosen?.apart.length" class="text-sm text-warning">Their agreement in Catalogue says something else on {{ chosen.apart.join(' and ') }}. Put that right on their page first.</p>
+              <UCheckbox v-else-if="chosen?.otherName" v-model="sameOne" :label="`${one.party} signed. ${chosen.partner} is the same business.`" />
               <UFormField label="Your full name" name="name"><UInput v-model="name" autocomplete="off" maxlength="100" class="w-full" /></UFormField>
               <UCheckbox v-model="sure" label="I have read it, and I can sign for us. This can't be undone." />
-              <UButton label="Sign it" :disabled="!sure || !deal || !signerName(name)" :loading="busy" @click="sign" />
+              <UButton label="Sign it" :disabled="!sure || !chosen || !!chosen.apart.length || (chosen.otherName && !sameOne) || !signerName(name)" :loading="busy" @click="sign" />
             </template>
           </section>
           <section v-if="ending" class="space-y-3 border-t border-default pt-4" aria-label="End it">
@@ -176,7 +196,7 @@ async function savePhone() {
     </USlideover>
 
     <UModal :open="!!scout" :title="`${scout?.name ?? ''}'s own number`" description="Only sys-admins see it." @update:open="v => { if (!v) scout = null }">
-      <template #body><UFormField label="Mobile number" name="phone" help="Empty takes it off, and then no partner of theirs can sign on a phone."><UInput v-model="phone" type="tel" autocomplete="off" maxlength="40" class="w-full" /></UFormField></template>
+      <template #body><UFormField label="Mobile number" name="phone" help="Ring it first, so you know it is theirs. One they had before stays refused. Empty takes it off, and then no partner of theirs can sign on a phone."><UInput v-model="phone" type="tel" autocomplete="off" maxlength="40" class="w-full" /></UFormField></template>
       <template #footer><div class="flex w-full justify-end gap-2"><UButton label="Not now" color="neutral" variant="ghost" @click="scout = null" /><UButton label="Save" :loading="busy" @click="savePhone" /></div></template>
     </UModal>
   </div>

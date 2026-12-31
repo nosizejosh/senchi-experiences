@@ -81,9 +81,9 @@ Decisions D505 and D506 (#1105). The files are `agreement*` in `layers/field/`; 
 
 | File | What |
 | --- | --- |
-| `shared/utils/agreementText.ts` | the words, by version. Never edit one: add the next, and its fingerprint to `agreement.test.ts` |
+| `shared/utils/agreementText.ts` | the words, by version, with whether they are a draft and what they say in numbers (`termsApart()`). The page a partner reads never loads it. Never edit one: add the next, and its fingerprint to `agreement.test.ts` |
 | `shared/utils/agreement.ts` | pure: the schedule from the pack, the body, what the fingerprint is of, the name, the PDF's lines |
-| `server/utils/agreement.ts` | the switch, links, whose numbers are ours, `changedSince()` |
+| `server/utils/agreement.ts` | the switch, links, whose numbers are ours, `changedSince()`, `packMoved()` |
 | `server/utils/agreementMake.ts` | the scout's: what is in the way, a new link |
 | `server/utils/agreementSign.ts` | the partner's: the page, the code, the signature |
 | `server/utils/agreementOffice.ts` | ours: the list, countersigning, the PDF, copies, scouts' numbers |
@@ -94,13 +94,19 @@ Decisions D505 and D506 (#1105). The files are `agreement*` in `layers/field/`; 
 - **Nothing to steal in the table:** a link is the row's id and an HMAC (`agreementToken()`), one kind to sign with and one that opens the copy. A code is kept only as an HMAC tied to its agreement.
 - **Counted in the database,** each in one statement: a code before it is sent, a try before it is compared. Requests at once can't pass a limit.
 - **`changedSince()`** is asked before a code goes, before they sign and before we do. It compares the pack's schedule now with the one in the row.
-- **`partner_agreement_fixed`**, a trigger: the words, the schedule, the name of the business, the number and the fingerprint never change; a signature never changes; one both signed never changes and is never deleted. Ids of people and businesses may go null when they are deleted.
+- **`partner_agreement_fixed`**, a trigger: the words, the schedule, who we were, the name of the business, the number and the fingerprint never change; only an open one is signed, only a signed one countersigned; a signature never changes; one both signed never changes and is never deleted; an ended one stays as it ended. A business or a scout may go null when it is deleted, never become another. `partner_agreement_kept` refuses to empty the table.
+- **Locks:** the business (`field_prospect`) first, then its agreement: `makeAgreement()`, `countersign()` and `clear()` alike. So a pack being saved is waited for, and seen.
+- **Our call's number** is kept on `field_verify.called_phone`; `countersign()` asks for one that passed on the agreement's number.
+- **A scout's numbers** are all kept (`scout_phone`, one `current`), and each is refused. Forgetting them is only for somebody who isn't a scout any more.
+- **Its links are keys:** masked in the access log (`server/middleware/0.common.ts`), left out of the guest worker's kept pages (`pwa-options.ts`) and sent `no-store` (`/sign/**` in `nuxt.config.ts`).
+- **Whose phone:** `signed_on` is `scout` when somebody of ours was signed in on it, or the scout's page opened it. Otherwise it says only that it came by the link.
+- **The nightly clear-out** counts an agreement as something done with a business (`prospectLast`).
 - **RLS** is on for both tables with no policy.
 - **After signing** the link says only that it was signed.
 
 ## Going on sale
 
-`products/[id].patch.ts` is the one place that puts a product on sale, and it asks `agreementBlocks()` when a product goes on. The product's page and the list ask it too, for what isn't on sale. It reads the unsigned agreement of the business the product came from (`field_verify.product_id`) first, whatever the switch says; then, while signing is on, whether the partner has one signed by both, here or on paper (`partnership.signed_on` or `agreement_file_id`).
+`products/[id].patch.ts` is the one place that puts a product on sale, and it asks `agreementBlocks()` when a product goes on. The product's page and the list ask it too, for what isn't on sale. A product from a pack (`field_verify.product_id`) goes by its business's newest agreement that hasn't ended, whatever the switch says: open or signed blocks it, and so does one both signed when the pack says something else now (`packMoved()`). Any other product of a partner needs, while signing is on, the paper one (`partnership.signed_on` or `agreement_file_id`). Countersigning writes neither of those.
 
 ## Routes
 
@@ -114,8 +120,8 @@ Decisions D505 and D506 (#1105). The files are `agreement*` in `layers/field/`; 
 
 ## Events
 
-`agreement.opened`, `.code_sent`, `.code_wrong`, `.refused` (one of our numbers), `.signed`, `.countersigned`, `.copy_sent`, `.ended`, `.scout_number`. Platform only, by id: never a name, a number or a code.
+`agreement.opened`, `.code_sent`, `.code_wrong`, `.refused` (one of our numbers), `.signed`, `.countersigned`, `.copy_sent`, `.ended` (with `why` and `was`), `.scout_number`, `.read` (who opened one). Platform only, by id: never a name, a number or a code.
 
 ## Checking it
 
-`tests/unit/field/agreement.test.ts`; `scripts/agreement-check.mjs` (smoke, payments group; it answers as the SMS company; `SHOTS=<folder>`); `one-way-doors.test.ts`; `scripts/rls-cross-tenant.mjs`.
+`tests/unit/field/agreement.test.ts`; `scripts/agreement-check.mjs` (smoke: payments, and lighthouse-trips, where `KEEP_SIGN=1` leaves one open for Lighthouse; it answers as the SMS company, and as Resend with `RESEND_BASE_URL`; `SHOTS=<folder>`); `one-way-doors.test.ts`; `scripts/rls-cross-tenant.mjs`.
