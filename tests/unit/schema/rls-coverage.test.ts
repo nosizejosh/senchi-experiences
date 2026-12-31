@@ -118,6 +118,12 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
+  it.each(['ad_campaign', 'ad_spend'])('what ads sell and cost, %s, has RLS on and no policy: the server reads it, for sys-admins (D501, D502)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
   it.each(['corrective_action', 'corrective_action_event', 'corrective_review', 'corrective_rule_day', 'corrective_look'])('the corrective actions\' table %s has RLS on and no policy: the server reads it, for sys-admins (D478)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
