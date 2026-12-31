@@ -78,6 +78,10 @@ Unknown slugs and drafts are 404. Bad parameters are 400 with a sentence saying 
 - **Counted:** each tool call adds one to the month's `mcp` count for the assistant its user agent names (#413, D113; Measuring assistants, below).
 - **Not yet:** the listing in the MCP registry, which needs the site's own domain (#460).
 
+## The other MCP server
+
+`/api/ops/mcp` is for 82Brands' own desks, by token, and is no part of this API ([89](89-ops-api.md)).
+
 ## Not yet
 
 Agent-payment protocols (#121). The agent path's smoke check is `scripts/agent-check.mjs` ("Agent booking path through the public API (#119)").

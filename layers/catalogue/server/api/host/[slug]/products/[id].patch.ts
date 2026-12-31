@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
 import { partnership, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { huntProductProblem } from '~~/layers/trails/server/utils/huntTicketGuard'
 import { trace } from '~~/layers/activity/server/utils/trace'
 import { PERCENT_RULES, percentProblem, scaleProblem } from '../../../../../shared/utils/percentRules'
 import { agreedPrices, keepUnitChange, lockCardCompanies } from '../../../../../../booking/server/utils/rateCards'
@@ -188,6 +189,10 @@ export default defineEventHandler(async (event) => {
   if (next.ride && next.ride.length < 2) throw createError({ statusCode: 400, statusMessage: 'Name the ride, such as "Ride back to Accra"' })
   if (next.ride && !next.maxGuests) throw createError({ statusCode: 400, statusMessage: 'Say how many people the vehicle takes (Max guests), so guests can choose it' })
   if (next.airportPickup && next.airportDropoff) throw createError({ statusCode: 400, statusMessage: 'A pick-up and a drop-off are two products, so each has its own price and flight' })
+
+  // A public hunt on sale keeps how it was sold, and a sponsor's name never gets onto bookings (#1114)
+  const huntWrong = await huntProductProblem(db, p, next)
+  if (huntWrong) throw createError({ statusCode: 409, statusMessage: huntWrong })
 
   // Paystack's fee from System → Payments (#659)
   const fee = feeRate(await rulesNow(PAYSTACK_RULES))

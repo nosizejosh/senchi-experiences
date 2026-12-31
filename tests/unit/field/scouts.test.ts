@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { orgsNamed } from '../../../server/utils/teamGate'
 import { isRoleAtLeast, isScoutRole, isTeamRole, roleMay, statement, TEAM_ROLES } from '../../../server/utils/permissions'
 import { RESERVED_SLUGS } from '../../../server/utils/orgSlug'
 import { areaFor, categoryName, checkProspect, FIRST_CATEGORIES, parsePin, phoneTime, sameProspect, statusAfter, type ScoutArea } from '../../../layers/field/shared/utils/scouts'
+import { kindFor, STARTER_KINDS } from '../../../layers/field/shared/utils/starter'
+import { SCOUT_ICONS } from '../../../layers/field/app/utils/scoutIcons'
 
 /** Scouts (#1102, D441, D442): who counts as the team, and the rules the server and the phone share */
 const root = join(__dirname, '../../..')
@@ -102,9 +104,31 @@ describe('what a scout types', () => {
     expect(checkProspect({ ...p, category: 'wellness' }, [{ ...wellness, retired: true }])).toHaveProperty('fields')
     expect([categoryName('water', FIRST_CATEGORIES), categoryName('wellness', FIRST_CATEGORIES)]).toEqual(['On the water', 'Something else'])
   })
-  it('the first eight are the ones the migration makes', () => {
-    const sql = readFileSync(join(root, 'supabase/migrations/0152_atlas.sql'), 'utf8')
+  it('lists nine kinds, Places to stay the last (#1318, D486)', () => {
+    expect(FIRST_CATEGORIES.map(c => [c.key, c.name])).toEqual([['water', 'On the water'], ['craft', 'Craft'], ['food', 'Food'], ['farm', 'Farm'], ['culture', 'Culture'], ['nature', 'Nature'], ['nightlife', 'Nightlife'], ['play', 'Play'], ['stay', 'Places to stay']])
+  })
+  it('the first nine are the ones the migrations make', () => {
+    const dir = join(root, 'supabase/migrations')
+    // The second by its name alone: a number is a count, and changes when a chain is renumbered (D424)
+    const stay = readdirSync(dir).find(f => f.endsWith('_places_to_stay_kind.sql'))!
+    const sql = ['0152_atlas.sql', stay].map(f => readFileSync(join(dir, f), 'utf8')).join('\n')
     for (const [i, c] of FIRST_CATEGORIES.entries()) expect(sql).toContain(`('${c.key}', '${c.name}', ${i + 1})`)
+  })
+  it('each of them has a drawing of its own', () => {
+    for (const c of FIRST_CATEGORIES) expect(Object.keys(SCOUT_ICONS), c.key).toContain(c.key)
+  })
+  it('starting from a hotel, guest house or resort, Places to stay is chosen already (#1318)', () => {
+    for (const kind of ['tourism.hotel', 'tourism.guest_house', 'tourism.resort']) expect(kindFor(STARTER_KINDS[kind]!.use, FIRST_CATEGORIES), kind).toBe('stay')
+    // What else could sell with us doesn't say which kind it is
+    for (const use of ['see', 'market'] as const) expect(kindFor(use, FIRST_CATEGORIES), use).toBe('')
+    expect(kindFor(undefined, FIRST_CATEGORIES)).toBe('')
+  })
+  it('chooses only a kind that is offered: not a retired one, nor one a phone hasn\'t heard of; one added by hand under the name counts', () => {
+    const eight = FIRST_CATEGORIES.slice(0, 8)
+    expect(kindFor('stay', eight)).toBe('')
+    expect(kindFor('stay', [...eight, { key: 'stay', name: 'Lodging', retired: true }])).toBe('')
+    expect(kindFor('stay', [...eight, { key: 'stay', name: 'Lodging', retired: false }])).toBe('stay')
+    expect(kindFor('stay', [...eight, { key: 'places-to-stay', name: 'places to stay', retired: false }])).toBe('places-to-stay')
   })
   it('reads a pin as Google Maps copies it', () => {
     expect(parsePin('6.20361, 0.08912')).toEqual({ lat: 6.20361, lng: 0.08912 })

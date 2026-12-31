@@ -6,7 +6,7 @@ audience: [sys-admin]
 
 # 77 The atlas
 
-**System → Atlas** holds every experience 82Brands knows of, from something a driver mentioned to what guests book today (#1109). Only sys-admins see it. Guests, hosts, partners and scouts never do.
+**System → Atlas** holds every experience 82Brands knows of, from something a driver mentioned to what guests book today (#1109). Only sys-admins see it. Guests, hosts, partners and scouts never do. Names it might want wait in **System → Atlas leads**: [Leads](#leads-what-the-atlas-might-want).
 
 ## What each area has
 
@@ -56,4 +56,29 @@ Merging loses nothing. An entry's page lists everyone who told us, and **Separat
 
 ## Kinds
 
-Add, rename or retire a kind at the bottom of the page. A new one reaches a scout's phone the next time it is online. A retired one keeps what is in it, and nobody can choose it any more.
+There are nine to begin with, **On the water** to **Places to stay**, and the grid asks every open area for each of them. Add, rename or retire a kind at the bottom of the page. A new one reaches a scout's phone the next time it is online. A retired one keeps what is in it, and nobody can choose it any more.
+
+## Leads: what the atlas might want
+
+**System → Atlas leads** collects names worth sending a scout to, and asks you about each (#1111). It is off until you switch it on, at the bottom of the page. Nothing there is in the atlas until you say yes.
+
+They come from three places:
+
+- **Pages you paste.** Open a tourism register, a list of places or a festival calendar yourself, tap **Paste a page**, and paste its words with its address. The Supply desk reads what waits each night at about 05:20, or when you tap **Look now**. The app never opens the address. Paste only pages anyone can open without signing in, where the site allows it. A page over 12,000 characters goes in parts. Its words are deleted once read, or after 30 days by default if nobody read them. Say if it is worth pasting again, and the list tells you when.
+- **What guests look for.** When the AI helper searches for something on our list of things to do and we have none, it is counted. So are things on that list guests with a paid booking wished for, such as fishing, and how many asked to be told when an occasion opens. A thing becomes a lead once three guests looked for it, or three wished for it (by default). Until then you see only how many such things there are, and how many guests looked for something that isn't on our list. Their own words are never kept.
+- **A desk outside the app,** if you gave it the token for that ([Ops access](89-ops-access.md)).
+
+The Supply desk needs its own switch on too: **System → AI desks**. Without it, what guests look for is still counted.
+
+### Yes or no
+
+Each lead says why it is there. One from a page has the page's own words and its link: compare them before you answer.
+
+- **Add to the atlas.** Put the name right, choose what it is and roughly where. It is in the atlas as **Heard of**, until a scout finds it.
+- **No**, and why. It isn't proposed again. **Answered lately** has **Put back**.
+
+"The atlas has … Is it the same one?" means the names are alike. If it is the same, say **No**, **We have it already**.
+
+### Month by month
+
+What was proposed, what you added and turned down, and what guests wanted that isn't on sale. Last month's is kept from the first night of the next, and the Supply desk leaves you a task to read it. Who looked is forgotten after 35 days by default. The report keeps the things and their numbers.

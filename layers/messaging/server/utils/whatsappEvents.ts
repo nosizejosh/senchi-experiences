@@ -12,6 +12,7 @@ import { scrubContact } from '../../../concierge/shared/utils/concierge'
 import { CHAT_LINES, stopWord, type Notice } from '../../shared/utils/webhookNotice'
 import { dutyPersonAt, takeByTap } from '../../../tripdays/server/utils/dutyCalls'
 import { readDutyTap } from '../../../tripdays/shared/utils/dutyOrder'
+import { noteComeBackReply } from './comeBackSend'
 import { answerPartnerTap, partnerPage } from './partnerReplies'
 import { answerGuest, chatFor, noteStop } from './whatsappChats'
 
@@ -41,6 +42,8 @@ export async function storeNotices(notices: Notice[]): Promise<number> {
       const partners = n.from.startsWith('+') ? (await db.select({ id: partnerProfile.organizationId }).from(partnerProfile).where(eq(partnerProfile.whatsappContact, n.from))).map(p => p.id) : []
       const stop = stopWord(n.text)
       if (stop) await setStop(n.from, stop)
+      // Anything somebody writes but START ends the come-back rule it answers, a partner's own words too (#1099). A tap answers an ask, never that
+      if (stop !== 'start' && !n.payload) await noteComeBackReply(n.from, n.contextId, stop === 'stop')
       // A partner's tap, or a message WhatsApp Web sent without its button: the stops are theirs, not a guest's chat
       if (call && onDuty) data = { type: 'duty', personId: onDuty, callId: call }
       else if (partners.length && (n.payload || stop || n.media === 'unsupported')) data = { type: 'partner', partnerIds: partners, payload: n.payload, contextId: n.contextId, stop }

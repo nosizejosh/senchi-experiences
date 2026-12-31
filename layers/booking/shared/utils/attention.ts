@@ -67,6 +67,13 @@ const UNTOLD_WORDS = {
   next: 'Tell them yourself, as it says above. Then see why email is refused: Resend\'s log has the reason.'
 }
 
+/** A public hunt that had too few players or was called off, and a booking the site couldn't settle by itself (#1114, D517): known by its key */
+const HUNT_TICKET = /^hunt_ticket(?:_late)?:/
+const HUNT_TICKET_WORDS = {
+  title: 'A hunt\'s ticket needs a person',
+  next: 'Open the booking in the back office and do what it says above: change its day, cancel it with a full refund, or refund the hunt\'s part by hand. Tell the guest.'
+}
+
 /** Under GH₵1, which Paystack never sends (#981, D390): raised by whatever owed it, known by its words */
 const SMALL_WORDS = {
   title: 'A refund is too small for Paystack',
@@ -74,7 +81,7 @@ const SMALL_WORDS = {
 }
 
 export function attentionMessage(a: { kind: string, dedupeKey?: string | null, bookingCode: string | null, reference: string | null, amountPesewas: number | null, detail: string }, link: string) {
-  const unclear = a.detail.includes(TOO_SMALL) ? SMALL_WORDS : UNCLEAR.test(a.dedupeKey ?? '') ? UNCLEAR_WORDS : UNMATCHED.test(a.dedupeKey ?? '') ? UNMATCHED_WORDS : CARD_RETURN.test(a.dedupeKey ?? '') ? CARD_RETURN_WORDS : UNTOLD.test(a.dedupeKey ?? '') ? UNTOLD_WORDS : null
+  const unclear = a.detail.includes(TOO_SMALL) ? SMALL_WORDS : UNCLEAR.test(a.dedupeKey ?? '') ? UNCLEAR_WORDS : UNMATCHED.test(a.dedupeKey ?? '') ? UNMATCHED_WORDS : CARD_RETURN.test(a.dedupeKey ?? '') ? CARD_RETURN_WORDS : UNTOLD.test(a.dedupeKey ?? '') ? UNTOLD_WORDS : HUNT_TICKET.test(a.dedupeKey ?? '') ? HUNT_TICKET_WORDS : null
   const title = unclear?.title ?? TITLES[a.kind] ?? 'Money needs attention'
   const what = [a.bookingCode, a.reference && a.reference !== a.bookingCode ? a.reference : null, a.amountPesewas != null ? cedis(a.amountPesewas) : null].filter(Boolean).join(' · ')
   return {

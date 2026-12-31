@@ -1,6 +1,6 @@
 {
-  "id": "a0d8b906-8b83-45be-9b4c-f51a5b49f321",
-  "prevId": "50c26f5b-1390-4b2e-978c-b93bb7a6fb8d",
+  "id": "6bffea43-990d-4cbe-a702-2856de4ca15f",
+  "prevId": "ffc20022-e72b-4351-a722-15a60c8c086f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6890,6 +6890,13 @@
           "notNull": true,
           "default": 0
         },
+        "organiser_reward_pesewas": {
+          "name": "organiser_reward_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "in_stay_pesewas": {
           "name": "in_stay_pesewas",
           "type": "integer",
@@ -7274,6 +7281,10 @@
         "booking_discount_check": {
           "name": "booking_discount_check",
           "value": "\"booking\".\"discount_pesewas\" >= 0 and (\"booking\".\"discount_pesewas\" = 0 or \"booking\".\"promo_code\" is not null)"
+        },
+        "booking_organiser_reward_check": {
+          "name": "booking_organiser_reward_check",
+          "value": "\"booking\".\"organiser_reward_pesewas\" between 0 and \"booking\".\"discount_pesewas\""
         },
         "booking_attribution_check": {
           "name": "booking_attribution_check",
@@ -13726,12 +13737,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "scout_id": {
-          "name": "scout_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "share_kind": {
           "name": "share_kind",
           "type": "text",
@@ -13805,19 +13810,6 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
-        },
-        "affiliate_scout_id_user_id_fk": {
-          "name": "affiliate_scout_id_user_id_fk",
-          "tableFrom": "affiliate",
-          "tableTo": "user",
-          "columnsFrom": [
-            "scout_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -13835,13 +13827,6 @@
           "columns": [
             "organiser_id"
           ]
-        },
-        "affiliate_scout_id_unique": {
-          "name": "affiliate_scout_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "scout_id"
-          ]
         }
       },
       "policies": {},
@@ -13849,10 +13834,6 @@
         "affiliate_one_kind_check": {
           "name": "affiliate_one_kind_check",
           "value": "\"affiliate\".\"organiser_id\" is null or \"affiliate\".\"partner_organization_id\" is null"
-        },
-        "affiliate_scout_check": {
-          "name": "affiliate_scout_check",
-          "value": "\"affiliate\".\"scout_id\" is null or (\"affiliate\".\"organiser_id\" is null and \"affiliate\".\"partner_organization_id\" is null)"
         },
         "affiliate_slug_check": {
           "name": "affiliate_slug_check",
@@ -18024,6 +18005,202 @@
       },
       "isRLSEnabled": false
     },
+    "public.come_back": {
+      "name": "come_back",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rule": {
+          "name": "rule",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "person_hash": {
+          "name": "person_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "due_on": {
+          "name": "due_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'waiting'"
+        },
+        "claimed_at": {
+          "name": "claimed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "tried_at": {
+          "name": "tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stopped_at": {
+          "name": "stopped_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "come_back_waiting_idx": {
+          "name": "come_back_waiting_idx",
+          "columns": [
+            {
+              "expression": "claimed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"come_back\".\"state\" = 'waiting'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "come_back_person_idx": {
+          "name": "come_back_person_idx",
+          "columns": [
+            {
+              "expression": "person_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "come_back_run_idx": {
+          "name": "come_back_run_idx",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "come_back_organization_id_organization_id_fk": {
+          "name": "come_back_organization_id_organization_id_fk",
+          "tableFrom": "come_back",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "come_back_booking_id_booking_id_fk": {
+          "name": "come_back_booking_id_booking_id_fk",
+          "tableFrom": "come_back",
+          "tableTo": "booking",
+          "columnsFrom": [
+            "booking_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "come_back_run_id_rule_run_id_fk": {
+          "name": "come_back_run_id_rule_run_id_fk",
+          "tableFrom": "come_back",
+          "tableTo": "rule_run",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "come_back_person_once": {
+          "name": "come_back_person_once",
+          "nullsNotDistinct": false,
+          "columns": [
+            "rule",
+            "person_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "come_back_state_check": {
+          "name": "come_back_state_check",
+          "value": "\"come_back\".\"state\" in ('waiting', 'sent', 'held', 'failed', 'dropped')"
+        },
+        "come_back_words_check": {
+          "name": "come_back_words_check",
+          "value": "\"come_back\".\"rule\" ~ '^[a-z][a-z_]{2,40}$' and \"come_back\".\"person_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "come_back_sent_check": {
+          "name": "come_back_sent_check",
+          "value": "\"come_back\".\"state\" <> 'sent' or \"come_back\".\"sent_at\" is not null"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.message_log": {
       "name": "message_log",
       "schema": "",
@@ -21773,12 +21950,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "called_phone": {
-          "name": "called_phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "test_day": {
           "name": "test_day",
           "type": "date",
@@ -21875,12 +22046,6 @@
         "listed_by": {
           "name": "listed_by",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "live_at": {
-          "name": "live_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -22276,837 +22441,6 @@
         "field_visit_outcome_check": {
           "name": "field_visit_outcome_check",
           "value": "\"field_visit\".\"outcome\" in ('met', 'away', 'agreed', 'declined')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.partner_agreement": {
-      "name": "partner_agreement",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "prospect_id": {
-          "name": "prospect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "partnership_id": {
-          "name": "partnership_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "scout_id": {
-          "name": "scout_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'open'"
-        },
-        "version": {
-          "name": "version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "schedule": {
-          "name": "schedule",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seller": {
-          "name": "seller",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "party": {
-          "name": "party",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text_hash": {
-          "name": "text_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "opens_until": {
-          "name": "opens_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code_hash": {
-          "name": "code_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "code_until": {
-          "name": "code_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "code_tries": {
-          "name": "code_tries",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "codes_sent": {
-          "name": "codes_sent",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "code_sent_at": {
-          "name": "code_sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "signed_name": {
-          "name": "signed_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ticked": {
-          "name": "ticked",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "signed_at": {
-          "name": "signed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "signed_on": {
-          "name": "signed_on",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "countersigned_by": {
-          "name": "countersigned_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "countersigned_name": {
-          "name": "countersigned_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "countersigned_at": {
-          "name": "countersigned_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "copy_status": {
-          "name": "copy_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "void_why": {
-          "name": "void_why",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "void_at": {
-          "name": "void_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "partner_agreement_live_idx": {
-          "name": "partner_agreement_live_idx",
-          "columns": [
-            {
-              "expression": "prospect_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"partner_agreement\".\"status\" in ('open', 'signed')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "partner_agreement_status_idx": {
-          "name": "partner_agreement_status_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "partner_agreement_partnership_idx": {
-          "name": "partner_agreement_partnership_idx",
-          "columns": [
-            {
-              "expression": "partnership_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "partner_agreement_organization_id_organization_id_fk": {
-          "name": "partner_agreement_organization_id_organization_id_fk",
-          "tableFrom": "partner_agreement",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "partner_agreement_prospect_id_field_prospect_id_fk": {
-          "name": "partner_agreement_prospect_id_field_prospect_id_fk",
-          "tableFrom": "partner_agreement",
-          "tableTo": "field_prospect",
-          "columnsFrom": [
-            "prospect_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "partner_agreement_partnership_id_partnership_id_fk": {
-          "name": "partner_agreement_partnership_id_partnership_id_fk",
-          "tableFrom": "partner_agreement",
-          "tableTo": "partnership",
-          "columnsFrom": [
-            "partnership_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "partner_agreement_scout_id_user_id_fk": {
-          "name": "partner_agreement_scout_id_user_id_fk",
-          "tableFrom": "partner_agreement",
-          "tableTo": "user",
-          "columnsFrom": [
-            "scout_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "partner_agreement_countersigned_by_user_id_fk": {
-          "name": "partner_agreement_countersigned_by_user_id_fk",
-          "tableFrom": "partner_agreement",
-          "tableTo": "user",
-          "columnsFrom": [
-            "countersigned_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "partner_agreement_status_check": {
-          "name": "partner_agreement_status_check",
-          "value": "\"partner_agreement\".\"status\" in ('open', 'signed', 'countersigned', 'void')"
-        },
-        "partner_agreement_phone_check": {
-          "name": "partner_agreement_phone_check",
-          "value": "\"partner_agreement\".\"phone\" ~ '^\\+[1-9][0-9]{7,14}$'"
-        },
-        "partner_agreement_hash_check": {
-          "name": "partner_agreement_hash_check",
-          "value": "\"partner_agreement\".\"text_hash\" ~ '^[0-9a-f]{64}$'"
-        },
-        "partner_agreement_signed_check": {
-          "name": "partner_agreement_signed_check",
-          "value": "(\"partner_agreement\".\"signed_at\" is null) = (\"partner_agreement\".\"signed_name\" is null) and (\"partner_agreement\".\"signed_at\" is null) = (\"partner_agreement\".\"ticked\" is null) and (\"partner_agreement\".\"signed_at\" is null) = (\"partner_agreement\".\"signed_on\" is null) and (\"partner_agreement\".\"signed_on\" is null or \"partner_agreement\".\"signed_on\" in ('scout', 'own'))"
-        },
-        "partner_agreement_order_check": {
-          "name": "partner_agreement_order_check",
-          "value": "(\"partner_agreement\".\"status\" <> 'open' or \"partner_agreement\".\"signed_at\" is null) and (\"partner_agreement\".\"status\" not in ('signed', 'countersigned') or \"partner_agreement\".\"signed_at\" is not null) and (\"partner_agreement\".\"status\" = 'countersigned') = (\"partner_agreement\".\"countersigned_at\" is not null) and (\"partner_agreement\".\"countersigned_at\" is null) = (\"partner_agreement\".\"countersigned_name\" is null)"
-        },
-        "partner_agreement_void_check": {
-          "name": "partner_agreement_void_check",
-          "value": "(\"partner_agreement\".\"status\" = 'void') = (\"partner_agreement\".\"void_at\" is not null) and (\"partner_agreement\".\"status\" = 'void') = (\"partner_agreement\".\"void_why\" is not null) and (\"partner_agreement\".\"void_why\" is null or \"partner_agreement\".\"void_why\" in ('replaced', 'changed', 'office', 'cleared'))"
-        },
-        "partner_agreement_copy_check": {
-          "name": "partner_agreement_copy_check",
-          "value": "\"partner_agreement\".\"copy_status\" is null or \"partner_agreement\".\"copy_status\" in ('sending', 'sent', 'held', 'failed', 'not_sent')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.scout_pay_line": {
-      "name": "scout_pay_line",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "affiliate_id": {
-          "name": "affiliate_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "on_date": {
-          "name": "on_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_pesewas": {
-          "name": "amount_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "field_days": {
-          "name": "field_days",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "verify_id": {
-          "name": "verify_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "prospect_id": {
-          "name": "prospect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "partner_organization_id": {
-          "name": "partner_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "booking_code": {
-          "name": "booking_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "takes_back_id": {
-          "name": "takes_back_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "why": {
-          "name": "why",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payout_id": {
-          "name": "payout_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "scout_pay_line_month_idx": {
-          "name": "scout_pay_line_month_idx",
-          "columns": [
-            {
-              "expression": "affiliate_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "on_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"scout_pay_line\".\"kind\" in ('base', 'transport')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "scout_pay_line_partner_idx": {
-          "name": "scout_pay_line_partner_idx",
-          "columns": [
-            {
-              "expression": "verify_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"scout_pay_line\".\"kind\" = 'partner'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "scout_pay_line_booking_idx": {
-          "name": "scout_pay_line_booking_idx",
-          "columns": [
-            {
-              "expression": "partner_organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"scout_pay_line\".\"kind\" = 'first_booking'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "scout_pay_line_back_idx": {
-          "name": "scout_pay_line_back_idx",
-          "columns": [
-            {
-              "expression": "takes_back_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "scout_pay_line_payee_idx": {
-          "name": "scout_pay_line_payee_idx",
-          "columns": [
-            {
-              "expression": "affiliate_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "on_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "scout_pay_line_payout_idx": {
-          "name": "scout_pay_line_payout_idx",
-          "columns": [
-            {
-              "expression": "payout_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "scout_pay_line_organization_id_organization_id_fk": {
-          "name": "scout_pay_line_organization_id_organization_id_fk",
-          "tableFrom": "scout_pay_line",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "scout_pay_line_affiliate_id_affiliate_id_fk": {
-          "name": "scout_pay_line_affiliate_id_affiliate_id_fk",
-          "tableFrom": "scout_pay_line",
-          "tableTo": "affiliate",
-          "columnsFrom": [
-            "affiliate_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "scout_pay_line_verify_id_field_verify_id_fk": {
-          "name": "scout_pay_line_verify_id_field_verify_id_fk",
-          "tableFrom": "scout_pay_line",
-          "tableTo": "field_verify",
-          "columnsFrom": [
-            "verify_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "scout_pay_line_prospect_id_field_prospect_id_fk": {
-          "name": "scout_pay_line_prospect_id_field_prospect_id_fk",
-          "tableFrom": "scout_pay_line",
-          "tableTo": "field_prospect",
-          "columnsFrom": [
-            "prospect_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "scout_pay_line_partner_organization_id_organization_id_fk": {
-          "name": "scout_pay_line_partner_organization_id_organization_id_fk",
-          "tableFrom": "scout_pay_line",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "partner_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "scout_pay_line_takes_back_id_scout_pay_line_id_fk": {
-          "name": "scout_pay_line_takes_back_id_scout_pay_line_id_fk",
-          "tableFrom": "scout_pay_line",
-          "tableTo": "scout_pay_line",
-          "columnsFrom": [
-            "takes_back_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "scout_pay_line_created_by_user_id_fk": {
-          "name": "scout_pay_line_created_by_user_id_fk",
-          "tableFrom": "scout_pay_line",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "scout_pay_line_payout_id_payout_id_fk": {
-          "name": "scout_pay_line_payout_id_payout_id_fk",
-          "tableFrom": "scout_pay_line",
-          "tableTo": "payout",
-          "columnsFrom": [
-            "payout_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "scout_pay_line_kind_check": {
-          "name": "scout_pay_line_kind_check",
-          "value": "\"scout_pay_line\".\"kind\" in ('base', 'transport', 'partner', 'first_booking', 'claw_back')"
-        },
-        "scout_pay_line_amount_check": {
-          "name": "scout_pay_line_amount_check",
-          "value": "(\"scout_pay_line\".\"kind\" = 'claw_back' and \"scout_pay_line\".\"amount_pesewas\" < 0) or (\"scout_pay_line\".\"kind\" <> 'claw_back' and \"scout_pay_line\".\"amount_pesewas\" > 0)"
-        },
-        "scout_pay_line_days_check": {
-          "name": "scout_pay_line_days_check",
-          "value": "(\"scout_pay_line\".\"kind\" in ('base', 'transport')) = (\"scout_pay_line\".\"field_days\" is not null)"
-        },
-        "scout_pay_line_back_check": {
-          "name": "scout_pay_line_back_check",
-          "value": "(\"scout_pay_line\".\"kind\" = 'claw_back') = (\"scout_pay_line\".\"takes_back_id\" is not null) and (\"scout_pay_line\".\"kind\" = 'claw_back') = (\"scout_pay_line\".\"why\" is not null) and (\"scout_pay_line\".\"why\" is null or \"scout_pay_line\".\"why\" in ('false_details', 'never_agreed'))"
-        },
-        "scout_pay_line_booking_check": {
-          "name": "scout_pay_line_booking_check",
-          "value": "(\"scout_pay_line\".\"kind\" = 'first_booking') = (\"scout_pay_line\".\"booking_code\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.scout_phone": {
-      "name": "scout_phone",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "current": {
-          "name": "current",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "scout_phone_person_idx": {
-          "name": "scout_phone_person_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "phone",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "scout_phone_current_idx": {
-          "name": "scout_phone_current_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"scout_phone\".\"current\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "scout_phone_number_idx": {
-          "name": "scout_phone_number_idx",
-          "columns": [
-            {
-              "expression": "phone",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "scout_phone_user_id_user_id_fk": {
-          "name": "scout_phone_user_id_user_id_fk",
-          "tableFrom": "scout_phone",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "scout_phone_organization_id_organization_id_fk": {
-          "name": "scout_phone_organization_id_organization_id_fk",
-          "tableFrom": "scout_phone",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "scout_phone_check": {
-          "name": "scout_phone_check",
-          "value": "\"scout_phone\".\"phone\" ~ '^\\+[1-9][0-9]{7,14}$'"
         }
       },
       "isRLSEnabled": false

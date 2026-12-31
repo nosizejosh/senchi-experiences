@@ -29,6 +29,9 @@ export const WHY_NOT = {
   needs_costs: 'Waits for a month\'s fixed costs to be entered',
   needs_cash: 'Waits for a cash balance to be entered',
   needs_spend: 'Waits for a day\'s ad spend to be entered',
+  few_bookings: 'Too few bookings of this product yet to say what one leaves us',
+  no_product: 'The product it sold isn\'t there any more',
+  switched_off: 'It is switched off',
   not_tested: 'No run of its tests with this AI model is on file',
   no_incidents: 'Nothing has gone wrong today',
   nothing_tried: 'Nothing was tried in person in these dates',
@@ -37,6 +40,8 @@ export const WHY_NOT = {
   no_risks: 'No risk is open',
   no_papers: 'No licence, registration or filing is listed',
   no_date: 'It needs a date',
+  replies_off: 'Replies to ratings are switched off, in System → Bookings',
+  none_waiting: 'Nobody waits for an answer',
   not_built: 'Waits for a part of the app that isn\'t built yet',
   not_kept: 'The app doesn\'t keep this',
   a_block: 'The code stops it, so there is nothing to count'

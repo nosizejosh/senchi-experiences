@@ -77,14 +77,20 @@ const WORDS = new Set([
   'company', 'institution', 'organiser', 'sponsor', 'approached', 'talking', 'won', 'lost',
   // What the sales desk drafts (#1096)
   'approach', 'follow_up',
+  // What is in the content queue, and how far it has come (#1101)
+  'post', 'kit', 'writing', 'written', 'ready',
   // An AI desk: its switch, why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093), and a task it left on purpose (#1200)
   'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
+  // Why a desk outside the app was refused (#1092)
+  'bad_arguments', 'no_such_tool',
   // Who finds places and roads (#1270)
   'builtin', 'osm', 'mapbox', 'google',
   // The atlas: how far an experience has come, who told us, and what made two entries one (#1109)
   'heard', 'located', 'verified', 'tried', 'bookable', 'tip', 'lead', 'office', 'catalogue', 'phone', 'name', 'person',
   // Why a scout took a starter place off (#1306)
   'not_there', 'have_it',
+  // Why a lead for the atlas was turned down (#1111)
+  'not_for_us',
   // Which check a scout's pack was sent back from (#1106); `passed` is below
   'call', 'test',
   // What became of a rule's task (#1089): RUN_STATUSES in server/database/schema/rules.ts
@@ -95,6 +101,8 @@ const WORDS = new Set([
   'refunds_over_sales',
   // What whoever is on duty was called about, and how they took it (#1112)
   'stop_unconfirmed', 'driver_missing', 'incident', 'driver', 'page',
+  // What a hunt with too few players does (#1114)
+  'move', 'refund',
   // What went wrong on a trip, and whose doing it was (#1113): INCIDENT_KINDS, INCIDENT_FAULTS
   'medical', 'partner_no_show', 'vehicle_breakdown', 'weather', 'late_guest', 'complaint', 'partner', 'us', 'guest', 'nobody',
   // What needed a person (server/database/schema/alerts.ts)
@@ -119,6 +127,8 @@ const FACTS: Record<string, FactKind[]> = {
   rule: ['slug'], playbook: ['slug'], measure: ['slug'], level: ['count'], value: ['amount'], limit: ['amount'],
   // A trip-day incident: its step by its short name (#1113)
   incident: ['id'], step: ['slug'], minutes: ['count'],
+  // An ad campaign as it was logged, by its id (#1097)
+  campaign: ['id'],
   // A scout's prospect: its area, and what it offers (#1102)
   area: ['id'], category: ['slug'], metres: ['count'],
   // A partner's agreement signed on a phone, and the one in Catalogue it is (#1105)
@@ -130,9 +140,12 @@ const FACTS: Record<string, FactKind[]> = {
   // Days
   date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'], cutoff: ['day'], month: ['month'],
   // How many
-  day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], bookings: ['count'], items: ['count'], itemsBefore: ['count'], treasures: ['count'], photos: ['count'], days: ['count'],
+  people: ['count'], percent: ['count'],
+  day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], bookings: ['count'], incidents: ['count'], items: ['count'], itemsBefore: ['count'], treasures: ['count'], photos: ['count'], days: ['count'],
   signups: ['count'], plans: ['count'], surprises: ['count'], testers: ['count'], teams: ['count'], made: ['count'], files: ['count'], accounts: ['count'], albums: ['count'], chats: ['count'], refused: ['count'], added: ['count'], updated: ['count'], retired: ['count'], issueNumber: ['count'], leads: ['count'],
   sent: ['count'], held: ['count'], failed: ['count'], gone: ['count'],
+  // A hunt by the ticket, and a sponsor's counts (#1114): how many, never who
+  players: ['count'], least: ['count'], most: ['count'], finishers: ['count'],
   // Yes or no
   termsApply: ['yes'], late: ['yes'], onCredit: ['yes'], priceKept: ['yes'], inStay: ['yes'], weatherChange: ['yes'], cancellationCharge: ['yes'], extraNight: ['yes'], paidBack: ['yes'], byHand: ['yes'], active: ['yes'], replaced: ['yes'], document: ['yes'], staff: ['yes']
 }
@@ -224,17 +237,17 @@ export function activityAction(action: string): string {
 /** The filter of an action that no rule of `activityKind()` names, by the part before its first dot */
 const KIND_OF: Record<string, ActivityKind> = {
   booking: 'booking', company: 'booking', referral: 'booking', rating: 'booking',
-  product: 'product', schedule: 'product', trail: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product',
+  product: 'product', schedule: 'product', trail: 'product', hunt_ticket: 'product', sponsor: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product', content: 'product',
   tripdays: 'booking', incident: 'booking', rules: 'settings', risk: 'settings', corrective: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
   auth: 'team', brand: 'team', organiser: 'team', org: 'team', profile: 'team', user: 'team', application: 'team', created_by_platform: 'team', host_requested: 'team', kind_changed: 'team', change_email: 'team',
-  reset_password: 'message', verification: 'message', change_email_link: 'message', change_email_notice: 'message', in_stay_order_late: 'message'
+  come_back: 'message', reset_password: 'message', verification: 'message', change_email_link: 'message', change_email_notice: 'message', in_stay_order_late: 'message'
 }
 
 /** Which filter an event is under: its action says it, whoever writes it (#1037). A message to a guest is named by its kind alone, so its two senders say `message` */
 export function activityKind(action: string): ActivityKind {
-  if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.numbers_read$|\.export(?:ed)?$|\.contact_opened$|^agreement\.read$|^file\.opened$/.test(action)) return 'access'
+  if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.numbers_read$|\.export(?:ed)?$|\.contact_opened$|^agreement\.read$|^file\.opened$|^memory\.photo_opened$/.test(action)) return 'access'
   if (action.startsWith('team.')) return 'team'
-  if (/^(?:payment|payout|payee|gift_card|split|affiliate|scout_pay|host_charge|invoice)\.|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted)|^company\.credit_|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
+  if (/^(?:payment|payout|payee|gift_card|split|affiliate|scout_pay|host_charge|invoice)\.|^sponsor\.paid$|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted|organiser_reward$)|^company\.credit_|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
   if (/^(?:partner|partner_check|listing|prospect|agreement|field_area|atlas|starter|place)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
   if (/^booking\.(?:message_sent|payers_reminded)$|^push_|^whatsapp\./.test(action)) return 'message'
   return KIND_OF[action.split('.')[0]!] ?? 'system'
@@ -276,7 +289,7 @@ export function withoutTyped(details: string | null): string | null {
 }
 
 /** Kept from the tenant even on its own booking or organisation: 82Brands' own checks and tools */
-const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.|scout_pay\.|agreement\.|pipeline\.|atlas\.|starter\.)/
+const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.|scout_pay\.|agreement\.|pipeline\.|atlas\.|starter\.|ops\.|content\.|memory\.)/
 export const activityPlatformOnly = (action: string) => PLATFORM_ONLY.test(action)
 
 /** What a supplying partner may see of a host's events: what it was asked, what it answered, its own days, listings and payouts */
