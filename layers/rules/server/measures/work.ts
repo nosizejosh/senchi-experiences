@@ -239,7 +239,7 @@ export async function adsNeedRatings(a: Ask): Promise<Worked[]> {
 /** R10: what our offer codes took off bookings made this month so far, as uses are counted (`countsAsUse`): a no, a full refund or a quote gives its back. Friends' codes, founding invitations and affiliates' links have limits of their own */
 export async function codesBudget(a: Ask): Promise<Worked[]> {
   const { from, to } = monthSoFar(a.day)
-  return [is('', 'pesewas', await count(sql`select coalesce(sum(discount_pesewas), 0) as n from booking where promo_code is not null and exists (select 1 from promo_code p where p.code = booking.promo_code and p.kind = 'offer' and not p.founding) and ${countsAsUse} and (created_at at time zone 'UTC')::date between ${from}::date and ${to}::date`))]
+  return [is('', 'pesewas', await count(sql`select coalesce(sum(discount_pesewas - organiser_reward_pesewas), 0) as n from booking where promo_code is not null and exists (select 1 from promo_code p where p.code = booking.promo_code and p.kind = 'offer' and not p.founding) and ${countsAsUse} and (created_at at time zone 'UTC')::date between ${from}::date and ${to}::date`))]
 }
 /** R11: of the guests (by phone, else email) and of the companies who first paid for a booking in the 12 months, the share who did so twice or more */
 export async function repeatRate12m(a: Ask): Promise<Worked[]> {
@@ -260,20 +260,30 @@ export async function comeBacksWaiting(_: Ask): Promise<Worked[]> {
  * R12: for every hundred group trips in six months, the people who went and
  * then started a plan of their own (0.3 a trip is 30). A plan's people are
  * forgotten some weeks after it (System → Guests and data), so only trips
- * whose people are still known count, on both sides.
+ * whose people are still known count, on both sides. `people`: of the
+ * people on them who had never planned one, the share who did once it was paid
+ * (#1100, D494).
  */
 export async function groupLoop6m(a: Ask): Promise<Worked[]> {
   const dates = lastMonths(a.day, 6)
   const trips = [...new Set((await a.paid()).filter(b => b.groupId && inDates(b.onDate, dates)).map(b => b.groupId!))]
-  if (!trips.length) return [no('', 'hundredths', 'no_trips')]
+  if (!trips.length) return [no('', 'hundredths', 'no_trips'), no('people', 'bp', 'no_trips')]
   const [r] = await rowsOf<{ trips: string, started: string }>(sql`
     with known as (select g.id, g.on_date from group_plan g where g.id in (${sql.join(trips.map(t => sql`${t}::uuid`), sql`, `)}) and g.forgotten_at is null),
       went as (select m.phone, min(k.on_date) as on_date from known k join group_member m on m.group_id = k.id where m.role = 'member' and m.phone is not null and m.left_at is null group by m.phone)
     select (select count(*) from known) as trips, count(*) as started from went w
     where exists (select 1 from group_member o join group_plan g on g.id = o.group_id where o.role = 'organiser' and o.phone = w.phone and (g.created_at at time zone 'UTC')::date between w.on_date and ${a.day}::date)
       and not exists (select 1 from group_member o join group_plan g on g.id = o.group_id where o.role = 'organiser' and o.phone = w.phone and (g.created_at at time zone 'UTC')::date < w.on_date)`)
+  // From the day the trip was first paid, which may be weeks before it; someone who had planned one already is no new organiser, on either side
+  const paidOn = new Map<string, string>()
+  for (const b of await a.paid()) if (b.groupId && trips.includes(b.groupId) && b.day < (paidOn.get(b.groupId) ?? '9999')) paidOn.set(b.groupId, b.day)
+  const [p] = await rowsOf<{ people: string, started: string }>(sql`
+    with paid (id, day) as (values ${sql.join([...paidOn].map(([id, day]) => sql`(${id}::uuid, ${day}::date)`), sql`, `)}),
+      went as (select m.phone, min(d.day) as day from paid d join group_plan g on g.id = d.id join group_member m on m.group_id = d.id where g.forgotten_at is null and m.role = 'member' and m.phone is not null and m.left_at is null group by m.phone),
+      own as (select w.phone, min((g.created_at at time zone 'UTC')::date) as first from went w join group_member o on o.phone = w.phone and o.role = 'organiser' join group_plan g on g.id = o.group_id where (g.created_at at time zone 'UTC')::date <= ${a.day}::date group by w.phone)
+    select count(*) as people, count(own.first) as started from went w left join own on own.phone = w.phone where own.first is null or own.first >= w.day`)
   const [known, started] = [Number(r!.trips), Number(r!.started)]
-  return [known ? { part: '', unit: 'hundredths', value: Math.round(started * 100 / known), top: started, bottom: known } : no('', 'hundredths', 'forgotten')]
+  return [known ? { part: '', unit: 'hundredths', value: Math.round(started * 100 / known), top: started, bottom: known } : no('', 'hundredths', 'forgotten'), known ? share('people', Number(p!.started), Number(p!.people), 'no_guests') : no('people', 'bp', 'forgotten')]
 }
 /**
  * R36: each outside channel's share of the bookings of 90 days, and direct.

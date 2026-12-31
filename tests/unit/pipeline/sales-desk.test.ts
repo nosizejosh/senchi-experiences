@@ -5,7 +5,7 @@ import { quotePlan, type Plan } from '../../ai/engine'
 import { cedisText } from '../../../layers/concierge/shared/utils/concierge'
 import { approachAsk, followUpAsk, quoteAsk, readAsk, SALES_TOOLS } from '../../../layers/pipeline/server/lib/salesDeskWork'
 import {
-  cardWords, maskedWords, draftProblem, fillNames, fillPrice, followUpDue, maskNames, namesSomeone, pageForModel, pagesProblem, plainNumbers, priceProblem, priceWords, publicUrl, readCard, readMessages, saysSteered, SALES_PAGES, sameFigures, weekOf, type QuoteFigures
+  cardWords, maskedWords, draftProblem, fillNames, fillPrice, followUpDue, maskNames, namesSomeone, pageForModel, pagesProblem, plainNumbers, priceProblem, priceWords, PRICE_UNKNOWN, publicUrl, quoteStale, readCard, readMessages, saysSteered, SALES_PAGES, sameFigures, weekOf, type QuoteFigures
 } from '../../../layers/pipeline/shared/utils/salesDesk'
 import { SALES_DESK_RULES } from '../../../layers/pipeline/shared/utils/salesDeskRules'
 import { checkRules } from '../../../layers/shared/shared/utils/ruleSettings'
@@ -112,6 +112,13 @@ describe('a draft never gives a price the engine didn\'t (D472)', () => {
     expect(sameFigures(F, { ...F })).toBe(true)
     for (const x of [{ total: 1 }, { perPerson: 1 }, { payNow: 1 }, { balance: 1 }, { balanceDue: null }, { date: '2027-03-14' }, { guests: 21 }]) expect(sameFigures(F, { ...F, ...x }), JSON.stringify(x)).toBe(false)
     expect(sameFigures(null, null)).toBe(false)
+  })
+  it('is copied only at the price somebody said yes to, wherever Copy is pressed (#1271)', () => {
+    expect(quoteStale({ figures: { ...F } }, F)).toBeNull()
+    expect(quoteStale({ figures: { ...F, total: F.total + 1 } }, F)).toMatch(/changed since/)
+    expect(quoteStale({ figures: F }, null)).toMatch(/changed since/)
+    expect(quoteStale({ cant: 'SNCH-1 is cancelled, so there is nothing to quote.' }, F)).toMatch(/cancelled/)
+    expect(quoteStale(PRICE_UNKNOWN, F)).toMatch(/couldn't be checked/)
   })
   it('a quote takes no plain number from the card, where a page could have written a price', () => {
     const o = { name: 'Acme', facts: [{ kind: 'reason' as const, says: 'The agreed price is 9999.', quote: 'x', url: 'https://example.com' }], nextStep: 'Ring in 300 days', asked: '40 people' }

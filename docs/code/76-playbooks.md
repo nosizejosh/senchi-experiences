@@ -72,8 +72,11 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 - `act()` is called once, by the approval that claimed it. Say `unsure` when it may have been done.
 - `outcome()` reads what came of one whose answer was lost, from its own record. It does nothing.
 - `edit()` checks what an approver may change. It never makes money more.
+- `fields` are the boxes the inbox shows: `unit: 'pesewas'` is one amount, `unit: 'words'` a list of messages with a box each, at most `max` letters (#1271, D491). `edit()` is given the same shape back.
+- `beside()` answers for all of a kind's approvals at once, each time the inbox is read: `link` to what it is about, `copies`, for each message that can be copied when it was sent or null, and `note`, what became of it since. It isn't sealed or kept, so nothing a yes depends on goes there.
+- `copy()` gives an approved one's words as they go out, or `cant` with why. Names are put in here and nowhere before.
 
-`sales_draft` (#1096, D472) is a kind whose input is words: `look()` puts all of them in `will`, `edit()` takes new ones, and its `act()` marks a draft ready to copy. The inbox's own page changes amounts only (#1271), so words are changed where they were written, through the same `/edit` route.
+`sales_draft` (#1096, D472) is a kind whose input is words: `look()` puts all of them in `will`, `edit()` takes new ones, and its `act()` marks a draft ready to copy. They are changed and copied in the inbox or on the lead's page, through the same routes.
 
 A playbook's action needs no kind of its own: `perform()` asks for the approval it is done under, claimed for that run (`claimedFor()`).
 
@@ -95,6 +98,7 @@ All sys-admins; doing and undoing with two-step sign-in.
 | `GET /api/admin/approvals` | What waits, soonest to run out first, and the last answers |
 | `POST /api/admin/approvals` | Ask for a refund (201) |
 | `POST /api/admin/approvals/:id/approve`, `/edit`, `/decline` | Yes to a seal, a change, a no with why |
+| `GET /api/admin/approvals/:id/words` | An approved draft's words to copy, names in; 409 with why when they can't be |
 | `GET`, `PUT /api/admin/rules/approvals` | How long they wait |
 
 ## Checks

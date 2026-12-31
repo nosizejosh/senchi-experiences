@@ -1,5 +1,5 @@
 {
-  "id": "aa49af0f-1f2d-430a-9abe-d354d41f278a",
+  "id": "ffc20022-e72b-4351-a722-15a60c8c086f",
   "prevId": "e02b3bba-1199-4537-98b1-9b7e872d0c21",
   "version": "7",
   "dialect": "postgresql",
@@ -6890,6 +6890,13 @@
           "notNull": true,
           "default": 0
         },
+        "organiser_reward_pesewas": {
+          "name": "organiser_reward_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "in_stay_pesewas": {
           "name": "in_stay_pesewas",
           "type": "integer",
@@ -7274,6 +7281,10 @@
         "booking_discount_check": {
           "name": "booking_discount_check",
           "value": "\"booking\".\"discount_pesewas\" >= 0 and (\"booking\".\"discount_pesewas\" = 0 or \"booking\".\"promo_code\" is not null)"
+        },
+        "booking_organiser_reward_check": {
+          "name": "booking_organiser_reward_check",
+          "value": "\"booking\".\"organiser_reward_pesewas\" between 0 and \"booking\".\"discount_pesewas\""
         },
         "booking_attribution_check": {
           "name": "booking_attribution_check",
@@ -17990,202 +18001,6 @@
         "host_brand_logo_check": {
           "name": "host_brand_logo_check",
           "value": "\"host_brand\".\"logo_url\" is null or (char_length(\"host_brand\".\"logo_url\") <= 600 and (\"host_brand\".\"logo_url\" like 'https://%' or \"host_brand\".\"logo_url\" like '/media/%'))"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.come_back": {
-      "name": "come_back",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rule": {
-          "name": "rule",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "person_hash": {
-          "name": "person_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "booking_id": {
-          "name": "booking_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "due_on": {
-          "name": "due_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'waiting'"
-        },
-        "claimed_at": {
-          "name": "claimed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "tried_at": {
-          "name": "tried_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stopped_at": {
-          "name": "stopped_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "come_back_waiting_idx": {
-          "name": "come_back_waiting_idx",
-          "columns": [
-            {
-              "expression": "claimed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"come_back\".\"state\" = 'waiting'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "come_back_person_idx": {
-          "name": "come_back_person_idx",
-          "columns": [
-            {
-              "expression": "person_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "come_back_run_idx": {
-          "name": "come_back_run_idx",
-          "columns": [
-            {
-              "expression": "run_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "come_back_organization_id_organization_id_fk": {
-          "name": "come_back_organization_id_organization_id_fk",
-          "tableFrom": "come_back",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "come_back_booking_id_booking_id_fk": {
-          "name": "come_back_booking_id_booking_id_fk",
-          "tableFrom": "come_back",
-          "tableTo": "booking",
-          "columnsFrom": [
-            "booking_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "come_back_run_id_rule_run_id_fk": {
-          "name": "come_back_run_id_rule_run_id_fk",
-          "tableFrom": "come_back",
-          "tableTo": "rule_run",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "come_back_person_once": {
-          "name": "come_back_person_once",
-          "nullsNotDistinct": false,
-          "columns": [
-            "rule",
-            "person_hash"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "come_back_state_check": {
-          "name": "come_back_state_check",
-          "value": "\"come_back\".\"state\" in ('waiting', 'sent', 'held', 'failed', 'dropped')"
-        },
-        "come_back_words_check": {
-          "name": "come_back_words_check",
-          "value": "\"come_back\".\"rule\" ~ '^[a-z][a-z_]{2,40}$' and \"come_back\".\"person_hash\" ~ '^[0-9a-f]{64}$'"
-        },
-        "come_back_sent_check": {
-          "name": "come_back_sent_check",
-          "value": "\"come_back\".\"state\" <> 'sent' or \"come_back\".\"sent_at\" is not null"
         }
       },
       "isRLSEnabled": false

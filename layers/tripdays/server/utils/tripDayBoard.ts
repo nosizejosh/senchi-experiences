@@ -15,7 +15,8 @@ import { incidentLines, placesOf } from './incidents'
 import { runbookNow } from './runbookStore'
 import { stillNeeded } from './dutyCalls'
 import { onDuty } from './dutyRoster'
-import { driversOf, withTheGuest } from './tripDrivers'
+import { driversOf } from './driverRead'
+import { withTheGuest } from './tripDrivers'
 
 /**
  * Today's and tomorrow's trips for whoever is on duty (#1112, D474), across

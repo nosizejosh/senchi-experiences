@@ -53,6 +53,18 @@ The full list with explanations is in `.env.example` in the repository.
 
 The deadline is the sooner of the first two. The hold applies only to bookings made from a shared plan; every other booking is held for the time [System → Bookings](#bookings-and-holds) sets (15 minutes), as the booking terms say. Whether an occasion's split is paid all at once or by deposit is set on the occasion (Themes manual, Status). The page also lists the rules that are never settings (D193).
 
+### The organiser's reward
+
+Whoever books a shared plan can get their own place free once enough people have each paid their own share (#1100). It is off to begin with. Under **The organiser's reward** set:
+
+- **On or off.** Switching it off takes nothing from a group that has already booked.
+- **People who have paid their own share:** 8 to begin with. The organiser isn't counted, and nor is a share the organiser covered.
+- **How much of the organiser's place comes off:** all of it to begin with.
+
+The plan says so before anyone pays, the price changes by itself, and an organiser who had already paid is refunded. Nobody gives one by hand. If Paystack refuses that refund, it is in System → Payments for a person.
+
+It comes out of our margin, never from what a partner or the host is owed. **A trip with too little margin doesn't offer it, and the plan doesn't say why.** At our usual 15% markup a whole place needs about nine people, whatever number you set. A trip that is mostly the host's own flats usually has no room for it. On a booking's page it is shown as **The organiser's place**.
+
 ## Bookings and holds
 
 **System → Bookings** sets the numbers every booking runs on (#657, D270). The defaults are the numbers the site was built with. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A booking already made keeps the hold it was given; new bookings follow the new numbers within 15 seconds. The page keeps the history of changes, with who and why.
@@ -192,6 +204,7 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | A pick-up shows as late after | 15 minutes | 5 to 60 minutes |
 | A phone this close to the meeting place has arrived | 300 metres | 100 to 2,000 metres |
 | The day ends this long after the last stop starts | 3 hours | 1 to 12 hours |
+| Guests see their driver's own number | Off | Off, or On, when known: the name, number and car on the booking page on the day and in the morning message, else the partner's number |
 
 Guests see the new values where pages say them: the booking page's **Remind me on this phone**, the group page's line about reminders, and the reminders themselves. A partner's check counts as running out on Home, Partners and the product page with the same days as the email.
 
