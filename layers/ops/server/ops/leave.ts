@@ -1,5 +1,5 @@
 /**
- * What a desk may leave (#1092, D497): four things, each a draft by what it
+ * What a desk may leave (#1092, D497): five things, each a draft by what it
  * is. A person, and only a person, does the next thing with any of them.
  *
  * | Leaves | It is | Until a person |
@@ -8,6 +8,7 @@
  * | `ai_desk_task` | a task, waiting | does it |
  * | `pipeline_lead` | Found, no owner, value or contact | gives it an owner |
  * | `atlas_entry` | heard of: no pin, contact, rate or product | sends a scout |
+ * | `atlas_lead` | waiting, and no entry | says yes |
  *
  * The state is written here, never taken from a call: `args.ts` refuses a call
  * that brings one. This file adds and never changes or deletes (`ops.test.ts`),
@@ -21,6 +22,7 @@ import { AI_DESK_KEEPS, AI_DESKS } from '../../../concierge/shared/utils/aiDesks
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
 import { leaveTask, waitingCounts } from '../../../concierge/server/utils/deskTasks'
 import { addEntry, atlasOffice } from '../../../field/server/utils/atlas'
+import { proposeFromDesk } from '../../../field/server/utils/atlasDiscovery'
 import { addLead, PipelineError } from '../../../pipeline/server/utils/leads'
 import { publicUrl } from '../../../pipeline/shared/utils/salesDesk'
 import { DRAFTS_SHOWN } from '../utils/opsDrafts'
@@ -79,4 +81,10 @@ export async function leaveAtlasEntry(a: OpsArgs<'create_atlas_entry'>) {
   }
   const { id } = await addEntry(null, { source: 'lead', name: plainName(a.name), category: a.kind, about: clean(a.why), sourceNote: publicUrl(a.source)!, ...(areaId ? { areaId } : {}) })
   return { id, status: 'heard', where: 'System → Atlas, only heard of until a scout finds it' }
+}
+
+/** For a yes or no with the pages' and guests' own leads (#1111, D499) */
+export async function leaveAtlasLead(a: OpsArgs<'propose_atlas_lead'>) {
+  const { id } = await proposeFromDesk({ name: plainName(a.name), category: a.kind, sourceUrl: publicUrl(a.source)!, quote: a.quote ? clean(a.quote) : null, why: clean(a.why) })
+  return { id, status: 'waiting', where: 'System → Atlas leads, for a person to say yes or no to' }
 }

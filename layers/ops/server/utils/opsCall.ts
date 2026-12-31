@@ -7,8 +7,8 @@ import { scrubContact } from '../../../concierge/shared/utils/concierge'
 import { OPS_RULES, type OpsRules } from '../../shared/utils/opsRules'
 import { isOpsTool, OPS_REFUSALS, OPS_TOOLS, type OpsRefusal, type OpsToolName } from '../../shared/utils/opsTools'
 import { argsProblem, OPS_ARGS, type OpsArgs } from '../ops/args'
-import { leaveAtlasEntry, leaveDraft, leaveLead, leaveOpsTask } from '../ops/leave'
-import { readAtlas, readMeasures, readPipeline, readRules, readStatuses, readTasks, type OpsAsk } from '../ops/reads'
+import { leaveAtlasEntry, leaveAtlasLead, leaveDraft, leaveLead, leaveOpsTask } from '../ops/leave'
+import { readAsks, readAtlas, readMeasures, readPipeline, readRules, readStatuses, readTasks, type OpsAsk } from '../ops/reads'
 import { countOpsCall, leftNothing, mayLeave, opsCaller, type OpsCaller } from './opsTokens'
 
 /**
@@ -25,10 +25,12 @@ const RUN: { [K in OpsToolName]: (a: OpsArgs<K>, ask: OpsAsk) => Promise<unknown
   read_pipeline: readPipeline,
   read_atlas: readAtlas,
   read_tasks: readTasks,
+  read_asks: readAsks,
   create_draft: leaveDraft,
   create_task: leaveOpsTask,
   create_lead: leaveLead,
-  create_atlas_entry: leaveAtlasEntry
+  create_atlas_entry: leaveAtlasEntry,
+  propose_atlas_lead: leaveAtlasLead
 }
 
 const refuse = (statusCode: number, why: OpsRefusal) => createError({ statusCode, statusMessage: OPS_REFUSALS[why].replace(/→/g, '>'), data: { why } })

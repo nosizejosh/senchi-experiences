@@ -12,6 +12,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { atlasOffice } from '../../../field/server/utils/atlas'
 import { AI_DESK_KEEPS, AI_DESKS, type AiDeskId } from '../../../concierge/shared/utils/aiDesks'
 import { waitingTasks } from '../../../concierge/server/utils/deskTasks'
+import { asksForDesks } from '../../../field/server/utils/atlasDiscovery'
 import { listLeads } from '../../../pipeline/server/utils/leads'
 import { latestMeasures } from '../../../rules/server/measures/series'
 import { controlRoomWeek } from '../../../rules/server/utils/controlRoom'
@@ -78,6 +79,9 @@ export async function readAtlas(a: OpsArgs<'read_atlas'>, ask: OpsAsk) {
     entries: rows.map(e => ({ id: e.id, name: e.name, kind: e.category, stage: e.stage, area: e.area, source: e.source, off: e.off, next: e.next, addedOn: e.addedOn }))
   }
 }
+
+/** What guests want that we don't sell (#1111, D500) */
+export const readAsks = (_a: OpsArgs<'read_asks'>) => asksForDesks()
 
 export async function readTasks(_a: OpsArgs<'read_tasks'>, ask: OpsAsk) {
   const [tasks, drafts] = await Promise.all([

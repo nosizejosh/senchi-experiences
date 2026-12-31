@@ -28,6 +28,7 @@ It lasts the days you give it, 90 at most by default. To change what one may do,
 | Pipeline | Each lead's name, stage, value and next date. Never who to ask for, or your notes. An organiser has no name |
 | Atlas | Each experience's name, kind, area and stage. Never a contact, a rate or a pin |
 | Tasks | The titles of what this desk has left that still waits |
+| What guests look for | Things enough guests wanted that we don't sell, as counts ([Atlas leads](77-atlas.md#leads-what-the-atlas-might-want)). Never who |
 
 The AI service that runs the desk sees what the desk reads.
 
@@ -39,6 +40,7 @@ The AI service that runs the desk sees what the desk reads.
 | Leave a task | System → AI desks, under its desk | Something for a person to do |
 | Add a lead | System → Pipeline | At **Found**, with no owner, and the page it came from in its notes |
 | Add to the atlas | System → Atlas | **Heard of**, with the page it came from, until a scout finds it |
+| Propose an atlas lead | System → Atlas leads | A lead you say yes or no to. Not in the atlas until you do |
 
 A lead it adds needs an owner and a next step from you: until then it counts as one without (rule R13). What we have already is refused, and so is a 51st draft or a 21st task while the others wait.
 

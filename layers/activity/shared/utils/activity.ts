@@ -85,6 +85,8 @@ const WORDS = new Set([
   'heard', 'located', 'verified', 'tried', 'bookable', 'tip', 'lead', 'office', 'catalogue', 'phone', 'name', 'person',
   // Why a scout took a starter place off (#1306)
   'not_there', 'have_it',
+  // Why a lead for the atlas was turned down (#1111)
+  'not_for_us',
   // Which check a scout's pack was sent back from (#1106); `passed` is below
   'call', 'test',
   // What became of a rule's task (#1089): RUN_STATUSES in server/database/schema/rules.ts

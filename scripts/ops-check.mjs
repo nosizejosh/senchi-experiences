@@ -49,7 +49,7 @@ const users = [], leads = [], entries = [], areas = []
 const tokensSeen = []
 const admin = person(H), anon = person(H)
 const twice = work => withTwoStep(db, adminEmail, work)
-const KEY = 'rules.ops-api'
+const KEY = 'rules.ops-api', LEADS = 'rules.atlas-leads'
 const settingsBefore = []
 let browser, ready = false, guestId, companyId
 
@@ -61,11 +61,11 @@ const PAGE = 'https://example.com/zebra'
 
 const ops = async (token, name, args, ip) => anon('POST', `/api/ops/${name}`, args ?? {}, ip, token ? { authorization: `Bearer ${token}` } : {})
 const mcp = async (token, method, params, id = 1) => anon('POST', '/api/ops/mcp', { jsonrpc: '2.0', id, method, params }, undefined, { authorization: `Bearer ${token}` })
-async function setRules(settings) {
-  const now = (await admin('GET', '/api/admin/rules/ops-api')).json
+async function setRules(settings, key = 'ops-api') {
+  const now = (await admin('GET', `/api/admin/rules/${key}`)).json
   const next = { ...now.settings, ...settings }
   if (JSON.stringify(next) === JSON.stringify(now.settings)) return
-  const r = await twice(() => admin('PUT', '/api/admin/rules/ops-api', { settings: next, reason: 'Ops check', basedOn: now.updatedAt }))
+  const r = await twice(() => admin('PUT', `/api/admin/rules/${key}`, { settings: next, reason: 'Ops check', basedOn: now.updatedAt }))
   if (r.status !== 200) throw new Error(`settings: ${r.status} ${r.text}`)
 }
 async function token(desk, tools, more = {}) {
@@ -100,8 +100,8 @@ try {
   await db.connect()
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
-  settingsBefore.push(...await q(`SELECT key, value FROM platform_setting WHERE key = $1`, [KEY]))
-  await q(`DELETE FROM platform_setting WHERE key = $1`, [KEY])
+  settingsBefore.push(...await q(`SELECT key, value FROM platform_setting WHERE key = ANY($1)`, [[KEY, LEADS]]))
+  await q(`DELETE FROM platform_setting WHERE key = ANY($1)`, [[KEY, LEADS]])
   ready = true
   const platform = (await one(`SELECT id FROM organization WHERE is_platform`)).id
   const host = await someone('host', 'senchi', 'owner')
@@ -118,7 +118,7 @@ try {
   const refused = []
   for (const bad of [{ desk: 'guests' }, { desk: 'ceo' }, { tools: [] }, { tools: ['send_message'] }, { tools: ['toString'] }, { days: 0 }, { days: 91 }, { days: 1.5 }, { label: ' ' }]) refused.push((await twice(() => admin('POST', T, { ...ask, ...bad }))).status)
   check(refused.every(x => x === 422), `a desk, a tool or days there can't be → 422 (${refused})`)
-  const reads = ['read_rules', 'read_measures', 'read_statuses', 'read_pipeline', 'read_atlas', 'read_tasks'], leaves = ['create_draft', 'create_task', 'create_lead', 'create_atlas_entry']
+  const reads = ['read_rules', 'read_measures', 'read_statuses', 'read_pipeline', 'read_atlas', 'read_tasks', 'read_asks'], leaves = ['create_draft', 'create_task', 'create_lead', 'create_atlas_entry', 'propose_atlas_lead']
   const all = await token('growth', [...reads, ...leaves])
   check(all.status === 200 && /^ops_[A-Za-z0-9_-]{43}$/.test(all.token), 'made with two-step sign-in, and shown once')
   const row = await one(`SELECT * FROM ops_token WHERE id = $1`, [all.id])
@@ -201,8 +201,14 @@ try {
     create_draft: { args: { kind: 'post', title: `Zebra draft ${s}`, body: `A day at the looms. Ring ${PHONE}.`, source: PAGE }, only: ['ops_draft +1'], is: async id => one(`SELECT status, body, done_at FROM ops_draft WHERE id = $1`, [id]), want: { status: 'waiting', body: 'A day at the looms. Ring [number removed].', done_at: null } },
     create_task: { args: { title: `Zebra ask ${s}`, note: `Mail ${SECRETS[9]}` }, only: ['ai_desk_task +1'], is: async id => one(`SELECT desk, why, note, done_at FROM ai_desk_task WHERE id = $1`, [id]), want: { desk: 'growth', why: 'drafted', note: 'Mail [email removed]', done_at: null } },
     create_lead: { args: { kind: 'company', name: `Zebra Cement ${s}`, source: PAGE, why: `They plan a team day. ${PHONE}` }, only: ['pipeline_lead +1'], is: async id => one(`SELECT stage, owner_id, created_by, contact_name, value_pesewas, next_step, notes FROM pipeline_lead WHERE id = $1`, [id]), want: { stage: 'found', owner_id: null, created_by: null, contact_name: null, value_pesewas: null, next_step: null, notes: `They plan a team day. [number removed]\n${PAGE}` } },
-    create_atlas_entry: { args: { name: `Zebra Drums ${s}`, kind: 'culture', area: N.area, source: PAGE, why: 'Drummers teach a rhythm.' }, only: ['atlas_entry +1'], is: async id => one(`SELECT source, source_note, lat, contact_name, contact_phone, product_id, verified_on, tried_on, consent, created_by FROM atlas_entry WHERE id = $1`, [id]), want: { source: 'lead', source_note: PAGE, lat: null, contact_name: null, contact_phone: null, product_id: null, verified_on: null, tried_on: null, consent: 'not_asked', created_by: null } }
+    create_atlas_entry: { args: { name: `Zebra Drums ${s}`, kind: 'culture', area: N.area, source: PAGE, why: 'Drummers teach a rhythm.' }, only: ['atlas_entry +1'], is: async id => one(`SELECT source, source_note, lat, contact_name, contact_phone, product_id, verified_on, tried_on, consent, created_by FROM atlas_entry WHERE id = $1`, [id]), want: { source: 'lead', source_note: PAGE, lat: null, contact_name: null, contact_phone: null, product_id: null, verified_on: null, tried_on: null, consent: 'not_asked', created_by: null } },
+    propose_atlas_lead: { args: { name: `Zebra Canoes ${s}`, kind: 'water', source: PAGE, quote: 'Paddle a dugout canoe', why: 'You paddle it yourself.' }, only: ['atlas_lead +1'], is: async id => one(`SELECT status, side, quote, entry_id, decided_by FROM atlas_lead WHERE id = $1`, [id]), want: { status: 'waiting', side: 'desk', quote: 'Paddle a dugout canoe', entry_id: null, decided_by: null } }
   }
+  r = await ops(all.token, 'propose_atlas_lead', CALLS.propose_atlas_lead.args)
+  check(r.status === 409 && (await ops(all.token, 'read_asks')).json.on === false, `with looking for leads switched off, none is proposed and no asks are read (${r.status})`)
+  await setRules({ switch: 'on' }, 'atlas-leads')
+  await waitFor(async () => (await admin('GET', '/api/admin/atlas-leads')).json.on, on => on === true)
+  same([(await ops(all.token, 'propose_atlas_lead', { ...CALLS.propose_atlas_lead.args, name: `Zebra Boats ${s}`, quote: `Paddle a canoe. Ring ${PHONE}` })).status, (await ops(all.token, 'propose_atlas_lead', { ...CALLS.propose_atlas_lead.args, name: `Zebra Boats ${s}`, why: 'Esther Addo shows you round.' })).status], [422, 422], 'nor one with somebody\'s number or name in it')
   const LOG = ['activity_event', 'activity_words', 'ops_token']
   for (const [name, c] of Object.entries(CALLS)) {
     const was = await everything()
@@ -220,7 +226,7 @@ try {
   const extra = []
   const THEIRS = { stage: 'won', status: 'used', ownerId: users[0], contactPhone: PHONE, lat: 6.2, lng: 0.1, productId: randomUUID(), valuePesewas: 100, desk: 'finance', publish: true }
   for (const [name, c] of Object.entries(CALLS)) for (const [k, v] of Object.entries(THEIRS)) extra.push((await ops(all.token, name, { ...c.args, [k]: v })).status)
-  check(extra.length === 40 && extra.every(x => x === 400), `what a person decides, brought to each of them: 400, all ${extra.length} times`)
+  check(extra.length === 50 && extra.every(x => x === 400), `what a person decides, brought to each of them: 400, all ${extra.length} times`)
   same([(await ops(all.token, 'create_lead', CALLS.create_lead.args)).status, (await ops(all.token, 'create_lead', { ...CALLS.create_lead.args, name: `Ama ${PHONE}` })).status, (await ops(all.token, 'create_atlas_entry', { ...CALLS.create_atlas_entry.args, kind: 'nothing' })).status, (await ops(all.token, 'create_atlas_entry', { ...CALLS.create_atlas_entry.args, area: 'Nowhere' })).status], [409, 422, 422, 422], 'a lead we have, a number for a name, a kind and an area there aren\'t')
   same([(await ops(all.token, 'create_atlas_entry', CALLS.create_atlas_entry.args)).status, (await ops(all.token, 'create_atlas_entry', { ...CALLS.create_atlas_entry.args, name: `ZEBRA drums ${s}`, area: undefined })).status, (await ops(all.token, 'create_draft', { ...CALLS.create_draft.args, source: 'https://wa.me/233241234567' })).status, (await ops(all.token, 'create_draft', { ...CALLS.create_draft.args, title: `${'x'.repeat(107)} a@bc.gh` })).status], [409, 409, 400, 400], 'an entry we have, a number in a link, and a title too long once its email is out')
   same(changedIn(was, await everything()).filter(x => !LOG.includes(x.split(' ')[0])), [], 'and none of those left anything')
@@ -330,7 +336,8 @@ finally {
     await q(`DELETE FROM ops_draft WHERE title LIKE $1`, [`Zebra%${s}`])
     await q(`DELETE FROM ai_desk_task WHERE title LIKE $1`, [`Zebra%${s}`])
     await q(`DELETE FROM pipeline_lead WHERE id = ANY($1)`, [leads])
-    await q(`DELETE FROM atlas_entry WHERE id = ANY($1)`, [entries])
+    await q(`DELETE FROM atlas_lead WHERE name LIKE $1`, [`Zebra%${s}`])
+    await q(`DELETE FROM atlas_entry WHERE id = ANY($1) OR name LIKE $2`, [entries, `Zebra%${s}%`]) // by name too: a build that adds one twice isn't left with it
     await q(`DELETE FROM field_area WHERE id = ANY($1)`, [areas])
     await q(`DELETE FROM ops_token WHERE label LIKE $1`, [`%${s}`])
     if (guestId) await q(`DELETE FROM booking WHERE id = $1`, [guestId])
@@ -339,9 +346,9 @@ finally {
       await q(`DELETE FROM rule_measure WHERE measure IN ('company_overdue', 'refund_share_60d')`)
       await q(`INSERT INTO rule_measure SELECT * FROM ops_measures WHERE measure IN ('company_overdue', 'refund_share_60d')`)
     }
-    await q(`DELETE FROM platform_setting WHERE key = $1`, [KEY])
+    await q(`DELETE FROM platform_setting WHERE key = ANY($1)`, [[KEY, LEADS]])
     for (const x of settingsBefore) await q(`INSERT INTO platform_setting (key, value) VALUES ($1, $2)`, [x.key, x.value])
-    await q(`DELETE FROM setting_change WHERE key = $1 AND created_at >= $2`, [KEY, started])
+    await q(`DELETE FROM setting_change WHERE key = ANY($1) AND created_at >= $2`, [[KEY, LEADS], started])
     await clearEvents(db, `action LIKE 'ops.%' AND at >= $1`, [started])
   }
   for (const id of users) {

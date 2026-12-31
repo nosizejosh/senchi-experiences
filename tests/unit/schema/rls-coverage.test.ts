@@ -148,6 +148,12 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
+  it.each(['atlas_lead_page', 'atlas_lead', 'atlas_ask', 'atlas_lead_report'])('the atlas leads\' table %s has RLS on and no policy: what we might sell, and what guests looked for, are 82Brands\' own (D499, D500)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
   it.each(['ops_token', 'ops_draft'])('the ops API\'s table %s has RLS on and no policy: what opens it, and what desks left, are the server\'s to read (D498)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
