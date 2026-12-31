@@ -40,7 +40,7 @@ import { randomInt } from 'node:crypto'
 import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 import { CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_TOOLS, cedisText, planContextLine, scrubContact } from '../layers/concierge/shared/utils/concierge.ts'
 import { guestsPlannerV2 } from '../layers/concierge/server/prompts/guests-planner.v2.ts'
-import { modelCall, runTurn } from '../layers/concierge/server/utils/conciergeModels.ts'
+import { modelCall, runTurn, THINKING_ROOM } from '../layers/concierge/server/utils/conciergeModels.ts'
 import { MODEL_RATES, parseModels } from './lib/concierge-models.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
@@ -378,7 +378,7 @@ async function runConversation(c, m) {
     history.push({ role: 'user', text: `${context}\n${guest}` })
     let r
     try {
-      r = await runTurn({ call, model, system: guestsPlannerV2.text({ siteName: siteBrand().name, today }), tools: CONCIERGE_TOOLS, history, maxCalls: CONCIERGE_LIMITS.modelCallsPerTurn, maxOutputTokens: CONCIERGE_LIMITS.maxOutputTokens, exec: (name, a) => tool(name, a, ctx), signal: AbortSignal.timeout(60_000) })
+      r = await runTurn({ call, model, system: guestsPlannerV2.text({ siteName: siteBrand().name, today }), tools: CONCIERGE_TOOLS, history, maxCalls: CONCIERGE_LIMITS.modelCallsPerTurn, maxOutputTokens: CONCIERGE_LIMITS.maxOutputTokens, thinkingRoom: THINKING_ROOM, exec: (name, a) => tool(name, a, ctx), signal: AbortSignal.timeout(60_000) })
     }
     catch (e) {
       r = { reply: null, steps: [], messages: history, usage: { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }, error: e.message }

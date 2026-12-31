@@ -241,7 +241,7 @@ try {
   r = await guest('POST', '/api/concierge/chat', { theme: 'lake-day-out', device: randomUUID(), plan: { date: inDays(32), guests: 2, stops: [] }, message: 'Zebra hello there' }, '10.93.0.5')
   convo = r.json?.conversation?.id
   e = (await events('ai.answered')).filter(x => x.facts.desk === 'guests')
-  check(r.json?.reply === 'Happy to help.' && e.length === 1 && e[0].facts.prompt === 'guests.planner' && e[0].facts.promptVersion === 1 && e[0].actor_kind === 'guest', `answered as ever, and traced (got ${r.text.slice(0, 80)} ${JSON.stringify(e[0])})`)
+  check(r.json?.reply === 'Happy to help.' && e.length === 1 && e[0].facts.prompt === 'guests.planner' && e[0].facts.promptVersion === 2 && e[0].actor_kind === 'guest', `answered as ever, and traced (got ${r.text.slice(0, 80)} ${JSON.stringify(e[0])})`)
   check((await conciergeMonth()) !== guestsBefore && (await spend()).jobs === s.jobs, 'counted against the guests\' cap alone')
   const rows = (await db.query(`SELECT row_to_json(a)::text AS t FROM activity_event a WHERE at >= $1 AND action LIKE 'ai.%'`, [started])).rows.map(x => x.t).join('\n')
   check(!/Zebra|555 0171|5550171|example\.test|school|GH₵/.test(rows), 'nothing anyone said is in the event log')
