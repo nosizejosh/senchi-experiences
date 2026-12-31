@@ -66,6 +66,11 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A setting read "as it was then" has one "then" in every place that judges the same row. Lower it and raise it between the event and each reader. (#1126: one place opened a record and the next, a minute later, called it void.)
   - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126)
   - A rule that refuses words by their pattern (a price, a name, a link): write ten ways round it and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
+  - A refusal that depends on something the first answer clears: answer, then change the answer. (#1110: a spotter's own number left the tip with any answer, so "their own business" could be put right to "new" and was paid.)
+  - "Once for each of these", where these can be put together or kept apart later: pay one, join it to another, look again, separate them, look again. (#1110: two tips about one place each earned its first booking.)
+  - A switch that goes off while money or a message is half way: what ends what had begun? (#1110: a reward on a payout nobody had paid could then be neither paid nor given another way.)
+  - Forgetting somebody: follow the value to every place it was copied to, and do whatever would still make something for them. (#1110: the number was in the atlas too, and an answer given afterwards made a card nobody could receive.)
+  - The fix itself: a second way to earn, pass or be let in is new behaviour. Who else does it let in? (#1110: widening when a fee is earned paid it for places nobody had brought.)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
