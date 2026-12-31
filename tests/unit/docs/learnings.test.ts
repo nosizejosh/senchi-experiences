@@ -59,13 +59,28 @@ describe('the move out of one file', () => {
     for (const line of old.split('\n').filter(l => l.trim() && !l.startsWith('## '))) expect(kept).toContain(line)
   })
 
-  it('files only what is new from a branch that still holds the whole old file', () => {
+  it('files only what a branch added, and never a second copy of an old entry', () => {
+    const moved = splitLearnings(old, () => '2026-11-28')
+    const filed = Object.fromEntries(moved.entries.map(e => [e.name, e.text]))
+    const withNew = old.replace('## How', '## A new trap (31 Dec 2026, #9)\n\nIts story.\n\n## How')
+    // develop has since put the old entry right: the branch's untouched copy of it is stale, not new
+    filed['2026-11-28-setup-and-ci.md'] = filed['2026-11-28-setup-and-ci.md']!.replace('two', 'three')
+    const { entries, left } = splitLearnings(withNew, () => '2026-11-28', { base: old, filed })
+    expect(entries.map(e => e.name)).toEqual(['2026-12-31-a-new-trap.md'])
+    expect(left).toEqual([])
+  })
+
+  it('leaves a section the branch changed where it is, whole, for a person to move', () => {
     const filed = Object.fromEntries(splitLearnings(old, () => '2026-11-28').entries.map(e => [e.name, e.text]))
-    const branch = old.replace('| one | two |', '| one | two |\n| three | four |').replace('## How', '## A new trap (31 Dec 2026, #9)\n\nIts story.\n\n## How')
-    const { entries } = splitLearnings(branch, () => '2026-11-28', filed)
-    expect(entries.map(e => e.name)).toEqual(['2026-11-28-setup-and-ci-2.md', '2026-12-31-a-new-trap.md'])
-    // a row added to an old section keeps its table's head, and nothing already filed comes with it
-    expect(entries[0]!.text).toBe('## 2026-11-28 — Setup and CI\n\n| a | b |\n|---|---|\n| three | four |\n')
+    const withRow = old.replace('| one | two |', '| one | two |\n| three | four |')
+    for (const base of [old, '']) {
+      const { entries, left, front } = splitLearnings(withRow, () => '2026-11-28', { base, filed })
+      expect(entries).toEqual([])
+      expect(left).toEqual([{ heading: 'Setup and CI', file: '2026-11-28-setup-and-ci.md' }])
+      expect(front).toContain('## Setup and CI\n\n| a | b |\n|---|---|\n| one | two |\n| three | four |')
+      // and the docs guard holds the pull request until it is moved
+      expect(checkLearnings({ learnings: front, learningFiles: filed })).not.toEqual([])
+    }
   })
 
   it('moves nothing the second time', () => {
@@ -81,6 +96,36 @@ describe('the move out of one file', () => {
     const list = { '2026-11-28-a.md': '## 2026-11-28 — Alpha\n\nrefunds\n', '2026-12-31-b.md': '## 2026-12-31 — Beta\n\ndates\n' }
     expect(index(list)).toEqual(['2026-12-31  Beta  docs/learnings/2026-12-31-b.md', '2026-11-28  Alpha  docs/learnings/2026-11-28-a.md'])
     expect(index(list, ['Refunds'])).toEqual(['2026-11-28  Alpha  docs/learnings/2026-11-28-a.md'])
+  })
+})
+
+describe('a branch cut before the move, merging develop', () => {
+  it('gets develop\'s front page and its own new entry, with one command', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'learnings-move-'))
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' })
+    const put = (f: string, text: string) => { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text) }
+    const commit = () => { git('add', '-A'); git('commit', '-qm', 'x') }
+    try {
+      for (const f of ['learnings.mjs', 'pr-guard.mjs']) put(`scripts/${f}`, read(`scripts/${f}`))
+      const before = `${FRONT.split('## How')[0]}## Setup and CI\n\nOld.\n\n## How${FRONT.split('## How')[1]}`
+      put('docs/learnings.md', before)
+      git('init', '-q'); git('checkout', '-qb', 'develop'); commit()
+      git('checkout', '-qb', 'branch')
+      put('docs/learnings.md', before.replace('## How', '## Mine (31 Dec 2026)\n\nStory.\n\n## How')); commit()
+      git('checkout', '-q', 'develop')
+      const moved = splitLearnings(before, () => '2026-11-28')
+      put('docs/learnings.md', moved.front.replace('Read this.', 'The new front page.'))
+      for (const e of moved.entries) put(`docs/learnings/${e.name}`, e.text)
+      commit()
+      git('checkout', '-q', 'branch')
+      expect(spawnSync('git', ['merge', '-q', '--no-edit', 'develop'], { cwd: dir }).status).not.toBe(0)
+      execFileSync('node', ['scripts/learnings.mjs', '--move'], { cwd: dir })
+      expect(readdirSync(join(dir, 'docs/learnings')).sort()).toEqual(['2026-11-28-setup-and-ci.md', '2026-12-31-mine.md'])
+      const front = readFileSync(join(dir, 'docs/learnings.md'), 'utf8')
+      expect(front).toContain('The new front page.')
+      expect(front).not.toContain('## Mine')
+    }
+    finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })
 

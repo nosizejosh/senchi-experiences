@@ -3,7 +3,7 @@
 Read this before changing auth, the database connection, deployment or payments, and look for the entries on your area in [`learnings/`](learnings/). Each entry gives the symptom you would see, the real cause, the fix, and how it is now caught. Decisions are in `decisions.md`; these are the history and the habits behind them.
 
 - **Find one:** `node scripts/learnings.mjs` lists every entry, newest first; add words to keep those that have them all (`node scripts/learnings.mjs refund split`).
-- **Add one** in the same pull request as any fix for a bug that cost more than an hour, or that unit tests did not catch: a new file `docs/learnings/<yyyy-mm-dd>-<short-title>.md`, its first line `## <yyyy-mm-dd> — <title> (#issue)`. Never add to this page or to another entry: two chats writing one file clash (D487, the docs guard checks it). A fact in an old entry that is no longer true is put right where it is.
+- **Add one** in the same pull request as any fix for a bug that cost more than an hour, or that unit tests did not catch: a new file `docs/learnings/<yyyy-mm-dd>-<short-title>.md`, its first line `## <yyyy-mm-dd> — <title> (#issue)`. Never add to this page or to another entry: two chats writing one file clash (D487; the docs guard fails a new section or table row in either). A fact in an old entry that is no longer true is put right where it is.
 
 ## Habits that would have saved most of the time
 
