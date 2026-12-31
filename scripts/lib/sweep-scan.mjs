@@ -37,7 +37,8 @@ export function scanSheetTitle() {
   const title = header?.querySelector('[data-slot=title]')
   const close = header?.querySelector('[data-slot=close], button[aria-label=Close]')
   if (!title || !close) return 'no sheet with a title and a close button to measure'
-  title.textContent = 'GH₵620 went back after a partner or the host said no to a booking they had already taken'
+  // Short words, so every wrapped line reaches the header's edge: a sentence could happen to break short of the button and pass
+  title.textContent = 'i '.repeat(200)
   const button = close.getBoundingClientRect()
   const words = document.createRange()
   words.selectNodeContents(title)
