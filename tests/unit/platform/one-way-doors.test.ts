@@ -711,7 +711,7 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
     expect(make).toMatch(/: !await hasNumber\(me\.userId, db\) \? /)
     expect(sign).toMatch(/if \(!await hasNumber\(a\.scoutId\)\) throw/)
     // One they had before is refused too: every row is asked, not the one they have now
-    expect(fn(shared, 'isOurNumber')).toMatch(/from\(scoutPhone\)\.where\(eq\(scoutPhone\.phone, phone\)\)/)
+    expect(fn(shared, 'isOurNumber')).toMatch(/from\(scoutPhone\)\.where\(eq\(scoutPhone\.phone, phone\)\)\.limit\(1\)\n {2}if \(scout\) return true/)
     const files = serverFiles().filter(f => /layers\/field\/server\/(utils\/agreement|api\/(admin\/)?agreements?\/|api\/scout\/.*agreement)/.test(f.file))
     expect(files.length).toBeGreaterThan(10)
     // The one phone a request carries is a scout's own, from a sys-admin
