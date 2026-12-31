@@ -50,7 +50,7 @@ Sys-admins: `/api/admin/scouts` (areas, people, prospects with their packs, phot
 
 **Once it is sent** it waits for our call and test ([78](78-verify-and-test.md)). `check` on a prospect says where that is, and why a pack came back.
 
-Photos go through `layers/files` (`fieldPhoto.ts`): drawn again, kept at `org/<organisation>/scout/<prospect>/<photo>.webp`. The row in `field_photo` makes one readable; taking it off deletes the row, and a job deletes the copy (below).
+Photos go through `layers/files` (`fieldPhoto.ts`): drawn again, kept at `org/<organisation>/scout/<prospect>/<photo>.webp`. What a paper is and its last day, once a person confirmed them, are on its row too ([78](78-verify-and-test.md)). The row in `field_photo` makes one readable; taking it off deletes the row, and a job deletes the copy (below).
 
 ## How long a prospect is kept
 
