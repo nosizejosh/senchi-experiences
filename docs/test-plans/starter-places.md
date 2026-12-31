@@ -50,10 +50,10 @@ Open data brought in for scouts to check, and what they prove (#1306). On stagin
 
 ### B2. Put one on our map, with no signal · 5 min · guest
 **Steps:**
-1. Turn on flight mode, with location on. Open a place you are standing at, tap **It's here: put it on our map** (or **It's here: only put it on our map**), then **I'm standing here** and **Save**.
+1. Turn on flight mode, with location on. Open a place you are standing at, tap **It's here: put it on our map** (or **It's here: only put it on our map**), write its name, tap **I'm standing here** and **Save**.
 2. Tap **On our map**. Turn flight mode off.
 
-**Expected:** 1: the name is there to begin with; the pin can only come from the phone. Back on the list, the place is gone from **To check**. 2: it is there with "waiting to send", then "checked today".
+**Expected:** 1: under the name's empty box, "The list calls it …"; you write it yourself, and the pin can only come from the phone. Back on the list, the place is gone from **To check**. 2: it is there with "waiting to send", then "checked today".
 
 ### B3. Far from it · 2 min · guest
 **Steps:**
@@ -65,7 +65,7 @@ Open data brought in for scouts to check, and what they prove (#1306). On stagin
 **Steps:**
 1. Open a hotel or a sight you are at, and tap **It's here, and could sell with us**. Fill the form and save.
 
-**Expected:** Add a prospect, with the name there to begin with. Saved, it is one of your prospects, and it is gone from **Places to check**.
+**Expected:** Add a prospect, with an empty name and "The list calls it …" under it. Saved, it is one of your prospects, and it is gone from **Places to check**.
 
 ### B5. It isn't there · 1 min · guest
 **Steps:**

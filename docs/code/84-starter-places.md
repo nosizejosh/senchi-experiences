@@ -32,13 +32,13 @@ PlacesGH ──import──▶ starter_place (waiting)
 ## Working with the starter table
 
 - **Never read it for a guest, an agent, a price or a count.** `tests/unit/field/starter-private.test.ts` lists the three files that may name it.
-- **Never copy from it into a record of ours.** The scout's own answers go in. The name is offered in the form because they read it off the sign there; the pin never is.
-- **Settle it with `settleStarter(tx, ids, outcome)`,** inside the transaction that makes ours. A new way to prove one (a tip, #1110) calls `notCopied()`, then that.
+- **Never copy from it into a record of ours.** The scout's own answers go in. The form shows the open data's name beside an empty box, so what is kept is what the scout read there.
+- **Settle it with `settleStarter(tx, ids, outcome)`,** inside the transaction that makes ours. A new way to prove one (a tip, #1110) calls `notCopied()` and `inReach()`, then that: a scout settles only what is in an area of theirs.
 - **A new kind** is a line in `STARTER_KINDS` (theirs → what we use it for) and another import. A new use is a line in `PLACE_USES`, a migration for the two checks and an icon in `scoutIcons.ts`.
 
 ## The import: `layers/field/server/utils/starterImport.ts`
 
-Started from System alone: the `starter.import` job, one at a time, never on a schedule. A list for each kind, then the towns, 100 a page, slower than the 60 questions a minute they allow: about five minutes. Told to wait (429), it waits; no answer is tried four times, then it stops and says so. What came in stays, and starting again carries on over it. At the end `tidy()` deletes what they no longer have, settles the second of two with one name within 300 metres, and settles what we proved already.
+Started from System alone: the `starter.import` job, never on a schedule. The run's row keeps it to one at a time, not the queue: a server killed half way leaves its job behind, and after five minutes without a sign of life it can be started again. A list for each kind, then the towns, 100 a page, slower than the 60 questions a minute they allow: about five minutes. Told to wait (429), it waits; no answer is tried four times, then it stops and says so. A page is written only while its run's row is held open, so nothing is written after **Finish** or a new start. What came in stays, and starting again carries on over it. At the end `tidy()` deletes what they no longer have, settles the second of two with one name within 300 metres, and settles what we proved already.
 
 `starterFrom()` reads a stranger's JSON: id, name, kind, pin, town and region, each cut to size. Anything not whole, closed or outside Ghana is passed over.
 
@@ -48,7 +48,7 @@ Started from System alone: the `starter.import` job, one at a time, never on a s
 
 The home answer (`GET /api/scout/:slug/home`) carries `starter` (in their open areas, those nearest the middle first), `ours` (in all their areas) and `farMetres`. All of it opens with no signal. What they say waits in the phone's queue like the rest (D443), as `place`, `place-again` or `starter-gone`; an `add` carries `starter`. `placesWithWaiting()` shows it done at once. `public/scout/sw.js` has its own copy of the same rules.
 
-Two scouts who prove one starter place both hear yes: the first is kept, the second is given it.
+Two scouts who prove one starter place both hear yes: the first is kept, the second is given it. So one that isn't sent yet can't be checked again. A check carries `was`, what the phone showed: a name the office put right since stands, and is never written over without saying so (409 `changed`).
 
 ## Routes
 
