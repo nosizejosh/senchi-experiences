@@ -1,5 +1,5 @@
 {
-  "id": "2f338f40-283d-40e3-bc23-e48b1028242e",
+  "id": "e02b3bba-1199-4537-98b1-9b7e872d0c21",
   "prevId": "7f606447-39f8-47d7-931e-50c6a0ce8923",
   "version": "7",
   "dialect": "postgresql",
@@ -27604,6 +27604,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "added_by": {
+          "name": "added_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "scout_id": {
           "name": "scout_id",
           "type": "uuid",
@@ -27681,6 +27687,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "our_place_added_by_user_id_fk": {
+          "name": "our_place_added_by_user_id_fk",
+          "tableFrom": "our_place",
+          "tableTo": "user",
+          "columnsFrom": [
+            "added_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "our_place_scout_id_user_id_fk": {

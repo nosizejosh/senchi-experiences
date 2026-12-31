@@ -7,7 +7,8 @@ import type { ScoutHome } from '../utils/scoutStore'
 const props = defineProps<{ home: ScoutHome, start?: StarterView | null, again?: OurPlaceView | null }>()
 const emit = defineEmits<{ save: [f: Pin & { name: string, use: PlaceUse }], close: [] }>()
 const was = props.start ?? props.again ?? null
-const name = ref(was?.name ?? '')
+// Theirs is shown and never filled in: what we keep is what the scout reads there (D480)
+const name = ref(props.again?.name ?? '')
 const use = ref<PlaceUse | ''>(was?.use ?? '')
 const pin = ref<Pin | null>(null)
 const area = computed(() => pin.value ? areaFor(pin.value, props.home.areas, props.home.edgeMetres) : null)
@@ -25,7 +26,7 @@ function save() {
       <button type="button" class="icon" aria-label="Back" @click="emit('close')"><ScoutIcon name="back" /></button>
       <h1 tabindex="-1">{{ again ? 'Check it again' : 'Put it on our map' }}</h1>
     </header>
-    <label class="field is-top pad"><span>Its name, as people there say it</span><input v-model="name" type="text" autocomplete="off" autocapitalize="words" :maxlength="NAME_MOST"></label>
+    <label class="field is-top pad"><span>Its name, as people there say it</span><input v-model="name" type="text" autocomplete="off" autocapitalize="words" :maxlength="NAME_MOST"><span v-if="start" class="sub">The list calls it {{ start.name }}. Write what the sign or the people there say.</span></label>
     <fieldset>
       <legend>What is it?</legend>
       <div class="choices">

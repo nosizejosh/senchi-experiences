@@ -114,14 +114,16 @@ const FAILS_IN_A_ROW = 3
 /** In order, past what is held up: the page's own (phoneQueue.ts), tried by the same tests */
 async function inOrder(waiting, refused, deliver) {
   const held = refused.filter(e => e.kind !== 'send')
+  const full = new Set()
   let failed = 0
   for (const e of waiting) {
-    if (held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
+    if (full.has(e.kind) || held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
     const went = await deliver(e)
     if (went === 'stop') return
     failed = went === 'held' ? failed + 1 : 0
     if (failed === FAILS_IN_A_ROW) return
-    if (went === 'held' || (went === 'refused' && e.kind !== 'send')) held.push(e)
+    if (went === 'full') full.add(e.kind)
+    if (went === 'held' || went === 'full' || (went === 'refused' && e.kind !== 'send')) held.push(e)
   }
 }
 
@@ -188,7 +190,7 @@ async function send() {
       // Signed out, or someone else is signed in: it waits for the page, which says so
       if (res.status === 401 || res.status === 403) return 'stop'
       later = true
-      return 'held'
+      return about.reason === 'day' ? 'full' : 'held'
     }
     const tx = db.transaction(['queue', 'photos', 'stuck', 'home'], 'readwrite')
     tx.objectStore('queue').delete(e.seq)

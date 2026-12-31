@@ -6,6 +6,7 @@ import { trace } from '../../../activity/server/utils/trace'
 import { doubles, samePlace, STARTER_KINDS, starterFrom, type StarterRow } from '../../shared/utils/starter'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { STARTER_RULES } from '../../shared/utils/starterRules'
+import type { FieldTx } from './prospects'
 import { oldRows } from './starter'
 import { settleStarter } from './starterSettle'
 
@@ -22,6 +23,7 @@ const PAGE = 100
 const PAGES_MOST = 400
 const WAIT_MS = 20_000
 const TRIES = 4
+const BEAT_MS = 30_000
 const BODY_MOST = 4 * 1024 * 1024
 
 /** A stand-in on localhost, for the smoke test; never in production */
@@ -59,9 +61,18 @@ export async function readPage(path: string, get: Get = fetch, wait = pause): Pr
 /** Every list we read, the towns last: the longest, and the least missed if it stops */
 const LISTS: Array<{ kind: 'place' | 'town', path: string }> = [...Object.keys(STARTER_KINDS).map(k => ({ kind: 'place' as const, path: `/v1/places?category=${encodeURIComponent(k)}&limit=${PAGE}` })), { kind: 'town', path: `/v1/localities?limit=${PAGE}` }]
 
-async function keepPage(rows: StarterRow[], at: Date) {
+type Counts = Pick<typeof starterRun.$inferInsert, 'pages' | 'added' | 'passed'>
+/** Its run's row is held while anything is written, and nothing is once the run has ended: finished with, or started again, meanwhile */
+async function whileOpen(runId: string, work: (tx: FieldTx) => Promise<unknown>, counts: Counts = {}): Promise<boolean> {
+  return await getAdminDB().transaction(async (tx) => {
+    const open = await tx.update(starterRun).set({ beatAt: new Date(), ...counts }).where(and(eq(starterRun.id, runId), isNull(starterRun.endedAt))).returning({ id: starterRun.id })
+    if (open.length) await work(tx)
+    return open.length > 0
+  })
+}
+async function keepPage(tx: FieldTx, rows: StarterRow[], at: Date) {
   if (!rows.length) return
-  await getAdminDB().insert(starterPlace).values(rows.map(r => ({ ...r, readAt: at }))).onConflictDoUpdate({
+  await tx.insert(starterPlace).values(rows.map(r => ({ ...r, readAt: at }))).onConflictDoUpdate({
     target: starterPlace.id,
     set: Object.fromEntries(['use', 'what', 'name', 'lat', 'lng', 'town', 'region'].map(c => [c, sql.raw(`excluded."${c}"`)]).concat([['readAt', sql.raw('excluded."read_at"')]])),
     // One a scout settled stays settled
@@ -70,33 +81,39 @@ async function keepPage(rows: StarterRow[], at: Date) {
 }
 
 export async function importStarter(runId: string, get?: Get) {
-  const db = getAdminDB()
   const at = new Date()
   const { everyMs } = starterBase()
   let [pages, added, passed] = [0, 0, 0]
-  const end = (problem: string | null) => db.update(starterRun).set({ endedAt: new Date(), pages, added, passed, problem }).where(eq(starterRun.id, runId))
+  const end = (problem: string | null) => getAdminDB().update(starterRun).set({ endedAt: new Date(), pages, added, passed, problem }).where(and(eq(starterRun.id, runId), isNull(starterRun.endedAt))).returning({ id: starterRun.id })
+  // A long wait we were asked for still says it is alive
+  const wait = async (ms: number) => {
+    for (let left = ms; left > 0; left -= BEAT_MS) {
+      await pause(Math.min(left, BEAT_MS))
+      await whileOpen(runId, async () => {})
+    }
+  }
   try {
+    // Read before any transaction: a second connection inside one can use up the pool
+    const { sameMetres } = await rulesNow(STARTER_RULES)
+    if (!await whileOpen(runId, async () => {})) return
     for (const list of LISTS) {
       let cursor: string | null = null
       for (let i = 0; ; i++) {
         if (i >= PAGES_MOST) throw new StarterStopped('One list didn\'t end. Nothing more was read.')
-        const page: StarterPage = await readPage(`${list.path}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, get)
+        const page: StarterPage = await readPage(`${list.path}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, get, wait)
         // The same id twice in a page would refuse the whole page
         const rows = [...new Map(page.data.map(v => starterFrom(list.kind, v)).filter(r => r !== null).map(r => [r.id, r])).values()]
-        await keepPage(rows, at)
         pages++
         added += rows.length
         passed += page.data.length - rows.length
-        // Gone from under us: finished with from the page, or started again
-        if (!(await db.update(starterRun).set({ beatAt: new Date(), pages, added, passed }).where(and(eq(starterRun.id, runId), isNull(starterRun.endedAt))).returning({ id: starterRun.id })).length) return
+        if (!await whileOpen(runId, tx => keepPage(tx, rows, at), { pages, added, passed })) return
         if (!page.next || page.next === cursor) break
         cursor = page.next
         await pause(everyMs)
       }
     }
-    await tidy(at)
-    await end(null)
-    await trace({ action: 'starter.imported', level: 'platform', subject: { type: 'starter_run', id: runId }, facts: { pages, added, passed } })
+    if (!await whileOpen(runId, tx => tidy(tx, at, Number(sameMetres)))) return
+    if ((await end(null)).length) await trace({ action: 'starter.imported', level: 'platform', subject: { type: 'starter_run', id: runId }, facts: { pages, added, passed } })
   }
   catch (e) {
     console.error('[starter] the import stopped:', (e as Error).name)
@@ -105,13 +122,10 @@ export async function importStarter(runId: string, get?: Get) {
 }
 
 /** Once everything is in: what they no longer have goes, the same place twice becomes one, and what we proved already is settled */
-async function tidy(at: Date) {
-  const { sameMetres } = await rulesNow(STARTER_RULES)
-  await getAdminDB().transaction(async (tx) => {
-    await tx.delete(starterPlace).where(oldRows(at))
-    const rows = (await tx.select().from(starterPlace).where(isNull(starterPlace.outcome)).orderBy(starterPlace.id)).map(r => ({ id: r.id, name: r.name!, use: r.use!, lat: r.lat!, lng: r.lng! }))
-    await settleStarter(tx, doubles(rows, Number(sameMetres)), 'double')
-    const ours = await tx.select({ name: ourPlace.name, use: ourPlace.use, lat: ourPlace.lat, lng: ourPlace.lng }).from(ourPlace).where(isNull(ourPlace.offAt))
-    await settleStarter(tx, rows.filter(r => ours.some(o => samePlace(o, r, Number(sameMetres)))).map(r => r.id), 'have_it')
-  })
+async function tidy(tx: FieldTx, at: Date, metres: number) {
+  await tx.delete(starterPlace).where(oldRows(at))
+  const rows = (await tx.select().from(starterPlace).where(isNull(starterPlace.outcome)).orderBy(starterPlace.id)).map(r => ({ id: r.id, name: r.name!, use: r.use!, lat: r.lat!, lng: r.lng! }))
+  await settleStarter(tx, doubles(rows, metres), 'double')
+  const ours = await tx.select({ name: ourPlace.name, use: ourPlace.use, lat: ourPlace.lat, lng: ourPlace.lng }).from(ourPlace).where(isNull(ourPlace.offAt))
+  await settleStarter(tx, rows.filter(r => ours.some(o => samePlace(o, r, metres))).map(r => r.id), 'have_it')
 }

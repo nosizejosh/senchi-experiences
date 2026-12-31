@@ -74,7 +74,9 @@ export const ourPlace = pgTable('our_place', {
   /** Taken by a scout standing there */
   lat: doublePrecision('lat').notNull(),
   lng: doublePrecision('lng').notNull(),
-  /** Who proved it, and when they last stood there, by their phone */
+  /** Whose phone sent it first, so the same one sent again is known, whoever checked it since */
+  addedBy: uuid('added_by').references(() => user.id, { onDelete: 'set null' }),
+  /** Who stood there last, and when, by their phone */
   scoutId: uuid('scout_id').references(() => user.id, { onDelete: 'set null' }),
   provedAt: timestamp('proved_at', { withTimezone: true }).notNull(),
   /** Taken off by the office: guests and scouts no longer see it */

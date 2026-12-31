@@ -8,6 +8,6 @@ export default defineEventHandler(async (event) => {
   const me = await requireMoneyAdmin(event)
   const boss = await usePgBoss()
   const run = await beginRun(me.id)
-  await boss.send(STARTER_QUEUE, { run }, { retryLimit: 0, expireInSeconds: 3600 })
+  await boss.send(STARTER_QUEUE, { run }, { retryLimit: 0, expireInSeconds: 3600, heartbeatSeconds: 60 })
   return { run }
 })

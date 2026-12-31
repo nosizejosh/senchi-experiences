@@ -6,9 +6,10 @@
  */
 import { farWords } from '../../../booking/shared/utils/liveDay'
 import { nearestFirst, PLACE_USES, type OurPlaceView, type PlaceUse, type StarterView } from '../../shared/utils/starter'
+import type { WaitingPlace } from '../../shared/utils/phoneQueue'
 import type { Pin } from '../../shared/utils/scouts'
 
-const props = defineProps<{ starter: StarterView[], ours: Array<OurPlaceView & { waiting?: boolean }>, me: Pin | null, today: string }>()
+const props = defineProps<{ starter: StarterView[], ours: WaitingPlace[], me: Pin | null, today: string }>()
 const emit = defineEmits<{ me: [pin: Pin], open: [id: string], place: [id: string], add: [], close: [] }>()
 const tab = defineModel<'check' | 'ours'>('tab', { required: true })
 const use = defineModel<PlaceUse | ''>('use', { required: true })
@@ -58,7 +59,7 @@ function locate() {
     <p v-if="!list.length" class="card">{{ tab === 'check' ? 'Nothing left to check here. Well done.' : 'Nothing yet. Prove one, and it shows here.' }}</p>
     <ul v-else class="list">
       <li v-for="p in list.slice(0, most)" :key="p.id">
-        <button type="button" class="row" @click="tab === 'check' ? emit('open', p.id) : emit('place', p.id)">
+        <button type="button" class="row" :disabled="'unsent' in p && !!p.unsent" @click="tab === 'check' ? emit('open', p.id) : emit('place', p.id)">
           <span class="tile"><ScoutIcon :name="useIcon(p.use)" /></span>
           <span class="grow"><b>{{ p.name }}</b><span class="sub">{{ under(p) }}</span></span>
           <ScoutIcon name="next" class="go" />

@@ -11,7 +11,7 @@ import { checkPlace, PLACE_USES, samePlace, type GoneWhy, type OurPlaceView, typ
 import { shownUses, STARTER_RULES } from '../../shared/utils/starterRules'
 import { areasOf, scoutAreaOf, scoutRefusal, type FieldTx, type ScoutMe } from './prospects'
 import { platformOrg } from './scoutAccess'
-import { notCopied, settleStarter } from './starterSettle'
+import { inReach, notCopied, settleStarter } from './starterSettle'
 
 /**
  * Starter places and ours (#1306, D480, D481). A starter place is read by a
@@ -71,30 +71,31 @@ export async function provePlace(me: ScoutMe, input: PlaceInput & { id: string, 
     await lockPlaces(tx, me.orgId)
     const [sent] = await tx.select().from(ourPlace).where(eq(ourPlace.id, input.id)).limit(1)
     if (sent) {
-      if (sent.organizationId !== me.orgId || sent.scoutId !== me.userId) throw scoutRefusal(409, 'That didn\'t save. Add it again.', { reason: 'id' })
+      if (sent.organizationId !== me.orgId || sent.addedBy !== me.userId) throw scoutRefusal(409, 'That didn\'t save. Add it again.', { reason: 'id' })
       return ourView(sent)
     }
     const today = new Date(new Date().toISOString().slice(0, 10))
-    if (await tx.$count(ourPlace, and(eq(ourPlace.scoutId, me.userId), gte(ourPlace.createdAt, today))) >= Number(rules.aDay)) throw scoutRefusal(429, `That's ${rules.aDay} places today, the most for one day. The rest are sent tomorrow.`, { reason: 'day' })
+    if (await tx.$count(ourPlace, and(eq(ourPlace.addedBy, me.userId), gte(ourPlace.createdAt, today))) >= Number(rules.aDay)) throw scoutRefusal(429, `That's ${rules.aDay} places today, the most for one day. The rest are sent tomorrow.`, { reason: 'day' })
     const area = await scoutAreaOf(tx, me, scouts, f)
     if (input.starter) await notCopied(tx, input.starter, f)
+    const settles = input.starter && await inReach(tx, input.starter, await areasOf(me, tx), Number(scouts.edgeMetres)) ? [input.starter] : []
     const twin = await twinOf(tx, me.orgId, input.id, f, Number(rules.sameMetres))
     if (twin && input.starter) {
       // Another scout proved it since this phone had signal: the starter place goes, and theirs stands
-      if (await settleStarter(tx, [input.starter], 'have_it')) await trace({ action: 'starter.gone', userId: me.userId, facts: { why: 'have_it', use: f.use } }, tx)
+      if (await settleStarter(tx, settles, 'have_it')) await trace({ action: 'starter.gone', userId: me.userId, facts: { why: 'have_it', use: f.use } }, tx)
       return ourView(twin)
     }
     if (twin) throw alreadyOurs(twin.name)
-    const [row] = await tx.insert(ourPlace).values({ id: input.id, organizationId: me.orgId, areaId: area.id, scoutId: me.userId, ...f, provedAt: phoneTime(input.provedAt) ?? new Date() }).returning()
-    if (input.starter) await settleStarter(tx, [input.starter], 'place')
-    await trace({ action: 'place.proved', subject: { type: 'our_place', id: input.id }, userId: me.userId, facts: { area: area.id, use: f.use, starter: !!input.starter } }, tx)
+    const [row] = await tx.insert(ourPlace).values({ id: input.id, organizationId: me.orgId, areaId: area.id, addedBy: me.userId, scoutId: me.userId, ...f, provedAt: phoneTime(input.provedAt) ?? new Date() }).returning()
+    await settleStarter(tx, settles, 'place')
+    await trace({ action: 'place.proved', subject: { type: 'our_place', id: input.id }, userId: me.userId, facts: { area: area.id, use: f.use, starter: settles.length > 0 } }, tx)
     return ourView(row!)
   })
 }
 
-/** Stood there again: what they saw now is what it is. One sent late never writes over a newer look */
-export async function checkAgain(me: ScoutMe, id: string, input: PlaceInput & { provedAt?: string }): Promise<OurPlaceView> {
-  const f = problemOf(input)
+/** Stood there again: what they saw now is what it is. One sent late never writes over a newer look, and what the office put right since the phone had it is never undone without being told */
+export async function checkAgain(me: ScoutMe, id: string, input: PlaceInput & { provedAt?: string, was: { name: string, use: string } }): Promise<OurPlaceView> {
+  const saw = problemOf(input)
   const [rules, scouts] = await Promise.all([rulesNow(STARTER_RULES), rulesNow(SCOUT_RULES)])
   return await getAdminDB().transaction(async (tx) => {
     await lockPlaces(tx, me.orgId)
@@ -103,6 +104,9 @@ export async function checkAgain(me: ScoutMe, id: string, input: PlaceInput & { 
     if (!now) throw scoutRefusal(404, 'This place isn\'t on our map any more.')
     const provedAt = phoneTime(input.provedAt) ?? new Date()
     if (provedAt <= now.provedAt) return ourView(now)
+    // Left as the phone showed it: whatever it is by now stands
+    const f = { ...saw, name: saw.name === input.was.name ? now.name : saw.name, use: saw.use === input.was.use ? now.use as PlaceUse : saw.use }
+    if ((['name', 'use'] as const).some(k => now[k] !== input.was[k] && f[k] !== now[k])) throw scoutRefusal(409, `This changed since you opened it: it is ${now.name} now. Take this off and check it again.`, { reason: 'changed' })
     const area = await scoutAreaOf(tx, me, scouts, f)
     await refuseTwin(tx, me.orgId, id, f, Number(rules.sameMetres))
     const changed = (Object.keys(f) as Array<keyof typeof f>).filter(k => now[k] !== f[k])
@@ -118,8 +122,7 @@ export async function starterGone(me: ScoutMe, id: string, why: GoneWhy): Promis
   return await getAdminDB().transaction(async (tx) => {
     const [s] = await tx.select().from(starterPlace).where(and(eq(starterPlace.id, id), isNull(starterPlace.outcome))).for('update').limit(1)
     if (!s) return { ok: true }
-    const areas = await areasOf(me, tx)
-    if (!areas.some(a => distanceMetres(a, { lat: s.lat!, lng: s.lng! }) <= a.radiusMetres + edgeMetres)) throw scoutRefusal(404, 'That isn\'t in your areas.')
+    if (!await inReach(tx, id, await areasOf(me, tx), Number(edgeMetres))) throw scoutRefusal(404, 'That isn\'t in your areas.')
     await settleStarter(tx, [id], why)
     await trace({ action: 'starter.gone', userId: me.userId, facts: { why, use: s.use } }, tx)
     return { ok: true }
@@ -171,9 +174,11 @@ export async function dropStarter(by: string, use: PlaceUse, region: string | nu
 export async function finishStarter(by: string, reason: string) {
   if ((await lastRun())?.state === 'running') throw createError({ statusCode: 409, statusMessage: 'Starter places are still coming in. Wait until that ends.' })
   return await getAdminDB().transaction(async (tx) => {
+    // The runs first: a page still being written holds its run's row, so this waits for it, and none can follow
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('starter_run'))`)
+    await tx.delete(starterRun)
     const left = await tx.$count(starterPlace, isNull(starterPlace.outcome))
     await tx.delete(starterPlace)
-    await tx.delete(starterRun)
     await trace({ action: 'starter.finished', level: 'platform', userId: by, facts: { left }, words: { reason } }, tx)
     return { left }
   })
@@ -215,6 +220,8 @@ export async function beginRun(by: string): Promise<string> {
   return await getAdminDB().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('starter_run'))`)
     if ((await lastRun())?.state === 'running') throw createError({ statusCode: 409, statusMessage: 'They are coming in already.' })
+    // One that stopped without a word: ended here, so its job, if it wakes, writes nothing
+    await tx.update(starterRun).set({ endedAt: new Date(), problem: 'The server was restarted.' }).where(isNull(starterRun.endedAt))
     const [r] = await tx.insert(starterRun).values({ startedBy: by }).returning({ id: starterRun.id })
     await trace({ action: 'starter.import_started', level: 'platform', userId: by, subject: { type: 'starter_run', id: r!.id } }, tx)
     return r!.id

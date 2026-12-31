@@ -67,7 +67,7 @@ watch(screen, (s) => {
 function savePlace(f: Pin & { name: string, use: PlaceUse }) {
   const said = { ...f, provedAt: new Date().toISOString() }
   const id = again.value?.id ?? crypto.randomUUID()
-  return keep(() => act({ id, name: f.name }, [again.value ? DO.placeAgain(id, said) : DO.place({ ...said, id, starter: start.value?.id ?? null })]), again.value ? `${f.name} is checked.` : `${f.name} is on our map.`, start.value ? 2 : 1)
+  return keep(() => act({ id, name: f.name }, [again.value ? DO.placeAgain(id, { ...said, was: { name: again.value.name, use: again.value.use } }) : DO.place({ ...said, id, starter: start.value?.id ?? null })]), again.value ? `${f.name} is checked.` : `${f.name} is on our map.`, start.value ? 2 : 1)
 }
 const placeGone = (why: GoneWhy) => keep(() => act({ id: start.value!.id, name: start.value!.name }, [DO.starterGone(start.value!.id, why)]), 'It\'s off the list.')
 

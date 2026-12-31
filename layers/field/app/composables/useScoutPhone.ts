@@ -78,7 +78,7 @@ export function useScoutPhone(slug: string) {
     if (res && isLater(res.status)) {
       if (res.status === 401 || res.status === 403) return 'stop'
       held.value = res.status === 429 ? answer.statusMessage ?? '' : 'We couldn\'t take it just now. It\'s tried again every minute.'
-      return 'held'
+      return answer.data?.reason === 'day' ? 'full' : 'held'
     }
     await scoutStore.refused({ seq: e.seq, slug, user: e.user, entry: e, said: answer.statusMessage || 'We couldn\'t take this one.', reason: answer.data?.reason ?? '', now: answer.data?.now ?? null, theirs: answer.data?.prospect ?? null })
     return 'refused'

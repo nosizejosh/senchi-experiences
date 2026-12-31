@@ -6,6 +6,7 @@ CREATE TABLE "our_place" (
 	"name" text NOT NULL,
 	"lat" double precision NOT NULL,
 	"lng" double precision NOT NULL,
+	"added_by" uuid,
 	"scout_id" uuid,
 	"proved_at" timestamp with time zone NOT NULL,
 	"off_at" timestamp with time zone,
@@ -46,13 +47,15 @@ CREATE TABLE "starter_run" (
 );
 --> statement-breakpoint
 ALTER TABLE "our_place" ADD CONSTRAINT "our_place_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "our_place" ADD CONSTRAINT "our_place_added_by_user_id_fk" FOREIGN KEY ("added_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "our_place" ADD CONSTRAINT "our_place_scout_id_user_id_fk" FOREIGN KEY ("scout_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "our_place" ADD CONSTRAINT "our_place_area_same_org_fk" FOREIGN KEY ("area_id","organization_id") REFERENCES "public"."field_area"("id","organization_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "starter_run" ADD CONSTRAINT "starter_run_started_by_user_id_fk" FOREIGN KEY ("started_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "our_place_org_idx" ON "our_place" USING btree ("organization_id");--> statement-breakpoint
 CREATE INDEX "our_place_area_idx" ON "our_place" USING btree ("area_id");--> statement-breakpoint
 CREATE INDEX "starter_place_pin_idx" ON "starter_place" USING btree ("lat","lng");--> statement-breakpoint
-CREATE INDEX "starter_place_use_idx" ON "starter_place" USING btree ("use");--> statement-breakpoint
+CREATE INDEX "starter_place_use_idx" ON "starter_place" USING btree ("use");
+--> statement-breakpoint
 -- #1306, D480, D481: the open data is for scouts and the office, and what scouts proved reaches guests through one route alone. No policy: nobody reads a row through the database.
 ALTER TABLE "starter_place" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "starter_run" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

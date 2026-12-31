@@ -8,7 +8,7 @@ import { SCOUT_RULES, type ScoutRules } from '../../shared/utils/scoutRules'
 import { clashes, sameAnswer, type FieldPhotoView, type PackView } from '../../shared/utils/packs'
 import { atlasCategories, atlasSettings, settleProspect } from './atlas'
 import { checksFor } from './verifyRead'
-import { notCopied, settleStarter } from './starterSettle'
+import { inReach, notCopied, settleStarter } from './starterSettle'
 import { areaFor, checkProspect, phoneTime, sameProspect, statusAfter, type ProspectInput, type ProspectStatus, type ProspectView, type ProspectVisit, type ScoutArea, type VisitOutcome } from '../../shared/utils/scouts'
 
 /**
@@ -134,7 +134,7 @@ export async function addProspect(me: ScoutMe, input: ProspectInput & { id: stri
     if (input.starter) await notCopied(tx, input.starter, f)
     await tx.insert(fieldProspect).values({ id: input.id, organizationId: me.orgId, areaId: area.id, scoutId: me.userId, ...f, foundAt: phoneTime(input.foundAt) ?? new Date() })
     await trace({ action: 'prospect.added', subject: { type: 'field_prospect', id: input.id }, userId: me.userId, facts: { area: area.id, category: f.category } }, tx)
-    if (input.starter) await settleStarter(tx, [input.starter], 'prospect')
+    if (input.starter && await inReach(tx, input.starter, await areasOf(me, tx), rules.edgeMetres)) await settleStarter(tx, [input.starter], 'prospect')
     // It is in the atlas by now (#1109): merged there when we had heard of it already, which the scout isn't told
     await settleProspect(tx, me.orgId, input.id, me.userId, atlas)
     return await one(me, input.id, tx)

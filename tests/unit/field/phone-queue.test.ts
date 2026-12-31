@@ -50,9 +50,9 @@ describe('places to check, with what waits (#1306)', () => {
   })
   it('one proved, and one checked again, show as ours while they wait', () => {
     const ours = { id: 'o1', use: 'see' as const, name: 'Boti', lat: 6, lng: 0, areaId: 'a', provedAt: '2026-12-01T10:00:00Z' }
-    expect(placesWithWaiting([], [], [done('o1', DO.place({ ...saw, id: 'o1', starter: null }))]).ours).toEqual([{ ...saw, id: 'o1', areaId: '', waiting: true }])
-    expect(placesWithWaiting([], [ours], [done('o1', DO.placeAgain('o1', saw))]).ours).toEqual([{ ...saw, id: 'o1', areaId: 'a', waiting: true }])
-    expect(placesWithWaiting([], [], [done('gone', DO.placeAgain('gone', saw))]).ours).toEqual([])
+    expect(placesWithWaiting([], [], [done('o1', DO.place({ ...saw, id: 'o1', starter: null }))]).ours).toEqual([{ ...saw, id: 'o1', areaId: '', waiting: true, unsent: true }])
+    expect(placesWithWaiting([], [ours], [done('o1', DO.placeAgain('o1', { ...saw, was: ours }))]).ours).toEqual([{ ...saw, id: 'o1', areaId: 'a', waiting: true }])
+    expect(placesWithWaiting([], [], [done('gone', DO.placeAgain('gone', { ...saw, was: { name: 'x', use: 'see' } }))]).ours).toEqual([])
   })
 })
 
@@ -76,6 +76,10 @@ describe.each([['the page', inOrder], ['its worker, with the app closed', worker
   })
   it('a place not proved yet holds up a check of it', async () => {
     expect(await went(['place', 'place-again', ['place', 'p2']], { place: 'refused' })).toEqual(['place', 'place p2'])
+  })
+  it('a day that is full holds up its own kind alone, however many wait', async () => {
+    const places = ['a', 'b', 'c', 'd'].map(p => ['place', p] as [QueueKind, string])
+    expect(await went([...places, 'visit', ['add', 'p3'], 'pack'], { place: 'full' })).toEqual(['place a', 'visit', 'add p3', 'pack'])
   })
   it('a pack sent and taken back while a part of it is held up doesn\'t end up sent', async () => {
     expect(await went(['pack', 'send', 'back', 'pack', 'visit'], { pack: 'refused' })).toEqual(['pack', 'visit'])

@@ -27,7 +27,7 @@ export type Doing =
   | { kind: 'back', send: Sent }
   /** A place proved, one of ours checked again, and a starter place that isn't one to keep (#1306). `prospect` is then the place's id */
   | { kind: 'place', send: Sent & { body: PlaceSaid & { id: string, starter: string | null } } }
-  | { kind: 'place-again', send: Sent & { body: PlaceSaid } }
+  | { kind: 'place-again', send: Sent & { body: PlaceSaid & { /** What the phone showed, so what the office put right since isn't undone */ was: { name: string, use: string } } } }
   | { kind: 'starter-gone', send: Sent & { body: { why: GoneWhy } } }
 export type QueueKind = Doing['kind']
 /** `seq` is its place in the order, given by the phone's store; one put right keeps its place */
@@ -48,7 +48,7 @@ export const DO = {
   send: (id: string, seen: string | null): Doing => ({ kind: 'send', send: { method: 'POST', path: `${P(id)}/pack/send`, body: { seen } } }),
   back: (id: string): Doing => ({ kind: 'back', send: { method: 'POST', path: `${P(id)}/pack/take-back` } }),
   place: (body: PlaceSaid & { id: string, starter: string | null }): Doing => ({ kind: 'place', send: { method: 'POST', path: 'places', body } }),
-  placeAgain: (id: string, body: PlaceSaid): Doing => ({ kind: 'place-again', send: { method: 'PATCH', path: `places/${id}`, body } }),
+  placeAgain: (id: string, body: PlaceSaid & { was: { name: string, use: string } }): Doing => ({ kind: 'place-again', send: { method: 'PATCH', path: `places/${id}`, body } }),
   starterGone: (id: string, why: GoneWhy): Doing => ({ kind: 'starter-gone', send: { method: 'POST', path: `starter/${id}/gone`, body: { why } } })
 }
 
@@ -61,7 +61,7 @@ export const DO = {
 export const holds = (held: QueueKind, later: QueueKind) => held === 'add' || held === 'place' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
 
 /** Answers that mean "later", not "no": no signal to speak of, signed out, too many at once, or us being down */
-export type Delivered = /** Taken, or nothing left to send */ 'done' | /** Refused, and kept for the scout to settle */ 'refused' | /** Not now: this one waits, the rest go on */ 'held' | /** Nothing gets through */ 'stop'
+export type Delivered = /** Taken, or nothing left to send */ 'done' | /** Refused, and kept for the scout to settle */ 'refused' | /** Not now: this one waits, the rest go on */ 'held' | /** The day's most of its kind: the rest of that kind wait too, everything else goes on */ 'full' | /** Nothing gets through */ 'stop'
 /** We may be down: after this many in a row nothing more is tried this time */
 const FAILS_IN_A_ROW = 3
 
@@ -73,14 +73,16 @@ const FAILS_IN_A_ROW = 3
  */
 export async function inOrder(waiting: Queued[], refused: Queued[], deliver: (e: Queued) => Promise<Delivered>): Promise<void> {
   const held: Queued[] = refused.filter(e => e.kind !== 'send')
+  const full = new Set<QueueKind>()
   let failed = 0
   for (const e of waiting) {
-    if (held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
+    if (full.has(e.kind) || held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
     const went = await deliver(e)
     if (went === 'stop') return
     failed = went === 'held' ? failed + 1 : 0
     if (failed === FAILS_IN_A_ROW) return
-    if (went === 'held' || (went === 'refused' && e.kind !== 'send')) held.push(e)
+    if (went === 'full') full.add(e.kind)
+    if (went === 'held' || went === 'full' || (went === 'refused' && e.kind !== 'send')) held.push(e)
   }
 }
 
@@ -121,16 +123,18 @@ export function withWaiting(list: ProspectView[], queue: Queued[]): ShownProspec
 export const starterOf = (e: Doing & { prospect: string }): string | null =>
   e.kind === 'starter-gone' ? e.prospect : e.kind === 'add' || e.kind === 'place' ? e.send.body.starter ?? null : null
 
+/** `unsent`: the server hasn't got it, and may answer with the one another scout proved first, so it can't be checked again yet */
+export type WaitingPlace = OurPlaceView & { waiting?: boolean, unsent?: boolean }
 /** What is left to check, and ours, with everything still on the phone done to them */
-export function placesWithWaiting(starter: StarterView[], ours: OurPlaceView[], queue: Queued[]): { starter: StarterView[], ours: Array<OurPlaceView & { waiting?: boolean }> } {
+export function placesWithWaiting(starter: StarterView[], ours: OurPlaceView[], queue: Queued[]): { starter: StarterView[], ours: WaitingPlace[] } {
   const settled = new Set(queue.map(starterOf))
-  const out = new Map<string, OurPlaceView & { waiting?: boolean }>(ours.map(p => [p.id, p]))
+  const out = new Map<string, WaitingPlace>(ours.map(p => [p.id, p]))
   for (const e of queue) {
     if (e.kind !== 'place' && e.kind !== 'place-again') continue
     const was = out.get(e.prospect)
     if (!was && e.kind === 'place-again') continue
     const { use, name, lat, lng, provedAt } = e.send.body
-    out.set(e.prospect, { id: e.prospect, areaId: was?.areaId ?? '', use: use as PlaceUse, name, lat, lng, provedAt, waiting: true })
+    out.set(e.prospect, { id: e.prospect, areaId: was?.areaId ?? '', use: use as PlaceUse, name, lat, lng, provedAt, waiting: true, ...(e.kind === 'place' || was?.unsent ? { unsent: true } : {}) })
   }
   return { starter: starter.filter(s => !settled.has(s.id)), ours: [...out.values()] }
 }
