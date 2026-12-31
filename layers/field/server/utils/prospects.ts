@@ -8,6 +8,7 @@ import { SCOUT_RULES, type ScoutRules } from '../../shared/utils/scoutRules'
 import { clashes, sameAnswer, type FieldPhotoView, type PackView } from '../../shared/utils/packs'
 import { atlasCategories, atlasSettings, settleProspect } from './atlas'
 import { checksFor } from './verifyRead'
+import { inReach, notCopied, settleStarter } from './starterSettle'
 import { areaFor, checkProspect, phoneTime, sameProspect, statusAfter, type ProspectInput, type ProspectStatus, type ProspectView, type ProspectVisit, type ScoutArea, type VisitOutcome } from '../../shared/utils/scouts'
 
 /**
@@ -94,7 +95,7 @@ async function refuseTwice(tx: FieldTx, me: ScoutMe, { duplicateMetres }: ScoutR
 }
 
 /** The open area of theirs the pin is in; one for all, so an area closing meanwhile is seen */
-async function areaOf(tx: FieldTx, me: ScoutMe, { edgeMetres }: ScoutRules, pin: { lat: number, lng: number }) {
+export async function scoutAreaOf(tx: FieldTx, me: ScoutMe, { edgeMetres }: ScoutRules, pin: { lat: number, lng: number }) {
   const areas = await areasOf(me, tx)
   const area = areaFor(pin, areas, edgeMetres)
   if (area) return area
@@ -110,7 +111,7 @@ async function staysIn(tx: FieldTx, me: ScoutMe, { edgeMetres }: ScoutRules, was
 }
 
 /** Adds one, or answers with it when this phone already sent it */
-export async function addProspect(me: ScoutMe, input: ProspectInput & { id: string, foundAt?: string }): Promise<ProspectView> {
+export async function addProspect(me: ScoutMe, input: ProspectInput & { id: string, foundAt?: string, /** The starter place it was (#1306): settled with it, so ours takes its place */ starter?: string | null }): Promise<ProspectView> {
   const checked = checkProspect(input, await atlasCategories())
   if ('problem' in checked) throw scoutRefusal(422, checked.problem, { reason: 'check' })
   const f = checked.fields
@@ -128,10 +129,12 @@ export async function addProspect(me: ScoutMe, input: ProspectInput & { id: stri
     if (await cleared(me, input.id, tx)) throw await noProspect(me, input.id, tx)
     const today = new Date(new Date().toISOString().slice(0, 10))
     if (await tx.$count(fieldProspect, and(eq(fieldProspect.scoutId, me.userId), gte(fieldProspect.createdAt, today))) >= rules.prospectsADay) throw scoutRefusal(429, `That's ${rules.prospectsADay} prospects today, the most for one day. Send the rest tomorrow.`, { reason: 'day' })
-    const area = await areaOf(tx, me, rules, f)
+    const area = await scoutAreaOf(tx, me, rules, f)
     await refuseTwice(tx, me, rules, { id: input.id, lat: f.lat, lng: f.lng, phone: f.contactPhone })
+    if (input.starter) await notCopied(tx, input.starter, f)
     await tx.insert(fieldProspect).values({ id: input.id, organizationId: me.orgId, areaId: area.id, scoutId: me.userId, ...f, foundAt: phoneTime(input.foundAt) ?? new Date() })
     await trace({ action: 'prospect.added', subject: { type: 'field_prospect', id: input.id }, userId: me.userId, facts: { area: area.id, category: f.category } }, tx)
+    if (input.starter && await inReach(tx, input.starter, await areasOf(me, tx), rules.edgeMetres)) await settleStarter(tx, [input.starter], 'prospect')
     // It is in the atlas by now (#1109): merged there when we had heard of it already, which the scout isn't told
     await settleProspect(tx, me.orgId, input.id, me.userId, atlas)
     return await one(me, input.id, tx)
@@ -158,7 +161,7 @@ export async function changeProspect(me: ScoutMe, id: string, change: Partial<Pr
     const clash = clashes(now, Object.fromEntries(changed.map(k => [k, f[k]])), was as Record<string, unknown>)
     if (clash.length) throw scoutRefusal(409, 'This changed since you opened it.', { reason: 'changed', now: Object.fromEntries(clash.map(k => [k, now[k as keyof typeof f]])) })
     const moved = now.lat !== f.lat || now.lng !== f.lng
-    const areaId = moved && !(await staysIn(tx, me, rules, now, f)) ? (await areaOf(tx, me, rules, f)).id : now.areaId
+    const areaId = moved && !(await staysIn(tx, me, rules, now, f)) ? (await scoutAreaOf(tx, me, rules, f)).id : now.areaId
     if (moved || now.contactPhone !== f.contactPhone) await refuseTwice(tx, me, rules, { id, lat: f.lat, lng: f.lng, phone: f.contactPhone })
     await tx.update(fieldProspect).set({ ...f, areaId, version: now.version + 1 }).where(eq(fieldProspect.id, id))
     // Which fields, never what they say: a pin is where somebody works

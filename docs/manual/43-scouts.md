@@ -36,6 +36,14 @@ Your page works with no signal: everything is kept on your phone and sent when t
 4. **Send the pack.** The button appears once nothing is missing. It won't go while they last said no: log a new visit first. **Take it back** opens it again.
 5. **What happens next.** We ring them, then one of us goes to try it. The pack says how far it is. **We sent it back** means something has to be put right: read why, change it and send it again. One that passed can't be taken back.
 
+**Places to check** is a list of places in your area that nobody has been to. Some are wrong or gone. It works with no signal.
+
+1. Tap **Nearest to me first**, choose one and tap **Directions**.
+2. Stand at its gate and say what you found. If it could sell with us, it becomes one of your prospects. If not, put it on our map. If it isn't there, say so.
+3. Write the name as people there say it, and tap **I'm standing here**. The pin comes from your phone, so do it there and not at home.
+
+**On our map** has the ones already proved: tap one to check it again. **Add a place that's missing** is for one no list has.
+
 Never ask a business how to pay them. They give that themselves once they have joined.
 
 | It says | It means |

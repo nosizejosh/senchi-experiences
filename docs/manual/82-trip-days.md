@@ -63,7 +63,7 @@ What people typed is removed after the guest asks to be forgotten or their detai
 **Runbooks** at the top of the board has the steps and the message for each kind of trouble, and the **Emergency numbers**. Everyone on duty can read them. A sys-admin with two-step sign-in changes them, and says why.
 
 - **Ring every emergency number before the first trip,** then put the day you did under **Last rung on**. After 90 days the page says to check it again.
-- **Add a hospital** near each place trips go, with its place from Google Maps, so the nearest is found.
+- **Add a hospital** near each place trips go, with its place from Google Maps, so the nearest is found. **Add one a scout has stood at** fills in the name and the place of one from [Starter places](84-starter-places.md#our-places); its number is still yours to find and ring.
 - **History** keeps every version. **Start from version** brings an old one back as the next.
 
 A change is for the next incident. One that is open keeps the steps it began with.
