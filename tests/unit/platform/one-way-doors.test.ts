@@ -191,10 +191,12 @@ describe('hard blocks in the code (D88)', () => {
     // The request says whether to send, never to whom or what
     expect(ask).toMatch(/requireHostAccess\(event, \{ write: true \}\)[\s\S]*z\.object\(\{ send: z\.boolean\(\) \}\)\.strict\(\)|z\.object\(\{ send: z\.boolean\(\) \}\)\.strict\(\)[\s\S]*requireHostAccess\(event, \{ write: true \}\)/)
     expect(readFileSync(join(root, 'layers/gates/server/utils/gateAsk.ts'), 'utf8')).toMatch(/phone: partnerProfile\.whatsappContact[\s\S]*sendToPhone\(\{[^}]*kind: 'gate_ask'[^}]*\}, p\.phone,/)
-    // One statement deletes a gate, and only a guest's
+    // One deletes a guest's; the other, a host's own for one product, when it follows its partner's again
     const deletes = files.flatMap(f => (f.text.match(/delete from gate\b[^`]*|\.delete\(gate\)/gi) ?? []).map(d => `${f.file}: ${d}`))
-    expect(deletes).toHaveLength(1)
-    expect(deletes[0]).toMatch(/guestGate\.ts: delete from gate g [\s\S]*g\.kind = 'guest'/)
+    expect(deletes).toHaveLength(2)
+    expect(deletes.find(d => !d.includes('guestGate.ts'))).toBe('layers/gates/server/utils/gates.ts: .delete(gate)')
+    expect(readFileSync(join(root, 'layers/gates/server/utils/gates.ts'), 'utf8')).toMatch(/\.delete\(gate\)\.where\(and\(eq\(gate\.id, was\.id\), eq\(gate\.kind, 'product'\)\)\)/)
+    expect(deletes.find(d => d.includes('guestGate.ts'))).toMatch(/guestGate\.ts: delete from gate g [\s\S]*g\.kind = 'guest'/)
   })
 
   it('keeps Better-Auth\'s organisation delete switched off', () => {

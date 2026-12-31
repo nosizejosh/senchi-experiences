@@ -23,7 +23,9 @@ const gate = computed(() => props.page.gate)
 const making = ref(!props.page.gate)
 const photo = ref<TakenPhoto | null>(null)
 const pin = ref<ReadyPin | null>(null)
-const spot = useTemplateRef<{ find: (again?: boolean) => void }>('spot')
+const spot = useTemplateRef<{ find: (again?: boolean) => void, trying: boolean }>('spot')
+/** They took a new photo and say the gate is where it was */
+const stays = ref(false)
 const landmark = ref('')
 const look = ref('')
 const said = ref<WhereSaid>({ place: null, side: null, from: null, to: null })
@@ -35,7 +37,7 @@ function start() {
   look.value = g?.look ?? ''
   said.value = { place: g?.place ?? null, side: g?.side ?? null, from: g?.from ?? null, to: g?.to ?? null }
   photo.value = pin.value = null
-  without.value = false
+  without.value = stays.value = false
   problem.value = null
   made.value = false
 }
@@ -65,6 +67,8 @@ const FIELD: Partial<Record<keyof GateWords, string>> = { landmark: 'gate-landma
 async function save() {
   if (busy.value) return
   if (!pin.value && !gate.value) { problem.value = { field: 'pin', words: photo.value || without.value ? 'Wait for the pin, or answer what it asks above.' : 'Take the photo first.' }; return }
+  // Never the new photo over the old pin unless they say so
+  if (!pin.value && !stays.value && (photo.value || spot.value?.trying)) { problem.value = { field: 'pin', words: 'Wait for the pin, or say the gate hasn\'t moved.' }; return }
   const c = words.value
   if ('problem' in c) {
     problem.value = { field: c.field, words: c.problem }
@@ -74,7 +78,8 @@ async function save() {
   busy.value = true
   const form = new FormData()
   const { lat, lng, within, there } = pin.value ?? {}
-  form.set('about', JSON.stringify({ ...c.words, pin: pin.value ? { lat, lng, within } : null, there: !!there, ...(photo.value ? { spot: photo.value.spot } : {}) }))
+  form.set('about', JSON.stringify({ ...c.words, pin: pin.value ? { lat, lng, within } : null, there: !!there, // Somebody standing there with a new pin is right; anything else doesn't undo what was saved meanwhile
+    ...(pin.value || !gate.value ? {} : { seen: props.page.version }), ...(photo.value ? { spot: photo.value.spot } : {}) }))
   if (photo.value) form.set('photo', photo.value.blob, 'gate.jpg')
   try {
     await props.send({ form })
@@ -160,9 +165,9 @@ const message = computed(() => gate.value ? `${props.page.business}: ${gateWhere
     <!-- Pinning it -->
     <form v-else-if="canEdit" novalidate @submit.prevent="save">
       <component :is="`h${level}`" class="pg-h">Stand at your gate and take its photo</component>
-      <GatePhotoTake v-model="photo" :had="gate?.photo ? { src: gate.photo.small, spot: gate.photo.spot } : null" class="mt" @tap="spot?.find(true)" />
+      <GatePhotoTake v-model="photo" :had="gate?.photo ? { src: gate.photo.small, spot: gate.photo.spot } : null" class="mt" @tap="stays = false; spot?.find(true)" />
       <button v-if="!step" type="button" class="link" @click="without = true; spot?.find(true)">I can't take a photo now</button>
-      <div v-show="step" class="mt"><GateSpot ref="spot" v-model="pin" :sure="page.sureMetres" :far="page.farKm" :town="page.town" :had="!!gate" /></div>
+      <div v-show="step" class="mt"><GateSpot ref="spot" v-model="pin" :sure="page.sureMetres" :far="page.farKm" :town="page.town" :had="!!gate" @stays="stays = true" /></div>
       <p v-if="problem?.field === 'pin'" class="bad" role="alert">{{ problem.words }}</p>
       <div class="fields">
         <label for="gate-landmark">What place near you does everybody know?<input id="gate-landmark" v-model="landmark" type="text" autocomplete="off" :maxlength="GATE_LIMITS.landmark" placeholder="Total station" :aria-invalid="problem?.field === 'landmark'"></label>

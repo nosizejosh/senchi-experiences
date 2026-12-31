@@ -15,15 +15,17 @@ const DAY = 86_400_000
 
 describe('a guest\'s own gate', () => {
   it('its link names no booking and can\'t be made up', async () => {
-    const { guestGateByToken, guestGateToken } = await import('../../../layers/gates/server/utils/guestGate')
-    const t = guestGateToken(ID)
+    const { guestGateToken, readGuestToken } = await import('../../../layers/gates/server/utils/guestGate')
+    const t = guestGateToken(ID, '2027-02-13')
+    expect(readGuestToken(t)!.id).toBe(ID)
+    expect([readGuestToken(t)!.fits('2027-02-13'), readGuestToken(t)!.fits('2027-03-06')]).toEqual([true, false])
     expect(t).toMatch(/^[\w-]{22}\.[\w-]{22}$/)
     expect(t).not.toContain('01a22a6c')
-    // Refused before the database is asked: this one would throw
     const other = `${t.slice(0, -1)}${t.endsWith('A') ? 'B' : 'A'}`
-    for (const bad of [other, t.slice(0, 22), `${t}x`, '', ID]) expect(await guestGateByToken(bad), bad).toBeNull()
+    expect(readGuestToken(other)!.fits('2027-02-13')).toBe(false)
+    for (const bad of [t.slice(0, 22), `${t}x`, '', ID]) expect(readGuestToken(bad), bad).toBeNull()
     vi.stubGlobal('useRuntimeConfig', () => ({ betterAuthSecret: 'another-secret-9876543210' }))
-    expect(guestGateToken(ID)).not.toBe(t)
+    expect(guestGateToken(ID, '2027-02-13')).not.toBe(t)
   })
   it('opens two hours before its day, and closes some hours past the end of it', async () => {
     const { guestGateEnds, guestGateOpens } = await import('../../../layers/gates/server/utils/guestGate')
@@ -34,7 +36,7 @@ describe('a guest\'s own gate', () => {
     vi.stubGlobal('useRuntimeConfig', () => ({ betterAuthSecret: '' }))
     vi.stubEnv('NUXT_BETTER_AUTH_SECRET', '')
     const { guestGateToken } = await import('../../../layers/gates/server/utils/guestGate')
-    expect(() => guestGateToken(ID)).toThrow()
+    expect(() => guestGateToken(ID, '2027-02-13')).toThrow()
     vi.unstubAllEnvs()
   })
 })

@@ -48,9 +48,10 @@ export const GATE_LIMITS = { landmark: 60, look: 80 } as const
 /** How wide a gate's photo is kept: the page on a phone, a sharp phone, and the whole screen */
 export const GATE_PHOTO_WIDTHS = [480, 750, 1600] as const
 
-const tidy = (v: unknown) => typeof v === 'string' ? v.normalize('NFC').replace(/\s+/g, ' ').trim() : ''
+/** "Hoot twice.Blue gate" gets its space, so only a real address still has a word right after a dot */
+const tidy = (v: unknown) => typeof v === 'string' ? v.normalize('NFC').replace(/([a-z]{2})\.(?=[A-Z])/g, '$1. ').replace(/\s+/g, ' ').trim() : ''
 /** Links, addresses and phone numbers: the line goes into messages in our name, and a number is given only as D205 lets it be */
-const NOT_WORDS = /[<>]|:\/\/|\bwww\.|@|\b[a-z0-9-]+\.(?:com|net|org|io|gh|co|info|biz|xyz|link|site)\b|(?:\d[\s().-]*){8,}/i
+const NOT_WORDS = /[<>]|:\/\/|\bwww\.|@|[a-z0-9]\.[a-z]{2,}|(?:\d[\s().-]*){8,}/i
 const has = <T extends string>(of: Record<T, unknown>, v: unknown): v is T => typeof v === 'string' && Object.hasOwn(of, v)
 
 export const isGatePoint = (p: unknown): p is GatePoint => {

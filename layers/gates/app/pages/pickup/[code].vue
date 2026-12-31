@@ -25,6 +25,8 @@ const changing = ref(false)
 const pin = ref<ReadyPin | null>(null)
 const photo = ref<TakenPhoto | null>(null)
 const wantsPhoto = ref(false)
+const spot = useTemplateRef<{ trying: boolean }>('spot')
+const stays = ref(false)
 const landmark = ref('')
 const look = ref('')
 const problem = ref('')
@@ -33,13 +35,14 @@ watch(ride, (r) => {
   landmark.value = r?.gate?.landmark ?? ''
   look.value = r?.gate?.look ?? ''
   pin.value = photo.value = null
-  wantsPhoto.value = changing.value = false
+  wantsPhoto.value = changing.value = stays.value = false
 }, { immediate: true })
 const day = (iso: string) => formatDate(new Date(`${iso.slice(0, 10)}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 const back = `/booking/${code}?token=${encodeURIComponent(token)}`
 const wrong = (e: unknown) => (e as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'It didn\'t go through. Keep this page open, and tap again when you have signal.'
 async function save() {
   if (!ride.value || busy.value) return
+  if (!pin.value && !stays.value && ride.value.gate && (photo.value || spot.value?.trying)) { problem.value = 'Wait for the pin, or say the gate hasn\'t moved.'; return }
   if (!pin.value && !ride.value.gate) { problem.value = 'Pin where you stand first.'; return }
   busy.value = true
   problem.value = ''
@@ -79,7 +82,7 @@ async function remove() {
       </template>
       <form v-else novalidate @submit.prevent="save">
         <p class="mt-2 text-ds-ink-muted">Pin your gate once. Your driver gets it on the day.</p>
-        <GateSpot v-model="pin" class="mt-4" :sure="data!.sureMetres" :far="100000" :had="!!ride.gate" />
+        <GateSpot ref="spot" v-model="pin" class="mt-4" :sure="data!.sureMetres" :far="100000" :had="!!ride.gate" @stays="stays = true" />
         <label for="ride-landmark" class="mt-4 block text-[0.9375rem] font-bold">What is it next to?<input id="ride-landmark" v-model="landmark" type="text" autocomplete="off" :maxlength="GATE_LIMITS.landmark" placeholder="The pharmacy" class="field"></label>
         <label for="ride-look" class="mt-4 block text-[0.9375rem] font-bold">What should the driver look for, or do?<input id="ride-look" v-model="look" type="text" autocomplete="off" :maxlength="GATE_LIMITS.look" placeholder="Black gate. Ring the bell." class="field"></label>
         <GatePhotoTake v-if="wantsPhoto || photo || ride.gate?.photo" v-model="photo" class="mt-4" :had="ride.gate?.photo ? { src: ride.gate.photo.small, spot: ride.gate.photo.spot } : null" />
@@ -87,7 +90,7 @@ async function remove() {
         <p v-if="problem" class="mt-3 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
         <button type="submit" class="main mt-4" :disabled="busy">{{ busy ? 'Saving…' : 'Save my gate' }}</button>
       </form>
-      <div class="only"><GateIcon name="lock" /><p><b>It goes to whoever drives you, and nobody else.</b> It isn't on any page, and the link stops working on {{ day(ride.endsAt) }}, the day after this ride. Then it is deleted.</p></div>
+      <div class="only"><GateIcon name="lock" /><p><b>It goes to whoever drives you, and nobody else.</b> It isn't on any page, and the link stops working on {{ day(ride.endsAt) }}, the day after your trip. Then it is deleted.</p></div>
     </template>
     <template v-else>
       <h1 class="text-[1.75rem] font-extrabold leading-tight tracking-[-0.025em]">No car to pin a gate for</h1>

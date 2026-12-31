@@ -1,5 +1,5 @@
 import { createHash, createHmac } from 'node:crypto'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import { v4 as uuidv4 } from 'uuid'
 import { gateAsk, organization, partnerProfile, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -22,7 +22,7 @@ const tokenOf = (id: string) => createHmac('sha256', gateKey('ask')).update(id).
 const hashOf = (token: string) => createHash('sha256').update(token).digest('base64url')
 export const ASK_TOKEN = /^[\w-]{32}$/
 
-interface Asked { path: string, endsAt: string, /** Who it is for, and whether we have a number for them */ to: string, sent: { channel: 'whatsapp' | 'sms', outcome: WhatsAppOutcome } | null }
+interface Asked { /** Null when it went to the partner: it pins their own gate, which is theirs alone to do */ path: string | null, endsAt: string, /** Who it is for, and whether we have a number for them */ to: string, sent: { channel: 'whatsapp' | 'sms', outcome: WhatsAppOutcome } | null }
 
 export async function askForGate(host: { id: string }, productId: string, by: { userId: string }, o: { send: boolean }): Promise<Asked> {
   const db = getAdminDB()
@@ -34,13 +34,15 @@ export async function askForGate(host: { id: string }, productId: string, by: { 
   const theirs = p.supplierId !== host.id
   if (o.send && !theirs) throw createError({ statusCode: 409, statusMessage: 'This is your own. Open the link on your phone at the gate.' })
   if (o.send && !p.phone) throw createError({ statusCode: 409, statusMessage: `${p.supplier} has no phone number here. Add it under Partners, or copy the link and send it yourself.` })
-  // A product that meets somewhere of its own keeps doing so
-  const own = !theirs || !!(await gateRow({ kind: 'product', organizationId: host.id, productId }))
+  // A partner's own gate is changed only by a link that went to the partner's number: one the host holds pins this product alone (D484). A product that meets somewhere of its own keeps doing so
+  const own = !theirs || !o.send || !!(await gateRow({ kind: 'product', organizationId: host.id, productId }))
   const { askDays } = await rulesNow(GATE_RULES)
   const id = uuidv4()
   const endsAt = new Date(Date.now() + askDays * 86_400_000)
   await db.transaction(async (tx) => {
-    await tx.update(gateAsk).set({ stoppedAt: new Date() }).where(and(eq(gateAsk.productId, productId), isNull(gateAsk.stoppedAt)))
+    // One link at a time for a product, and for a business's own gate whichever product it was asked from
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`gate-ask:${p.supplierId}`}))`)
+    await tx.update(gateAsk).set({ stoppedAt: new Date() }).where(and(isNull(gateAsk.stoppedAt), or(eq(gateAsk.productId, productId), own ? undefined : eq(gateAsk.forBusiness, p.supplierId))))
     await tx.insert(gateAsk).values({ id, organizationId: host.id, productId, forBusiness: own ? null : p.supplierId, tokenHash: hashOf(tokenOf(id)), askedBy: by.userId, endsAt })
     await trace({ action: 'gate.asked', userId: by.userId, subject: { type: 'product', id: productId }, facts: { ask: id, of: own ? 'product' : 'business', sent: o.send } }, tx)
   })
@@ -49,7 +51,7 @@ export async function askForGate(host: { id: string }, productId: string, by: { 
   if (!o.send) return { ...out, sent: null }
   const s = receiptSettings()
   const m = gateAskMessage({ brand: s.brand, business: p.supplier, product: p.name, base: s.base, path, days: askDays })
-  return { ...out, sent: await sendToPhone({ bookingId: null, code: '', audience: null, kind: 'gate_ask', subject: id }, p.phone, m.template, m.sms) }
+  return { ...out, path: own ? path : null, sent: await sendToPhone({ bookingId: null, code: '', audience: null, kind: 'gate_ask', subject: id }, p.phone, m.template, m.sms) }
 }
 
 export interface OpenAsk { id: string, of: Exclude<GateOf, { kind: 'guest' }>, productId: string, product: string, productSlug: string, business: string, place: { lat: number, lng: number } | null, town: string | null }

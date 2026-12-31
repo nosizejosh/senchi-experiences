@@ -63,8 +63,10 @@ describe('the answers', () => {
     expect([field({ landmark: '' }), field({ place: null }), field({ place: 'constructor' }), field({ from: '' }), field({ to: 'Accra' }), field({ side: 'up' }), field({ look: 'x'.repeat(81) })]).toEqual(['landmark', 'place', 'place', 'from', 'to', 'side', 'look'])
   })
   it('no link, address or phone number goes into a message in our name', () => {
-    for (const look of ['Call 024 123 4567', 'see www.gate.example', 'mail a@b.co', 'https://x.y', 'pay at momo.com']) expect(checkGateWords({ ...base, look }, { road: true }), look).toMatchObject({ field: 'look' })
-    expect(checkGateWords({ ...base, look: 'House 14, gate 2. Hoot twice.' }, { road: true })).toHaveProperty('words')
+    for (const look of ['Call 024 123 4567', 'see www.gate.example', 'mail a@b.co', 'https://x.y', 'pay at momo.com', 'bit.ly/3xYz', 'wa.me/message/ABCD', 'showup.shop/pay', 'tinyurl.app/x', 'pay.africa']) expect(checkGateWords({ ...base, look }, { road: true }), look).toMatchObject({ field: 'look' })
+    for (const look of ['House 14, gate 2. Hoot twice.', 'Open 24/7', 'By 9 a.m. use the side door', '3.5 m high blue wall', 'No. 7, St. Mary\'s side', 'Ring twice/hoot once']) expect(checkGateWords({ ...base, look }, { road: true }), look).toHaveProperty('words')
+    // A full stop with its space forgotten is no address
+    expect(checkGateWords({ ...base, look: 'Hoot twice.Blue gate' }, { road: true })).toMatchObject({ words: { look: 'Hoot twice. Blue gate' } })
   })
 })
 

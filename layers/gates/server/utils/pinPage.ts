@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne } from 'drizzle-orm'
+import { and, eq, inArray, ne, sql } from 'drizzle-orm'
 import { organization, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -31,7 +31,7 @@ export async function pinPage(of: Exclude<GateOf, { kind: 'guest' }>, at: { busi
   const rules = await rulesNow(GATE_RULES)
   const row = await gateRow(of)
   const supplied = of.kind === 'business' ? eq(product.supplierOrganizationId, of.organizationId) : eq(product.id, of.productId)
-  const theirs = await db.select({ id: product.id, name: product.name, slug: product.slug, status: product.status, lat: product.lat, lng: product.lng, business: organization.slug, orgLat: organization.placeLat, orgLng: organization.placeLng, orgTown: organization.placeTown })
+  const theirs = await db.select({ id: product.id, name: product.name, slug: product.slug, status: product.status, lat: product.lat, lng: product.lng, business: organization.slug, orgLat: organization.placeLat, orgLng: organization.placeLng, orgTown: organization.placeTown, own: sql<boolean>`exists (select 1 from gate g where g.product_id = ${product.id})` })
     .from(product).innerJoin(organization, eq(organization.id, product.supplierOrganizationId)).where(and(supplied, inArray(product.kind, [...MEET_KINDS]), ne(product.inStay, 'only'))).orderBy(product.name)
   const first = theirs[0]
   // Where guests are told it is: said by the caller, else the first thing they do there, else the business's own place
@@ -49,7 +49,8 @@ export async function pinPage(of: Exclude<GateOf, { kind: 'guest' }>, at: { busi
     farKm: rules.farKm,
     link: gatePath(org!.slug!, of.kind === 'product' ? first?.slug : null),
     open,
-    shows: theirs.map(p => ({ name: p.name, status: p.status }))
+    // What follows this gate: a product with one of its own doesn't; a draft shows nothing once others are on sale
+    shows: theirs.filter(p => (of.kind === 'product' || !p.own) && (!open || p.status === 'published')).map(p => ({ name: p.name, status: p.status }))
   }
 }
 

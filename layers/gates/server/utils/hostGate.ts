@@ -4,7 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { readGuestPhoto } from '../../../files/server/utils/guestPhoto'
 import { GATE_PHOTO_WIDTHS, type GatePoint } from '../../shared/utils/gate'
 import { endChoices, roadEnds } from '../../shared/utils/roadEnds'
-import { gateRow, isMeetKind, saveGate, type GateInput } from './gates'
+import { gateRow, isMeetKind, removeProductGate, saveGate, type GateInput } from './gates'
 import { pinPage, type PinPage } from './pinPage'
 
 /** A product's page in the back office: the gate guests are shown now, and what is needed to change it */
@@ -12,6 +12,8 @@ export interface HostGate {
   page: PinPage
   /** Guests are shown the partner's own gate: a save here makes one for this product alone */
   theirs: boolean
+  /** It has a gate of its own, and the partner has one it could follow instead */
+  canUseTheirs: boolean
   landmarkPin: GatePoint | null
   /** What a line of words says now, for a product with no gate yet */
   words: string | null
@@ -35,7 +37,8 @@ export async function hostGate(hostId: string, id: string, now = new Date()): Pr
   const p = await theirProduct(hostId, id)
   const mine = { kind: 'product', organizationId: hostId, productId: id } as const
   const own = await gateRow(mine)
-  const row = own ?? await gateRow({ kind: 'business', organizationId: p.supplierId })
+  const partners = p.supplierId === hostId ? null : await gateRow({ kind: 'business', organizationId: p.supplierId })
+  const row = own ?? partners ?? (p.supplierId === hostId ? await gateRow({ kind: 'business', organizationId: hostId }) : null)
   const theirs = !own && !!row
   const place = p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null
   const page = await pinPage(mine, { business: p.business, place, town: p.town })
@@ -43,6 +46,7 @@ export async function hostGate(hostId: string, id: string, now = new Date()): Pr
   const [last] = (await getAdminDB().select().from(gateAsk).where(eq(gateAsk.productId, id)).orderBy(gateAsk.createdAt)).slice(-1)
   return {
     page: { ...page, gate: shown }, theirs, words: p.words, pin: place, own: p.supplierId === hostId, canText: !!p.phone, checkedBy: row?.checkedBy ?? null,
+    canUseTheirs: !!own && !!partners,
     landmarkPin: row?.landmarkLat != null && row.landmarkLng != null ? { lat: row.landmarkLat, lng: row.landmarkLng } : null,
     ends: row?.fromTown ? { from: row.fromTown, to: row.toTown } : place ? roadEnds(place) : { from: null, to: null },
     towns: endChoices(row ?? place),
@@ -68,4 +72,11 @@ export async function saveHostGate(hostId: string, id: string, input: GateInput,
     if (bytes) Object.assign(input, { photo: bytes, spot: from.spotX != null && from.spotY != null ? { x: from.spotX, y: from.spotY } : null })
   }
   return await saveGate(mine, { ...input, from }, { as: 'host', userId })
+}
+
+/** Takes a product's own gate off, so it follows its partner's again: only while there is one to follow */
+export async function followPartner(hostId: string, id: string, seen: number, userId: string) {
+  const p = await hostMeets(hostId, id)
+  if (p.supplierId === hostId || !await gateRow({ kind: 'business', organizationId: p.supplierId })) throw createError({ statusCode: 409, statusMessage: 'The partner hasn\'t pinned a gate to follow.' })
+  await removeProductGate(hostId, id, seen, userId)
 }

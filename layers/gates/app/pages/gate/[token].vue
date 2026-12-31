@@ -25,9 +25,9 @@ function end() {
 onMounted(() => {
   const left = data.value ? Date.parse(data.value.endsAt) - Date.now() : 0
   if (left <= 0) return end()
-  // A day and some hours at most, so it fits a timer
+  // A trip's days and some hours, so it fits a timer
   timer = setTimeout(end, Math.min(left, 2_000_000_000))
-  onNuxtReady(() => { void keepGate(photos()) })
+  onNuxtReady(() => { void keepGate(photos(), data.value!.endsAt) })
 })
 onBeforeUnmount(() => clearTimeout(timer))
 </script>
@@ -37,7 +37,7 @@ onBeforeUnmount(() => clearTimeout(timer))
     <GateGuide v-if="data && !over" :gate="data.gate" over="Your guest's gate. Please keep it to yourself." />
     <div v-else class="mx-auto max-w-[28rem] px-4 pt-4">
       <h1 class="text-[1.75rem] font-extrabold leading-tight tracking-[-0.025em]">This link has stopped working</h1>
-      <p class="mt-2">It was for one trip, and that trip is over.</p>
+      <p class="mt-2">It was for one ride, on one day. If that ride has moved, get a new link from the Drivers page.</p>
     </div>
   </div>
 </template>

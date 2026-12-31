@@ -1,4 +1,4 @@
-import { forgetGates } from '../../../gates/server/utils/guestGate'
+import { forgetGates, gatesOfBookings } from '../../../gates/server/utils/guestGate'
 import { WISHES_START } from '../../shared/utils/notes'
 import { and, eq, inArray, isNotNull, isNull, like, or, sql, type SQL } from 'drizzle-orm'
 import { booking, bookingLine, bookingNote, bookingPayer, groupAsk, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, stayOrder, stayOrderItem, stayTap, theme, tripRating, type MemberFlights } from '~~/server/database/schema'
@@ -52,7 +52,7 @@ export function guestKey(q: string): { phone: string } | { email: string } | nul
 const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439)'
 
 /** The fields the monthly retention job lists in its audit entry (D134), as before #515: shared trip plans forget themselves System's days after the trip (D160, #664) */
-export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'stay_order.note (what they wrote on orders in their flat, #66)', 'booking_note.body (what they asked their host for in the planner, #865)', 'trip_rating.words (what they said about each stop, off its page too; the stars stay, #742)', 'around_person.first_name and what they were up for, with their tables, asks and chats (#935, #982)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
+export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'gate (where their car fetches them, with its words and photo, #1307)', 'stay_order.note (what they wrote on orders in their flat, #66)', 'booking_note.body (what they asked their host for in the planner, #865)', 'trip_rating.words (what they said about each stop, off its page too; the stars stay, #742)', 'around_person.first_name and what they were up for, with their tables, asks and chats (#935, #982)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
 /** The fields forgetting on request clears, for the audit entry and the page */
 export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone, link key and flights (shared trip plans, #515, #644)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)', 'group_ask (their requests to join shared plans, deleted; a no before the trip keeps only the number\'s keyed hash, #1130)', 'group_plan.wishes (the ones they wrote for the host on a shared plan, #868)', 'the photos and clips they added to their trips\' albums (destroyed with both stored copies, #589), with their album member, hearts, album keys and anniversary push address', 'group_plan.surprise (the first name, teaser, what to wear and clues the organisers wrote for them), surprise_code and surprise_phone_key, when the plan was a surprise for them (#604): their link stops, as when organisers turn the surprise off']
 
@@ -232,6 +232,7 @@ export async function exportGuest(q: string, by: string) {
   // What they gave each stop after a trip (#742)
   const ratings = await ratingsOfBookings(m.bookings.filter(b => b.organiser).map(b => b.id))
   const around = await aroundOfBookings(m.bookings.filter(b => b.organiser).map(b => b.id))
+  const gates = await gatesOfBookings(m.bookings.filter(b => b.organiser).map(b => b.id))
   const memberIds = m.plans.map(p => p.id)
   const [comments, places] = memberIds.length
     ? await Promise.all([
@@ -265,6 +266,8 @@ export async function exportGuest(q: string, by: string) {
         askedTheHost: b.organiser ? wishes.filter(w => w.bookingId === b.id).map(({ bookingId: _b, ...w }) => w) : [],
         // What they ordered in their flat (#66), on their own bookings only
         orderedInTheFlat: b.organiser ? flatOrders.filter(o => o.bookingId === b.id).map(({ bookingId: _b, ...o }) => o) : [],
+        // Where they said the car finds them (#1307), until it is deleted after the trip
+        pickUpGates: gates.filter(g => g.bookingId === b.id).map(({ bookingId: _b, ...g }) => g),
         ratings: ratings.filter(r => r.bookingId === b.id).map(({ bookingId: _b, ...r }) => r),
         // People around (#935): what they turned on, never who else was there
         peopleAround: around.filter(a => a.bookingId === b.id).map(({ bookingId: _b, ...a }) => a),

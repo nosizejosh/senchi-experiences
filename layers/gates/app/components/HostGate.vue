@@ -3,7 +3,7 @@
  * Where guests meet, on a product's page (#1307, design D): the answers a
  * partner gives at the gate, for whoever isn't there, beside what guests will
  * see; and Ask them to pin it. The partner's own gate is shown and never
- * changed here: saving makes one for this product alone. docs/manual/06-catalogue.md
+ * changed here: saving makes one for this product alone. docs/manual/09-catalogue.md
  */
 import { fetchProblem } from '../../../booking/shared/utils/staff'
 import { checkGateWords, GATE_LIMITS, gateDay, gateLook, gatePinWords, gateWhere, readGatePin, type GatePoint, type GateView } from '../../shared/utils/gate'
@@ -95,16 +95,27 @@ async function save() {
   saving.value = false
 }
 
+async function useTheirs() {
+  if (!window.confirm(`Take this product's own gate off? Guests are shown ${data.value!.page.business}'s instead.`)) return
+  saving.value = true
+  try {
+    data.value = await $fetch<HostGate>(at, { method: 'DELETE', query: { seen: data.value!.page.version } })
+    toast.add({ title: 'Guests are shown the partner\'s gate now', color: 'success' })
+    emit('saved')
+  }
+  catch (e) { problem.value = fetchProblem(e).message }
+  saving.value = false
+}
 const asking = ref(false)
 const link = ref('')
 async function ask(send: boolean) {
   asking.value = true
   try {
-    const r = await $fetch<{ path: string, to: string, sent: { channel: string, outcome: string } | null }>(`${at}/ask`, { method: 'POST', body: { send } })
-    link.value = `${location.origin}${r.path}`
+    const r = await $fetch<{ path: string | null, to: string, sent: { channel: string, outcome: string } | null }>(`${at}/ask`, { method: 'POST', body: { send } })
+    link.value = r.path ? `${location.origin}${r.path}` : ''
     const went = r.sent && ['sent', 'unclear', 'sending'].includes(r.sent.outcome)
     if (went) toast.add({ title: `Sent to ${r.to} by ${r.sent!.channel === 'sms' ? 'text' : 'WhatsApp'}`, color: 'success' })
-    else if (r.sent) toast.add({ title: r.sent.outcome === 'held' ? 'Held: messages aren\'t going out yet' : 'It didn\'t go', description: 'Copy the link below and send it yourself.', color: 'warning' })
+    else if (r.sent) toast.add({ title: r.sent.outcome === 'held' ? 'Held: messages aren\'t going out yet' : 'It didn\'t go', description: r.path ? 'Copy the link below and send it yourself.' : 'Tap Make a link and send it yourself. It pins the gate for this product alone.', color: 'warning' })
     await refresh()
   }
   catch (e) { toast.add({ title: 'Not sent', description: fetchProblem(e).message, color: 'error' }) }
@@ -141,6 +152,10 @@ const by = { partner: 'the partner', scout: 'our scout', host: 'your team', gues
         <p v-if="link" class="flex w-full flex-wrap items-center gap-2"><b class="min-w-0 break-all">{{ link }}</b><UButton size="sm" color="neutral" variant="outline" label="Copy" @click="copy(link)" /></p>
       </div>
       <UAlert v-if="data.theirs" color="neutral" variant="subtle" :title="`${data.page.business} pinned this for everything they do`" description="Save a change here and it is for this product alone. Theirs stays as it is." />
+      <div v-if="data.canUseTheirs && canEdit" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default p-4 text-sm">
+        <p class="min-w-0 flex-1">This product has a gate of its own, so it doesn't follow {{ data.page.business }}'s.</p>
+        <UButton color="neutral" variant="outline" label="Use theirs again" :loading="saving" @click="useTheirs" />
+      </div>
       <p v-if="!data.page.gate && data.words" class="text-sm">Guests read now: <b>{{ data.words }}</b></p>
 
       <div class="grid gap-6">

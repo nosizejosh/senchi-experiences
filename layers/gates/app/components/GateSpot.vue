@@ -11,7 +11,8 @@ import { gatePinWords, readGatePin, type GatePoint } from '../../shared/utils/ga
 export interface ReadyPin extends GatePoint { within: number | null, /** The phone's own, not one that was pasted */ there: boolean }
 const props = defineProps<{ sure: number, far: number, town?: ({ name: string } & GatePoint) | null, /** "Pinned where you stand" */ words?: string, /** Pinned before: said until they pin it again */ had?: boolean }>()
 const ready = defineModel<ReadyPin | null>({ required: true })
-const { spot, finding, trouble, find } = useStanding({ sure: () => props.sure })
+const emit = defineEmits<{ stays: [] }>()
+const { spot, finding, trouble, find, stop } = useStanding({ sure: () => props.sure })
 const anyway = ref(false)
 const farYes = ref(false)
 const pasting = ref(false)
@@ -37,7 +38,17 @@ function usePasted() {
   typed.value = p
   farYes.value = pasting.value = false
 }
-defineExpose({ find, again })
+/** Pinned before, and it hasn't moved: whatever was tried is left */
+function stays() {
+  stop()
+  spot.value = typed.value = null
+  trouble.value = null
+  pasting.value = anyway.value = farYes.value = false
+  emit('stays')
+}
+/** A pin is being looked for, or was and isn't good enough yet */
+const trying = computed(() => !ready.value && (finding.value || pasting.value || !!trouble.value || !!now.value))
+defineExpose({ find, again, trying })
 </script>
 
 <template>
@@ -63,6 +74,7 @@ defineExpose({ find, again })
     <div v-else-if="finding" class="where is-finding"><GateIcon name="pin" /><p><b>Finding where you stand…</b><span class="soft">Stay in the open for a moment.</span></p></div>
     <div v-else-if="had" class="where"><GateIcon name="pin" /><p><b>Pinned</b><span class="soft">Pin it again if the gate has moved.</span></p><button type="button" class="again" @click="again">Again</button></div>
     <div v-else class="none"><button type="button" class="quiet is-wide" @click="find(true)"><GateIcon name="pin" />I'm standing at it</button><button type="button" class="again" @click="pasting = true">I'm not there now: paste a pin</button></div>
+    <button v-if="had && (now || finding || trouble || pasting)" type="button" class="again" @click="stays">The gate hasn't moved</button>
   </div>
 </template>
 

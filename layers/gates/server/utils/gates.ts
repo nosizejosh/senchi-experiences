@@ -171,7 +171,8 @@ export async function saveGate(of: GateOf, input: GateInput, by: { as: GateBy, u
     const stood = !!input.pin && input.there
     const sure = stood && pin.within != null && pin.within <= rules.sureMetres
     const today = ghanaDay()
-    const moved = !!was && straightKm(was, pin) * 1000 >= rules.movedMetres
+    // A product's first own gate moves its guests from the partner's too
+    const moved = !!base && straightKm(base, pin) * 1000 >= rules.movedMetres
     // Another landmark's pin is not this one's
     const mark = input.landmarkPin !== undefined ? input.landmarkPin : base?.landmark === words.landmark && landmarkPin(base!) ? { ...landmarkPin(base!)!, within: base!.landmarkWithin } : null
     const keepsPhoto = input.photo === undefined ? was?.photoId ?? null : photoId
@@ -182,7 +183,7 @@ export async function saveGate(of: GateOf, input: GateInput, by: { as: GateBy, u
       place: words.place, side: words.side, fromTown: words.from, toTown: words.to, look: words.look,
       photoId: keepsPhoto, spotX: spot ? Math.round(spot.x) : null, spotY: spot ? Math.round(spot.y) : null,
       checkedOn: sure ? input.on ?? today : same && !stood ? base!.checkedOn : null, checkedBy: sure ? by.as : same && !stood ? base!.checkedBy : null,
-      movedOn: moved ? today : was?.movedOn ?? null
+      movedOn: moved ? today : base?.movedOn ?? null
     }
     const [saved] = was
       ? await tx.update(gate).set({ ...next, version: was.version + 1 }).where(eq(gate.id, was.id)).returning()
@@ -209,6 +210,19 @@ async function inStep(tx: Tx, of: GateOf, r: GateRow) {
     ? await tx.select({ name: organization.name }).from(organization).where(eq(organization.id, of.organizationId)).limit(1)
     : await tx.select({ name: organization.name }).from(product).innerJoin(organization, eq(organization.id, product.supplierOrganizationId)).where(eq(product.id, of.productId)).limit(1)
   await tx.update(product).set({ meetingPoint: gateMeetingPoint({ ...wordsOf(r), metres: metresOf(r), name: org!.name }), lat: r.lat, lng: r.lng }).where(and(whose, HERE))
+}
+/** A product's own gate, taken off by its host: the partner's stands again. The pin and the words follow */
+export async function removeProductGate(hostId: string, productId: string, seen: number, userId: string) {
+  await getAdminDB().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`gate:product:${productId}`}))`)
+    const was = await gateRow({ kind: 'product', organizationId: hostId, productId }, tx)
+    if (!was || was.version !== seen) throw refuse(409, 'The gate changed since you opened it. Reload the page, then make your change again.')
+    await tx.delete(gate).where(and(eq(gate.id, was.id), eq(gate.kind, 'product')))
+    if (was.photoId) await dropGatePhotos([was.photoId], tx)
+    await meetAtTheirGate(tx, productId)
+    await trace({ action: 'gate.own_off', userId, subject: { type: 'product', id: productId }, facts: { gate: was.id } }, tx)
+  })
+  await clearPublicCaches()
 }
 /** A product just made, or whose words just changed: its business's gate says where, once there is one */
 export async function meetAtTheirGate(tx: Tx, productId: string) {
