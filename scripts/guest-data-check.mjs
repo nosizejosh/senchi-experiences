@@ -9,6 +9,9 @@
  * - their copy: a sys-admin with two-step sign-in; it holds each booking's
  *   stops, payments and receipts, and the sign-ups; audited with codes only;
  * - forget: an airport pick-up's flight number goes with the contact (#540);
+ * - what was typed about an incident (#1292, D519): off, their copy says
+ *   nothing of it and it goes the night after; on, their copy has the kind,
+ *   day and words, the list says so, and forgetting clears them in the same go;
  * - forget: refused without two-step sign-in, while a booking is still to
  *   come, and when what matches changed; then the name, phone, email and
  *   staff note are cleared from their bookings, their payer row on someone
@@ -32,7 +35,7 @@ import { createHmac, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { readTheLog } from './lib/the-log.mjs'
 
@@ -73,6 +76,8 @@ const userIds = []
 let twoFactorUser = null
 let signupTheme = null
 let restoreWording = null
+let tripDays = null
+const incidentIds = []
 let ip = 0
 const month = new Date().toISOString().slice(0, 7)
 
@@ -92,6 +97,24 @@ async function payNow(b) {
   await handled(db, `charge.success:${id}`, 80)
   return c.json.amountPesewas
 }
+/** Trip days' settings with what was typed about an incident theirs, or not (#1292) */
+const incidentsTheirs = async (on) => {
+  await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.trip_days', $1, now()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`, [JSON.stringify({ ...tripDays?.value, guestData: on ? 'on' : 'off' })])
+  // The server keeps a rule for a moment: wait until its list says so
+  await waitFor(() => admin('POST', '/api/admin/guests/find', { q: PHONE }), r => r.json?.fields?.some(f => f.startsWith('trip_incident')) === on)
+}
+/** An incident on a booking as the duty person leaves it: a message sent, a note, how it ended */
+async function incidentOn(code, words) {
+  const id = (await db.query(`INSERT INTO trip_incident (id, organization_id, booking_id, booking_code, line_id, stop, on_date, start_time, kind, told_at, outcome, runbook_version, steps, message, closed_at, fault, answered_at)
+    SELECT gen_random_uuid(), b.organization_id, b.id, b.code, l.id, l.label, l.on_date, l.start_time, 'partner_no_show', now(), $2, 1, '[]', $3, now(), 'partner', now() FROM booking b JOIN booking_line l ON l.booking_id = b.id WHERE b.code = $1 LIMIT 1 RETURNING id`, [code, `${words} outcome`, `${words} draft`])).rows[0].id
+  incidentIds.push(id)
+  for (const [what, said, facts] of [['message', `${words} message`, { whatsapp: 'off', sms: 'sent', email: 'off' }], ['note', `${words} note`, null], ['closed', `${words} outcome`, null]]) {
+    await db.query(`INSERT INTO trip_incident_event (id, organization_id, incident_id, what, words, facts) SELECT gen_random_uuid(), organization_id, id, $2, $3, $4 FROM trip_incident WHERE id = $1`, [id, what, said, facts && JSON.stringify(facts)])
+  }
+  return id
+}
+/** What is still written of an incident's words */
+const incidentWords = async id => (await db.query(`SELECT i.message, i.outcome, i.kind, i.fault, (SELECT count(*)::int FROM trip_incident_event e WHERE e.incident_id = i.id AND e.words IS NOT NULL) AS typed, (SELECT count(*)::int FROM trip_incident_event e WHERE e.incident_id = i.id) AS events FROM trip_incident i WHERE i.id = $1`, [id])).rows[0]
 const report = (who = admin, slug = 'senchi', format = 'json') => who('GET', `/api/host/${slug}/reports/monthly?from=${month}&to=${month}&format=${format}`)
 const allRow = r => r.json?.rows?.find(x => x.month === month && x.theme === 'all')
 
@@ -274,6 +297,22 @@ try {
   r = await admin('POST', `/api/host/senchi/bookings/${b1.code}/notes`, { body: 'Forget Me asked for a quiet room.' })
   check(r.status === 200, `a staff note on their booking (${r.status})`)
 
+  console.log('== incidents: in their copy and on the list only once the setting is on (#1292)')
+  tripDays = (await db.query(`SELECT value, updated_by, updated_at FROM platform_setting WHERE key = 'rules.trip_days'`)).rows[0] ?? { none: true }
+  const [i1, i2, i3] = [await incidentOn(b1.code, 'Mine'), await incidentOn(b2.code, 'Also mine'), await incidentOn(b3.code, 'Friends')]
+  await incidentsTheirs(false)
+  r = await admin('POST', '/api/admin/guests/find', { q: PHONE })
+  check(r.json?.incidents === 0 && !r.json.fields.join().includes('trip_incident'), `off: the list says nothing of incidents (${r.json?.incidents})`)
+  r = await admin('POST', '/api/admin/guests/export', { q: PHONE })
+  check(r.status === 200 && r.json.bookings.every(b => !('incidents' in b)) && !r.text.includes('Mine note'), `off: their copy leaves them out, as before (${r.status})`)
+  await incidentsTheirs(true)
+  r = await admin('POST', '/api/admin/guests/find', { q: PHONE })
+  check(r.json?.incidents === 1 && r.json.fields.some(f => f.startsWith('trip_incident_event.words')), `on: the list says what our team typed is cleared, and counts their 1 incident, not the friend's (${r.json?.incidents})`)
+  r = await admin('POST', '/api/admin/guests/export', { q: PHONE })
+  const inc = r.json?.bookings?.find(b => b.code === b1.code)?.incidents?.[0]
+  check(inc?.kind === "Partner didn't come" && inc.day === new Date().toISOString().slice(0, 10) && inc.messagesToYou?.[0]?.words === 'Mine message' && inc.messagesToYou[0].sent === true && inc.notes?.[0]?.words === 'Mine note' && inc.howItEnded?.[0]?.words === 'Mine outcome', `on: their copy has the kind, the day, what we sent and what was typed (${JSON.stringify(inc)})`)
+  check(!r.text.includes('Friends message') && !r.text.includes('Friends note') && (r.json.bookings.find(b => b.code === b3.code)?.incidents ?? []).length === 0, 'the friend\'s incident is not in it')
+
   console.log('== forgetting by phone, then by email')
   // An airport pick-up's flight on their booking and on the friend's (#540): theirs goes, the friend's stays
   const flight = (code, f) => db.query(`UPDATE booking_line SET arrival = $2::jsonb WHERE id = (SELECT id FROM booking_line WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY sort_order LIMIT 1)`, [code, JSON.stringify({ flight: f, at: '16:20', people: 2, childSeats: 0, bags: 2 })])
@@ -309,6 +348,13 @@ try {
   check(su.length === 1 && su[0].phone === null && su[0].name === null && su[0].consent_at, 'their sign-up: cleared, kept for the count, consent date kept')
   const paymentsAfter = (await db.query(`SELECT count(*)::int AS n, sum(amount_pesewas)::int AS s FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[b1.code, b2.code, b3.code]])).rows[0]
   check(paymentsAfter.n === paymentsBefore.n && paymentsAfter.s === paymentsBefore.s && rows.length === 3, 'every booking and payment is still there')
+  // #1292: in the same go, not the night after
+  const [w1, w3] = [await incidentWords(i1), await incidentWords(i3)]
+  check(w1.typed === 0 && w1.message === '' && w1.outcome === null && w1.events === 3 && w1.kind === 'partner_no_show' && w1.fault === 'partner', `what was typed about their incident is cleared at once; its kind, events and whose doing it was stay (${JSON.stringify(w1)})`)
+  check(w3.typed === 3 && w3.message === 'Friends draft', `the friend's incident keeps its words (${w3.typed})`)
+  const cleared = (await db.query(`SELECT facts FROM activity_event WHERE action = 'incident.words_cleared' AND at >= $1::timestamptz`, [started])).rows
+  check(cleared.length === 1 && cleared[0].facts.items === 4, `one event, with the count only: 3 events and the incident's own words (${JSON.stringify(cleared)})`)
+  await incidentsTheirs(false)
   r = await admin('POST', '/api/admin/guests/find', { q: PHONE })
   check(r.status === 200 && r.json.bookings.length === 0 && r.json.signups.length === 0, 'searching the phone again finds nothing')
   r = await admin('POST', '/api/admin/guests/find', { q: EMAIL })
@@ -316,6 +362,7 @@ try {
   r = await admin('POST', '/api/admin/guests/forget', { q: EMAIL, expect: { bookings: 1, signups: 0 } })
   const f2 = (await db.query(`SELECT contact_email, forgotten_at FROM booking WHERE code = $1`, [b2.code])).rows[0]
   check(r.status === 200 && f2.contact_email === null && f2.forgotten_at, 'forgotten by email too')
+  check((await incidentWords(i2)).typed === 3, 'off: the words wait for the night\'s tidy, as before')
   after = allRow(await report())
   check(after.takingsPesewas - before.takingsPesewas === paid1 + paid2 && after.bookings - before.bookings === 2, 'the monthly totals are unchanged by forgetting')
   audit = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND created_at >= $1::timestamptz`, [started])).rows.map(a => `${a.target_id} ${a.details}`).join(' ')
@@ -438,6 +485,15 @@ finally {
   // The occasion's words first: later checks (axe, llms) read them
   if (restoreWording) await db.query(`UPDATE theme SET content = $2 WHERE id = $1`, [restoreWording.id, restoreWording.content]).catch(e => console.error(e))
   await db.query(`DELETE FROM interest_signup WHERE phone = '+233240000021'`).catch(e => console.error(e))
+  // Before their bookings, which they hold
+  if (incidentIds.length) {
+    await db.query(`DELETE FROM trip_incident_event WHERE incident_id = ANY($1)`, [incidentIds]).catch(e => console.error(e))
+    await db.query(`DELETE FROM trip_incident WHERE id = ANY($1)`, [incidentIds]).catch(e => console.error(e))
+  }
+  if (tripDays) {
+    await db.query(`DELETE FROM platform_setting WHERE key = 'rules.trip_days'`).catch(e => console.error(e))
+    if (!tripDays.none) await db.query(`INSERT INTO platform_setting (key, value, updated_by, updated_at) VALUES ('rules.trip_days', $1, $2, $3)`, [JSON.stringify(tripDays.value), tripDays.updated_by, tripDays.updated_at]).catch(e => console.error(e))
+  }
   const ids = [...codes]
   if (ids.length) {
     await db.query(`DELETE FROM receipt WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])

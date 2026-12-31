@@ -16,7 +16,8 @@ import { PLAYBOOK_RULES } from '../../../rules/server/playbooks/registry'
 import { endCalls, startCall, stillNeeded, type CallKind } from './dutyCalls'
 import { next } from './followUps'
 import { standInsFor } from './standIns'
-import { driverOf, withTheGuest } from './tripDrivers'
+import { driverOf } from './driverRead'
+import { withTheGuest } from './tripDrivers'
 
 /**
  * What the playbooks of R26 and R27 do (#1112, D474): ask the partner that has

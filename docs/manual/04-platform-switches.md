@@ -204,6 +204,7 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | A pick-up shows as late after | 15 minutes | 5 to 60 minutes |
 | A phone this close to the meeting place has arrived | 300 metres | 100 to 2,000 metres |
 | The day ends this long after the last stop starts | 3 hours | 1 to 12 hours |
+| Guests see their driver's own number | Off | Off, or On, when known: the name, number and car on the booking page on the day and in the morning message, else the partner's number |
 
 Guests see the new values where pages say them: the booking page's **Remind me on this phone**, the group page's line about reminders, and the reminders themselves. A partner's check counts as running out on Home, Partners and the product page with the same days as the email.
 
