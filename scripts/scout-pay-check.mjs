@@ -254,8 +254,10 @@ try {
     p = await owed(ama)
     check(p.amountPesewas === 65_000 && p.whtRateBp === 750 && p.withheldPesewas === 4_875, `7.5% of GH₵650 is held back (${p.withheldPesewas})`)
     check((await admin('POST', `${LIST}/${p.id}/paid`, { reference: `MP.${s}`, expectPesewas: 65_000 })).status === 409, 'Mark paid with the amount before tax is refused')
-    r = await admin('POST', `${LIST}/${p.id}/send`, { expectPesewas: 60_125 })
-    check(r.status === 409 && /recipient/.test(r.text), `pay now needs their account (${r.status})`)
+    if (process.env.NUXT_PAYOUTS_ENABLED === 'true') {
+      r = await admin('POST', `${LIST}/${p.id}/send`, { expectPesewas: 60_125 })
+      check(r.status === 409 && /recipient/.test(r.text), `pay now needs their account (${r.status})`)
+    }
     check((await admin('PUT', `${API}/people/${await payee(ama)}`, { recipient: '0240000005' })).status === 400, 'a phone number is no recipient')
     check((await admin('PUT', `${API}/people/${await payee(ama)}`, { recipient: `RCP_scout${s}` })).status === 200, 'Paystack\'s code is')
     if (process.env.NUXT_PAYOUTS_ENABLED === 'true') {
