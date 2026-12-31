@@ -6,7 +6,7 @@
  */
 import { amountRange, COMPANY_DEFAULTS, type CompanyRules } from '../../../booking/shared/utils/companyRules'
 
-export type PayState = 'paid' | 'deposit_paid' | 'part' | 'owes' | 'covered' | 'dropped'
+export type PayState = 'paid' | 'deposit_paid' | 'part' | 'owes' | 'covered' | 'dropped' | 'free'
 
 export interface FullPayer {
   number: number
@@ -17,6 +17,8 @@ export interface FullPayer {
   leftPesewas: number
   nowPesewas: number
   me: boolean
+  /** The organiser, whose place is free and who has nothing to pay (#1100) */
+  free?: boolean
 }
 
 export interface TrackedPayer {
@@ -37,9 +39,10 @@ export interface TrackedPayer {
 }
 
 /** Where one payer stands, in words a member can see without amounts */
-export function payState(p: Pick<FullPayer, 'status' | 'paidPesewas' | 'leftPesewas' | 'nowPesewas'>, deposit: boolean): PayState {
+export function payState(p: Pick<FullPayer, 'status' | 'paidPesewas' | 'leftPesewas' | 'nowPesewas' | 'free'>, deposit: boolean): PayState {
   if (p.status === 'covered') return 'covered'
   if (p.status === 'dropped') return 'dropped'
+  if (p.free) return 'free'
   if (p.leftPesewas <= 0) return 'paid'
   if (deposit && p.nowPesewas <= 0 && p.paidPesewas > 0) return 'deposit_paid'
   return p.paidPesewas > 0 ? 'part' : 'owes'
@@ -71,7 +74,7 @@ export function trackPayers(payers: FullPayer[], o: { shown: boolean, deposit: b
 
 /** How many have paid what's asked of them, of those paying (covered and dropped out count as settled, not paid) */
 export function paidCount(payers: Array<{ state: PayState }>, deposit: boolean) {
-  const paying = payers.filter(p => p.state !== 'covered' && p.state !== 'dropped')
+  const paying = payers.filter(p => p.state !== 'covered' && p.state !== 'dropped' && p.state !== 'free')
   return { paid: paying.filter(p => p.state === 'paid' || (deposit && p.state === 'deposit_paid')).length, of: paying.length }
 }
 

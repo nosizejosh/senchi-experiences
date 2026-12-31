@@ -629,3 +629,20 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
     for (const f of ['chasers', 'dutyCalls', 'dutyRoster', 'tripDrivers', 'followUps', 'incidents', 'incidentCalls', 'runbookStore']) expect(paths.some(r => r.test(`layers/tripdays/server/utils/${f}.ts`)), f).toBe(true)
   })
 })
+
+describe('the organiser\'s reward (#1100, D493)', () => {
+  const code = (dir: string): string[] => readdirSync(dir).flatMap(n => statSync(join(dir, n)).isDirectory() ? code(join(dir, n)) : /\.(?:ts|vue)$/.test(n) ? [join(dir, n)] : [])
+  const files = ['app', 'layers', 'server'].flatMap(d => code(join(root, d)))
+  const naming = (word: RegExp) => files.filter(f => word.test(readFileSync(f, 'utf8'))).map(f => relative(root, f).replaceAll('\\', '/')).sort()
+
+  it('is given in one place, as a confirmed payment moves a booking on: no route or page gives one', () => {
+    expect(naming(/applyOrganiserReward\(/)).toEqual(['layers/booking/server/utils/settleCharge.ts', 'layers/organisers/server/utils/organiserReward.ts'])
+    expect(naming(/organiserRewardPesewas:\s*after\./)).toEqual(['layers/organisers/server/utils/organiserReward.ts'])
+    // The one other way to write it would be SQL
+    expect(naming(/set[^`;]*organiser_reward_pesewas\s*=/i)).toEqual([])
+  })
+  it('its files open the money door', () => {
+    const money = DOORS.find((d: { door: string }) => d.door === 'Money moving')!
+    for (const f of ['layers/organisers/server/utils/organiserReward.ts', 'layers/organisers/shared/utils/organiserReward.ts']) expect(money.paths.some((p: RegExp) => p.test(f)), f).toBe(true)
+  })
+})
