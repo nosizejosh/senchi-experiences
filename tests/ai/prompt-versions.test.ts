@@ -37,7 +37,7 @@ const VERSIONS: Record<string, string> = {
   'finance.desk@1': '00705840b152eaf1aa586e21dbcb564e3cee91fe79c6cd60073f1a6440b3a83b',
   'guests.planner@2': '14385d64794a8ed128b19c4ec0b32d8b20f236edb56c78019dca24b03c82b01c',
   'guests.whatsapp@2': '405ef17d92dbb67fc091595438b6a7db245fcdd7e14e5ef5c8c067d0a5b4e9e2',
-  'help.ask@2': '069a0efc3640b7af51a572a2280bcdc5885842df7c05bb86976b5f64f733aafc'
+  'help.ask@2': '5b246b1ba8f6b1359d75b3c3f3937df7481bae38223bfc2692ac0684b731642c'
 }
 
 const FOLDER = 'layers/concierge/server/prompts'
