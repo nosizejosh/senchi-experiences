@@ -1,0 +1,3 @@
+## 2026-12-31 — The mask covered one log line of three that print an address (#1383)
+
+Each new keyed link was expected to add itself to a pattern in the access log, so most didn't. And the access log wasn't the only writer: on the built server, Nitro's `[request error]` line prints the whole address, query and all, for every page that throws, a stopped link included; the CSP's lines print paths too. Only a production build showed the second. One list now (`server/utils/keyedPaths.ts`), a test that walks every page and route (it found the hunt pages, which nobody had listed), and a smoke line that greps the server's log for the key itself rather than for the mask.

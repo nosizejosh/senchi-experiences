@@ -29,7 +29,7 @@ Precached at install: the icons, the offline page (`offline.htm`, `offline.js`, 
 | Cache | Matches | Strategy |
 | --- | --- | --- |
 | `senchi-trips` | Same-origin navigations to `/booking/…` and `/plan/…` (#980), and the page the app opens on, put there by `keepPage()` | Network first, 4 s timeout, 12 pages, 60 days |
-| `senchi-pages` | Same-origin navigations except `/admin`, sign-in and account pages, `/api`, `/_nuxt` (with or without `/fr`, `/es`), and anything with `?preview` | Network first, 4 s timeout, 40 pages, 7 days |
+| `senchi-pages` | Same-origin navigations except `/admin`, sign-in and account pages, `/api`, `/_nuxt`, a partner's agreement and a family member's view `/live/…` (once stopped it says nothing, #1383) (with or without `/fr`, `/es`), and anything with `?preview`. Which keyed pages are kept, and why: `server/utils/keyedPaths.ts` | Network first, 4 s timeout, 40 pages, 7 days |
 | `senchi-build` | `/_nuxt/*` except `/_nuxt/builds/*` (hashed, never change) | Cache first, 300 files, 60 days |
 | `senchi-catalogue` | GET `/api/experiences`, `/api/themes`, `/api/partners`, `/api/fx` (and below), not `?preview` | Network first, 4 s timeout, 120 replies, 1 day |
 | `senchi-photos` | `https://images.unsplash.com/` | Cache first, 150 photos, 30 days |
