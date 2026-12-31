@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, ne, or } from 'drizzle-orm'
 import { fieldPhoto, fieldVerify, user } from '~~/server/database/schema'
 import { checkStatus } from '../../../catalogue/shared/utils/trust'
 import { PACK_PAPERS, paperLooks, type PackPaper, type PaperRead } from '../../shared/utils/packReadingPapers'
@@ -38,9 +38,12 @@ export async function papersOf(prospectId: string, warnDays: number, today: stri
   })
 }
 
-/** The same for the business's own copy: what we wrote down of its papers, never who did */
+/** The same for the business's own copy: what the AI read off its papers and what we wrote down, never who did */
 export async function papersHeld(prospectId: string, db: Pick<FieldTx, 'select'>) {
-  return (await db.select({ paper: fieldPhoto.paper, expiresOn: fieldPhoto.expiresOn, confirmedAt: fieldPhoto.confirmedAt }).from(fieldPhoto)
-    .where(and(eq(fieldPhoto.prospectId, prospectId), isNotNull(fieldPhoto.confirmedAt))).orderBy(asc(fieldPhoto.confirmedAt)))
-    .map(p => ({ ...p, paper: PACK_PAPERS[p.paper as PackPaper] }))
+  return (await db.select({ reading: fieldPhoto.reading, readAt: fieldPhoto.readAt, paper: fieldPhoto.paper, expiresOn: fieldPhoto.expiresOn, confirmedAt: fieldPhoto.confirmedAt }).from(fieldPhoto)
+    .where(and(eq(fieldPhoto.prospectId, prospectId), or(isNotNull(fieldPhoto.confirmedAt), isNotNull(fieldPhoto.readAt)))).orderBy(asc(fieldPhoto.createdAt), asc(fieldPhoto.id)))
+    .map(({ reading: r, readAt, paper, expiresOn, confirmedAt }) => {
+      const read = r as PaperRead | null
+      return { readByAi: read && { paper: read.paper && PACK_PAPERS[read.paper], expiresOn: read.expiresOn, readAt }, confirmed: confirmedAt && { paper: PACK_PAPERS[paper as PackPaper], expiresOn, confirmedAt } }
+    })
 }

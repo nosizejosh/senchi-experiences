@@ -15,9 +15,10 @@ import { act, photosFor } from './verify'
  * again as a listing's own (`addListingPhoto()`, D324) and put on the product
  * together with what it shows; the scout's copies stay where only sys-admins
  * and the scout can open them. Only on a draft with no photos yet: from then
- * on they are Catalogue's.
+ * on they are Catalogue's. All of those chosen go on or none does, so the
+ * cover is the one they chose and a second try has nothing half done to meet.
  */
-export interface PhotosPut { on: number, /** The ones that didn't go on, by their place among those chosen, and why */ missed: Array<{ at: number, why: string }> }
+export interface PhotosPut { on: number, /** The ones that couldn't be used, and why: then none went on. `id` null: none of them */ missed: Array<{ id: string | null, why: string }> }
 const refuse = (statusCode: number, statusMessage: string, data?: Record<string, unknown>) => createError({ statusCode, statusMessage, data })
 
 /** Whether they may go on now, under the pack's lock: looked at before any is drawn, and again as they go on */
@@ -38,28 +39,27 @@ export async function putPhotos(by: string, id: string, chosen: PhotoChoice[]): 
   if (!chosen.length) throw refuse(422, 'Choose a photo.')
   const { listing, at } = await act(by, id, ['passed'], async (tx, x) => await mayPut(tx, x, chosen, rules.mostPhotos))
   // Drawn and stored with nothing locked, one at a time: each is four pictures
-  const drawn: Array<ProductPhoto & { at: number }> = []
+  const photos: ProductPhoto[] = []
   const missed: PhotosPut['missed'] = []
-  for (const [i, c] of chosen.entries()) {
+  for (const c of chosen) {
     try {
       const bytes = await readFieldPhoto({ ...at, id: c.id })
-      if (!bytes) { missed.push({ at: i, why: 'It isn\'t in the store. Ask the scout for it again.' }); continue }
-      drawn.push({ at: i, src: (await addListingPhoto(listing, bytes, by)).src, alt: c.alt.trim() })
+      if (!bytes) { missed.push({ id: c.id, why: 'It isn\'t in the store. Ask the scout for it again.' }); continue }
+      photos.push({ src: (await addListingPhoto(listing, bytes, by)).src, alt: c.alt.trim() })
     }
     catch (e) {
       const said = e as { statusCode?: number, statusMessage?: string }
       if (!said.statusCode) console.error(`[verify] a pack's photo wasn't drawn: ${String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 160)}`)
-      missed.push({ at: i, why: said.statusCode && said.statusMessage ? said.statusMessage : 'It couldn\'t be kept. Try it again in a minute.' })
+      missed.push({ id: c.id, why: said.statusCode && said.statusMessage ? said.statusMessage : 'It couldn\'t be kept. Try it again in a minute.' })
     }
   }
-  if (!drawn.length) return { on: 0, missed }
+  if (missed.length) return { on: 0, missed }
   // What was drawn and doesn't go on is swept with any other upload nothing names (sweepListingPhotos())
   await act(by, id, ['passed'], async (tx, x) => {
-    const { productId } = await mayPut(tx, x, chosen, rules.mostPhotos)
-    const photos = drawn.map(({ src, alt }): ProductPhoto => ({ src, alt }))
+    const { productId, listing: now } = await mayPut(tx, x, chosen, rules.mostPhotos)
     await tx.update(product).set({ photos }).where(eq(product.id, productId))
-    await tx.update(partnerListing).set({ details: { ...listing.details, photos } }).where(eq(partnerListing.id, listing.id))
+    await tx.update(partnerListing).set({ details: { ...now.details, photos } }).where(eq(partnerListing.id, listing.id))
     await trace({ action: 'prospect.photos_listed', subject: { type: 'field_prospect', id: x.r.prospectId }, userId: by, facts: { photos: photos.length, item: productId } }, tx)
   })
-  return { on: drawn.length, missed }
+  return { on: photos.length, missed }
 }

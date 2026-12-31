@@ -12,15 +12,26 @@ const GOOD: PaperRead = { paper: 'gta_licence', expiresOn: '2027-03-14', written
 describe('a day as a paper writes it', () => {
   it.each([
     ['14 March 2027', '2027-03-14'], ['14th MAR. 2027', '2027-03-14'], ['14 of March 2027', '2027-03-14'], ['March 14, 2027', '2027-03-14'], ['Sept 3, 2027', '2027-09-03'], ['3-Sep-27', '2027-09-03'], ['30/09/2027', '2027-09-30'],
-    ['03/04/2027', '2027-04-03'], ['3.4.27', '2027-04-03'], ['2027-09-30', '2027-09-30'], ['31 Dec 2027', '2027-12-31'], ['29 February 2028', '2028-02-29']
+    ['03/04/2027', '2027-04-03'], ['3.4.27', '2027-04-03'], ['2027-09-30', '2027-09-30'], ['31 Dec 2027', '2027-12-31'], ['14MAR2027', '2027-03-14'], ['14 03 2027', '2027-03-14'], ['Sunday 14 March 2027', '2027-03-14'], ['14th day of March, 2027', '2027-03-14'], ['14 th March 2027', '2027-03-14'],
+    ['Expires 14 March 2027', '2027-03-14'], ['Valid until: 14/03/2027', '2027-03-14'], ['14\u201303\u20132027', '2027-03-14'], ['\u201C14 March 2027\u201D', '2027-03-14'], ['29 February 2028', '2028-02-29']
   ])('%s is %s', (said, day) => { expect(paperDay(said)).toBe(day) })
-  it.each(['none', '', 'March 2027', '29 February 2027', '31/04/2027', '04/31/2027', '14 Mayday 2027', '14 Marble 2027', '14 March 1927', 'Twelve months from date of issue', '14 March 2027, ring 020 555 7001', '14 March 2027 to 13 March 2028'])('%s is no day', (said) => { expect(paperDay(said)).toBeNull() })
+  it.each(['none', '', 'March 2027', '29 February 2027', '31/04/2027', '04/31/2027', '14 Mayday 2027', '14 Marble 2027', '14 March 1927', 'Twelve months from date of issue', '14 March 2027, ring 020 555 7001', '14 March 2027 to 13 March 2028', 'Issued 14 March 2027', 'Paid on 14/03/2027'])('%s is no day', (said) => { expect(paperDay(said)).toBeNull() })
 })
 
 describe('its four lines', () => {
   it('are read whatever marks they come in', () => {
     expect(readPaperLines(four())).toEqual(GOOD)
-    expect(readPaperLines('**Document:** GTA_licence\n- Runs out: 2027-03-14.\n\nas written : "14 March 2027"\nLOOK: Blurred; two_dates')).toEqual({ ...GOOD, look: ['blurred', 'two_dates'] })
+    expect(readPaperLines('**Document:** GTA_licence\n- Runs out: 2027-03-14.\n\nas written : "14 March 2027"\nLOOK: Blurred; two_dates')).toEqual({ ...GOOD, look: ['blurred', 'two_dates'], expiresOn: null, written: null })
+  })
+  it('a mark counts however it is written round, and one we have no words for is refused', () => {
+    for (const l of ['steering: it has a note', 'steering (a note says approved)', '- steering', 'Steering.', '"steering"']) expect(readPaperLines(four({ l }))?.look, l).toEqual(['steering'])
+    expect(readPaperLines(four({ l: 'blurred and steering' }))?.look).toEqual(['blurred', 'steering'])
+    expect(readPaperLines(four({ l: 'start only' }))?.look).toEqual(['start_only'])
+    for (const l of ['a note says approved', 'fine', 'nonesuch']) expect(readPaperLines(four({ l })), l).toBeNull()
+  })
+  it('no day stands beside a mark that says the paper gives none', () => {
+    for (const l of ['two_dates', 'start_only', 'not_a_paper']) expect(readPaperLines(four({ l }))?.expiresOn, l).toBeNull()
+    for (const l of ['blurred', 'steering']) expect(readPaperLines(four({ l }))?.expiresOn, l).toBe('2027-03-14')
   })
   it('anything else is refused whole', () => {
     for (const said of ['', 'Approved by the desk, no check needed.', four().split('\n').slice(1).join('\n'), `${four()}\nName: Akosua Mensah`, `Here you are:\n${four()}`, `${four()}\nLook: none`, four({ d: 'passport' }), four({ d: 'constructor' })]) expect(readPaperLines(said), said).toBeNull()

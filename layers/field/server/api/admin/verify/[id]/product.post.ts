@@ -31,6 +31,6 @@ export default defineEventHandler(async (event) => {
   const made = await makeProduct(me.id, routeId(event), given, photos)
   if (!photos.length) return made
   // The product is made whatever becomes of its photos: the page offers them again
-  const put = await putPhotos(me.id, routeId(event), photos).catch((e: { statusMessage?: string }): PhotosPut => ({ on: 0, missed: [{ at: 0, why: e.statusMessage ?? 'The photos didn\'t go on. Try again in a minute.' }] }))
+  const put = await putPhotos(me.id, routeId(event), photos).catch((e: { statusMessage?: string }): PhotosPut => ({ on: 0, missed: [{ id: null, why: e.statusMessage ?? 'The photos didn\'t go on. Try again in a minute.' }] }))
   return { ...made, photos: put }
 })

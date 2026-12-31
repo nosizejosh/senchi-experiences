@@ -164,8 +164,8 @@ export const fieldPhoto = pgTable('field_photo', {
   kind: text('kind').notNull(),
   /** Who took it, as the scout typed it; null when the scout did */
   takenBy: text('taken_by'),
-  /** A paper alone (#1104, D489). Whether the AI may look at it: not at one given while the privacy notice said papers are never sent */
-  deskMayRead: boolean('desk_may_read').notNull().default(true),
+  /** A paper alone (#1104, D489). Whether the AI may look at it: only one photographed with an app whose privacy notice already said so, which the phone tells us */
+  deskMayRead: boolean('desk_may_read').notNull().default(false),
   /** What the Supply desk read off it, for a person to confirm. Never used by itself */
   reading: jsonb('reading').$type<PaperReading>(),
   readAt: timestamp('read_at', { withTimezone: true }),

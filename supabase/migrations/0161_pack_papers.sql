@@ -1,6 +1,4 @@
-ALTER TABLE "field_photo" ADD COLUMN "desk_may_read" boolean DEFAULT true NOT NULL;--> statement-breakpoint
--- The ones there already were given while the privacy notice said papers are never sent to an AI (#1104, D489)
-UPDATE "field_photo" SET "desk_may_read" = false;--> statement-breakpoint
+ALTER TABLE "field_photo" ADD COLUMN "desk_may_read" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "field_photo" ADD COLUMN "reading" jsonb;--> statement-breakpoint
 ALTER TABLE "field_photo" ADD COLUMN "read_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "field_photo" ADD COLUMN "paper" text;--> statement-breakpoint

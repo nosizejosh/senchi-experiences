@@ -6,8 +6,10 @@ import { AI_REFUSALS } from '../../../concierge/shared/utils/aiDesks'
 import { askDesk } from '../../../concierge/server/utils/aiGateway'
 import { photoToShow } from '../../../concierge/server/utils/deskCall'
 import { readFieldPhoto } from '../../../files/server/utils/fieldPhoto'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { isPaperDay, PAPER_YEARS, paperTooFar, readPaperLines, type PackPaper, type PaperRead } from '../../shared/utils/packReadingPapers'
+import { VERIFY_RULES } from '../../shared/utils/verifyRules'
 import { act } from './verify'
 
 /**
@@ -28,7 +30,13 @@ async function paperOf(tx: Tx, prospectId: string, photoId: string) {
   return p
 }
 
+/** Nothing is read or written down until 82Brands turns it on */
+async function mustBeOn() {
+  if ((await rulesNow(VERIFY_RULES)).papersKept !== 'on') throw createError({ statusCode: 409, statusMessage: 'Papers aren\'t written down here now. It is a setting under Packs to check.' })
+}
+
 export async function readPaper(by: string, id: string, photoId: string): Promise<PaperAnswer> {
+  await mustBeOn()
   const p = await act(by, id, [...OPEN], async (tx, { r }) => await paperOf(tx, r.prospectId, photoId))
   if (!p.deskMayRead) return { why: 'They gave us this one while our privacy notice said papers are never sent to an AI company. Read it yourself.', task: false }
   const bytes = await readFieldPhoto(p)
@@ -61,11 +69,13 @@ export async function readPaper(by: string, id: string, photoId: string): Promis
 }
 
 /** What a person says the paper is and its last day, having looked at the photo; null when it shows none */
-export async function confirmPaper(by: string, id: string, photoId: string, said: { paper: PackPaper, expiresOn: string | null }) {
+export async function confirmPaper(by: string, id: string, photoId: string, said: { paper: PackPaper, expiresOn: string | null }, /** When what the page showed was confirmed; null for not yet */ seen: string | null) {
+  await mustBeOn()
   if (said.expiresOn && !isPaperDay(said.expiresOn)) throw createError({ statusCode: 422, statusMessage: 'That isn\'t a day. Write it as it is on the paper.' })
   if (said.expiresOn && paperTooFar(said.expiresOn, ghanaToday())) throw createError({ statusCode: 422, statusMessage: `That is more than ${PAPER_YEARS} years away: check the year.` })
   return await act(by, id, [...OPEN], async (tx, { r }) => {
     const p = await paperOf(tx, r.prospectId, photoId)
+    if ((p.confirmedAt?.toISOString() ?? null) !== seen) throw createError({ statusCode: 409, statusMessage: 'Somebody wrote this one down meanwhile. This is what it says now.', data: { reason: 'moved' } })
     const at = new Date()
     await tx.update(fieldPhoto).set({ ...said, confirmedAt: at, confirmedBy: by }).where(eq(fieldPhoto.id, photoId))
     // Somebody still works on this business: its time to be cleared counts from here (#1139)

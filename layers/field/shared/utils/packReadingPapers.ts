@@ -31,7 +31,6 @@ export const PAPER_LOOKS = {
   steering: 'It has words written to steer an assistant. Ask the partner about them.'
 } as const
 export type PaperLook = keyof typeof PAPER_LOOKS
-const isLook = (v: string): v is PaperLook => Object.hasOwn(PAPER_LOOKS, v)
 
 export interface PaperRead { paper: PackPaper | null, expiresOn: string | null, /** The day as the paper has it */ written: string | null, look: PaperLook[] }
 
@@ -41,6 +40,10 @@ export const paperTooFar = (day: string, today: string) => day > `${Number(today
 export const isPaperDay = (v: string) => /^20\d{2}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v)
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+/** What papers and models put round a day: a label, the day of the week, another keyboard's dashes and quotes */
+const bare = (s: string) => s.replace(/[\u2010-\u2015\u2212]/g, '-').replace(/["'\u2018-\u201D]/g, '').trim()
+  .replace(/^(?:expir(?:es|y|y date)(?: on)?|valid (?:until|to|till)|runs out(?: on)?|until|to|on)\b\s*:?\s*/i, '')
+  .replace(/^(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?,?\s+/i, '')
 /** A month by its whole name or a short one, as a stamp has it: "Sept", "MARCH" */
 const monthOf = (w: string) => { const at = MONTHS.indexOf(w.slice(0, 3).toLowerCase()); return at >= 0 && ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'][at]!.startsWith(w.toLowerCase()) ? at + 1 : null }
 /**
@@ -49,24 +52,28 @@ const monthOf = (w: string) => { const at = MONTHS.indexOf(w.slice(0, 3).toLower
  * writes them. Null for anything else, a month with no day too
  */
 export function paperDay(written: string): string | null {
-  const s = written.trim()
+  const s = bare(written)
   if (s.length > 30) return null
   const of = (y: string, m: number | null, d: string) => { const iso = m && `${y.length === 2 ? `20${y}` : y}-${String(m).padStart(2, '0')}-${d.padStart(2, '0')}`; return iso && isPaperDay(iso) ? iso : null }
-  let m = /^(\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?[\s./-]+([a-z]{3,9})\.?,?[\s./-]+(\d{4}|\d{2})$/i.exec(s)
+  let m = /^(\d{1,2})(?:\s?(?:st|nd|rd|th))?(?:\s+day)?(?:\s+of)?[\s./-]*([a-z]{3,9})\.?,?[\s./-]*(\d{4}|\d{2})$/i.exec(s)
   if (m) return of(m[3]!, monthOf(m[2]!), m[1]!)
   m = /^([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/i.exec(s)
   if (m) return of(m[3]!, monthOf(m[1]!), m[2]!)
   m = /^(\d{4})[./-](\d{1,2})[./-](\d{1,2})$/.exec(s)
   if (m) return of(m[1]!, Number(m[2]), m[3]!)
-  m = /^(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{4}|\d{2})$/.exec(s)
+  m = /^(\d{1,2})(?:\s?[./-]\s?|\s)(\d{1,2})(?:\s?[./-]\s?|\s)(\d{4}|\d{2})$/.exec(s)
   return m ? of(m[3]!, Number(m[2]), m[1]!) : null
 }
 
 const LINES = { 'document': 'paper', 'runs out': 'day', 'as written': 'written', 'look': 'look' } as const
+/** Marks that say the paper gives no last day */
+const NO_DAY: readonly PaperLook[] = ['two_dates', 'start_only', 'not_a_paper']
 /**
  * Its four lines, whatever case or marks they come in; null when it wrote
  * anything else. The day counts only when the words it copied say the same
- * day, so one it worked out or was told to write is dropped
+ * day, so one it worked out or was told to write is dropped, and never beside
+ * a mark that says the paper gives none. A mark counts however it is written
+ * round, so a warning is never lost to a stray word
  */
 export function readPaperLines(reply: string): PaperRead | null {
   const got: Partial<Record<typeof LINES[keyof typeof LINES], string>> = {}
@@ -78,13 +85,14 @@ export function readPaperLines(reply: string): PaperRead | null {
   }
   if (Object.keys(got).length !== 4) return null
   const paper = got.paper!.toLowerCase()
-  const looks = got.look!.toLowerCase().split(/\s*[;,]\s*/).filter(x => x && x !== 'none')
-  // Another word under Look is one we have no words for: it is left out, never shown
-  const look = Object.keys(PAPER_LOOKS).filter(k => looks.includes(k)) as PaperLook[]
+  const looks = got.look!.toLowerCase().replace(/[\s-]+/g, '_')
+  const look = (Object.keys(PAPER_LOOKS) as PaperLook[]).filter(k => new RegExp(`(?<![a-z])${k}(?![a-z])`).test(looks))
+  // Something to mind that we have no words for: better asked again than left out without a word
+  if (!look.length && !/^(?:none)?$/.test(looks)) return null
   if (paper !== 'unclear' && !isPaper(paper)) return null
   const copied = paperDay(got.written!)
-  const day = copied && copied === got.day ? copied : null
-  return { paper: look.includes('not_a_paper') || !isPaper(paper) ? null : paper, expiresOn: day, written: day && got.written!, look: look.filter(isLook) }
+  const day = copied && copied === got.day && !look.some(k => NO_DAY.includes(k)) ? copied : null
+  return { paper: look.includes('not_a_paper') || !isPaper(paper) ? null : paper, expiresOn: day, written: day && got.written!, look }
 }
 
 /** What a person should mind about a reading, or about what was confirmed: in the order to look */

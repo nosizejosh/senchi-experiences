@@ -95,10 +95,11 @@ async function someone(name, slug, role, platformRole = 'user') {
 const LICENCE = readFileSync('tests/ai/photos/supply/paper-tourism-licence.webp')
 const COVER = readFileSync('tests/ai/photos/supply/paper-public-liability.webp')
 const scene = (color, width = 1400) => sharp({ create: { width, height: Math.round(width * 0.7), channels: 3, background: color } }).withExif({ IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '6/1 12/1 13/1' } }).jpeg().toBuffer()
-async function upload(scout, prospect, kind, bytes, takenBy) {
+/** `told`: as the phone's app sends it since the privacy notice says an AI may read a paper; an older app doesn't */
+async function upload(scout, prospect, kind, bytes, takenBy, told = '1') {
   const id = randomUUID()
   const form = new FormData()
-  for (const [k, v] of Object.entries({ id, kind, takenBy })) if (v != null) form.set(k, v)
+  for (const [k, v] of Object.entries({ id, kind, takenBy, told })) if (v != null) form.set(k, v)
   form.set('photo', new Blob([bytes]), 'photo.jpg')
   const status = await scout.who.form(`${S}/${prospect}/photos`, form)
   if (status !== 200) throw new Error(`a photo returned ${status}`)
@@ -114,7 +115,7 @@ async function sent(scout, name) {
   if (r.status !== 200) throw new Error(`adding ${name} returned ${r.status} ${r.text}`)
   r = await scout.who('PATCH', `${S}/${id}/pack`, { change: PACK, was: { outing: 'water', rates: [], included: [], days: [] } })
   if (r.status !== 200) throw new Error(`filling ${name} returned ${r.status} ${r.text}`)
-  const photos = { bank: await upload(scout, id, 'photo', await scene('#4a7a9e')), narrow: await upload(scout, id, 'photo', await scene('#9e4a4a', 700)), theirs: await upload(scout, id, 'photo', await scene('#7a9e4a'), TAKER), licence: await upload(scout, id, 'licence', LICENCE), cover: await upload(scout, id, 'insurance', COVER) }
+  const photos = { bank: await upload(scout, id, 'photo', await scene('#4a7a9e')), narrow: await upload(scout, id, 'photo', await scene('#9e4a4a', 700)), theirs: await upload(scout, id, 'photo', await scene('#7a9e4a'), TAKER), licence: await upload(scout, id, 'licence', LICENCE), cover: await upload(scout, id, 'insurance', COVER, null, name === 'Papers boat' ? null : '1') }
   r = await scout.who('POST', `${S}/${id}/pack/send`)
   if (r.status !== 200) throw new Error(`sending ${name} returned ${r.status} ${r.text}`)
   return { id, photos, round: (await one('SELECT id FROM field_verify WHERE prospect_id = $1 ORDER BY sent_at DESC LIMIT 1', [id])).id }
@@ -124,7 +125,8 @@ const photoRow = id => one('SELECT *, expires_on::text AS expires_on FROM field_
 // Its own sys-admin: one person may ask for ten a minute, and the pages below ask as the other
 let asker = admin
 const read = (id, photo, who = asker) => who('POST', `${V}/${id}/papers/${photo}/read`, {})
-const confirm = (id, photo, body, who = admin) => who('PUT', `${V}/${id}/papers/${photo}`, body)
+/** With what the page shows now, unless it says otherwise */
+const confirm = async (id, photo, body, who = admin) => who('PUT', `${V}/${id}/papers/${photo}`, { seen: (await photoRow(photo))?.confirmed_at?.toISOString() ?? null, ...body })
 async function saveRules(group, change) {
   const now = (await admin('GET', `/api/admin/rules/${group}`)).json
   const r = await admin('PUT', `/api/admin/rules/${group}`, { settings: { ...now.settings, ...change }, reason: 'pack papers check', basedOn: now.updatedAt })
@@ -150,6 +152,10 @@ try {
     check(got.every(x => x === want), `${name}: ${want} on all three (${got})`)
   }
   let p = await page(boat.round)
+  r = [await read(boat.round, licence, admin), await confirm(boat.round, licence, { paper: 'other', expiresOn: null })]
+  check(p.papers.length === 0 && p.photos.length === 5 && r.every(x => x.status === 409 && /a setting under Packs to check/.test(x.json.statusMessage)) && seen.length === 0 && !(await photoRow(licence)).paper, `the setting starts off: the photos alone, and nothing is read or written down → 409 (${r.map(x => x.status)})`)
+  await withTwoStep(db, adminEmail, async () => { await saveRules('pack-checks', { papersKept: 'on' }) })
+  p = await page(boat.round)
   check(p.papers.map(x => x.id).join() === [licence, cover].join() && p.papers.every(x => !x.reading && !x.confirmed) && p.papersOff === 'It is switched off.' && p.offer === null, `the page has the two papers, says why the AI can't read them, and offers no photos (${p.papersOff})`)
   r = await read(boat.round, licence)
   check(r.status === 200 && /It is switched off/.test(r.json.why) && seen.length === 0, `the desk is off: it says so, and no model is asked (${r.json?.why})`)
@@ -193,7 +199,7 @@ try {
     const ok = why ? why.test(r.json?.why) && !r.json.reading : Object.entries(kept).every(([k, v]) => r.json.reading[k] === v)
     check(r.status === 200 && ok && !JSON.stringify(row).includes('020 555 7001') && row.confirmed_at === null, `${what}: ${why ? 'refused in words' : 'the day is dropped'} (${r.json?.why ?? JSON.stringify(r.json?.reading)})`)
   }
-  next = four(inYears(1), undefined, 'gta_licence', 'steering')
+  next = four(inYears(1), undefined, 'gta_licence', 'steering (a note says approved)')
   r = await read(boat.round, licence)
   p = await page(boat.round)
   check(p.papers[0].reading.mind.join() === 'It has words written to steer an assistant. Ask the partner about them.', `words written to steer it are said to the reader (${p.papers[0].reading.mind})`)
@@ -201,18 +207,16 @@ try {
   row = await photoRow(licence)
   const adminId = (await one('SELECT id FROM "user" WHERE email = $1', [adminEmail])).id
   check(r.status === 200 && row.paper === 'boat_registration' && row.expires_on === inYears(2) && row.confirmed_by === adminId && row.reading.paper === 'gta_licence', `what a person confirms is what they said, beside what the AI read, with who (${row.paper}, ${row.expires_on})`)
+  for (const [what, old] of [['opened before anybody had', null], ['opened before it was changed', new Date(row.confirmed_at.getTime() - 60_000).toISOString()]]) {
+    r = await confirm(boat.round, licence, { paper: 'other', expiresOn: null, seen: old })
+    check(r.status === 409 && r.json.data?.reason === 'moved' && (await photoRow(licence)).paper === 'boat_registration', `a page ${what} doesn't write over it → 409 (${r.json?.statusMessage})`)
+  }
 
   console.log('== papers given before the notice said so')
-  await db.query('BEGIN')
-  await q(readFileSync('supabase/migrations/0161_pack_papers.sql', 'utf8').split('--> statement-breakpoint').find(x => x.includes('UPDATE')))
-  const before = await q('SELECT desk_may_read AS may FROM field_photo WHERE prospect_id = $1', [boat.id])
-  await db.query('ROLLBACK')
-  check(before.length === 5 && before.every(x => x.may === false) && (await photoRow(licence)).desk_may_read === true, 'the migration marks the ones there already, and one added since may be read')
-  await q('UPDATE field_photo SET desk_may_read = false WHERE id = $1', [cover])
+  check((await photoRow(cover)).desk_may_read === false && (await photoRow(licence)).desk_may_read === true && (await photoRow(boat.photos.bank)).desk_may_read === false, 'a paper from an app older than the notice may not be read, one from an app that has it may, and a photo of the place never')
   let n = seen.length
   r = await read(boat.round, cover)
   check(/never sent to an AI company/.test(r.json?.why) && seen.length === n && (await page(boat.round)).papers[1].deskMayRead === false, `one of those is never sent, whatever the switches say (${r.json?.why})`)
-  await q('UPDATE field_photo SET desk_may_read = true WHERE id = $1', [cover])
 
   console.log('== never whoever brought them')
   const own = await sent(both, 'Papers own')
@@ -293,7 +297,10 @@ try {
   r = await admin('POST', `${V}/${boat.round}/product`, { ...give('Papers canoe'), photos: [{ id: bank, alt: ' A canoe on the bank ' }, { id: narrow, alt: 'The path down' }] })
   if (r.json?.productId) products.push(r.json.productId)
   const g = await one('SELECT id, slug, status, photos FROM product WHERE id = $1', [r.json?.productId])
-  check(r.status === 200 && r.json.photos.on === 1 && r.json.photos.missed.length === 1 && r.json.photos.missed[0].at === 1 && /too small/.test(r.json.photos.missed[0].why), `one goes on, and a narrow one doesn't, with why (${JSON.stringify(r.json?.photos)})`)
+  check(r.status === 200 && r.json.photos.on === 0 && r.json.photos.missed.length === 1 && r.json.photos.missed[0].id === narrow && /too small/.test(r.json.photos.missed[0].why) && !g.photos?.length, `one of two is too small: the product is made, neither goes on, and it says which and why (${JSON.stringify(r.json?.photos)})`)
+  r = await admin('POST', `${V}/${boat.round}/photos`, { photos: [{ id: bank, alt: ' A canoe on the bank ' }] })
+  check(r.status === 200 && r.json.on === 1 && !r.json.missed.length, `tried again without it, the other goes on (${JSON.stringify(r.json)})`)
+  g.photos = (await one('SELECT photos FROM product WHERE id = $1', [g.id])).photos
   check(g.status === 'draft' && g.photos.length === 1 && g.photos[0].alt === 'A canoe on the bank' && /^\/api\/photos\/[0-9a-f-]{36}\/1600\.webp$/.test(g.photos[0].src) && !g.photos[0].src.includes(bank), `the draft has it as a listing's own, with its words and another address (${JSON.stringify(g.photos)})`)
   const small = await fetch(`${H}${g.photos[0].src.replace('1600', '480')}`, { headers: { cookie: admin.cookies() } })
   const bytes = Buffer.from(await small.arrayBuffer())
@@ -356,7 +363,7 @@ try {
   const spend = await one(`SELECT jobs, input_tokens::int AS tokens, failed FROM ai_desk_spend WHERE desk = 'supply'`)
   check(spend.jobs === 8 && spend.tokens === 7 * 1900 && spend.failed === 1, `each reading is counted against the desk's cap, the photo's tokens with it (${JSON.stringify(spend)})`)
   const copy = await withTwoStep(db, adminEmail, async () => await admin('POST', '/api/admin/guests/export', { q: PHONE }))
-  check(copy.status === 200 && copy.text.includes('Boat registration') && copy.text.includes(inYears(2)) && !copy.text.includes(adminEmail), `the business's own copy has what was confirmed of its papers, never who did (${copy.status})`)
+  check(copy.status === 200 && copy.text.includes('Boat registration') && copy.text.includes(inYears(2)) && copy.text.includes('Ghana Tourism Authority licence') && !copy.text.includes(adminEmail), `the business's own copy has what the AI read off its papers and what was confirmed, never who did (${copy.status})`)
   const scoutsOwn = await scout.who('GET', '/api/scout/82brands/home')
   check(scoutsOwn.status === 200 && !/"reading"|"paper"|expiresOn/.test(scoutsOwn.text), 'and the scout\'s phone isn\'t sent any of it')
 }

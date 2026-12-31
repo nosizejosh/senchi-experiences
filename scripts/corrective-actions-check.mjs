@@ -552,7 +552,8 @@ async function packTests() {
     if (t.status !== 200) throw new Error(`the test of ${name} returned ${said(t)}`)
     return id
   }
-  const tests = async () => (await q(`SELECT * FROM corrective_action WHERE kind = 'test' AND title LIKE $1 ORDER BY number`, [`%${s}%`]))
+  const TITLE = 'What a scout\'s pack offers didn\'t pass when it was tried in person'
+  const tests = async () => (await q(`SELECT * FROM corrective_action WHERE kind = 'test' AND title = $1 ORDER BY number`, [TITLE]))
   const manyBefore = await many('test')
   await tried('Fixes loom', 'no')
   await look()
@@ -566,11 +567,14 @@ async function packTests() {
   await look()
   const [opened, ...rest] = await tests()
   const entry = (await one('SELECT id FROM atlas_entry WHERE prospect_id = $1', [prospects['Fixes kiln']])).id
-  same(`${rest.length} ${opened?.title} ${opened?.step} ${opened?.subjects.join()}`, `0 Fixes kiln ${s} didn't pass when its pack was tried in person contain entry:${entry}`, 'one that fails opens one record, about its atlas entry; one that passes opens none')
+  same(`${rest.length} ${opened?.title} ${opened?.step} ${opened?.subjects.join()}`, `0 ${TITLE} contain entry:${entry}`, 'one that fails opens one record, about its atlas entry and naming no business; one that passes opens none')
   same((await one('SELECT count(*)::int AS n FROM corrective_action_event WHERE trigger_key = $1', [`pack-test:${kiln}`])).n, 1, 'counted once, however often the app looks')
+  // Merged into another entry meanwhile: the record is still about it
+  const into = (await one('SELECT id FROM atlas_entry WHERE prospect_id = $1', [prospects['Fixes oven']])).id
+  await q('UPDATE atlas_entry SET merged_into = $2 WHERE id = $1', [entry, into])
   await tried('Fixes kiln', 'no')
   await look()
-  same(`${(await tests()).length} ${await events(opened.id)}`, '1 opened again', 'failed again while it is open, it is the same record')
+  same(`${(await tests()).length} ${await events(opened.id)}`, '1 opened again', 'failed again while it is open, and merged into another entry since: it is the same record')
   await close(opened.id)
   await closedAgo(opened.id, 31)
   await look()

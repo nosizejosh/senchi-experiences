@@ -10,10 +10,11 @@ import { requireScout } from '../../../../../../utils/scoutAccess'
 /**
  * POST /api/scout/:slug/prospects/:id/photos — one photo of a prospect or of
  * its papers (#1103, D444): multipart, the photo, the phone's `id` for it,
- * its `kind` and who took it (empty: the scout). In the form, never the
+ * its `kind`, who took it (empty: the scout) and whether the phone's app had
+ * the privacy notice that lets an AI read a paper (`told`, D489). In the form, never the
  * address: a person's name doesn't belong in a log.
  */
-const about = z.object({ id: z.uuid(), kind: z.enum(Object.keys(PHOTO_KINDS) as [FieldPhotoKind]), takenBy: z.string().max(400).optional() })
+const about = z.object({ id: z.uuid(), kind: z.enum(Object.keys(PHOTO_KINDS) as [FieldPhotoKind]), takenBy: z.string().max(400).optional(), told: z.literal('1').optional() })
 export default defineEventHandler(async (event) => {
   const { user, org } = await requireScout(event, 'update')
   const prospect = routeId(event)
@@ -23,5 +24,5 @@ export default defineEventHandler(async (event) => {
   const form = Object.fromEntries(((await readMultipartFormData(event)) ?? []).filter(p => p.name && !p.filename).map(p => [p.name!, p.data.toString('utf8')]))
   const input = about.safeParse(form)
   if (!input.success) throw createError({ statusCode: 400, statusMessage: 'Something is missing. Add the photo again.' })
-  return await addFieldPhoto({ orgId: org.id, userId: user.id }, prospect, { id: input.data.id, kind: input.data.kind, takenBy: input.data.takenBy ?? null }, async () => bytes)
+  return await addFieldPhoto({ orgId: org.id, userId: user.id }, prospect, { id: input.data.id, kind: input.data.kind, takenBy: input.data.takenBy ?? null, told: !!input.data.told }, async () => bytes)
 })

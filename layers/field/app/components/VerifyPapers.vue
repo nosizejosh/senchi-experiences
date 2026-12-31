@@ -15,11 +15,15 @@ interface Form { paper?: PackPaper, day: string, none: boolean }
 /** What each form holds: what was confirmed, or nothing. A reading never fills one in by itself */
 const forms = reactive<Record<string, Form>>({})
 const why = reactive<Record<string, string>>({})
-watchEffect(() => {
-  for (const p of props.page.papers) forms[p.id] ??= { paper: p.confirmed?.paper, day: p.confirmed?.expiresOn ?? '', none: !!p.confirmed && !p.confirmed.expiresOn }
-})
+const filled = (p: Paper): Form => ({ paper: p.confirmed?.paper, day: p.confirmed?.expiresOn ?? '', none: !!p.confirmed && !p.confirmed.expiresOn })
+watchEffect(() => { for (const p of props.page.papers) forms[p.id] ??= filled(p) })
 /** Those opened to be changed after they were confirmed */
 const changing = reactive(new Set<string>())
+/** With what is there now, never what somebody typed and left */
+function change(p: Paper) {
+  forms[p.id] = filled(p)
+  changing.add(p.id)
+}
 const asks = (p: Paper) => props.open && (!p.confirmed || changing.has(p.id))
 const ready = (f: Form) => !!f.paper && (f.none || !!f.day)
 const read = (p: Paper) => send(`read-${p.id}`, `papers/${p.id}/read`, { method: 'POST', body: {} }, (a) => {
@@ -28,7 +32,7 @@ const read = (p: Paper) => send(`read-${p.id}`, `papers/${p.id}/read`, { method:
 })
 async function confirm(p: Paper) {
   const f = forms[p.id]!
-  if (await send(`paper-${p.id}`, `papers/${p.id}`, { method: 'PUT', body: { paper: f.paper, expiresOn: f.none ? null : f.day } }, 'Written down')) changing.delete(p.id)
+  if (await send(`paper-${p.id}`, `papers/${p.id}`, { method: 'PUT', body: { paper: f.paper, expiresOn: f.none ? null : f.day, seen: p.confirmed?.at ?? null } }, 'Written down')) changing.delete(p.id)
 }
 function useDay(id: string, value: string) {
   forms[id]!.day = value
@@ -48,7 +52,7 @@ function useDay(id: string, value: string) {
             <p class="text-highlighted">{{ PACK_PAPERS[p.confirmed.paper] }} <UBadge :label="STATUS[p.confirmed.status].label" :color="STATUS[p.confirmed.status].color" variant="subtle" /></p>
             <p>{{ p.confirmed.expiresOn ? `Runs out on ${day(p.confirmed.expiresOn)}.` : 'It shows no last day. Ask them for one.' }}</p>
             <p class="text-muted">Confirmed by {{ p.confirmed.by ?? 'someone who left' }}, {{ day(p.confirmed.at) }}.</p>
-            <UButton v-if="open" label="Change it" color="neutral" variant="outline" size="sm" :aria-label="`Change it: paper ${i + 1}`" @click="changing.add(p.id)" />
+            <UButton v-if="open" label="Change it" color="neutral" variant="outline" size="sm" :aria-label="`Change it: paper ${i + 1}`" @click="change(p)" />
           </div>
           <p v-else-if="!open" class="text-sm text-muted">Nobody has confirmed it yet.</p>
           <template v-if="asks(p)">
@@ -59,7 +63,7 @@ function useDay(id: string, value: string) {
               <ul v-if="p.reading.mind.length" class="list-disc space-y-1 pl-4 text-warning"><li v-for="m in p.reading.mind" :key="m">{{ m }}</li></ul>
             </div>
             <UAlert v-if="why[p.id] || page.papersOff" color="neutral" variant="subtle" :title="why[p.id] || `The Supply desk can't read it now. ${page.papersOff}`" />
-            <p v-else-if="!p.deskMayRead" class="text-sm text-muted">Read this one yourself. They gave it before our privacy notice said an AI may look at papers.</p>
+            <p v-else-if="!p.deskMayRead" class="text-sm text-muted">Read this one yourself. The scout's phone took it before our privacy notice said an AI may look at papers.</p>
             <UButton v-if="!page.papersOff && p.deskMayRead" :label="p.reading ? 'Read it again' : 'Read it with AI'" color="neutral" variant="subtle" size="sm" :aria-label="`${p.reading ? 'Read it again' : 'Read it with AI'}: paper ${i + 1}`" :loading="busy === `read-${p.id}`" @click="read(p)" />
             <form v-if="forms[p.id]" class="grid gap-3 sm:grid-cols-2" @submit.prevent="confirm(p)">
               <UFormField label="What it is" class="sm:col-span-2"><USelect v-model="forms[p.id]!.paper" :items="kinds" placeholder="Choose" class="w-full" /></UFormField>

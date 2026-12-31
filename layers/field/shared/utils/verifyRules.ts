@@ -24,6 +24,8 @@ export interface VerifyRules {
   meeting: string
   toilet: string
   send: string
+  /** on | off: what each paper is and its last day are written down here (#1104) */
+  papersKept: string
   /** on | off: a pack's photos may go on its draft product (#1266) */
   photos: string
   /** The most of them */
@@ -51,9 +53,10 @@ export const VERIFY_RULES: RuleGroup<VerifyRules> = {
     line('meeting', 'The meeting place was easy to find'),
     line('toilet', 'There was a clean toilet'),
     line('send', 'I\'d send a guest here'),
+    { key: 'papersKept', kind: 'choice', label: 'A pack\'s licence and insurance', help: 'A person writes down what each paper is and its last day. The Supply desk can suggest both, once System → AI desks lets it.', options: [{ value: 'off', label: 'Photos only' }, { value: 'on', label: 'Written down too' }] },
     { key: 'photos', kind: 'choice', label: 'A pack\'s photos on its draft product', help: 'Whoever makes the draft chooses them and says what each shows. Only photos we may use.', options: [{ value: 'off', label: 'Not offered' }, { value: 'on', label: 'Offered' }] },
     { key: 'mostPhotos', kind: 'number', label: 'The most of them', unit: 'count', min: 1, max: MAX_PHOTOS, showIf: { key: 'photos', equals: 'on' } },
     { key: 'failedOpens', kind: 'choice', label: 'A test in person that fails', help: 'A corrective action follows it until it is shown not to come back.', options: [{ value: 'off', label: 'Goes back to the scout' }, { value: 'on', label: 'Opens a corrective action too' }] }
   ],
-  defaults: { callDays: 2, testDays: 14, lateMinutes: 15, feeAt: 'call', ontime: 'noted', lasted: 'noted', included: 'must', price: 'must', meeting: 'noted', toilet: 'noted', send: 'must', photos: 'off', mostPhotos: MAX_PHOTOS, failedOpens: 'off' }
+  defaults: { callDays: 2, testDays: 14, lateMinutes: 15, feeAt: 'call', ontime: 'noted', lasted: 'noted', included: 'must', price: 'must', meeting: 'noted', toilet: 'noted', send: 'must', papersKept: 'off', photos: 'off', mostPhotos: MAX_PHOTOS, failedOpens: 'off' }
 }

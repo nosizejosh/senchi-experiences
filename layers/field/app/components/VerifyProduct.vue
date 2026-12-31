@@ -47,9 +47,10 @@ const tried = ref(false)
 const wrongPhotos = () => { tried.value = true; return !!props.page.offer && !!photoChoiceProblem(photos.value, props.page.offer.photos, props.page.offer.most) }
 /** What became of them, in a sentence */
 function photosSaid(put: unknown): string {
-  const { on, missed } = put as { on: number, missed: Array<{ why: string }> }
-  const went = `${on} ${on === 1 ? 'photo is' : 'photos are'} on it`
-  return missed.length ? `${went}. ${missed.length === 1 ? 'One' : missed.length} didn't go on: ${missed[0]!.why}` : went
+  const { on, missed } = put as { on: number, missed: Array<{ id: string | null, why: string }> }
+  if (!missed.length) return `${on} ${on === 1 ? 'photo is' : 'photos are'} on it`
+  const which = (id: string | null) => props.page.offer?.photos.findIndex(p => p.id === id) ?? -1
+  return `No photo went on. ${missed.map(m => which(m.id) < 0 ? m.why : `Photo ${which(m.id) + 1}: ${m.why}`).join(' ')}`
 }
 const putOn = () => { if (!wrongPhotos()) send('photos', 'photos', { method: 'POST', body: { photos: photos.value } }, answer => photosSaid(answer)) }
 const make = () => { if (byHand.value || !wrongPhotos()) save() }

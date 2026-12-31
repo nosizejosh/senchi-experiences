@@ -103,7 +103,7 @@ export async function verifyPage(id: string, me: string) {
   const desk = listing && pack.words ? await deskState('supply') : null
   const draft = r.draft as ListingDraft | null
   const [made] = r.productId ? await db.select({ id: product.id, name: product.name, status: product.status, photos: product.photos, host: organization.slug, here: sql<boolean>`exists (select 1 from ${partnerListing} l where l.product_id = ${product.id} and l.kind = 'new')` }).from(product).innerJoin(organization, eq(organization.id, product.organizationId)).where(eq(product.id, r.productId)).limit(1) : []
-  const papers = await papersOf(line.prospectId, checkWarnDays, today(), db)
+  const papers = rules.papersKept === 'on' ? await papersOf(line.prospectId, checkWarnDays, today(), db) : []
   const sees = papers.length ? await deskSees('supply') : null
   // Offered while there is a draft to make, and after, while the draft made here has none
   const offered = rules.photos === 'on' && line.stage === 'passed' && (!line.listed || (made?.here && made.status === 'draft' && !made.photos?.length))

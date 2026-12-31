@@ -111,21 +111,21 @@ export async function chargebacks(since: Date): Promise<Trigger[]> {
   }))
 }
 
-/** Tried in person, and not good to sell: the atlas's own verdict, and a scout's pack that failed its test (#1268, D490), once 82Brands lets those open one. The day and the verdict alone: a contact or a note never leaves the atlas (D455) */
+/** Tried in person, and not good to sell: the atlas's own verdict, and a scout's pack that failed its test (#1268, D490), once 82Brands lets those open one. The day and the verdict alone: a contact or a note never leaves the atlas (D455), and a pack's record names no business, which would outlast its being cleared (D442) */
 export async function failedTests(since: Date): Promise<Trigger[]> {
   const rows = await rowsOf<{ id: string, on: string, result: string, name: string | null }>(sql`
     select x.id, x.tried_on::text as on, x.tried_result as result, x.name from atlas_entry x
     where x.tried_result in ('again', 'no') and x.merged_into is null and x.tried_on >= ${dayOf(since)}::date and ${fresh(sql`'test:' || x.id || ':' || x.tried_on`)} order by x.tried_on`)
   const eras = await rulesEras(VERIFY_RULES)
-  const packs = (await rowsOf<{ id: string, on: string, at: string, entry: string | null, name: string }>(sql`
-    select v.id, v.tested_on::text as on, v.tested_at as at, p.name, (
-        -- The entry it is part of now, however often that was merged: the one the atlas's own verdict is about
+  const packs = (await rowsOf<{ id: string, on: string, at: string, entries: string[] | null }>(sql`
+    select v.id, v.tested_on::text as on, v.tested_at as at, (
+        -- Its entry in the atlas, and every one that was merged into since: the one it is part of now first, and a record opened under an older one is still found
         with recursive up as (select x.id, x.merged_into from atlas_entry x where x.prospect_id = v.prospect_id union select a.id, a.merged_into from atlas_entry a join up on a.id = up.merged_into)
-        select up.id from up where up.merged_into is null) as entry
-    from field_verify v join field_prospect p on p.id = v.prospect_id
+        select array_agg(up.id::text order by up.merged_into nulls first) from up) as entries
+    from field_verify v
     where v.failed_at = 'test' and v.tested_on >= ${dayOf(since)}::date and ${fresh(sql`'pack-test:' || v.id`)} order by v.tested_at`)).filter(r => eraAt(eras, new Date(r.at)).failedOpens === 'on')
   return [...packs.map((r): Trigger => ({
-    key: `pack-test:${r.id}`, kind: 'test', title: `${r.name} didn't pass when its pack was tried in person`, subjects: r.entry ? [`entry:${r.entry}`] : [], on: r.on
+    key: `pack-test:${r.id}`, kind: 'test', title: 'What a scout\'s pack offers didn\'t pass when it was tried in person', subjects: (r.entries ?? []).map(e => `entry:${e}`), on: r.on
   })), ...rows.map((r): Trigger => ({
     key: `test:${r.id}:${r.on}`, kind: 'test', title: `${r.name ?? 'An experience in the atlas'} didn't pass when it was tried: ${r.result === 'no' ? 'not for us' : 'try it again'}`, subjects: [`entry:${r.id}`], on: r.on
   }))]
