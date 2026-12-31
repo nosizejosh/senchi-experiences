@@ -12,7 +12,7 @@ import type { Queued, Stuck, Undone } from '../../shared/utils/phoneQueue'
 import type { ProspectView, ScoutArea, ScoutCategory } from '../../shared/utils/scouts'
 
 export const SCOUT_DB = 'senchi-scout'
-export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules, /** Missing on a phone that hasn't been online since they became data (#1109) */ categories?: ScoutCategory[], /** Places nobody has checked (#1306), nearest first; `more` when there are too many for a phone. Missing on one that hasn't been online since */ starters?: { list: StarterPlace[], more: boolean }, /** Their part of the manual, as HTML (#1196); none on a phone that last had signal before it was sent */ help?: string }
+export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules, /** Missing on a phone that hasn't been online since they became data (#1109) */ categories?: ScoutCategory[], /** Places nobody has checked (#1306), nearest first; `more` when there are too many for a phone. Missing on one that hasn't been online since */ starters?: { tag: string, list: StarterPlace[], more: boolean }, /** Their part of the manual, as HTML (#1196); none on a phone that last had signal before it was sent */ help?: string }
 export interface KeptPhoto { id: string, prospect: string, blob: Blob }
 
 function open(): Promise<IDBDatabase> {
@@ -74,7 +74,11 @@ export const scoutStore = {
     const r = store.get(e.slug) as IDBRequest<{ slug: string, home: ScoutHome } | undefined>
     r.onsuccess = () => {
       const kept = r.result
-      if (kept?.home.user === e.user) store.put({ ...kept, home: { ...kept.home, prospects: [now, ...kept.home.prospects.filter(p => p.id !== now.id)] } })
+      if (kept?.home.user !== e.user) return
+      // The starter place it came from is started now, though the server's own list hasn't come back to say so (#1306)
+      const base = e.kind === 'add' ? e.send.body.basePlace : undefined
+      const { starters } = kept.home
+      store.put({ ...kept, home: { ...kept.home, prospects: [now, ...kept.home.prospects.filter(p => p.id !== now.id)], ...(base && starters && { starters: { ...starters, tag: '', list: starters.list.filter(b => b.id !== base) } }) } })
     }
   }),
   refused: (s: Stuck) => write(['queue', 'stuck'], (tx) => {

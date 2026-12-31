@@ -16,7 +16,9 @@
  *   typed; the row is offered to nobody after; a second one, or one from a row
  *   that isn't there, is still added; none of this makes an atlas entry of a
  *   row, moves R23's grid, or shows on a guest's search;
- * - taken out, scouts' work stays, and the month's job doesn't bring it back.
+ * - a business cleared because it asked isn't offered to the next scout;
+ * - taken out, scouts' work stays, the month's job doesn't bring it back, and
+ *   read again by hand nothing already found is offered.
  *
  * Usage: node scripts/base-places-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS,
@@ -80,6 +82,8 @@ const first = () => [
   place(6, `Faraway Inn ${s}`, 'tourism.guest_house', north(60_000)),
   // One nobody can read: no point
   { ...place(7, `Nowhere ${s}`, 'tourism.hotel', null) },
+  // Enough round the other area to be too many for a phone
+  ...Array.from({ length: 12 }, (_, i) => place(20 + i, `Hall ${i} ${s}`, 'business.event_space', north(60_300 + i * 200))),
   ...Array.from({ length: 220 }, (_, i) => place(100 + i, `Fuel ${i} ${s}`, 'transport.fuel_station', north(70_000 + i * 50)))
 ]
 const town = (n, name) => ({ id: id('lc', n), name, type: 'town', location: north(n * 100), population: 1200, region: { id: 'GH-EP', name: 'Eastern' }, district: null, parent: null })
@@ -163,8 +167,8 @@ try {
   const before = [await grid(), await entries()]
   const last = await read()
   o = await office()
-  check(last.status === 'done' && last.places === 226 && last.towns === 130 && last.added === 356 && last.by, `every page is read: 226 places and 130 towns, one row left out (${JSON.stringify(last)})`)
-  check(JSON.stringify([o.held.sights, o.held.stays, o.held.markets, o.held.other, o.held.towns]) === '[2,2,1,221,130]', `and counted by what they are for (${JSON.stringify(o.held)})`)
+  check(last.status === 'done' && last.places === 238 && last.towns === 130 && last.added === 368 && last.skipped === 1 && last.by, `every page is read: 238 places and 130 towns, one row left out (${JSON.stringify(last)})`)
+  check(JSON.stringify([o.held.sights, o.held.stays, o.held.markets, o.held.other, o.held.towns]) === '[2,2,13,221,130]', `and counted by what they are for (${JSON.stringify(o.held)})`)
   check(asked.length === 5 && new Set(asked).size === 5 && asked[0].includes('include_unverified=true'), `five pages, none asked for twice (${asked.length})`)
   const odd = await one(`SELECT count(*)::int AS n FROM (SELECT source, licence, read_at FROM base_place UNION ALL SELECT source, licence, read_at FROM base_town) x WHERE source <> 'placesgh' OR licence <> 'ODbL-1.0' OR read_at < $1`, [began])
   check(odd.n === 0, 'each row keeps its source, its licence and when it was read')
@@ -197,9 +201,15 @@ try {
     const saved = await put({ stays: 'no', mostOnPhone: 10 }, rules.updatedAt)
     const off = await waitFor(() => names(ama), n => !n.includes(LODGE))
     check(saved.status === 200 && JSON.stringify(off) === JSON.stringify([FALLS, `Bead Market ${s}`]), `with places to stay off, the lodge isn't there (${JSON.stringify(off)})`)
+    const many = await waitFor(() => starters(kojo), x => x.list.length === 10)
+    check(many.list.length === 10 && many.more, `no more than the setting on one phone, and it says there are others (${many.list.length}, ${many.more})`)
     await put({}, (await admin('GET', RULES)).json.updatedAt)
     await waitFor(() => names(ama), n => n.includes(LODGE))
   })
+
+  const { tag } = await starters(ama)
+  const same = (await (await fetch(`${H}/api/scout/82brands/home`, { headers: { cookie: ama.cookies(), 'x-starters': tag } })).json()).starters
+  check(same.tag === tag && !same.list, 'a phone that has the list already isn\'t sent it again')
 
   console.log('== a prospect started from one')
   const add = (who, body) => who('POST', '/api/scout/82brands/prospects', { id: randomUUID(), category: 'stay', ...north(505), ...body })
@@ -216,16 +226,26 @@ try {
   check(r.status === 200 && row.base_place_id === null, `another scout who had it on their phone still adds theirs, without the pointer (${r.status})`)
   r = await add(kojo, { name: `Ghost ${s}`, ...north(1900), basePlace: 'gh_pl_nothere00000' }); row = await one('SELECT base_place_id FROM field_prospect WHERE id = $1', [r.json?.id])
   check(r.status === 200 && row.base_place_id === null, `so is one from a row that isn't there (${r.status})`)
-  r = await add(kojo, { name: FALLS, category: 'nature', ...north(1010) })
-  check(r.status === 200 && !(await names(ama)).includes(FALLS), 'one found without the list is taken off it too, by name and place')
+  r = await add(kojo, { name: `Weaver ${s}`, ...north(1950), basePlace: id('pl', 6) }); row = await one('SELECT base_place_id FROM field_prospect WHERE id = $1', [r.json?.id])
+  check(r.status === 200 && row.base_place_id === null && (await names(kojo)).includes(`Faraway Inn ${s}`), 'and one 58 km from the place it was started from, which stays on the list')
+  r = await add(ama, { name: `Nana's Rocks ${s}`, category: 'nature', ...north(1010), basePlace: id('pl', 2) })
+  check(r.status === 200 && !(await names(ama)).includes(FALLS), 'started under the sign\'s own name, the waterfall\'s twin on the list goes with it')
+  r = await add(kojo, { name: `Bead Market ${s}`, category: 'craft', ...north(1510) })
+  check(r.status === 200 && !(await names(ama)).includes(`Bead Market ${s}`), 'one found without the list is taken off it too, by name and place')
 
   console.log('== their list changes')
   lists.places = first().filter(p => p.id !== id('pl', 1) && p.id !== id('pl', 4)).concat(place(8, `New Lodge ${s}`, 'tourism.hotel', north(2000)))
   lists.places.find(p => p.id === id('pl', 5)).name = `Volta Hospital ${s}`
-  l = await read(); check(l.added === 1 && l.changed === 1 && l.gone === 2, `one new, one changed, two gone (${JSON.stringify(l)})`)
+  lists.places.find(p => p.id === id('pl', 6)).location = null
+  l = await read(); check(l.added === 1 && l.changed === 1 && l.gone === 2 && l.skipped === 2, `one new, one changed, two gone; one we can't read this time isn't gone (${JSON.stringify(l)})`)
   check((await q('SELECT id FROM base_place WHERE gone_at IS NOT NULL')).length === 2 && (await one('SELECT base_place_id FROM field_prospect WHERE id = $1', [mine])).base_place_id === id('pl', 1), 'what is gone is marked, and the prospect still says where it came from')
   check(JSON.stringify(await names(ama)) === JSON.stringify([`New Lodge ${s}`]), `a scout sees the new one, and none that are gone (${JSON.stringify(await names(ama))})`)
   lists.places = first()
+  broken = true
+  const tries = await runJob(db, boss, 'field.base-places', {}, { ends: ['retry'] })
+  broken = false
+  await q(`DELETE FROM pgboss.job WHERE name = 'field.base-places' AND state = 'retry'`)
+  check(tries === 'retry' && (await office()).last.status === 'failed', `the month's job is tried again when it fails (${tries})`)
   check(await runJob(db, boss, 'field.base-places') === 'completed' && (await office()).last.by === null && (await q('SELECT id FROM base_place WHERE gone_at IS NOT NULL')).length === 1, 'the month\'s job reads it now: two are back, and the new one is gone')
 
   console.log('== no guest sees one')
@@ -234,26 +254,33 @@ try {
     check(x.status === 200 && !x.text.includes(s), `${path}: none of them (${x.status})`)
   }
 
+  console.log('== a business that asks to be deleted')
+  await withTwoStep(db, adminEmail, async () => { r = await admin('POST', `/api/admin/scouts/prospects/${mine}/clear`, { expectName: MINE }) })
+  check(r.status === 200 && !(await one('SELECT 1 FROM field_prospect WHERE id = $1', [mine])) && !(await names(ama)).includes(LODGE), `is gone, and the place on the list isn't offered to the next scout (${r.status})`)
+  const skipped = await q('SELECT * FROM base_skip')
+  check(skipped.length === 1 && skipped[0].base_place_id === id('pl', 1) && !JSON.stringify(skipped).includes(s), 'by their id, and nothing of the business')
+
   console.log('== taken out')
   await withTwoStep(db, adminEmail, async () => {
     r = await admin('POST', `${API}/remove`, { confirm: 'yes' }); check(r.status === 400, `without the words → 400 (got ${r.status})`)
-    r = await admin('POST', `${API}/remove`, { confirm: 'TAKE OUT' }); check(r.status === 200 && r.json.places === 227 && r.json.towns === 130, `all of it goes (${r.text.slice(0, 120)})`)
+    r = await admin('POST', `${API}/remove`, { confirm: 'TAKE OUT' }); check(r.status === 200 && r.json.places === 239 && r.json.towns === 130, `all of it goes (${r.text.slice(0, 120)})`)
     r = await admin('POST', `${API}/remove`, { confirm: 'TAKE OUT' }); check(r.status === 409, `a second time → 409 (got ${r.status})`)
   })
-  row = await one('SELECT name, base_place_id FROM field_prospect WHERE id = $1', [mine])
-  check(row?.name === MINE && row.base_place_id === null && (await starters(ama)).list.length === 0, 'the scout\'s prospect stays, without the pointer, and their list is empty')
+  row = await one('SELECT base_place_id FROM field_prospect WHERE name = $1', [`Nana's Rocks ${s}`])
+  check(row?.base_place_id === id('pl', 2) && (await starters(ama)).list.length === 0, 'the scouts\' prospects stay, and their list is empty')
   const n = asked.length
   check(await runJob(db, boss, 'field.base-places') === 'completed' && (await office()).held.all === 0 && asked.length === n, 'the month\'s job doesn\'t bring it back')
+  l = await read(); check(l.status === 'done' && JSON.stringify(await names(ama)) === '[]', `read again by hand, what was found and what was cleared aren't offered (${JSON.stringify(await names(ama))})`)
 
   console.log('== what is written down')
   const said = await q(`SELECT action, outcome, facts, actor_kind FROM activity_event WHERE action LIKE 'base\\_places.%' AND at >= $1 ORDER BY at`, [began])
   const has = (action, f = () => true) => said.some(x => x.action === action && f(x))
-  check(has('base_places.read', x => x.facts.added === 356) && has('base_places.read', x => x.actor_kind === 'job') && has('base_places.read_failed', x => x.outcome === 'failure' && x.facts.reason === 'too_few') && has('base_places.removed', x => x.facts.items === 357), `each read, failure and removal, with counts (${said.length})`)
+  check(has('base_places.read', x => x.facts.added === 368) && has('base_places.read', x => x.actor_kind === 'job') && has('base_places.read_failed', x => x.outcome === 'failure' && x.facts.reason === 'too_few') && has('base_places.removed', x => x.facts.items === 369), `each read, failure and removal, with counts (${said.length})`)
   check(!JSON.stringify(said).includes(s), 'and no name')
   if (process.env.SERVER_LOG) {
     if (!existsSync(process.env.SERVER_LOG)) throw new Error(`no server log at ${process.env.SERVER_LOG}`)
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
-    check(log.includes('[base places] 226 places and 130 towns') && !log.includes(LODGE) && !log.includes(MINE), 'the server\'s log has the counts, and no name')
+    check(log.includes('[base places] 238 places and 130 towns') && !log.includes(LODGE) && !log.includes(MINE), 'the server\'s log has the counts, and no name')
   }
 }
 finally {
@@ -261,7 +288,7 @@ finally {
   standIn.close()
   await q(`DELETE FROM field_prospect WHERE area_id = ANY($1)`, [areas]).catch(e => console.error(e.message))
   await q(`DELETE FROM field_area WHERE id = ANY($1)`, [areas]).catch(e => console.error(e.message))
-  for (const t of ['base_place', 'base_town', 'base_read']) await q(`DELETE FROM ${t}`).catch(e => console.error(e.message))
+  for (const t of ['base_place', 'base_town', 'base_read', 'base_skip']) await q(`DELETE FROM ${t}`).catch(e => console.error(e.message))
   await q(`DELETE FROM setting_change WHERE key = 'rules.starter-places' AND created_at >= $1`, [began]).catch(e => console.error(e.message))
   await q(`DELETE FROM platform_setting WHERE key = 'rules.starter-places'`).catch(e => console.error(e.message))
   await q(`DELETE FROM "user" WHERE id = ANY($1)`, [Object.values(users)]).catch(e => console.error(e.message))

@@ -5,7 +5,7 @@
  * signal. Where the phone is stays on it: only the order of the list changes.
  */
 import { distanceMetres } from '../../../booking/shared/utils/liveDay'
-import { awayWords, BASE_CREDIT, type StarterPlace } from '../../shared/utils/basePlaces'
+import { awayWords, type StarterPlace } from '../../shared/utils/basePlaces'
 import type { Pin } from '../../shared/utils/scouts'
 
 const props = defineProps<{ starters: StarterPlace[], /** There are others, farther from the middle */ more: boolean }>()
@@ -41,6 +41,7 @@ const list = computed(() => {
     <p>They are on a public map, and that is all we know. Some have moved, closed or were never there. Go and see one, then add it from what you find.</p>
     <div>
       <button type="button" class="wide" :disabled="finding" @click="locate"><ScoutIcon name="locate" />{{ finding ? 'Finding you…' : here ? 'Nearest to me again' : 'Nearest to me first' }}</button>
+      <p class="sr-only" role="status">{{ here && !finding ? 'Sorted, the nearest to you first.' : '' }}</p>
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
     </div>
     <p v-if="!list.length" class="sub">None left in your open areas.</p>
@@ -53,10 +54,6 @@ const list = computed(() => {
       </li>
     </ul>
     <p v-if="more" class="sub">These are the {{ starters.length }} nearest the middle of your areas. There are more farther out.</p>
-    <p class="sub">From {{ BASE_CREDIT.words }} <template v-for="(l, i) in BASE_CREDIT.links" :key="l.url"><template v-if="i"> · </template><a :href="l.url" target="_blank" rel="noopener">{{ l.label }}</a></template></p>
+    <ScoutCredit />
   </div>
 </template>
-
-<style scoped>
-.page a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-</style>

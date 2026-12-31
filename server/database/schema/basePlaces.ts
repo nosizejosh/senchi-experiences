@@ -67,6 +67,12 @@ export const baseTown = pgTable('base_town', {
   check('base_town_pin_check', sql`${t.lat} between -90 and 90 and ${t.lng} between -180 and 180`)
 ])
 
+/** Their ids of places not to offer again: a business that asked us to delete it (#1139). The id alone says which row of theirs; nothing of the business is here, and it outlives taking the list out */
+export const baseSkip = pgTable('base_skip', {
+  basePlaceId: text('base_place_id').primaryKey(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+})
+
 /** Each time we read their list, or took it all out */
 export const baseRead = pgTable('base_read', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),

@@ -13,7 +13,8 @@ Decisions D482 and D483 (#1306, its first part). The files are `base*` in `layer
 | `base_place` | Their id, name, kind, pin, town, district, region, how sure they are, source, licence, when we read it, when it went |
 | `base_town` | The same for towns and neighbourhoods. Filled, and read by nothing yet |
 | `base_read` | Each read and removal: who, when, how many, and why one failed |
-| `field_prospect.base_place_id` | The row a prospect was started from; emptied when the row is taken out |
+| `base_skip` | Their ids of places never to offer again: a business cleared because it asked. Outlives taking the list out |
+| `field_prospect.base_place_id` | Their id of the place a prospect was started from. No foreign key: it holds when the list is taken out and read again |
 
 Platform-wide, row-level security on with no policy. **No phone, email or photo of theirs is kept** (D482).
 
@@ -36,15 +37,15 @@ Platform-wide, row-level security on with no policy. **No phone, email or photo 
 
 ## A read
 
-1. The button makes a `base_read` row, `running`, and sends the job `field.base-places`. A unique index allows one at a time. The first of the month's job (03:13) makes its own, only when the setting is on and the last thing that happened was a read, not a removal.
+1. The button makes a `base_read` row, `running`, and sends the job `field.base-places`. A unique index allows one at a time. The first of the month's job (03:13) makes its own, only when the setting is on and the last thing that happened was a read, not a removal. When it fails it throws, and the queue tries again an hour later, three times.
 2. Both lists are fetched whole. A failure is one of `BASE_READ_FAILURES`, on the row and in the event.
-3. In one transaction, under the lock `base_places`: refused when either list is under half of what we hold; rows that differ are written; rows missing from theirs get `gone_at`. A row that comes back is itself again.
+3. In one transaction, under the lock `base_places`: refused when either list is under half of what we hold; rows that differ are written; rows missing from theirs get `gone_at`, but not one we couldn't read this time (`unread`). A row that comes back is itself again.
 
-A deploy in the middle loses the read and changes nothing. After half an hour the row counts as stopped, and the job tries once more or somebody taps again.
+A deploy in the middle loses the read and changes nothing. One started by hand goes on by itself: in seconds after a clean stop, or in half an hour when the server was killed. The month's is tried again in an hour. A read is stopped when somebody takes the list out.
 
 ## A scout's list
 
-`GET /api/scout/:slug/home` has `starters: { list, more }`: rows of the kinds shown, inside the scout's open areas, nearest a middle first, up to the setting. Left out: gone ones, any a prospect points at, any whose name and pin match a prospect's by the atlas's two settings, and the second of two alike. Sorting by where the phone is happens on the phone.
+`GET /api/scout/:slug/home` has `starters: { tag, list, more }`: rows of the kinds shown, inside the scout's open areas, nearest a middle first, up to the setting. Left out: gone ones, any a prospect points at or `base_skip` names, any that is the same place as one of those or as a prospect (`samePlace()`), and the second of two alike. The phone sends the `tag` it has as `x-starters`, and the same list isn't sent again each minute. One started and sent leaves the kept list at once, by the page or its worker. Sorting by where the phone is happens on the phone.
 
 ## What happened
 

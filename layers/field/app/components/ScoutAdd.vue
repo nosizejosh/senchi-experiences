@@ -76,6 +76,7 @@ function save() {
       <p class="sub">{{ starterWords(starter) }}. Nobody has checked this. The name or the pin can be wrong.</p>
       <a :href="`https://www.google.com/maps/dir/?api=1&destination=${starter.lat},${starter.lng}`" target="_blank" rel="noopener" class="wide mt"><ScoutIcon name="pin" />Directions</a>
       <p class="sub mt">Once you are there, fill this in from what you see.</p>
+      <ScoutCredit class="mt" />
     </section>
 
     <fieldset>

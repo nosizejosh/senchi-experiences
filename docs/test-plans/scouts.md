@@ -97,9 +97,9 @@ Tests for scouts, their areas, the businesses they find and their packs, and how
 ### A13. Take it all out · 4 min · sysadmin
 **Steps:**
 1. Tap **Take it all out**, type `TAKE OUT` and tap the red button, with two-step sign-in off, then on.
-2. Look at the scout's phone, and at the prospect from B11 in the table. Then read the list again (A11).
+2. Look at the scout's phone, and at the prospect from B11 in the table. Then read the list again (A11) and look at the phone.
 
-**Expected:** 1: with it off, "Two-step sign-in required" and nothing goes. With it on, "All of it is taken out", and the card says who did it and when. 2: **Nobody has checked these** is gone from the phone, and the prospect is still there.
+**Expected:** 1: with it off, "Two-step sign-in required" and nothing goes. With it on, "All of it is taken out", and the card says who did it and when. 2: **Nobody has checked these** is gone from the phone, and the prospect is still there. Read again, the other places are back, and the one B11 started from isn't.
 
 ## B. On the scout's phone
 

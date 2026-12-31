@@ -5,9 +5,13 @@ import { BASE_READ_QUEUE, BASE_READ_STALE_MS, runBaseRead } from '../utils/baseR
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('pgboss:ready' as never, async (boss: PgBoss) => {
     try {
-      if (!(await boss.getQueue(BASE_READ_QUEUE))) await boss.createQueue(BASE_READ_QUEUE, { policy: 'singleton', expireInSeconds: BASE_READ_STALE_MS / 1000, retryLimit: 1 })
+      if (!(await boss.getQueue(BASE_READ_QUEUE))) await boss.createQueue(BASE_READ_QUEUE, { policy: 'singleton', expireInSeconds: BASE_READ_STALE_MS / 1000, retryLimit: 3, retryDelay: 3600 })
       await boss.work<{ id?: string }>(BASE_READ_QUEUE, async ([job]) => {
-        console.log(`[base places] ${await runBaseRead(job?.data?.id ?? null)}`)
+        try { console.log(`[base places] ${await runBaseRead(job?.data?.id ?? null)}`) }
+        catch (err) {
+          console.log(`[base places] failed: ${(err as Error).message}; tried again in an hour, three times at most`)
+          throw err
+        }
       })
       await boss.schedule(BASE_READ_QUEUE, '13 3 1 * *', {}, { tz: 'Africa/Accra', missed: 'once' })
     }

@@ -21,6 +21,9 @@ export const BASE_READ_STALE_MS = 1_800_000
 /** Rows in one statement: under what Postgres takes */
 const AT_ONCE = 1000
 
+/** Stopped by somebody taking the list out, or by another read after this one seemed dead */
+class BaseReadStopped extends Error {}
+
 const lockBase = (tx: FieldTx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('base_places'))`)
 
 /** Opens a read, unless one is going on: null then */
@@ -41,7 +44,7 @@ export async function startBaseRead(by: string) {
   if (!id) throw createError({ statusCode: 409, statusMessage: 'It is being read already.' })
   try {
     const boss = await usePgBoss()
-    if (!await boss.send(BASE_READ_QUEUE, { id })) throw new Error('not queued')
+    if (!await boss.send(BASE_READ_QUEUE, { id }, { retryLimit: 1, retryDelay: 5 })) throw new Error('not queued')
   }
   catch {
     await failRead(id, 'not_kept', by)
@@ -50,7 +53,7 @@ export async function startBaseRead(by: string) {
   return { ok: true }
 }
 
-/** The job: a read somebody opened, or the month's own */
+/** The job: a read somebody opened, or the month's own. The month's throws when it fails, so the queue tries it again in an hour: nobody is there to tap */
 export async function runBaseRead(given: string | null): Promise<string> {
   const db = getAdminDB()
   let id = given
@@ -62,24 +65,27 @@ export async function runBaseRead(given: string | null): Promise<string> {
     id = await openRead(null)
     if (!id) return 'not read: a read is going on'
   }
-  const [run] = await db.select({ status: baseRead.status, by: baseRead.startedBy }).from(baseRead).where(eq(baseRead.id, id)).limit(1)
-  if (run?.status !== 'running') return 'not read: it was stopped'
+  // From now: one tried again after a server died is as new as any
+  const [run] = await db.update(baseRead).set({ startedAt: new Date(), places: 0 }).where(and(eq(baseRead.id, id), eq(baseRead.status, 'running'))).returning({ by: baseRead.startedBy })
+  if (!run) return 'not read: it was stopped'
   const read = id
   try {
     let last = 0
     const list = await fetchBaseList({ onPage: async (n) => {
       if (n - last < 1000) return
       last = n
-      await db.update(baseRead).set({ places: n }).where(and(eq(baseRead.id, read), eq(baseRead.status, 'running')))
+      if (!(await db.update(baseRead).set({ places: n }).where(and(eq(baseRead.id, read), eq(baseRead.status, 'running'))).returning({ id: baseRead.id })).length) throw new BaseReadStopped()
     } })
     const r = await keepBaseList(read, list)
-    if (!r) return 'not kept: it was stopped'
+    if (!r) throw new BaseReadStopped()
     await trace({ action: 'base_places.read', level: 'platform', userId: run.by, facts: { items: list.places.length + list.towns.length, added: r.added, updated: r.changed, gone: r.gone } })
     return `${list.places.length} places and ${list.towns.length} towns: ${r.added} new, ${r.changed} changed, ${r.gone} gone, ${list.skipped} skipped`
   }
   catch (e) {
+    if (e instanceof BaseReadStopped) return 'not kept: it was stopped'
     const reason = e instanceof BaseReadError ? e.reason : 'not_kept'
     await failRead(read, reason, run.by)
+    if (!given) throw new BaseReadError(reason)
     // The code alone: a message can quote a row
     return `failed: ${reason}${reason === 'not_kept' ? ` (${(e as { cause?: { code?: string } }).cause?.code ?? (e as Error).name})` : ''}`
   }
@@ -115,8 +121,8 @@ export async function keepBaseList(id: string, list: BaseList): Promise<Counts |
         setWhere: sql`base_town.gone_at is not null or (base_town.name, base_town.kind, base_town.lat, base_town.lng, base_town.town, base_town.district, base_town.region, base_town.population) is distinct from (excluded.name, excluded.kind, excluded.lat, excluded.lng, excluded.town, excluded.district, excluded.region, excluded.population)`
       }).returning({ added }))
     }
-    // Gone from theirs: marked, never deleted, so a prospect started from one still says so
-    for (const [table, ids] of [[basePlace, list.places.map(r => r.id)], [baseTown, list.towns.map(r => r.id)]] as const) {
+    // Gone from theirs: marked, never deleted, so one that comes back is itself again. One we couldn't read is still theirs
+    for (const [table, ids] of [[basePlace, [...list.places.map(r => r.id), ...list.unread]], [baseTown, [...list.towns.map(r => r.id), ...list.unread]]] as const) {
       n.gone += (await tx.update(table).set({ goneAt: now }).where(and(isNull(table.goneAt), sql`not (${table.id} = any(${sql.param(ids)}::text[]))`)).returning({ id: table.id })).length
     }
     await tx.update(baseRead).set({ status: 'done', endedAt: new Date(), places: list.places.length, towns: list.towns.length, skipped: list.skipped, ...n }).where(eq(baseRead.id, id))
@@ -124,7 +130,7 @@ export async function keepBaseList(id: string, list: BaseList): Promise<Counts |
   })
 }
 
-/** Takes all of theirs out: a sys-admin with two-step sign-in. What scouts found stays, without the pointer. A read going on is stopped, and the monthly one waits until somebody reads it by hand */
+/** Takes all of theirs out: a sys-admin with two-step sign-in. What scouts found stays, and still says which place it was: their ids never change, so read again none of those is offered. A read going on is stopped, and the monthly one waits until somebody reads it by hand */
 export async function removeBasePlaces(by: string) {
   return await getAdminDB().transaction(async (tx) => {
     await lockBase(tx)

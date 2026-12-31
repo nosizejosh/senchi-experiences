@@ -6,6 +6,7 @@ import { retentionEras } from '../../../booking/server/utils/retentionPeriods'
 import type { RetentionRules } from '../../../booking/shared/utils/retentionRules'
 import { eraAt, type RuleEra } from '../../../shared/shared/utils/ruleSettings'
 import { prospectKeptUntil } from '../../shared/utils/prospectKept'
+import { sameBasePlace, skipBasePlaces } from './basePlaces'
 import { queueCopies } from './photoCopies'
 import { platformOrg } from './scoutAccess'
 
@@ -33,10 +34,11 @@ export async function keptDays() {
   return (p: { status: string, createdAt: Date, last: Date }) => keptUntil(p, eras)
 }
 
-const facts = { id: fieldProspect.id, organizationId: fieldProspect.organizationId, name: fieldProspect.name, status: fieldProspect.status, createdAt: fieldProspect.createdAt, last: prospectLast }
+const facts = { id: fieldProspect.id, organizationId: fieldProspect.organizationId, name: fieldProspect.name, lat: fieldProspect.lat, lng: fieldProspect.lng, basePlaceId: fieldProspect.basePlaceId, status: fieldProspect.status, createdAt: fieldProspect.createdAt, last: prospectLast }
 
 /** Clears one, if `may` still says so once nobody else can touch it. Its photos' copies go right after, by a job queued with it */
 async function clear(id: string, by: { userId?: string, why: 'request' | 'retention' }, may: (p: { organizationId: string, name: string, status: string, createdAt: Date, last: Date }) => boolean): Promise<boolean> {
+  const near = await sameBasePlace()
   return await getAdminDB().transaction(async (tx) => {
     await tx.select({ id: fieldProspect.id }).from(fieldProspect).where(eq(fieldProspect.id, id)).for('update')
     // Read after the wait for it: what was done meanwhile counts
@@ -45,6 +47,8 @@ async function clear(id: string, by: { userId?: string, why: 'request' | 'retent
     const photos = await tx.select({ id: fieldPhoto.id }).from(fieldPhoto).where(eq(fieldPhoto.prospectId, id))
     // Whose it was is read from its row, so before the row goes
     await trace({ action: 'prospect.cleared', subject: { type: 'field_prospect', id }, userId: by.userId, facts: { why: by.why, status: p.status, photos: photos.length } }, tx)
+    // They asked, so the open list doesn't send the next scout to their gate (#1306)
+    if (by.why === 'request') await skipBasePlaces(tx, p, near)
     await tx.delete(fieldProspect).where(eq(fieldProspect.id, id))
     await queueCopies({ organizationId: p.organizationId, prospectId: id, ids: photos.map(x => x.id) }, tx)
     return true

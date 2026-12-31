@@ -18,7 +18,7 @@ import { mkdirSync } from 'node:fs'
 import { AxeBuilder } from '@axe-core/playwright'
 import pg from 'pg'
 import sharp from 'sharp'
-import { withTwoStep } from './money-test.mjs'
+import { waitFor, withTwoStep } from './money-test.mjs'
 
 const HERE = { lat: 6.2036, lng: 0.0893 }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -258,6 +258,27 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     const mavis = await one('SELECT base_place_id, category, contact_phone FROM field_prospect WHERE area_id = $1 AND name = $2', [area, `Mavis's Rooms ${s}`])
     expect(mavis?.base_place_id === bases[0] && mavis.category === 'stay' && mavis.contact_phone === null, `the signal is back: it arrives, and says which place it was started from (${JSON.stringify(mavis ?? null)})`)
     await ctx.setGeolocation({ latitude: HERE.lat, longitude: HERE.lng, accuracy: 9 })
+    // Sent, and the signal lost before the list came back: it isn't offered again
+    await ctx.setOffline(true)
+    await page.getByRole('button', { name: /Nobody has checked these/ }).click()
+    await page.getByRole('button', { name: FAR }).click()
+    await page.getByText('Craft', { exact: true }).click()
+    await page.getByLabel(/^Name/).fill(`Auntie Beads ${s}`)
+    await tap(page, 'I\'m standing here')
+    await page.waitForSelector('text=Your phone is sure to within 9 m')
+    await tap(page, 'Save')
+    await page.goBack()
+    await page.route('**/api/scout/82brands/home', r => r.abort())
+    await ctx.setOffline(false)
+    const beads = () => one('SELECT base_place_id FROM field_prospect WHERE area_id = $1 AND name = $2', [area, `Auntie Beads ${s}`])
+    await waitFor(beads, x => !!x, { ceilingMs: 10_000 })
+    await ctx.setOffline(true)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.waitForSelector(`text=Auntie Beads ${s}`)
+    expect((await beads())?.base_place_id === bases[1] && !await page.getByRole('button', { name: /Nobody has checked these/ }).isVisible(), 'sent on one bar and opened again with none: the place isn\'t offered again')
+    await page.unroute('**/api/scout/82brands/home')
+    await ctx.setOffline(false)
+    await settled(page).catch(() => {})
 
     /* ---- changed somewhere else meanwhile */
     await page.getByRole('button', { name: NAME }).click()

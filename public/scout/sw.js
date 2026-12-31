@@ -198,7 +198,11 @@ async function send() {
       const r = homes.get(e.slug)
       r.onsuccess = () => {
         const kept = r.result
-        if (kept && kept.home.user === e.user) homes.put({ ...kept, home: { ...kept.home, prospects: [view, ...kept.home.prospects.filter(p => p.id !== view.id)] } })
+        if (!kept || kept.home.user !== e.user) return
+        // The starter place it came from is started now (scoutStore.done)
+        const base = e.kind === 'add' && e.send.body.basePlace
+        const starters = kept.home.starters
+        homes.put({ ...kept, home: { ...kept.home, prospects: [view, ...kept.home.prospects.filter(p => p.id !== view.id)], ...(base && starters ? { starters: { ...starters, tag: '', list: starters.list.filter(b => b.id !== base) } } : {}) } })
       }
     }
     if (!taken) tx.objectStore('stuck').put({ seq: e.seq, slug: e.slug, user: e.user, entry: e, said: answer.statusMessage || 'We couldn\'t take this one.', reason: about.reason || '', now: about.now || null, theirs: about.prospect || null })

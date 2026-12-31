@@ -20,11 +20,11 @@ describe('starter places stay apart', () => {
   it('no other file names the tables', () => {
     const MAY: Record<string, string> = {
       'server/database/schema/basePlaces.ts': 'the tables',
-      'server/database/schema/field.ts': 'a prospect points at the one it was started from',
       'layers/field/server/utils/baseRead.ts': 'the one that writes them',
       'layers/field/server/utils/basePlaces.ts': 'the scouts\' list and the office\'s counts',
       'layers/field/server/utils/prospects.ts': 'that the row is there, when a prospect is started from it',
       'layers/field/shared/utils/phoneQueue.ts': 'the id in what the phone sends',
+      'layers/field/app/utils/scoutStore.ts': 'the id in what the phone sent, to take it off the kept list',
       'layers/field/app/pages/scout/[slug].vue': 'the id in what the phone sends',
       'layers/field/server/api/scout/[slug]/prospects/index.post.ts': 'the id in what the phone sends'
     }
@@ -35,7 +35,9 @@ describe('starter places stay apart', () => {
   })
   it('a prospect takes nothing from a row but its id', () => {
     const t = code('layers/field/server/utils/prospects.ts')
-    expect([...new Set([...t.matchAll(/(?<!\.)\bbasePlace\.(\w+)/g)].map(m => m[1]))]).toEqual(['id'])
+    // Its pin only to see that the scout is anywhere near it
+    expect([...new Set([...t.matchAll(/(?<!\.)\bbasePlace\.(\w+)/g)].map(m => m[1]))]).toEqual(['id', 'lat', 'lng'])
+    expect(t).toMatch(/\.values\(\{ id: input\.id, organizationId: me\.orgId, areaId: area\.id, scoutId: me\.userId, \.\.\.f, basePlaceId, foundAt:/)
   })
   it('holds no phone, email or person', () => {
     for (const table of [basePlace, baseTown]) expect(getTableConfig(table).columns.map(c => c.name).filter(c => /phone|email|contact|person|user/.test(c))).toEqual([])

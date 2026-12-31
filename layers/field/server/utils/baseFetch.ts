@@ -18,7 +18,7 @@ export function baseStandIn(env: Record<string, string | undefined> = process.en
   return /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(asked) && env.NUXT_SITE_ENV !== 'production' ? asked : null
 }
 
-export interface BaseList { places: BasePlaceRow[], towns: BaseTownRow[], skipped: number }
+export interface BaseList { places: BasePlaceRow[], towns: BaseTownRow[], skipped: number, /** Their ids of rows we couldn't read this time: still on their list, so not gone */ unread: string[] }
 export interface FetchOptions { base?: string, fetch?: typeof fetch, wait?: (ms: number) => Promise<void>, /** After each page, how many rows so far */ onPage?: (soFar: number) => Promise<void> | void }
 
 /** Between two pages: 50 a minute at most */
@@ -41,14 +41,16 @@ export async function fetchBaseList(o: FetchOptions = {}): Promise<BaseList> {
   let pages = 0
   let seen = 0
   let skipped = 0
+  const unread: string[] = []
 
   async function page(url: URL): Promise<{ data: unknown[], next: string | null }> {
     for (let i = 1; ; i++) {
       let res: Response | null = null
       try { res = await get(url, { headers: { 'accept': 'application/json', 'user-agent': agent }, redirect: 'error', signal: AbortSignal.timeout(30_000) }) }
       catch { /* no signal their end, or too slow: asked again below */ }
-      if (res?.ok) {
-        const body = await res.json().catch(() => null) as { data?: unknown, next_cursor?: unknown } | null
+      // An answer cut off on the way is no answer, and is asked for again
+      const body = res?.ok ? await res.json().catch(() => undefined) as { data?: unknown, next_cursor?: unknown } | null | undefined : undefined
+      if (res?.ok && body !== undefined) {
         if (!Array.isArray(body?.data) || !(body.next_cursor === null || (typeof body.next_cursor === 'string' && body.next_cursor))) throw new BaseReadError('odd_answer')
         return { data: body.data, next: body.next_cursor as string | null }
       }
@@ -56,7 +58,7 @@ export async function fetchBaseList(o: FetchOptions = {}): Promise<BaseList> {
       const after = Number(res?.headers.get('retry-after') ?? 0)
       if (slowDown && after > LONGEST_WAIT_S) throw new BaseReadError('too_many')
       // A no that asking again won't change
-      if (res && !slowDown && res.status < 500) throw new BaseReadError('odd_answer')
+      if (res && !res.ok && !slowDown && res.status < 500) throw new BaseReadError('odd_answer')
       if (i === TRIES) throw new BaseReadError(slowDown ? 'too_many' : 'no_answer')
       await wait(slowDown && after > 0 ? after * 1000 : 2000 * 2 ** i)
     }
@@ -76,7 +78,11 @@ export async function fetchBaseList(o: FetchOptions = {}): Promise<BaseList> {
       for (const raw of data) {
         const row = read(raw)
         if (row) rows.set(row.id, row)
-        else skipped++
+        else {
+          skipped++
+          const { id } = (raw ?? {}) as { id?: unknown }
+          if (typeof id === 'string') unread.push(id)
+        }
       }
       seen += data.length
       cursor = next
@@ -89,5 +95,5 @@ export async function fetchBaseList(o: FetchOptions = {}): Promise<BaseList> {
   const places = await all('/v1/places', { include_unverified: 'true' }, readBasePlace)
   const towns = await all('/v1/localities', {}, readBaseTown)
   if (skipped * 100 > seen * SKIPPED_PERCENT) throw new BaseReadError('odd_answer')
-  return { places, towns, skipped }
+  return { places, towns, skipped, unread }
 }

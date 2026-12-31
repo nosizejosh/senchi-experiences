@@ -15,7 +15,6 @@ import { sql } from 'drizzle-orm'
 import { check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
-import { basePlace } from './basePlaces'
 import { product } from './catalogue'
 import { organization } from './organization'
 
@@ -66,8 +65,8 @@ export const fieldProspect = pgTable('field_prospect', {
   /** +233…, as `normalisePhone()` writes it: the duplicate check compares it as it is */
   contactPhone: text('contact_phone'),
   note: text('note'),
-  /** The starter place it was started from (#1306, D482): where the scout read of it. Nothing of that row is copied here */
-  basePlaceId: text('base_place_id').references(() => basePlace.id, { onDelete: 'set null' }),
+  /** PlacesGH's id of the starter place it was started from (#1306, D482). Theirs never change, so it holds when the list is taken out and read again: no foreign key. Nothing else of that row is here */
+  basePlaceId: text('base_place_id'),
   /** found | talking | agreed | declined */
   status: text('status').notNull().default('found'),
   /** Counts up on every change, so a phone that was offline can tell its copy is old */

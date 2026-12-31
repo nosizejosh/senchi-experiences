@@ -4,7 +4,7 @@ import { loadManual } from '../../../../../manual/server/utils/manualStore'
 import { PACK_RULES } from '../../../../shared/utils/packRules'
 import { SCOUT_RULES } from '../../../../shared/utils/scoutRules'
 import { atlasCategories } from '../../../utils/atlas'
-import { startersOf } from '../../../utils/basePlaces'
+import { startersOf, startersTag } from '../../../utils/basePlaces'
 import { areasOf, prospectsOf } from '../../../utils/prospects'
 import { requireScout } from '../../../utils/scoutAccess'
 
@@ -13,6 +13,9 @@ export default defineEventHandler(async (event) => {
   const { user, org } = await requireScout(event)
   const me = { orgId: org.id, userId: user.id }
   const [areas, prospects, rules, pack, categories, manual] = await Promise.all([areasOf(me), prospectsOf(me), rulesNow(SCOUT_RULES), rulesNow(PACK_RULES), atlasCategories(), loadManual().catch(() => null)])
-  const starters = await startersOf(me, areas)
+  const near = await startersOf(me, areas)
+  const tag = startersTag(near)
+  // The phone says which list it has: the same one isn't sent again each minute
+  const starters = getHeader(event, 'x-starters') === tag ? { tag } : { tag, ...near }
   return { user: user.id, at: new Date().toISOString(), areas, prospects, edgeMetres: rules.edgeMetres, duplicateMetres: rules.duplicateMetres, pack, categories, starters, help: manual ? partsFor(manual.pages, 'scout') : '' }
 })

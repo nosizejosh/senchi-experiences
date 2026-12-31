@@ -95,7 +95,10 @@ export function useScoutPhone(slug: string) {
     try {
       const user = home.value?.user
       if (user && queue.value.length) await (navigator.locks ? navigator.locks.request(SEND_TAG, () => send(user)) : send(user))
-      const now = await $fetch<ScoutHome>(`${API}/home`)
+      // What was just sent took its starter place off the kept list, so read it again
+      const have = (await scoutStore.home(slug).catch(() => null))?.starters
+      const now = await $fetch<ScoutHome>(`${API}/home`, { headers: have?.tag ? { 'x-starters': have.tag } : {} })
+      if (have && now.starters && !now.starters.list) now.starters = have
       await scoutStore.keepHome(slug, now)
       const seen = await Promise.all([scoutStore.queue(slug), scoutStore.stuck(slug)])
       // All at once, so what was just sent never blinks out of the list

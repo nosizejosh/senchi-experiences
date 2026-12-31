@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { distanceMetres } from '../../../booking/shared/utils/liveDay'
 import { trace } from '../../../activity/server/utils/trace'
+import { BASE_RULES } from '../../shared/utils/baseRules'
 import { SCOUT_RULES, type ScoutRules } from '../../shared/utils/scoutRules'
 import { clashes, sameAnswer, type FieldPhotoView, type PackView } from '../../shared/utils/packs'
 import { atlasCategories, atlasSettings, settleProspect } from './atlas'
@@ -111,15 +112,17 @@ async function staysIn(tx: FieldTx, me: ScoutMe, { edgeMetres }: ScoutRules, was
 
 /**
  * The starter place it was started from (#1306, D482), to point at. Null, and
- * never a refusal, when the row is gone or somebody's prospect points at it
- * already: what the scout found stands by itself, and whether it is one
- * business is for the phone number and the atlas to say, as ever.
+ * never a refusal, when the row is gone, it is too far off to be this one, or
+ * somebody's prospect points at it already: what the scout found stands by
+ * itself, and whether it is one business is for the phone number and the
+ * atlas to say, as ever.
  */
-async function startedFrom(tx: FieldTx, me: ScoutMe, id: string | null | undefined): Promise<string | null> {
+async function startedFrom(tx: FieldTx, me: ScoutMe, id: string | null | undefined, pin: { lat: number, lng: number }, farMetres: number): Promise<string | null> {
   if (!id) return null
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`field_base:${me.orgId}:${id}`}))`)
-  const [row] = await tx.select({ id: basePlace.id }).from(basePlace).where(eq(basePlace.id, id)).for('key share').limit(1)
-  return row && !await tx.$count(fieldProspect, and(eq(fieldProspect.basePlaceId, id), eq(fieldProspect.organizationId, me.orgId))) ? row.id : null
+  const [row] = await tx.select({ id: basePlace.id, lat: basePlace.lat, lng: basePlace.lng }).from(basePlace).where(eq(basePlace.id, id)).limit(1)
+  if (!row || distanceMetres(row, pin) > farMetres) return null
+  return await tx.$count(fieldProspect, and(eq(fieldProspect.basePlaceId, id), eq(fieldProspect.organizationId, me.orgId))) ? null : row.id
 }
 
 /** Adds one, or answers with it when this phone already sent it */
@@ -128,6 +131,7 @@ export async function addProspect(me: ScoutMe, input: ProspectInput & { id: stri
   if ('problem' in checked) throw scoutRefusal(422, checked.problem, { reason: 'check' })
   const f = checked.fields
   const rules = await rulesNow(SCOUT_RULES)
+  const { farMetres } = await rulesNow(BASE_RULES)
   const atlas = await atlasSettings()
   return await getAdminDB().transaction(async (tx) => {
     // One at a time for a scout: the same prospect sent twice at once, and the day's count
@@ -142,7 +146,7 @@ export async function addProspect(me: ScoutMe, input: ProspectInput & { id: stri
     const today = new Date(new Date().toISOString().slice(0, 10))
     if (await tx.$count(fieldProspect, and(eq(fieldProspect.scoutId, me.userId), gte(fieldProspect.createdAt, today))) >= rules.prospectsADay) throw scoutRefusal(429, `That's ${rules.prospectsADay} prospects today, the most for one day. Send the rest tomorrow.`, { reason: 'day' })
     const area = await areaOf(tx, me, rules, f)
-    const basePlaceId = await startedFrom(tx, me, input.basePlace)
+    const basePlaceId = await startedFrom(tx, me, input.basePlace, f, farMetres)
     await refuseTwice(tx, me, rules, { id: input.id, lat: f.lat, lng: f.lng, phone: f.contactPhone })
     await tx.insert(fieldProspect).values({ id: input.id, organizationId: me.orgId, areaId: area.id, scoutId: me.userId, ...f, basePlaceId, foundAt: phoneTime(input.foundAt) ?? new Date() })
     await trace({ action: 'prospect.added', subject: { type: 'field_prospect', id: input.id }, userId: me.userId, facts: { area: area.id, category: f.category } }, tx)

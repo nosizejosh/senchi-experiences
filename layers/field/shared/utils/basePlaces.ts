@@ -5,7 +5,6 @@
  */
 import { distanceMetres } from '../../../booking/shared/utils/liveDay'
 import { namesAlike } from './atlas'
-import type { AtlasRules } from './atlasRules'
 import type { BaseRules } from './baseRules'
 import type { Pin } from './scouts'
 
@@ -90,12 +89,13 @@ export interface StarterPlace extends Pin { id: string, name: string, kind: stri
 type Named = Pin & { name: string }
 /** Metres in a degree of latitude, a little under: a box made with it always holds the circle, and a quick no needs no real sum */
 export const DEGREE_METRES = 110_000
-/** The same place twice, by name and distance: the atlas's own two numbers (D453) */
-export const samePlace = (a: Named, b: Named, near: Pick<AtlasRules, 'nearMetres' | 'alikePercent'>) =>
+/** How near and how alike two are to be one place: the atlas's distance (D453), and a likeness of our own, since here nobody is asked and a neighbour hidden is a lead lost */
+export interface SameAs { nearMetres: number, alikePercent: number }
+export const samePlace = (a: Named, b: Named, near: SameAs) =>
   Math.abs(a.lat - b.lat) * DEGREE_METRES <= near.nearMetres && distanceMetres(a, b) <= near.nearMetres && namesAlike(a.name, b.name) >= near.alikePercent
 
 /** Those in the areas, nearest an area's middle first, each once, without the ones a scout has found already; `more` when there were too many to send */
-export function startersFor<T extends StarterPlace>(rows: T[], areas: Array<Pin & { radiusMetres: number }>, found: Named[], near: Pick<AtlasRules, 'nearMetres' | 'alikePercent'>, most: number): { list: T[], more: boolean } {
+export function startersFor<T extends StarterPlace>(rows: T[], areas: Array<Pin & { radiusMetres: number }>, found: Named[], near: SameAs, most: number): { list: T[], more: boolean } {
   const sorted = rows.flatMap((r) => {
     const d = Math.min(...areas.map((a) => { const m = distanceMetres(a, r); return m <= a.radiusMetres ? m : Infinity }))
     return d === Infinity ? [] : [{ r, d }]
@@ -110,4 +110,4 @@ export function startersFor<T extends StarterPlace>(rows: T[], areas: Array<Pin 
 }
 
 /** "350 m", "1.2 km", "24 km" */
-export const awayWords = (metres: number) => metres < 1000 ? `${Math.round(metres / 10) * 10} m` : metres < 9950 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres / 1000)} km`
+export const awayWords = (metres: number) => metres < 995 ? `${Math.round(metres / 10) * 10} m` : metres < 9950 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres / 1000)} km`

@@ -1,5 +1,5 @@
 {
-  "id": "98d7c6a5-b80f-49d5-89bd-e2eaa14517ae",
+  "id": "9b37044d-c0da-415e-95d1-f22751089ae9",
   "prevId": "7f606447-39f8-47d7-931e-50c6a0ce8923",
   "version": "7",
   "dialect": "postgresql",
@@ -21663,19 +21663,6 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "field_prospect_base_place_id_base_place_id_fk": {
-          "name": "field_prospect_base_place_id_base_place_id_fk",
-          "tableFrom": "field_prospect",
-          "tableTo": "base_place",
-          "columnsFrom": [
-            "base_place_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "field_prospect_area_same_org_fk": {
           "name": "field_prospect_area_same_org_fk",
           "tableFrom": "field_prospect",
@@ -27876,6 +27863,32 @@
           "value": "\"base_read\".\"status\" in ('running', 'done', 'failed', 'stopped', 'removed') and (\"base_read\".\"status\" = 'running') = (\"base_read\".\"ended_at\" is null) and (\"base_read\".\"status\" = 'failed') = (\"base_read\".\"reason\" is not null)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.base_skip": {
+      "name": "base_skip",
+      "schema": "",
+      "columns": {
+        "base_place_id": {
+          "name": "base_place_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.base_town": {

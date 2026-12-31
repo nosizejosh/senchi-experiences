@@ -44,7 +44,7 @@ Sys-admins: `/api/admin/scouts` (areas, people, prospects with their packs, phot
 
 **Every prospect is an entry in the atlas** ([77](77-atlas.md)), made by the database. `addProspect()` and `changeProspect()` end with `settleProspect()`, which merges it when we had heard of it. What they offer is `atlas_category` (D454): `checkProspect()` takes the kinds, and `FIRST_CATEGORIES` is what a phone goes by until the server has told it.
 
-**Places nobody has checked** (#1306, D482) come with `home` as `starters`, kept on the phone with the rest. `basePlace` on a new prospect says which one it was started from: it is kept as `base_place_id` when the row is there and no other prospect points at it, and never refuses one. Their tables, the reader and what they may be used for: [84](84-starter-places.md).
+**Places nobody has checked** (#1306, D482) come with `home` as `starters`, kept on the phone with the rest. `basePlace` on a new prospect says which one it was started from: it is kept as `base_place_id` when the row is there, near enough, and no other prospect points at it, and never refuses one. `clearProspect()` also keeps those ids from being offered again. Their tables, the reader and what they may be used for: [84](84-starter-places.md).
 
 ## The pack
 
@@ -83,7 +83,7 @@ The worker is plain JavaScript and repeats `holds`, `isLater`, `inOrder` and the
 
 ## Locks, in order
 
-`addProspect()`: the scout, then the phone number, then the atlas (advisory locks). `changeProspect()`: the prospect's row, then the phone number, then the atlas. `logVisit()`, the pack and its photos: the prospect's row. Nothing takes a row after a phone number.
+`addProspect()`: the scout, then the starter place (`field_base:…`), then the phone number, then the atlas (advisory locks). The reader's own, `base_places`, is taken with none of these. `changeProspect()`: the prospect's row, then the phone number, then the atlas. `logVisit()`, the pack and its photos: the prospect's row. Nothing takes a row after a phone number.
 
 ## What happened
 

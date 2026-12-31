@@ -78,7 +78,7 @@ export const isLater = (status: number) => status === 401 || status === 403 || s
 
 export type ShownProspect = ProspectView & { waiting?: boolean }
 
-/** The starter places they have started on this phone and the server hasn't heard of: offered no more, sent, waiting or refused */
+/** The starter places started on this phone and still on it, waiting or refused. One that was sent is off the kept list itself (`scoutStore.done`) */
 export const startedHere = (entries: Queued[]) => new Set(entries.flatMap(e => e.kind === 'add' && e.send.body.basePlace ? [e.send.body.basePlace] : []))
 
 /** The server's list with everything still on the phone done to it, so a scout always sees their own work */

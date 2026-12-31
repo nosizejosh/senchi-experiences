@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { awayWords, BASE_KINDS, baseKindsShown, readBasePlace, readBaseTown, samePlace, startersFor, type StarterPlace } from '../../../layers/field/shared/utils/basePlaces'
 import { BASE_RULES } from '../../../layers/field/shared/utils/baseRules'
 import { ATLAS_RULES } from '../../../layers/field/shared/utils/atlasRules'
+import { startedHere, type Queued } from '../../../layers/field/shared/utils/phoneQueue'
 import { PLACES_PAGE, TOWNS_PAGE } from './fixtures/placesgh'
 
-const near = ATLAS_RULES.defaults
+const near = { nearMetres: ATLAS_RULES.defaults.nearMetres, alikePercent: BASE_RULES.defaults.alikePercent }
 const senchi = { lat: 6.25, lng: 0.075, radiusMetres: 8000 }
 
 describe('a row of PlacesGH\'s (#1306, D482)', () => {
@@ -58,6 +59,13 @@ describe('what a scout is shown', () => {
   it('one a scout found already isn\'t offered', () => {
     expect(startersFor(falls, [wide], [{ name: 'huhunya waterfall', lat: 6.1613, lng: -0.1777 }], near, 100).list).toEqual([])
   })
+  it('neighbours with much the same name are two places: nobody is asked, so a wrong guess would hide one for good', () => {
+    for (const [a, b] of [['Grace Guest House', 'Peace Guest House'], ['Akosombo Hotel', 'Akosombo Hostel']] as const) expect(startersFor([at('a', a, 6.25, 0.075), at('b', b, 6.2503, 0.075)], [wide], [], near, 100).list, a).toHaveLength(2)
+  })
+  it('one started on this phone and not sent yet isn\'t offered either', () => {
+    const e = (kind: string, body: object) => ({ kind, send: { body } }) as unknown as Queued
+    expect([...startedHere([e('add', { basePlace: 'gh_pl_x' }), e('add', {}), e('visit', { basePlace: 'gh_pl_y' })])]).toEqual(['gh_pl_x'])
+  })
   it('only those inside an area, nearest its middle first, and says when there are more', () => {
     const rows = [at('far', 'Far', 6.30, 0.075), at('out', 'Out', 6.33, 0.075), at('mid', 'Mid', 6.251, 0.075), at('close', 'Close', 6.26, 0.075)]
     expect(startersFor(rows, [senchi], [], near, 100)).toEqual({ list: [rows[2], rows[3], rows[0]], more: false })
@@ -71,6 +79,6 @@ describe('what a scout is shown', () => {
     expect(performance.now() - began).toBeLessThan(500)
   })
   it('says how far in a few words', () => {
-    expect([awayWords(4), awayWords(346), awayWords(1234), awayWords(9960), awayWords(23_600)]).toEqual(['0 m', '350 m', '1.2 km', '10 km', '24 km'])
+    expect([awayWords(4), awayWords(346), awayWords(997), awayWords(1234), awayWords(9960), awayWords(23_600)]).toEqual(['0 m', '350 m', '1.0 km', '1.2 km', '10 km', '24 km'])
   })
 })

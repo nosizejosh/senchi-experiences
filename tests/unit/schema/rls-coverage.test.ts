@@ -106,7 +106,7 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
-  it.each(['base_place', 'base_town', 'base_read'])('the starter places\' table %s has RLS on and no policy: unchecked rows are read through the server, for scouts and nobody else (D482)', (name) => {
+  it.each(['base_place', 'base_town', 'base_read', 'base_skip'])('the starter places\' table %s has RLS on and no policy: unchecked rows are read through the server, for scouts and nobody else (D482)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)

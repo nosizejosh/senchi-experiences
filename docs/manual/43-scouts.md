@@ -60,14 +60,14 @@ PlacesGH publishes a free list of places in Ghana. **Starter places** in System 
 
 1. Tap **Read PlacesGH's list**. It takes about ten minutes, and you can leave the page. If it doesn't finish, nothing changes and the card says why.
 2. Scouts see the ones in their open areas under **Nobody has checked these**, the next time their phone has signal: sights and culture, places to stay, markets and event spaces. Choose which under **Starter places** at the bottom of the page.
-3. When a scout adds one, it is a prospect like any other, in the scout's own words, and leaves everybody's list.
+3. When a scout adds one, it is a prospect like any other, in the scout's own words, and the place leaves everybody's list. One added more than a kilometre away, by default, is another place, so the first stays.
 
 - **They are never sold, shown to guests or counted in the atlas.** Only what a scout finds is.
 - **No phone numbers are copied.** The scout asks for one on the visit.
 - **It is read again on the first of each month** by default. New places come in, gone ones stop showing, and what scouts did is never touched.
 - **The rest is kept for later:** landmarks, hospitals and towns are shown to nobody yet.
 
-**Take it all out** needs two-step sign-in. What scouts found stays. The list isn't read again until you do it yourself.
+**Take it all out** needs two-step sign-in. What scouts found stays, and none of those places is offered if you read the list later. It isn't read again until you do it yourself.
 
 The credit under the list has to stay: the licence asks for it.
 
@@ -102,7 +102,7 @@ Each business is deleted by itself **12 months after the last visit or change** 
 
 Change the two periods in **System → Guests and data**, at the bottom. They are common practice, not a number in the law, so ask the lawyer before making one longer. What a scout already found keeps the time it was found under, and the privacy notice says the new one at once.
 
-**When a business asks us to delete it,** find it by name or number, tap **Clear**, and type CLEAR. It needs two-step sign-in and can't be undone. Then tell its scout to delete any picture of it in their phone's own gallery, and not to add it again: we keep nothing to stop that. If they ask what we hold, search their number in **System → Guests and data** and tap **Download their copy**.
+**When a business asks us to delete it,** find it by name or number, tap **Clear**, and type CLEAR. It needs two-step sign-in and can't be undone. Then tell its scout to delete any picture of it in their phone's own gallery, and not to add it again: nothing stops a scout who walks past. If it was on PlacesGH's list, scouts aren't offered it there again. If they ask what we hold, search their number in **System → Guests and data** and tap **Download their copy**.
 
 Once a partner has joined, move what you need from the pack to the partner first: the pack still goes when its time is up, sent or not.
 

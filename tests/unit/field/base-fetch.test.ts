@@ -40,6 +40,18 @@ describe('reading PlacesGH\'s list (#1306, D482)', () => {
     await expect(fetchBaseList(t.o)).rejects.toMatchObject({ reason: 'no_answer' })
     expect(t.asked).toHaveLength(4)
   })
+  it('asks again for an answer that is cut off on the way', async () => {
+    const t = theirs([places, places, towns])
+    let first = true
+    const cut = async (url: URL, init: RequestInit) => {
+      const res = await (t.o.fetch as unknown as (u: URL, i: RequestInit) => Promise<Response>)(url, init)
+      if (!first) return res
+      first = false
+      return new Response((await res.text()).slice(0, 200), { status: 200 })
+    }
+    expect((await fetchBaseList({ ...t.o, fetch: cut as unknown as typeof fetch })).places).toHaveLength(4)
+    expect(t.asked).toHaveLength(3)
+  })
   it('never guesses at an answer it doesn\'t know', async () => {
     for (const body of [{ results: [] }, { data: [] }, { data: PLACES_PAGE.data, next_cursor: '' }, { data: [], next_cursor: 'more' }, []]) await expect(fetchBaseList(theirs([{ body }]).o), JSON.stringify(body)).rejects.toMatchObject({ reason: 'odd_answer' })
     await expect(fetchBaseList(theirs([{ status: 404 }]).o)).rejects.toMatchObject({ reason: 'odd_answer' })
@@ -48,7 +60,7 @@ describe('reading PlacesGH\'s list (#1306, D482)', () => {
   })
   it('leaves out a row it can\'t read, but not a list of them', async () => {
     const many = Array.from({ length: 40 }, (_, i) => ({ ...PLACES_PAGE.data[0], id: `gh_pl_${String(i).padStart(12, '0')}` }))
-    expect(await fetchBaseList(theirs([{ body: { data: [...many, { id: 'odd' }], next_cursor: null } }, towns]).o)).toMatchObject({ skipped: 1 })
+    expect(await fetchBaseList(theirs([{ body: { data: [...many, { id: 'odd' }], next_cursor: null } }, towns]).o)).toMatchObject({ skipped: 1, unread: ['odd'] })
     await expect(fetchBaseList(theirs([{ body: { data: [...many.slice(0, 5), {}, {}], next_cursor: null } }, towns]).o)).rejects.toMatchObject({ reason: 'odd_answer' })
   })
   it('a stand-in only on localhost, and never in production', () => {
