@@ -64,7 +64,10 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - "This never happened" is tried on something that had already been finished once: does it undo only what was wrong, or the real work before it too? (#1126: a test booking's rating reopened a closed record, and leaving it out erased the real one.)
   - "It changed since" also asks whether it is different: change it, and put it back. (#1126: putting a limit back to where it was counted as a lasting change.)
   - A setting read "as it was then" has one "then" in every place that judges the same row. Lower it and raise it between the event and each reader. (#1126: one place opened a record and the next, a minute later, called it void.)
-  - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126)
+  - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126, and again in #1097: a short count after an unknown day closed a breach that went on)
+  - A figure a person types that a job reads once a day: type it at nine, after the job has run. Does the rule ever see it, or does each morning lack its own day? (#1097: spend typed every day could never have opened a task.)
+  - One outside thing (an ad set, a calendar, an account) held by two of our rows, one after the other: is the day they meet counted once, and does the older row end? (#1097: a day's ad spend was counted twice.)
+  - A guard that lets one more file through: write three ways round the exemption and run them. (#1097: a post with a query beside it got past "nothing it can post but on or off".)
   - A rule that refuses words by their pattern (a price, a name, a link): write ten ways round it and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
