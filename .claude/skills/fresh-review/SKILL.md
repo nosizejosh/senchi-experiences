@@ -65,7 +65,7 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - "It changed since" also asks whether it is different: change it, and put it back. (#1126: putting a limit back to where it was counted as a lasting change.)
   - A setting read "as it was then" has one "then" in every place that judges the same row. Lower it and raise it between the event and each reader. (#1126: one place opened a record and the next, a minute later, called it void.)
   - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126)
-  - A rule that refuses words by their pattern (a price, a name, a link): write ten ways round it and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
+  - A rule about what a model or a person may write (a price, a name, a link): write ten untidy ways round it (no currency, a hyphen, a capital, words for numbers) and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
