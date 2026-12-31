@@ -82,6 +82,7 @@ const reportProblem = (r: Omit<FieldReportInput, 'photo'>, photo: Blob | null) =
 const goOut = (c: CheckInInput) => keep(() => act({ id: c.id, name: 'your check-in' }, [DO.checkIn(c)]), c.where ? 'You are checked in.' : 'You are checked in, without where you are: your phone didn\'t say.')
 // Asked once more: a tap in a pocket would call off whoever looks for them
 const comeBack = (id: string) => window.confirm('Back safely? After this nobody looks for you.') && keep(() => act({ id, name: 'your check-out' }, [DO.checkOut(id, new Date().toISOString())]), 'You are checked out.', 0)
+const unheard = computed(() => field.value.reports.filter(r => r.kind === 'safety' && r.state === 'waiting'))
 const fieldOn = computed(() => !!home.value?.field?.on)
 
 /* ---- the list ---- */
@@ -243,6 +244,8 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
       <p v-if="others && (state === 'ok' || state === 'not-yours')" class="net is-wait">{{ others }} waiting from someone else who used this phone. {{ others === 1 ? 'It goes' : 'They go' }} when they sign in here again.</p>
 
       <main class="body">
+        <!-- Signed out meanwhile, a safety report waits for them to sign in: that comes first, with the numbers to ring -->
+        <FieldReportCards v-if="state === 'signed-out' && unheard.length" :reports="unheard" :emergency="home?.field?.emergency ?? []" :today="today" signed-out />
         <section v-if="state === 'signed-out'" class="card"><h2>Sign in to scout</h2><p class="sub">{{ unsent ? 'What you did is still on this phone, and is sent once you sign in.' : 'For the people who find our partners.' }}</p><a :href="`/signin?redirect=${encodeURIComponent(`/scout/${slug}`)}`" class="big mt">Sign in</a></section>
         <section v-else-if="state === 'not-yours'" class="card"><h2>This is for scouts</h2><p class="sub">Ask whoever invited you to add you as a scout.</p></section>
         <p v-else-if="!home && state === 'loading'" class="sub">Opening your prospects…</p>

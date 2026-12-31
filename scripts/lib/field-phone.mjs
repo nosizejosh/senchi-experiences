@@ -195,6 +195,21 @@ export async function fieldPhoneChecks({ browser, base, expect }) {
     const kept = await page.evaluate(() => new Promise((r) => { const o = indexedDB.open('senchi-scout'); o.onsuccess = () => { const tx = o.result.transaction(['queue', 'photos', 'stuck']); const n = ['queue', 'photos', 'stuck'].map(x => tx.objectStore(x).count()); tx.oncomplete = () => { o.result.close(); r(n.map(x => x.result).join()) } } }))
     expect(kept === '0,0,0' && await has('Sent to us'), `and the phone keeps no copy of what it sent (${kept})`)
 
+    /* ---- signed out while there was no signal */
+    await ctx.setOffline(true)
+    await tap('Report a problem')
+    await page.getByText('Safety', { exact: true }).click()
+    await tap('Send it: call whoever is on duty')
+    await has('Not sent yet: nobody has been called')
+    await ctx.clearCookies()
+    await ctx.setOffline(false)
+    expect(await has(/goes once you sign in, below/) && await page.getByRole('link', { name: /112/ }).isVisible() && await page.getByRole('link', { name: 'Sign in' }).isVisible(), 'signed out meanwhile: a safety report that waits says so first, with the numbers')
+    await signIn(ctx, email, password)
+    await page.reload({ waitUntil: 'networkidle' })
+    got = await waitFor(() => reports('safety'), x => x.length === 3, { ceilingMs: 15_000 })
+    expect(got.length === 3, `signed in again, it goes (${got.length})`)
+    await settled()
+
     /* ---- longer, late, and off with somebody out */
     await page.getByRole('button', { name: /Check in for today/ }).click()
     expect(await page.getByLabel('A number we can ring you on').inputValue() === '+233245557700', 'the number is filled in the second time')
