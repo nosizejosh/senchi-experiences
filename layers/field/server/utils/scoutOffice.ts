@@ -12,7 +12,7 @@ import type { FieldPhotoView, PackView } from '../../shared/utils/packs'
 import type { ScoutCheck } from '../../shared/utils/verify'
 import { atlasCategories } from './atlas'
 import { prospectRest } from './prospects'
-import { checksHeld } from './verifyRead'
+import { checksHeld, papersHeld } from './verifyRead'
 import { keptDays, prospectLast } from './prospectClear'
 import { platformOrg } from './scoutAccess'
 
@@ -51,7 +51,7 @@ export async function findProspects(q: string): Promise<OfficeProspect[]> {
 /** What we hold about the businesses with this number, for the person's own copy (Guests and data): the scout's words as they are, never who the scout was */
 export async function prospectsHeld(phone: string) {
   const db = getAdminDB()
-  return await Promise.all((await officeProspects((await platformOrg()).id, eq(fieldProspect.contactPhone, phone))).map(async ({ id, scout: _s, photos, visits, check: _c, ...p }) => ({ ...p, checks: await checksHeld(id, db), visits: visits.map(({ id: _v, ...v }) => v), photos: photos.map(({ id: _x, ...x }) => x) })))
+  return await Promise.all((await officeProspects((await platformOrg()).id, eq(fieldProspect.contactPhone, phone))).map(async ({ id, scout: _s, photos, visits, check: _c, ...p }) => ({ ...p, checks: await checksHeld(id, db), papers: await papersHeld(id, db), visits: visits.map(({ id: _v, ...v }) => v), photos: photos.map(({ id: _x, ...x }) => x) })))
 }
 
 export async function scoutOffice() {

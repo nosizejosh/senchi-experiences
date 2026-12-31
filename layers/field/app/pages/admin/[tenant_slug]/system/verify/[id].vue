@@ -87,6 +87,7 @@ async function giveBack() {
           <VerifyCall v-if="data.stage === 'call' && !data.mine" :page="data" />
           <VerifyTest v-if="data.stage === 'test' && !data.mine" :page="data" />
           <VerifyProduct v-if="data.stage === 'passed' && !data.mine" :page="data" />
+          <VerifyPapers v-if="data.papers.length" :page="data" :open="!data.mine && ['call', 'test', 'passed'].includes(data.stage)" />
           <UCard v-if="data.testedOn && data.stage !== 'test'">
             <template #header><h2 class="font-semibold text-highlighted">The test, {{ day(data.testedOn) }}</h2><p class="text-sm text-muted">By {{ data.tester ?? 'someone who left' }}.</p></template>
             <ul class="space-y-2 text-sm"><li v-for="i in data.asked.filter(a => data!.answers[a.key])" :key="i.key" class="flex gap-3"><span class="w-24 shrink-0 font-medium" :class="data.answers[i.key] === 'no' ? 'text-error' : 'text-highlighted'">{{ { yes: 'Yes', no: 'No', na: 'Doesn\'t apply' }[data.answers[i.key]!] }}</span><span>{{ i.ask }}</span></li></ul>

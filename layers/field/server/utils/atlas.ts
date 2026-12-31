@@ -150,6 +150,14 @@ export async function notToSell(tx: Db, orgId: string, prospectId: string): Prom
   return f.consent === 'no' ? { why: 'The atlas says whoever may say yes said no.', productId: null } : null
 }
 
+/** What the atlas says of the photos we have of what this pack is about, and what must not be photographed there (#1266) */
+export async function photoRights(tx: Db, orgId: string, prospectId: string): Promise<Pick<AtlasFacts, 'photoRights' | 'notPhotographed'>> {
+  const group = groupAtlas(await readRows(orgId, tx)).find(g => g.some(r => r.prospect?.id === prospectId))
+  if (!group) return { photoRights: 'not_asked', notPhotographed: null }
+  const { photoRights, notPhotographed } = atlasFacts(group)
+  return { photoRights, notPhotographed }
+}
+
 /**
  * The product a scout's pack became (#1106): its entry is that product from
  * now on. Inside the caller's transaction, after the prospect's row. False

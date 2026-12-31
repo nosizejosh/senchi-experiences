@@ -1,5 +1,8 @@
-import { desc, eq, inArray } from 'drizzle-orm'
-import { fieldVerify } from '~~/server/database/schema'
+import { and, asc, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
+import { fieldPhoto, fieldVerify, user } from '~~/server/database/schema'
+import { checkStatus } from '../../../catalogue/shared/utils/trust'
+import { PACK_PAPERS, paperLooks, type PackPaper, type PaperRead } from '../../shared/utils/packReadingPapers'
+import type { FieldPhotoKind } from '../../shared/utils/packs'
 import { backWords, type ScoutCheck, type VerifyStage } from '../../shared/utils/verify'
 import type { FieldTx } from './prospects'
 
@@ -19,4 +22,25 @@ export async function checksFor(prospectIds: string[], db: Pick<FieldTx, 'select
 export async function checksHeld(prospectId: string, db: Pick<FieldTx, 'select'>) {
   return (await db.select({ sentAt: fieldVerify.sentAt, calledAt: fieldVerify.calledAt, testedOn: fieldVerify.testedOn, answers: fieldVerify.answers, testNote: fieldVerify.testNote, failed: fieldVerify.failed, failedNote: fieldVerify.failedNote, draft: fieldVerify.draft, wording: fieldVerify.wording })
     .from(fieldVerify).where(eq(fieldVerify.prospectId, prospectId)).orderBy(desc(fieldVerify.sentAt))).map(({ failed, ...r }) => ({ ...r, why: backWords(failed) }))
+}
+
+/** The photos of papers a pack came with, what the Supply desk read off each, and what a person confirmed (#1104, D489) */
+export async function papersOf(prospectId: string, warnDays: number, today: string, db: Pick<FieldTx, 'select'>) {
+  const rows = await db.select({ p: fieldPhoto, by: user.name }).from(fieldPhoto).leftJoin(user, eq(user.id, fieldPhoto.confirmedBy))
+    .where(and(eq(fieldPhoto.prospectId, prospectId), ne(fieldPhoto.kind, 'photo'))).orderBy(asc(fieldPhoto.createdAt), asc(fieldPhoto.id))
+  return rows.map(({ p, by }) => {
+    const reading = p.reading as PaperRead | null
+    return {
+      id: p.id, kind: p.kind as Exclude<FieldPhotoKind, 'photo'>, deskMayRead: p.deskMayRead,
+      reading: reading && { ...reading, mind: paperLooks(reading, p.kind as FieldPhotoKind, today) },
+      confirmed: p.confirmedAt && { paper: p.paper as PackPaper, expiresOn: p.expiresOn, status: checkStatus(p.expiresOn, today, warnDays), at: p.confirmedAt.toISOString(), by }
+    }
+  })
+}
+
+/** The same for the business's own copy: what we wrote down of its papers, never who did */
+export async function papersHeld(prospectId: string, db: Pick<FieldTx, 'select'>) {
+  return (await db.select({ paper: fieldPhoto.paper, expiresOn: fieldPhoto.expiresOn, confirmedAt: fieldPhoto.confirmedAt }).from(fieldPhoto)
+    .where(and(eq(fieldPhoto.prospectId, prospectId), isNotNull(fieldPhoto.confirmedAt))).orderBy(asc(fieldPhoto.confirmedAt)))
+    .map(p => ({ ...p, paper: PACK_PAPERS[p.paper as PackPaper] }))
 }

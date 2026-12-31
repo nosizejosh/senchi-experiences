@@ -65,6 +65,12 @@ export async function deskState(desk: AiDeskId): Promise<DeskState> {
   return staffState(rules, { keySet: env.keySet, tested: deskTested(desk, env) }, microUsdToPesewas(month.costMicroUsd, r))
 }
 
+/** Why a desk can't be shown a photo now, or null when it can: for a page that offers it, before anyone asks (#1264) */
+export async function deskSees(desk: AiDeskId): Promise<AiRefusal | null> {
+  if (!AI_DESKS[desk].photos) return 'no_photos'
+  return (await deskState(desk)).why ?? (photoLimits(await rulesNow(AI_DESK_RULES[desk]!)) ? null : 'photos_off')
+}
+
 export interface DeskAsk extends DeskWork {
   /** A desk that runs itself brings its own limits; the rest follow System → AI desks */
   limits?: DeskLimits
