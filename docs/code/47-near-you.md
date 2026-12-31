@@ -99,7 +99,7 @@ With a map company chosen in System → Planner, typing also finds landmarks, ho
 | --- | --- |
 | `layers/catalogue/shared/utils/tripPlace.ts` | `NEAR_TO_KEY`, `DEFAULT_TO`, the words for both places, stays by town and by nearness, how far "near" reaches |
 | `layers/catalogue/app/composables/useTrip.ts` | Both places, kept on the phone; `forget()` clears both |
-| `layers/catalogue/app/lib/placeSaid.ts` | A town in someone's words, for Tell me, the Stays door's box and the planner |
+| `layers/catalogue/app/lib/placeSaid.ts` | A town, or a place our scouts proved, in someone's words, for Tell me, the Stays door's box and the planner |
 | `layers/catalogue/shared/utils/nearStops.ts` | The planner's stops with a place, how near a bed is to them, "closer to dinner" |
 | `layers/catalogue/app/components/StayNear.vue`, `StaysMap.vue` | Stay near what you're doing; the map, on its tap |
 
@@ -110,7 +110,7 @@ With a map company chosen in System → Planner, typing also finds landmarks, ho
 
 ## Privacy
 
-With our own list, the default, the phone's place never leaves the phone: it is rounded, named from our own list and kept in `localStorage` with that name, and the sorting happens in the browser. No maps or geocoding service is told of it; `scripts/flow-check.mjs` reads every request after **Near me** for the place or its name. **Places our scouts proved** (D483) come to the phone as a whole list when a sheet opens or Tell me offers places, and are searched there, for where a guest starts and where they are going (#1321). In a sentence `placeSaid()` reads only those whose name can mean one place (`clearNames()`), and takes every one of them out of the words an address carries. **When a map company is chosen** (D467), a place that is typed goes to our server, and so does the rounded area, for the road from it, if the sheet named that company before the tap (D468). The privacy notice then says so, names the company and has its own version.
+With our own list, the default, the phone's place never leaves the phone: it is rounded, named from our own list and kept in `localStorage` with that name, and the sorting happens in the browser. No maps or geocoding service is told of it; `scripts/flow-check.mjs` reads every request after **Near me** for the place or its name. **Places our scouts proved** (D483) come to the phone as a whole list when a sheet opens or Tell me offers places, and are searched there, for where a guest starts and where they are going (#1321). In a sentence `placeSaid()` reads only those whose name can mean one place (`oursOf()`), and takes them, and two of one name, out of the words an address carries. A name made of ordinary words ("Central Market") stays one of the guest's words, and so does any name typed before the list is here, as a place we have never heard of does. **When a map company is chosen** (D467), a place that is typed goes to our server, and so does the rounded area, for the road from it, if the sheet named that company before the tap (D468). The privacy notice then says so, names the company and has its own version.
 
 ## Checks
 

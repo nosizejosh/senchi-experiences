@@ -8,4 +8,4 @@
   - **Said in a sentence, only when it can mean one place.** Two with one name, a town's own name, and names that say only what a place is ("Market") or a day ("Friday") are left to pick from a list: a guess would send a guest to the wrong end of Ghana.
 - **Not here:** the planner's own words, the /near and /stays/near pages, and the public API's `near` still know only the towns in code.
 - **Why:** the open data would have to be credited and shared if guests saw it. What we proved is better, and ours.
-- **Builds on:** D382, D441, D443, D453, D476, D482.
+- **Builds on:** D382, D441, D443, D453, D470 (whose Tell me and Stays door found towns only), D476, D482.

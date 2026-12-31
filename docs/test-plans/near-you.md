@@ -278,7 +278,7 @@ Use a phone, or a laptop whose browser can say where it is. Expected times are f
 2. Tap the chip and type `kotoka`, then `zzz`.
 3. Reload the page.
 
-**Expected:** 1: "Dodowa, Greater Accra"; the chip says "From Dodowa". 2: "Kotoka airport, Greater Accra"; then "I don't know that town yet. Try a bigger one nearby, or set it on the map." 3: still "From Dodowa".
+**Expected:** 1: "Dodowa, Greater Accra"; the chip says "From Dodowa". 2: "Kotoka airport, Greater Accra"; then "I don't know that place yet. Try a bigger town nearby, or set it on the map." 3: still "From Dodowa".
 
 ### G5. On the map · 4 min · guest
 **Steps:**
@@ -337,7 +337,7 @@ Use a phone, or a laptop whose browser can say where it is. Expected times are f
 1. On the home page tap the chip and type `Accra Mall`. Clear it and type `GA-183-8164`. Clear it and type `ada`.
 2. Tap **Ada Foah**.
 
-**Expected:** 1: "I don't know that town yet. Try a bigger one nearby, or set it on the map."; then "I can't read a GhanaPost GPS address yet. Type the area, or set it on the map."; then **Ada Foah**, Greater Accra. The box says **Another town**. 2: the chip says "From Ada Foah".
+**Expected:** 1: "I don't know that place yet. Try a bigger town nearby, or set it on the map."; then "I can't read a GhanaPost GPS address yet. Type the area, or set it on the map."; then **Ada Foah**, Greater Accra. The box says **Another town**. 2: the chip says "From Ada Foah".
 
 ### H2. Choosing who answers · 5 min · sysadmin
 **Steps:**
