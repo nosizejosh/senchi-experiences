@@ -295,32 +295,32 @@ First, as a sys-admin: put yourself on the duty roster in **Trip days**, with a 
 
 **Expected:** 1: there is no choice for Safety; the line above says it always calls whoever is on duty. Saving needs two-step sign-in. 2: safety, guests' and partners' reports, and no reports about our site.
 
-## D. System → Scouts' pay
+## F. System → Scouts' pay
 
 Needs a scout with two packs waiting for their call (C1), and two-step sign-in on your own account. Staging uses test keys: no money moves.
 
-### D1. Off, and switched on · 3 min · sysadmin
+### F1. Off, and switched on · 3 min · sysadmin
 **Steps:**
 1. Pass the call of the first pack (C3). Open **System → Scouts' pay** and tap **Build the list now**.
 2. At the bottom set **Work out scouts' pay** to **On**, and save with a reason. Tap **Build the list now** again.
 
 **Expected:** 1: "Scouts' pay is switched off", and "Nothing new was earned". 2: saved. Still "Nothing new was earned": that fee came before it was on.
 
-### D2. A verified partner · 3 min · sysadmin
+### F2. A verified partner · 3 min · sysadmin
 **Steps:**
 1. Pass the call of the second pack. In **Scouts' pay** tap **Build the list now**, twice.
 2. Tap **See the lines** on their payout.
 
 **Expected:** 1: "1 line added to 1 payout", then "Nothing new was earned". The scout has a line "Verified partner:" with the business's name, GH₵80.00. 2: the same line, and what earned it.
 
-### D3. Take the fee back · 3 min · sysadmin
+### F3. Take the fee back · 3 min · sysadmin
 **Steps:**
 1. Tap **Take back** on that line. Look at **Take it back** before you choose anything.
 2. Choose **Details proved false** and tap it.
 
 **Expected:** 1: the button can't be pressed. 2: "Fee taken back". The fee is crossed out, with no **Take back**. A line under nothing, "Fee taken back:" with the business's name, is on the same payout. The payout comes to GH₵0.00 and can't be marked paid. "One fee taken back." is under the scout's name.
 
-### D4. Pay a scout by hand · 4 min · sysadmin
+### F4. Pay a scout by hand · 4 min · sysadmin
 **Steps:**
 1. Pass the call of another pack of theirs, and build the list.
 2. Tap **Mark paid**, type `TEST-1234` and confirm.
@@ -328,14 +328,14 @@ Needs a scout with two packs waiting for their call (C1), and two-step sign-in o
 
 **Expected:** 1: the payout comes to GH₵80.00. With withholding tax on in **System → Taxes**, and past its yearly amount, 7.5% of it is held back. 2: it moves to **Paid** with the reference, and its lines say "Paid" with the day. 3: a page headed with the scout's name: three lines, what was earned, what was paid.
 
-### D5. Who sees it · 2 min · sysadmin
+### F5. Who sees it · 2 min · sysadmin
 **Steps:**
 1. Sign in as someone on 82Brands' team who isn't a sys-admin. Look for **Scouts' pay**. Open `/admin/82brands/system/scout-pay`.
 2. As a host's owner, open **Payouts**.
 
 **Expected:** 1: it isn't in the menu, and the page isn't found. 2: no scout is on the list.
 
-### D6. Off again, and on · 3 min · sysadmin
+### F6. Off again, and on · 3 min · sysadmin
 **Steps:**
 1. Pass the call of another pack while pay is on. Then set **Work out scouts' pay** to **Off** and save. Read the note at the top.
 2. Tap **Build the list now**.
@@ -343,11 +343,11 @@ Needs a scout with two packs waiting for their call (C1), and two-step sign-in o
 
 **Expected:** 1: "Scouts' pay is switched off", and that anything earned while it was on still joins the list. 2: "1 line added to 1 payout": the fee earned while it was on. 3: "Nothing new was earned": that one was earned while it was off.
 
-## E. Signing the agreement on a phone
+## G. Signing the agreement on a phone
 
 Needs a scout with a business whose pack is whole (B), two phones, and two-step sign-in on your own account. On staging only numbers on `NUXT_MESSAGES_ALLOWLIST` get a text: use one of those as the partner's.
 
-### E1. Off, then on · 4 min · sysadmin
+### G1. Off, then on · 4 min · sysadmin
 **Steps:**
 1. As the scout, open the business. As yourself, open **System → Agreements**.
 2. Set **Sign on a phone** to **On** and save with a reason. As the scout, open the business again.
@@ -355,7 +355,7 @@ Needs a scout with a business whose pack is whole (B), two phones, and two-step 
 
 **Expected:** 1: the scout's page has no **The agreement**. Yours says "Signing on a phone is off". 2: "Not ready to sign": "Ask us to add your own number first, in System → Agreements." 3: "Not signed yet", with a button **Open it for** and the business's name.
 
-### E2. The partner signs · 6 min · sysadmin
+### G2. The partner signs · 6 min · sysadmin
 **Steps:**
 1. As the scout tap **Open it for …**, then **Sign on this phone**.
 2. Tap **Text me a code** before you tick anything.
@@ -364,21 +364,21 @@ Needs a scout with a business whose pack is whole (B), two phones, and two-step 
 
 **Expected:** 1: "Partner agreement", a note that it is a draft, twelve numbered parts, and a schedule with the pack's prices as "We pay you". 2: it says how many lines still have no tick, and goes to the first. 3: a text comes to the partner's phone, not the scout's. "That code isn't right. Look at the text again." 4: "You have signed", also after the reload, with no name and none of the words.
 
-### E3. The scout's own number is refused · 4 min · sysadmin
+### G3. The scout's own number is refused · 4 min · sysadmin
 **Steps:**
 1. On another whole business put the scout's own number as the one to ring. Look under **The agreement**.
 2. Put the partner's number back and open the agreement. In **Agreements** add the partner's number as another scout's. On the agreement tap **Text me a code** with everything filled in. Then change that scout's number: use a spare partner's number for this, as it stays refused.
 
 **Expected:** 1: "That is one of our own numbers. Put the partner's own there." 2: "The number we have for you is one of ours. The scout has to put your own there first." No text comes.
 
-### E4. What changed ends it · 3 min · sysadmin
+### G4. What changed ends it · 3 min · sysadmin
 **Steps:**
 1. Open the agreement for a business. As the scout, take the pack back, change a price and send it again.
 2. Reload the agreement.
 
 **Expected:** 2: "This link has ended". The business's page offers a new one.
 
-### E5. Nothing on sale before we sign · 5 min · sysadmin
+### G5. Nothing on sale before we sign · 5 min · sysadmin
 **Steps:**
 1. In **Agreements** tap **Read and sign** on E2's business before anybody rang them. Then take its pack through **Packs to check** and put it in Catalogue. Open the product and try to publish it.
 2. In **Agreements** tap **Read and sign** on it. Choose the partner, type your name, tick the box and tap **Sign it**.
@@ -387,7 +387,7 @@ Needs a scout with a business whose pack is whole (B), two phones, and two-step 
 
 **Expected:** 1: "We haven't rung them on the number the code went to", with nothing to sign. Then "Not ready to publish": "The partner signed the agreement and we haven't: System → Agreements". 2: "Signed by both. Their copy is on its way". 3: the same PDF both times: the words, the schedule, both names with the time, and a fingerprint. 4: once its other checks pass, it goes on sale.
 
-### E6. Who can't · 3 min · sysadmin
+### G6. Who can't · 3 min · sysadmin
 **Steps:**
 1. Sign in as someone on 82Brands' team who isn't a sys-admin, and look for **Agreements**.
 2. Change one letter near the end of an agreement's link and open it.

@@ -422,9 +422,9 @@ try {
   console.log('== a no from before this was here')
   const before = await add(A, 'Esi', 4)
   await act(A, 'Yaw', { do: 'hide', item: before })
-  // As production's rows are: who hid it, and nothing else. Then the migration's own line, 0161_content_queue.sql
+  // As production's rows are: who hid it, and nothing else. Then the migration's own line, 0166_content_queue.sql
   await q(`UPDATE memory_item SET public_no_by = '{}' WHERE id = $1`, [before])
-  const carries = readFileSync(new URL('../supabase/migrations/0161_content_queue.sql', import.meta.url), 'utf8').split('--> statement-breakpoint').filter(x => /^\s*UPDATE /.test(x))
+  const carries = readFileSync(new URL('../supabase/migrations/0166_content_queue.sql', import.meta.url), 'utf8').split('--> statement-breakpoint').filter(x => /^\s*UPDATE /.test(x))
   for (const x of carries) await q(x)
   await act(A, 'Kojo', { do: 'unhide', item: before })
   check(carries.length === 1 && !(await inAlbum(A, 'Esi', before)).canAllow, 'somebody\'s Not in our story from before the queue counts too, whoever puts the photo back')

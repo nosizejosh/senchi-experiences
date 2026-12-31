@@ -46,7 +46,7 @@ export const gateRow = async (of: GateOf, db: Db = getAdminDB()): Promise<GateRo
 /* ---------- reading ---------- */
 
 const landmarkPin = (r: GateRow): GatePoint | null => r.landmarkLat != null && r.landmarkLng != null ? { lat: r.landmarkLat, lng: r.landmarkLng } : null
-export const wordsOf = (r: GateRow): GateWords => ({ landmark: r.landmark, place: r.place as GateWords['place'], side: r.side as GateWords['side'], from: r.fromTown, to: r.toTown, look: r.look })
+export const gateWordsOf = (r: GateRow): GateWords => ({ landmark: r.landmark, place: r.place as GateWords['place'], side: r.side as GateWords['side'], from: r.fromTown, to: r.toTown, look: r.look })
 export const metresOf = (r: GateRow) => gateMetres(r, landmarkPin(r), (r.withinMetres ?? 0) + (r.landmarkWithin ?? 0))
 
 /** A gate as pages draw it. `open`: anybody may see its photo now; otherwise its address is sealed for whoever this answer goes to */
@@ -54,7 +54,7 @@ export function gateView(r: GateRow, o: { name: string | null, open: boolean, ru
   const day = ghanaDay(new Date(now.getTime() - o.rules.movedDays * 86_400_000))
   const at = (w: number) => gatePhotoAddress(r.photoId!, w, o.open, now.getTime())
   return {
-    ...wordsOf(r),
+    ...gateWordsOf(r),
     name: o.name,
     pin: { lat: r.lat, lng: r.lng },
     metres: metresOf(r),
@@ -209,7 +209,7 @@ async function inStep(tx: Tx, of: GateOf, r: GateRow) {
   const [org] = of.kind === 'business'
     ? await tx.select({ name: organization.name }).from(organization).where(eq(organization.id, of.organizationId)).limit(1)
     : await tx.select({ name: organization.name }).from(product).innerJoin(organization, eq(organization.id, product.supplierOrganizationId)).where(eq(product.id, of.productId)).limit(1)
-  await tx.update(product).set({ meetingPoint: gateMeetingPoint({ ...wordsOf(r), metres: metresOf(r), name: org!.name }), lat: r.lat, lng: r.lng }).where(and(whose, HERE))
+  await tx.update(product).set({ meetingPoint: gateMeetingPoint({ ...gateWordsOf(r), metres: metresOf(r), name: org!.name }), lat: r.lat, lng: r.lng }).where(and(whose, HERE))
 }
 /** A product's own gate, taken off by its host: the partner's stands again. The pin and the words follow */
 export async function removeProductGate(hostId: string, productId: string, seen: number, userId: string) {

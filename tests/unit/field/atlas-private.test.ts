@@ -29,7 +29,21 @@ describe('the atlas is private', () => {
     const THERE = join(root, 'layers/field/server/utils/atlas')
     const users = files.filter(f => [...text(f).matchAll(/from '(\.[^']*)'/g)].some(m => join(root, dirname(f), m[1]!) === THERE))
       .filter(f => !f.startsWith('layers/field/server/api/admin/atlas/') && !f.startsWith('layers/field/app/pages/admin/'))
-    expect(users.filter(f => f !== 'layers/rules/server/measures/work.ts').sort(), 'the measure (#1087) may too').toEqual(['layers/field/server/api/scout/[slug]/home.get.ts', 'layers/field/server/utils/atlasDiscovery.ts', 'layers/field/server/utils/prospects.ts', 'layers/field/server/utils/scoutOffice.ts', 'layers/field/server/utils/tipInbound.ts', 'layers/field/server/utils/tipPayouts.ts', 'layers/field/server/utils/tipRewards.ts', 'layers/field/server/utils/tips.ts', 'layers/field/server/utils/scoutPay.ts', 'layers/field/server/utils/verify.ts', 'layers/ops/server/ops/leave.ts', 'layers/ops/server/ops/reads.ts', 'layers/rules/server/utils/controlRoomBehind.ts'])
+    expect(users.filter(f => f !== 'layers/rules/server/measures/work.ts').sort(), 'the measure (#1087) may too').toEqual([
+      'layers/field/server/api/scout/[slug]/home.get.ts',
+      'layers/field/server/utils/atlasDiscovery.ts',
+      'layers/field/server/utils/prospects.ts',
+      'layers/field/server/utils/scoutOffice.ts',
+      'layers/field/server/utils/scoutPay.ts',
+      'layers/field/server/utils/tipInbound.ts',
+      'layers/field/server/utils/tipPayouts.ts',
+      'layers/field/server/utils/tipRewards.ts',
+      'layers/field/server/utils/tips.ts',
+      'layers/field/server/utils/verify.ts',
+      'layers/ops/server/ops/leave.ts',
+      'layers/ops/server/ops/reads.ts',
+      'layers/rules/server/utils/controlRoomBehind.ts',
+    ])
   })
   it('every route asks for a sys-admin first', () => {
     const routes = files.filter(f => f.startsWith('layers/field/server/api/admin/atlas/'))
