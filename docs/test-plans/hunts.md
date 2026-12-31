@@ -145,6 +145,13 @@ Tests for a hunt between one group's teams (#934, D383, D386). Expected results 
 
 **Expected:** 1: the box says 2 players are refunded in full. 2: **Refunded**, "Called off: Heavy rain all day". The booking is cancelled with a full refund, whatever its terms, and its history has "Guest told about their hunt".
 
+### F4. Its product can't change under it · 4 min · sysadmin
+**Steps:**
+1. With a hunt on sale (F2), open its product in Catalogue. Delete its start time, then add another, then take the product off sale.
+2. After a hunt was refunded (F3), open the product and delete the closed date.
+
+**Expected:** 1: each is refused: "A public hunt is on sale as this product". 2: refused: "A public hunt left this day when it was moved or refunded, so it stays closed."
+
 ## G. A sponsor
 
 ### G1. Its words · 4 min · sysadmin
@@ -160,4 +167,4 @@ Tests for a hunt between one group's teams (#934, D383, D386). Expected results 
 2. Tap **The money arrived** and give today and a reference.
 3. After that hunt has ended (D1), look again a few minutes later.
 
-**Expected:** 1: "With thanks to Hill Road Mall" is on every card, and not on the list of where they go. The hunt's page, its lobby and its result don't name it. 2: "GH₵500.00 agreed, arrived" and the day; **Take it off** is gone. 3: with 2 players, "Too few people played to give numbers without saying who they were." With 5 or more: players, who finished, and "Clips shared: not counted yet".
+**Expected:** 1: "With thanks to Hill Road Mall" is on every card, and not on the list of where they go. The hunt's page, its lobby and its result don't name it. 2: "GH₵500.00 agreed, arrived" and the day; **Take it off** is gone. 3: with 2 players, "Too few people played to give numbers without saying who they were." With 5 or more: how many played, how many finished ("not given" when only one or two did, or didn't), and "Clips shared: not counted yet".

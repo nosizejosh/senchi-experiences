@@ -36,11 +36,13 @@ Only 82Brands' admins can open one for now, in **System → Hunts**.
 
 It is counted once, 72 hours before the start by default. Enough people have paid: it goes ahead. Too few: the day closes and everyone is moved or refunded within a few minutes, and told by text and email. Someone paying at that moment is waited for, up to 30 minutes by default, if they would make up the number.
 
-A hunt moves once. The ticket keeps its price. If the new day doesn't suit someone, cancel their booking with a **full refund** any time before the next count. Short again, everyone is refunded.
+A hunt moves once. The ticket keeps its price. If the new day doesn't suit someone, cancel their booking any time before the next count: all of it goes back, whichever reason you choose, and the box says so. Short again, everyone is refunded.
 
 **Call it off** refunds everyone in full, before it starts. Your reason is in the message they get, so don't name anyone.
 
-**For a person to do:** a booking with other stops in it, or one the site couldn't move or refund, is listed there and in **System → Payments**, card 8. Do it on the booking and tell the guest yourself.
+While a hunt is on sale, its product's days, times and way of being sold can't change in Catalogue. To stop selling, close the day there; whoever has a ticket keeps it. A big group's quote takes no places, so look at how many have tickets before you price one.
+
+**For a person to do:** a booking with other stops in it, one on a company's credit, or one the site couldn't move or refund, is listed there and in **System → Payments**, card 8. Do it on the booking and tell the guest yourself.
 
 ## Sponsors
 
@@ -51,9 +53,9 @@ A hunt moves once. The ticket keeps its price. If the new day doesn't suit someo
 3. **Put it on a hunt** and choose where its name goes. Only the printed cards are ready for now. Print the cards again if you had printed them already.
 4. **The money arrived:** write down the day and the bank's reference once you have seen it. The site raises no invoice for it.
 
-Its name is never on a receipt, a booking or a message. A hunt whose product has the sponsor's name in it is refused: rename the product first.
+Its name is never on a receipt, a booking or a message. A hunt whose product has the sponsor's name in it is refused: rename the product first. On a hunt by the ticket it shows nowhere yet.
 
-A few minutes after the hunt ends its **report** is there to copy: how many played, how many finished, and clips shared (not counted yet). With fewer than 5 players, by default, it gives no numbers. Never send a sponsor a list of who came.
+A few minutes after the hunt ends its **report** is there to copy: how many played, how many finished, and clips shared (not counted yet). With fewer than 5 players, by default, it gives no numbers, and if only one or two finished, or didn't, it leaves that number out. Never send a sponsor a list of who came.
 
 ## What it won't let you do
 
