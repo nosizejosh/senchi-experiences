@@ -266,12 +266,48 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
   R21: { trend: '', judge: x => x.each('partner').length
     ? each(x.each('partner'), p => held(p, { label: `${nameOf(p)}, last month`, limit: num(x.limits, 'perMonth') }, x.nearPercent, 'least'))
     : held(x.of(''), { label: 'The fewest a partner had last month', limit: num(x.limits, 'perMonth') }, x.nearPercent, 'least') },
+  // A gap in an open area is the breach, so a count at its least is enough, not close. Each open area and kind that is short has its line, by the first count that is: found, then bookable (#1298)
+  R23: { trend: '', judge: (x) => {
+    const share = x.of('')
+    if (!share) return []
+    const label = 'Open areas and kinds with enough to do'
+    if (share.value == null) return [bare(share, label)]
+    const cells = x.each('located').map(p => p.part.slice('located:'.length))
+    const gaps = cells.flatMap((cell) => {
+      const short = ([['located', 'found'], ['bookable', 'bookable']] as const)
+        .map(([count, word]) => ({ p: x.of(`${count}:${cell}`), word, least: num(x.limits, count) }))
+        .find(c => c.p?.value != null && c.least != null && c.p.value < c.least)
+      return short?.p ? [{ ...bare(short.p, nameOf(short.p)), state: 'red' as const, value: `${short.p.value} ${short.word}`, limit: `At least ${short.least}`, limitAt: short.least }] : []
+    })
+    const enough = cells.length - gaps.length
+    return [{ ...bare(share, label), state: gaps.length ? 'red' as const : 'green' as const, value: `${enough} of ${cells.length}`, limit: 'All of them', at: cells.length ? Math.round(enough * WHOLE / cells.length) : share.value, limitAt: WHOLE }, ...gaps]
+  } },
   // Until the time to confirm by, a stop with no yes is only close
   R26: { trend: '', judge: (x) => {
     const p = x.of('')
     if (!p || p.value == null) return p ? [bare(p, 'Tomorrow\'s stops with no yes')] : []
     const by = num(x.limits, 'by') ?? 0
-    return [{ ...bare(p, 'Tomorrow\'s stops with no yes'), state: p.value === 0 ? 'green' : x.minute >= by ? 'red' : 'amber', value: `${p.value} of ${p.bottom ?? p.value}`, limit: `None by ${controlClock(by)}`, limitAt: 0 }]
+    const late = x.each('late').length
+    return [{ ...bare(p, 'Tomorrow\'s stops with no yes'), state: p.value === 0 ? 'green' : x.minute >= by ? 'red' : 'amber', value: `${p.value} of ${p.bottom ?? p.value}`, limit: `None by ${controlClock(by)}`, limitAt: 0 }, ...(late ? [{ ...bare(p, 'Today\'s stops with no yes'), part: 'late', state: 'red' as const, value: String(late), limit: 'None', limitAt: 0 }] : [])]
+  } },
+  // Until it is checked in the morning, a pick-up without its driver is only close; an early one from its evening's check (#1112)
+  R27: { trend: '', judge: (x) => {
+    const [p, early] = [x.of(''), x.each('early')]
+    if (!p || p.value == null) return p ? [bare(p, 'Today\'s pick-ups with no driver')] : []
+    const [checkAt, eveAt] = [num(x.limits, 'checkAt') ?? 0, num(x.limits, 'eveAt') ?? 0]
+    return [
+      { ...bare(p, 'Today\'s guests without their driver'), state: p.value === 0 ? 'green' as const : x.minute >= checkAt ? 'red' as const : 'amber' as const, value: `${p.value} of ${p.bottom ?? p.value}`, limit: `None by ${controlClock(num(x.limits, 'by') ?? 0)}`, limitAt: 0 },
+      ...(early.length ? [{ ...bare(p, 'Tomorrow\'s early starts without theirs'), part: 'early', state: x.minute >= eveAt ? 'red' as const : 'amber' as const, value: String(early.length), limit: `None by ${controlClock(eveAt)}`, limitAt: 0 }] : [])
+    ]
+  } },
+  // Minutes, the slowest told or taken today; one nobody has answered is red once it is over (#1113)
+  R28: { trend: '', judge: (x) => {
+    const p = x.of('')
+    const within = num(x.limits, 'minutes') ?? 0
+    if (!p) return []
+    if (p.value == null) return [bare(p, 'The slowest first answer today', { limit: `Within ${within} minutes` })]
+    const waiting = x.each('incident').length
+    return [{ ...bare(p, 'The slowest first answer today'), state: p.value > within ? 'red' as const : waiting ? 'amber' as const : 'green' as const, value: `${p.value} ${p.value === 1 ? 'minute' : 'minutes'}${waiting ? `, ${waiting} still waiting` : ''}`, limit: `Within ${within} minutes`, limitAt: null }]
   } },
   // Switched off, or with no WhatsApp to go by, nobody is asked: that is a choice, not a guest missed. `reply` is the rule's other measure (D431)
   R29: { trend: '', judge: x => [
@@ -296,6 +332,16 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
     ...held(x.of('direct'), { label: 'Direct', limit: percent(x.limits, 'directPercent') }, x.nearPercent, 'least'),
     ...each(x.each('channel'), p => held(p, { label: `By ${nameOf(p)}`, limit: percent(x.limits, 'outsidePercent') }, x.nearPercent, 'most'))
   ] },
+  // A clock run out is a breach, one record is enough; so are too many late at once
+  R37: { trend: '', judge: x => [
+    ...held(x.of(''), { label: 'Running late', limit: num(x.limits, 'overdue') }, x.nearPercent, 'most'),
+    ...([['contain', 'Not contained in time', `Within ${num(x.limits, 'containHours')} hours`], ['cause', 'No cause found in time', `Within ${num(x.limits, 'causeDays')} days`], ['close', 'Not closed in time', `Within ${num(x.limits, 'closeDays')} days`], ['check', 'Not checked in time', `At ${num(x.limits, 'checkDays')} days`]] as const).flatMap(([clock, label, limitWords]) => {
+      const p = x.of(`late_${clock}`)
+      return p?.value ? held(p, { label, limit: 0, limitWords }, 0, 'most') : []
+    }),
+    ...x.parts.filter(p => p.part === 'open').map(p => bare(p, 'Open')),
+    ...x.parts.filter(p => p.part === 'recurred').map(p => bare(p, 'Came back after they were closed'))
+  ] },
   // A paper inside its days is due, and so is a review past its own; one with no date may have lapsed already
   R38: { trend: 'review', judge: (x) => {
     const [review, lapse] = [num(x.limits, 'reviewDays') ?? 0, num(x.limits, 'lapseDays') ?? 0]
@@ -309,7 +355,9 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
       }),
       ...each(x.each('risk'), p => held(p, { label: `${nameOf(p)}, since its review`, limit: review }, x.nearPercent, 'most'))
     ]
-  } }
+  } },
+  // At its limit our own list already answers, so the last one taken is the breach
+  R39: { trend: '', judge: x => held(x.of(''), { label: 'Look-ups this month', limit: num(x.limits, 'lookups'), atIsOver: true }, x.nearPercent, 'most') }
 }
 
 /** A day of a rule's trend in words */

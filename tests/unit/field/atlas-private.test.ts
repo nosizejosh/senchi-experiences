@@ -14,7 +14,8 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
 const text = (f: string) => readFileSync(join(root, f), 'utf8')
 const MAY_READ: Record<string, string> = {
   'server/database/schema/atlas.ts': 'the tables',
-  'layers/field/server/utils/atlas.ts': 'the one place that reads them, for the routes below and the scouts\' own prospects'
+  'layers/field/server/utils/atlas.ts': 'the one place that reads them, for the routes below and the scouts\' own prospects',
+  'layers/rules/server/utils/correctiveActionSources.ts': 'the day and the verdict of a test in person, which opens a corrective action (#1126, D478): never a contact, a rate or a note'
 }
 
 describe('the atlas is private', () => {
@@ -23,11 +24,11 @@ describe('the atlas is private', () => {
     const readers = files.filter(f => /\batlasEntry\b|\batlas_entry\b/.test(text(f).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replaceAll('type: \'atlas_entry\'', '')))
     expect(readers.sort()).toEqual(Object.keys(MAY_READ).sort())
   })
-  it('what reads them is used by nobody but its routes, the scouts\' own files and the back office\'s types', () => {
+  it('what reads them is used by nobody but its routes, the scouts\' own files, the checks of their packs (#1106: the kinds, and the product one became), the control room\'s lists (#1246: names and stages) and the back office\'s types', () => {
     const THERE = join(root, 'layers/field/server/utils/atlas')
     const users = files.filter(f => [...text(f).matchAll(/from '(\.[^']*)'/g)].some(m => join(root, dirname(f), m[1]!) === THERE))
       .filter(f => !f.startsWith('layers/field/server/api/admin/atlas/') && !f.startsWith('layers/field/app/pages/admin/'))
-    expect(users.filter(f => f !== 'layers/rules/server/measures/work.ts').sort(), 'the measure (#1087) may too').toEqual(['layers/field/server/api/scout/[slug]/home.get.ts', 'layers/field/server/utils/prospects.ts', 'layers/field/server/utils/scoutOffice.ts'])
+    expect(users.filter(f => f !== 'layers/rules/server/measures/work.ts').sort(), 'the measure (#1087) may too').toEqual(['layers/field/server/api/scout/[slug]/home.get.ts', 'layers/field/server/utils/prospects.ts', 'layers/field/server/utils/scoutOffice.ts', 'layers/field/server/utils/verify.ts', 'layers/rules/server/utils/controlRoomBehind.ts'])
   })
   it('every route asks for a sys-admin first', () => {
     const routes = files.filter(f => f.startsWith('layers/field/server/api/admin/atlas/'))

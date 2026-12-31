@@ -15,9 +15,11 @@ import { AROUND_HOST_RULES, AROUND_RULES } from '../../../layers/around/shared/u
 import { ORGANISER_RULES } from '../../../layers/organisers/shared/utils/organiserRules'
 import { SCOUT_RULES } from '../../../layers/field/shared/utils/scoutRules'
 import { PACK_RULES } from '../../../layers/field/shared/utils/packRules'
+import { VERIFY_RULES } from '../../../layers/field/shared/utils/verifyRules'
 import { ATLAS_RULES } from '../../../layers/field/shared/utils/atlasRules'
 import { PIPELINE_RULES } from '../../../layers/pipeline/shared/utils/pipelineRules'
 import { SALES_DESK_RULES } from '../../../layers/pipeline/shared/utils/salesDeskRules'
+import { TRIP_DAY_RULES } from '../../../layers/tripdays/shared/utils/tripDayRules'
 import { AI_DESK_RULES } from '../../../layers/concierge/shared/utils/aiDeskRules'
 import { CONCIERGE_LIMIT_RULES } from '../../../layers/concierge/shared/utils/conciergeRules'
 import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES, layoutRulesOf } from '../../../layers/catalogue/shared/utils/plannerRules'
@@ -29,6 +31,7 @@ import { BOOKING_RULES } from '../../../layers/booking/shared/utils/bookingRules
 import { CHANNEL_RULES } from '../../../layers/booking/shared/utils/channels'
 import { HOST_BOOKING_RULES } from '../../../layers/booking/shared/utils/hostBookingRules'
 import { PARTNER_ANSWER_RULES } from '../../../layers/booking/shared/utils/partnerAnswerRules'
+import { PLACE_RULES } from '../../../layers/catalogue/shared/utils/placeRules'
 import { PERCENT_RULES } from '../../../layers/catalogue/shared/utils/percentRules'
 import { PARTNER_SCHEDULE_RULES } from '../../../layers/catalogue/shared/utils/partnerScheduleRules'
 import { RETENTION_RULES } from '../../../layers/booking/shared/utils/retentionRules'
@@ -37,6 +40,7 @@ import { IN_STAY_RULES } from '../../../layers/booking/shared/utils/inStayRules'
 import { ACTIVITY_ALERT_RULES, ACTIVITY_KEEP_RULES } from '../../../layers/activity/shared/utils/activityRules'
 import { MESSAGE_RULES } from '../../../layers/messaging/shared/utils/messageRules'
 import { CONTROL_ROOM_RULES } from '../../../layers/rules/shared/utils/controlRoom'
+import { CORRECTIVE_RULES } from '../../../layers/rules/shared/utils/correctiveAction'
 import { HOST_CHARGE_RULES, HOST_PAY_RULES } from '../../../layers/booking/shared/utils/hostPayRules'
 import { PARTNER_PAYOUT_RULES } from '../../../layers/booking/shared/utils/partnerPayoutRules'
 import { COMPANY_RULES } from '../../../layers/booking/shared/utils/companyRules'
@@ -124,9 +128,9 @@ describe('a host\'s own rules (#658)', () => {
 
 describe('every group of rules', () => {
   it('every group is registered for System, under its own key', () => {
-    expect(Object.keys(RULE_GROUPS).sort()).toEqual([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, KEEP_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, HUNT_RULES, AROUND_RULES, AROUND_HOST_RULES, ORGANISER_RULES, SCOUT_RULES, PACK_RULES, ATLAS_RULES, PIPELINE_RULES, SALES_DESK_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, PERCENT_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, HOST_CHARGE_RULES, COMPANY_RULES, REFUND_RULES, RETENTION_RULES, ACTIVITY_KEEP_RULES, ACTIVITY_ALERT_RULES, MESSAGE_RULES, IN_STAY_RULES, RATING_RULES, PLAYBOOK_RULES, APPROVAL_RULES, CONTROL_ROOM_RULES, ...Object.values(AI_DESK_RULES)].map(g => g.key).sort())
+    expect(Object.keys(RULE_GROUPS).sort()).toEqual([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PLACE_RULES, PICKUP_RULES, DECK_RULES, KEEP_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, HUNT_RULES, AROUND_RULES, AROUND_HOST_RULES, ORGANISER_RULES, SCOUT_RULES, PACK_RULES, VERIFY_RULES, ATLAS_RULES, PIPELINE_RULES, SALES_DESK_RULES, TRIP_DAY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, PERCENT_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, HOST_CHARGE_RULES, COMPANY_RULES, REFUND_RULES, RETENTION_RULES, ACTIVITY_KEEP_RULES, ACTIVITY_ALERT_RULES, MESSAGE_RULES, IN_STAY_RULES, RATING_RULES, PLAYBOOK_RULES, APPROVAL_RULES, CONTROL_ROOM_RULES, CORRECTIVE_RULES, ...Object.values(AI_DESK_RULES)].map(g => g.key).sort())
   })
-  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, KEEP_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, HUNT_RULES, AROUND_RULES, AROUND_HOST_RULES, ORGANISER_RULES, SCOUT_RULES, PACK_RULES, ATLAS_RULES, PIPELINE_RULES, SALES_DESK_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, PERCENT_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, HOST_CHARGE_RULES, COMPANY_RULES, REFUND_RULES, IN_STAY_RULES, MESSAGE_RULES, RETENTION_RULES, RATING_RULES, PLAYBOOK_RULES, APPROVAL_RULES, CONTROL_ROOM_RULES, ...Object.values(AI_DESK_RULES)]) {
+  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PLACE_RULES, PICKUP_RULES, DECK_RULES, KEEP_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, HUNT_RULES, AROUND_RULES, AROUND_HOST_RULES, ORGANISER_RULES, SCOUT_RULES, PACK_RULES, VERIFY_RULES, ATLAS_RULES, PIPELINE_RULES, SALES_DESK_RULES, TRIP_DAY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, PERCENT_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, HOST_CHARGE_RULES, COMPANY_RULES, REFUND_RULES, IN_STAY_RULES, MESSAGE_RULES, RETENTION_RULES, RATING_RULES, PLAYBOOK_RULES, APPROVAL_RULES, CONTROL_ROOM_RULES, ...Object.values(AI_DESK_RULES), CORRECTIVE_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
       expect(checkRules(g, g.defaults)).toEqual({ settings: g.defaults })
       expect(Object.keys(g.defaults).sort()).toEqual(g.fields.map(f => f.key).sort())

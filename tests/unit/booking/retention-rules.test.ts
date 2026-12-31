@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkRules, eraAt } from '../../../layers/shared/shared/utils/ruleSettings'
 import { periodsOfVersion, periodWords, PRIVACY_QUOTES, privacyVersion, RETENTION_DEFAULTS, RETENTION_RULES } from '../../../layers/booking/shared/utils/retentionRules'
+import { PLACE_COMPANY_IDS } from '../../../layers/catalogue/shared/utils/places'
 import { PRIVACY_VERSION, versionFor } from '../../../layers/themes/shared/utils/wording'
 
 describe('the periods', () => {
@@ -37,6 +38,15 @@ describe('the privacy notice\'s version', () => {
     const before = versionFor('privacy-2026-12-15-0123abcd', { guestMonths: 12, albumMonths: 13, planDays: 60, linkDays: 60, linkMinDays: 14, conciergeDays: 30 }, { guestMonths: 24 })
     const eras = [{ rules: RETENTION_DEFAULTS }, { rules: { ...RETENTION_DEFAULTS, guestMonths: 12 } }]
     expect(periodsOfVersion(eras, before)?.guestMonths).toBe(12)
+  })
+  it('is another for each map company, and still names the periods agreed to (D468)', () => {
+    const short = { ...RETENTION_DEFAULTS, guestMonths: 12 }
+    expect(privacyVersion(RETENTION_DEFAULTS, null)).toBe(PRIVACY_VERSION)
+    expect(privacyVersion(RETENTION_DEFAULTS, 'google')).toBe(`${PRIVACY_VERSION}-google`)
+    expect(privacyVersion(short, 'mapbox')).toBe(`${privacyVersion(short)}-mapbox`)
+    const eras = [{ rules: RETENTION_DEFAULTS }, { rules: short }]
+    for (const c of PLACE_COMPANY_IDS) expect([RETENTION_DEFAULTS, short].map(r => periodsOfVersion(eras, privacyVersion(r, c))?.guestMonths), c).toEqual([24, 12])
+    expect(periodsOfVersion(eras, `${PRIVACY_VERSION}-nobody`)).toBeNull()
   })
   it('doesn\'t move with testers\' screenshots, which it doesn\'t mention', () => {
     expect(privacyVersion({ ...RETENTION_DEFAULTS, evidenceUnusedDays: 5, evidenceReviewedDays: 90 })).toBe(PRIVACY_VERSION)

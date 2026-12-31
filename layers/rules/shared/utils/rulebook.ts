@@ -327,7 +327,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R23', area: 'atlas', name: 'Something to do in every open area',
-    waits: '#1109',
     measure: 'atlas_coverage', measures: 'Experiences found, and experiences a guest can book, for each open area and kind.',
     limits: [
       { key: 'located', kind: 'number', label: 'Found, at least', unit: 'count', min: 1, max: 50 },
@@ -369,29 +368,32 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { by: 18 * 60, pageAt: 20 * 60 },
     cross: s => Number(s.pageAt) <= Number(s.by) ? 'The call comes after the time to confirm by.' : null,
     checked: 'daily', checkedWords: 'at the time to confirm by', response: 'Ask the partner again by message and by phone, and line up another.',
-    level: [on('level', 'A stop with no yes', 2)], owner: PLATFORM_OWNER
+    level: [on('level', 'A stop with no yes', 2)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Once their playbooks are switched on: the partner is asked again by message until it answers, and whoever is on duty is called, with who could stand in, at the rule\'s level', code: 'layers/tripdays/server/utils/chasers.ts', decision: 'D474' }]
   },
   {
     id: 'R27', area: 'days', name: 'Drivers\' details on the morning',
-    waits: '#1112',
-    measure: 'driver_details_by', measures: 'Today\'s pick-ups with no driver\'s name, phone or car.',
+    measure: 'driver_details_by', measures: 'Today\'s pick-ups still to come whose guest hasn\'t the driver\'s name, phone and car.',
     limits: [
       { key: 'by', kind: 'number', label: 'With the guest by', unit: 'time', min: 5 * 60, max: 12 * 60, step: 15 },
-      { key: 'checkAt', kind: 'number', label: 'Checked at', unit: 'time', min: 5 * 60, max: 12 * 60, step: 15 }
+      { key: 'checkAt', kind: 'number', label: 'Checked at', unit: 'time', min: 5 * 60, max: 12 * 60, step: 15 },
+      { key: 'eveAt', kind: 'number', label: 'For a start before then, checked the evening before at', unit: 'time', min: 12 * 60, max: 22 * 60, step: 15 },
+      { key: 'eveCallAt', kind: 'number', label: '…and whoever is on duty called at', unit: 'time', min: 12 * 60, max: 23 * 60, step: 15 }
     ],
-    defaults: { by: 8 * 60, checkAt: 7 * 60 + 30 },
-    cross: s => Number(s.checkAt) >= Number(s.by) ? 'It is checked before the details are due.' : null,
+    defaults: { by: 8 * 60, checkAt: 7 * 60 + 30, eveAt: 18 * 60, eveCallAt: 20 * 60 },
+    cross: s => Number(s.checkAt) >= Number(s.by) ? 'It is checked before the details are due.' : Number(s.eveCallAt) <= Number(s.eveAt) ? 'The call comes after the evening\'s check.' : null,
     checked: 'daily', checkedWords: 'at the time set', response: 'Ask the driver\'s company for them and tell the guest they are coming.',
-    level: [on('level', 'A pick-up without them', 2)], owner: PLATFORM_OWNER
+    level: [on('level', 'A pick-up without them', 2)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Once their playbooks are switched on: whoever runs the pick-up is asked, the guest is sent the details, and whoever is on duty is called when they don\'t come, at the rule\'s level', code: 'layers/tripdays/server/utils/chasers.ts', decision: 'D474' }]
   },
   {
     id: 'R28', area: 'days', name: 'Someone answers when it goes wrong',
-    waits: '#1113',
     measure: 'incident_first_response', measures: 'Minutes from an incident being reported to a person answering.',
     limits: [{ key: 'minutes', kind: 'number', label: 'Within', unit: 'minutes', min: 1, max: 120 }],
     defaults: { minutes: 15 },
     checked: 'live', response: 'Call the next person on the duty roster, and prepare any refund or make-good for approval.',
-    level: [on('level', 'Nobody has answered', 2), on('moneyLevel', 'Money to give back', 3)], owner: PLATFORM_OWNER
+    level: [on('level', 'Nobody has answered', 2), on('moneyLevel', 'Money to give back', 3)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Whoever is on duty is called as it is reported, and once its playbook is switched on again when nobody has answered in time, at the rule\'s level. A refund beyond the terms always waits in System → Approvals', code: 'layers/tripdays/server/utils/incidents.ts', decision: 'D476' }]
   },
   {
     id: 'R29', area: 'days', name: 'Ask how it was, and answer',
@@ -497,7 +499,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R37', area: 'risk', name: 'Fixes finished on time',
-    waits: '#1126',
     measure: 'capa_clocks', measures: 'Each fix against its clocks: contained, cause found, closed, checked again.',
     limits: [
       { key: 'containHours', kind: 'number', label: 'Contained within', unit: 'hours', min: 1, max: 168 },
@@ -509,7 +510,8 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { containHours: 24, causeDays: 7, closeDays: 30, checkDays: 60, overdue: 5 },
     cross: s => Number(s.causeDays) > Number(s.closeDays) || Number(s.closeDays) > Number(s.checkDays) ? 'The clocks run in order: cause, closed, checked again.' : null,
     checked: 'daily', response: 'Tell the owner which fixes are late and at which step.',
-    level: [on('level', 'A clock run out, or too many late', 1)], owner: PLATFORM_OWNER
+    level: [on('level', 'A clock run out, or too many late', 1)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Every corrective action keeps to these clocks, and its owner is told once when it runs past one.', code: 'layers/rules/server/utils/correctiveActionLook.ts', decision: 'D478', whole: true }]
   },
   {
     id: 'R38', area: 'risk', name: 'Risks looked at, papers renewed',
@@ -521,6 +523,18 @@ export const RULEBOOK: BusinessRule[] = [
     defaults: { reviewDays: 35, lapseDays: 30 },
     checked: 'daily', response: 'Open a task for the owner with the risk or the paper and its day.',
     level: [on('level', 'A review or a paper due', 1)], owner: PLATFORM_OWNER
+  },
+  {
+    id: 'R39', area: 'money', name: 'What finding places may cost',
+    measure: 'place_lookups', measures: 'Look-ups asked of a map company this month: what a guest typed, a place they chose, and each road.',
+    limits: [
+      { key: 'lookups', kind: 'number', label: 'A month, at most', unit: 'count', min: 0, max: 1_000_000 },
+      { key: 'address', kind: 'number', label: 'From one address in a day, at most', help: 'So nobody can use up everyone\'s month. Phones on one network can share an address.', unit: 'count', min: 10, max: 100_000 }
+    ],
+    defaults: { lookups: 10_000, address: 500 },
+    checked: 'live', response: 'Our own list of towns and the straight line answer until next month or until the limit is raised, and the owner is told.',
+    level: [on('level', 'This month\'s look-ups used up', 1)], owner: PLATFORM_OWNER,
+    built: [{ what: 'No look-up past the limit reaches a map company: our own list answers. OpenStreetMap on our own server isn\'t counted', code: 'layers/catalogue/server/utils/placeService.ts', decision: 'D467', whole: true }]
   }
 ]
 

@@ -59,7 +59,7 @@ const WORDS = new Set([
   // What a scout's photo is of (#1103)
   'photo', 'licence', 'insurance',
   // Why, when code decided it
-  'full_refund', 'late_payment', 'overpaid', 'partner_declined', 'partner_timeout', 'timeout', 'applicant_removed', 'retention', 'request', 'closed', 'too_many',
+  'full_refund', 'late_payment', 'overpaid', 'partner_declined', 'partner_timeout', 'timeout', 'applicant_removed', 'retention', 'request', 'closed', 'too_many', 'cut_off',
   'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed', 'day_started', 'unpaid', 'found', 'none',
   // What becomes of someone reported in People around (#982)
   'back', 'off',
@@ -75,14 +75,22 @@ const WORDS = new Set([
   'approach', 'follow_up',
   // An AI desk: its switch, why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093), and a task it left on purpose (#1200)
   'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
+  // Who finds places and roads (#1270)
+  'builtin', 'osm', 'mapbox', 'google',
   // The atlas: how far an experience has come, who told us, and what made two entries one (#1109)
   'heard', 'located', 'verified', 'tried', 'bookable', 'tip', 'lead', 'office', 'catalogue', 'phone', 'name', 'person',
+  // Which check a scout's pack was sent back from (#1106); `passed` is below
+  'call', 'test',
   // What became of a rule's task (#1089): RUN_STATUSES in server/database/schema/rules.ts
   'open', 'waiting', 'acting', 'done', 'passed', 'nothing', 'undone',
   // …and of what waited for a yes (#1090): APPROVAL_STATUSES beside it
   'doing', 'approved', 'unsure', 'withdrawn',
   // Why a measure over its limit has no number (WHY_NOT in layers/rules/shared/measures/sums.ts)
   'refunds_over_sales',
+  // What whoever is on duty was called about, and how they took it (#1112)
+  'stop_unconfirmed', 'driver_missing', 'incident', 'driver', 'page',
+  // What went wrong on a trip, and whose doing it was (#1113): INCIDENT_KINDS, INCIDENT_FAULTS
+  'medical', 'partner_no_show', 'vehicle_breakdown', 'weather', 'late_guest', 'complaint', 'partner', 'us', 'guest', 'nobody',
   // What needed a person (server/database/schema/alerts.ts)
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])
@@ -103,6 +111,8 @@ const FACTS: Record<string, FactKind[]> = {
   desk: ['slug'], prompt: ['slug'], promptVersion: ['count'], model: ['slug'], tool: ['slug'], calls: ['count'],
   // A rule's playbook and why it ran (#1089, D449): the rule and its measure by name, the number and the limit it was over, in the measure's own unit
   rule: ['slug'], playbook: ['slug'], measure: ['slug'], level: ['count'], value: ['amount'], limit: ['amount'],
+  // A trip-day incident: its step by its short name (#1113)
+  incident: ['id'], step: ['slug'], minutes: ['count'],
   // A scout's prospect: its area, and what it offers (#1102)
   area: ['id'], category: ['slug'], metres: ['count'],
   // An atlas entry: who told us, and the one it was merged into (#1109)
@@ -205,7 +215,7 @@ export function activityAction(action: string): string {
 const KIND_OF: Record<string, ActivityKind> = {
   booking: 'booking', company: 'booking', referral: 'booking', rating: 'booking',
   product: 'product', schedule: 'product', trail: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product',
-  rules: 'settings', risk: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
+  tripdays: 'booking', incident: 'booking', rules: 'settings', risk: 'settings', corrective: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
   auth: 'team', brand: 'team', organiser: 'team', org: 'team', profile: 'team', user: 'team', application: 'team', created_by_platform: 'team', host_requested: 'team', kind_changed: 'team', change_email: 'team',
   reset_password: 'message', verification: 'message', change_email_link: 'message', change_email_notice: 'message', in_stay_order_late: 'message'
 }

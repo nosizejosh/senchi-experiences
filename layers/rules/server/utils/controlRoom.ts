@@ -22,6 +22,7 @@ import {
   type ControlAsk, type ControlLimits, type ControlLine, type ControlPart, type ControlRoomRules, type ControlState
 } from '../../shared/utils/controlRoom'
 import { riskNames, riskTasksWaiting, theRegister } from './riskRegister'
+import { correctiveWaiting } from './correctiveActionMeasure'
 import { ruleLimitsOn, rulesOn, theRulebook } from './rulebook'
 
 /**
@@ -136,17 +137,19 @@ export interface ControlTask { label: string, to: string }
 /**
  * What a rule has already opened for a person: the tasks and approvals its
  * tile leads to. Work an AI desk couldn't do because it was at its cap waits
- * in System → AI desks, and a review or a paper that is due under Risks (D448).
+ * in System → AI desks, a review or a paper that is due under Risks (D448), and
+ * the corrective actions open, late and come back in their own page (D478).
  * The playbooks (#1089) and the approvals inbox (#1090) add theirs
  * here, by the rule's id, and nothing else has to change.
  */
 export async function controlRoomTasks(): Promise<Record<string, ControlTask[]>> {
   const [w] = await getAdminDB().select({ n: sql<number>`count(*)::int` }).from(aiDeskTask).where(and(isNull(aiDeskTask.doneAt), eq(aiDeskTask.why, 'over_cap')))
   const waiting = w!.n
-  const { reviews, papers } = await riskTasksWaiting()
+  const [{ reviews, papers }, fixes] = await Promise.all([riskTasksWaiting(), correctiveWaiting()])
   const due = [reviews ? `${reviews} ${reviews === 1 ? 'risk' : 'risks'} to review` : '', papers ? `${papers} ${papers === 1 ? 'paper' : 'papers'} to renew` : ''].filter(Boolean).join(', ')
   return {
     ...(waiting ? { R32: [{ label: waiting === 1 ? '1 piece of AI work waits for a person' : `${waiting} pieces of AI work wait for a person`, to: 'ai-desks' }] } : {}),
+    ...(fixes ? { R37: [{ label: fixes, to: 'corrective-actions' }] } : {}),
     ...(due ? { R38: [{ label: due, to: 'control-room#risks' }] } : {})
   }
 }

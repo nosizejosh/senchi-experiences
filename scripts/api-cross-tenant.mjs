@@ -439,6 +439,10 @@ try {
   for (const path of [`${pBase}/home`, `${pBase}/trips`, `${pBase}/money`, `${pBase}/statement?host=${senchi.id}&month=2027-01&format=csv`]) {
     r = await b.call('GET', path); check(r.status === 403 && !r.text.includes(made.bookingCode), `GET ${path} as host B's owner → 403 (got ${r.status})`)
   }
+  // Who is driving (#1112, D474): another organisation's owner neither reads nor says it
+  const aDriver = { name: 'Kofi Check', phone: '024 000 0086', car: 'White Hiace' }
+  r = await b.call('GET', `${pBase}/drivers`); check(r.status === 403 && !r.text.includes(made.bookingCode), `read Senchi's partner's pick-ups → 403 (got ${r.status})`)
+  r = await b.call('PUT', `${pBase}/drivers/${made.lineId}`, aDriver); check(r.status === 403, `say who drives one → 403 (got ${r.status})`)
   // Where a partner is paid (#67, D290): another organisation's owner neither reads nor changes it
   r = await b.call('GET', `${pBase}/payout-details`); check(r.status === 403 && !r.text.includes('hint'), `read where Senchi's partner is paid → 403 (got ${r.status})`)
   r = await b.call('PUT', `${pBase}/payout-details`, { name: 'Taken over', phone: '0240000000', network: 'MTN' }); check(r.status === 403, `change where Senchi's partner is paid → 403 (got ${r.status})`)
@@ -508,6 +512,7 @@ try {
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/move`, { answer: 'yes' }); check(r.status === 404, `answer a weather move on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/status`, { kind: 'boarding' }); check(r.status === 404, `tap a status on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/lines/${made.lineId}/contact`); check(r.status === 404 && !r.text.includes('+233'), `read the guest's number on it under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('PUT', `/api/partner/${bSlug}/drivers/${made.lineId}`, aDriver); check(r.status === 404, `say who drives it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/trails/${sProduct.id}`); check(r.status === 404, `the trail of Senchi's product under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('PUT', `/api/partner/${bSlug}/trails/${sProduct.id}`, aTrail); check(r.status === 404, `writing it there → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}`); check(r.status === 404, `Senchi's partner's stop as a photo set under host B's partner address → 404 (got ${r.status})`)

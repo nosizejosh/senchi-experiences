@@ -104,6 +104,7 @@ const WHOLE: Record<string, [number, string]> = {
   'layers/catalogue/app/pages/admin/[tenant_slug]/catalogue/products/[id].vue': [17, 'nights, days, hours, minutes, km/h, guests, places, bags and seats'],
   'layers/catalogue/app/pages/admin/[tenant_slug]/partner/experiences/[id].vue': [4, 'hours, guests, places'],
   'layers/catalogue/app/pages/admin/[tenant_slug]/system/suggestions.vue': [3, 'points, nights, people'],
+  'layers/field/app/components/VerifyProduct.vue': [3, 'guests and groups'],
   'layers/rules/app/components/RiskPaperSheet.vue': [1, 'months'],
   'layers/trails/app/pages/admin/[tenant_slug]/system/hunts/index.vue': [1, 'teams']
 }

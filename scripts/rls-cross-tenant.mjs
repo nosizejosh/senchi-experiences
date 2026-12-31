@@ -296,6 +296,13 @@ try {
   // What the rules asked or did (#1089, D449): 82Brands' own, whoever's id a row carried: only the server reads it
   for (const org of [A, B]) await client.query(`INSERT INTO rule_run (id, organization_id, playbook, rule_id, level, action, status, crossed, title, will) VALUES ($1, $2, 'rls-check', 'R5', 1, 'raise_flag', 'open', '[]', 'RLS check', 'x')`, [id(), org])
   for (const org of [A, B]) await client.query(`INSERT INTO approval (id, organization_id, kind, input, title, will, why, seal, source, expires_at) VALUES ($1, $2, 'refund', '{}', 'RLS check', 'x', '[]', repeat('0', 64), 'person', now())`, [id(), org])
+  // Who is on duty, who was called and who drives (#1112): numbers of 82Brands' people and of drivers, so only the server reads them
+  for (const org of [A, B]) {
+    await client.query(`INSERT INTO duty_person (id, organization_id, name, phone, position) VALUES ($1, $2, 'RLS check', '+233200000000', 1)`, [id(), org])
+    await client.query(`INSERT INTO duty_day (id, organization_id, on_date, people) VALUES ($1, $2, '1999-01-01', '["x"]')`, [id(), org])
+    await client.query(`INSERT INTO duty_call (id, organization_id, kind, subject, title, what, people, wait_minutes, rounds) VALUES ($1, $2, 'incident', $3, 'RLS check', 'x', '[]', 10, 3)`, [id(), org, `incident:${id()}`])
+    await client.query(`INSERT INTO runbook_version (id, organization_id, kind, version, content, reason) VALUES ($1, $2, 'weather', 1, '{}', 'RLS check')`, [id(), org])
+  }
   await client.query(`INSERT INTO rule_entry (id, organization_id, kind, day, line, amount_pesewas, how) VALUES ($1, $2, 'cost', '2020-01-01', 'tools', 1, 'typed')`, [id(), A])
   // The risk register and its papers (#1125): 82Brands' own, and only the server reads them
   for (const org of [A, B]) {
@@ -304,6 +311,15 @@ try {
     await client.query(`INSERT INTO risk_obligation (id, organization_id, name, kind) VALUES ($1, $2, 'RLS check', 'other')`, [o, org])
     await client.query(`INSERT INTO risk_change (id, organization_id, risk_id, what) VALUES ($1, $2, $3, 'added')`, [id(), org, r])
     await client.query(`INSERT INTO risk_task (id, organization_id, obligation_id, days) VALUES ($1, $2, $3, 1)`, [id(), org, o])
+  }
+  // The corrective actions (#1126, D478): 82Brands' own, and only the server reads them
+  for (const org of [A, B]) {
+    const a = id()
+    await client.query(`INSERT INTO corrective_action (id, organization_id, number, kind, title) VALUES ($1, $2, 999999, 'rule', 'RLS check')`, [a, org])
+    await client.query(`INSERT INTO corrective_action_event (id, organization_id, action_id, round, what) VALUES ($1, $2, $3, 1, 'opened')`, [id(), org, a])
+    await client.query(`INSERT INTO corrective_review (id, organization_id, cause, records) VALUES ($1, $2, 'partner', 3)`, [id(), org])
+    await client.query(`INSERT INTO corrective_rule_day (id, organization_id, rule_id, day, state) VALUES ($1, $2, 'R5', '1999-01-01', 'red')`, [id(), org])
+    await client.query('INSERT INTO corrective_look (organization_id) VALUES ($1)', [org])
   }
   // A tour organiser's page (#892): only the server reads it
   for (const org of [A, B]) await client.query(`INSERT INTO organiser_profile (organization_id, line) VALUES ($1, 'RLS check')`, [org])
@@ -341,9 +357,12 @@ try {
     await client.query(`INSERT INTO field_visit (id, organization_id, prospect_id, scout_id, outcome, visited_at) VALUES ($1, $2, $3, $4, 'met', now())`, [id(), A, prospect, u])
     await client.query(`INSERT INTO field_pack (id, organization_id, prospect_id) VALUES ($1, $2, $3)`, [id(), A, prospect])
     await client.query(`INSERT INTO field_photo (id, organization_id, prospect_id, kind) VALUES ($1, $2, $3, 'licence')`, [id(), A, prospect])
+    // Sent, so the database puts it in the queue (#1106, D456); only the server reads that
+    await client.query(`UPDATE field_pack SET status = 'submitted', submitted_at = now() WHERE prospect_id = $1`, [prospect])
   }
   // The atlas (#1109, D455): an entry for each of those by itself, and one with a contact; only the server reads any
   const atlas = await client.query(`INSERT INTO atlas_entry (id, organization_id, source, name, category, contact_phone) VALUES ($1, $2, 'office', 'RLS check', 'craft', '+233200000000'), ($3, $4, 'office', 'RLS check', 'craft', NULL) RETURNING id`, [id(), A, id(), B])
+  check((await client.query(`SELECT count(*)::int AS n FROM field_verify WHERE organization_id = $1 AND stage = 'call'`, [A])).rows[0].n === 2, 'a pack that is sent waits for its call')
   check((await client.query(`SELECT count(*)::int AS n FROM atlas_entry WHERE organization_id = $1`, [A])).rows[0].n >= 3, 'the atlas has an entry for every prospect')
   await client.query(`INSERT INTO atlas_apart (a, b, organization_id) SELECT least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $3`, [atlas.rows[0].id, atlas.rows[1].id, A])
 
@@ -361,13 +380,26 @@ try {
     ['rule_run', 0, 0, 0, 0],
     ['approval', 0, 0, 0, 0],
     ['rule_entry', 0, 0, 0, 0],
+    ['duty_person', 0, 0, 0, 0],
+    ['duty_day', 0, 0, 0, 0],
+    ['duty_call', 0, 0, 0, 0],
+    ['trip_driver', 0, 0, 0, 0],
+    ['runbook_version', 0, 0, 0, 0],
+    ['trip_incident', 0, 0, 0, 0],
+    ['trip_incident_event', 0, 0, 0, 0],
     ['risk', 0, 0, 0, 0],
     ['risk_obligation', 0, 0, 0, 0],
     ['risk_change', 0, 0, 0, 0],
     ['risk_task', 0, 0, 0, 0],
+    ['corrective_action', 0, 0, 0, 0],
+    ['corrective_action_event', 0, 0, 0, 0],
+    ['corrective_review', 0, 0, 0, 0],
+    ['corrective_rule_day', 0, 0, 0, 0],
+    ['corrective_look', 0, 0, 0, 0],
     ['organiser_profile', 0, 0, 0, 0],
     ['pipeline_lead', 0, 0, 0, 0],
     ['pipeline_quote', 0, 0, 0, 0],
+    ['field_verify', 0, 0, 0, 0],
     ['sales_card', 0, 0, 0, 0],
     ['sales_draft', 0, 0, 0, 0],
     ['sales_batch', 0, 0, 0, 0],

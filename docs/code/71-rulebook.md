@@ -65,12 +65,12 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R20 | Partners paid on time | `partner_paid_days` | At most: 7 days (1 day to 60 days) | Every week | 1 | Measured |
 | R21 | Work for every partner | `bookings_per_partner` | A month, at least: 2 (1 to 50) | Every month | 1 | Measured |
 | R22 | What it costs to try one | `cost_per_tested_experience` | Each, at most: GH₵400 (GH₵50 to GH₵10,000); Packs right first time, at least: 90% (10% to 100%) | Every month | 1 | Pending a measure |
-| R23 | Something to do in every open area | `atlas_coverage` | Found, at least: 3 (1 to 50); Bookable, at least: 1 (1 to 50) | Every week | 2 | Pending a measure |
+| R23 | Something to do in every open area | `atlas_coverage` | Found, at least: 3 (1 to 50); Bookable, at least: 1 (1 to 50) | Every week | 2 | Measured |
 | R24 | Tips get an answer | `tip_verdict_days` | At most: 7 days (1 day to 60 days) | Every day | 2 | Pending a measure |
 | R25 | Tips worth paying for | `tip_bad_share` | Wrong or made up, at most: 15% (1% to 100%); Rewards for one spotter a month, at most: Not set (Not set to GH₵20,000) | Each time, when a tip is judged | 2 | Pending a measure |
-| R26 | Every stop confirmed the day before | `stops_confirmed_by` | All confirmed by: 18:00 (12:00 to 22:00); Call the owner at: 20:00 (12:00 to 23:00) | Every day, at the time to confirm by | 2 | Measured |
-| R27 | Drivers' details on the morning | `driver_details_by` | With the guest by: 08:00 (05:00 to 12:00); Checked at: 07:30 (05:00 to 12:00) | Every day, at the time set | 2 | Pending a measure |
-| R28 | Someone answers when it goes wrong | `incident_first_response` | Within: 15 minutes (1 minute to 120 minutes) | As it happens | 2, 3 | Pending a measure |
+| R26 | Every stop confirmed the day before | `stops_confirmed_by` | All confirmed by: 18:00 (12:00 to 22:00); Call the owner at: 20:00 (12:00 to 23:00) | Every day, at the time to confirm by | 2 | Partly built |
+| R27 | Drivers' details on the morning | `driver_details_by` | With the guest by: 08:00 (05:00 to 12:00); Checked at: 07:30 (05:00 to 12:00); For a start before then, checked the evening before at: 18:00 (12:00 to 22:00); …and whoever is on duty called at: 20:00 (12:00 to 23:00) | Every day, at the time set | 2 | Partly built |
+| R28 | Someone answers when it goes wrong | `incident_first_response` | Within: 15 minutes (1 minute to 120 minutes) | As it happens | 2, 3 | Partly built |
 | R29 | Ask how it was, and answer | `review_reply`, `review_asked` | A review answered within: 48 hours (1 hour to 168 hours) | Every day | 2, 3 | Partly built |
 | R30 | Gates to the next stage | `gates` | G1: paid bookings: 40 (1 to 10,000); G1: company days: 4 (0 to 1,000); G1: ratings: 20 (0 to 10,000); G1: kept of guest spend: 20% (1% to 60%); G2: months above break-even: 3 months (1 month to 24 months); G2: partners tried in person: 25 (1 to 1,000); G2: company accounts: 12 (0 to 1,000); G3: sales a month: GH₵400,000 (GH₵10,000 to GH₵100,000,000); G3: run without the owner for: 30 days (1 day to 365 days) | Every week | 0 | Partly measured |
 | R31 | When to stop and think again | `stop_rules` | First stop date: 30 Sept 2027; …with fewer paid bookings than: 40 (1 to 10,000); …or fewer company days than: 4 (0 to 1,000); Second stop date: 30 Jun 2028; Any quarter keeping under: 18% (1% to 60%); …or with cash for fewer months than: 1 month (1 month to 12 months) | Every week | 1 | Partly built |
@@ -79,8 +79,9 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R34 | AI uses only its own tools | `agent_actions` | none: yes or no | As it happens | block | Blocked in code |
 | R35 | Personal data stays in | `personal_data` | none: yes or no | Each time, on every send | block | Partly built |
 | R36 | Leaning on one channel | `channel_dependency` | One outside channel, at most: 30% (5% to 100%); Direct, at least: 60% (0% to 100%) | Every week | 1 | Measured |
-| R37 | Fixes finished on time | `capa_clocks` | Contained within: 24 hours (1 hour to 168 hours); Cause found within: 7 days (1 day to 60 days); Closed within: 30 days (1 day to 180 days); Checked again at: 60 days (1 day to 365 days); Late at once, at most: 5 (0 to 100) | Every day | 1 | Pending a measure |
+| R37 | Fixes finished on time | `capa_clocks` | Contained within: 24 hours (1 hour to 168 hours); Cause found within: 7 days (1 day to 60 days); Closed within: 30 days (1 day to 180 days); Checked again at: 60 days (1 day to 365 days); Late at once, at most: 5 (0 to 100) | Every day | 1 | Built |
 | R38 | Risks looked at, papers renewed | `risk_review` | Every risk reviewed in the last: 35 days (7 days to 365 days); Say so before one lapses by: 30 days (1 day to 180 days) | Every day | 1 | Measured |
+| R39 | What finding places may cost | `place_lookups` | A month, at most: 10,000 (0 to 1,000,000); From one address in a day, at most: 500 (10 to 100,000) | As it happens | 1 | Built |
 
 ## The measures (D431)
 
@@ -91,9 +92,9 @@ One function for each measure in `layers/rules/server/measures/work.ts`, listed 
 | **Whose** | 82Brands' rows are the whole platform's. `hosts: true` works one out for each host too (what is kept, refunds) |
 | **Over dates** | Worked out at 06:37 Accra time, after Monday's payout list, to the end of the day before. Worked out again for the 35 days before that and for the ends of the last 12 months, so a late refund or a write-off months on still shows |
 | **First answer stands** (`once`) | R11, R12, R15, R19, R21 and the partners and companies in R30: what they read changes later without anyone correcting it (people are forgotten 60 days after a group's trip, a product is taken off sale, a partner leaves, a quote is sent again). A day that has a value keeps it |
-| **As of now** (`now: true`) | R6, R9, R13, R14, R17, R26, R32, R33 and R38: read each hour for today. A past day of these is what was read then, and can't be worked out again |
+| **As of now** (`now: true`) | R6, R9, R13, R14, R17, R26, R27, R28, R32, R33, R37, R38 and R39: read each hour for today. A past day of these is what was read then, and can't be worked out again |
 | **A setting it reads** | As it was on the day (`ruleLimitsOn()`, `rulesOn()`), so changing one never rewrites the past |
-| **`part`** | `''` is the whole (the largest, or the fewest, where each has its own); else `partner:<id>`, `company:<id>`, `product:<id>`, `channel:<source>`, or a word (`guests`, `direct`, `g1_kept`) |
+| **`part`** | `''` is the whole (the largest, or the fewest, where each has its own); else `partner:<id>`, `company:<id>`, `product:<id>`, `channel:<source>`, `stop:<booking line>` (R26, R27; `late:` is one on its own day, `early:` tomorrow's pick-up before R27's time), `incident:<id>` (R28, one nobody has answered), or a word (`guests`, `direct`, `g1_kept`) |
 | **`value`, `unit`** | A whole number. `bp` is hundredths of a percent, `hundredths` of a star, a trip or a month |
 | **`top`, `bottom`** | What a share is of, so a person can check it against Reports |
 | **`why`** | Set exactly when there is no value (a database check): a word from `WHY_NOT` in `layers/rules/shared/measures/sums.ts` |

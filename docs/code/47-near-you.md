@@ -84,9 +84,18 @@ Design: the "Near you says where you are (#889)" row of the canvas, B.
 
 **Credits.** Natural Earth asks for none; GeoNames is CC BY 4.0. Both are named under the map.
 
+## Places and real roads (#1270, D467)
+
+With a map company chosen in System → Planner, typing also finds landmarks, hotels and addresses, and Home's cards and the sheet's road use minutes by the real road. All of it is [79 Places and roads](79-places.md). What changes here:
+
+- `NearFrom` gains `spot` (a landmark, hotel or address: "You, at Accra Mall") and `visit` (a place whose company doesn't let it be kept, or shown on our map: the phone remembers the nearest town instead).
+- `byTravel(…, known)` takes minutes by slug and falls back to `travelMinutes()`; `roadStops()` uses the minutes a card already has, so the road and the cards always agree.
+- The /near pages and the planner keep the estimate for now.
+- The public API and the MCP tools take the same places as `near` (D469, [31](31-public-api.md)): `layers/catalogue/server/utils/nearQuery.ts`.
+
 ## Privacy
 
-The phone's place never leaves the phone: it is rounded, named from our own list and kept in `localStorage` with that name, and the sorting happens in the browser. No maps or geocoding service is called; `scripts/flow-check.mjs` reads every request after **Near me** for the place or its name.
+With our own list, the default, the phone's place never leaves the phone: it is rounded, named from our own list and kept in `localStorage` with that name, and the sorting happens in the browser. No maps or geocoding service is told of it; `scripts/flow-check.mjs` reads every request after **Near me** for the place or its name. **When a map company is chosen** (D467), a place that is typed goes to our server, and so does the rounded area, for the road from it, if the sheet named that company before the tap (D468). The privacy notice then says so, names the company and has its own version.
 
 ## Checks
 

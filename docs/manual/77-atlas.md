@@ -22,8 +22,8 @@ Areas are opened in **System → Scouts**. The first is **Senchi to Akosombo**.
 | --- | --- |
 | Heard of | We know its name |
 | Located | It has a pin, and somebody to ask |
-| Verified | A scout talked to them and sent the pack, or you checked it yourself |
-| Tried | Somebody went, and the verdict was **Good to sell** |
+| Verified | We rang them about a scout's pack and it was right ([Packs to check](78-packs-to-check.md)), or you checked it yourself |
+| Tried | Somebody went, and the verdict was **Good to sell**, or the test of a scout's pack passed |
 | Bookable | Guests can book it today |
 
 You never choose a stage. It moves when you fill in what it waits for, and the line under the name says what that is. Taken off sale, it goes back by itself to what the rest of its page says.

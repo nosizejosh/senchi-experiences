@@ -32,7 +32,7 @@ Where guests' ratings show beyond the product's own page (#774, D464): the stays
 ### A5. The public API · 2 min · guest
 **Steps:** Open `/api/v1/experiences/test-gorge-walk`, then `/api/v1/openapi.json`.
 
-**Expected:** `"rating":{"average":4.3,"count":3}` and no guest's words. The version is 1.7.0.
+**Expected:** `"rating":{"average":4.3,"count":3}` and no guest's words. The version in `/api/v1/openapi.json` is 1.7.0 or later.
 
 ### A6. With a screen reader · 3 min · guest
 **Steps:** On the partner's page, read the walk's line.

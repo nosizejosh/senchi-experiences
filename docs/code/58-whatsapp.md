@@ -65,6 +65,11 @@ Written once in `layers/messaging/shared/utils/templates.ts`, all in English and
 | `partner_move` | partner | Because of the forecast, a {{name}} guest asks to move {{1}} on {{2}} from {{3}} to {{4}}. {{5}} This is booking {{6}}. Nothing changes unless you say yes: tap Yes or No. | A guest asks to move a stop to another departure the same day, for the weather |
 | `partner_change` | partner | Because of the forecast, a {{name}} guest asks for {{1}}. {{2}} This is booking {{3}}. Nothing changes until everyone involved says yes: tap Yes or No. | A guest asks for the next day, one more night or an indoor stop instead, for the weather |
 | `team_alert` | team | An alert from {{name}}: {{1}}. {{2}} Open it to see what to do next. | Money needs a person, something on Today turns red, a partner's licence runs out or an occasion loses a product |
+| `partner_chase` | partner | We still need your answer for {{name}}: {{1}}, {{2}}, {{3}}. Please answer by {{4}}, Ghana time, so the guest knows their day is safe. This is booking {{5}}; tap Yes or No. | A stop tomorrow still has no answer at R26's time, then every hour, three times at most; or somebody on duty taps Ask again |
+| `driver_ask` | partner | A {{name}} pick-up needs its driver: {{1}}, {{2}}, {{3}}. Please send the driver's name, phone number and car by {{4}}, Ghana time. This is booking {{5}}; add them with the button below. | A pick-up has no driver at R27's time; or somebody on duty asks |
+| `driver_details` | guest | Your driver for your {{name}} trip on {{1}} is {{2}}, phone {{3}}, in {{4}}. Pick-up is {{5}}. Your booking is {{6}}, and its page has the plan. | Their driver is entered or changed: at once from the day before, else that evening |
+| `trip_news` | guest | News about your {{name}} trip, booking {{1}}: {{2}} A person is looking after it, and the details are on your booking page. | Something went wrong on a trip day, and whoever is on duty writes to the guest |
+| `duty_page` | team | You're on duty for {{name}}: {{1}}. {{2}} Tap I've got it, or the next person is called in {{3}} minutes. | A stop or a driver is still missing, for whoever is on duty |
 
 ## Messages that came with WhatsApp (D300)
 

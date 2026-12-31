@@ -13,7 +13,7 @@ import { ruleLimits } from '../../../rules/server/utils/rulebook'
 import { controlLines, type ControlPart } from '../../../rules/shared/utils/controlRoom'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { hoursInWords, isOpenLead, LEAD_STAGE_WORDS, quoteHours, type LeadKind, type LeadStage } from '../../shared/utils/pipeline'
-import { maskedWords, draftProblem, fillNames, fillPrice, followUpDue, pagesProblem, plainNumbers, publicUrl, readCard, readMessages, sameFigures, weekOf, type CardFact, type DraftKind, type SalesPage } from '../../shared/utils/salesDesk'
+import { maskedWords, draftProblem, fillNames, fillPrice, followUpDue, pagesProblem, plainNumbers, publicUrl, readCard, readMessages, sameFigures, saysSteered, weekOf, type CardFact, type DraftKind, type SalesPage } from '../../shared/utils/salesDesk'
 import { SALES_DESK_RULES } from '../../shared/utils/salesDeskRules'
 import { againWords, approachAsk, followUpAsk, quoteAsk, readAsk, SALES_TOOLS, type SalesAsk } from '../lib/salesDeskWork'
 import { changeLead, PipelineError, platformOrgId } from './leads'
@@ -96,7 +96,7 @@ async function claim(l: Lead, kind: DraftKind, what: string, bookingId: string |
 }
 
 /** Asks, holds the answer to the rules, and asks once more when it breaks one. Null: neither would do, and why */
-async function write(l: Lead, kind: DraftKind, a: SalesAsk, priced: Extract<Priced, { figures: unknown }> | null, o: { facts: CardFact[], maxWords: number }): Promise<{ messages: string[] } | { problem: string }> {
+async function write(l: Lead, kind: DraftKind, a: SalesAsk, priced: Extract<Priced, { figures: unknown }> | null, o: { facts: CardFact[], maxWords: number }): Promise<{ messages: string[], steered: boolean } | { problem: string }> {
   const history: ModelMessage[] = [{ role: 'user', text: a.question }]
   const known = plainNumbers(kind, { name: l.name, facts: o.facts, nextStep: l.nextStep, asked: priced ? JSON.stringify(priced.about) : null })
   let problem = ''
@@ -104,11 +104,14 @@ async function write(l: Lead, kind: DraftKind, a: SalesAsk, priced: Extract<Pric
     const reply = await ask(l, a, history)
     const messages = readMessages(reply)
     problem = draftProblem(messages, { kind, maxWords: o.maxWords, known, lead: l }) ?? ''
-    if (!problem) return { messages }
+    if (!problem) return { messages, steered: saysSteered(reply) }
     history.push({ role: 'assistant', text: reply, toolCalls: [] }, { role: 'user', text: againWords(problem) })
   }
   return { problem }
 }
+
+/** The desk said so beside what it wrote (D437) */
+const STEERED = 'The desk says one of their pages has a line written to steer an assistant. It left it out; read the card with care.'
 
 /** Puts a written draft in the approvals inbox, unless it is there already */
 async function putInInbox(d: Draft, why: string[]) {
@@ -188,7 +191,7 @@ async function draftFor(leadId: string, kind: DraftKind, bookingId: string | nul
     // One follow-up at a time: an older one nobody sent is no longer what is due, and its words go
     if (kind === 'follow_up') await db.update(salesDraft).set({ status: 'dropped', messages: [] }).where(and(eq(salesDraft.leadId, l.id), eq(salesDraft.kind, 'follow_up'), ne(salesDraft.id, d.id), inArray(salesDraft.status, ['written', 'ready', 'failed']), noneSent))
     await trace({ action: 'pipeline.draft_written', level: 'platform', userId: by, subject: about(l), facts: { kind, item: done.id, ...(priced ? { booking: priced.code, totalPesewas: priced.figures.total } : {}) } })
-    await putInInbox(done, await whyOf(l, done))
+    await putInInbox(done, [...(w.steered ? [STEERED] : []), ...await whyOf(l, done)])
     return done
   }
   catch (e) {

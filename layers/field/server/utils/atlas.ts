@@ -1,11 +1,11 @@
-import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
-import { atlasApart, atlasCategory, atlasEntry, fieldArea, fieldPack, fieldPhoto, fieldProspect, fieldVisit, product, user } from '~~/server/database/schema'
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { atlasApart, atlasCategory, atlasEntry, fieldArea, fieldPack, fieldPhoto, fieldProspect, fieldVerify, fieldVisit, product, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { fieldsChanged } from '../../../activity/shared/utils/activity'
 import { ruleLimits } from '../../../rules/server/utils/rulebook'
-import { ATLAS_TEXT, atlasCoverage, atlasFacts, atlasNext, atlasOff, atlasStage, checkAtlas, coverageParts, groupAtlas, sameExperience, type AtlasCategory, type AtlasChange, type AtlasConsent, type AtlasFacts, type AtlasGroup, type AtlasPhotoRights, type AtlasRow, type AtlasSource, type AtlasStage, type AtlasTried } from '../../shared/utils/atlas'
+import { ATLAS_TEXT, atlasCoverage, atlasFacts, atlasNext, atlasOff, atlasStage, checkAtlas, countsAs, coverageParts, groupAtlas, sameExperience, type AtlasCategory, type AtlasChange, type AtlasConsent, type AtlasFacts, type AtlasGroup, type AtlasPhotoRights, type AtlasRow, type AtlasSource, type AtlasStage, type AtlasTried } from '../../shared/utils/atlas'
 import { ATLAS_RULES } from '../../shared/utils/atlasRules'
 import type { ProspectStatus, ScoutArea } from '../../shared/utils/scouts'
 import { SCOUT_RULES } from '../../shared/utils/scoutRules'
@@ -41,7 +41,6 @@ async function areasIn(orgId: string, db: Db): Promise<ScoutArea[]> {
 async function readRows(orgId: string, db: Db): Promise<AtlasRow[]> {
   const rows = await db.select({
     e: atlasEntry, p: fieldProspect, k: fieldPack, scout: user.name,
-    visited: sql<boolean>`exists (select 1 from ${fieldVisit} v where v.prospect_id = ${fieldProspect.id} and v.outcome in ('met', 'agreed'))`,
     visitedOn: sql<string | null>`(select max(v.visited_at)::date::text from ${fieldVisit} v where v.prospect_id = ${fieldProspect.id})`,
     product: { id: product.id, slug: product.slug, name: product.name, status: product.status, inStay: product.inStay, testedOn: product.testedOn, lat: product.lat, lng: product.lng }
   }).from(atlasEntry)
@@ -49,10 +48,19 @@ async function readRows(orgId: string, db: Db): Promise<AtlasRow[]> {
     .where(eq(atlasEntry.organizationId, orgId)).orderBy(asc(atlasEntry.createdAt), asc(atlasEntry.id))
   const shots = await db.select({ id: fieldPhoto.prospectId, kind: fieldPhoto.kind, n: sql<number>`count(*)::int` }).from(fieldPhoto).where(eq(fieldPhoto.organizationId, orgId)).groupBy(fieldPhoto.prospectId, fieldPhoto.kind)
   const of = new Map(shots.map(s => [`${s.id} ${s.kind}`, s.n]))
-  return rows.map(({ e, p, k, scout, visited, visitedOn, product: g }) => ({
+  // What our call and our test said (#1106): the newest first
+  const checks = Map.groupBy(await db.select({ prospectId: fieldVerify.prospectId, stage: fieldVerify.stage, calledAt: fieldVerify.calledAt, testedOn: fieldVerify.testedOn, failedAt: fieldVerify.failedAt, note: fieldVerify.testNote }).from(fieldVerify).where(eq(fieldVerify.organizationId, orgId)).orderBy(desc(fieldVerify.sentAt), desc(fieldVerify.createdAt)), c => c.prospectId)
+  const checkedOf = (id: string) => {
+    const [last, test] = [checks.get(id)?.[0], checks.get(id)?.find(c => c.testedOn)]
+    return {
+      checkedOn: last && (last.stage === 'test' || last.stage === 'passed') ? last.calledAt!.toISOString().slice(0, 10) : null,
+      tried: test ? { on: test.testedOn!, result: (test.failedAt === 'test' ? 'again' : 'good') as AtlasTried, note: test.note } : null
+    }
+  }
+  return rows.map(({ e, p, k, scout, visitedOn, product: g }) => ({
     ...e, source: e.source as AtlasSource, consent: e.consent as AtlasConsent, photoRights: e.photoRights as AtlasPhotoRights, triedResult: e.triedResult as AtlasTried | null, mergedHow: e.mergedHow as AtlasRow['mergedHow'], createdAt: e.createdAt.toISOString(),
     prospect: p && {
-      id: p.id, name: p.name, category: p.category, areaId: p.areaId, lat: p.lat, lng: p.lng, contactName: p.contactName, contactPhone: p.contactPhone, status: p.status as ProspectStatus, visited, visitedOn, pack: k && packView(k), scout,
+      id: p.id, name: p.name, category: p.category, areaId: p.areaId, lat: p.lat, lng: p.lng, contactName: p.contactName, contactPhone: p.contactPhone, status: p.status as ProspectStatus, ...checkedOf(p.id), visitedOn, pack: k && packView(k), scout,
       photos: of.get(`${p.id} photo`) ?? 0, licences: of.get(`${p.id} licence`) ?? 0, insurances: of.get(`${p.id} insurance`) ?? 0
     },
     // On sale as the public site has it (docs/code/22)
@@ -127,6 +135,36 @@ export async function settleProspect(tx: FieldTx, orgId: string, prospectId: str
   if (e) await settle(tx, orgId, e.id, by, { ...settings, corrected })
 }
 
+/** The prospects that are one experience with this one, itself among them, however many scouts found it (D453) */
+export async function sameBusiness(tx: Db, orgId: string, prospectId: string): Promise<string[]> {
+  const group = groupAtlas(await readRows(orgId, tx)).find(g => g.some(r => r.prospect?.id === prospectId))
+  return [...new Set([prospectId, ...(group ?? []).flatMap(r => r.prospect ? [r.prospect.id] : [])])]
+}
+/** Why nothing may be sold of what this pack is about, or that it is a product already; null when it may be */
+export async function notToSell(tx: Db, orgId: string, prospectId: string): Promise<{ why: string, productId: string | null } | null> {
+  const group = groupAtlas(await readRows(orgId, tx)).find(g => g.some(r => r.prospect?.id === prospectId))
+  if (!group) return null
+  const f = atlasFacts(group)
+  if (f.product) return { why: `The atlas has it as ${f.product.name} already. Choose that under "It is in Catalogue already".`, productId: f.product.id }
+  if (f.notForSale) return { why: 'The atlas says none of it is for sale.', productId: null }
+  return f.consent === 'no' ? { why: 'The atlas says whoever may say yes said no.', productId: null } : null
+}
+
+/**
+ * The product a scout's pack became (#1106): its entry is that product from
+ * now on. Inside the caller's transaction, after the prospect's row. False
+ * when the entry has one, nobody may sell it, or the product is another's.
+ */
+export async function tieProduct(tx: FieldTx, orgId: string, prospectId: string, productId: string, by: string): Promise<boolean> {
+  await lockAtlas(tx, orgId)
+  const group = groupAtlas(await readRows(orgId, tx)).find(g => g.some(r => r.prospect?.id === prospectId))
+  if (!group || group.some(r => r.product || r.notForSale)) return false
+  if ((await tx.select({ id: atlasEntry.id }).from(atlasEntry).where(eq(atlasEntry.productId, productId)).limit(1)).length) return false
+  await tx.update(atlasEntry).set({ productId }).where(eq(atlasEntry.id, group[0].id))
+  await trace({ action: 'atlas.changed', level: 'platform', userId: by, subject: { type: 'atlas_entry', id: group[0].id }, change: [{ field: 'productId', before: '-', after: '-' }] }, tx)
+  return true
+}
+
 /* ---- System → Atlas ---- */
 
 /** One line of the list: whether there is a contact, never what it is */
@@ -176,13 +214,39 @@ const coverLimits = async () => {
   return { located: located == null ? null : Number(located), bookable: bookable == null ? null : Number(bookable) }
 }
 
-/** What R23 is measured by (`atlas_coverage`), worked out in this one place; the measures' job reads it (#1087) */
-export async function atlasMeasure() {
+/** The grid R23 is judged by: retired kinds aren't asked for */
+async function measured() {
   const org = await platformOrg()
   const db = getAdminDB()
   const { edgeMetres } = await atlasSettings()
-  const [{ known, areas }, categories, limits] = await Promise.all([readAtlas(org.id, edgeMetres, db), atlasCategories(db), coverLimits()])
-  return coverageParts(atlasCoverage(coverEntries(known), areas, categories.filter(c => !c.retired), limits))
+  const [{ known, areas }, all, limits] = await Promise.all([readAtlas(org.id, edgeMetres, db), atlasCategories(db), coverLimits()])
+  const categories = all.filter(c => !c.retired)
+  return { known, categories, coverage: atlasCoverage(coverEntries(known), areas, categories, limits) }
+}
+/** What R23 is measured by (`atlas_coverage`), worked out in this one place; the measures' job reads it (#1087) */
+export async function atlasMeasure() {
+  return coverageParts((await measured()).coverage)
+}
+
+/**
+ * What is behind R23's figure in the control room (#1246), from the atlas as
+ * it is now: for the share, each open area and kind, short or not; for one
+ * count (`located:<area>:<kind>`), the experiences in it. A name and a stage,
+ * never a contact, a rate or a note (D455).
+ */
+export async function atlasBehind(part: string) {
+  const { known, categories, coverage } = await measured()
+  const kindName = new Map(categories.map(c => [c.key, c.name]))
+  const [what, areaId, category] = part.split(':')
+  if (what === 'located' || what === 'bookable') {
+    const row = coverage.rows.find(r => r.areaId === areaId)
+    const inCell = row && category && kindName.has(category) ? known.filter(k => k.facts.areaId === areaId && k.facts.category === category && countsAs(k, what)) : []
+    return {
+      cell: row ? `${row.area} · ${kindName.get(category!) ?? category}` : null,
+      experiences: inCell.map(k => ({ id: k.id, name: k.facts.name, stage: k.stage })).sort((a, b) => a.name.localeCompare(b.name))
+    }
+  }
+  return { cells: coverage.rows.flatMap(r => r.cells.map(c => ({ label: `${r.area} · ${kindName.get(c.category)}`, located: c.located, bookable: c.bookable, gap: c.gap }))) }
 }
 
 /** The organisation is asked for first, outside any transaction: with a second connection inside one, a few people at once would hold them all */

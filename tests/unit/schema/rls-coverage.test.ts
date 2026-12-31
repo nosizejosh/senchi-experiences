@@ -106,7 +106,25 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
+  it('the calls and tests of scouts\' packs have RLS on and no policy: what we wrote about a partner is read through the server (D456)', () => {
+    expect(tables.some(t => t.name === 'field_verify')).toBe(true)
+    expect(rlsOn('field_verify')).toBe(true)
+    expect(hasPolicy('field_verify')).toBe(false)
+  })
+
   it.each(['rule_measure', 'rule_run', 'approval'])('the rules\' table %s has RLS on and no policy: the server reads it, for sys-admins (D431, D449, D451)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['corrective_action', 'corrective_action_event', 'corrective_review', 'corrective_rule_day', 'corrective_look'])('the corrective actions\' table %s has RLS on and no policy: the server reads it, for sys-admins (D478)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['duty_person', 'duty_day', 'duty_call', 'trip_driver', 'runbook_version', 'trip_incident', 'trip_incident_event'])('trip days\' table %s has RLS on and no policy: the numbers of who is on duty and who drives, and what went wrong on a trip, are read through the server alone (D474 to D476)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)

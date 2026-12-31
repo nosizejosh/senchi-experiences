@@ -39,7 +39,7 @@ export interface AtlasOwn {
   verifiedOn: string | null, triedOn: string | null, triedResult: AtlasTried | null, triedNote: string | null
 }
 /** The scout's prospect an entry is */
-export interface AtlasProspect extends Pin { id: string, name: string, category: string, areaId: string, contactName: string | null, contactPhone: string | null, status: ProspectStatus, /** Somebody there talked to the scout */ visited: boolean, /** The day of the last visit */ visitedOn: string | null, pack: PackView | null, photos: number, licences: number, insurances: number, scout: string | null }
+export interface AtlasProspect extends Pin { id: string, name: string, category: string, areaId: string, contactName: string | null, contactPhone: string | null, status: ProspectStatus, /** The day we checked its pack with them by phone, while that still holds (#1106, D456) */ checkedOn: string | null, /** How our last test in person went */ tried: { on: string, result: AtlasTried, note: string | null } | null, /** The day of the last visit */ visitedOn: string | null, pack: PackView | null, photos: number, licences: number, insurances: number, scout: string | null }
 /** What guests can book of it; `live` when they can */
 export interface AtlasProduct { id: string, slug: string, name: string, live: boolean, testedOn: string | null, lat: number | null, lng: number | null }
 export interface AtlasRow extends AtlasOwn { id: string, source: AtlasSource, mergedInto: string | null, mergedHow: 'phone' | 'name' | 'person' | null, createdAt: string, prospect: AtlasProspect | null, product: AtlasProduct | null }
@@ -69,7 +69,7 @@ export interface AtlasFacts {
   name: string, category: string, about: string | null, pin: Pin | null, contactName: string | null, contactPhone: string | null, areaId: string | null, sourceNote: string | null
   rates: PackRate[], rateInWriting: boolean, days: number[], places: number | null, papers: AtlasPaper[], meeting: Pin | null, meetingNote: string | null, months: number[], seasonNote: string | null, /** The way there, the steps, the path when it rains */ accessNote: string | null
   consentWho: string | null, consent: AtlasConsent, consentOn: string | null, notForSale: boolean, /** Every part anyone said isn't for sale */ notSold: string | null, notPhotographed: string | null, photoRights: AtlasPhotoRights, photoRightsNote: string | null
-  verifiedOn: string | null, /** Its pack is in and the scout talked to them */ packIn: boolean, triedOn: string | null, triedResult: AtlasTried | null, triedNote: string | null
+  verifiedOn: string | null, /** We checked a scout's pack with them by phone */ packIn: boolean, triedOn: string | null, triedResult: AtlasTried | null, triedNote: string | null
   product: AtlasProduct | null, /** Every scout who found it was told no */ declined: boolean, photos: number, licences: number, insurances: number
 }
 
@@ -90,7 +90,8 @@ export function atlasFacts(group: AtlasGroup, areas: ScoutArea[] = [], edgeMetre
   // The newest answer stands; of two on one day, or with no day, the no. A no to a photo stands whoever else said yes
   const asked = group.filter(r => r.consent !== 'not_asked').sort((a, b) => (b.consentOn ?? '').localeCompare(a.consentOn ?? '') || Number(b.consent === 'no') - Number(a.consent === 'no'))[0]
   const rights = group.find(r => r.photoRights === 'refused') ?? group.find(r => r.photoRights !== 'not_asked')
-  const tried = group.filter(r => r.triedOn).sort((a, b) => b.triedOn!.localeCompare(a.triedOn!))[0]
+  // The last time anyone tried it: what the office typed, or the test of a scout's pack. Of two on one day, what was typed
+  const tried = group.flatMap(r => [r.triedOn ? { on: r.triedOn, result: r.triedResult, note: r.triedNote } : null, r.prospect?.tried ?? null]).filter(t => t !== null).sort((a, b) => b.on.localeCompare(a.on))[0]
   const product = first(r => r.product)
   const typed = first(r => pinOf(r) ? { pin: pinOf(r)!, areaId: null } : r.prospect ? { pin: pinOf(r.prospect)!, areaId: r.prospect.areaId } : null)
   const pin = typed?.pin ?? pinOf(product)
@@ -109,8 +110,8 @@ export function atlasFacts(group: AtlasGroup, areas: ScoutArea[] = [], edgeMetre
     months: first(r => filled(r.months)) ?? [], seasonNote: first(r => r.seasonNote), accessNote: first(r => r.accessNote),
     consentWho: asked?.consentWho ?? first(r => r.consentWho), consent: asked?.consent ?? 'not_asked', consentOn: asked?.consentOn ?? null,
     notForSale: group.some(r => r.notForSale), notSold: every(r => r.notSold), notPhotographed: every(r => r.notPhotographed), photoRights: rights?.photoRights ?? 'not_asked', photoRightsNote: rights?.photoRightsNote ?? first(r => r.photoRightsNote),
-    verifiedOn: first(r => r.verifiedOn), packIn: prospects.some(p => p.status !== 'declined' && p.visited && p.pack?.status === 'submitted'),
-    triedOn: tried?.triedOn ?? product?.testedOn ?? null, triedResult: tried?.triedResult ?? (product?.testedOn ? 'good' : null), triedNote: tried?.triedNote ?? null,
+    verifiedOn: first(r => r.verifiedOn), packIn: prospects.some(p => p.status !== 'declined' && p.checkedOn),
+    triedOn: tried?.on ?? product?.testedOn ?? null, triedResult: tried?.result ?? (product?.testedOn ? 'good' : null), triedNote: tried?.note ?? null,
     product, declined: prospects.length > 0 && prospects.every(p => p.status === 'declined') && !(asked?.consent === 'yes' && (asked.consentOn ?? '') >= lastVisit),
     photos: sum(p => p.photos), licences: sum(p => p.licences), insurances: sum(p => p.insurances)
   }
@@ -132,7 +133,7 @@ export function atlasNext(f: AtlasFacts): string {
   if (stage === 'bookable') return 'Guests can book it.'
   if (atlasOff(f)) return f.notForSale ? 'Not for sale.' : 'They said no.'
   if (stage === 'heard') return !f.pin && !f.contactPhone && !f.contactName ? 'Needs a pin and a contact.' : f.pin ? 'Needs a contact.' : 'Needs a pin.'
-  if (stage === 'located') return 'Needs a visit and its pack, or the day you checked it.'
+  if (stage === 'located') return 'Needs its pack and our call, or the day you checked it.'
   if (stage === 'verified') return f.triedResult === 'again' ? 'Tried once. Needs trying again.' : f.triedResult === 'no' ? 'Tried, and not for us.' : 'Needs somebody to try it.'
   return f.product ? 'Needs publishing.' : 'Needs a listing guests can book.'
 }
@@ -183,10 +184,13 @@ export interface CoverRow { areaId: string, area: string, cells: CoverCell[] }
 export interface AtlasCoverage { rows: CoverRow[], /** In no open area */ elsewhere: { heard: number, located: number, bookable: number }, cells: number, covered: number }
 export interface CoverEntry { stage: AtlasStage, category: string, areaId: string | null, off: boolean }
 
+/** Whether an experience is one of a cell's count: found is from located on and may be sold, bookable is what guests can book */
+export const countsAs = (e: Pick<CoverEntry, 'stage' | 'off'>, what: 'heard' | 'located' | 'bookable') => what === 'bookable' ? e.stage === 'bookable' : !e.off && (what === 'heard' ? e.stage === 'heard' : reached(e.stage, 'located'))
+
 /** How many experiences each open area has of each kind. Located counts everything from located on, so bookable is part of it */
 export function atlasCoverage(entries: CoverEntry[], areas: Array<Pick<ScoutArea, 'id' | 'name' | 'open'>>, categories: AtlasCategory[], limits: { located: number | null, bookable: number | null }): AtlasCoverage {
   const open = areas.filter(a => a.open)
-  const count = (list: CoverEntry[]) => ({ heard: list.filter(e => !e.off && e.stage === 'heard').length, located: list.filter(e => !e.off && reached(e.stage, 'located')).length, bookable: list.filter(e => e.stage === 'bookable').length })
+  const count = (list: CoverEntry[]) => ({ heard: list.filter(e => countsAs(e, 'heard')).length, located: list.filter(e => countsAs(e, 'located')).length, bookable: list.filter(e => countsAs(e, 'bookable')).length })
   const inArea = Map.groupBy(entries, e => open.some(a => a.id === e.areaId) ? e.areaId! : '')
   const rows = open.map((a): CoverRow => ({
     areaId: a.id, area: a.name,

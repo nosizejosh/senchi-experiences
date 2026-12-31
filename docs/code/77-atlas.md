@@ -27,7 +27,7 @@ Row-level security is on with no policy: only the server reads them.
 | `atlasCoverage()`, `coverageParts()` | the grid, and R23's measure |
 | `checkAtlas()` | what is typed, tidied, or what to put right |
 
-**The stage is never stored.** #1106's queue changes what `packIn` and `verifiedOn` mean in `atlasFacts()`, and nothing else.
+**The stage is never stored.** `packIn` is our call about a scout's pack, while it still holds, and the last test of one is `tried` on its prospect ([78](78-verify-and-test.md)). `tieProduct()` puts the product a pack became on its entry.
 
 **A new answer** is a column, a line in `AtlasOwn`, `AtlasFacts` and `atlasFacts()`, a key in `FIELDS` (`server/utils/atlas.ts`) and `atlasFields` (`atlasBody.ts`), and a box in `atlasDraft.ts` and the page.
 
@@ -41,6 +41,7 @@ Row-level security is on with no policy: only the server reads them.
 - A tip (#1110) or a lead (#1111) inserts with its `source` and calls `settle()`.
 - `openContact()` and `atlasExport()` are the only ways a contact leaves, and both write the event first.
 - `atlasMeasure()` answers `atlas_coverage` for the measures (#1087), in the shape of D431's parts.
+- `atlasBehind()` is what the control room lists behind that figure (#1246): each open area and kind for the share, the experiences' names and stages for one count, from the atlas as it is now. Never a contact, a rate or a note.
 
 ## Routes (sys-admins)
 

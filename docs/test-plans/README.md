@@ -73,7 +73,7 @@ As the owner, the day after P1's trip.
 | `partner-logins.md` | Senchi test plan: partner logins | 38 |
 | `pipeline.md` | Senchi test plan: pipeline | 19 |
 | `payouts.md` | Senchi test plan: payouts | 70 |
-| `scouts.md` | Senchi test plan: Scouts | 8 |
+| `scouts.md` | Senchi test plan: Scouts | 27 |
 | `planner.md` | Senchi test plan: the planner | 387 |
 | `ratings.md` | Senchi test plan: ratings | 7 |
 | `reminders-offline.md` | Senchi test plan: reminders and offline | 49 |
@@ -82,12 +82,14 @@ As the owner, the day after P1's trip.
 | `smoke.md` | Senchi test plan: smoke | 3 |
 | `taxes.md` | Senchi test plan: taxes | 39 |
 | `test-lab.md` | Senchi test plan: Test Lab | 51 |
+| `stays.md` | Senchi test plan: stays | 11 |
 | `theme-editing.md` | Senchi test plan: theme editing | 64 |
 | `tickets.md` | Senchi test plan: tickets and passes | 6 |
 | `trails.md` | Senchi test plan: treasure trails and Look around | 33 |
 | `hunts.md` | Senchi test plan: Go hunts | 39 |
 | `people-around.md` | Senchi test plan: People around | 26 |
 | `trip-companion.md` | Senchi test plan: trip companion | 21 |
+| `trip-days.md` | Senchi test plan: trip days | 33 |
 | `two-step-sign-in.md` | Senchi test plan: two-step sign-in | 31 |
 | `weather.md` | Senchi test plan: weather | 58 |
 | `whatsapp.md` | Senchi test plan: WhatsApp | 50 |

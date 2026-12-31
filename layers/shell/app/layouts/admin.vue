@@ -48,6 +48,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   onSelect: () => {
     open.value = false
   }
+}] : []), ...(orgProfile.value?.tripDays ? [{
+  // Today's and tomorrow's trips for whoever is on duty (#1112, D474)
+  label: 'Trip days',
+  icon: 'i-lucide-route',
+  to: `/admin/${tenantSlug.value}/trip-days`,
+  onSelect: () => {
+    open.value = false
+  }
 }] : []), ...(isPartnerOrg.value ? [
   ...(partnerOnly.value ? [] : [{
     label: 'To answer',
@@ -74,6 +82,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       open.value = false
     }
   }, {
+    // Who drives each of its pick-ups (#1112, R27)
+    label: partnerOnly.value ? 'Drivers' : 'Partner drivers',
+    icon: 'i-lucide-car',
+    to: `/admin/${tenantSlug.value}/partner/drivers`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
     label: partnerOnly.value ? 'Your money' : 'Partner money',
     icon: 'i-lucide-wallet',
     to: `/admin/${tenantSlug.value}/partner/money`,
@@ -96,7 +112,15 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   onSelect: () => {
     open.value = false
   }
-}, {
+}, ...(isPartnerOrg.value ? [] : [{
+  // Who drives its own pick-ups, and those of partners with no login (#1112)
+  label: 'Drivers',
+  icon: 'i-lucide-car',
+  to: `/admin/${tenantSlug.value}/partner/drivers`,
+  onSelect: () => {
+    open.value = false
+  }
+}]), {
   // Every stay by night, from this site and every channel (#145, D317)
   label: 'Calendar',
   icon: 'i-lucide-calendar-range',

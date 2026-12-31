@@ -51,7 +51,7 @@ const at = computed(() => !['list', 'help', 'add'].includes(screen.value.at) && 
 const ORDER: ProspectStatus[] = ['agreed', 'talking', 'found', 'declined']
 const sections = computed(() => ORDER.map(s => ({ key: s, title: PROSPECT_STATUSES[s], list: prospects.value.filter(r => r.status === s) })).filter(s => s.list.length))
 const openAreas = computed(() => home.value?.areas.filter(a => a.open) ?? [])
-const under = (r: ShownProspect) => [categoryName(r.category, home.value?.categories ?? FIRST_CATEGORIES), r.waiting ? 'waiting to send' : r.pack?.status === 'submitted' ? 'pack sent' : r.visits[0] ? `visited ${agoWords(r.visits[0].visitedAt, today.value)}` : `found ${agoWords(r.foundAt, today.value)}`].join(' · ')
+const under = (r: ShownProspect) => [categoryName(r.category, home.value?.categories ?? FIRST_CATEGORIES), r.waiting ? 'waiting to send' : r.pack?.status === 'submitted' ? r.check?.stage === 'passed' ? 'passed' : 'pack sent' : r.check?.stage === 'returned' ? 'pack sent back to you' : r.visits[0] ? `visited ${agoWords(r.visits[0].visitedAt, today.value)}` : `found ${agoWords(r.foundAt, today.value)}`].join(' · ')
 const clock = (iso: string) => iso.slice(11, 16)
 
 /* ---- what they do ---- */
@@ -129,7 +129,7 @@ function answer(a: Partial<PackFields>) {
 async function takePhotoOff(v: FieldPhotoView) {
   if (window.confirm('Take this photo off?')) await keep(() => photoOff(shown.value!, v), 'The photo is off.', false)
 }
-const sendPack = () => keep(() => act(shown.value!, [DO.send(shown.value!.id)]), 'The pack is on its way to us.', false)
+const sendPack = () => keep(() => act(shown.value!, [DO.send(shown.value!.id, shown.value!.check?.stage === 'returned' ? shown.value!.check.id : null)]), 'The pack is on its way to us.', false)
 const takeBack = () => keep(() => act(shown.value!, [DO.back(shown.value!.id)]), 'You can change it again.', false)
 
 /* ---- what the server didn't take ---- */

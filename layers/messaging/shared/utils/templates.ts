@@ -209,6 +209,48 @@ export const WHATSAPP_TEMPLATES = {
     replies: ['Yes', 'No'],
     link: PARTNER_LINK
   },
+  partner_chase: {
+    to: 'partner',
+    urgent: true,
+    when: 'The day before a stop with no yes or no yet: 18:00 by default (R26), then again until it is answered',
+    body: 'We still need your answer for {{name}}: {{1}}, {{2}}, {{3}}. Please answer by {{4}}, Ghana time, so the guest knows their day is safe. This is booking {{5}}; tap Yes or No.',
+    examples: ['Lake cruise', 'Sat 13 Feb, 10:00', '4 people', '20:00 today', 'SNCH-7KQ2MD'],
+    replies: ['Yes', 'No'],
+    link: PARTNER_LINK
+  },
+  driver_ask: {
+    to: 'partner',
+    urgent: true,
+    when: 'A pick-up has no driver yet: 07:30 on the day by default, or the evening before an early one (R27)',
+    body: 'A {{name}} pick-up needs its driver: {{1}}, {{2}}, {{3}}. Please send the driver\'s name, phone number and car by {{4}}, Ghana time. This is booking {{5}}; add them with the button below.',
+    examples: ['Pick-up from Accra', 'Sat 13 Feb, 09:00', '1 car', '08:00', 'SNCH-7KQ2MD'],
+    link: { text: 'Add the driver', path: '/admin/', example: 'volta-cabs/partner/drivers' }
+  },
+  driver_details: {
+    to: 'guest',
+    urgent: true,
+    when: 'Their driver is known: the day before or the morning of the trip, and again when the driver changes',
+    body: 'Your driver for your {{name}} trip on {{1}} is {{2}}, phone {{3}}, in {{4}}. Pick-up is {{5}}. Your booking is {{6}}, and its page has the plan.',
+    examples: ['Sat 13 Feb', 'Kofi', '+233 20 000 0000', 'a white Toyota Hiace, GR 1234-24', 'at 09:00, Kotoka Terminal 3', 'SNCH-7KQ2MD'],
+    link: BOOKING_LINK
+  },
+  trip_news: {
+    to: 'guest',
+    urgent: true,
+    when: 'Something went wrong on a trip day, and whoever is on duty writes to the guest',
+    body: 'News about your {{name}} trip, booking {{1}}: {{2}} A person is looking after it, and the details are on your booking page.',
+    examples: ['SNCH-7KQ2MD', 'Your car has broken down, and I\'m sorry. I\'m finding another one and will ring you with the driver and the time.'],
+    link: { text: 'Open your booking', path: '/booking/', example: 'SNCH-7KQ2MD?token=abc123.def456' }
+  },
+  duty_page: {
+    to: 'team',
+    urgent: true,
+    when: 'Something on a trip day needs whoever is on duty; the next person is called when nobody taps in time',
+    body: 'You\'re on duty for {{name}}: {{1}}. {{2}} Tap I\'ve got it, or the next person is called in {{3}} minutes.',
+    examples: ['Lake cruise has no yes yet', 'SNCH-7KQ2MD, Sat 13 Feb, 10:00, Dodi World. 2 partners could stand in.', '10'],
+    replies: ['I\'ve got it'],
+    link: { text: 'Open the trip', path: '/admin/', example: '82brands/trip-days' }
+  },
   team_alert: {
     to: 'team',
     urgent: true,

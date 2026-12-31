@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { PRIVACY_VERSION_SHAPE } from '../../../booking/shared/utils/retentionRules'
 
 /**
  * Proof that this site showed a "Tell me when" sentence (#493, D174). The
@@ -28,13 +29,10 @@ function key(): Buffer | null {
 const sign = (k: Buffer, slug: string, sentence: string, iat: string, version: string) =>
   createHmac('sha256', k).update(`consent:${slug}:${iat}:${version}:${sentence.trim()}`).digest('base64url').slice(0, 32)
 
-// The second fingerprint is the periods the notice quoted, when they weren't the defaults (#664)
-const VERSION = /^[a-z]+-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}(-[0-9a-f]{8})?$/
-
 /** The page's signature for `sentence` on the occasion `slug` under privacy `version`; null when the server has no secret */
 export function consentToken(slug: string, sentence: string, version: string, now = Date.now()): string | null {
   const k = key()
-  if (!k || !VERSION.test(version)) return null
+  if (!k || !PRIVACY_VERSION_SHAPE.test(version)) return null
   const iat = Math.floor(now / 1000).toString(36)
   return `${iat}.${version}.${sign(k, slug, sentence, iat, version)}`
 }
@@ -49,7 +47,7 @@ export function checkConsentToken(slug: string, sentence: string, token: string 
   const parts = token.split('.')
   if (parts.length !== 3) return null
   const [iat, version, sig] = parts as [string, string, string]
-  if (!/^[0-9a-z]{1,10}$/.test(iat) || !VERSION.test(version)) return null
+  if (!/^[0-9a-z]{1,10}$/.test(iat) || !PRIVACY_VERSION_SHAPE.test(version)) return null
   const at = parseInt(iat, 36) * 1000
   if (at > now + 5 * 60_000 || at < now - CONSENT_TOKEN_DAYS * 86_400_000) return null
   const want = Buffer.from(sign(k, slug, sentence, iat, version))

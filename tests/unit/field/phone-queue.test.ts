@@ -19,7 +19,7 @@ describe('the list with what waits in it', () => {
       done('p1', DO.visit('p1', { id: 'v1', outcome: 'agreed', note: null, visitedAt: '2026-12-28T10:00:00Z' })),
       done('p1', DO.change('p1', { name: 'Kente House' }, { name: 'Kente' })),
       done('p1', DO.pack('p1', { places: 4 }, { places: null })), done('p1', DO.pack('p1', { places: 6 }, { places: 4 })),
-      done('p1', DO.photo('p1', photo)), done('p1', DO.photo('p1', { ...photo, id: 'f2' })), done('p1', DO.photoOff('p1', photo)), done('p1', DO.send('p1'))
+      done('p1', DO.photo('p1', photo)), done('p1', DO.photo('p1', { ...photo, id: 'f2' })), done('p1', DO.photoOff('p1', photo)), done('p1', DO.send('p1', null))
     ])
     expect(p).toMatchObject({ name: 'Kente House', status: 'agreed', waiting: true, visits: [{ id: 'v1' }], photos: [{ id: 'f2' }], pack: { places: 6, status: 'submitted' } })
   })
@@ -122,7 +122,7 @@ describe('what the scout is told', () => {
     expect(pin.send.body.change).toEqual({ note: 'x' })
   })
   it('names what it was', () => {
-    for (const d of [DO.send('p1'), DO.back('p1'), DO.visit('p1', { id: 'v', outcome: 'met', note: null, visitedAt: '' })]) expect(stuckTitle(done('p1', d))).toMatch(/Kente/)
+    for (const d of [DO.send('p1', null), DO.back('p1'), DO.visit('p1', { id: 'v', outcome: 'met', note: null, visitedAt: '' })]) expect(stuckTitle(done('p1', d))).toMatch(/Kente/)
   })
   it('a form sends only what it changed, with what it saw', () => {
     expect(changedAnswers({ a: 1, b: [1] }, { a: 2, b: [1] }, sameAnswer)).toEqual({ change: { a: 2 }, was: { a: 1 } })

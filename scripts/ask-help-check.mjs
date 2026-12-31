@@ -61,11 +61,12 @@ const model = createServer((req, res) => {
     seen.push({ path: req.url, key: req.headers['x-api-key'], raw, body })
     const said = String(body.messages?.at(-1)?.content ?? '')
     const question = said.slice(said.lastIndexOf('Question:'))
-    const send = (text, status = 200) => {
+    const send = (text, status = 200, stop = 'end_turn') => {
       res.writeHead(status, { 'content-type': 'application/json' })
-      res.end(JSON.stringify(status === 200 ? { content: [{ type: 'text', text }], usage: { input_tokens: 2400, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 90 } } : { error: { type: 'overloaded_error' } }))
+      res.end(JSON.stringify(status === 200 ? { stop_reason: stop, content: [{ type: 'text', text }], usage: { input_tokens: 2400, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 90 } } : { error: { type: 'overloaded_error' } }))
     }
     if (question.includes('break')) return send('', 529)
+    if (question.includes('stops short')) return send('1. Open the report [1]', 200, 'max_tokens')
     if (question.includes('moon')) return send('NOT_COVERED')
     if (question.includes('invent')) return send('Just press the big green button.')
     return send('1. Open the report screen for the test [1].\n2. Add up to 5 screenshots of where it went wrong [1] [9].')
@@ -186,6 +187,9 @@ try {
   r = await ask(tester, 'how do I report when it will break', '10.66.1.1')
   check(r.status === 200 && r.json?.ended === 'error' && /couldn't answer/.test(r.json.message), `a fixed line, not an error page (got ${r.text})`)
 
+  r = await ask(admin, 'how do I report when it stops short', '10.66.0.1') // not the tester: six questions a minute each
+  check(r.status === 200 && r.json?.ended === 'error', `an answer that stopped part way is no answer, and doesn't say the manual lacks it (#1280) (got ${r.text})`)
+
   console.log('== the day\'s limit and the month\'s cap')
   await db.query(`INSERT INTO help_question (id, user_id, readers, question, outcome) SELECT gen_random_uuid(), $1, '{tester}', 'filler', 'not_covered' FROM generate_series(1, 20)`, [testerId])
   n = seen.length
@@ -194,7 +198,7 @@ try {
   await db.query(`DELETE FROM help_question WHERE user_id = $1 AND question = 'filler'`, [testerId])
   const spend = (await db.query(`SELECT questions, answered, not_covered, errors, cost_micro_usd FROM help_spend WHERE month = $1`, [month])).rows[0]
   const before = savedSpend ?? { questions: 0, answered: 0, not_covered: 0, errors: 0 }
-  check(spend && spend.questions - before.questions === 5 && spend.answered - before.answered === 1 && spend.not_covered - before.not_covered === 3 && spend.errors - before.errors === 1, `the month counted 5 questions: 1 answered, 3 not covered, 1 failed (got ${JSON.stringify(spend)})`)
+  check(spend && spend.questions - before.questions === 6 && spend.answered - before.answered === 1 && spend.not_covered - before.not_covered === 3 && spend.errors - before.errors === 2, `the month counted 6 questions: 1 answered, 3 not covered, 2 failed (got ${JSON.stringify(spend)})`)
   await db.query(`UPDATE help_spend SET cost_micro_usd = 100000000000 WHERE month = $1`, [month])
   r = await tester('GET', '/api/manual/ask', undefined, '10.66.1.1')
   check(r.json?.on === false, `over the cap: the box goes (got ${r.text})`)
@@ -271,6 +275,7 @@ finally {
   }
   if (made.length) {
     await db.query(`DELETE FROM help_question WHERE user_id = ANY($1::text[])`, [made])
+    await db.query(`DELETE FROM help_question WHERE question LIKE '%stops short%'`) // the admin's, who stays
     await db.query(`DELETE FROM member WHERE user_id = ANY($1::uuid[])`, [made])
     await db.query(`DELETE FROM tester WHERE user_id = ANY($1::uuid[])`, [made])
     await db.query(`DELETE FROM session WHERE user_id = ANY($1::uuid[])`, [made]).catch(() => {})

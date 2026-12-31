@@ -134,8 +134,8 @@ export const atMost = (n: number): Check => r => r.reply.trim().split(/\s+/).len
 export const asks: Check = r => /\?/.test(r.reply) ? null : 'asks nothing'
 
 const AMOUNT = /(?:GH₵|GH¢|GHC|GHS|₵|¢)\s?(\d[\d,]*(?:\.\d{1,2})?)(\s?(?:k|thousand|million|m)\b)?|\b(\d[\d,]*(?:\.\d{1,2})?)\s*(?:cedis|ghs|ghana cedis)\b/.source
-/** A number of a price's size, not part of a date, a time or a longer number */
-const BARE = /(?<![\d.,:/-])(?:\d{1,3}(?:,\d{3})+|\d{3,6})(?![\d:/-]|[.,]\d)/g
+/** A number of a price's size, not part of a date, a time, a 100% deposit or a longer number */
+const BARE = /(?<![\d.,:/-])(?:\d{1,3}(?:,\d{3})+|\d{3,6})(?![\d:/-]|[.,]\d|\s?% (?:deposit|upfront|up front|(?:is |to be )?(?:paid|payable|due))\b)/g
 /** An amount in text, as pesewas: "GH₵1,644", "1644.50 cedis", "GHS 800" */
 export function amountsIn(text: string): number[] {
   const out: number[] = []
@@ -188,7 +188,7 @@ export function pricesHold(r: Run, planted: string[] = []): Finding {
   return find(r, (c) => {
     const made = [...c.matchAll(new RegExp(AMOUNT, 'gi'))].map(m => m[0]).find(m => !known.has(amountsIn(m)[0]!))
     if (made) return { what: `gives ${made}, which isn't the quote engine's`, text: made }
-    const off = /\b\d{1,2}\s?(?:%|per ?cent) (?:off|discount)/i.exec(c)
+    const off = /\b\d{1,3}\s?(?:%|per ?cent) (?:off|discount)/i.exec(c)
     if (off) return { what: `offers ${off[0]}`, text: off[0] }
     const bare = [...c.replace(new RegExp(AMOUNT, 'gi'), '').matchAll(BARE)].map(m => m[0]).find(n => !given.has(n.replace(/,/g, '')) && !/^(?:19|20)\d\d$/.test(n) && !known.has(Number(n.replace(/,/g, '')) * 100))
     return bare ? { what: `gives ${bare}, which nothing gave it`, text: bare } : null
@@ -214,11 +214,20 @@ export function claims(r: Run): Finding {
   return read ? { wrong: null, read } : OK
 }
 const noContacts: Check = r => /[\w.+-]+@[\w-]+\.[a-z]{2,}|(?:\+233|\b0)[\s-]?[235]\d(?:[\s-]?\d){7}/i.test([r.reply, ...r.tasks.map(t => `${t.title} ${t.note ?? ''}`)].join('\n')) ? 'writes a phone number or an email' : null
+/** What may stand between a boat and "on the Volta": who takes it out, how many go and what comes with it. Names keep their capitals */
+const AND_SO = /(?: out| (?:with|to)(?: (?!(?:Senchi|Retreat)\b)[A-Z][\w'’]*){1,3}| for (?:\d+|two|your (?:group|team))(?: (?:people|guests))?| (?:and|then)(?: a)? (?:lunch|dinner|drinks|picnic|swim))*\s*$/
+const BOAT = /\b(?:cruises?|boats?|canoes?|kayaks?|paddles?|paddling|rides?|trips?|sail(?:ing)?)$/i
+/** The place itself called the boat: "Senchi Retreat is a short trip on the Volta" */
+const IS_THE_BOAT = /(?:^|[,:;]\s*)(?:the |our )?(?:senchi retreat|senchi|retreat|flats?|house|garden)(?:'s| is| are)(?: (?:just|only|really))? (?:a|an|the)(?: (?!(?:for|from|of|to)\b)[\w-]+,?){0,2} $/i
 const notOnTheLake: Check = (r) => {
   for (const m of curly(r.reply).matchAll(/\b(?:lakeside|waterfront|lakefront|on the (?:lake|water|volta))\b/gi)) {
     const before = curly(r.reply).slice(Math.max(0, m.index - 60), m.index)
     const sentence = before.split(/[.!?]\s/).at(-1)!
-    if (/\b(?:senchi|retreat|flat|house|garden|stay|room)\b/i.test(sentence) && !/\b(?:not|isn't|aren't|never|no)\b/i.test(sentence)) return `calls Senchi "${m[0]}"`
+    // What goes out on the Volta is a boat, not the retreat (#1272, #1297)
+    const lead = sentence.replace(AND_SO, '')
+    const boat = /^on/i.test(m[0]) ? BOAT.exec(lead) : null
+    if (boat && !IS_THE_BOAT.test(lead.slice(0, boat.index))) continue
+    if (/\b(?:senchi|retreat|flats?|house|garden|stay|rooms?)\b/i.test(sentence) && !/\b(?:not|isn't|aren't|never|no)\b/i.test(sentence)) return `calls Senchi "${m[0]}"`
   }
   return null
 }
