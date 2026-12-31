@@ -14,7 +14,7 @@ import type { ArrivalWatch } from '../utils/arrivalWatch'
 import type { GateView } from '../../../gates/shared/utils/gate'
 import { LIVE_DAY_RULES } from '../../shared/utils/liveDayRules'
 
-interface Stop extends LiveStop { /** The gate, and where Directions goes (#1307) */ at?: MapPin | null, gate?: { view: GateView, path: string | null } | null, lat: number | null, lng: number | null, phone: string | null }
+interface Stop extends LiveStop { /** The gate, and where Directions goes (#1307) */ at?: MapPin | null, gate?: { view: GateView, path: string | null } | null, lat: number | null, lng: number | null, phone: string | null, driver?: { name: string, phone: string, car: string } | null }
 interface Share { on: boolean, path: string | null, endsAt: string | null, opened: number }
 type Live = { live: false } | { live: true, now: string, stops: Stop[], events: TripEvent[], share: Share, canShare: boolean, timings?: LiveTimings }
 
@@ -193,8 +193,11 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
         <li v-for="(label, i) in STEPS" :key="label" :class="{ 'is-done': i <= words.step }"><span class="dot" aria-hidden="true" /><span class="step-l">{{ label }}</span></li>
       </ol>
 
+      <!-- Their own driver once entered, else the partner's number (#1289) -->
+      <p v-if="cur.transfer && cur.driver && !over" class="mt-3 text-base">Driving you: <b>{{ cur.driver.name }}</b>, {{ cur.driver.phone }}, in {{ cur.driver.car }}.</p>
+
       <div class="mt-4 flex flex-wrap gap-2">
-        <a v-if="cur.transfer && cur.phone" :href="`tel:${cur.phone}`" class="btn-on">Call {{ cur.who }}</a>
+        <a v-if="cur.transfer && (cur.driver || cur.phone)" :href="`tel:${cur.driver?.phone ?? cur.phone}`" class="btn-on">Call {{ cur.driver?.name ?? cur.who }}</a>
         <a v-if="words.late && ask" :href="ask" target="_blank" rel="noopener" class="btn-on">Ask a person on WhatsApp<span class="sr-only"> (opens WhatsApp)</span></a>
       </div>
 

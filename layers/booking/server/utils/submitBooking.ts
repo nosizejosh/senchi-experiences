@@ -28,6 +28,7 @@ import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { TERMS_CHANGED } from '../../../themes/shared/utils/wording'
 import { getCodeSettings } from './codeSettings'
 import { planEarnsFor } from '../../../organisers/server/utils/organiserShare'
+import { rewardKept } from '../../../organisers/server/utils/organiserReward'
 import { affiliateTerms, linkedAffiliate, referralRefusal } from './referrals'
 import { affiliateCodeOf } from '../../shared/utils/codes'
 import { arrivalMissing } from '../../../catalogue/shared/utils/pickup'
@@ -128,6 +129,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   // A trip its tour organiser opened is theirs, whatever link anyone came by (#992, D429): one booking earns once
   const organiserRow = plan.company ? null : await planEarnsFor(who.group?.planId)
   const affiliateId = plan.company ? null : organiserRow ?? promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
+  // The organiser's reward as it is now, for a shared plan (#1100, D493): kept, so what the plan said when it was booked holds
+  const reward = await rewardKept({ group: !!who.group, company: !!plan.company })
   if (!quote.bookable) {
     const blocked = quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability))
     // Only departures that filled up (#734): the same words as when the last places go while this one books
@@ -229,7 +232,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           balanceDueDate: quote.balanceDueDate,
           // The occasion's way of paying a split goes with the policy, as it was when booked (T7, #548); with no policy there's no deposit, so all at once
           policy: plan.policy ? { ...plan.policy, splitPays: plan.theme.splitPays } : null,
-          rules: { planner_day: madeWith, near_you: nearYou, airport_pickup: airportPickup },
+          rules: { planner_day: madeWith, near_you: nearYou, airport_pickup: airportPickup, ...reward },
           launchTerms,
           holdExpiresAt: status === 'awaiting_payment' ? holdUntil : null,
           contactName: body.contact.name,

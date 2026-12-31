@@ -9,11 +9,11 @@ const work = readFileSync(join(__dirname, '../../../layers/rules/server/measures
 const table = work.slice(work.indexOf('export const MEASURES'))
 
 describe('every rule\'s measure has one function (#1087)', () => {
-  const wanted = RULEBOOK.flatMap(r => [r.measure, ...(r.also ? [r.also] : [])])
+  const wanted = RULEBOOK.flatMap(r => [r.measure, ...(r.also ? [r.also] : []), ...(r.forPlaybooks ? [r.forPlaybooks] : [])])
   const has = [...table.matchAll(/^ {2}([a-z0-9_]+): \{ work: (\w+)/gm)].map(m => ({ measure: m[1]!, fn: m[2]! }))
   it('each measure the rulebook names, and none besides', () => {
     expect(has.map(h => h.measure).sort()).toEqual([...wanted].sort())
-    expect(new Set(has.map(h => h.fn)).size).toBe(40)
+    expect(new Set(has.map(h => h.fn)).size).toBe(41)
   })
   it('a rule says Pending only while its function has nothing to give', () => {
     const body = (fn: string) => { const i = work.indexOf(`export async function ${fn}(`); return work.slice(i, work.indexOf('\n}\n', i)) }

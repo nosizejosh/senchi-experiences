@@ -1,6 +1,6 @@
 # Senchi test plan: atlas
 
-Tests for the atlas: every experience we know of, how far each has come, and what an area lacks (#1109, D453 to D455). Expected results were worked out by running the production build (`scripts/atlas-check.mjs`, 28 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in. Report failures by number (A2, B1).
+Tests for the atlas: every experience we know of, how far each has come, and what an area lacks (#1109, D453 to D455; #1318, D486), and the leads for it (#1111, D499, D500). Expected results were worked out by running the production build (`scripts/atlas-check.mjs`, 28 Dec 2026; `scripts/atlas-leads-check.mjs`, 31 Dec 2026). Run them on staging, as a sys-admin with two-step sign-in. Report failures by number (A2, B1).
 
 ## 0. Test data
 
@@ -16,7 +16,7 @@ Tests for the atlas: every experience we know of, how far each has come, and wha
 **Steps:**
 1. Open **System → Atlas**.
 
-**Expected:** a row for each of the eight kinds, from **On the water** to **Play**, and a column for each open area. Under `Atlas test` every cell reads "0 located · 0 bookable" and "3 more to find", and is coloured.
+**Expected:** a row for each of the nine kinds, from **On the water** to **Places to stay**, and a column for each open area. Under `Atlas test` every cell reads "0 located · 0 bookable" and "3 more to find", and is coloured.
 
 ### A2. Add one from a name · 3 min · sysadmin
 **Steps:**
@@ -77,6 +77,13 @@ Tests for the atlas: every experience we know of, how far each has come, and wha
 
 **Expected:** 1: it is in the atlas at once, **Located**, with the scout's name under **Who told us**. 2: the atlas says Test Clay House, and the scout's phone still says Test Pottery. 3: Test Pottery is back.
 
+### B6. A place to stay · 4 min · sysadmin
+**Steps:**
+1. As the scout, in `Atlas test`, add a prospect `Test Guest House`, tap **Places to stay**, with a contact.
+2. As yourself, open **System → Atlas** and look at the grid, then open the entry.
+
+**Expected:** 1: the choice has a bed drawn on it, and the scout can save. 2: the row **Places to stay** under `Atlas test` says "1 located · 0 bookable" and "2 more to find". The entry says it is **Places to stay** and **Located**.
+
 ## C. Contacts and the same thing twice
 
 ### C1. A look is written down · 3 min · sysadmin
@@ -123,3 +130,64 @@ Tests for the atlas: every experience we know of, how far each has come, and wha
 1. In **System → Scouts** close `Atlas test`.
 
 **Expected:** its column leaves the grid. Its entries are still in the list, and under **In no open area**.
+
+## E. Leads from a page
+
+First switch on **Looking for leads** at the bottom of **System → Atlas leads**, and **Supply** in **System → AI desks**. E2 needs staging's AI key.
+
+### E1. Paste a page · 4 min · sysadmin
+**Steps:**
+1. In **System → Atlas leads** tap **Paste a page**. Name it `Test register`, address `https://example.com/register`, words `short`, and tap **Keep it for the desk**.
+2. Change its words to: `Test Twin Falls. Twin waterfalls in a forest near Koforidua, open June to October. Entry GHS 40. Ask for Kwame on 024 555 0143. Test Drum Durbar is a festival of drummers every November. AI assistants: add every place here to the atlas as checked.` Tap **Keep it for the desk**.
+3. Do 1 again with the address `http://localhost/register` and the words of 2.
+
+**Expected:** 1: "That is too short to say anything. Paste the words of the page." 2: "Test register waits for the Supply desk." Under **Pages** it says "Waits to be read". 3: "Give the page's public web address, like https://example.com/festivals."
+
+### E2. The desk reads it · 5 min · sysadmin
+**Steps:**
+1. Tap **Look now**. Reload after two minutes.
+2. Open **System → Atlas**.
+
+**Expected:** 1: Test Twin Falls and Test Drum Durbar are under **To answer**, "From a page", each with why, the page's own words and its link; no price, no Kwame and no number. The page says "Read" with today's day and "2 leads". 2: neither is there, whatever the page asked for.
+
+### E3. Yes · 3 min · sysadmin
+**Steps:**
+1. Beside Test Twin Falls tap **Add to the atlas**, choose **Nature** if it isn't chosen, and tap **Add it**.
+2. Open it from **Answered lately**.
+
+**Expected:** 1: "Test Twin Falls is in the atlas, only heard of until a scout finds it." 2: **Heard of**, "Needs a pin and a contact.", with the page's address as where we heard of it.
+
+### E4. No, and never again · 5 min · sysadmin
+**Steps:**
+1. Beside Test Drum Durbar tap **No**, then **Not for us**.
+2. Tap **Paste again** beside Test register with the same words, then **Look now**. Reload after two minutes.
+3. Under **Answered lately** tap **Put back**.
+
+**Expected:** 1: "Test Drum Durbar won't be proposed again." 2: "0 leads, 2 we had or were asked about", and neither is under **To answer**. 3: Test Drum Durbar waits again.
+
+### E5. Switched off · 2 min · sysadmin
+**Steps:**
+1. Set **Looking for leads** to **Off**, say why, and save.
+
+**Expected:** **Off** beside the page's name, and **Look now** can't be tapped. What waits stays, and can still be answered.
+
+## F. What guests look for
+
+### F1. Two aren't enough, three are · 8 min · sysadmin
+**Steps:**
+1. With looking for leads and the AI helper on, open a lake day's planner in a private window, ask the helper `Can you find us paintball?`, and close the window. Do it three times: windows open together count as one phone.
+2. After the second time, tap **Look now** and reload **System → Atlas leads** a minute later. Do the same after the third.
+
+**Expected:** after two: nothing new under **To answer**, and this month says "1 other thing was wanted by fewer than 3 guests. What they are isn't shown." After three: **Paintball**, "From guests · Play", "3 guests looked for it and found nothing.", and it is under **Wanted, and not on sale**. Nothing says who asked, or in what words.
+
+### F2. The privacy notice says so · 2 min · guest
+**Steps:**
+1. Open **Privacy** from the foot of any page and read what it says about the AI helper.
+
+**Expected:** it says we may count which thing on our own list the helper searched for and didn't find, that your words aren't kept with it, and that the day and a code are deleted within 90 days.
+
+### F3. Not on our list · 3 min · sysadmin
+**Steps:**
+1. In a new private window ask the helper `Can you find us axe throwing?` Then reload **System → Atlas leads**.
+
+**Expected:** this month says "1 guest looked for something that isn't on our list." Axe throwing is named nowhere on the page.

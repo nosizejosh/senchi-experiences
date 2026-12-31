@@ -5,7 +5,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { fieldsChanged } from '../../../activity/shared/utils/activity'
 import { ruleLimits } from '../../../rules/server/utils/rulebook'
-import { ATLAS_TEXT, atlasCoverage, atlasFacts, atlasNext, atlasOff, atlasStage, checkAtlas, countsAs, coverageParts, groupAtlas, sameExperience, type AtlasCategory, type AtlasChange, type AtlasConsent, type AtlasFacts, type AtlasGroup, type AtlasPhotoRights, type AtlasRow, type AtlasSource, type AtlasStage, type AtlasTried } from '../../shared/utils/atlas'
+import { ATLAS_TEXT, atlasCoverage, atlasFacts, atlasNext, atlasOff, atlasStage, checkAtlas, countsAs, coverageParts, groupAtlas, nameKey, sameExperience, type AtlasCategory, type AtlasChange, type AtlasConsent, type AtlasFacts, type AtlasGroup, type AtlasPhotoRights, type AtlasRow, type AtlasSource, type AtlasStage, type AtlasTried } from '../../shared/utils/atlas'
 import { ATLAS_RULES } from '../../shared/utils/atlasRules'
 import type { ProspectStatus, ScoutArea } from '../../shared/utils/scouts'
 import { SCOUT_RULES } from '../../shared/utils/scoutRules'
@@ -290,8 +290,8 @@ async function mustExist(tx: FieldTx, orgId: string, f: AtlasChange) {
   if (f.productId && !(await tx.select({ id: product.id }).from(product).where(and(eq(product.id, f.productId), ne(product.inStay, 'only'))).limit(1)).length) throw atlasRefusal(422, 'Choose a product.')
 }
 
-/** Adds one: only a name and what it is are needed. Answers with the entry it is, which is another's when it was known already */
-export async function addEntry(by: string, given: AtlasChange & { source: 'office' | 'catalogue' }) {
+/** Adds one: only a name and what it is are needed. Answers with the entry it is, which is another's when it was known already. `by`: nobody, when a desk outside the app read of it (`lead`, #1092). `within`: what has to happen with it or not at all */
+export async function addEntry(by: string | null, given: AtlasChange & { source: 'office' | 'catalogue' | 'lead' }, within?: (tx: FieldTx, id: string) => Promise<void>) {
   const { source, ...rest } = given
   const org = await platformOrg()
   if (rest.productId && !rest.name) rest.name = (await getAdminDB().select({ name: product.name }).from(product).where(eq(product.id, rest.productId)).limit(1))[0]?.name.slice(0, ATLAS_TEXT.name) ?? null
@@ -305,11 +305,107 @@ export async function addEntry(by: string, given: AtlasChange & { source: 'offic
   return await getAdminDB().transaction(async (tx) => {
     await lockAtlas(tx, org.id)
     await mustExist(tx, org.id, f)
+    if (source === 'lead') await notKnown(tx, org.id, f, settings.edgeMetres)
     const [row] = await tx.insert(atlasEntry).values({ ...f, source, organizationId: org.id, createdBy: by, verifiedBy: f.verifiedOn ? by : null, triedBy: f.triedOn ? by : null }).returning({ id: atlasEntry.id })
     await trace({ action: 'atlas.added', level: 'platform', userId: by, subject: { type: 'atlas_entry', id: row!.id }, facts: { source, category: f.category } }, tx)
     const id = await settle(tx, org.id, row!.id, by, settings)
+    await within?.(tx, id)
     return { id, merged: id !== row!.id }
   }).catch(taken)
+}
+
+/* ---- a tip's entry (#1110, D507) ---- */
+
+/** A tip as it came in: a name and a kind, heard of and no more. Its pin and phone come with our answer (`provenTip()`), so nothing is located, or counted by R23, on a stranger's word */
+export async function addTipEntry(tx: FieldTx, orgId: string, f: { name: string, category: string }): Promise<string> {
+  await lockAtlas(tx, orgId)
+  await mustExist(tx, orgId, f)
+  const [row] = await tx.insert(atlasEntry).values({ ...f, source: 'tip', organizationId: orgId }).returning({ id: atlasEntry.id })
+  await trace({ action: 'atlas.added', level: 'platform', subject: { type: 'atlas_entry', id: row!.id }, facts: { source: 'tip', category: f.category } }, tx)
+  return row!.id
+}
+
+/** What a tip might be of what we know, the surest first; its own entry left out */
+export async function likeTip(orgId: string, own: string | null, t: { name: string, category: string | null, pin: AtlasFacts['pin'], contactPhone: string | null }) {
+  const settings = await atlasSettings()
+  const { known, areas } = await readAtlas(orgId, settings.edgeMetres, getAdminDB())
+  // With neither a pin nor a phone to compare, a name alone is still worth asking about
+  return known.filter(k => !k.group.some(r => r.id === own))
+    .flatMap((k) => { const same = sameExperience({ ...t, category: t.category ?? k.facts.category, product: null }, k.facts, settings.near); return same ? [{ ...line(k, areas), sure: same.sure }] : [] })
+    .sort((a, b) => Number(b.sure) - Number(a.sure) || a.name.localeCompare(b.name)).slice(0, PAIRS_SHOWN)
+}
+/** Every experience by name, for whoever answers a tip to say which one it is */
+export async function atlasNames(orgId: string) {
+  const { known } = await readAtlas(orgId, 0, getAdminDB())
+  return known.map(k => ({ id: k.id, name: k.facts.name })).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * Somebody looked, and it is there: the entry gets the tip's pin and phone,
+ * and today as the day it was checked when we spoke to them. What the office
+ * typed on it meanwhile stays. Refused when the atlas surely had it, or when
+ * it was put with another entry since: that is a duplicate.
+ */
+export async function provenTip(tx: FieldTx, orgId: string, id: string, by: string, t: { pin: AtlasFacts['pin'], contactPhone: string | null, spoke: boolean }, settings: Settings): Promise<void> {
+  await lockAtlas(tx, orgId)
+  const [e] = await tx.select().from(atlasEntry).where(and(eq(atlasEntry.id, id), eq(atlasEntry.organizationId, orgId))).for('update').limit(1)
+  if (!e) throw atlasRefusal(409, 'Its entry has gone from the atlas. Reload the page.', { reason: 'moved' })
+  if (e.mergedInto) throw atlasRefusal(409, 'The atlas has it with another entry already, so we knew it.', { reason: 'known' })
+  const set = { ...(t.pin && e.lat == null ? { lat: t.pin.lat, lng: t.pin.lng } : {}), ...(t.contactPhone && !e.contactPhone ? { contactPhone: t.contactPhone } : {}), ...(t.spoke && !e.verifiedOn ? { verifiedOn: today(), verifiedBy: by } : {}) }
+  if (Object.keys(set).length) {
+    await tx.update(atlasEntry).set(set).where(eq(atlasEntry.id, id))
+    await trace({ action: 'atlas.changed', level: 'platform', userId: by, subject: { type: 'atlas_entry', id }, change: Object.keys(set).filter(k => k !== 'verifiedBy').map(field => ({ field, before: '-', after: '-' })) }, tx)
+  }
+  if (await settle(tx, orgId, id, by, settings) !== id) throw atlasRefusal(409, 'The atlas has the same name at the same place already, so we knew it.', { reason: 'known' })
+}
+
+/** The name as whoever answers has it, on the tip's own entry too, unless somebody has put another there meanwhile: what else a stranger wrote stays in neither (D507) */
+export async function nameTipEntry(tx: FieldTx, orgId: string, id: string, was: string, name: string): Promise<void> {
+  if (was === name) return
+  await lockAtlas(tx, orgId)
+  await tx.update(atlasEntry).set({ name }).where(and(eq(atlasEntry.id, id), eq(atlasEntry.organizationId, orgId), eq(atlasEntry.source, 'tip'), eq(atlasEntry.name, was)))
+}
+/** A number a tip gave us, taken out of the entries tips made, when whoever has it asks to be forgotten. Which ones is said, never the number */
+export async function forgetTipPhones(tx: FieldTx, orgId: string, phones: string[], by: string | null): Promise<void> {
+  await lockAtlas(tx, orgId)
+  const rows = await tx.update(atlasEntry).set({ contactPhone: null }).where(and(eq(atlasEntry.organizationId, orgId), eq(atlasEntry.source, 'tip'), inArray(atlasEntry.contactPhone, phones))).returning({ id: atlasEntry.id })
+  for (const { id } of rows) await trace({ action: 'atlas.changed', level: 'platform', userId: by ?? undefined, subject: { type: 'atlas_entry', id }, change: [{ field: 'contactPhone', before: '-', after: '-' }] }, tx)
+}
+/** The names of the entries tips made that have this number */
+export async function tipEntriesWith(orgId: string, phone: string): Promise<Array<{ name: string, on: Date }>> {
+  return (await getAdminDB().select({ name: atlasEntry.name, on: atlasEntry.createdAt }).from(atlasEntry).where(and(eq(atlasEntry.organizationId, orgId), eq(atlasEntry.source, 'tip'), eq(atlasEntry.contactPhone, phone)))).map(e => ({ name: e.name ?? 'A place', on: e.on }))
+}
+
+/** A tip that wasn't there takes its entry with it, unless somebody has put anything on it or with it since */
+export async function dropTipEntry(tx: FieldTx, orgId: string, id: string, by: string): Promise<boolean> {
+  await lockAtlas(tx, orgId)
+  const [gone] = await tx.delete(atlasEntry).where(and(eq(atlasEntry.id, id), eq(atlasEntry.organizationId, orgId), eq(atlasEntry.source, 'tip'), sql`${atlasEntry.updatedAt} = ${atlasEntry.createdAt}`,
+    isNull(atlasEntry.mergedInto), isNull(atlasEntry.productId), sql`not exists (select 1 from ${atlasEntry} x where x.merged_into = ${id}::uuid)`)).returning({ id: atlasEntry.id })
+  if (gone) await trace({ action: 'atlas.removed', level: 'platform', userId: by, subject: { type: 'atlas_entry', id }, facts: { source: 'tip' } }, tx)
+  return !!gone
+}
+
+/** What came of some tips' entries: the experience each is part of now, how far it has come, its product and the scouts' prospects in it, when we first heard of it, and whose number is on it, to be compared and never shown. Never a rate or a note */
+export async function tipEntries(orgId: string, ids: string[], db: Db = getAdminDB()) {
+  const wanted = new Set(ids)
+  if (!wanted.size) return new Map<string, { id: string, name: string, stage: AtlasStage, productId: string | null, live: boolean, prospects: string[], heardAt: string, contactPhone: string | null }>()
+  const { known } = await readAtlas(orgId, 0, db)
+  return new Map(known.flatMap(k => k.group.filter(r => wanted.has(r.id)).map(r => [r.id, { id: k.id, name: k.facts.name, stage: k.stage, productId: k.facts.product?.id ?? null, live: !!k.facts.product?.live, prospects: k.group.flatMap(x => x.prospect ? [x.prospect.id] : []), heardAt: k.group.map(x => x.createdAt).sort()[0]!, contactPhone: k.facts.contactPhone }] as const)))
+}
+/** The reports of the experiences these scouts' prospects are part of: a tip may be among them */
+export async function reportsOf(orgId: string, id: string, db: Db = getAdminDB()): Promise<string[]> {
+  return groupAtlas(await readRows(orgId, db)).find(g => g.some(r => r.id === id || r.prospect?.id === id))?.map(r => r.id) ?? []
+}
+
+/**
+ * A lead is read somewhere, so it has no pin or phone to be merged by (D453):
+ * the same name and kind, in the same area or with either's not known, is one
+ * we have. Under the atlas's lock, so two at once make one.
+ */
+async function notKnown(tx: FieldTx, orgId: string, f: AtlasChange, edgeMetres: number) {
+  const { known } = await readAtlas(orgId, edgeMetres, tx)
+  const same = known.find(k => nameKey(k.facts.name) === nameKey(f.name!) && k.facts.category === f.category && (!f.areaId || !k.facts.areaId || k.facts.areaId === f.areaId))
+  if (same) throw atlasRefusal(409, `${f.name} is in the atlas already.`, { id: same.id })
 }
 
 /** What an entry's page can change: only what is sent, so a page left open never puts back what someone else wrote since */

@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { liveEvents, liveStops } from '../../../booking/server/utils/liveTrip'
+import { fieldReportsOn } from '../../../field/server/utils/fieldReports'
 import { leftForMany } from '../../../booking/server/utils/owed'
 import { clock, firstName, latest, statusLabel } from '../../../booking/shared/utils/liveDay'
 import { ruleLimits } from '../../../rules/server/utils/rulebook'
@@ -15,7 +16,8 @@ import { incidentLines, placesOf } from './incidents'
 import { runbookNow } from './runbookStore'
 import { stillNeeded } from './dutyCalls'
 import { onDuty } from './dutyRoster'
-import { driversOf, withTheGuest } from './tripDrivers'
+import { driversOf } from './driverRead'
+import { withTheGuest } from './tripDrivers'
 
 /**
  * Today's and tomorrow's trips for whoever is on duty (#1112, D474), across
@@ -30,7 +32,7 @@ const shownCalls = async (userId: string): Promise<Array<BoardCall & { subject: 
     .where(and(inArray(dutyCall.status, ['calling', 'taken', 'nobody']), sql`${dutyCall.createdAt} > now() - make_interval(days => ${CALL_SHOWN_DAYS})`)).orderBy(dutyCall.createdAt)
   // Sorted since: the calls stop by themselves when the next is due, and the board needn't wait for that
   const still = await Promise.all(rows.map(({ c }) => c.status === 'taken' || stillNeeded(c)))
-  return rows.filter((_, i) => still[i]).map(({ c, by }) => ({ id: c.id, subject: c.subject, title: c.title, status: c.status as BoardCall['status'], by: c.takenBy === userId ? 'You' : by ?? (c.status === 'taken' ? 'Someone' : null), calls: c.step, since: c.createdAt.toISOString(), incident: c.kind === 'incident' ? c.subject.split(':')[1]! : null }))
+  return rows.filter((_, i) => still[i]).map(({ c, by }) => ({ id: c.id, subject: c.subject, title: c.title, status: c.status as BoardCall['status'], by: c.takenBy === userId ? 'You' : by ?? (c.status === 'taken' ? 'Someone' : null), calls: c.step, since: c.createdAt.toISOString(), incident: c.kind === 'incident' ? c.subject.split(':')[1]! : null, field: c.kind === 'field_report' || c.kind === 'check_out' }))
 }
 
 export async function tripDayBoard(userId: string, now = new Date()): Promise<Board> {
@@ -42,10 +44,10 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
   const lines = await dayStops(sql`(l.on_date between ${yesterday}::date and ${tomorrow}::date or ${STAYING(today)}) and l.status not in ('cancelled', 'declined') and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`)
   const ids = [...new Set(lines.map(l => l.bookingId))]
   const lineIds = lines.map(l => l.lineId)
-  const [{ handMinutes, numberDays, hospitalKm }, { by: detailsBy }, people, calls, anyone, incidents, { minutes: within }, { content: emergency }] = await Promise.all([
-    rulesNow(TRIP_DAY_RULES), ruleLimits('R27'), onDuty(today), shownCalls(userId), db.$count(dutyPerson, isNull(dutyPerson.endedAt)), incidentLines(0), ruleLimits('R28'), runbookNow('emergency')
+  const [{ handMinutes, numberDays, hospitalKm }, { by: detailsBy }, people, calls, anyone, incidents, { minutes: within }, { content: emergency }, field] = await Promise.all([
+    rulesNow(TRIP_DAY_RULES), ruleLimits('R27'), onDuty(today), shownCalls(userId), db.$count(dutyPerson, isNull(dutyPerson.endedAt)), incidentLines(0), ruleLimits('R28'), runbookNow('emergency'), fieldReportsOn()
   ])
-  const out: Board = { today, tomorrow, minute: accraMinute(now), trips: { yesterday: [], today: [], tomorrow: [] }, onDuty: people.map(p => p.name), calls: calls.filter(c => c.status !== 'taken').map(({ subject: _, ...c }) => c), roster: anyone > 0, handMinutes, detailsBy: Number(detailsBy), incidents: incidents.filter(i => !i.closedAt), within: Number(within), emergency, numberDays, hospitalKm }
+  const out: Board = { today, tomorrow, minute: accraMinute(now), trips: { yesterday: [], today: [], tomorrow: [] }, onDuty: people.map(p => p.name), calls: calls.filter(c => c.status !== 'taken').map(({ subject: _, ...c }) => c), roster: anyone > 0, handMinutes, detailsBy: Number(detailsBy), incidents: incidents.filter(i => !i.closedAt), within: Number(within), emergency, numberDays, hospitalKm, field }
   if (!ids.length) return out
   const [places, rows, weather, drivers, asked] = await Promise.all([
     placesOf([...new Set(lines.map(l => l.productId).filter(p => p != null))]),

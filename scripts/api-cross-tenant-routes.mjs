@@ -167,6 +167,8 @@ export const COVERED = [
   'host/[slug]/listings/index.get.ts',
   'host/[slug]/listings/[id].post.ts',
   // Ratings from guests (#742)
+  'host/[slug]/review-link.get.ts',
+  'host/[slug]/review-link.put.ts',
   'host/[slug]/ratings/index.get.ts',
   'host/[slug]/ratings/[id].post.ts'
 ]

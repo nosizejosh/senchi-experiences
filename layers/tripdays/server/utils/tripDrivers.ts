@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { booking, gate, tripDriver } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { MessageRetry, notifyGuest, type DispatchResult } from '~~/server/utils/notify'
@@ -18,6 +18,7 @@ import { driverMessage } from '../../shared/utils/tripDayWords'
 import { accraDay, accraMinute, dayStop, dayStops, GOING_AHEAD, isPickup, minutesOf, ON_IT, pickupWords, plannedTimes, type DayStop } from './dayStops'
 import { endCalls } from './dutyCalls'
 import { next } from './followUps'
+import { driverOf, type TripDriver } from './driverRead'
 
 /**
  * Who drives each pick-up (R27, #1112, D474), and whether the guest has it.
@@ -26,24 +27,8 @@ import { next } from './followUps'
  * (R27's evening time), whether or not R27's playbooks are on: they chase for
  * details nobody has given.
  */
-export type TripDriver = typeof tripDriver.$inferSelect
 const problem = (statusCode: number, statusMessage: string) => createError({ statusCode, statusMessage })
 
-/**
- * Whether the guest's message about these details is known not to have got
- * there: WhatsApp said so minutes later, and neither a text nor an email stood
- * in. Then nobody has told them, whatever was marked when it was sent
- */
-const LOST = sql<boolean>`(not ${tripDriver.toldByHand} and exists (
-  select 1 from message_log m where m.kind = 'driver_details' and m.channel = 'whatsapp' and m.status = 'failed' and coalesce(m.cover, '') not in ('sending', 'sent', 'unclear', 'held')
-    and m.subject = ${tripDriver.bookingLineId}::text || ':' || ${tripDriver.version}::text || ':' || ${tripDriver.toldFor}::text
-    and not exists (select 1 from message_log o where o.kind = m.kind and o.subject = m.subject and o.channel <> 'whatsapp' and o.status in ('sending', 'sent', 'delivered', 'read', 'unclear', 'held'))))`
-export async function driversOf(lineIds: string[]): Promise<TripDriver[]> {
-  if (!lineIds.length) return []
-  const rows = await getAdminDB().select({ d: tripDriver, lost: LOST }).from(tripDriver).where(inArray(tripDriver.bookingLineId, lineIds))
-  return rows.map(({ d, lost }) => lost ? { ...d, toldVersion: null, toldFor: null } : d)
-}
-export const driverOf = async (lineId: string): Promise<TripDriver | null> => (await driversOf([lineId]))[0] ?? null
 /** The guest has these very details for this very day: not an earlier driver's, nor the day the trip was on before it moved */
 export const withTheGuest = (d: TripDriver | null, onDate: string) => !!d && d.toldVersion === d.version && d.toldFor === onDate
 

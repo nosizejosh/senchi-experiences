@@ -14,6 +14,7 @@ The album is the group's photos and clips from one trip, private to the people o
 | Asks for a note in a year | Remind me on this phone in a year | One push on the first anniversary (D211) |
 | A surprise's guest of honour | `/m/<token>` | An organiser's invite: opens the album once, on the phone that taps it, for the album's invite days (7 by default, #662, D276) (D258) |
 | The photographer's set | The wall's shelf **From your photographer** | On its own shelf above the wall; **Save the set**; **Show them in the main album** per person (#587) |
+| Allows a photo of their own for public use, or takes it back | One photo: **Allow public use…** | Only while the content queue is on; everyone on the trip sees it, and anyone's Not in our story stops it until they put it back themselves (#1101, D512, [94](94-content-queue.md)) |
 | The story and a public link | — | Phase 2 (D211) |
 
 ## Files
@@ -40,7 +41,7 @@ The album is the group's photos and clips from one trip, private to the people o
 | `layers/memories/server/api/memories/[code]/index.get.ts` | `GET /api/memories/:code`: the album; `?since=<stamp>` answers `{ same: true }` |
 | `layers/memories/server/api/memories/[code]/items/index.post.ts` | `POST /api/memories/:code/items`: add one (multipart) |
 | `layers/memories/server/api/memories/[code]/items/[id].get.ts` | `GET …/items/:id`: the bytes (`?small=1`, `?save=1`, byte ranges), `private, no-store`, `nosniff` |
-| `layers/memories/server/api/memories/[code]/act.post.ts` | `POST …/act`: heart, unheart, hide, unhide, remove |
+| `layers/memories/server/api/memories/[code]/act.post.ts` | `POST …/act`: heart, unheart, hide, unhide, remove; allow and take_back (#1101) |
 | `layers/memories/server/api/memories/[code]/all.get.ts` | `GET …/all`: Save everything (`?count=1`, `?part=`) |
 | `layers/memories/server/api/memories/[code]/remind.post.ts`, `remind.delete.ts` | Remind me on this phone, on and off |
 | `layers/memories/server/api/admin/memories/run.post.ts`, `remove.post.ts` | Sys-admin with two-step sign-in: run a nightly job now; remove an item reported for abuse by its address |
@@ -58,13 +59,14 @@ The album is the group's photos and clips from one trip, private to the people o
 | Read the album, its photos and clips, Save everything | 401 | 404 | yes | yes |
 | Add (the album's limits: 60 each, 300 an album by default), heart, mark Not in our story | 401 | 404 | yes | yes |
 | Put an item back in the story | 401 | 404 | the one who marked it | yes |
+| Allow a photo for public use, or take it back (D512) | 401 | 404 | their own | their own |
 | Remove an item | 401 | 404 | their own | anyone's (not the photographer's set) |
 | Show the photographer's set in the main album, Save the set | 401 | 404 | yes, for themselves | yes, for themselves |
 | Invite a surprise's guest of honour (D258) | 401 | 404 | 403 | yes |
 
 The guest of honour, once in, is a member here (never an organiser) and has no link to the group's plan.
 
-A code that doesn't exist, an album not open yet or ended, and a member who left the plan all answer the same 404. Reads take the key from `x-memory-key` or the `senchi_album` cookie; changes only from the header (D241). Host staff, partners and sys-admin pages have no route to an album (D208); a sys-admin can remove an item for abuse only by its address, never seeing it.
+A code that doesn't exist, an album not open yet or ended, and a member who left the plan all answer the same 404. Reads take the key from `x-memory-key` or the `senchi_album` cookie; changes only from the header (D241). Host staff and partners have no route to an album (D208). A sys-admin can open one photo whoever added it allowed for public use, in System → Content queue, and nothing else (D512, [94](94-content-queue.md)); an item reported for abuse is removed by its address, never seen.
 
 ## Keeping an item
 

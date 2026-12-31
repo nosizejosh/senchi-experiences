@@ -67,7 +67,7 @@ export interface GuestNotice {
   /** booking_received: asked for a quote, or paid and waiting for a partner */
   waitingFor?: 'quote' | 'partner'
   /** Where and when the day starts; null when nothing says */
-  meet?: { time: string, place: string | null, pickup: boolean, driver?: string | null, phone?: string | null, /** On the day: the way to the gate in words, and its link while it opens (#1307, D485) */ gate?: { words: string, /** Without what to look for, for a text that would be too long */ short: string, link: string | null } | null } | null
+  meet?: { time: string, place: string | null, pickup: boolean, driver?: string | null, phone?: string | null, /** On the day: the way to the gate in words, and its link while it opens (#1307, D485) */ gate?: { words: string, /** Without what to look for, for a text that would be too long */ short: string, link: string | null } | null, /** The driver's own details, when known and switched on (#1289); `line` for the event log */ own?: { name: string, phone: string, car: string, line?: string } | null } | null
   /** balance_due */
   leftPesewas?: number
   balanceDueDate?: string | null
@@ -78,6 +78,7 @@ export interface GuestNotice {
 /** "Meet at 09:45 at the jetty.", "Pick-up at 07:00 with Volta Cabs, +233…", or where to look. `withDriver`: the morning itself, with the driver, or the gate and its link */
 export function meetWords(m: GuestNotice['meet'], withDriver = false): string {
   if (!m) return 'The times are on your booking page.'
+  if (m.pickup && withDriver && m.own) return `Pick-up at ${m.time}. Your driver is ${m.own.name}, ${m.own.phone}, in ${m.own.car}.`
   if (m.pickup) return `Pick-up at ${m.time}${withDriver && m.driver ? ` with ${m.driver}${m.phone ? `, ${m.phone}` : ''}` : ''}.`
   if (withDriver && m.gate) return `Meet at ${m.time}, ${m.gate.words}${m.gate.link ? ` ${m.gate.link}` : ''}`
   return `Meet at ${m.time}${m.place ? ` at ${m.place}` : ''}.`

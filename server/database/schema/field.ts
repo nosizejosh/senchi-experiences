@@ -12,11 +12,13 @@
  * event. See docs/code/74-scouts.md.
  */
 import { sql } from 'drizzle-orm'
-import { boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
+import { payout } from './booking'
 import { product } from './catalogue'
-import { organization } from './organization'
+import { affiliate } from './codes'
+import { organization, partnership } from './organization'
 
 export const fieldArea = pgTable('field_area', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
@@ -199,6 +201,8 @@ export const fieldVerify = pgTable('field_verify', {
   lastTryAt: timestamp('last_try_at', { withTimezone: true }),
   calledAt: timestamp('called_at', { withTimezone: true }),
   calledBy: uuid('called_by').references(() => user.id, { onDelete: 'set null' }),
+  /** The number that call went to (#1105, D506): we sign only for a partner we rang on the one their code went to */
+  calledPhone: text('called_phone'),
   /** The day booked for the test, and who goes */
   testDay: date('test_day'),
   testerId: uuid('tester_id').references(() => user.id, { onDelete: 'set null' }),
@@ -224,6 +228,8 @@ export const fieldVerify = pgTable('field_verify', {
   productId: uuid('product_id').references(() => product.id, { onDelete: 'set null' }),
   listedAt: timestamp('listed_at', { withTimezone: true }),
   listedBy: uuid('listed_by').references(() => user.id, { onDelete: 'set null' }),
+  /** When scout pay first saw that product on sale (#1107, D503): the days a first booking counts start here */
+  liveAt: timestamp('live_at', { withTimezone: true }),
   /** What the Supply desk drafted, and what a person confirmed of it (#1104). A draft is never used by itself */
   draft: jsonb('draft').$type<PackWording>(),
   draftedAt: timestamp('drafted_at', { withTimezone: true }),
@@ -244,4 +250,149 @@ export const fieldVerify = pgTable('field_verify', {
   // Nothing passes without both checks
   check('field_verify_passed_check', sql`${t.stage} <> 'passed' or (${t.calledAt} is not null and ${t.testedOn} is not null)`),
   check('field_verify_failed_check', sql`(${t.stage} = 'returned') = (${t.failedAt} is not null) and (${t.failedAt} is null or ${t.failedAt} in ('call', 'test', 'passed'))`)
+])
+
+/**
+ * What a scout earned, or had taken back (#1107, D503): one row for each
+ * thing that earned it, worked out from the records and never changed after.
+ * It keeps its own copy of what it was for, because a business can ask to be
+ * cleared (D442): the row then no longer says which one. Paid on the payout
+ * list like an affiliate's earning (D228): `payout_id` is the payout it is on,
+ * and whether it is paid is that payout's to say.
+ */
+export const scoutPayLine = pgTable('scout_pay_line', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** Whom the scout works for: the platform organisation */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  /** Who is paid: the scout's row among the affiliates */
+  affiliateId: uuid('affiliate_id').notNull().references(() => affiliate.id, { onDelete: 'restrict' }),
+  /** base | transport | partner | first_booking | claw_back */
+  kind: text('kind').notNull(),
+  /** The day it was earned: a month's last day for the base and the transport */
+  onDate: date('on_date').notNull(),
+  /** Taken back is below nothing; everything else above it */
+  amountPesewas: integer('amount_pesewas').notNull(),
+  /** Days in the field that month, for the base and the transport */
+  fieldDays: smallint('field_days'),
+  /** What it was for: the pack that was checked, its business, and the partner it became */
+  verifyId: uuid('verify_id').references(() => fieldVerify.id, { onDelete: 'set null' }),
+  prospectId: uuid('prospect_id').references(() => fieldProspect.id, { onDelete: 'set null' }),
+  partnerOrganizationId: uuid('partner_organization_id').references(() => organization.id, { onDelete: 'set null' }),
+  /** The partner's first completed booking */
+  bookingCode: text('booking_code'),
+  /** The fee a claw-back takes back, and why: false_details | never_agreed */
+  takesBackId: uuid('takes_back_id').references((): AnyPgColumn => scoutPayLine.id, { onDelete: 'restrict' }),
+  why: text('why'),
+  createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
+  /** The payout it is on; null until a list takes it */
+  payoutId: uuid('payout_id').references(() => payout.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  // One of each thing, whatever runs twice
+  uniqueIndex('scout_pay_line_month_idx').on(t.affiliateId, t.kind, t.onDate).where(sql`${t.kind} in ('base', 'transport')`),
+  uniqueIndex('scout_pay_line_partner_idx').on(t.verifyId).where(sql`${t.kind} = 'partner'`),
+  uniqueIndex('scout_pay_line_booking_idx').on(t.partnerOrganizationId).where(sql`${t.kind} = 'first_booking'`),
+  uniqueIndex('scout_pay_line_back_idx').on(t.takesBackId),
+  index('scout_pay_line_payee_idx').on(t.affiliateId, t.onDate),
+  index('scout_pay_line_payout_idx').on(t.payoutId),
+  check('scout_pay_line_kind_check', sql`${t.kind} in ('base', 'transport', 'partner', 'first_booking', 'claw_back')`),
+  check('scout_pay_line_amount_check', sql`(${t.kind} = 'claw_back' and ${t.amountPesewas} < 0) or (${t.kind} <> 'claw_back' and ${t.amountPesewas} > 0)`),
+  check('scout_pay_line_days_check', sql`(${t.kind} in ('base', 'transport')) = (${t.fieldDays} is not null)`),
+  check('scout_pay_line_back_check', sql`(${t.kind} = 'claw_back') = (${t.takesBackId} is not null) and (${t.kind} = 'claw_back') = (${t.why} is not null) and (${t.why} is null or ${t.why} in ('false_details', 'never_agreed'))`),
+  check('scout_pay_line_booking_check', sql`(${t.kind} = 'first_booking') = (${t.bookingCode} is not null)`)
+])
+
+/** One line of the schedule a partner ticks (#1105) */
+export interface AgreementLine { key: string, label: string, text: string }
+
+/**
+ * The partner agreement, read and signed on a phone (#1105, D505, D506). The
+ * words, the schedule, the business and its number are fixed the moment the
+ * link is made, and so is a signature once it is given: a trigger refuses any
+ * change of them (`partner_agreement_fixed`). New terms are a new row.
+ *
+ * Personal data: who signed and the number the code went to. Only sys-admins
+ * read it; neither is ever in a log or an event. docs/code/91-scout-pay-and-signing.md
+ */
+export const partnerAgreement = pgTable('partner_agreement', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** 82Brands, whose agreement it is */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  /** The business a scout found; null once it asked to be cleared (D442): what both signed is kept */
+  prospectId: uuid('prospect_id').references(() => fieldProspect.id, { onDelete: 'set null' }),
+  /** The agreement in Catalogue it is, chosen by whoever countersigns */
+  partnershipId: uuid('partnership_id').references(() => partnership.id, { onDelete: 'set null' }),
+  /** Whose phone the link was made on */
+  scoutId: uuid('scout_id').references(() => user.id, { onDelete: 'set null' }),
+  /** open | signed (by the partner) | countersigned | void */
+  status: text('status').notNull().default('open'),
+  /** Which standard text, by its number */
+  version: text('version').notNull(),
+  /** The text itself as it was read, with the names in it */
+  body: text('body').notNull(),
+  schedule: jsonb('schedule').$type<AgreementLine[]>().notNull(),
+  /** Who we are in it, as it was then: a later name of ours never shows on it */
+  seller: text('seller').notNull(),
+  /** The business's name in it */
+  party: text('party').notNull(),
+  /** The partner's own number, as the scout wrote it down: the only one a code goes to */
+  phone: text('phone').notNull(),
+  /** SHA-256 of the version, the business, the text and the schedule */
+  textHash: text('text_hash').notNull(),
+  /** Until when the link can be signed */
+  opensUntil: timestamp('opens_until', { withTimezone: true }).notNull(),
+  /** The last code, as a keyed hash; gone once it is used */
+  codeHash: text('code_hash'),
+  codeUntil: timestamp('code_until', { withTimezone: true }),
+  codeTries: integer('code_tries').notNull().default(0),
+  codesSent: integer('codes_sent').notNull().default(0),
+  codeSentAt: timestamp('code_sent_at', { withTimezone: true }),
+  /** The name they typed, the schedule's lines they ticked, and when */
+  signedName: text('signed_name'),
+  ticked: jsonb('ticked').$type<string[]>(),
+  signedAt: timestamp('signed_at', { withTimezone: true }),
+  /** scout | own: opened by somebody of ours who was signed in, or from the scout's page; else from the link alone. What we saw, not proof of whose phone it was */
+  signedOn: text('signed_on'),
+  countersignedBy: uuid('countersigned_by').references(() => user.id, { onDelete: 'set null' }),
+  countersignedName: text('countersigned_name'),
+  countersignedAt: timestamp('countersigned_at', { withTimezone: true }),
+  /** The text to the partner with their copy: sending | sent | held | failed | not_sent */
+  copyStatus: text('copy_status'),
+  /** Why it ended unsigned by us: replaced | changed | office | cleared */
+  voidWhy: text('void_why'),
+  voidAt: timestamp('void_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  // One at a time for a business: a new one ends the one before
+  uniqueIndex('partner_agreement_live_idx').on(t.prospectId).where(sql`${t.status} in ('open', 'signed')`),
+  index('partner_agreement_status_idx').on(t.organizationId, t.status),
+  index('partner_agreement_partnership_idx').on(t.partnershipId),
+  check('partner_agreement_status_check', sql`${t.status} in ('open', 'signed', 'countersigned', 'void')`),
+  check('partner_agreement_phone_check', sql`${t.phone} ~ '^\\+[1-9][0-9]{7,14}$'`),
+  check('partner_agreement_hash_check', sql`${t.textHash} ~ '^[0-9a-f]{64}$'`),
+  check('partner_agreement_signed_check', sql`(${t.signedAt} is null) = (${t.signedName} is null) and (${t.signedAt} is null) = (${t.ticked} is null) and (${t.signedAt} is null) = (${t.signedOn} is null) and (${t.signedOn} is null or ${t.signedOn} in ('scout', 'own'))`),
+  // Nobody countersigns what the partner hasn't signed, and nothing signed by both is without its agreement in Catalogue at the time
+  check('partner_agreement_order_check', sql`(${t.status} <> 'open' or ${t.signedAt} is null) and (${t.status} not in ('signed', 'countersigned') or ${t.signedAt} is not null) and (${t.status} = 'countersigned') = (${t.countersignedAt} is not null) and (${t.countersignedAt} is null) = (${t.countersignedName} is null)`),
+  check('partner_agreement_void_check', sql`(${t.status} = 'void') = (${t.voidAt} is not null) and (${t.status} = 'void') = (${t.voidWhy} is not null) and (${t.voidWhy} is null or ${t.voidWhy} in ('replaced', 'changed', 'office', 'cleared'))`),
+  check('partner_agreement_copy_check', sql`${t.copyStatus} is null or ${t.copyStatus} in ('sending', 'sent', 'held', 'failed', 'not_sent')`)
+])
+
+/**
+ * A scout's own numbers (#1105, D505), the one they have now and the ones
+ * before: none is ever one a partner's code goes to. With none now, no
+ * partner of theirs can sign on a phone. The server's alone: RLS on, no policy.
+ */
+export const scoutPhone = pgTable('scout_phone', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  phone: text('phone').notNull(),
+  /** The one they have now */
+  current: boolean('current').notNull().default(true),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  uniqueIndex('scout_phone_person_idx').on(t.userId, t.phone),
+  uniqueIndex('scout_phone_current_idx').on(t.userId).where(sql`${t.current}`),
+  index('scout_phone_number_idx').on(t.phone),
+  check('scout_phone_check', sql`${t.phone} ~ '^\\+[1-9][0-9]{7,14}$'`)
 ])

@@ -154,6 +154,9 @@ async function numberFor (row: { bookingId: string | null, lineId: string | null
         ? await db.execute(sql`select pp.whatsapp_contact as phone from gate_ask a join product p on p.id = a.product_id join partner_profile pp on pp.organization_id = p.supplier_organization_id where a.id = ${id}::uuid and a.stopped_at is null and a.ends_at > now()`)
         : row.kind === 'occasion_open'
         ? await db.execute(sql`select phone from interest_signup where id = ${id}::uuid and forgotten_at is null`)
+        : row.kind === 'tip_news'
+        // Whoever sent the tip, unless their number was forgotten since (#1110)
+        ? await db.execute(sql`select s.contact as phone from tip t join tip_spotter s on s.id = t.spotter_id where t.id = ${id}::uuid`)
         : row.kind.startsWith('plan_')
           ? await db.execute(sql`select phone from group_member where id::text = any(string_to_array(${row.subject}, ':')) and left_at is null union select phone from group_ask where id = ${id}::uuid`)
         : row.audience === 'partner'
@@ -188,7 +191,7 @@ export async function coverBySms (logId: string): Promise<string> {
     throw err
   }
   // Replied STOP since: nothing goes in place of a message that isn't about their booking (#715)
-  if (phone && row.kind === 'occasion_open' && await hasStopped(phone)) phone = null
+  if (phone && (row.kind === 'occasion_open' || row.kind === 'tip_news') && await hasStopped(phone)) phone = null
   const r = phone ? await sendSms(phone, gsmText(row.text), nameOf(row)) : { status: 'no_address' as const, error: 'The number changed, was removed or replied STOP' }
   await db.update(messageLog).set({ cover: r.status, ...(r.status === 'failed' ? {} : { coverText: null }) }).where(eq(messageLog.id, logId))
   await auditMessage({ bookingId: row.booking_id, code: row.code ?? '', audience: row.audience, kind: row.kind, subject: row.subject }, 'sms', r.status, r.error)

@@ -55,7 +55,7 @@ const pl = n => `gh_pl_${s}${String(n).padStart(4, '0')}`
 const lc = n => `gh_lc_${s}${String(n).padStart(4, '0')}`
 const PHONE = '+233555019283'
 const place = (n, name, category, location, more = {}) => ({ id: pl(n), name, category, location, status: 'active', area: { region: { id: 'GH-NP', name: 'Northern' }, locality: { name: 'Tolon' } }, attributes: { phone: [PHONE] }, address: 'Never keep this line', ...more })
-const N = { falls: `Zebra Falls ${s}`, hotel: `Zebra Hotel ${s}`, hospital: `Zebra Hospital ${s}`, fuel: `Zebra Fuel ${s}`, far: `Zebra Far Fort ${s}`, town: `Zebratown ${s}` }
+const N = { inn: `Zebra Guest House ${s}`, falls: `Zebra Falls ${s}`, hotel: `Zebra Hotel ${s}`, hospital: `Zebra Hospital ${s}`, fuel: `Zebra Fuel ${s}`, far: `Zebra Far Fort ${s}`, town: `Zebratown ${s}` }
 let served = {
   'tourism.attraction': [[place(1, N.falls, 'tourism.attraction', north(500)), place(2, N.falls.toUpperCase(), 'tourism.attraction', north(620))], [place(3, `Gone Zebra ${s}`, 'tourism.attraction', north(100), { status: 'closed' }), place(4, `Zebra Abroad ${s}`, 'tourism.attraction', { lat: 51.5, lng: -0.1 }), { id: 'x', name: 'Not whole' }]],
   'tourism.heritage': [[place(5, N.far, 'tourism.heritage', { lat: 5.1, lng: -1.24 }), place(10, `Zebra Palace ${s}`, 'tourism.heritage', { lat: 8, lng: -1.2 })]],
@@ -172,8 +172,8 @@ try {
   same([a1.status, a2.status, a1.json.id === a2.json.id, (await one('SELECT count(*)::int AS n FROM our_place WHERE name = $1', [N.falls])).n], [200, 200, true, 1], 'two scouts prove one place at once: one is made, and both are told')
   // A prospect takes a starter place's place
   const prospect = randomUUID()
-  r = await ama('POST', `${S}/prospects`, { id: prospect, starter: pl(6), name: N.hotel, category: 'culture', ...north(905), foundAt: now() })
-  same([r.status, (await row(pl(6))).outcome], [200, 'prospect'], 'one that could sell becomes a prospect, and the starter place goes')
+  r = await ama('POST', `${S}/prospects`, { id: prospect, starter: pl(6), name: N.hotel, category: 'stay', ...north(905), foundAt: now() })
+  same([r.status, (await row(pl(6))).outcome, (await one('SELECT category FROM field_prospect WHERE id = $1', [prospect]))?.category ?? null], [200, 'prospect', 'stay'], 'a hotel becomes a prospect of the kind Places to stay, and the starter place goes')
   same((await ama('POST', `${S}/starter/${pl(5)}/gone`, { why: 'not_there' })).status, 404, 'one on nobody\'s area of theirs can\'t be taken off')
   same([(await ama('POST', `${S}/starter/${pl(9)}/gone`, { why: 'not_there' })).status, (await row(pl(9))).outcome, (await row(pl(9))).name], [200, 'not_there', null], 'not there: it goes, for everyone')
   // Checked again: a newer look wins, an older one sent late doesn't
@@ -215,7 +215,7 @@ try {
   await q(`UPDATE starter_place SET use = NULL, what = NULL, name = NULL, lat = NULL, lng = NULL, town = NULL, region = NULL, outcome = 'have_it', settled_at = now() WHERE id = ANY($1)`, [Array.from({ length: 14 }, (_, i) => pl(100 + i))])
   bad = await bringIn()
   check(bad.state === 'stopped' && /without 16 of the 16 we hold/.test(bad.problem) && await held() === 16, `nor when what is missing is most of what is left (${bad.problem} ${await held()} held)`)
-  served = { ...served, 'health.pharmacy': pharmacies(28) }
+  served = { ...served, 'health.pharmacy': pharmacies(28), 'tourism.guest_house': [[place(12, N.inn, 'tourism.guest_house', north(-400))]] }
   same([(await bringIn()).state, await held()], ['done', 14], 'a list a little shorter is believed: the two they dropped go')
 
   console.log('== a phone, with no signal')
@@ -262,6 +262,20 @@ try {
   await p.page.evaluate(() => window.dispatchEvent(new Event('online')))
   same((await waitFor(() => row(pl(8)), x => x.outcome !== null)).outcome, 'place', 'the signal is back: it is sent, and the starter place goes')
   await waitFor(() => p.page.locator('.list .row', { hasText: 'Sign' }).innerText(), t => t.includes('checked'))
+  // From a guest house (#1318): its kind is chosen already, and saved it is one
+  await p.page.goto(`${H}/scout/82brands`, { waitUntil: 'networkidle' })
+  await p.page.getByRole('button', { name: /Places to check/ }).tap()
+  await p.page.locator('.list .row', { hasText: N.inn }).tap()
+  await p.page.getByRole('button', { name: 'It\'s here, and could sell with us' }).tap()
+  const stayKind = p.page.getByRole('radio', { name: 'Places to stay' })
+  check(await stayKind.count() === 1 && await stayKind.isChecked(), 'starting from a guest house, Places to stay is chosen already')
+  await axe(p.page, 'a prospect from a guest house'); await shot(p.page, 'scout-prospect-stay', true)
+  await p.page.getByRole('textbox', { name: /^Name/ }).fill(`${N.inn} Sign`)
+  await p.page.getByRole('button', { name: 'I\'m standing here' }).tap()
+  await p.page.getByText('Your phone is sure to within').waitFor()
+  await p.page.getByRole('button', { name: 'Save', exact: true }).tap()
+  const made = await waitFor(() => one('SELECT category FROM field_prospect WHERE name = $1', [`${N.inn} Sign`]), x => !!x, { ceilingMs: 20_000 })
+  same([made?.category ?? null, (await row(pl(12)))?.outcome ?? null], ['stay', 'prospect'], 'saved from the phone, it is a prospect of that kind')
   same(p.errors, [], 'no script error on the scout\'s phone')
 
   console.log('== guests')
@@ -269,7 +283,7 @@ try {
   const list = await waitFor(proven, l => l.some(x => x.name.includes('Sign')), { ceilingMs: 90_000, everyMs: 1000 })
   same(Object.keys(list.find(x => x.name === N.falls)).sort(), ['lat', 'lng', 'name', 'region', 'use'], 'a proved place, and nothing but its name, use, pin and region')
   const read = await Promise.all(['/', '/api/places/proven', '/api/planner-rules', '/api/v1/experiences', '/sitemap.xml', '/llms-full.txt', '/api/v1/stays'].map(async x => (await nobody('GET', x)).text))
-  check(!read.some(t => t.includes(N.town) || t.includes('Renamed') || t.includes(N.hotel)), 'a starter place and a prospect are on no public page or route')
+  check(!read.some(t => t.includes(N.town) || t.includes('Renamed') || t.includes(N.hotel) || t.includes(N.inn)), 'a starter place and a prospect, a place to stay among them, are on no public page or route')
   const g = await phone(null, HERE)
   const sent = []
   g.page.on('request', x => { sent.push(`${decodeURIComponent(x.url())} ${x.postData() ?? ''} ${JSON.stringify(x.headers())}`) })

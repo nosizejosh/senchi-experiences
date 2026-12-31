@@ -35,6 +35,20 @@ describe('something to do in every open area (R23, #1298)', () => {
   })
 })
 
+describe('spotters\' tips (#1110, D509)', () => {
+  it('R24 is red once one has waited past its days, and has no colour with none waiting', () => {
+    const waits = (n: number) => state('R24', [p('', n, 'days'), p('answered', 3, 'days')])
+    expect([waits(2), waits(8)]).toEqual(['green', 'red'])
+    expect(state('R24', [p('', null, 'days', { why: 'no_tips' }), p('answered', null, 'days', { why: 'no_tips' })])).toBe('none')
+  })
+  it('R25 names the spotter over the share, and nobody at it', () => {
+    const one = (bp: number) => controlLines('R25', ask('R25', [p('', bp, 'bp', { top: 1, bottom: 3 }), p('spotter:s1', bp, 'bp', { top: 1, bottom: 3, name: 'Ama K' }), p('earned:s1', 2000, 'pesewas', { name: 'Ama K' })]))
+    expect(ruleControl(one(3333))).toBe('red')
+    expect(one(3333).some(l => l.label.includes('Ama K') && l.state === 'red')).toBe(true)
+    expect(one(1500).some(l => l.state === 'red')).toBe(false)
+  })
+})
+
 describe('every rule has a colour', () => {
   it('each one that is measured is judged, and none that waits is', () => {
     expect(RULEBOOK.filter(r => !r.waits).map(r => r.id).filter(id => !CONTROL_JUDGES[id])).toEqual([])

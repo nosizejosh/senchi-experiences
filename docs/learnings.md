@@ -689,6 +689,25 @@ The first fix closed a refund request while an earlier refund of the same paymen
 |---|---|---|
 | `activity-check` failed on a second local database with nothing wrong (#1096) | `smoke-step.mjs` moved the app with `NUXT_DATABASE_URL`, but forty lines of the workflow named `senchi` for psql, so "The admin owns Senchi Retreat" wrote its row in the other one | The job sets `PG*` once and no step names the database; `smoke-step.mjs` sets them from the address. `smoke-step.test.ts` fails a step that names it |
 
+## A starter places check failed now and then (31 Dec 2026, #1345)
+
+| What happened | Why | Now |
+|---|---|---|
+| `starter-check.mjs`, "an empty list deletes nothing, of any list", expected Pharmacy and was sometimes told another list | Two lists were short at that step, and the import named whichever a `GROUP BY` with no order gave first (#1310 again) | `shortList()` names the one missing the most, then by name, and the unit test tries both orders. To make such a check fail on demand, `ALTER DATABASE <name> SET enable_hashagg = off` turns the groups another way round |
+## A payment that crossed a cancellation was kept (31 Dec 2026, #1354)
+
+| What happened | Why | Now |
+|---|---|---|
+| Someone paid seconds before their booking was cancelled, Paystack's notice came after, and nothing went back | `refundIfOwed()` takes a cancellation to have counted every payment with an earlier `paid_at`. This one wasn't in yet, so it wasn't counted | `settleCharge()` puts its refund down as it applies the payment. `hunt-ticket-check.mjs` pays, cancels, then sends the notice twice |
+## The built server didn't start, with every unit test green (31 Dec 2026, #1108)
+
+| What happened | Why | Now |
+|---|---|---|
+| "Cannot access 'reportUnanswered' before initialization" as the production build started. Tests, types and lint had all passed | `dutyCalls.ts` lists by kind who to ask whether a call is still needed, as the file loads. That file and the field layer's need each other, and in the one built file a `const` isn't there yet | What one layer lists from another at load time is a function declaration, which is there from the start. Only the built server shows it: start it before calling server work done |
+
+## Something said earlier arrived later and won (31 Dec 2026, #1108)
+
+A scout's old check-in, sent late from a second phone, ended the one they were out on, and its own check-out then left nobody looking for them. The fresh review found it, not a check. What a phone sends from its queue is compared by when it was said, not by when it came. `field-report-check.mjs` sends an old pair after a new one.
 ## A link to pin a gate opened with no way to pin it (31 Dec 2026, #1307)
 
 | What happened | Why | Now |

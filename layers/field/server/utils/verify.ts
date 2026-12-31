@@ -19,6 +19,7 @@ import { toLookAt, type ListingDraft } from '../../shared/utils/packReading'
 import { LISTING_DESCRIPTION_MIN, LISTING_LIMITS } from '../../../catalogue/shared/utils/partnerListing'
 import { atlasCategories, notToSell, sameBusiness, tieProduct } from './atlas'
 import { packView, prospectRest, type FieldTx } from './prospects'
+import { heardBy, toldThem } from './tips'
 import { platformOrg } from './scoutAccess'
 
 /**
@@ -77,7 +78,7 @@ export async function verifyOffice() {
 export type VerifyOffice = Awaited<ReturnType<typeof verifyOffice>>
 
 /** Everyone who brought this partner: whose prospect it is now, whoever sent a pack of it, and the same for another scout's prospect that is the same experience */
-async function broughtBy(tx: Pick<FieldTx, 'select'>, orgId: string, prospectId: string) {
+export async function broughtBy(tx: Pick<FieldTx, 'select'>, orgId: string, prospectId: string) {
   const ids = await sameBusiness(tx, orgId, prospectId)
   const sent = await tx.select({ id: fieldVerify.scoutId }).from(fieldVerify).where(inArray(fieldVerify.prospectId, ids))
   const now = await tx.select({ id: fieldProspect.scoutId }).from(fieldProspect).where(inArray(fieldProspect.id, ids))
@@ -110,7 +111,7 @@ export async function verifyPage(id: string, me: string) {
     mine: brought.has(me),
     /** Whoever would put it right can still open it on their phone */
     scoutHere: isScoutRole(here?.role),
-    script: callScript({ site: siteBrand().name, business: line.name, scout: line.scout, pack }), asked: r.testedAt ? r.asked as AskedItem[] : askedOf(pack.outing, rules), team: (await team(org.id, db)).filter(t => !brought.has(t.id)),
+    script: callScript({ site: siteBrand().name, business: line.name, scout: line.scout, heard: line.stage === 'call' ? (await heardBy(line.prospectId))?.say : null, pack }), asked: r.testedAt ? r.asked as AskedItem[] : askedOf(pack.outing, rules), team: (await team(org.id, db)).filter(t => !brought.has(t.id)),
     past: past.filter(x => x.id !== id).map(x => ({ id: x.id, sentAt: x.sentAt.toISOString(), stage: x.stage as VerifyStage, why: backWords(x.failed), note: x.note })),
     listing: listing && { ...listing, no: whyNotListed(pack), gaps: packGaps(pack), atlas: await notToSell(db, org.id, line.prospectId),
       /** The Supply desk's draft from the partner's words (#1104): a suggestion, with what to look at in it, and why it can't draft now */
@@ -159,11 +160,12 @@ async function back(tx: FieldTx, r: Row, by: string, from: FailedAt, failed: str
   await trace({ action: 'prospect.sent_back', ...about(r, by), facts: { from, items: failed.length } }, tx)
 }
 
-/** The scout's fee for this partner, once whatever happens to the pack later (#1107 pays it), and once when two scouts found the same one: whoever's passed first */
+/** The scout's fee for this partner, once whatever happens to the pack later (#1107 pays it), and once when two scouts found the same one: whoever's passed first. One taken back (D504) isn't in the way of another scout who brings the business properly, but never earns its own pack a second fee */
 async function earnFee(tx: FieldTx, orgId: string, r: Row, by: string) {
   if (!r.scoutId) return
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`field_fee:${orgId}`}))`)
-  if ((await tx.select({ id: fieldVerify.id }).from(fieldVerify).where(and(inArray(fieldVerify.prospectId, await sameBusiness(tx, orgId, r.prospectId)), isNotNull(fieldVerify.feeEarnedAt))).limit(1)).length) return
+  if ((await tx.select({ id: fieldVerify.id }).from(fieldVerify).where(and(inArray(fieldVerify.prospectId, await sameBusiness(tx, orgId, r.prospectId)), isNotNull(fieldVerify.feeEarnedAt),
+    or(eq(fieldVerify.prospectId, r.prospectId), sql`not exists (select 1 from scout_pay_line f join scout_pay_line b on b.takes_back_id = f.id where f.verify_id = ${fieldVerify.id})`))).limit(1)).length) return
   await tx.update(fieldVerify).set({ feeEarnedAt: new Date() }).where(eq(fieldVerify.id, r.id))
   await trace({ action: 'prospect.fee_earned', ...about(r, by), facts: { person: r.scoutId } }, tx)
 }
@@ -171,7 +173,9 @@ async function earnFee(tx: FieldTx, orgId: string, r: Row, by: string) {
 /** What came of a call: nobody answered, or each point confirmed or not. One that isn't sends the pack back */
 export async function recordCall(by: string, id: string, call: { answered: false } | { answered: true, points: Record<CallPoint, boolean>, note?: string | null }) {
   const rules = await rulesNow(VERIFY_RULES)
-  return await act(by, id, ['call'], async (tx, x) => {
+  const [at] = await getAdminDB().select({ prospectId: fieldVerify.prospectId }).from(fieldVerify).where(eq(fieldVerify.id, id)).limit(1)
+  const heard = at && call.answered ? await heardBy(at.prospectId) : null
+  const done = await act(by, id, ['call'], async (tx, x) => {
     const { r } = x
     if (!call.answered) {
       await tx.update(fieldVerify).set({ tries: r.tries + 1, lastTryAt: new Date() }).where(eq(fieldVerify.id, id))
@@ -186,11 +190,14 @@ export async function recordCall(by: string, id: string, call: { answered: false
       return { stage: 'returned' as VerifyStage }
     }
     willing(x)
-    await tx.update(fieldVerify).set({ stage: 'test', calledAt: new Date(), calledBy: by }).where(eq(fieldVerify.id, id))
+    await tx.update(fieldVerify).set({ stage: 'test', calledAt: new Date(), calledBy: by, calledPhone: sql`(select p.contact_phone from field_prospect p where p.id = ${r.prospectId}::uuid)` }).where(eq(fieldVerify.id, id))
     await trace({ action: 'prospect.call_passed', ...about(r, by) }, tx)
     if (rules.feeAt === 'call') await earnFee(tx, x.orgId, r, by)
     return { stage: 'test' as VerifyStage }
   })
+  // The script opened with how we heard of them, when a tip led us there (#1110)
+  if (heard) await toldThem(by, heard.tipId)
+  return done
 }
 
 const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d)

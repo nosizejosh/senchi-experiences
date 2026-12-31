@@ -24,7 +24,7 @@ export const CONTROL_STATES: Record<ControlState, { label: string, says: string 
 /** Worst first */
 export const CONTROL_ORDER: ControlState[] = ['red', 'amber', 'green', 'watch', 'none']
 /** Reasons for no number that mean a rule can't be told to be inside, rather than that nothing happened to count */
-const CANT_SAY = new Set(['needs_costs', 'needs_cash', 'needs_spend', 'not_tested', 'no_date'])
+const CANT_SAY = new Set(['needs_costs', 'needs_cash', 'needs_spend', 'not_tested', 'no_date', 'no_scout_pay'])
 /** Reasons that mean a part of the rule isn't built: said on its tile, and no fault of anyone's figures */
 const UNBUILT = new Set(['not_kept', 'not_built'])
 /** A line's place: one nobody can say about comes before the ones inside, so it is never hidden by them */
@@ -228,14 +228,17 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
       return run >= wait ? l : { ...l, state: 'amber' as const, why: `Over for ${run} ${run === 1 ? 'day' : 'days'}; it is a breach after ${wait}` }
     })
   } },
-  // The app knows no campaign's product, so nothing says that one runs too soon
+  // A campaign is held to it as it is logged (#1097), so nothing here says that one runs too soon
   R9: { trend: '', judge: x => x.parts.filter(p => p.part === '').map(p => bare(p, 'The fewest ratings any product on sale has', { limit: `${num(x.limits, 'ratings')} before ads` })) },
   R10: { trend: '', judge: x => held(x.of(''), { label: 'Given away this month', limit: cedis(x.limits, 'budgetCedis') }, x.nearPercent, 'most') },
   R11: { trend: 'guests', judge: x => [
     ...held(x.of('guests'), { label: 'Guests who came back', limit: percent(x.limits, 'guestsPercent') }, x.nearPercent, 'least'),
     ...held(x.of('companies'), { label: 'Companies who came back', limit: percent(x.limits, 'companiesPercent') }, x.nearPercent, 'least')
   ] },
-  R12: { trend: '', judge: x => held(x.of(''), { label: 'New organisers', limit: (num(x.limits, 'per10Trips') ?? 0) * 10, words: perTen }, x.nearPercent, 'least') },
+  R12: { trend: '', judge: x => [
+    ...held(x.of(''), { label: 'New organisers', limit: (num(x.limits, 'per10Trips') ?? 0) * 10, words: perTen }, x.nearPercent, 'least'),
+    ...x.parts.filter(p => p.part === 'people').map(p => bare(p, 'Of the people on one who had never planned a trip, the share who then did'))
+  ] },
   R13: { trend: '', judge: x => held(x.of(''), { label: 'The longest a lead has gone without one', limit: num(x.limits, 'days') }, x.nearPercent, 'most') },
   R14: { trend: 'waiting', judge: x => held(x.of('waiting'), { label: 'The longest anyone has waited for a quote', limit: num(x.limits, 'alertHours'), atIsOver: true }, x.nearPercent, 'most') },
   // Held to the part of the month that has gone, or it would be red on the 1st of every month
@@ -266,6 +269,10 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
   R21: { trend: '', judge: x => x.each('partner').length
     ? each(x.each('partner'), p => held(p, { label: `${nameOf(p)}, last month`, limit: num(x.limits, 'perMonth') }, x.nearPercent, 'least'))
     : held(x.of(''), { label: 'The fewest a partner had last month', limit: num(x.limits, 'perMonth') }, x.nearPercent, 'least') },
+  R22: { trend: '', judge: x => [
+    ...held(x.of(''), { label: 'Each one tried in person last month', limit: cedis(x.limits, 'maxCedis') }, x.nearPercent, 'most'),
+    ...held(x.of('first_time'), { label: 'First packs that passed, last month', limit: percent(x.limits, 'firstTimePercent') }, x.nearPercent, 'least')
+  ] },
   // A gap in an open area is the breach, so a count at its least is enough, not close. Each open area and kind that is short has its line, by the first count that is: found, then bookable (#1298)
   R23: { trend: '', judge: (x) => {
     const share = x.of('')
@@ -282,6 +289,16 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
     const enough = cells.length - gaps.length
     return [{ ...bare(share, label), state: gaps.length ? 'red' as const : 'green' as const, value: `${enough} of ${cells.length}`, limit: 'All of them', at: cells.length ? Math.round(enough * WHOLE / cells.length) : share.value, limitAt: WHOLE }, ...gaps]
   } },
+  // Nothing waiting is the best there is, so then the longest answer lately says how we do (#1110)
+  R24: { trend: '', judge: x => [
+    ...held(x.of(''), { label: 'The longest a tip has waited', limit: num(x.limits, 'days') }, x.nearPercent, 'most'),
+    ...held(x.of('answered'), { label: 'The longest answer in 30 days took', limit: num(x.limits, 'days') }, x.nearPercent, 'most')
+  ] },
+  // Over the share is held already: the tile says whose tips to read
+  R25: { trend: '', judge: x => [
+    ...(x.each('spotter').length ? each(x.each('spotter'), p => held(p, { label: `${nameOf(p)}, bad tips`, limit: percent(x.limits, 'maxPercent') }, x.nearPercent, 'most')) : held(x.of(''), { label: 'Bad tips', limit: percent(x.limits, 'maxPercent') }, x.nearPercent, 'most')),
+    ...each(x.each('earned'), p => held(p, { label: `Given to ${nameOf(p)} this month`, limit: cedis(x.limits, 'rewardCapCedis') }, x.nearPercent, 'most'))
+  ] },
   // Until the time to confirm by, a stop with no yes is only close
   R26: { trend: '', judge: (x) => {
     const p = x.of('')

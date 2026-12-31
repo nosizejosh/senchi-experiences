@@ -6,6 +6,8 @@
  * closed and keeps the same rules; tests/unit/field/phone-queue.test.ts holds
  * the two together.
  */
+import type { CheckInInput, CheckInShown } from './checkIns'
+import { REPORT_KINDS, type FieldHome, type FieldReportInput, type ScoutReportView } from './fieldReports'
 import { emptyPack, PACK_KINDS, PACK_MODES, PACK_OUTINGS, packDayWords, noticeWords, rateWords, type FieldPhotoView, type PackFields, type PackGate } from './packs'
 import type { GoneWhy, OurPlaceView, PlaceUse, StarterView } from './starter'
 import { categoryName, FIRST_CATEGORIES, pinWords, statusAfter, VISIT_OUTCOMES, type Pin, type ProspectInput, type ProspectView, type ProspectVisit, type ScoutCategory, type VisitOutcome } from './scouts'
@@ -29,6 +31,11 @@ export type Doing =
   | { kind: 'place', send: Sent & { body: PlaceSaid & { id: string, starter: string | null } } }
   | { kind: 'place-again', send: Sent & { body: PlaceSaid & { /** What the phone showed, so what the office put right since isn't undone */ was: { name: string, use: string } } } }
   | { kind: 'starter-gone', send: Sent & { body: { why: GoneWhy } } }
+  /** A problem from the field, its picture after it, and a day out (#1108). `prospect` is then the report's or the check-in's id */
+  | { kind: 'report', send: Sent & { body: FieldReportInput } }
+  | { kind: 'report-photo', send: Sent & { photo: { id: string } } }
+  | { kind: 'check-in', send: Sent & { body: CheckInInput } }
+  | { kind: 'check-out', send: Sent & { body: { at: string } } }
 export type QueueKind = Doing['kind']
 /** `seq` is its place in the order, given by the phone's store; one put right keeps its place */
 export type Queued = Doing & { seq: number, slug: string, user: string, at: string, prospect: string, name: string }
@@ -49,16 +56,31 @@ export const DO = {
   back: (id: string): Doing => ({ kind: 'back', send: { method: 'POST', path: `${P(id)}/pack/take-back` } }),
   place: (body: PlaceSaid & { id: string, starter: string | null }): Doing => ({ kind: 'place', send: { method: 'POST', path: 'places', body } }),
   placeAgain: (id: string, body: PlaceSaid & { was: { name: string, use: string } }): Doing => ({ kind: 'place-again', send: { method: 'PATCH', path: `places/${id}`, body } }),
-  starterGone: (id: string, why: GoneWhy): Doing => ({ kind: 'starter-gone', send: { method: 'POST', path: `starter/${id}/gone`, body: { why } } })
+  starterGone: (id: string, why: GoneWhy): Doing => ({ kind: 'starter-gone', send: { method: 'POST', path: `starter/${id}/gone`, body: { why } } }),
+  report: (body: FieldReportInput): Doing => ({ kind: 'report', send: { method: 'POST', path: 'reports', body } }),
+  reportPhoto: (report: string, id: string): Doing => ({ kind: 'report-photo', send: { method: 'POST', path: `reports/${report}/photo`, photo: { id } } }),
+  checkIn: (body: CheckInInput): Doing => ({ kind: 'check-in', send: { method: 'POST', path: 'check-ins', body } }),
+  checkOut: (id: string, at: string): Doing => ({ kind: 'check-out', send: { method: 'POST', path: `check-ins/${id}/out`, body: { at } } })
 }
 
 /**
  * Whether something held up holds up a later thing done to the same prospect:
- * one not added, or a place not proved, holds everything; two changes to the same kind of thing stay
+ * one not added, a place not proved, a report or a check-in not taken, holds everything; two changes to the same kind of thing stay
  * in order; a pack is never sent while a part of it is held up; and nothing
  * done to a pack goes ahead of sending it or taking it back.
  */
-export const holds = (held: QueueKind, later: QueueKind) => held === 'add' || held === 'place' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
+export const holds = (held: QueueKind, later: QueueKind) => held === 'add' || held === 'place' || held === 'report' || held === 'check-in' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
+
+/**
+ * What somebody's safety can hang on goes before everything else that waits
+ * (#1108): twenty photos on a weak signal never hold up a report, a check-in or a check-out.
+ * None of them needs anything else on the phone to have gone first.
+ */
+export const goesFirst = (kind: QueueKind) => kind === 'report' || kind === 'check-in' || kind === 'check-out'
+/** 0 is a safety report: before all, and never waiting behind a day's most of the others */
+const turn = (e: Queued) => e.kind === 'report' && e.send?.body?.kind === 'safety' ? 0 : goesFirst(e.kind) ? 1 : 2
+/** The answer to these is all the phone keeps of the field (`FieldHome`) */
+export const isField = (kind: QueueKind) => goesFirst(kind) || kind === 'report-photo'
 
 /** Answers that mean "later", not "no": no signal to speak of, signed out, too many at once, or us being down */
 export type Delivered = /** Taken, or nothing left to send */ 'done' | /** Refused, and kept for the scout to settle */ 'refused' | /** Not now: this one waits, the rest go on */ 'held' | /** The day's most of its kind: the rest of that kind wait too, everything else goes on */ 'full' | /** Nothing gets through */ 'stop'
@@ -66,7 +88,7 @@ export type Delivered = /** Taken, or nothing left to send */ 'done' | /** Refus
 const FAILS_IN_A_ROW = 3
 
 /**
- * Sends what waits, in order, past what is held up. Something skipped holds
+ * Sends what waits, in order but for what goes first, past what is held up. Something skipped holds
  * up what comes after it as well, so a pack sent and then taken back can't
  * arrive the wrong way round. A pack the server refused to take holds up
  * nothing: what is missing can then be added.
@@ -75,8 +97,8 @@ export async function inOrder(waiting: Queued[], refused: Queued[], deliver: (e:
   const held: Queued[] = refused.filter(e => e.kind !== 'send')
   const full = new Set<QueueKind>()
   let failed = 0
-  for (const e of waiting) {
-    if (full.has(e.kind) || held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
+  for (const e of [...waiting].sort((a, b) => turn(a) - turn(b))) {
+    if ((full.has(e.kind) && turn(e)) || held.some(h => h.prospect === e.prospect && holds(h.kind, e.kind))) { held.push(e); continue }
     const went = await deliver(e)
     if (went === 'stop') return
     failed = went === 'held' ? failed + 1 : 0
@@ -139,6 +161,31 @@ export function placesWithWaiting(starter: StarterView[], ours: OurPlaceView[], 
   return { starter: starter.filter(s => !settled.has(s.id)), ours: [...out.values()] }
 }
 
+/** The field as the scout sees it (#1108), with what is still on the phone. `leaving`: the one we still have them out on, though they said since that they are back or staying longer: somebody is called when its time comes */
+export interface FieldShown { checkIn: CheckInShown | null, leaving: CheckInShown | null, reports: ScoutReportView[] }
+export function fieldWithWaiting(field: FieldHome | undefined, queue: Queued[]): FieldShown {
+  let [checkIn, leaving]: [CheckInShown | null, CheckInShown | null] = [field?.checkIn ?? null, null]
+  const reports = [...(field?.reports ?? [])]
+  for (const e of queue) {
+    if (e.kind === 'check-in') {
+      const { id, going, at, backBy } = e.send.body
+      // Checked in anew: we go by the one before until this one reaches us
+      if (checkIn && !checkIn.waiting && checkIn.id !== id) leaving = checkIn
+      checkIn = { id, going, at, backBy, ...(checkIn?.id === id ? {} : { waiting: true }) }
+    }
+    if (e.kind === 'check-out' && checkIn?.id === e.prospect) {
+      // One we never heard of leaves nobody looking for them, unless they were out on another before it
+      if (!checkIn.waiting) leaving = checkIn
+      checkIn = null
+    }
+    if (e.kind === 'report' && !reports.some(r => r.id === e.send.body.id)) {
+      const { id, kind, urgency, at } = e.send.body
+      reports.unshift({ id, kind, urgency, at, state: 'waiting' })
+    }
+  }
+  return { checkIn, leaving, reports }
+}
+
 /* ---- an answer in words, to show what clashed ---- */
 const LABELS: Record<string, string> = { name: 'Name', category: 'What they offer', lat: 'Pin', lng: 'Pin', contactName: 'Who to ask for', contactPhone: 'Phone', note: 'Note', kind: 'What a guest buys', bookingMode: 'How it\'s booked', outing: 'Water or tour', rates: 'What they charge', included: 'What\'s included', days: 'Days', places: 'Places', noticeHours: 'Notice', meeting: 'Where guests meet', meetingNote: 'What to look for', gate: 'The way to their gate', words: 'In their own words' }
 const lookup = (list: Record<string, string | { label: string }>, v: unknown) => { const x = list[String(v)]; return typeof x === 'string' ? x : x?.label }
@@ -184,9 +231,13 @@ export function withoutClash(s: Stuck): Queued | null {
 const WHAT: Record<QueueKind, (name: string) => string> = {
   'add': n => `${n} wasn't added`, 'change': n => `Your change to ${n} wasn't saved`, 'visit': n => `Your visit to ${n} wasn't saved`, 'pack': n => `Your change to ${n}'s pack wasn't saved`,
   'photo': n => `A photo of ${n} wasn't saved`, 'photo-off': n => `A photo of ${n} wasn't taken off`, 'send': n => `${n}'s pack wasn't sent`, 'back': n => `${n}'s pack wasn't taken back`,
-  'place': n => `${n} isn't on our map yet`, 'place-again': n => `Your check of ${n} wasn't saved`, 'starter-gone': n => `${n} wasn't taken off the list`
+  'place': n => `${n} isn't on our map yet`, 'place-again': n => `Your check of ${n} wasn't saved`, 'starter-gone': n => `${n} wasn't taken off the list`,
+  'report': n => `Your report wasn't sent: ${n}`, 'report-photo': () => 'The photo of your report wasn\'t sent', 'check-in': () => 'Your check-in wasn\'t taken, so nobody knows you are out', 'check-out': () => 'Your check-out wasn\'t taken'
 }
 export const stuckTitle = (e: Queued) => e.kind === 'visit' ? `${WHAT.visit(e.name)} (${VISIT_OUTCOMES[e.send.body.outcome].label.toLowerCase()})` : WHAT[e.kind](e.name)
+
+/** A report's name while it waits: what it is about, never what was typed */
+export const reportName = (kind: FieldReportInput['kind']) => REPORT_KINDS[kind].label.toLowerCase()
 
 /** Only the answers that differ, as they are kept: what a form sends. Null when nothing does */
 export function changedAnswers<T extends object>(now: T, next: Partial<T>, same: (a: unknown, b: unknown) => boolean): { change: Partial<T>, was: Partial<T> } | null {

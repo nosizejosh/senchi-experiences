@@ -22,6 +22,24 @@ import { withTwoStep } from './money-test.mjs'
 const HERE = { lat: 6.2036, lng: 0.0893 }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+/** One screen looked at: axe, nothing wider than the phone, nothing too small to tap or cut off */
+export const screenLooker = (expect, shotsDir) => async (p, name) => {
+  const bad = (await new AxeBuilder({ page: p }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations
+  expect(bad.length === 0, `scout mode, ${name}: no axe problems${bad.length ? `: ${bad.map(v => `${v.id} ${v.nodes[0]?.target}`).join(', ')}` : ''}`)
+  const odd = await p.evaluate(() => {
+    const out = []
+    if (document.documentElement.scrollWidth > window.innerWidth) out.push(`the page is ${document.documentElement.scrollWidth} wide`)
+    for (const el of document.querySelectorAll('.scout button, .scout a, .scout label.wide, .scout label.choice, .scout .kinds label')) {
+      const r = el.getBoundingClientRect()
+      if (r.width && (r.height < 44 || r.width < 44)) out.push(`${el.textContent.trim().slice(0, 20) || el.ariaLabel} is ${Math.round(r.width)} by ${Math.round(r.height)}`)
+      if (el.scrollWidth > el.clientWidth + 1) out.push(`"${el.textContent.trim().slice(0, 20)}" is cut off`)
+    }
+    return out
+  })
+  expect(odd.length === 0, `scout mode, ${name}: everything fits and can be tapped${odd.length ? `: ${odd.join('; ')}` : ''}`)
+  if (shotsDir) await p.screenshot({ path: `${shotsDir}/${name.replace(/\W+/g, '-')}.png`, fullPage: true })
+}
+
 export async function scoutPhoneChecks({ browser, base, expect }) {
   const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: admins, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
   if (!url || !admins || !adminPassword) { expect(false, 'scout mode needs NUXT_DATABASE_URL and the sys-admin\'s email and password'); return }
@@ -68,23 +86,7 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     const watch = (p) => { p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => d.accept().catch(() => {})) }
     watch(page)
     const APP = `${base}/scout/82brands`
-    /** One screen looked at: axe, nothing wider than the phone, nothing too small to tap or cut off */
-    const seen = async (p, name) => {
-      const bad = (await new AxeBuilder({ page: p }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations
-      expect(bad.length === 0, `scout mode, ${name}: no axe problems${bad.length ? `: ${bad.map(v => `${v.id} ${v.nodes[0]?.target}`).join(', ')}` : ''}`)
-      const odd = await p.evaluate(() => {
-        const out = []
-        if (document.documentElement.scrollWidth > window.innerWidth) out.push(`the page is ${document.documentElement.scrollWidth} wide`)
-        for (const el of document.querySelectorAll('.scout button, .scout a, .scout label.wide, .scout label.choice, .scout .kinds label')) {
-          const r = el.getBoundingClientRect()
-          if (r.width && (r.height < 44 || r.width < 44)) out.push(`${el.textContent.trim().slice(0, 20) || el.ariaLabel} is ${Math.round(r.width)} by ${Math.round(r.height)}`)
-          if (el.scrollWidth > el.clientWidth + 1) out.push(`"${el.textContent.trim().slice(0, 20)}" is cut off`)
-        }
-        return out
-      })
-      expect(odd.length === 0, `scout mode, ${name}: everything fits and can be tapped${odd.length ? `: ${odd.join('; ')}` : ''}`)
-      if (shotsDir) await p.screenshot({ path: `${shotsDir}/${name.replace(/\W+/g, '-')}.png`, fullPage: true })
-    }
+    const seen = screenLooker(expect, shotsDir)
     const tap = (p, name) => p.getByRole('button', { name, exact: true }).click()
     const settled = p => p.waitForFunction(() => document.body.textContent.includes('Up to date') && !document.body.textContent.includes('waiting to send'), null, { timeout: 20_000 })
 

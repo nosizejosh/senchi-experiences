@@ -1,5 +1,5 @@
 {
-  "id": "48b6af96-0e74-460c-8599-4d49fbc50e18",
+  "id": "ffc20022-e72b-4351-a722-15a60c8c086f",
   "prevId": "e02b3bba-1199-4537-98b1-9b7e872d0c21",
   "version": "7",
   "dialect": "postgresql",
@@ -6890,6 +6890,13 @@
           "notNull": true,
           "default": 0
         },
+        "organiser_reward_pesewas": {
+          "name": "organiser_reward_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "in_stay_pesewas": {
           "name": "in_stay_pesewas",
           "type": "integer",
@@ -7274,6 +7281,10 @@
         "booking_discount_check": {
           "name": "booking_discount_check",
           "value": "\"booking\".\"discount_pesewas\" >= 0 and (\"booking\".\"discount_pesewas\" = 0 or \"booking\".\"promo_code\" is not null)"
+        },
+        "booking_organiser_reward_check": {
+          "name": "booking_organiser_reward_check",
+          "value": "\"booking\".\"organiser_reward_pesewas\" between 0 and \"booking\".\"discount_pesewas\""
         },
         "booking_attribution_check": {
           "name": "booking_attribution_check",
@@ -21233,12 +21244,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "gate": {
-          "name": "gate",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "words": {
           "name": "words",
           "type": "text",
@@ -21385,13 +21390,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "is_gate": {
-          "name": "is_gate",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -21412,22 +21410,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "field_photo_gate_idx": {
-          "name": "field_photo_gate_idx",
-          "columns": [
-            {
-              "expression": "prospect_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"field_photo\".\"is_gate\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -27986,476 +27968,6 @@
             "id"
           ],
           "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.gate": {
-      "name": "gate",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "booking_line_id": {
-          "name": "booking_line_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lat": {
-          "name": "lat",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lng": {
-          "name": "lng",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "within_metres": {
-          "name": "within_metres",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "landmark": {
-          "name": "landmark",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "landmark_lat": {
-          "name": "landmark_lat",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "landmark_lng": {
-          "name": "landmark_lng",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "landmark_within": {
-          "name": "landmark_within",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "place": {
-          "name": "place",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "side": {
-          "name": "side",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "from_town": {
-          "name": "from_town",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "to_town": {
-          "name": "to_town",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "look": {
-          "name": "look",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "photo_id": {
-          "name": "photo_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "spot_x": {
-          "name": "spot_x",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "spot_y": {
-          "name": "spot_y",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checked_on": {
-          "name": "checked_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checked_by": {
-          "name": "checked_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "moved_on": {
-          "name": "moved_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "gate_business_idx": {
-          "name": "gate_business_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"gate\".\"kind\" = 'business'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "gate_product_idx": {
-          "name": "gate_product_idx",
-          "columns": [
-            {
-              "expression": "product_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"gate\".\"product_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "gate_line_idx": {
-          "name": "gate_line_idx",
-          "columns": [
-            {
-              "expression": "booking_line_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"gate\".\"booking_line_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "gate_photo_idx": {
-          "name": "gate_photo_idx",
-          "columns": [
-            {
-              "expression": "photo_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"gate\".\"photo_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "gate_organization_id_organization_id_fk": {
-          "name": "gate_organization_id_organization_id_fk",
-          "tableFrom": "gate",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gate_booking_line_id_booking_line_id_fk": {
-          "name": "gate_booking_line_id_booking_line_id_fk",
-          "tableFrom": "gate",
-          "tableTo": "booking_line",
-          "columnsFrom": [
-            "booking_line_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gate_product_same_org_fk": {
-          "name": "gate_product_same_org_fk",
-          "tableFrom": "gate",
-          "tableTo": "product",
-          "columnsFrom": [
-            "product_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "gate_kind_check": {
-          "name": "gate_kind_check",
-          "value": "\"gate\".\"kind\" in ('business', 'product', 'guest') and (\"gate\".\"kind\" = 'product') = (\"gate\".\"product_id\" is not null) and (\"gate\".\"kind\" = 'guest') = (\"gate\".\"booking_line_id\" is not null)"
-        },
-        "gate_pin_check": {
-          "name": "gate_pin_check",
-          "value": "\"gate\".\"lat\" between -90 and 90 and \"gate\".\"lng\" between -180 and 180 and (\"gate\".\"within_metres\" is null or \"gate\".\"within_metres\" >= 0)"
-        },
-        "gate_landmark_check": {
-          "name": "gate_landmark_check",
-          "value": "(\"gate\".\"landmark_lat\" is null) = (\"gate\".\"landmark_lng\" is null) and (\"gate\".\"landmark_lat\" is null or (\"gate\".\"landmark\" is not null and \"gate\".\"landmark_lat\" between -90 and 90 and \"gate\".\"landmark_lng\" between -180 and 180)) and (\"gate\".\"landmark_within\" is null or (\"gate\".\"landmark_lat\" is not null and \"gate\".\"landmark_within\" >= 0)) and char_length(\"gate\".\"landmark\") between 1 and 60 and char_length(\"gate\".\"look\") between 1 and 80"
-        },
-        "gate_road_check": {
-          "name": "gate_road_check",
-          "value": "(\"gate\".\"place\" is null or (\"gate\".\"place\" in ('before', 'across', 'after', 'lane') and \"gate\".\"landmark\" is not null)) and (\"gate\".\"side\" is null or \"gate\".\"side\" in ('left', 'right')) and (\"gate\".\"side\" is not null) = (\"gate\".\"place\" is not null and \"gate\".\"place\" <> 'lane') and (\"gate\".\"side\" is not null) = (\"gate\".\"from_town\" is not null) and (\"gate\".\"to_town\" is null or \"gate\".\"from_town\" is not null)"
-        },
-        "gate_spot_check": {
-          "name": "gate_spot_check",
-          "value": "(\"gate\".\"spot_x\" is null) = (\"gate\".\"spot_y\" is null) and (\"gate\".\"spot_x\" is null or (\"gate\".\"photo_id\" is not null and \"gate\".\"spot_x\" between 0 and 100 and \"gate\".\"spot_y\" between 0 and 100))"
-        },
-        "gate_checked_check": {
-          "name": "gate_checked_check",
-          "value": "(\"gate\".\"checked_on\" is null) = (\"gate\".\"checked_by\" is null) and (\"gate\".\"checked_by\" is null or \"gate\".\"checked_by\" in ('partner', 'scout', 'host', 'guest'))"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.gate_ask": {
-      "name": "gate_ask",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "for_business": {
-          "name": "for_business",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "asked_by": {
-          "name": "asked_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "stopped_at": {
-          "name": "stopped_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "gate_ask_token_idx": {
-          "name": "gate_ask_token_idx",
-          "columns": [
-            {
-              "expression": "token_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "gate_ask_product_idx": {
-          "name": "gate_ask_product_idx",
-          "columns": [
-            {
-              "expression": "product_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "gate_ask_organization_id_organization_id_fk": {
-          "name": "gate_ask_organization_id_organization_id_fk",
-          "tableFrom": "gate_ask",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gate_ask_for_business_organization_id_fk": {
-          "name": "gate_ask_for_business_organization_id_fk",
-          "tableFrom": "gate_ask",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "for_business"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gate_ask_asked_by_user_id_fk": {
-          "name": "gate_ask_asked_by_user_id_fk",
-          "tableFrom": "gate_ask",
-          "tableTo": "user",
-          "columnsFrom": [
-            "asked_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "gate_ask_product_same_org_fk": {
-          "name": "gate_ask_product_same_org_fk",
-          "tableFrom": "gate_ask",
-          "tableTo": "product",
-          "columnsFrom": [
-            "product_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

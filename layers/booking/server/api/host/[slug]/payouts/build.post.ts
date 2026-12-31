@@ -1,4 +1,4 @@
-import { requireHostAccess } from '../../../../../../catalogue/server/utils/hostCatalogue'
+import { requirePayoutAccess } from '../../../../utils/payoutAccess'
 import { buildPayouts } from '../../../../utils/payoutList'
 
 /**
@@ -7,6 +7,6 @@ import { buildPayouts } from '../../../../utils/payoutList'
  * sys-admin.
  */
 export default defineEventHandler(async (event) => {
-  const access = await requireHostAccess(event, { write: true })
+  const access = await requirePayoutAccess(event, { write: true })
   return await buildPayouts({ orgId: access.org.id, by: access.user.id })
 })

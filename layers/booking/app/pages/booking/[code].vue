@@ -91,6 +91,8 @@ interface View {
   promoCode?: string | null
   foundingAsks?: string | null
   discountPesewas?: number
+  /** The part of it that is the organiser's place (#1100) */
+  organiserRewardPesewas?: number
   /** A company's invoice in force (#63, D224) */
   invoice?: string | null
 }
@@ -544,7 +546,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           </template>
           <template v-if="v.totalPesewas != null && v.discountPesewas">
             <p v-if="billLines.length <= 1 && !billLines.some(l => l.nightRates?.length)" class="row"><span>{{ v.nights ? 'Your trip' : 'Your day' }}</span><span>{{ cedis(v.totalPesewas + v.discountPesewas) }}</span></p>
-            <p class="row"><span>{{ v.promoCode ? `Code ${v.promoCode}` : 'Your link\'s offer' }}</span><span>−{{ cedis(v.discountPesewas) }}</span></p>
+            <p v-if="v.discountPesewas > (v.organiserRewardPesewas ?? 0)" class="row"><span>{{ v.promoCode ? `Code ${v.promoCode}` : 'Your link\'s offer' }}</span><span>−{{ cedis(v.discountPesewas - (v.organiserRewardPesewas ?? 0)) }}</span></p>
+            <p v-if="v.organiserRewardPesewas" class="row"><span>The organiser's place</span><span>−{{ cedis(v.organiserRewardPesewas) }}</span></p>
             <p v-if="v.foundingAsks" class="text-sm">As a founding guest: {{ v.foundingAsks }}</p>
           </template>
           <p v-if="v.totalPesewas != null" class="row"><span>Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>

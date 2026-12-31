@@ -86,7 +86,7 @@ async function saveTin() {
             </thead>
             <tbody>
               <tr v-for="p in m.payees" :key="p.payeeKind + p.payeeId" class="border-t border-default">
-                <td class="min-w-36 px-3 py-1">{{ p.payee }}<span v-if="p.payeeKind === 'affiliate'" class="text-muted"> · affiliate</span></td>
+                <td class="min-w-36 px-3 py-1">{{ p.payee }}<span v-if="p.payeeKind === 'affiliate'" class="text-muted"> · {{ p.scout ? 'scout' : 'affiliate' }}</span></td>
                 <td class="whitespace-nowrap px-3 py-1">
                   <span v-if="p.tin" class="tabular-nums">{{ p.tin }}</span>
                   <UButton size="xs" variant="link" class="px-1" :color="p.tin ? 'neutral' : 'warning'" :label="p.tin ? 'Change' : 'Add TIN'" :aria-label="`${p.tin ? 'Change' : 'Add'} ${p.payee}'s TIN`" @click="editTin(p)" />

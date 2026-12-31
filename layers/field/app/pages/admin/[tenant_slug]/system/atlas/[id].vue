@@ -70,11 +70,14 @@ const toggle = (list: number[], n: number) => list.includes(n) ? list.filter(x =
 const contact = ref<{ name: string, phone: string } | null>(null)
 /** As it was opened: only a box that was changed is sent, so the scout's phone never becomes a copy of ours */
 const opened = ref({ name: '', phone: '' })
+/** A tip led us to them, and they don't know yet: what to say first (#1110) */
+const heard = ref('')
 async function openContact() {
   busy.value = 'contact'
   try {
-    const c = data.value!.hasContact ? await $fetch<{ contactName: string | null, contactPhone: string | null }>(`/api/admin/atlas/${id.value}/contact`, { method: 'POST' }) : null
+    const c = data.value!.hasContact ? await $fetch<{ contactName: string | null, contactPhone: string | null, heard: { say: string } | null }>(`/api/admin/atlas/${id.value}/contact`, { method: 'POST' }) : null
     opened.value = { name: c?.contactName ?? '', phone: c?.contactPhone ?? '' }
+    heard.value = c?.heard?.say ?? ''
     contact.value = { ...opened.value }
   }
   catch (e) { failed(e, 'Not opened') }
@@ -209,6 +212,7 @@ const mapLink = computed(() => data.value?.pin ? `https://www.google.com/maps/se
             <form v-if="contact" class="space-y-3" @submit.prevent="saveContact">
               <UFormField label="Name"><UInput v-model="contact.name" :maxlength="ATLAS_TEXT.contactName" autocomplete="off" class="w-full" /></UFormField>
               <UFormField label="Phone"><UInput v-model="contact.phone" type="tel" autocomplete="off" placeholder="024 123 4567" class="w-full" /></UFormField>
+              <p v-if="heard" class="text-sm text-muted">Somebody's tip led us to them, and they don't know yet. Say first: “{{ heard }}”</p>
               <div class="flex flex-wrap gap-2"><UButton type="submit" label="Save" size="sm" :loading="busy === 'contact'" /><UButton v-if="contact.phone" :to="`tel:${contact.phone}`" label="Call" icon="i-lucide-phone" size="sm" color="neutral" variant="outline" /><UButton label="Close" size="sm" color="neutral" variant="ghost" @click="contact = null" /></div>
             </form>
             <template v-else>

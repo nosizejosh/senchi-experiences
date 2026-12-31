@@ -16,12 +16,24 @@ export interface MessageNotice {
   /** Anything that isn't words: voice, image, location… */
   media: string | null
   contextId: string | null
+  /** What a tip may bring (#1110): where a shared location is, Meta's id for a photo and the words under it, the first phone number on a shared contact card. Its name isn't read */
+  pin?: { lat: number, lng: number } | null
+  photo?: string | null
+  caption?: string | null
+  cardPhone?: string | null
 }
 export type Notice = StatusNotice | MessageNotice
 
 const str = (v: unknown) => typeof v === 'string' && v ? v : null
 const list = (v: unknown): Record<string, unknown>[] => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []
 const obj = (v: unknown): Record<string, unknown> => v && typeof v === 'object' ? v as Record<string, unknown> : {}
+/** The parts of a message that isn't words which a tip may need; nothing else reads them */
+function readParts(type: string, m: Record<string, unknown>): Pick<MessageNotice, 'pin' | 'photo' | 'caption' | 'cardPhone'> {
+  if (type === 'location') { const { latitude: lat, longitude: lng } = obj(m.location); return typeof lat === 'number' && typeof lng === 'number' ? { pin: { lat, lng } } : {} }
+  if (type === 'image') { const i = obj(m.image); return /^[\w-]{1,100}$/.test(str(i.id) ?? '') ? { photo: str(i.id), caption: str(i.caption) } : {} }
+  if (type === 'contacts') { const p = list(m.contacts).flatMap(c => list(c.phones)).map(x => str(x.phone)).find(x => x); return p ? { cardPhone: p } : {} }
+  return {}
+}
 
 /** The notices for our own number; another number's on the same account are not ours to answer */
 export function readNotices(payload: unknown, phoneNumberId: string): Notice[] {
@@ -52,7 +64,7 @@ export function readNotices(payload: unknown, phoneNumberId: string): Notice[] {
         const picked = obj(inter.button_reply ?? inter.list_reply)
         const text = type === 'text' ? str(obj(m.text).body) : type === 'button' ? str(button.text) : type === 'interactive' ? str(picked.title) : null
         const payloadOf = type === 'button' ? str(button.payload) : type === 'interactive' ? str(picked.id) : null
-        out.push({ kind: 'message', key: id, from, text, payload: payloadOf, media: ['text', 'button', 'interactive'].includes(type) ? null : type, contextId: str(obj(m.context).id) })
+        out.push({ kind: 'message', key: id, from, text, payload: payloadOf, media: ['text', 'button', 'interactive'].includes(type) ? null : type, contextId: str(obj(m.context).id), ...readParts(type, m) })
       }
     }
   }

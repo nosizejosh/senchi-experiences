@@ -209,6 +209,10 @@ For **a group paying in shares** (only when System → Weather offers it, #642),
 
 Whether your own guests are offered People around (#935): **Yes** by default, though nobody sees it while 82Brands has it off. **No** takes it from your guests at once, those who turned it on too. We don't tell you which guests use it ([40 People around](40-people-around.md)).
 
+### Your Google review link
+
+After a guest rates their trip, their booking page can offer them your page on Google (#1098). Put your link here: in your Google Business Profile press **Ask for reviews** and copy it. Only Google's own addresses are taken, and only the owner can change it, with two-step sign-in and a reason. With no link, guests are never offered one. 82Brands decides whether it is on, and from how many stars. The guest writes on Google themselves; we send Google nothing about them.
+
 ### Channel calendars
 
 The same page has the rules for calendars shared with Airbnb, Booking.com and other channels ([Channels](09-catalogue.md#channels), #65). They apply from the next read.
@@ -226,6 +230,8 @@ The same page has the rules for calendars shared with Airbnb, Booking.com and ot
 **Cancel the booking** asks why:
 - **The guest asked to cancel:** the booking's own terms decide what's refunded, by how close the day is. You see the refund and what's kept before you confirm. The refund also has whatever you already owed the guest, for an order you couldn't do or a cheaper weather change: the box says how much, and the terms keep none of it. If you refunded a weather change without its own button, ask 82Brands first.
 - **Full refund:** everything paid goes back, for example when a partner or the weather stops the day. This sets the terms aside, so say why in the box; it's kept in the booking's history.
+
+A ticket for a public hunt that moved to its second day gets everything back whichever you choose, until the box's date.
 
 The refund goes back to the card or mobile money it came from. If the amount changed while the box was open, the box shows the new amount and asks again. If you're told **it may have gone**, Paystack didn't answer clearly: don't send it again, 82Brands looks in Paystack first. Cancelling needs two-step sign-in. It can't be undone.
 

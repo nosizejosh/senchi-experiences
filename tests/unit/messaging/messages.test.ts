@@ -53,8 +53,8 @@ describe('templates, as Meta approves them (D299)', () => {
     const sent = whatsappBody('+233240000099', template('plan_code', ['123456'], { link: '123456' })) as { template: { components: unknown[] } }
     expect(sent.template.components).toEqual([{ type: 'body', parameters: [{ type: 'text', text: '123456' }] }, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: '123456' }] }])
   })
-  it('an occasion opening is marketing by Meta\'s rules; everything else but the code is utility', () => {
-    expect(TEMPLATE_NAMES.filter(n => templateForMeta(n, 'https://site.test').category !== 'UTILITY')).toEqual(['occasion_open', 'plan_code'])
+  it('an occasion opening and the come-back messages are marketing by Meta\'s rules; everything else but the code is utility', () => {
+    expect(TEMPLATE_NAMES.filter(n => templateForMeta(n, 'https://site.test').category !== 'UTILITY')).toEqual(['occasion_open', 'come_back_anniversary', 'come_back_company', 'come_back_quiet', 'plan_code'])
   })
   it('refuses the wrong number of values or buttons before anything is sent', () => {
     expect(() => template('balance_due', ['a'], { link: 'x' })).toThrow('takes 3 values')
@@ -148,6 +148,10 @@ describe('guests\' messages', () => {
     const meet = { time: '07:00', place: null, pickup: true, driver: 'Volta Cabs', phone: '+233200000000' }
     expect(meetWords(meet, true)).toBe('Pick-up at 07:00 with Volta Cabs, +233200000000.')
     expect(meetWords(meet)).toBe('Pick-up at 07:00.')
+    // Their own driver, when known and switched on (#1289): in the morning message only
+    const own = { ...meet!, own: { name: 'Kofi', phone: '+233240000086', car: 'White Hiace, GR 1234-24' } }
+    expect(meetWords(own, true)).toBe('Pick-up at 07:00. Your driver is Kofi, +233240000086, in White Hiace, GR 1234-24.')
+    expect(meetWords(own)).toBe('Pick-up at 07:00.')
     expect(meetWords(null)).toBe('The times are on your booking page.')
   })
 })
@@ -269,6 +273,20 @@ describe('Meta\'s notices', () => {
     expect(out[2]).toMatchObject({ payload: 'p', contextId: 'w1', from: '+233240000099' })
     expect(out[3]).toMatchObject({ payload: 'r', text: 'Full' })
     expect(out[4]).toMatchObject({ from: 'GH.123456', media: 'audio', text: null })
+  })
+  it('reads what a tip may bring, and not the names that come with it (#1110, D507)', () => {
+    const from = '233240000099'
+    const out = readNotices(wrap({ messages: [
+      { id: 'p', from, type: 'location', location: { latitude: 6.2, longitude: 0.09, name: 'Esi\'s house', address: 'House 12' } },
+      { id: 'q', from, type: 'image', image: { id: '999', caption: 'TIP Kente' } },
+      { id: 'r', from, type: 'contacts', contacts: [{ name: { formatted_name: 'Esi Mensah' }, phones: [{ phone: '+233 24 000 0616', wa_id: '233240000616' }] }] },
+      { id: 's', from, type: 'location', location: { latitude: 'x' } }
+    ] }), '123')
+    expect(out[0]).toMatchObject({ media: 'location', text: null, pin: { lat: 6.2, lng: 0.09 } })
+    expect(out[1]).toMatchObject({ media: 'image', text: null, photo: '999', caption: 'TIP Kente' })
+    expect((out[2] as { cardPhone: string }).cardPhone.replace(/\D/g, '')).toBe('233240000616')
+    expect((out[3] as { pin?: unknown }).pin ?? null).toBeNull()
+    expect(JSON.stringify(out)).not.toMatch(/Esi|House 12/)
   })
   it('ignores another number\'s notices and anything malformed', () => {
     expect(readNotices(wrap({ messages: [{ id: 'a', from: '233240000099', type: 'text', text: { body: 'hi' } }] }, '999'), '123')).toEqual([])
