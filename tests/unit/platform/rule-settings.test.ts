@@ -46,6 +46,20 @@ import { HOST_CHARGE_RULES, HOST_PAY_RULES } from '../../../layers/booking/share
 import { PARTNER_PAYOUT_RULES } from '../../../layers/booking/shared/utils/partnerPayoutRules'
 import { COMPANY_RULES } from '../../../layers/booking/shared/utils/companyRules'
 import { REFUND_RULES } from '../../../layers/booking/shared/utils/refundRules'
+import { GATE_RULES } from '../../../layers/gates/shared/utils/gateRules'
+import { REVIEW_REPLY_RULES } from '../../../layers/booking/shared/utils/reviewReply'
+import { CONTENT_QUEUE_RULES } from '../../../layers/memories/shared/utils/contentQueueRules'
+import { HUNT_TICKET_RULES } from '../../../layers/trails/shared/utils/huntTicketRules'
+import { SPONSOR_RULES } from '../../../layers/trails/shared/utils/sponsorRules'
+import { FIELD_REPORT_RULES } from '../../../layers/field/shared/utils/fieldReportRules'
+import { ORGANISER_REWARD_RULES } from '../../../layers/organisers/shared/utils/organiserReward'
+import { SCOUT_PAY_RULES } from '../../../layers/field/shared/utils/scoutPayRules'
+import { AGREEMENT_RULES } from '../../../layers/field/shared/utils/agreementRules'
+import { TIP_RULES } from '../../../layers/field/shared/utils/tipRules'
+import { COME_BACK_RULES } from '../../../layers/messaging/shared/utils/comeBackRules'
+import { ATLAS_DISCOVERY_RULES } from '../../../layers/field/shared/utils/atlasDiscoveryRules'
+import { OPS_RULES } from '../../../layers/ops/shared/utils/opsRules'
+import { CHANNEL_COST_RULES } from '../../../layers/rules/shared/utils/channelCostRules'
 
 // D267, #650: business rules as settings
 const G: RuleGroup<{ [k: string]: number | string, hours: number, mode: string, cash: number }> = {
@@ -131,32 +145,42 @@ describe('a host\'s own rules (#658)', () => {
 const GROUPS = [
   ACTIVITY_ALERT_RULES,
   ACTIVITY_KEEP_RULES,
+  AGREEMENT_RULES,
+  ...Object.values(AI_DESK_RULES),
   APPROVAL_RULES,
   AROUND_HOST_RULES,
   AROUND_RULES,
   ASK_HELP_RULES,
+  ATLAS_DISCOVERY_RULES,
   ATLAS_RULES,
   BOOKING_RULES,
+  CHANNEL_COST_RULES,
   CHANNEL_RULES,
+  COME_BACK_RULES,
   COMPANY_RULES,
   CONCIERGE_LIMIT_RULES,
+  CONTENT_QUEUE_RULES,
   CONTROL_ROOM_RULES,
   CORRECTIVE_RULES,
   DAY_RULES,
   DECK_RULES,
+  FIELD_REPORT_RULES,
+  GATE_RULES,
   GROUP_RULES,
   HOST_BOOKING_RULES,
   HOST_CHARGE_RULES,
   HOST_PAY_RULES,
   HUNT_RULES,
+  HUNT_TICKET_RULES,
   IN_STAY_RULES,
   KEEP_RULES,
   LAUNCH_TERMS_RULES,
   LIVE_DAY_RULES,
   MEMORY_RULES,
   MESSAGE_RULES,
+  OPS_RULES,
+  ORGANISER_REWARD_RULES,
   ORGANISER_RULES,
-  ...Object.values(AI_DESK_RULES),
   PACK_RULES,
   PARTNER_ANSWER_RULES,
   PARTNER_PAYOUT_RULES,
@@ -171,10 +195,14 @@ const GROUPS = [
   REFUND_RULES,
   REMINDER_RULES,
   RETENTION_RULES,
+  REVIEW_REPLY_RULES,
   ROAD_RULES,
   SALES_DESK_RULES,
+  SCOUT_PAY_RULES,
   SCOUT_RULES,
+  SPONSOR_RULES,
   STARTER_RULES,
+  TIP_RULES,
   TRAIL_RULES,
   TRIP_DAY_RULES,
   VERIFY_RULES,

@@ -2,8 +2,10 @@
 /** Setting a pin (#1103, D443): where the phone is, or one pasted from Google Maps. The phone's own position needs no signal */
 import { parsePin, type Pin } from '../../shared/utils/scouts'
 
-const props = defineProps<{ /** What the place is called, once there is a pin */ words: string, off?: boolean, /** Only where the phone is: a place is proved by standing there (#1306) */ here?: boolean }>()
+const props = defineProps<{ /** What they tap to pin it, when there are two on a screen */ stand?: string, /** What the place is called, once there is a pin */ words: string, off?: boolean, /** Only where the phone is: a place is proved by standing there (#1306) */ here?: boolean }>()
 const pin = defineModel<Pin | null>({ required: true })
+/** How sure the phone was, each time the pin is set; null for one that was pasted (#1307) */
+const emit = defineEmits<{ within: [metres: number | null] }>()
 /** How sure the phone is, in metres; null for a pin that was pasted or kept */
 const within = ref<number | null>(null)
 const finding = ref(false)
@@ -18,6 +20,7 @@ function locate() {
   navigator.geolocation.getCurrentPosition((p) => {
     pin.value = { lat: p.coords.latitude, lng: p.coords.longitude }
     within.value = Math.round(p.coords.accuracy)
+    emit('within', within.value)
     pasting.value = false
     finding.value = false
   }, (e) => {
@@ -30,9 +33,11 @@ function usePasted() {
   if (!p) { problem.value = 'Paste it as two numbers, like 6.20361, 0.08912.'; return }
   pin.value = p
   within.value = null
+  emit('within', null)
   pasting.value = false
   problem.value = ''
 }
+defineExpose({ locate })
 </script>
 
 <template>
@@ -42,7 +47,7 @@ function usePasted() {
       <p><b>{{ words }}</b><span class="sub">{{ within != null ? `Your phone is sure to within ${within} m` : pinWords(pin) }}</span></p>
       <button type="button" class="link" :disabled="finding" @click="locate">{{ finding ? 'Finding…' : 'Again' }}</button>
     </div>
-    <button v-else-if="!pasting" type="button" class="wide" :disabled="finding" @click="locate"><ScoutIcon name="locate" />{{ finding ? 'Finding you…' : 'I\'m standing here' }}</button>
+    <button v-else-if="!pasting" type="button" class="wide" :disabled="finding" @click="locate"><ScoutIcon name="locate" />{{ finding ? 'Finding you…' : stand ?? 'I\'m standing here' }}</button>
     <div v-if="pasting" class="paste">
       <label class="field"><span>Pin from Google Maps</span><input v-model="pasted" type="text" inputmode="text" autocomplete="off" placeholder="6.20361, 0.08912"></label>
       <button type="button" class="wide mt" @click="usePasted">Use this pin</button>

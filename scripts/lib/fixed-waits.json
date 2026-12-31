@@ -43,6 +43,7 @@
   "message-check.mjs": 1,
   "move-check.mjs": 1,
   "offline-check.mjs": 4,
+  "organiser-reward-check.mjs": 1,
   "partner-answer-rules-check.mjs": 1,
   "partner-check.mjs": 1,
   "partner-photos-days-check.mjs": 3,

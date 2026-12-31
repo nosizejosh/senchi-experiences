@@ -89,7 +89,7 @@ export function useMemoriesApi(code: string) {
     headers,
     key,
     get: (since?: string) => $fetch<AlbumView | { same: true, stamp: string }>(`/api/memories/${code}`, { headers: headers(), query: since ? { since } : {} }),
-    act: (body: { do: 'heart' | 'unheart' | 'hide' | 'unhide' | 'remove', item: string }) => $fetch<{ ok: true }>(`/api/memories/${code}/act`, { method: 'POST', headers: headers(), body }),
+    act: (body: { do: 'heart' | 'unheart' | 'hide' | 'unhide' | 'remove' | 'take_back', item: string } | { do: 'allow', item: string, words: string, ai: boolean }) => $fetch<{ ok: true }>(`/api/memories/${code}/act`, { method: 'POST', headers: headers(), body }),
     parts: (shelf?: 'partner') => $fetch<{ parts: number, items: number }>(`/api/memories/${code}/all`, { headers: headers(), query: { count: 1, ...shelf ? { shelf } : {} } }),
     /** Show them in the main album: the photographer's set on the wall too, for this person (#587) */
     settings: (body: { showPartner: boolean }) => $fetch<{ showPartner: boolean }>(`/api/memories/${code}/settings`, { method: 'POST', headers: headers(), body }),

@@ -5,6 +5,7 @@
  * a business gives its payout details itself, once it has joined.
  */
 import { checkPack, emptyPack, noticeWords, PACK_BASES, PACK_DAYS, PACK_KINDS, PACK_LIMITS, PACK_MODES, PACK_OUTINGS, packItems, parseCedis, type FieldPhotoKind, type FieldPhotoView, type PackBasis, type PackFields, type PackItemKey, type PackKind, type PackMode, type PackOuting } from '../../shared/utils/packs'
+import { checkGateWords } from '../../../gates/shared/utils/gate'
 import type { ShownProspect } from '../../shared/utils/phoneQueue'
 import type { ScoutHome } from '../utils/scoutStore'
 
@@ -31,9 +32,10 @@ const days = ref<number[]>([...start.days])
 const places = ref<number | ''>(start.places ?? '')
 const NOTICE = [0, 24, 48, 72, 168]
 const notice = ref<number | ''>(start.noticeHours ?? '')
-/* ---- where guests meet them ---- */
-const meeting = ref(start.meeting)
-const meetingNote = ref(start.meetingNote ?? '')
+/* ---- where guests meet them: ScoutGate has the answers (#1307) ---- */
+const gate = ref<Pick<PackFields, 'meeting' | 'meetingNote' | 'gate'>>({ meeting: start.meeting, meetingNote: start.meetingNote, gate: start.gate ?? null })
+const gateProblem = ref<{ field: string, words: string } | null>(null)
+watch(gate, () => { gateProblem.value = null })
 
 const problem = ref('')
 function answers(): Partial<Record<keyof PackFields, unknown>> | string {
@@ -48,7 +50,13 @@ function answers(): Partial<Record<keyof PackFields, unknown>> | string {
   if (props.item === 'words') return { words: theirWords.value }
   if (props.item === 'days') return { days: days.value, places: places.value === '' ? null : places.value }
   if (props.item === 'notice') return { noticeHours: notice.value === '' ? null : notice.value }
-  return { meeting: meeting.value, meetingNote: meetingNote.value }
+  // A landmark needs its before or after, and its side; without one, the pin alone is kept
+  const g = gate.value.gate
+  if (g?.landmark?.trim()) {
+    const c = checkGateWords({ ...g, look: gate.value.meetingNote }, { road: true })
+    if ('problem' in c) { gateProblem.value = { field: c.field, words: c.problem }; return c.problem }
+  }
+  return { ...gate.value, gate: g?.landmark?.trim() ? g : null }
 }
 function save() {
   const a = answers()
@@ -151,13 +159,7 @@ function pick(e: Event) {
     </template>
 
     <template v-else-if="item === 'meeting'">
-      <section v-if="!locked" aria-labelledby="meet-h">
-        <h2 id="meet-h">Where do guests meet them?</h2>
-        <button v-if="!meeting" type="button" class="wide mb" @click="meeting = { lat: prospect.lat, lng: prospect.lng }"><ScoutIcon name="pin" />Same place as their gate</button>
-        <ScoutPin v-model="meeting" words="Guests meet here" />
-      </section>
-      <p v-else>{{ meeting ? pinWords(meeting) : 'No pin' }}</p>
-      <label class="field is-top"><span>What should they look for? <span class="opt">if it helps</span></span><textarea v-model="meetingNote" rows="2" :maxlength="PACK_LIMITS.meetingNote" placeholder="The blue gate by the jetty" :disabled="locked" /></label>
+      <ScoutGate v-model="gate" :pack="start" :prospect="prospect" :slug="slug" :locked="locked" :taking="taking" :problem="gateProblem" @photo="f => emit('photo', f, 'gate', null)" @off="p => emit('off', p)" />
     </template>
 
     <template v-else-if="about">
@@ -187,7 +189,7 @@ function pick(e: Event) {
     </template>
 
     <div class="dock">
-      <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
+      <p v-if="problem && !gateProblem" class="problem" role="alert">{{ problem }}</p>
       <button v-if="about || locked" type="button" class="big" @click="emit('close')">Done</button>
       <button v-else type="submit" class="big">Save</button>
     </div>
@@ -201,7 +203,6 @@ function pick(e: Event) {
 .rate { display: grid; gap: 0.75rem; }
 .rate .field { margin-top: 0; }
 .rate .link { justify-self: start; }
-.mb { margin-bottom: 0.625rem; }
 .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 .shots li { display: grid; justify-items: start; align-content: start; gap: 0.125rem; }
 </style>

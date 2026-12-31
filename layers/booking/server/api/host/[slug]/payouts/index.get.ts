@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
-import { requireHostAccess } from '../../../../../../catalogue/server/utils/hostCatalogue'
+import { requirePayoutAccess } from '../../../../utils/payoutAccess'
 import { usePayoutService } from '../../../../../../payments/server/utils/payouts'
 import { listPayouts, stopsWithoutRate } from '../../../../utils/payoutList'
 import { hostPayoutDetails } from '../../../../utils/payoutDetails'
@@ -19,14 +19,15 @@ import { PARTNER_PAYOUT_RULES } from '../../../../../shared/utils/partnerPayoutR
  * payouts first, then the latest paid (partners' and affiliates', D228);
  * stops owed that have no rate; the host's partners and affiliates for
  * statements; the host's own stays and experiences, whose payee is the host
- * (#730, D328); and what this person may do. The host's
+ * (#730, D328); scouts, on the platform organisation's own list, for sys-admins
+ * alone (#1107, D503); and what this person may do. The host's
  * members, or a sys-admin. Net amounts, no guest details.
  */
 export default defineEventHandler(async (event) => {
-  const access = await requireHostAccess(event)
+  const access = await requirePayoutAccess(event)
   setHeader(event, 'cache-control', 'private, no-store')
   const [payouts, noRate, partners, affiliates, shares] = await Promise.all([
-    listPayouts(access.org.id),
+    listPayouts(access.org.id, access),
     stopsWithoutRate(access.org.id),
     getAdminDB().execute(sql`
       select o.id, o.name, (pp.payout_recipient_ref is not null) as "canTransfer",
@@ -42,6 +43,8 @@ export default defineEventHandler(async (event) => {
       order by a.name`),
     openShares({ hostId: access.org.id })
   ])
+  // Scouts, for their statements (#1107): 82Brands' own to read
+  const scouts = access.scouts ? (await getAdminDB().execute(sql`select a.id, a.name from affiliate a where exists (select 1 from scout_pay_line l where l.affiliate_id = a.id and l.organization_id = ${access.org.id}::uuid) order by a.name`)).rows as { id: string, name: string }[] : []
   const sysAdmin = isSystemAdmin(access.user.role)
   const ownOn = await paysOwnStops(getAdminDB(), access.org.id)
   return {
@@ -65,6 +68,7 @@ export default defineEventHandler(async (event) => {
       waiting: ownOn ? (await ownStops(getAdminDB(), access.org.id, listWeek(accraDate()).upTo)).waiting.map(({ bookingCode, label, onDate, why }) => ({ bookingCode, label, onDate, why })) : []
     },
     affiliates: affiliates.rows as { id: string, name: string, canTransfer: boolean }[],
+    scouts,
     transfersOn: usePayoutService().enabled,
     /** Pay now's largest single transfer, System → Payments (#659, D12) */
     transferCapPesewas: (await rulesNow(PAYSTACK_RULES)).transferCapPesewas,

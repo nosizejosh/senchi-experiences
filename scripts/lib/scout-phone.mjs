@@ -22,6 +22,24 @@ import { withTwoStep } from './money-test.mjs'
 const HERE = { lat: 6.2036, lng: 0.0893 }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+/** One screen looked at: axe, nothing wider than the phone, nothing too small to tap or cut off */
+export const screenLooker = (expect, shotsDir) => async (p, name) => {
+  const bad = (await new AxeBuilder({ page: p }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations
+  expect(bad.length === 0, `scout mode, ${name}: no axe problems${bad.length ? `: ${bad.map(v => `${v.id} ${v.nodes[0]?.target}`).join(', ')}` : ''}`)
+  const odd = await p.evaluate(() => {
+    const out = []
+    if (document.documentElement.scrollWidth > window.innerWidth) out.push(`the page is ${document.documentElement.scrollWidth} wide`)
+    for (const el of document.querySelectorAll('.scout button, .scout a, .scout label.wide, .scout label.choice, .scout .kinds label')) {
+      const r = el.getBoundingClientRect()
+      if (r.width && (r.height < 44 || r.width < 44)) out.push(`${el.textContent.trim().slice(0, 20) || el.ariaLabel} is ${Math.round(r.width)} by ${Math.round(r.height)}`)
+      if (el.scrollWidth > el.clientWidth + 1) out.push(`"${el.textContent.trim().slice(0, 20)}" is cut off`)
+    }
+    return out
+  })
+  expect(odd.length === 0, `scout mode, ${name}: everything fits and can be tapped${odd.length ? `: ${odd.join('; ')}` : ''}`)
+  if (shotsDir) await p.screenshot({ path: `${shotsDir}/${name.replace(/\W+/g, '-')}.png`, fullPage: true })
+}
+
 export async function scoutPhoneChecks({ browser, base, expect }) {
   const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: admins, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
   if (!url || !admins || !adminPassword) { expect(false, 'scout mode needs NUXT_DATABASE_URL and the sys-admin\'s email and password'); return }
@@ -68,23 +86,7 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     const watch = (p) => { p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => d.accept().catch(() => {})) }
     watch(page)
     const APP = `${base}/scout/82brands`
-    /** One screen looked at: axe, nothing wider than the phone, nothing too small to tap or cut off */
-    const seen = async (p, name) => {
-      const bad = (await new AxeBuilder({ page: p }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations
-      expect(bad.length === 0, `scout mode, ${name}: no axe problems${bad.length ? `: ${bad.map(v => `${v.id} ${v.nodes[0]?.target}`).join(', ')}` : ''}`)
-      const odd = await p.evaluate(() => {
-        const out = []
-        if (document.documentElement.scrollWidth > window.innerWidth) out.push(`the page is ${document.documentElement.scrollWidth} wide`)
-        for (const el of document.querySelectorAll('.scout button, .scout a, .scout label.wide, .scout label.choice, .scout .kinds label')) {
-          const r = el.getBoundingClientRect()
-          if (r.width && (r.height < 44 || r.width < 44)) out.push(`${el.textContent.trim().slice(0, 20) || el.ariaLabel} is ${Math.round(r.width)} by ${Math.round(r.height)}`)
-          if (el.scrollWidth > el.clientWidth + 1) out.push(`"${el.textContent.trim().slice(0, 20)}" is cut off`)
-        }
-        return out
-      })
-      expect(odd.length === 0, `scout mode, ${name}: everything fits and can be tapped${odd.length ? `: ${odd.join('; ')}` : ''}`)
-      if (shotsDir) await p.screenshot({ path: `${shotsDir}/${name.replace(/\W+/g, '-')}.png`, fullPage: true })
-    }
+    const seen = screenLooker(expect, shotsDir)
     const tap = (p, name) => p.getByRole('button', { name, exact: true }).click()
     const settled = p => p.waitForFunction(() => document.body.textContent.includes('Up to date') && !document.body.textContent.includes('waiting to send'), null, { timeout: 20_000 })
 
@@ -175,10 +177,24 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     await seen(page, 'notice')
     await tap(page, 'Save')
     await tap(page, 'Next: where guests meet them')
-    await tap(page, 'Same place as their gate')
-    await page.locator('textarea').fill('The blue canoe on the bank')
+    // The landmark first, then the gate 80 m on (#1307): both pins, one photo, and nothing sent yet
+    await page.getByLabel('The place everybody knows').fill('Jetty store')
+    await tap(page, 'I\'m at Jetty store')
+    await page.waitForSelector('text=Pinned')
+    await tap(page, 'Save')
+    expect((await page.getByRole('alert').innerText()).includes('before it, across from it or after it'), 'a landmark alone asks which side of it the gate is')
+    await ctx.setGeolocation({ latitude: HERE.lat + 82 / 111_195, longitude: HERE.lng, accuracy: 7 })
+    await page.locator('input[type=file]').setInputFiles({ name: 'gate.jpg', mimeType: 'image/jpeg', buffer: await picture('#1d5fa8') })
+    await page.getByText('Tap the photo to move the ring.').waitFor()
+    await tap(page, 'I\'m at their gate')
+    await page.waitForSelector('text=Your phone is sure to within 7 m')
+    await page.getByText('After it', { exact: true }).click()
+    await page.getByText('On the left', { exact: true }).click()
+    await page.getByLabel('What should guests look for, or do?').fill('Blue gate by the canoes')
+    expect((await page.locator('body').innerText()).includes('80 m after the Jetty store, on your left. Blue gate by the canoes.'), 'and guests\' words are read back with the metres, with no signal')
     await seen(page, 'where guests meet')
     await tap(page, 'Save')
+    await ctx.setGeolocation({ latitude: HERE.lat, longitude: HERE.lng, accuracy: 9 })
     await tap(page, 'Next: photos')
     const choose = async (colour) => { const n = await page.locator('.shots li').count(); await page.locator('input[type=file]').last().setInputFiles({ name: 'a.jpg', mimeType: 'image/jpeg', buffer: await picture(colour) }); await page.waitForFunction(want => document.querySelectorAll('.shots li').length === want, n + 1) }
     expect(await page.locator('.shots li').count() === 1, 'the photo taken at the gate is in the pack')
@@ -204,17 +220,18 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     await page.waitForSelector('text=No signal.')
     await page.waitForSelector(`text=${NAME}`)
     const waiting = Number(/(\d+) waiting to send/.exec(await page.locator('body').innerText())?.[1])
-    expect(waiting === 15, `opened again with no signal: all of it is there, waiting (${waiting} things)`)
+    expect(waiting === 16, `opened again with no signal: all of it is there, waiting (${waiting} things)`)
     await seen(page, 'the list with no signal')
     expect(!await one('SELECT id FROM field_prospect WHERE area_id = $1', [area]), 'nothing has reached the server')
 
     /* ---- the signal is back */
     await ctx.setOffline(false)
     await settled(page).catch(() => {})
-    const p = await one(`SELECT p.id, p.status, p.note, p.contact_phone, k.status AS pack, k.rates, k.included, k.days, k.places, k.notice_hours, k.meeting_note, (SELECT count(*)::int FROM field_photo f WHERE f.prospect_id = p.id) AS photos, (SELECT string_agg(taken_by, ',') FROM field_photo f WHERE f.prospect_id = p.id) AS takers, (SELECT count(*)::int FROM field_visit v WHERE v.prospect_id = p.id) AS visits FROM field_prospect p LEFT JOIN field_pack k ON k.prospect_id = p.id WHERE p.area_id = $1`, [area])
+    const p = await one(`SELECT p.id, p.status, p.note, p.contact_phone, k.status AS pack, k.rates, k.included, k.days, k.places, k.notice_hours, k.meeting_note, k.gate, k.meeting_lat, (SELECT count(*)::int FROM field_photo f WHERE f.prospect_id = p.id AND f.is_gate) AS gates, (SELECT count(*)::int FROM field_photo f WHERE f.prospect_id = p.id) AS photos, (SELECT string_agg(taken_by, ',') FROM field_photo f WHERE f.prospect_id = p.id) AS takers, (SELECT count(*)::int FROM field_visit v WHERE v.prospect_id = p.id) AS visits FROM field_prospect p LEFT JOIN field_pack k ON k.prospect_id = p.id WHERE p.area_id = $1`, [area])
     expect(p?.status === 'agreed' && p.note === 'Ask at the jetty' && p.contact_phone === '+233245551100' && p.visits === 1, `the signal is back: the prospect, its visit and its change arrive (${p?.status}, ${p?.visits} visit)`)
     expect(p?.pack === 'submitted' && p.rates[0].pesewas === 15050 && p.rates[1].pesewas === 120000 && p.rates[1].basis === 'group' && String(p.included) === 'Life jackets,A guide' && String(p.days) === '0,5,6' && p.places === 8 && p.notice_hours === 48, `and the pack, sent, as it was written (${JSON.stringify(p?.rates)})`)
-    expect(p?.photos === 5 && p.takers === 'Esi Photos', `with its five photos and who took them (${p?.photos}, ${p?.takers})`)
+    expect(p?.gate?.landmark === 'Jetty store' && p.gate.place === 'after' && p.gate.side === 'left' && p.gate.from === 'Accra' && p.gate.within === 7 && Math.abs(p.gate.landmarkPin.lat - HERE.lat) < 1e-6 && Math.abs(p.meeting_lat - HERE.lat - 82 / 111_195) < 1e-6 && p.gates === 1, `with both pins of their gate, and its one photo (${JSON.stringify(p?.gate)}, ${p?.gates})`)
+    expect(p?.photos === 6 && p.takers === 'Esi Photos', `with its six photos and who took them (${p?.photos}, ${p?.takers})`)
     expect(await page.evaluate(() => new Promise((r) => { const o = indexedDB.open('senchi-scout'); o.onsuccess = () => { const g = o.result.transaction('photos').objectStore('photos').count(); g.onsuccess = () => { o.result.close(); r(g.result) } } })) === 0, 'the phone keeps no copy of what it sent')
     await seen(page, 'the list')
     await page.getByRole('button', { name: NAME }).click()

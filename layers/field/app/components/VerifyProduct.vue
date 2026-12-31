@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** The draft product (#1106, D456): the pack's own price, days and words, with what only the test could say. By the partner's listing path (D292), or one that is in Catalogue already */
 import { LISTING_DESCRIPTION_MIN, LISTING_LIMITS } from '../../../catalogue/shared/utils/partnerListing'
-import { rateWords } from '../../shared/utils/packs'
+import { packGateWords, rateWords } from '../../shared/utils/packs'
 import { listingRates } from '../../shared/utils/verify'
 import type { ListingDraft } from '../../shared/utils/packReading'
 import type { VerifyPage } from '../../server/utils/verify'
@@ -13,7 +13,7 @@ const l = computed(() => props.page.listing)
 const agreements = computed(() => (l.value?.agreements ?? []).map(a => ({ value: a.id, label: `${a.partner}, for ${a.host}` })))
 const agreement = ref<string>()
 const rates = computed(() => listingRates(props.page.pack).map(r => ({ value: r.at, label: `${r.label}: ${rateWords(r)}` })))
-const form = reactive({ name: props.page.name, description: '', rate: rates.value[0]?.value, excluded: '', alsoIncluded: '', bring: '', groups: 1, meetingPoint: props.page.pack.meetingNote ?? '', hours: undefined as number | undefined, minGuests: 1, maxGuests: props.page.pack.places ?? undefined as number | undefined, times: '', outdoors: props.page.pack.outing !== 'neither' })
+const form = reactive({ name: props.page.name, description: '', rate: rates.value[0]?.value, excluded: '', alsoIncluded: '', bring: '', groups: 1, meetingPoint: packGateWords(props.page.pack) ?? props.page.pack.meetingNote ?? '', hours: undefined as number | undefined, minGuests: 1, maxGuests: props.page.pack.places ?? undefined as number | undefined, times: '', outdoors: props.page.pack.outing !== 'neither' })
 const times = computed(() => form.times.split(/[\s,;]+/).filter(Boolean).map(t => t.replace(/^(\d):/, '0$1:')))
 const badTime = computed(() => times.value.find(t => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))
 const existing = ref(false)

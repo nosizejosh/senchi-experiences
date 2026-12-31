@@ -112,13 +112,15 @@ nuxt.config.ts extends: [
   layers/trails,         # AR treasure trails /trail/<product>, their editor and clips (D306, D307, docs/code/56); Go hunts /hunt/<plan code> (D383, D386, docs/code/67)
   layers/around,         # People around /around/<booking code>: what guests are up for, open tables, a chat after a yes (D384, D387, D388, D409, docs/code/68); off, and on the live site only once System → Planner has the lawyer's yes too
   layers/organisers,     # tour organisers /o/<slug>, /organise; shared plans open to join by link (D415 to D418, docs/code/70); off by default
-  layers/field,          # scouts /scout/<organisation>: areas, prospects, visits, packs, all with or without signal; System → Scouts (D441 to D444, docs/code/74); the call and the test of a sent pack, System → Packs to check (D456, docs/code/78); the atlas, every experience we know of, System → Atlas (D453 to D455, docs/code/77); starter places, open data scouts prove into our own and no guest sees, System → Starter places (D482, D483, docs/code/84)
+  layers/field,          # scouts /scout/<organisation>: areas, prospects, visits, packs, all with or without signal; System → Scouts (D441 to D444, docs/code/74); the call and the test of a sent pack, System → Packs to check (D456, docs/code/78); the atlas, every experience we know of, System → Atlas (D453 to D455, docs/code/77), and leads for it, only a person's yes makes one an entry, System → Atlas leads (D499, D500); starter places, open data scouts prove into our own and no guest sees, System → Starter places (D482, D483, docs/code/84); spotters' tips by WhatsApp and what they earn, System → Tips (D507 to D509, docs/code/92), off by default
   layers/tripdays,       # Trip days: the board for whoever is on duty, the duty roster and calls, drivers; incidents, their runbooks and the emergency numbers (D474 to D477, docs/code/82)
+  layers/gates,          # the way to a gate: /at/<business>, its photo, pin and words, a link to pin one, a guest's own for their driver; Directions go to the pin (D484, D485, docs/code/85)
   layers/pipeline,       # 82Brands' own leads, their quotes' times, won as Companies (D439, D440, docs/code/73)
   layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set; the AI gateway every model call goes through, System → AI desks (D435, docs/code/72)
   layers/activity,       # the one event log, trace(), a booking's history (D402, docs/code/69)
-  layers/messaging,      # WhatsApp: templates, notices, partners' Yes/No, chats (D299 to D302, docs/code/58); off unless its switch and settings are there
-  layers/rules,          # the rulebook: business limits as numbered rules R1…, System → Rules (D430, docs/code/71); System → Control room and the risk register (D446 to D448, docs/code/75)
+  layers/messaging,      # WhatsApp: templates, notices, partners' Yes/No, chats (D299 to D302, docs/code/58), come-back messages (D510, D511, docs/code/93); off unless its switch and settings are there
+  layers/rules,          # the rulebook: business limits as numbered rules R1…, System → Rules (D430, docs/code/71); System → Control room and the risk register (D446 to D448, docs/code/75); System → Channel cost, ad campaigns against their product (D501, D502, docs/code/90)
+  layers/ops,            # the ops API for desks outside the app: a token each, reads and drafts only, System → Ops access (D497, D498, docs/code/89); off by default
   layers/auth            # Better-Auth (must be last)
 ]
 ```
@@ -189,6 +191,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`; a refun
 | `NUXT_PLACES_MAPBOX_TOKEN`, `NUXT_PLACES_GOOGLE_KEY`, `NUXT_PLACES_OSM_SEARCH_URL` with `NUXT_PLACES_OSM_ROADS_URL`, `NUXT_PLACES_GEOAPIFY_KEY` | Map companies for places and roads (D467, `docs/code/79-places.md`); one answers only once chosen in System → Planner, otherwise our own list does |
 | `NUXT_WHATSAPP_ENABLED` and the other `NUXT_WHATSAPP_*` | WhatsApp (D299): on only with the switch, the token, the phone number id, the app secret and the verify token; off, messages go by SMS and email (`docs/code/58-whatsapp.md`) |
 | `NUXT_CONCIERGE_WHATSAPP_ENABLED` | The concierge answers guests who write on WhatsApp (D302); off, a person does |
+| `NUXT_META_ADS_TOKEN`, `NUXT_META_ADS_ACCOUNT_ID` | Meta's Marketing API (D502): what our ad sets spent, and pausing one; asked only with both and Channel cost on. Without them it works on typed spend. The token is never shown or logged |
 | `NUXT_ATTENTION_EMAILS` | Who is emailed when money needs attention (D83, #313); comma separated; defaults to `NUXT_SUPER_ADMIN_EMAILS` |
 | `NUXT_ATTENTION_PHONES` | The same alerts by WhatsApp or text, up to five numbers (D339, #715); empty: email alone |
 

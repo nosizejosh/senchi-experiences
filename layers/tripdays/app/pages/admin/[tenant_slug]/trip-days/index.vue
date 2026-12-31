@@ -36,7 +36,7 @@ if (opened.value && board.value!.trips.tomorrow.some(t => t.stops.some(s => s.ca
 const busy = ref<string | null>(null)
 async function take(id: string) {
   busy.value = id
-  const about = board.value?.calls.find(c => c.id === id)?.incident
+  const about = board.value?.calls.find(c => c.id === id)
   try {
     const r = await $fetch<{ mine: boolean, by: string }>(`/api/trip-days/calls/${id}/take`, { method: 'POST' })
     toast.add({ title: r.mine ? 'It\'s yours. Nobody else is called.' : `${r.by} has it already.`, color: r.mine ? 'success' : 'neutral' })
@@ -46,7 +46,8 @@ async function take(id: string) {
   }
   await refresh()
   busy.value = null
-  if (about) await navigateTo(`/admin/${route.params.tenant_slug}/trip-days/incidents/${about}`)
+  if (about?.incident) await navigateTo(`/admin/${route.params.tenant_slug}/trip-days/incidents/${about.incident}`)
+  else if (about?.field) await navigateTo(`/admin/${route.params.tenant_slug}/trip-days/field`)
 }
 const roster = ref(false)
 </script>
@@ -92,6 +93,7 @@ const roster = ref(false)
           <TripDayTrip v-for="t in trips" :key="`${day}-${t.code}`" :trip="t" :staff="sysAdmin" :details-by="board.detailsBy" :board="board" @changed="refresh()" @take="take" />
           <div class="flex flex-wrap gap-2">
             <UButton color="neutral" variant="outline" icon="i-lucide-history" label="What went wrong before" :to="`/admin/${route.params.tenant_slug}/trip-days/incidents`" />
+            <UButton v-if="board.field" color="neutral" variant="outline" icon="i-lucide-map-pinned" label="From the field" :to="`/admin/${route.params.tenant_slug}/trip-days/field`" />
             <UButton class="sm:hidden" color="neutral" variant="outline" icon="i-lucide-users" label="Roster" @click="roster = true" />
             <UButton class="sm:hidden" color="neutral" variant="outline" icon="i-lucide-book-open-check" label="Runbooks" :to="`/admin/${route.params.tenant_slug}/trip-days/runbooks`" />
           </div>

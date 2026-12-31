@@ -13,8 +13,10 @@ import {
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { LIVE_DAY_RULES } from '../../shared/utils/liveDayRules'
+import { stopPlaces, type StopGate } from '../../../gates/server/utils/gates'
 import { BookingError } from './submitBooking'
 import { isSurprisePlan } from './bookingView'
+import { driversOf } from '../../../tripdays/server/utils/driverRead'
 
 /**
  * The trip on the day (#132, D204 to D207). Every status is a tap, kept in
@@ -28,14 +30,19 @@ export interface LiveStopOut extends LiveStop {
   /** The meeting place's position, for the guest's phone to compare in the browser (D206); null when the product has none */
   lat: number | null
   lng: number | null
+  /** The gate, and where Directions goes (#1307) */
+  at: { lat: number, lng: number } | null
+  gate: StopGate | null
   /** A transfer partner's business number, on the live day only, for Call */
   phone: string | null
+  /** Who drives this pick-up, when the switch is on and someone has said (#1289); the guest's own views only */
+  driver?: { name: string, phone: string, car: string } | null
 }
 
 interface LineRow { id: string, productId: string | null, slug: string, label: string, day: number, startTime: string, onDate: string, status: string, supplierId: string | null, arrival: { at: string } | null }
 
 /** A booking's stops with their times (each line's held departure, else the trip card's layout), each tied to its line, with who runs it */
-export async function liveStops(b: { id: string, onDate: string, nights: number | null, organizationId?: string }, o: { withPhones?: boolean } = {}): Promise<LiveStopOut[]> {
+export async function liveStops(b: { id: string, onDate: string, nights: number | null, organizationId?: string }, o: { withPhones?: boolean, /** Pick-ups dated up to this day carry their driver (#1289) */ driversUpTo?: string } = {}): Promise<LiveStopOut[]> {
   const db = getAdminDB()
   const lines: LineRow[] = (await db.select({
     id: bookingLine.id, productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day,
@@ -48,6 +55,7 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
         .from(product).where(inArray(product.id, ids))
     : []
   const byId = new Map(products.map(p => [p.id, p]))
+  const places = await stopPlaces(products)
   // The day as the booking was made: its own System → Planner rules (#661, D275)
   const [madeWith] = await db.select({ rules: booking.rules }).from(booking).where(eq(booking.id, b.id)).limit(1)
   const supplierIds = [...new Set(kept.map(l => l.supplierId).filter((x): x is string => !!x))]
@@ -57,13 +65,17 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
   const phones = o.withPhones && transferSuppliers.length
     ? new Map((await db.select({ org: partnerProfile.organizationId, phone: partnerProfile.whatsappContact }).from(partnerProfile).where(inArray(partnerProfile.organizationId, transferSuppliers))).map(r => [r.org, r.phone]))
     : new Map<string, string | null>()
+  const pickups = o.driversUpTo && (await rulesNow(LIVE_DAY_RULES)).drivers === 'on'
+    ? kept.filter(l => byId.get(l.productId ?? '')?.kind === 'transfer').map(l => l.id)
+    : []
+  const drivers = new Map((await driversOf(pickups)).map(d => [d.bookingLineId, { name: d.name, phone: d.phone, car: d.car }]))
 
   // An airport pick-up's arrivals open the day as in the plan (#540); each arrival keeps its own line
   const layout: LayoutStop[] = linesToLayout(kept.map((l) => {
     const p = byId.get(l.productId ?? '')
     return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, out: p?.airportDropoff ?? false, arrival: l.arrival ? { at: l.arrival.at, out: l.arrival.out, nextDay: l.arrival.nextDay, ride: l.arrival.ride } : null }
   }))
-  const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined, ...layoutRulesOf(madeWith?.rules) }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
+  const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined, ...layoutRulesOf(madeWith?.rules) }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, places.get(l.productId ?? '') ?? null])))
   const out: LiveStopOut[] = []
   for (const s of stops) {
     const line = lineForStop(kept, s)
@@ -80,9 +92,12 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
       place: s.place,
       // A partner can tap it; a stop the host runs itself (or nobody named) gets no taps (D205)
       tappable: !!line.supplierId && (!b.organizationId || line.supplierId !== b.organizationId),
+      at: s.at ?? null,
+      gate: s.gate ?? null,
       lat: p?.lat ?? null,
       lng: p?.lng ?? null,
-      phone: s.transfer ? (phones.get(line.supplierId ?? '') ?? null) : null
+      phone: s.transfer ? (phones.get(line.supplierId ?? '') ?? null) : null,
+      driver: s.transfer && o.driversUpTo && s.date <= o.driversUpTo ? drivers.get(line.id) ?? null : null
     })
   }
   return out
@@ -186,7 +201,7 @@ async function liveTimings() {
 /** What the trip hub needs on the day: the stops, every tap, the share; `live` false outside the day */
 export async function guestLive(b: Booked, now = new Date()) {
   if (!TRIP_STATUSES.has(b.status)) return { live: false as const }
-  const stops = await liveStops(b, { withPhones: true })
+  const stops = await liveStops(b, { withPhones: true, driversUpTo: today(now) })
   const live = isLiveDay(stops.map(s => s.date), today(now))
   if (!live) return { live: false as const }
   const surprise = b.groupPlanId ? await isSurprisePlan(b.groupPlanId) : false

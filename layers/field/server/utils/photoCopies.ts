@@ -1,6 +1,6 @@
 import { inArray, sql } from 'drizzle-orm'
 import { fromDrizzle } from 'pg-boss'
-import { fieldPhoto } from '~~/server/database/schema'
+import { fieldPhoto, tip } from '~~/server/database/schema'
 import { usePgBoss } from '~~/server/plugins/pgboss'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { destroyFieldPhoto } from '../../../files/server/utils/fieldPhoto'
@@ -21,7 +21,8 @@ export async function queueCopies(copies: Copies, tx: Parameters<typeof fromDriz
 }
 
 export async function dropCopies({ ids, ...at }: Copies) {
-  const kept = new Set((await getAdminDB().select({ id: fieldPhoto.id }).from(fieldPhoto).where(inArray(fieldPhoto.id, ids))).map(x => x.id))
+  // A scout's photo has a row of its own; a tip's (#1110) is on the tip
+  const kept = new Set<string | null>([...await getAdminDB().select({ id: fieldPhoto.id }).from(fieldPhoto).where(inArray(fieldPhoto.id, ids)), ...await getAdminDB().select({ id: tip.photoId }).from(tip).where(inArray(tip.photoId, ids))].map(x => x.id))
   const gone = await Promise.all(ids.filter(id => !kept.has(id)).map(id => destroyFieldPhoto({ ...at, id })))
   if (gone.includes(false)) throw new Error('a photo\'s copy is still in the store')
 }

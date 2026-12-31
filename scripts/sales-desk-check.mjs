@@ -17,6 +17,9 @@
  *   say yes to; a price in it is refused, the desk's or a person's;
  * - a quote's price is written by the app from the engine, never by the model;
  *   one that moves while it waits is read again, and once ready can't be copied;
+ * - in the approvals inbox too the words are changed, line breaks and all, and
+ *   copied once approved, with a link to the lead; a form left open while
+ *   somebody else changes the draft loses nothing (#1271);
  * - what fell due is drafted once a step, however often it looks;
  * - too few quotes out: one task a week, naming the next leads;
  * - no message leaves: nothing in the outbox, nobody's name to the model, the
@@ -132,6 +135,9 @@ const desk = async id => (await admin('GET', `${P}/${id}/sales-desk`)).json
 const read = (id, text = PAGE, address = 'https://example.com/about') => admin('POST', `${P}/${id}/sales-desk/read`, { pages: [{ url: address, text }] })
 const draft = (id, body) => admin('POST', `${P}/${id}/sales-desk/draft`, body)
 const yes = (a, seal = a.seal) => admin('POST', `/api/admin/approvals/${a.id}/approve`, { seal })
+/** What the inbox's Copy gets (#1271), and one as the inbox lists it */
+const copyOf = id => admin('GET', `/api/admin/approvals/${id}/words`)
+const inInbox = async (id) => { const i = (await admin('GET', '/api/admin/approvals')).json; return [...i.waiting, ...i.before].find(x => x.id === id) }
 const twice = work => withTwoStep(db, adminEmail, work)
 const draftsIn = id => q(`SELECT id, kind, status, about FROM sales_draft WHERE lead_id = $1 ORDER BY created_at`, [id])
 const saveRule = async (key, settings) => {
@@ -170,7 +176,7 @@ try {
 
   console.log('== who may')
   const some = randomUUID()
-  const routes = [['GET', `${P}/${a}/sales-desk`], ['POST', `${P}/${a}/sales-desk/read`, { pages: [{ url: 'https://example.com', text: PAGE }] }], ['POST', `${P}/${a}/sales-desk/draft`, { kind: 'approach' }], ['POST', `${P}/${a}/sales-desk/drafts/${some}/ask`], ['POST', `${P}/${a}/sales-desk/drafts/${some}/sent`, { message: 0 }], ['POST', '/api/admin/sales-desk/look'], ['GET', '/api/admin/rules/sales-desk']]
+  const routes = [['GET', `${P}/${a}/sales-desk`], ['POST', `${P}/${a}/sales-desk/read`, { pages: [{ url: 'https://example.com', text: PAGE }] }], ['POST', `${P}/${a}/sales-desk/draft`, { kind: 'approach' }], ['POST', `${P}/${a}/sales-desk/drafts/${some}/ask`], ['POST', `${P}/${a}/sales-desk/drafts/${some}/sent`, { message: 0 }], ['POST', '/api/admin/sales-desk/look'], ['GET', '/api/admin/rules/sales-desk'], ['GET', `/api/admin/approvals/${some}/words`]]
   const hostAdmin = await someone('host-admin', 'senchi', 'admin')
   const partner = await someone('partner-owner', 'dodi-world', 'owner')
   const staff = await someone('platform-member', '82brands', 'admin')
@@ -182,9 +188,12 @@ try {
   }
 
   console.log('== switched off, as it starts')
+  // The server may hold another check's settings from just before this one for 15 seconds
+  const salesCap = async () => (await admin('GET', '/api/admin/ai-desks')).json.desks.find(d => d.id === 'sales').state.capPesewas
+  await waitFor(async () => (await desk(a)).desk.on || await salesCap() !== 5000, held => !held, { ceilingMs: 20_000 })
   let page = await desk(a)
   check(page.desk.on === false && page.desk.why === 'It is switched off.' && !page.card && !page.drafts.length, `the lead's page says so (${JSON.stringify(page.desk)})`)
-  const cap = (await admin('GET', '/api/admin/ai-desks')).json.desks.find(d => d.id === 'sales').state.capPesewas
+  const cap = await salesCap()
   check(cap === 5000, `its cap is GH₵50 (${cap / 100})`)
   r = await read(a)
   check(r.status === 409 && /switched off/.test(r.json?.statusMessage ?? '') && !seen.length, `reading is refused in words, and no model asked (${r.status} ${r.json?.statusMessage})`)
@@ -232,6 +241,10 @@ try {
   check(row.kind === 'sales_draft' && row.source === 'desk' && row.desk === 'sales' && !JSON.stringify(row).includes('Quarshie') && row.why.some(w => w.includes('https://example.com/about')), 'it is in the approvals inbox from the Sales desk, with the card\'s facts and links, and no contact\'s name')
   const shown = (await admin('GET', '/api/admin/approvals')).json.waiting.find(x => x.id === d.approval.id)
   check(shown?.door === 'A message to someone new' && shown.will.includes('Nothing is sent') && shown.will.includes('two groups'), `the inbox shows every word, and which door it is (${shown?.door})`)
+  check(shown?.fields?.[0]?.unit === 'words' && shown.fields[0].value.length === 3 && shown.fields[0].value[0].includes('[contact]') && shown.link?.to === `/admin/82brands/system/pipeline/${a}` && shown.copies.length === 0, `with a box for each message, a link to the lead, and nothing to copy yet (${shown?.fields?.[0]?.unit}, ${shown?.link?.to}, ${shown?.copies?.length})`)
+  const firstYes = d.approval.id
+  r = await copyOf(firstYes)
+  check(r.status === 409 && /Approve it first/.test(r.json?.statusMessage ?? ''), `words nobody approved aren't given out (${r.status} ${r.json?.statusMessage})`)
   r = await draft(a, { kind: 'approach' })
   check(r.status === 409, `a second one is refused while it waits (${r.status})`)
   r = await admin('POST', `${P}/${a}/sales-desk/drafts/${d.id}/sent`, { message: 0 })
@@ -253,15 +266,23 @@ try {
   check(r.status === 409 && (await draftsIn(a))[0].status === 'written', `a yes to the words before the change does nothing (${r.status})`)
   d = (await desk(a)).drafts[0]
   check(d.approval.changed && d.messages[1].text.includes('three groups'), 'and the page shows it as it is now')
+  let there = await inInbox(firstYes)
+  check(there.fields[0]?.value?.[1]?.includes('three groups') && there.fields[0].was?.[1]?.includes('two groups'), 'the inbox has the words as they are now, and as the desk wrote them')
   const outboxBefore = seen.length
   r = await twice(() => yes(d.approval))
   d = (await desk(a)).drafts[0]
   check(r.status === 200 && r.json.status === 'approved' && d.state === 'ready' && d.messages[1].text.includes('three groups'), `a yes makes it ready, in the words approved (${r.status} ${d.state})`)
   check(seen.length === outboxBefore && (await admin('GET', `${P}/${a}`)).json.lead.stage === 'found', 'nothing else happened: the lead is where it was')
+  there = await inInbox(firstYes)
+  r = await copyOf(firstYes)
+  check(there.copies.length === 3 && there.copies.every(x => x === null) && r.status === 200 && r.json.messages.length === 3 && r.json.messages[1].includes('three groups') && r.json.messages.every(m => m.includes(CONTACT) && !m.includes('[')), `approved, the inbox gives the words to copy, with the names in (${there.copies.length}, ${r.status} ${r.json?.messages?.[1]?.slice(0, 60)})`)
+  check(!JSON.stringify(await inInbox(firstYes)).includes('Quarshie'), 'and the inbox itself still names nobody')
   r = await admin('POST', `${P}/${a}/sales-desk/drafts/${d.id}/sent`, { message: 1 })
   check(r.status === 409, `the second can't be marked sent before the first (${r.status})`)
   r = await admin('POST', `${P}/${a}/sales-desk/drafts/${d.id}/sent`, { message: 0 })
   const l = (await admin('GET', `${P}/${a}`)).json.lead
+  there = await inInbox(firstYes)
+  check(!!there.copies[0] && there.copies[1] === null, `and the inbox says message 1 is sent, so nobody sends it again (${there.copies.join()})`)
   check(r.status === 200 && l.stage === 'approached', `you say you sent the first: the lead is Approached (${l.stage})`)
   r = await draft(a, { kind: 'approach', again: true })
   check(r.status === 409 && (await desk(a)).drafts[0].state === 'ready', `one you have begun to send isn't written again (${r.status})`)
@@ -327,10 +348,15 @@ try {
   r = await twice(() => yes(x.approval))
   x = (await desk(b)).drafts.find(k => k.kind === 'quote')
   check(r.status === 409 && x.state === 'waiting' && x.messages[0].filled.includes('GH₵6,400'), `the price moved while it waited: that yes does nothing, and it is shown as it is now (${r.status} ${x.messages[0].filled.slice(60, 140)})`)
+  const quoteYes = x.approval.id
   r = await twice(() => yes(x.approval))
   x = (await desk(b)).drafts.find(k => k.kind === 'quote')
   check(r.status === 200 && x.state === 'ready' && x.messages[0].filled?.includes('GH₵6,400'), `read again and approved (${r.status} ${x.state})`)
+  r = await copyOf(quoteYes)
+  check(r.status === 200 && r.json.messages[0].includes('GH₵6,400') && !r.json.messages[0].includes('[price]'), `copied from the inbox at that price (${r.status})`)
   await money(30000)
+  r = await copyOf(quoteYes)
+  check(r.status === 409 && /changed since/.test(r.json?.statusMessage ?? ''), `and not once it has moved (${r.status} ${r.json?.statusMessage})`)
   x = (await desk(b)).drafts.find(k => k.kind === 'quote')
   check(x.state === 'ready' && x.messages[0].filled === null && /changed since/.test(x.stale), `it moved after the yes: it can't be copied (${x.stale})`)
   says.quote = [under('Hello [contact], thank you for asking. For 20 people the total is GH₵5,000. Shall I send the booking page? [sender]')]
@@ -478,6 +504,69 @@ try {
       await box.getByRole('button', { name: 'I sent it: message 1' }).click()
       await p.getByText('Approached since').waitFor({ timeout: 10_000 })
       await looks('ready with one sent')
+
+      // The same from the approvals inbox (#1271): change, approve and copy there
+      const other = await lead(`Inbox ${size}`)
+      says.write = [PLAIN.replace('. Would a day', '.\n\nWould a day')]
+      if ((await draft(other, { kind: 'approach' })).status !== 200) throw new Error('no draft for the inbox')
+      let waits = (await desk(other)).drafts[0].approval
+      await p.goto(`${H}/admin/82brands/system/approvals`, { waitUntil: 'networkidle' })
+      const item = p.locator(`[data-approval="${waits.id}"]`)
+      const line = await item.locator('p', { hasText: 'Would a day for your team' }).evaluate(e => getComputedStyle(e).whiteSpace)
+      check(/pre-line|pre-wrap|break-spaces/.test(line), `${size}: the inbox keeps a message's line breaks (${line})`)
+      const inboxLook = async (what) => {
+        const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        const { violations } = await new AxeBuilder({ page: p }).include(`[data-approval="${waits.id}"]`).analyze()
+        check(wide <= 1 && !violations.length, `${size}: ${what} fits, with no axe problems (${wide}px over; ${violations.map(v => v.id).join() || 'none'})`)
+        if (SHOTS) { await item.scrollIntoViewIfNeeded(); await p.screenshot({ path: `${SHOTS}/${size}-inbox-${what.replace(/\W+/g, '-')}.png` }) }
+      }
+      await inboxLook('a draft waiting')
+      await twice(async () => {
+        await item.getByRole('button', { name: 'Change', exact: true }).click()
+        await item.getByLabel('Message 2').fill(`Hello [contact], shall we say ${size}, on Tuesday? [sender]`)
+        await inboxLook('its words being changed')
+        // Somebody else changes message 3 meanwhile, from another page
+        const was = (await desk(other)).drafts[0].messages.map(m => m.text)
+        const theirs = await admin('POST', `/api/admin/approvals/${waits.id}/edit`, { seal: waits.seal, change: { messages: [was[0], was[1], was[2].replace('last note', 'very last note')] } })
+        await item.getByRole('button', { name: 'Change it' }).click()
+        await item.getByText('It has changed since you opened it').waitFor({ timeout: 10_000 })
+        const typed = await item.getByLabel('Message 2').inputValue()
+        const third = await item.getByLabel('Message 3').inputValue()
+        check(theirs.status === 200 && typed.includes(size) && third.includes('very last note'), `${size}: somebody else changed message 3 under the open form: theirs is in its box, and what was typed is kept (${theirs.status}, ${typed.slice(0, 50)}, ${third.slice(-30)})`)
+        // The signal goes for one refresh: a list that didn't come takes nothing away
+        await p.route('**/api/admin/approvals', route => route.abort())
+        await p.getByRole('button', { name: 'Refresh' }).click()
+        await p.getByText('The approvals didn\'t load').waitFor({ timeout: 10_000 })
+        check((await item.getByLabel('Message 2').inputValue().catch(() => '')).includes(size), `${size}: a refresh that fails leaves the form and its words`)
+        await p.unroute('**/api/admin/approvals')
+        await p.getByRole('button', { name: 'Refresh' }).click()
+        await p.getByText('The approvals didn\'t load').waitFor({ state: 'detached', timeout: 10_000 })
+        await item.getByRole('button', { name: 'Change it' }).click()
+        await item.getByText(`shall we say ${size}`).first().waitFor({ timeout: 10_000 })
+        await item.getByRole('button', { name: 'Approve', exact: true }).click()
+        await item.getByRole('button', { name: 'Copy message 2' }).click({ timeout: 10_000 })
+      })
+      const pasted = await waitFor(() => p.evaluate(() => navigator.clipboard.readText()), t => t.includes('shall we say'), { ceilingMs: 10_000 })
+      const kept3 = (await q(`SELECT messages FROM sales_draft WHERE approval_id = $1`, [waits.id]))[0].messages[2].text
+      check(kept3.includes('very last note'), `${size}: and the other person's change went with it (${kept3.slice(0, 60)})`)
+      check(pasted.includes(CONTACT) && pasted.includes(`shall we say ${size}`) && !pasted.includes('['), `${size}: approved and copied from the inbox, as changed, with the names in (${pasted.slice(0, 70)})`)
+      await inboxLook('approved, with its words to copy')
+      await item.getByRole('link', { name: 'Open the lead' }).click()
+      await p.waitForURL(`**/system/pipeline/${other}`, { timeout: 15_000 })
+      await p.getByRole('heading', { name: `Inbox ${size}` }).first().waitFor({ timeout: 10_000 })
+      // Somebody else says no while words are being typed
+      const answered = await lead(`Answered ${size}`)
+      says.write = [PLAIN]
+      if ((await draft(answered, { kind: 'approach' })).status !== 200) throw new Error('no draft to answer')
+      waits = (await desk(answered)).drafts[0].approval
+      await p.goto(`${H}/admin/82brands/system/approvals`, { waitUntil: 'networkidle' })
+      const theirs = p.locator(`[data-approval="${waits.id}"]`)
+      await theirs.getByRole('button', { name: 'Change', exact: true }).click()
+      await theirs.getByLabel('Message 1').fill(`Typed on a ${size} for ten minutes [sender]`)
+      await admin('POST', `/api/admin/approvals/${waits.id}/decline`, { reason: 'Too stiff' })
+      await p.getByRole('button', { name: 'Refresh' }).click()
+      await p.getByText('answered while you were typing').waitFor({ timeout: 10_000 })
+      check((await p.getByLabel('What you typed').first().inputValue()).includes(`Typed on a ${size}`), `${size}: somebody answered it meanwhile: the words are given back to copy`)
       await ctx.close()
     }
     check(!errors.length, `no page errors (${errors.join('; ')})`)

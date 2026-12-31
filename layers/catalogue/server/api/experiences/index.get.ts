@@ -1,5 +1,6 @@
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { ROAD_RULES } from '../../../shared/utils/plannerRules'
+import { pinOf } from '../../../../gates/server/utils/gates'
 import { townOf } from '../../utils/townOf'
 
 /**
@@ -30,6 +31,8 @@ export default defineEventHandler(async () => {
     meetingPoint: e.meetingPoint ?? null,
     // Where it happens, for travel times from where the guest starts (#131, D182); null until the host sets it
     place: e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : null,
+    // Where Directions goes (#1307): its gate, or its pin when that is more than a town's own point
+    meetAt: pinOf(e),
     // The town that is in, for "in Akosombo" (#1270, D470)
     town: townOf(e, road),
     // An airport pick-up's big bags a car, children's seats and wait after landing, for the planner (#540, D262)

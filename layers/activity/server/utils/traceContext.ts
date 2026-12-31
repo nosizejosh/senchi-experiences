@@ -58,6 +58,8 @@ export function actorFrom(c: TraceContext): { kind: ActivityActorKind, ref: stri
   if (/^\/api\/whatsapp\//.test(p)) return { kind: 'system', ref: 'whatsapp' }
   if (/^\/api\/v1\//.test(p)) return { kind: 'agent', ref: 'api' }
   if (/^\/mcp\b/.test(p)) return { kind: 'agent', ref: 'mcp' }
+  // A desk outside the app, by its token (#1092)
+  if (/^\/api\/ops(?:\/|$)/.test(p)) return { kind: 'agent', ref: 'ops' }
   // Whoever it was, it wasn't the guest
   if (!p || isStaffRoute(p)) return { kind: 'system', ref: null }
   return { kind: 'guest', ref: null }

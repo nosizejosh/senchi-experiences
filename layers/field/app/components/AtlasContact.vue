@@ -3,7 +3,7 @@
 const props = defineProps<{ /** POST: writes the look down and answers with the contact */ url: string, name: string }>()
 const toast = useToast()
 const busy = ref(false)
-const contact = ref<{ contactName: string | null, contactPhone: string | null } | null>(null)
+const contact = ref<{ contactName: string | null, contactPhone: string | null, /** A tip led us to them, and they don't know: what to say first (#1110) */ heard?: { say: string } | null } | null>(null)
 async function show() {
   busy.value = true
   try { contact.value = await $fetch(props.url, { method: 'POST' }) }
@@ -13,6 +13,9 @@ async function show() {
 </script>
 
 <template>
-  <p v-if="contact" class="text-sm" role="status">{{ contact.contactName }}<template v-if="contact.contactName && contact.contactPhone">, </template><a v-if="contact.contactPhone" :href="`tel:${contact.contactPhone}`" class="whitespace-nowrap underline">{{ contact.contactPhone }}</a></p>
+  <div v-if="contact" role="status">
+    <p class="text-sm">{{ contact.contactName }}<template v-if="contact.contactName && contact.contactPhone">, </template><a v-if="contact.contactPhone" :href="`tel:${contact.contactPhone}`" class="whitespace-nowrap underline">{{ contact.contactPhone }}</a></p>
+    <p v-if="contact.heard" class="mt-1 text-sm text-muted">Say first: “{{ contact.heard.say }}”</p>
+  </div>
   <UButton v-else label="Show contact" icon="i-lucide-eye" color="neutral" variant="outline" size="xs" :loading="busy" :aria-label="`Show contact: ${name}`" @click="show" />
 </template>

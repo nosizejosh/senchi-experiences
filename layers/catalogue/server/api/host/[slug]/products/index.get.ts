@@ -43,6 +43,8 @@ export default defineEventHandler(async (event) => {
   // The partners' checks this host keeps (#136): "ready" means in date today, as publishing does
   const kept = await keptChecks(org.id, rows.filter(r => r.partnershipId).map(r => r.supplierId))
   const today = ghanaToday()
+  // Not signed by both yet (#1105): asked only of what isn't on sale
+  const unsigned = await agreementBlocks(rows.filter(r => r.status !== 'published'))
   return {
     canEdit,
     products: rows.map(({ supplierId, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, ...r }) => ({
@@ -52,7 +54,8 @@ export default defineEventHandler(async (event) => {
       margin: marginPesewas({ rateBasis: r.rateBasis ?? 'net_rate', netRatePesewas: r.netRatePesewas, publicPricePesewas: r.publicPricePesewas, markupPercent: r.markupPercent, commissionPercent: r.commissionPercent }, taxesFor(r.kind, taxSettings), fee),
       blockers: [
         ...publishBlockers({ ...r, licenceOnFile: true, testedOn: r.testedOn ?? null }),
-        ...(r.partnershipId ? checkBlockers(r, kept.get(supplierId) ?? [], today) : ownProductProblems(r))
+        ...(r.partnershipId ? checkBlockers(r, kept.get(supplierId) ?? [], today) : ownProductProblems(r)),
+        ...(unsigned.has(r.id) ? [unsigned.get(r.id)!] : [])
       ]
     }))
   }

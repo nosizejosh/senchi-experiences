@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { layoutDay } from '../../../layers/catalogue/shared/utils/dayLayout'
-import { mapsLink } from '../../../layers/catalogue/shared/utils/maps'
+import { mapsLink, phoneMaps } from '../../../layers/catalogue/shared/utils/maps'
 import { buildIcs, calendarEvents, planShareUrl, readPlanLink } from '../../../layers/catalogue/shared/utils/tripShare'
 import { DAY_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
 
@@ -80,6 +80,14 @@ describe('planShareUrl and mapsLink', () => {
   it('directions to a place in Ghana', () => {
     expect(mapsLink('Akosombo port')).toBe('https://www.google.com/maps/search/?api=1&query=Akosombo%20port%2C%20Ghana')
     expect(mapsLink('Senchi, Ghana')).toBe('https://www.google.com/maps/search/?api=1&query=Senchi%2C%20Ghana')
+  })
+  it('with a pin, to the pin and never to the words (#1307)', () => {
+    const pin = { lat: 6.20361, lng: 0.08912 }
+    expect(mapsLink('Near the gorge', pin)).toBe('https://www.google.com/maps/dir/?api=1&destination=6.20361,0.08912')
+    expect(phoneMaps(pin, 'Gorge Walks (the gate)', 'Mozilla/5.0 (Linux; Android 14; Pixel 7) Chrome/139')).toBe('geo:6.20361,0.08912?q=6.20361,0.08912(Gorge%20Walks%20the%20gate)')
+    expect(phoneMaps(pin, 'The gate', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)')).toBe('https://maps.apple.com/?daddr=6.20361,0.08912&q=The%20gate')
+    // A laptop, and a page opened inside another app, which can't hand a geo: address on
+    expect([phoneMaps(pin, 'x', 'Mozilla/5.0 (Windows NT 10.0)'), phoneMaps(pin, 'x', 'Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/UP1A; wv) Chrome/139')]).toEqual([null, null])
   })
 })
 

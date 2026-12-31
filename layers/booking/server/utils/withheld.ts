@@ -34,7 +34,8 @@ export async function withheldMonthly(range: { from: string, to: string }) {
         and e.paid_at >= ${from}::date and e.paid_at < (${to}::date + interval '1 month')
     )
     select p.month, p.kind, p.payee_id, coalesce(o.name, af.name, 'Unknown payee') as payee, coalesce(o.tax_id, af.tax_id) as tin, count(distinct p.payment)::int as payments,
-      sum(p.due)::bigint as due, sum(p.withheld)::bigint as withheld, array_agg(distinct p.rate) as rates
+      sum(p.due)::bigint as due, sum(p.withheld)::bigint as withheld, array_agg(distinct p.rate) as rates,
+      p.kind = 'affiliate' and exists (select 1 from scout_pay_line s where s.affiliate_id::text = p.payee_id) as scout
     from paid p
       left join organization o on p.kind = 'partner' and o.id::text = p.payee_id
       left join affiliate af on p.kind = 'affiliate' and af.id::text = p.payee_id
@@ -43,6 +44,7 @@ export async function withheldMonthly(range: { from: string, to: string }) {
     month: String(x.month),
     payeeKind: x.kind as WithheldCell['payeeKind'],
     payeeId: String(x.payee_id),
+    scout: x.scout === true,
     payee: String(x.payee),
     tin: x.tin == null ? null : String(x.tin),
     payments: Number(x.payments),

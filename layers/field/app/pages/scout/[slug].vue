@@ -8,20 +8,22 @@
  * now or when the signal returns. What the server can't take is shown until
  * the scout settles it, never dropped. No Nuxt UI, no auth client.
  */
+import type { CheckInInput } from '../../../shared/utils/checkIns'
+import type { FieldReportInput } from '../../../shared/utils/fieldReports'
 import { emptyPack, sameAnswer, type FieldPhotoKind, type FieldPhotoView, type PackFields, type PackItemKey } from '../../../shared/utils/packs'
-import { changedAnswers, DO, overClash, withoutClash, type ShownProspect, type Stuck } from '../../../shared/utils/phoneQueue'
+import { changedAnswers, DO, overClash, reportName, withoutClash, type ShownProspect, type Stuck } from '../../../shared/utils/phoneQueue'
 import { categoryName, FIRST_CATEGORIES, PROSPECT_STATUSES, type ProspectFields, type ProspectInput, type ProspectStatus, type Pin, type VisitOutcome } from '../../../shared/utils/scouts'
 import type { GoneWhy, OurPlaceView, PlaceUse, StarterView } from '../../../shared/utils/starter'
 
 definePageMeta({ layout: 'host', auth: false })
 const slug = String(useRoute().params.slug ?? '').toLowerCase()
 if (!/^[a-z0-9-]{1,60}$/.test(slug)) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
-const { home, queue, stuck, others, unsent, prospects, places, state, held, act, photoOff, sendAgain, takeOff } = useScoutPhone(slug)
+const { home, queue, stuck, others, unsent, prospects, places, field, unheard, emergency, state, held, act, photoOff, sendAgain, takeOff } = useScoutPhone(slug)
 const said = ref('')
 const today = ref('')
 
 /* ---- which screen: kept in the phone's own history, so Back goes back one screen and never out of the app ---- */
-type Screen = { at: 'list' | 'help' | 'add' | 'prospect' | 'visit' | 'change' | 'pack' | 'near' | 'starter' | 'place', /** A prospect's, a starter place's (with `add` too), or one of ours' */ id?: string, ours?: boolean, item?: PackItemKey, stuck?: number }
+type Screen = { at: 'list' | 'help' | 'add' | 'prospect' | 'visit' | 'change' | 'pack' | 'near' | 'starter' | 'place' | 'report' | 'out', /** A prospect's, a starter place's (with `add` too), or one of ours' */ id?: string, ours?: boolean, item?: PackItemKey, stuck?: number }
 const LIST: Screen = { at: 'list' }
 const screen = shallowRef<Screen>(LIST)
 async function go(to: Screen) {
@@ -50,7 +52,7 @@ const at = computed(() => {
   const s = screen.value
   if (s.at === 'starter') return start.value ? s.at : 'near'
   if (s.at === 'place') return s.id && !start.value && !again.value ? 'near' : s.at
-  return !['list', 'help', 'add', 'near'].includes(s.at) && !shown.value && s.stuck == null ? 'list' : s.at
+  return !['list', 'help', 'add', 'near', 'report', 'out'].includes(s.at) && !shown.value && s.stuck == null ? 'list' : s.at
 })
 
 /* ---- places to check, and ours (#1306) ---- */
@@ -70,6 +72,17 @@ function savePlace(f: Pin & { name: string, use: PlaceUse }) {
   return keep(() => act({ id, name: f.name }, [again.value ? DO.placeAgain(id, { ...said, was: { name: again.value.name, use: again.value.use } }) : DO.place({ ...said, id, starter: start.value?.id ?? null })]), again.value ? `${f.name} is checked.` : `${f.name} is on our map.`, start.value ? 2 : 1)
 }
 const placeGone = (why: GoneWhy) => keep(() => act({ id: start.value!.id, name: start.value!.name }, [DO.starterGone(start.value!.id, why)]), 'It\'s off the list.')
+
+/* ---- a problem from the field, and a day out (#1108) ---- */
+const reportProblem = (r: Omit<FieldReportInput, 'photo'>, photo: Blob | null, unfound: boolean) => keep(async () => {
+  const picture = photo ? { id: crypto.randomUUID(), blob: photo } : null
+  // Two things, so the report never waits for its picture
+  await act({ id: r.id, name: reportName(r.kind) }, [DO.report({ ...r, photo: !!picture }), ...(picture ? [DO.reportPhoto(r.id, picture.id)] : [])], picture ? [picture] : [])
+}, `Your report is kept, and goes as soon as there is signal.${unfound ? ' Where you are isn\'t in it: your phone didn\'t say.' : ''}`)
+const goOut = (c: CheckInInput) => keep(() => act({ id: c.id, name: 'your check-in' }, [DO.checkIn(c)]), c.where ? 'You are checked in.' : 'You are checked in, without where you are: your phone didn\'t say.')
+// Asked once more: a tap in a pocket would call off whoever looks for them
+const comeBack = (id: string) => window.confirm('Back safely? After this nobody looks for you.') && keep(() => act({ id, name: 'your check-out' }, [DO.checkOut(id, new Date().toISOString())]), 'You are checked out.', 0)
+const fieldOn = computed(() => !!home.value?.field?.on)
 
 /* ---- the list ---- */
 const ORDER: ProspectStatus[] = ['agreed', 'talking', 'found', 'declined']
@@ -207,6 +220,8 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
     <ScoutStarter v-else-if="at === 'starter' && start" :place="start" :me="me" @prospect="go({ at: 'add', id: start!.id })" @map="go({ at: 'place', id: start!.id })" @gone="placeGone" @close="back" />
     <ScoutPlaceForm v-else-if="at === 'place' && home" :home="home" :start="start" :again="again" @save="savePlace" @close="back" />
     <ScoutAdd v-else-if="at === 'change' && home && formFrom" :home="home" :prospects="prospects" :from="formFrom" :there="fixing?.entry.kind !== 'add'" @save="change" @close="back" />
+    <FieldReportForm v-else-if="at === 'report' && home?.field" :field="home.field" @save="reportProblem" @close="back" />
+    <CheckInForm v-else-if="at === 'out' && home?.field" :field="home.field" @save="goOut" @close="back" />
     <ScoutVisit v-else-if="at === 'visit' && shown" :prospect="shown" @save="visit" @close="back" />
     <ScoutPackItem v-else-if="at === 'pack' && screen.item && shown && home" :key="screen.item" :item="screen.item" :prospect="shown" :home="home" :slug="slug" :taking="shrinking > 0" @save="answer" @photo="(file, kind, by) => keepPhoto(shown!, file, kind, by)" @off="takePhotoOff" @close="back" />
     <ScoutPack v-else-if="at === 'pack' && shown && home" :prospect="shown" :home="home" :today="today" @open="item => go({ at: 'pack', id: shown!.id, item })" @send="sendPack" @back="takeBack" @close="back" />
@@ -228,12 +243,19 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
       <p v-if="others && (state === 'ok' || state === 'not-yours')" class="net is-wait">{{ others }} waiting from someone else who used this phone. {{ others === 1 ? 'It goes' : 'They go' }} when they sign in here again.</p>
 
       <main class="body">
+        <!-- Signed out or no longer a scout, a safety report can't go: that comes first, with the numbers to ring -->
+        <FieldReportCards v-if="(state === 'signed-out' || state === 'not-yours') && unheard.length" :reports="unheard" :emergency="emergency" :today="today" :why="state" />
+        <!-- And somebody out can still say they are back: it is kept, and goes once they sign in -->
+        <CheckInCard v-if="state === 'signed-out' && (field.checkIn || field.leaving)" :shown="field" :on="false" :grace-minutes="home?.field?.graceMinutes ?? 0" signed-out @out="comeBack" />
         <section v-if="state === 'signed-out'" class="card"><h2>Sign in to scout</h2><p class="sub">{{ unsent ? 'What you did is still on this phone, and is sent once you sign in.' : 'For the people who find our partners.' }}</p><a :href="`/signin?redirect=${encodeURIComponent(`/scout/${slug}`)}`" class="big mt">Sign in</a></section>
         <section v-else-if="state === 'not-yours'" class="card"><h2>This is for scouts</h2><p class="sub">Ask whoever invited you to add you as a scout.</p></section>
         <p v-else-if="!home && state === 'loading'" class="sub">Opening your prospects…</p>
 
         <template v-if="home && state !== 'signed-out'">
-          <ScoutStuck v-for="s in stuck" :key="s.seq" :stuck="s" :categories="home?.categories" :can-change="canChange(s) && !['id', 'sent'].includes(s.reason)" :can-open="!!s.theirs && prospects.some(p => p.id === s.theirs)" @change="go({ at: 'change', id: s.entry.prospect, stuck: s.seq })" @open="go({ at: 'prospect', id: s.theirs! })" @again="sendAgain(s.entry)" @mine="sendAgain(overClash(s))" @off="drop(s)" />
+          <ScoutStuck v-for="s in stuck" :key="s.seq" :stuck="s" :emergency="emergency" :categories="home?.categories" :can-change="canChange(s) && !['id', 'sent'].includes(s.reason)" :can-open="!!s.theirs && prospects.some(p => p.id === s.theirs)" @change="go({ at: 'change', id: s.entry.prospect, stuck: s.seq })" @open="go({ at: 'prospect', id: s.theirs! })" @again="sendAgain(s.entry)" @mine="sendAgain(overClash(s))" @off="drop(s)" />
+
+          <FieldReportCards v-if="field.reports.length" :reports="field.reports" :emergency="emergency" :today="today" />
+          <CheckInCard v-if="fieldOn || field.checkIn || field.leaving" :shown="field" :on="fieldOn" :grace-minutes="home.field?.graceMinutes ?? 0" @in="go({ at: 'out' })" @out="comeBack" />
 
           <button v-if="openAreas.length" type="button" class="card near" @click="go({ at: 'near' })">
             <span class="tile"><ScoutIcon name="map" /></span>
@@ -265,7 +287,10 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
         </template>
       </main>
 
-      <div v-if="home && openAreas.length && state !== 'signed-out'" class="dock"><button type="button" class="big" @click="go({ at: 'add' })"><ScoutIcon name="plus" />Add a prospect</button></div>
+      <div v-if="home && (fieldOn || (openAreas.length && state !== 'signed-out'))" class="dock"><div class="docked">
+        <button v-if="fieldOn" type="button" class="wide" @click="go({ at: 'report' })"><ScoutIcon name="warning" />Report a problem</button>
+        <button v-if="openAreas.length && state !== 'signed-out'" type="button" class="big" @click="go({ at: 'add' })"><ScoutIcon name="plus" />Add a prospect</button>
+      </div></div>
     </template>
   </div>
 </template>
@@ -274,6 +299,9 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
 
 <style scoped>
 .near { display: flex; align-items: center; gap: 0.875rem; width: 100%; text-align: left; }
+/* Side by side, or one above the other on a narrow phone, so neither's words are cut */
+.docked { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 0.625rem; }
+.docked > button { gap: 0.375rem; padding-inline: 0.25rem; font-size: 1rem; white-space: nowrap; }
 /* Under the title, so Back is always there */
 .trouble { position: fixed; inset: 3.75rem 0 auto; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; max-width: 34rem; margin-inline: auto; padding: 0.5rem 0.5rem 0.5rem 1rem; background: var(--ds-danger); font-weight: 600; line-height: 1.35; color: var(--ds-surface-raised); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 4rem; padding: 0.625rem 1rem; border-bottom: 1px solid var(--ds-line); background: var(--ds-surface-raised); }

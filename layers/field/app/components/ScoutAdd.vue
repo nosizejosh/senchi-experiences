@@ -7,13 +7,12 @@
  * Also puts one right (`from`), whose photos are in its pack.
  */
 import { areaFor, checkProspect, FIRST_CATEGORIES, PROSPECT_LIMITS, sameProspect, type Pin, type ProspectCategory, type ProspectFields, type ProspectInput, type ProspectView } from '../../shared/utils/scouts'
-import type { StarterView } from '../../shared/utils/starter'
+import { kindFor, type StarterView } from '../../shared/utils/starter'
 import type { ScoutHome } from '../utils/scoutStore'
 
 const props = defineProps<{ home: ScoutHome, prospects: ProspectView[], from?: ProspectInput & { id: string } | null, /** The starter place they are standing at (#1306): its name is shown and never filled in, and the pin is only from the phone (D482) */ start?: StarterView | null, /** Added already: its area is the server's to judge */ there?: boolean }>()
 const emit = defineEmits<{ save: [fields: ProspectFields, photo: Blob | null], close: [] }>()
 
-const category = ref<ProspectCategory | ''>(props.from?.category ?? '')
 const name = ref(props.from?.name ?? '')
 const contactName = ref(props.from?.contactName ?? '')
 const contactPhone = ref(props.from?.contactPhone ?? '')
@@ -21,6 +20,8 @@ const note = ref(props.from?.note ?? '')
 // Those there are to choose from, and the one it has already
 const categories = computed(() => props.home.categories ?? FIRST_CATEGORIES)
 const kinds = computed(() => categories.value.filter(c => !c.retired || c.key === props.from?.category))
+// From a place to stay it is chosen already (#1318); the scout can still say otherwise
+const category = ref<ProspectCategory | ''>(props.from?.category ?? kindFor(props.start?.use, categories.value))
 const pin = ref<Pin | null>(props.from ? { lat: props.from.lat, lng: props.from.lng } : null)
 const area = computed(() => pin.value ? areaFor(pin.value, props.home.areas, props.home.edgeMetres) : null)
 

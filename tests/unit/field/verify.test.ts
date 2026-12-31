@@ -16,6 +16,11 @@ describe('the call (#1106, D456)', () => {
     expect(s[1]!.read).toEqual(['The boat: GH₵600 a group', 'Adult: GH₵150.50 a person', 'Pick-up: GH₵90 a car'])
     expect(s[2]!.read).toEqual(['Sat, Sun', '12 people each time', '1 day before'])
   })
+  it('begins with how we heard of them, when a tip did it and nobody has said so (#1110, D507)', () => {
+    const say = (heard?: string) => callScript({ site: 'Site', business: 'X', scout: 'Ama', heard, pack: boat })[0]!.say
+    expect(say('We heard of you from somebody.')).toContain('calling from Site. We heard of you from somebody. Ama visited you')
+    expect(say()).toContain('calling from Site. Ama visited you')
+  })
   it('asks for a yes to each point it keeps, and a pack that says nothing has nothing to read', () => {
     const s = callScript({ site: 'Site', business: 'X', scout: null, pack: emptyPack() })
     expect(s.filter(p => (CALL_KEYS as string[]).includes(p.key)).map(p => p.key)).toEqual(CALL_KEYS)

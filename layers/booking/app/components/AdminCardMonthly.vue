@@ -2,7 +2,7 @@
 /**
  * Gift card monthly totals for Finance (#538, D170, D227), in System → Gift
  * cards and codes: by month, what was sold (and the taxes in it), given as
- * referral rewards, spent, refunded back onto cards, refunded to buyers,
+ * rewards (referrals, tips), spent, refunded back onto cards, refunded to buyers,
  * expired and held at the month's end, with a CSV for Money OS. Totals only.
  */
 import { staffCedis } from '../../shared/utils/staff'
@@ -25,7 +25,7 @@ const COLS: Array<{ key: keyof CardMonth, label: string, money: boolean }> = [
   { key: 'cardsSold', label: 'Cards sold', money: false },
   { key: 'soldPesewas', label: 'Sold', money: true },
   { key: 'saleTaxesPesewas', label: 'Taxes in sales', money: true },
-  { key: 'rewardsPesewas', label: 'Referral rewards', money: true },
+  { key: 'rewardsPesewas', label: 'Rewards', money: true },
   { key: 'spentPesewas', label: 'Spent', money: true },
   { key: 'refundedBackPesewas', label: 'Refunded back', money: true },
   { key: 'refundedToBuyersPesewas', label: 'Refunded to buyers', money: true },
