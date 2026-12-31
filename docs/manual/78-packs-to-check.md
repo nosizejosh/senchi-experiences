@@ -20,6 +20,21 @@ A **No** asks what the scout should put right. **Send it back** opens the pack a
 
 **Nobody answered** counts the try, and the pack stays.
 
+## Read the papers
+
+Turn on **A pack's licence and insurance** at the bottom of the list first. Then **Licence and insurance** on a pack's page has the photo of each paper the pack came with. Write down what it is and its last day, for each (#1104).
+
+1. Tap the photo to see it large.
+2. Tap **Read it with AI**. The Supply desk says what the paper is and the last day it found, with the words it copied from it.
+3. Hold both against the photo. Tap **Use it** for each one that is right, or choose and type them yourself.
+4. Tap **Confirm it**. Until then nothing is written down. If somebody else wrote it down meanwhile, the page shows what they wrote.
+
+It says when something needs a look: a day that has gone, a paper that isn't what the scout added it as, or a stain over the day. It never works a day out: for "valid for twelve months", do that yourself. **It has words written to steer an assistant** means somebody wrote a note to the AI on the paper: ask the partner why.
+
+The whole photo goes to the AI company, with all that is written on it. So it is off until you turn on both the Supply desk and **It may look at photos**, in **System → AI desks**. Papers a scout took before the privacy notice said so are never sent. Without the AI, write them down yourself.
+
+What you confirm here isn't a check on the partner yet. Record that on the partner's page, with the document, before a water or tour product can go on sale.
+
 ## Go and try it
 
 1. Agree a day with them, choose who goes, and tap **Book it**. Only 82Brands' team is in the list.
@@ -39,6 +54,8 @@ A **No** asks what the scout should put right. **Send it back** opens the pack a
 
 You can change the last four rows, and how late is still on time, at the bottom of the list. The safety lines can't be turned off.
 
+A test that sends a pack back can also open a [corrective action](83-corrective-actions.md): turn on **A test in person that fails** at the bottom of the list.
+
 **Anything else to remember** is for us. The scout reads only what failed and what you wrote for them.
 
 ## Make the draft product
@@ -48,6 +65,18 @@ You can change the last four rows, and how late is still on time, at the bottom 
 3. Tap **Make the draft**. It is in the host's Catalogue, with the day it was tried, and guests can't see it.
 
 It can't go on sale until **the rate is in writing**, the terms are on file and any papers are in. A rate said on the phone isn't in writing yet. The pack holds what a guest pays them today. Under a commission that is what our guests pay; otherwise it stands in until you have their rate to us in writing.
+
+### Its photos
+
+Turn on **A pack's photos on its draft product** at the bottom of the list first. Then tick the ones to use (#1266).
+
+1. The first you tick is the cover.
+2. Say what each shows, for guests who can't see it.
+3. **Make the draft** puts them on it.
+
+The scout's own photos can be used. One somebody else took waits for their yes: get it, and set **Photos we have** to **We may use them** in the atlas. That covers the whole place, so check that the yes is from the person named. Ask anyone who is in a picture too. Papers are never offered.
+
+If one can't be used, none goes on, and the page says which and why. Untick it, or try again, under **In Catalogue** on the pack's page. Once the product has a photo, change them in Catalogue.
 
 ### A draft from their words
 

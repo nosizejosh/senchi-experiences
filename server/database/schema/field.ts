@@ -12,7 +12,7 @@
  * event. See docs/code/74-scouts.md.
  */
 import { sql } from 'drizzle-orm'
-import { check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { product } from './catalogue'
@@ -147,6 +147,9 @@ export const fieldPack = pgTable('field_pack', {
   check('field_pack_status_check', sql`${t.status} in ('draft', 'submitted') and (${t.status} = 'submitted') = (${t.submittedAt} is not null)`)
 ])
 
+/** What the Supply desk read off a photo of a paper (#1104, D489): each null when it couldn't say. `written` is the day as the paper has it; `look` says what a person should mind, from a fixed list */
+export interface PaperReading { paper: string | null, expiresOn: string | null, written: string | null, look: string[] }
+
 /**
  * A photo of a prospect, or of its papers. The picture is in the files
  * layer's private store at `org/<organisation>/scout/<prospect>/<id>.webp`,
@@ -161,11 +164,25 @@ export const fieldPhoto = pgTable('field_photo', {
   kind: text('kind').notNull(),
   /** Who took it, as the scout typed it; null when the scout did */
   takenBy: text('taken_by'),
+  /** A paper alone (#1104, D489). Whether the AI may look at it: only one photographed with an app whose privacy notice already said so, which the phone tells us */
+  deskMayRead: boolean('desk_may_read').notNull().default(false),
+  /** What the Supply desk read off it, for a person to confirm. Never used by itself */
+  reading: jsonb('reading').$type<PaperReading>(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+  /** What a person says it is, having looked: gta_licence | boat_registration | insurance | vehicle_roadworthy | food_hygiene | other */
+  paper: text('paper'),
+  /** The last day it is good for, as a person confirmed it; null when it shows none */
+  expiresOn: date('expires_on'),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+  confirmedBy: uuid('confirmed_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   foreignKey({ name: 'field_photo_prospect_same_org_fk', columns: [t.prospectId, t.organizationId], foreignColumns: [fieldProspect.id, fieldProspect.organizationId] }).onDelete('cascade'),
   index('field_photo_prospect_idx').on(t.prospectId),
-  check('field_photo_kind_check', sql`${t.kind} in ('photo', 'licence', 'insurance')`)
+  check('field_photo_kind_check', sql`${t.kind} in ('photo', 'licence', 'insurance')`),
+  check('field_photo_paper_check', sql`(${t.paper} is null or ${t.paper} in ('gta_licence', 'boat_registration', 'insurance', 'vehicle_roadworthy', 'food_hygiene', 'other')) and (${t.kind} <> 'photo' or (${t.reading} is null and ${t.paper} is null))`),
+  // Nothing is a paper's kind or its last day until a person said so
+  check('field_photo_confirmed_check', sql`(${t.confirmedAt} is null) = (${t.paper} is null) and (${t.expiresOn} is null or ${t.confirmedAt} is not null)`)
 ])
 
 /** What a desk drafted from the partner's words, or a person confirmed of it (#1104) */

@@ -61,10 +61,10 @@ import { photoToShow } from '../../../concierge/server/utils/deskCall'
 const photo = photoToShow(bytes)            // null when the bytes aren't a JPEG, PNG or WebP
 const r = await askDesk({
   desk: 'supply',                           // the one desk that may be shown any: `photos` in AI_DESKS
-  prompt: 'supply.desk',
+  prompt: 'supply.paper',
   context,
-  history: [{ role: 'user', text: 'What does this sign say they offer?' }],
-  outside: [{ what: 'a photo of a sign, taken by a scout', photo }],
+  history: [{ role: 'user', text: 'Write the four lines for this paper.' }],
+  outside: [{ what: 'a paper a scout photographed, added as a licence', photo }],
   tools: [],                                // or staffReadingTools('supply')
   exec
 })
@@ -75,6 +75,7 @@ const r = await askDesk({
 - It goes between marks of its own, before the words, and `outside-photo.v1.ts` is added after `outside-content.v1.ts`.
 - **Refused before the model is asked:** `no_photos` (not that desk), `photos_off`, `photo_limits` (more, or larger, than System → AI desks allows), `not_a_photo`, `photo_in_question`.
 - `messages` comes back without it. On a call that follows, pass it again.
+- `deskSees(desk)` says why it can't be shown one now, for a page that offers it.
 - Its tokens are in the provider's own count, so they are under the desk's cap like the rest.
 
 **Another provider:** its adapter turns `shown` into its own form with `turnParts()`, which refuses by name a type the provider doesn't take. `tests/ai/photos.test.ts` fails a provider with no line there.
@@ -111,6 +112,8 @@ Calls at the same moment can each pass the cap check before either is counted, a
 ## The desks at work
 
 - **Sales** (#1096): `sales.read`, `sales.write` and `sales.quote`, on a lead's page, none with a tool. [81](81-sales-desk.md). Its Try it still uses `sales.desk`.
+
+- **Supply:** `supply.listing` drafts a listing from a partner's words (#1104, D457), and `supply.paper` reads what a paper is and its last day off its photo (D489), both with no tool. [78](78-verify-and-test.md).
 
 ## Desks that run themselves
 
