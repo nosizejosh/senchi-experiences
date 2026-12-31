@@ -175,7 +175,7 @@ As the sys-admin, the day after G1's trip. It can't be undone: use only PH and E
 
 ### C10. An incident is in their copy · 6 min · sysadmin
 **Steps:**
-1. In **Trip days** → Settings, set "What we type about an incident…" to **On: in their copy, and cleared as they are forgotten**, with a reason.
+1. In **Trip days** → Settings, set "What we type about an incident…" to **On: in their copy, cleared at once**, with a reason.
 2. Book a paid trip for tomorrow with a new email of your own, **EM2**. On its day, on the board, tap **Something's wrong** on a stop, **Complaint**, **Add a note**: "Test note". Close it: **Nobody**, "Test end".
 3. System → Guests and data, find EM2 and **Download their copy**.
 
