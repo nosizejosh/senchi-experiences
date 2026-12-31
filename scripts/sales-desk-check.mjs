@@ -182,9 +182,12 @@ try {
   }
 
   console.log('== switched off, as it starts')
+  // The server may hold another check's settings from just before this one for 15 seconds
+  const salesCap = async () => (await admin('GET', '/api/admin/ai-desks')).json.desks.find(d => d.id === 'sales').state.capPesewas
+  await waitFor(async () => (await desk(a)).desk.on || await salesCap() !== 5000, held => !held, { ceilingMs: 20_000 })
   let page = await desk(a)
   check(page.desk.on === false && page.desk.why === 'It is switched off.' && !page.card && !page.drafts.length, `the lead's page says so (${JSON.stringify(page.desk)})`)
-  const cap = (await admin('GET', '/api/admin/ai-desks')).json.desks.find(d => d.id === 'sales').state.capPesewas
+  const cap = await salesCap()
   check(cap === 5000, `its cap is GH₵50 (${cap / 100})`)
   r = await read(a)
   check(r.status === 409 && /switched off/.test(r.json?.statusMessage ?? '') && !seen.length, `reading is refused in words, and no model asked (${r.status} ${r.json?.statusMessage})`)
