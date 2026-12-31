@@ -1,5 +1,5 @@
 /**
- * Two ways a check script failed with nothing wrong, each a fixed pattern.
+ * Three ways a check script failed with nothing wrong, each a fixed pattern.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,6 +16,9 @@ export const fewDigits = (code: string) => [...code.matchAll(/(?:\.text|\.conten
 /** Rows read back by how old they are, which the run before this one also made */
 export const readsByAge = (code: string) => [...code.matchAll(/SELECT[^`]*?\b\w+_at\s*>=?\s*now\(\)\s*-\s*interval/g)].map(m => m[0])
 
+/** A date moved by months with JavaScript's own sum: 31 December and six months is 1 July there, and 30 June in the app and in Postgres */
+export const rollsOver = (code: string) => [...code.matchAll(/\.set(?:UTC)?Month\([^\n;]*/g)].map(m => m[0])
+
 describe('checks that fail by chance', () => {
   it('knows a few digits in a whole answer (#1047)', () => {
     expect(fewDigits("!r.text.includes('0177') && !JSON.stringify(r.json).includes('024') && !(await page.content()).includes('555')")).toEqual(['0177', '024', '555'])
@@ -30,5 +33,10 @@ describe('checks that fail by chance', () => {
     expect(readsByAge("`SELECT a FROM audit_log WHERE created_at > now() - interval '10 minutes'`")).toHaveLength(1)
     expect(readsByAge("`DELETE FROM x WHERE forgotten_at > now() - interval '30 minutes'`")).toEqual([])
     expect(readsByAge(read('guest-data-check.mjs'))).toEqual([])
+  })
+
+  it('no script adds months with setMonth, which fails at a month\'s end (#1308, #1309)', () => {
+    expect(rollsOver('const d = new Date(); d.setUTCMonth(d.getUTCMonth() + 6)')).toHaveLength(1)
+    expect(scripts.flatMap(f => rollsOver(read(f)).map(x => `${f}: ${x}. Ask Postgres: (day + interval '6 months')::date`))).toEqual([])
   })
 })
