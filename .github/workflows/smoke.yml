@@ -1515,6 +1515,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/payout-check.mjs http://localhost:3000
 
+      - name: Scouts' pay, a fee taken back, and the platform's own payout list (#1107, D503, D504)
+        if: matrix.group == 'payments'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== scouts' pay: off by default, once for each thing, claw-backs, tax, paying, R22, the page"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/scout-pay-check.mjs http://localhost:3000
+
       - name: "Paying hosts for their own stays and experiences, and what they are charged (#730, #731)"
         if: matrix.group == 'company'  # the money group is at its limit (#796)
         run: |

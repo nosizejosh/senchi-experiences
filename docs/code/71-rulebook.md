@@ -64,7 +64,7 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R19 | What guests rate a stop | `stop_rating_last10` | Ratings the average is of: 10 (5 to 50); Average, at least (in tenths: 45 is 4.5 stars): 45 (30 to 50); Suggest a pause under (in tenths: 40 is 4.0 stars): 40 (20 to 50); One or two stars read within: 24 hours (1 hour to 96 hours) | Each time, when a rating comes in | 3, 2 | Partly measured |
 | R20 | Partners paid on time | `partner_paid_days` | At most: 7 days (1 day to 60 days) | Every week | 1 | Measured |
 | R21 | Work for every partner | `bookings_per_partner` | A month, at least: 2 (1 to 50) | Every month | 1 | Measured |
-| R22 | What it costs to try one | `cost_per_tested_experience` | Each, at most: GH₵400 (GH₵50 to GH₵10,000); Packs right first time, at least: 90% (10% to 100%) | Every month | 1 | Pending a measure |
+| R22 | What it costs to try one | `cost_per_tested_experience` | Each, at most: GH₵400 (GH₵50 to GH₵10,000); Packs right first time, at least: 90% (10% to 100%) | Every month | 1 | Measured |
 | R23 | Something to do in every open area | `atlas_coverage` | Found, at least: 3 (1 to 50); Bookable, at least: 1 (1 to 50) | Every week | 2 | Measured |
 | R24 | Tips get an answer | `tip_verdict_days` | At most: 7 days (1 day to 60 days) | Every day | 2 | Pending a measure |
 | R25 | Tips worth paying for | `tip_bad_share` | Wrong or made up, at most: 15% (1% to 100%); Rewards for one spotter a month, at most: Not set (Not set to GH₵20,000) | Each time, when a tip is judged | 2 | Pending a measure |

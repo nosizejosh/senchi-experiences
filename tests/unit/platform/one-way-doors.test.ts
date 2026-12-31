@@ -14,6 +14,7 @@ import { DOORS } from '../../../scripts/pr-guard.mjs'
 import * as schema from '../../../server/database/schema'
 import { mustBeApproved } from '../../../layers/rules/server/playbooks/gate'
 import { ACTION_KEYS, DOOR_WORDS, runLevel } from '../../../layers/rules/server/playbooks/registry'
+import { SCOUT_PAY_RULES } from '../../../layers/field/shared/utils/scoutPayRules'
 
 const root = join(__dirname, '../../..')
 
@@ -629,3 +630,53 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
     for (const f of ['chasers', 'dutyCalls', 'dutyRoster', 'tripDrivers', 'followUps', 'incidents', 'incidentCalls', 'runbookStore']) expect(paths.some(r => r.test(`layers/tripdays/server/utils/${f}.ts`)), f).toBe(true)
   })
 })
+
+describe('scouts\' pay (#1107, D503): money only a sys-admin moves', () => {
+  const at = (f: string) => readFileSync(join(root, f), 'utf8')
+  const pay = at('layers/field/server/utils/scoutPay.ts')
+  const list = at('layers/booking/server/utils/payoutList.ts')
+  const lines = list.slice(list.indexOf('async function addScoutPay('), list.indexOf('* An affiliate payout\'s earnings follow it'))
+
+  it('is off until somebody switches it on, and then neither works anything out nor lists it', () => {
+    expect(SCOUT_PAY_RULES.defaults.pay).toBe('off')
+    expect(pay).toMatch(/export async function workOutScoutPay\([^\n]*\{\n {2}if \(!scoutPayIsOn\(eras\)\) return 0/)
+    expect(lines).toMatch(/if \(!scoutPayIsOn\(o\.eras\)\) return none/)
+  })
+
+  it('works out every amount from the settings: no route takes one but to compare it, and nothing here pays', () => {
+    const files = serverFiles().filter(f => /layers\/field\/server\/(utils\/scoutPay|api\/admin\/scout-pay)/.test(f.file))
+    expect(files.length).toBeGreaterThan(5)
+    expect(files.flatMap(f => [...f.text.matchAll(/(\w*[pP]esewas\w*)\s*:\s*z\./g)].map(m => m[1]))).toEqual(['expectPesewas'])
+    expect(at('layers/field/server/utils/scoutPayChange.ts')).toMatch(/if \(fee\.amountPesewas !== given\.expectPesewas\) throw[\s\S]*amountPesewas: -fee\.amountPesewas/)
+    for (const f of files) expect(f.text, f.file).not.toMatch(/disburse\(|sendPayout\(|markPaid\(|status: 'paid'|createRefund\(/)
+  })
+
+  it('is changed only by a sys-admin with two-step sign-in, asked first', () => {
+    for (const f of ['lines/[id]/take-back.post.ts', 'people/[id].put.ts']) expect(at(`layers/field/server/api/admin/scout-pay/${f}`).split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0], f).toBe('  const me = await requireMoneyAdmin(event)')
+    expect(at('layers/field/server/api/admin/scout-pay/index.get.ts').split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0]).toBe('  await requireSysAdmin(event)')
+  })
+
+  it('is on the platform\'s own list, which opens to a sys-admin alone, and every payout route asks there', () => {
+    expect(at('layers/booking/server/utils/payoutAccess.ts')).toMatch(/if \(access\.org\.isPlatform && !access\.org\.isHost && scouts\) return[^\n]*\n {2}return \{ \.\.\.await requireHostAccess\(event, opts\), scouts \}/)
+    const routes = serverFiles().filter(f => /api\/host\/\[slug\]\/payouts\//.test(f.file) && !/recipients|account|shares/.test(f.file))
+    expect(routes).toHaveLength(8)
+    for (const f of routes) expect(f.text, f.file).toMatch(/requirePayoutAccess\(event/)
+    // An affiliate's payout, and so a scout's, is marked paid by a sys-admin; Pay now and its code by one with two-step sign-in
+    expect(at('layers/booking/server/api/host/[slug]/payouts/[id]/paid.post.ts')).toMatch(/if \(p\.affiliateId && !isSystemAdmin\(access\.user\.role\)\) throw/)
+    for (const f of ['send', 'otp']) expect(at(`layers/booking/server/api/host/[slug]/payouts/[id]/${f}.post.ts`)).toMatch(/await requireMoneyAdmin\(event\)/)
+    expect(list).toMatch(/export async function sendPayout\([^\n]*\n {2}const service = usePayoutService\(\)\n {2}if \(!service\.enabled\) throw/)
+  })
+
+  it('never changes a payout that was sent or paid: lines join one still owed, under the list\'s lock', () => {
+    expect(pay).toMatch(/update payout set withheld_pesewas = 0, amount_pesewas = [\s\S]{0,160}and status = 'owed'/)
+    expect(at('layers/field/server/utils/scoutPayChange.ts')).toMatch(/transaction\(async \(tx\) => \{[\s\S]{0,160}await lockPayoutList\(tx\)[\s\S]*eq\(payout\.status, 'owed'\)\)\)\.for\('update'\)/)
+    expect(pay).toContain('hashtext(\'payouts.build\')')
+    expect(list).toContain('hashtext(\'payouts.build\')')
+  })
+
+  it('the docs guard labels it', () => {
+    const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
+    for (const f of ['layers/field/server/utils/scoutPay.ts', 'layers/field/server/utils/scoutPayChange.ts', 'layers/field/shared/utils/scoutPayRules.ts', 'layers/field/server/api/admin/scout-pay/people/[id].put.ts', 'layers/booking/server/utils/payoutAccess.ts']) expect(paths.some(r => r.test(f)), f).toBe(true)
+  })
+})
+

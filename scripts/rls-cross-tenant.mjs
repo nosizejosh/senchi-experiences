@@ -362,6 +362,10 @@ try {
     // Sent, so the database puts it in the queue (#1106, D456); only the server reads that
     await client.query(`UPDATE field_pack SET status = 'submitted', submitted_at = now() WHERE prospect_id = $1`, [prospect])
   }
+  // What a scout earned (#1107, D503): the server's alone
+  const payee = id()
+  await client.query(`INSERT INTO affiliate (id, slug, name, scout_id, active) VALUES ($1, $2, 'RLS check', $3, false)`, [payee, `s-${uS1}`, uS1])
+  await client.query(`INSERT INTO scout_pay_line (id, organization_id, affiliate_id, kind, on_date, amount_pesewas) VALUES ($1, $2, $3, 'partner', current_date, 8000)`, [id(), A, payee])
   // The atlas (#1109, D455): an entry for each of those by itself, and one with a contact; only the server reads any
   const atlas = await client.query(`INSERT INTO atlas_entry (id, organization_id, source, name, category, contact_phone) VALUES ($1, $2, 'office', 'RLS check', 'craft', '+233200000000'), ($3, $4, 'office', 'RLS check', 'craft', NULL) RETURNING id`, [id(), A, id(), B])
   check((await client.query(`SELECT count(*)::int AS n FROM field_verify WHERE organization_id = $1 AND stage = 'call'`, [A])).rows[0].n === 2, 'a pack that is sent waits for its call')
@@ -406,6 +410,7 @@ try {
     ['pipeline_lead', 0, 0, 0, 0],
     ['pipeline_quote', 0, 0, 0, 0],
     ['field_verify', 0, 0, 0, 0],
+    ['scout_pay_line', 0, 0, 0, 0],
     ['sales_card', 0, 0, 0, 0],
     ['sales_draft', 0, 0, 0, 0],
     ['sales_batch', 0, 0, 0, 0],

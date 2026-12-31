@@ -12,6 +12,7 @@ import { FAULT_WORDS, TROUBLE_WORDS, type IncidentFault, type IncidentKind } fro
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { liveEntries } from '../entries/entries'
 import { atlasBehind } from '../../../field/server/utils/atlas'
+import { triedBehind } from '../../../field/server/utils/scoutPayMeasure'
 import { ATLAS_STAGE_WORDS } from '../../../field/shared/utils/atlas'
 import { inDates, keptOn, paidBookings, type PaidBooking } from '../measures/money'
 import { accraToday } from '../measures/series'
@@ -248,6 +249,16 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
   bookings_per_partner: async (a) => {
     const dates = wholeMonths(a.day, 1)
     return { dates, sections: [await stops('Bookings with a partner\'s stop', sql`l.on_date between ${dates.from}::date and ${dates.to}::date and l.status in ('held', 'quoted', 'accepted', 'requested') and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`, () => '', isId(a.id) ? a.id : undefined, true)] }
+  },
+  cost_per_tested_experience: async (a) => {
+    const dates = wholeMonths(a.day, 1)
+    const { paid, tried, packs } = await triedBehind(dates)
+    const to = `${SYSTEM}/verify`
+    if (a.part === 'first_time') return { dates, sections: [section('First packs settled', packs.map(p => ({ label: p.name, note: p.right ? 'passed' : 'sent back', pesewas: null, to: `${to}/${p.id}` })))] }
+    return { dates, sections: [
+      section('What scouts were paid', paid.map(l => ({ label: l.words, note: l.onDate, pesewas: l.amountPesewas, to: `${SYSTEM}/scout-pay` })), [{ label: 'In all', pesewas: paid.reduce((n, l) => n + l.amountPesewas, 0) }]),
+      section('Tried in person', tried.map(p => ({ label: p.name, note: p.on, pesewas: null, to: `${to}/${p.id}` })))
+    ] }
   },
   stops_confirmed_by: async (a) => {
     const on = addDays(a.day, 1)

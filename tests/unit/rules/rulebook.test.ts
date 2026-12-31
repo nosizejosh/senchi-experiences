@@ -182,9 +182,9 @@ describe('what the page says', () => {
     expect(by('part')).toEqual(['R5', 'R6', 'R10', 'R14', 'R18', 'R26', 'R27', 'R28', 'R29', 'R31', 'R35'])
     expect(by('built')).toEqual(['R32', 'R37', 'R39'])
     expect(by('unbuilt')).toEqual(['R9'])
-    expect(by('pending')).toEqual(['R22', 'R24', 'R25'])
+    expect(by('pending')).toEqual(['R24', 'R25'])
     expect(by('partly')).toEqual(['R19', 'R30'])
-    expect(by('measured')).toHaveLength(16)
+    expect(by('measured')).toHaveLength(17)
   })
   it('says Not set where the plan names a limit and gives no figure', () => {
     const open = RULEBOOK.flatMap(r => (r.notSet ?? []).map(k => `${r.id}.${k}`))

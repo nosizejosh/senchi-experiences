@@ -54,7 +54,7 @@ Photos go through `layers/files` (`fieldPhoto.ts`): drawn again, kept at `org/<o
 
 ## How long a prospect is kept
 
-`prospectClear.ts` (#1139, D442). `runProspectRetention()` runs every night (`field.retention`, 04:07) and clears each prospect past `prospectKeptUntil()`: months after `prospectLast`, the last anyone did with it by our own clock (the prospect, a visit, the pack, a photo), by the periods in force when it reached us (`retentionEras()`). `clearProspect()` does the same when the business asks: a sys-admin with two-step sign-in, naming it.
+`prospectClear.ts` (#1139, D442). `runProspectRetention()` runs every night (`field.retention`, 04:07) and clears each prospect past `prospectKeptUntil()`: months after `prospectLast`, the last anyone did with it by our own clock (the prospect, a visit, the pack, a photo), by the periods in force when it reached us (`retentionEras()`). `clearProspect()` does the same when the business asks: a sys-admin with two-step sign-in, naming it. What the scout earned for it is written down first ([91](91-scout-pay-and-signing.md)).
 
 Both go through `clear()`: it locks the prospect, checks again, writes `prospect.cleared` and deletes the row; the visits, pack and photo rows go with it.
 

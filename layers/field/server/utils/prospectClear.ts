@@ -8,6 +8,7 @@ import { eraAt, type RuleEra } from '../../../shared/shared/utils/ruleSettings'
 import { prospectKeptUntil } from '../../shared/utils/prospectKept'
 import { queueCopies } from './photoCopies'
 import { platformOrg } from './scoutAccess'
+import { runScoutPay } from './scoutPay'
 
 /**
  * Clearing a prospect for good (#1139, D442): when its time is up, or when
@@ -56,6 +57,8 @@ export async function clearProspect(by: string, id: string, expectName: string) 
   const org = await platformOrg()
   const [there] = await getAdminDB().select({ organizationId: fieldProspect.organizationId }).from(fieldProspect).where(eq(fieldProspect.id, id)).limit(1)
   if (there?.organizationId !== org.id) throw createError({ statusCode: 404, statusMessage: 'It is cleared already.' })
+  // What its scout earned for it is written down while its row still says so (#1107)
+  await runScoutPay()
   if (!await clear(id, { userId: by, why: 'request' }, p => p.name === expectName)) throw createError({ statusCode: 409, statusMessage: 'It changed since you looked. Look again, then clear it.' })
   return { ok: true }
 }

@@ -111,6 +111,11 @@ describe('row-level security coverage (D24)', () => {
     expect(rlsOn('field_verify')).toBe(true)
     expect(hasPolicy('field_verify')).toBe(false)
   })
+  it('what a scout earned has RLS on and no policy: only the server reads it (#1107, D503)', () => {
+    expect(tables.some(t => t.name === 'scout_pay_line')).toBe(true)
+    expect(rlsOn('scout_pay_line')).toBe(true)
+    expect(hasPolicy('scout_pay_line')).toBe(false)
+  })
 
   it.each(['rule_measure', 'rule_run', 'approval'])('the rules\' table %s has RLS on and no policy: the server reads it, for sys-admins (D431, D449, D451)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
