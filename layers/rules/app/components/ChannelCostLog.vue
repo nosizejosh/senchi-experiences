@@ -9,7 +9,8 @@ const f = ref(blank())
 const atMeta = ref(false)
 const busy = ref(false)
 const problem = ref('')
-const products = computed(() => props.page.onSale.map(p => ({ value: p.id, label: p.ratings < props.page.ratings ? `${p.name}: ${p.ratings} of ${props.page.ratings} ratings` : p.name, disabled: p.ratings < props.page.ratings })))
+/** Those that can be chosen first */
+const products = computed(() => props.page.onSale.map(p => ({ value: p.id, label: p.ratings < props.page.ratings ? `${p.name}: ${p.ratings} of ${props.page.ratings} ratings` : p.name, disabled: p.ratings < props.page.ratings })).sort((a, b) => Number(a.disabled) - Number(b.disabled)))
 const ready = computed(() => products.value.filter(p => !p.disabled).length)
 async function save() {
   if (busy.value) return
