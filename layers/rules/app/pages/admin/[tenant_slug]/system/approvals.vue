@@ -7,7 +7,12 @@
 import type { Inbox } from '../../../../../server/approvals/approvals'
 
 const toast = useToast()
-const { data, refresh, pending, error } = useFetch<Inbox>('/api/admin/approvals', { key: 'admin-approvals' })
+const { data: latest, refresh, pending, error } = useFetch<Inbox>('/api/admin/approvals', { key: 'admin-approvals' })
+/** The last one that came: a refresh that fails takes nothing away, least of all words being typed (#1271) */
+const data = shallowRef<Inbox | null>(latest.value ?? null)
+watch(latest, (v) => { if (v) data.value = v })
+/** What was being typed on one that somebody else answered meanwhile */
+const lost = ref<Array<{ title: string, texts: string[] }>>([])
 // Somebody else may answer, or a rule may ask, while this is open
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => { timer = setInterval(() => { if (!document.hidden) refresh() }, 60_000) })
@@ -51,11 +56,17 @@ async function send() {
       <UButton label="How long they wait" icon="i-lucide-settings-2" color="neutral" variant="ghost" @click="settings = true" />
     </div>
 
-    <UAlert v-if="error" color="error" variant="subtle" title="The approvals didn't load" :description="error.statusMessage || 'Try again in a moment.'" />
-    <template v-else-if="data">
+    <UAlert v-if="error" color="error" variant="subtle" title="The approvals didn't load" :description="`${error.statusMessage || 'Try again in a moment.'}${data ? ' This is the list as it was.' : ''}`" />
+    <UAlert v-for="(l, i) in lost" :key="i" color="warning" variant="subtle" :title="`${l.title}: answered while you were typing`" close @update:open="lost.splice(i, 1)">
+      <template #description>
+        <p>Your words weren't saved. Copy them if you still need them.</p>
+        <UTextarea v-for="(t, n) in l.texts" :key="n" :model-value="t" class="mt-2 w-full" readonly autoresize aria-label="What you typed" />
+      </template>
+    </UAlert>
+    <template v-if="data">
       <section class="space-y-2" aria-labelledby="approvals-waiting">
         <h2 id="approvals-waiting" class="text-base font-semibold text-highlighted">Waiting ({{ data.waiting.length }})</h2>
-        <ul v-if="data.waiting.length" class="divide-y divide-default rounded-lg border border-default"><ApprovalItem v-for="a in data.waiting" :key="a.id" :item="a" @changed="refresh()" /></ul>
+        <ul v-if="data.waiting.length" class="divide-y divide-default rounded-lg border border-default"><ApprovalItem v-for="a in data.waiting" :key="a.id" :item="a" @changed="refresh()" @lost="l => lost.push(l)" /></ul>
         <p v-else class="text-sm text-muted">Nothing waits for a yes.</p>
       </section>
       <section v-if="data.before.length" class="space-y-2" aria-labelledby="approvals-before">
@@ -63,7 +74,7 @@ async function send() {
         <ul class="divide-y divide-default rounded-lg border border-default"><ApprovalItem v-for="a in data.before" :key="a.id" :item="a" @changed="refresh()" /></ul>
       </section>
     </template>
-    <p v-else class="text-sm text-muted">Loading…</p>
+    <p v-else-if="!error" class="text-sm text-muted">Loading…</p>
 
     <USlideover v-model:open="asking" title="Ask for a refund" description="For money back beyond what the booking's terms give. Somebody else approves it." :ui="{ content: 'max-w-md' }">
       <template #body>
