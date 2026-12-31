@@ -10,6 +10,7 @@ import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { linkKeep } from '../../../booking/server/utils/retentionPeriods'
 import { mayHaveHeard } from '../../../booking/server/utils/heard'
 import { liveStops } from '../../../booking/server/utils/liveTrip'
+import { trace } from '../../../activity/server/utils/trace'
 import { leftFor } from '../../../booking/server/utils/owed'
 import { toPartnerPesewas } from '../../../booking/shared/utils/partnerPortal'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
@@ -72,10 +73,11 @@ export async function toTell<T extends { subject: string }>(kind: string, all: T
 }
 
 async function meetOf(b: Booking): Promise<GuestNotice['meet']> {
-  const stops = await liveStops({ id: b.id, onDate: b.onDate, nights: b.nights, organizationId: b.organizationId }, { withPhones: true })
+  const stops = await liveStops({ id: b.id, onDate: b.onDate, nights: b.nights, organizationId: b.organizationId }, { withPhones: true, driversUpTo: b.onDate })
   const first = stops.find(s => s.date === b.onDate)
   const meet = meetPoint(stops.filter(s => s.date === b.onDate).map(s => ({ product: '', time: s.time, label: s.label, date: s.date, day: 0, place: s.place, transfer: s.transfer })))
-  return meet ? { ...meet, driver: meet.pickup ? first?.who ?? null : null, phone: meet.pickup ? first?.phone ?? null : null } : null
+  const own = meet?.pickup && first?.driver ? { ...first.driver, line: first.lineId } : null
+  return meet ? { ...meet, driver: meet.pickup ? first?.who ?? null : null, phone: meet.pickup ? first?.phone ?? null : null, own } : null
 }
 
 /** `more` is worked out only for a message that is going */
@@ -243,7 +245,10 @@ async function mornings({ now, today, minute, until, rules }: Clock): Promise<Ar
   for (const { subject, b } of await toTell('trip_today', trips.map(b => ({ subject: `${b.id}:${today}`, b })), now)) {
     const meet = await meetOf(b)
     if (!morningDue({ minute, starts: meet?.time ?? null, from: rules.tripTodayFrom, lead: rules.tripTodayLead, until })) continue
-    out.push(await tellGuest(b, 'trip_today', subject, () => ({ meet }), now))
+    const sent = await tellGuest(b, 'trip_today', subject, () => ({ meet }), now)
+    // Which pick-up's driver it named, by its id alone (D402)
+    if (sent && meet?.own) await trace({ action: 'tripdays.driver_in_morning', subject: { type: 'booking', id: b.code }, facts: { line: meet.own.line } })
+    out.push(sent)
   }
   return out
 }

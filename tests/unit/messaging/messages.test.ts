@@ -129,6 +129,10 @@ describe('guests\' messages', () => {
     const meet = { time: '07:00', place: null, pickup: true, driver: 'Volta Cabs', phone: '+233200000000' }
     expect(meetWords(meet, true)).toBe('Pick-up at 07:00 with Volta Cabs, +233200000000.')
     expect(meetWords(meet)).toBe('Pick-up at 07:00.')
+    // Their own driver, when known and switched on (#1289): in the morning message only
+    const own = { ...meet!, own: { name: 'Kofi', phone: '+233240000086', car: 'White Hiace, GR 1234-24' } }
+    expect(meetWords(own, true)).toBe('Pick-up at 07:00. Your driver is Kofi, +233240000086, in White Hiace, GR 1234-24.')
+    expect(meetWords(own)).toBe('Pick-up at 07:00.')
     expect(meetWords(null)).toBe('The times are on your booking page.')
   })
 })

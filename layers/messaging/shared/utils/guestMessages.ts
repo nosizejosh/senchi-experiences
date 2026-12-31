@@ -67,7 +67,16 @@ export interface GuestNotice {
   /** booking_received: asked for a quote, or paid and waiting for a partner */
   waitingFor?: 'quote' | 'partner'
   /** Where and when the day starts; null when nothing says */
-  meet?: { time: string, place: string | null, pickup: boolean, driver?: string | null, phone?: string | null } | null
+  meet?: {
+    time: string
+    place: string | null
+    pickup: boolean
+    /** The partner that runs the pick-up, and its number */
+    driver?: string | null
+    phone?: string | null
+    /** Who drives it, when that is known and switched on (#1289); `line` is for the event log */
+    own?: { name: string, phone: string, car: string, line?: string } | null
+  } | null
   /** balance_due */
   leftPesewas?: number
   balanceDueDate?: string | null
@@ -78,6 +87,7 @@ export interface GuestNotice {
 /** "Meet at 09:45 at the jetty.", "Pick-up at 07:00 with Volta Cabs, +233…", or where to look */
 export function meetWords(m: GuestNotice['meet'], withDriver = false): string {
   if (!m) return 'The times are on your booking page.'
+  if (m.pickup && withDriver && m.own) return `Pick-up at ${m.time}. Your driver is ${m.own.name}, ${m.own.phone}, in ${m.own.car}.`
   if (m.pickup) return `Pick-up at ${m.time}${withDriver && m.driver ? ` with ${m.driver}${m.phone ? `, ${m.phone}` : ''}` : ''}.`
   return `Meet at ${m.time}${m.place ? ` at ${m.place}` : ''}.`
 }
