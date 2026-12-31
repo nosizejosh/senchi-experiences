@@ -66,6 +66,10 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A setting read "as it was then" has one "then" in every place that judges the same row. Lower it and raise it between the event and each reader. (#1126: one place opened a record and the next, a minute later, called it void.)
   - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126)
   - A rule that refuses words by their pattern (a price, a name, a link): write ten ways round it and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
+  - A task that is about whoever is due, not about a number that comes back: somebody new is due before anyone sees the last ones done. Do they get a task, or wait behind it? (#1099: the check's first run found a guest who would have waited two weeks.)
+  - Something claimed now and sent later is judged again as it goes. For each thing asked again, say what a change meanwhile should do: a yes taken back stops it, a setting changed doesn't, and the switch is asked before it is claimed too, not only as it is sent. (#1099: a yes given after the rule was off used up the guests' year and sent nothing.)
+  - A record matched by one of several contacts (phone or email) and then written to: whose answer changes? (#1347: somebody else's yes to offers, by a shared email.)
+  - A check that starts its own server leaves every table the next check reads as it found it, rows known by another id among them. Run the next check in the smoke test after it. (#1099: a STOP left under Meta's id failed `whatsapp-check.mjs`.)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
