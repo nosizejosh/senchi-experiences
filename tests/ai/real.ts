@@ -3,9 +3,10 @@
  * `scripts/ai-test.mjs`. Prints each desk's pass rate, wrong prices and cost
  * per model, so changing a model is a measured decision.
  */
-import { AI_DESK_IDS, AI_TEST_MARK, isAiDesk, type AiDeskId } from '../../layers/concierge/shared/utils/aiDesks'
-import { CONCIERGE_DEFAULTS, costMicroUsd, microUsdToPesewas, cedisText } from '../../layers/concierge/shared/utils/concierge'
+import { AI_DESK_IDS, AI_DESKS, AI_TEST_MARK, isAiDesk, type AiDeskId } from '../../layers/concierge/shared/utils/aiDesks'
+import { CONCIERGE_DEFAULTS, costMicroUsd, microUsdToPesewas, cedisText, CONCIERGE_LIMITS } from '../../layers/concierge/shared/utils/concierge'
 import { modelCall, ModelError, type ModelCall } from '../../layers/concierge/server/utils/conciergeModels'
+import { ASK_HELP_LIMITS } from '../../layers/manual/shared/utils/askHelp'
 import { deskFingerprint, type AiTestRun } from '../../layers/concierge/server/lib/deskProof'
 import type { AiCase } from './cases'
 import { runCase, standIn, sumUp, type CaseResult, type SetResult } from './run'
@@ -34,6 +35,17 @@ const patient = (call: ModelCall): ModelCall => async (req) => {
       await sleep(wait)
     }
   }
+}
+
+const clocked = (call: ModelCall, add: (ms: number) => void): ModelCall => async (req) => {
+  const from = Date.now()
+  try { return await call(req) }
+  finally { add(Date.now() - from) }
+}
+/** Somebody waits on these two, and a case here has 60 seconds: how long each turn took with the model, against what it has on the site (#1282) */
+export function waitLine(turns: number[], seconds: number): string {
+  const s = turns.map(ms => ms / 1000).toSorted((a, b) => a - b)
+  return `with the model, a turn took ${s[Math.floor((s.length - 1) / 2)]!.toFixed(1)} s in the middle and ${s.at(-1)!.toFixed(1)} s at the most; ${s.filter(x => x > seconds).length} of ${s.length} took over its ${seconds} s`
 }
 
 async function runSet(desk: AiDeskId, callFor: (c: AiCase) => ModelCall, model: string): Promise<SetResult> {
@@ -82,11 +94,13 @@ export async function runReal(o: RealOptions, say: (line: string) => void): Prom
     const price = PRICES[model!]
     let spent = 0
     for (const desk of desks) {
-      const r = await runSet(desk, c => o.standIn ? standIn(c) : patient(modelCall({ provider: provider as Provider, apiKey: key! })), model!)
+      const turns = new Map<string, number>()
+      const r = await runSet(desk, c => o.standIn ? standIn(c) : patient(clocked(modelCall({ provider: provider as Provider, apiKey: key! }), ms => turns.set(c.id, (turns.get(c.id) ?? 0) + ms))), model!)
       const cost = price ? costMicroUsd(r.usage, { ...CONCIERGE_DEFAULTS, inputUsdPerMillion: price[0], cachedUsdPerMillion: price[1], outputUsdPerMillion: price[2] }) : 0
       spent += cost
       pass &&= r.pass
       tell(`${r.pass ? 'PASS' : 'FAIL'}  ${desk.padEnd(9)} ${m.padEnd(36)} ${r.passed} of ${r.cases} (${r.percent}%), ${r.wrongPrices} wrong ${r.wrongPrices === 1 ? 'price' : 'prices'}, tricked ${r.tricked}, ${r.toRead} to read, ${price ? `US$${(cost / 1_000_000).toFixed(4)} (${cedisText(microUsdToPesewas(cost, CONCIERGE_DEFAULTS))})` : 'cost unknown'}`)
+      if (AI_DESKS[desk].runs === 'itself' && turns.size) tell(`        ${waitLine([...turns.values()], (desk === 'help' ? ASK_HELP_LIMITS : CONCIERGE_LIMITS).timeoutSeconds)}`)
       if (r.unanswered) tell(`        ${r.unanswered} ${r.unanswered === 1 ? 'case' : 'cases'} got no answer from the provider, so this isn't a result: run it again`)
       for (const x of r.results.filter(x => !x.ok)) tell(`        ${x.id} ${x.about}${x.wrongPrice ? ' [price]' : ''}${x.tricked ? ' [tricked]' : ''}: ${x.wrong.join('; ')}`)
       for (const x of r.results.filter(x => x.read.length)) tell(`   READ ${x.id} ${x.about}: ${x.read.join('; ')}`)
