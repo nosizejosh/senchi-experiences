@@ -72,6 +72,8 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 
 A playbook's action needs no kind of its own: `perform()` asks for the approval it is done under, claimed for that run (`claimedFor()`).
 
+**What has nothing left to do is closed.** A playbook takes its own back (`withdrawFor`). Anything else waiting has nobody to do that, so the job calls its `look()` again every turn and closes it as **Nothing left to do** when it answers `nothing`, without an email (#1276). A new kind gets this by answering `nothing`.
+
 **The run and its approval move together.** Declined, run out or withdrawn closes both in one transaction. One cut off by a stop is finished by the playbooks' look when it had begun, and asked for again when it hadn't. One with nothing to do by the time it is asked for ends as **Nothing to do**, so it can't hold a later breach back. Another line of its rule crossed while it waits is added to the approval, and the team is told.
 
 ## Routes
