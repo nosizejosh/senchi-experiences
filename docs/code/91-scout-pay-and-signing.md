@@ -1,4 +1,6 @@
-# 91 Scouts' pay
+# 91 Scouts' pay, and signing on a phone
+
+Two things in `layers/field/`: what a scout earns (#1107), and the agreement their partner signs (#1105, [below](#signing-the-agreement-on-a-phone)).
 
 Decisions D503 and D504 (#1107). The files are `scoutPay*` in `layers/field/`; the table is `scout_pay_line` in `server/database/schema/field.ts`. For people: [91 Scouts' pay](../manual/91-scouts-pay.md). Test plan: Scouts D.
 
@@ -68,3 +70,58 @@ What tells a scout's payout from an affiliate's is a line of theirs, not `scout_
 ## Checks
 
 `tests/unit/field/scout-pay.test.ts`; `scripts/scout-pay-check.mjs` (smoke, payments group; `SHOTS=<folder>` keeps pictures), also with `NUXT_PAYOUTS_ENABLED=false`; `tests/unit/platform/one-way-doors.test.ts`; `scripts/rls-cross-tenant.mjs`.
+
+# Signing the agreement on a phone
+
+Decisions D505 and D506 (#1105). The files are `agreement*` in `layers/field/`; the tables are `partner_agreement` and `scout_phone` in `server/database/schema/field.ts`. For people: [43 Scouts](../manual/43-scouts.md#the-agreement). Test plan: Scouts E.
+
+## Where an agreement stands
+
+`open` (a link to sign) → `signed` (by the partner) → `countersigned` (by us). Or `void`, with why: `replaced` by a new link, `changed` since, ended by the `office`, `cleared`. One `open` or `signed` for a business at a time (`partner_agreement_live_idx`).
+
+| File | What |
+| --- | --- |
+| `shared/utils/agreementText.ts` | the words, by version, with whether they are a draft and what they say in numbers (`termsApart()`). The page a partner reads never loads it. Never edit one: add the next, and its fingerprint to `agreement.test.ts` |
+| `shared/utils/agreement.ts` | pure: the schedule from the pack, the body, what the fingerprint is of, the name, the PDF's lines |
+| `server/utils/agreement.ts` | the switch, links, whose numbers are ours, `changedSince()`, `packMoved()` |
+| `server/utils/agreementMake.ts` | the scout's: what is in the way, a new link |
+| `server/utils/agreementSign.ts` | the partner's: the page, the code, the signature |
+| `server/utils/agreementOffice.ts` | ours: the list, countersigning, the PDF, copies, scouts' numbers |
+| `server/utils/agreementGate.ts` | `agreementBlocks()`: why a product can't go on sale |
+
+## What holds it
+
+- **Nothing to steal in the table:** a link is the row's id and an HMAC (`agreementToken()`), one kind to sign with and one that opens the copy. A code is kept only as an HMAC tied to its agreement.
+- **Counted in the database,** each in one statement: a code before it is sent, a try before it is compared. Requests at once can't pass a limit.
+- **`changedSince()`** is asked before a code goes, before they sign and before we do. It compares the pack's schedule now with the one in the row.
+- **`partner_agreement_fixed`**, a trigger: the words, the schedule, who we were, the name of the business, the number and the fingerprint never change; only an open one is signed, only a signed one countersigned; a signature never changes; one both signed never changes and is never deleted; an ended one stays as it ended. A business or a scout may go null when it is deleted, never become another. Emptying the whole table by hand isn't refused: that takes the database owner, and a trigger for it needs Josh's label on the migration guard.
+- **Locks:** the business (`field_prospect`) first, then its agreement: `makeAgreement()`, `countersign()` and `clear()` alike. So a pack being saved is waited for, and seen.
+- **Our call's number** is kept on `field_verify.called_phone`; `countersign()` asks for one that passed on the agreement's number.
+- **A scout's numbers** are all kept (`scout_phone`, one `current`), and each is refused. Forgetting them is only for somebody who isn't a scout any more.
+- **Its links are keys:** masked in the access log (`server/middleware/0.common.ts`), left out of the guest worker's kept pages (`pwa-options.ts`) and sent `no-store` (`/sign/**` in `nuxt.config.ts`).
+- **Whose phone:** `signed_on` is `scout` when somebody of ours was signed in on it, or the scout's page opened it. Otherwise it says only that it came by the link.
+- **The nightly clear-out** counts an agreement as something done with a business (`prospectLast`).
+- **RLS** is on for both tables with no policy.
+- **After signing** the link says only that it was signed.
+
+## Going on sale
+
+`products/[id].patch.ts` is the one place that puts a product on sale, and it asks `agreementBlocks()` when a product goes on. The product's page and the list ask it too, for what isn't on sale. A product from a pack (`field_verify.product_id`) goes by its business's newest agreement that hasn't ended, whatever the switch says: open or signed blocks it, and so does one both signed when the pack says something else now (`packMoved()`). Any other product of a partner needs, while signing is on, the paper one (`partnership.signed_on` or `agreement_file_id`). Countersigning writes neither of those.
+
+## Routes
+
+| Route | Who |
+| --- | --- |
+| `GET`, `POST /api/scout/:slug/prospects/:id/agreement` | the scout whose prospect it is; the request carries no words |
+| `GET /api/agreement/:token`, `POST …/code`, `POST …/sign` | public, by the link; limits by address and by link |
+| `GET /sign/copy/:token` | public, by the link in the text |
+| `GET /api/admin/agreements`, `…/:id`, `…/:id/pdf` | sys-admins |
+| `POST …/:id/countersign`, `…/:id/end`, `…/:id/copy`, `PUT …/scouts/:id` | sys-admins with two-step sign-in |
+
+## Events
+
+`agreement.opened`, `.code_sent`, `.code_wrong`, `.refused` (one of our numbers), `.signed`, `.countersigned`, `.copy_sent`, `.ended` (with `why` and `was`), `.scout_number`, `.read` (who opened one). Platform only, by id: never a name, a number or a code.
+
+## Checking it
+
+`tests/unit/field/agreement.test.ts`; `scripts/agreement-check.mjs` (smoke: payments, and lighthouse-trips, where `KEEP_SIGN=1` leaves one open for Lighthouse; it answers as the SMS company, and as Resend with `RESEND_BASE_URL`; `SHOTS=<folder>`); `one-way-doors.test.ts`; `scripts/rls-cross-tenant.mjs`.

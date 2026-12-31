@@ -48,6 +48,8 @@ const way = computed(() => `https://www.google.com/maps/dir/?api=1&destination=$
       </button>
     </section>
 
+    <ScoutAgreement :key="prospect.id" :slug="slug" :prospect="prospect.id" :name="prospect.name" />
+
     <section aria-labelledby="visits-h">
       <h2 id="visits-h">Visits</h2>
       <p v-if="!prospect.visits.length" class="sub">None yet.</p>

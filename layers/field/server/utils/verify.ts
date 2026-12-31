@@ -74,7 +74,7 @@ export async function verifyOffice() {
 export type VerifyOffice = Awaited<ReturnType<typeof verifyOffice>>
 
 /** Everyone who brought this partner: whose prospect it is now, whoever sent a pack of it, and the same for another scout's prospect that is the same experience */
-async function broughtBy(tx: Pick<FieldTx, 'select'>, orgId: string, prospectId: string) {
+export async function broughtBy(tx: Pick<FieldTx, 'select'>, orgId: string, prospectId: string) {
   const ids = await sameBusiness(tx, orgId, prospectId)
   const sent = await tx.select({ id: fieldVerify.scoutId }).from(fieldVerify).where(inArray(fieldVerify.prospectId, ids))
   const now = await tx.select({ id: fieldProspect.scoutId }).from(fieldProspect).where(inArray(fieldProspect.id, ids))
@@ -184,7 +184,7 @@ export async function recordCall(by: string, id: string, call: { answered: false
       return { stage: 'returned' as VerifyStage }
     }
     willing(x)
-    await tx.update(fieldVerify).set({ stage: 'test', calledAt: new Date(), calledBy: by }).where(eq(fieldVerify.id, id))
+    await tx.update(fieldVerify).set({ stage: 'test', calledAt: new Date(), calledBy: by, calledPhone: sql`(select p.contact_phone from field_prospect p where p.id = ${r.prospectId}::uuid)` }).where(eq(fieldVerify.id, id))
     await trace({ action: 'prospect.call_passed', ...about(r, by) }, tx)
     if (rules.feeAt === 'call') await earnFee(tx, x.orgId, r, by)
     return { stage: 'test' as VerifyStage }

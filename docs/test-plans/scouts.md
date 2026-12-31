@@ -1,6 +1,6 @@
 # Senchi test plan: Scouts
 
-Tests for scouts, their areas, the businesses they find and their packs, how a sent pack is checked, and what scouts are paid (#1102 to #1104, #1106, #1107, D441 to D444, D456, D457, D503, D504). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/pack-draft-check.mjs`, `scripts/scout-pay-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
+Tests for scouts, their areas, the businesses they find and their packs, how a sent pack is checked, what scouts are paid, and the agreement a partner signs on a phone (#1102 to #1107, D441 to D444, D456, D457, D503 to D506). Expected results were worked out by running the code: `scripts/scout-check.mjs`, `scripts/verify-check.mjs`, `scripts/pack-draft-check.mjs`, `scripts/scout-pay-check.mjs`, `scripts/agreement-check.mjs`, `scripts/offline-check.mjs --only=scout` and `tests/unit/field/` against the production build (28 Dec 2026). Run them on staging, with an email that isn't on the team for the scout. Report failures by number (A2, B1).
 
 ## 0. Test data
 
@@ -269,3 +269,54 @@ Needs a scout with two packs waiting for their call (C1), and two-step sign-in o
 3. Pass the call of one more pack while it is off. Switch pay on again, and build the list.
 
 **Expected:** 1: "Scouts' pay is switched off", and that anything earned while it was on still joins the list. 2: "1 line added to 1 payout": the fee earned while it was on. 3: "Nothing new was earned": that one was earned while it was off.
+
+## E. Signing the agreement on a phone
+
+Needs a scout with a business whose pack is whole (B), two phones, and two-step sign-in on your own account. On staging only numbers on `NUXT_MESSAGES_ALLOWLIST` get a text: use one of those as the partner's.
+
+### E1. Off, then on · 4 min · sysadmin
+**Steps:**
+1. As the scout, open the business. As yourself, open **System → Agreements**.
+2. Set **Sign on a phone** to **On** and save with a reason. As the scout, open the business again.
+3. In **Agreements** add the scout's own number, and look at the business once more.
+
+**Expected:** 1: the scout's page has no **The agreement**. Yours says "Signing on a phone is off". 2: "Not ready to sign": "Ask us to add your own number first, in System → Agreements." 3: "Not signed yet", with a button **Open it for** and the business's name.
+
+### E2. The partner signs · 6 min · sysadmin
+**Steps:**
+1. As the scout tap **Open it for …**, then **Sign on this phone**.
+2. Tap **Text me a code** before you tick anything.
+3. Tick each line, type a full name and tap **Text me a code**. Type six wrong numbers and tap **Sign it**.
+4. Type the numbers from the text and tap **Sign it**. Reload the page.
+
+**Expected:** 1: "Partner agreement", a note that it is a draft, twelve numbered parts, and a schedule with the pack's prices as "We pay you". 2: it says how many lines still have no tick, and goes to the first. 3: a text comes to the partner's phone, not the scout's. "That code isn't right. Look at the text again." 4: "You have signed", also after the reload, with no name and none of the words.
+
+### E3. The scout's own number is refused · 4 min · sysadmin
+**Steps:**
+1. On another whole business put the scout's own number as the one to ring. Look under **The agreement**.
+2. Put the partner's number back and open the agreement. In **Agreements** add the partner's number as another scout's. On the agreement tap **Text me a code** with everything filled in. Then change that scout's number: use a spare partner's number for this, as it stays refused.
+
+**Expected:** 1: "That is one of our own numbers. Put the partner's own there." 2: "The number we have for you is one of ours. The scout has to put your own there first." No text comes.
+
+### E4. What changed ends it · 3 min · sysadmin
+**Steps:**
+1. Open the agreement for a business. As the scout, take the pack back, change a price and send it again.
+2. Reload the agreement.
+
+**Expected:** 2: "This link has ended". The business's page offers a new one.
+
+### E5. Nothing on sale before we sign · 5 min · sysadmin
+**Steps:**
+1. In **Agreements** tap **Read and sign** on E2's business before anybody rang them. Then take its pack through **Packs to check** and put it in Catalogue. Open the product and try to publish it.
+2. In **Agreements** tap **Read and sign** on it. Choose the partner, type your name, tick the box and tap **Sign it**.
+3. Open the link in the text the partner gets. Tap **PDF** on the page.
+4. Publish the product.
+
+**Expected:** 1: "We haven't rung them on the number the code went to", with nothing to sign. Then "Not ready to publish": "The partner signed the agreement and we haven't: System → Agreements". 2: "Signed by both. Their copy is on its way". 3: the same PDF both times: the words, the schedule, both names with the time, and a fingerprint. 4: once its other checks pass, it goes on sale.
+
+### E6. Who can't · 3 min · sysadmin
+**Steps:**
+1. Sign in as someone on 82Brands' team who isn't a sys-admin, and look for **Agreements**.
+2. Change one letter near the end of an agreement's link and open it.
+
+**Expected:** 1: it isn't in the menu, and `/admin/82brands/system/agreements` isn't found. 2: the page isn't found.

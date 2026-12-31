@@ -14,6 +14,7 @@ import { DOORS } from '../../../scripts/pr-guard.mjs'
 import * as schema from '../../../server/database/schema'
 import { mustBeApproved } from '../../../layers/rules/server/playbooks/gate'
 import { ACTION_KEYS, DOOR_WORDS, runLevel } from '../../../layers/rules/server/playbooks/registry'
+import { AGREEMENT_RULES } from '../../../layers/field/shared/utils/agreementRules'
 import { SCOUT_PAY_RULES } from '../../../layers/field/shared/utils/scoutPayRules'
 
 const root = join(__dirname, '../../..')
@@ -784,6 +785,93 @@ describe('scouts\' pay (#1107, D503): money only a sys-admin moves', () => {
   })
 })
 
+
+describe('the partner agreement signed on a phone (#1105, D505, D506): a contract, texts to partners, and what may go on sale', () => {
+  const at = (f: string) => readFileSync(join(root, f), 'utf8')
+  const U = 'layers/field/server/utils/'
+  const sign = at(`${U}agreementSign.ts`), make = at(`${U}agreementMake.ts`), office = at(`${U}agreementOffice.ts`), shared = at(`${U}agreement.ts`)
+  const first = (f: string) => at(f).split('defineEventHandler(async (event) => {\n')[1]!.split('\n').slice(0, 2)
+  const fn = (text: string, name: string) => { const from = text.slice(text.indexOf(`export async function ${name}(`)); return from.slice(0, from.indexOf('\n}\n')) }
+
+  it('is off, and the live site needs the lawyer\'s yes beside the switch; off, no link, code, signature or countersignature', () => {
+    expect(AGREEMENT_RULES.defaults).toMatchObject({ signing: 'off', lawyer: 'waiting' })
+    expect(shared).toMatch(/open: signingOpen\(rules, isLive\(\), AGREEMENT_TEXTS\[AGREEMENT_NOW\]!\.draft\)/)
+    expect(fn(make, 'makeAgreement')).toMatch(/\{\n {2}const \{ open, rules: sign \} = await signingNow\(\)\n {2}if \(!open\) throw signingOff\(\)/)
+    for (const f of ['sendSignCode', 'signAgreement']) expect(fn(sign, f), f).toMatch(/\{\n {2}const a = await openRow\(token\)/)
+    expect(sign).toMatch(/async function openRow\([^\n]*\n {2}const a = await rowOf\(token\)\n {2}if \(!\(await signingNow\(\)\)\.open \|\| !versionOpen\(a\.version\)\) throw signingOff\(\)/)
+    expect(fn(office, 'countersign')).toMatch(/\{\n {2}if \(!\(await signingNow\(\)\)\.open\) throw/)
+  })
+
+  it('texts a code only to the number the agreement was made with, never one a request names or one of ours', () => {
+    const route = at('layers/field/server/api/agreement/[token]/code.post.ts')
+    expect(route).not.toMatch(/readBody|getQuery/)
+    expect(sign.match(/sendSms\(/g)).toHaveLength(1)
+    expect(sign).toMatch(/sendSms\(a\.phone, /)
+    expect(office.match(/sendSms\(/g)).toHaveLength(1)
+    expect(office).toMatch(/sendSms\(a\.phone, /)
+    expect(sign).toMatch(/if \(await isOurNumber\(a\.phone\)\) \{[\s\S]{0,260}throw signRefusal/)
+    expect(fn(office, 'countersign')).toMatch(/if \(await isOurNumber\(a\.phone, tx\)\) throw/)
+    // The scout's own number has to be known before a link is made
+    expect(make).toMatch(/: !await hasNumber\(me\.userId, db\) \? /)
+    expect(sign).toMatch(/if \(!await hasNumber\(a\.scoutId\)\) throw/)
+    // One they had before is refused too: every row is asked, not the one they have now
+    expect(fn(shared, 'isOurNumber')).toMatch(/from\(scoutPhone\)\.where\(eq\(scoutPhone\.phone, phone\)\)\.limit\(1\)\n {2}if \(scout\) return true/)
+    const files = serverFiles().filter(f => /layers\/field\/server\/(utils\/agreement|api\/(admin\/)?agreements?\/|api\/scout\/.*agreement)/.test(f.file))
+    expect(files.length).toBeGreaterThan(10)
+    // The one phone a request carries is a scout's own, from a sys-admin
+    expect(files.filter(f => /phone: z\./.test(f.text)).map(f => f.file)).toEqual([expect.stringContaining('api/admin/agreements/scouts/[id].put.ts')])
+  })
+
+  it('counts a code before it goes and a try before it is looked at, and keeps the code nowhere', () => {
+    expect(sign).toMatch(/codesSent: sql`\$\{partnerAgreement\.codesSent\} \+ 1`[\s\S]*lt\(partnerAgreement\.codesSent, rules\.codes\)[\s\S]*await sendSms\(/)
+    expect(fn(sign, 'signAgreement')).toMatch(/codeTries: sql`\$\{partnerAgreement\.codeTries\} \+ 1`[\s\S]*lt\(partnerAgreement\.codeTries, TRIES\)[\s\S]*timingSafeEqual\(/)
+    for (const t of [...sign.matchAll(/trace\(\{[^\n]*/g)].map(m => m[0])) expect(t).not.toMatch(/\bcode\b[^_]*:|phone|name:/)
+  })
+
+  it('is countersigned by a sys-admin with two-step sign-in who didn\'t bring them, on the words they were shown', () => {
+    for (const [f, what] of [['[id]/countersign.post.ts', 'sign an agreement'], ['[id]/end.post.ts', 'end an agreement'], ['[id]/copy.post.ts', 'message a partner'], ['scouts/[id].put.ts', 'change a scout\\\'s number']]) expect(first(`layers/field/server/api/admin/agreements/${f}`), f).toEqual(['  const me = await requireSysAdmin(event)', `  await requireTwoStep(me.id, '${what}')`])
+    for (const f of ['index.get.ts', '[id]/index.get.ts', '[id]/pdf.get.ts']) expect(first(`layers/field/server/api/admin/agreements/${f}`)[0], f).toMatch(/await requireSysAdmin\(event\)$/)
+    const c = fn(office, 'countersign')
+    expect(c).toMatch(/from\(fieldProspect\)[^\n]*for\('update'\)[\s\S]*from\(partnerAgreement\)[^\n]*for\('update'\)[\s\S]*a\.status !== 'signed'[\s\S]*!isIntact\(a\) \|\| a\.textHash !== given\.expectHash[\s\S]*broughtBy\(tx, [^\n]*\.has\(by\.id\)[\s\S]*changedSince\(a, rules, tx\)[\s\S]*if \(!await rang\(tx, a\)\) throw[\s\S]*status: 'countersigned'/)
+    expect(serverFiles().filter(f => /status: 'countersigned'/.test(f.text)).map(f => f.file)).toEqual([expect.stringContaining(`${U}agreementOffice.ts`)])
+  })
+
+  it('never changes what was signed: the database refuses it, whoever asks', () => {
+    const dir = join(root, 'supabase/migrations')
+    const sql = readdirSync(dir).filter(f => f.endsWith('.sql')).map(f => readFileSync(join(dir, f), 'utf8')).find(t => t.includes('partner_agreement_fixed'))!
+    expect(sql).toMatch(/BEFORE UPDATE OR DELETE ON "partner_agreement" FOR EACH ROW/)
+    for (const c of ['version', 'body', 'schedule', 'party', 'phone', 'text_hash']) expect(sql).toMatch(new RegExp(`\\(NEW\\.id,[^)]*NEW\\.${c}[,)]`))
+    expect(sql).toMatch(/OLD\.countersigned_at IS NOT NULL THEN RAISE EXCEPTION 'an agreement both signed is kept'/)
+    // Nor is one a partner just signed cleared for being quiet
+    expect(at(`${U}prospectClear.ts`)).toMatch(/a\.signed_at[^`]*from partner_agreement a where a\.prospect_id = field_prospect\.id/)
+  })
+
+  it('keeps a product off sale before the countersignature, at the one place that puts one on', () => {
+    const patch = at('layers/catalogue/server/api/host/[slug]/products/[id].patch.ts')
+    expect(patch).toMatch(/const blockers = \[[^\n]*\.\.\.\(goingOnSale \? \(await agreementBlocks\(\[next\]\)\)\.values\(\) : \[\]\)\]\n {4}if \(blockers\.length\) throw/)
+    const puts = serverFiles().filter(f => f.text.includes('update(product)') && /\bstatus: (?:next\.status|'published')/.test(f.text)).map(f => f.file)
+    expect(puts).toEqual([expect.stringContaining('products/[id].patch.ts')])
+    const gate = at(`${U}agreementGate.ts`)
+    // Its own unsigned agreement is asked first, and whatever the switch says
+    expect(gate).toMatch(/const at = newest\.get\(p\.id\)\n {4}if \(at\?\.status === 'open' \|\| at\?\.status === 'signed'\) out\.set[^\n]*\n {4}else if \(at\) \{\n[^\n]*packMoved\(at, packRules\)[^\n]*\n {4}\}\n {4}else if \(open && !paper\.has/)
+  })
+
+  it('its links are keys: never in the access log, nor kept by a phone', () => {
+    const mask = new RegExp(/replace\(\/(.+)\/g, '\$1…'\)/.exec(at('server/middleware/0.common.ts'))![1]!, 'g')
+    const key = `${'a'.repeat(22)}.${'B-_9'.repeat(10)}xyz`
+    for (const p of ['/sign/', '/sign/copy/', '/api/agreement/']) expect(`${p}${key}`.replace(mask, '$1…'), p).toBe(`${p}…`)
+    expect(`/api/agreement/${key}/code`.replace(mask, '$1…')).toBe('/api/agreement/…/code')
+    expect('/c/tok_en-1'.replace(mask, '$1…')).toBe('/c/…')
+    expect(at('pwa-options.ts')).toMatch(/\|sign\|signin\|/)
+    expect(at('nuxt.config.ts')).toMatch(/'\/sign\/\*\*': \{ headers: \{ 'cache-control': 'private, no-store'/)
+  })
+
+  it('the docs guard labels it', () => {
+    const labelled = (door: string, f: string) => (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === door)!.paths.some(r => r.test(f))
+    for (const f of ['agreementSign', 'agreementOffice']) expect(labelled('Messages to real people', `${U}${f}.ts`), f).toBe(true)
+    for (const f of [`${U}agreementGate.ts`, `${U}agreement.ts`, 'layers/field/shared/utils/agreementText.ts', 'layers/field/server/api/admin/agreements/[id]/countersign.post.ts', 'layers/field/server/api/agreement/[token]/sign.post.ts']) expect(labelled('Publishing', f), f).toBe(true)
+  })
+})
 
 describe('a public hunt moves and refunds as it was sold (#1114, D517)', () => {
   const read = (f: string) => readFileSync(join(root, 'layers/trails/server', f), 'utf8')
