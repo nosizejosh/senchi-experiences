@@ -23,9 +23,11 @@
  *   components or server routes and names a test plan adds its own file to
  *   docs/unreleased/, or says "no person-facing change". Each file there is
  *   named and shaped as the app reads it, and a release leaves none (D379).
+ *   Learnings (D487, #1290): each is a new file in docs/learnings/, never a
+ *   section in docs/learnings.md or a row in another's file.
  *
  * In the workflow it reads PR_BODY, PR_DRAFT, BASE_REF, HEAD_REF, BASE_SHA and
- * HEAD_SHA, and docs/decisions.md from the checkout. Locally:
+ * HEAD_SHA, and docs/decisions.md and the learnings from the checkout. Locally:
  *
  *   node scripts/pr-guard.mjs --body-file body.md [--draft] [--files a,b] [--base-sha origin/develop]
  *     [--base develop] [--head feature/1-x]
@@ -354,6 +356,53 @@ export function checkUnreleasedFiles ({ unreleased = {}, base, head }) {
   return errors
 }
 
+/** D487: the only sections docs/learnings.md keeps; every other learning is a file of its own */
+export const FRONT_HEADINGS = ['Habits that would have saved most of the time', 'How to reproduce a production problem locally']
+
+/** The `## ` headings and where they are; a `##` comment inside a code block is not one */
+export function headings (lines) {
+  const found = []
+  let fenced = false
+  lines.forEach((l, line) => {
+    if (l.startsWith('```')) fenced = !fenced
+    else if (!fenced && l.startsWith('## ')) found.push({ line, title: l.slice(3).trim() })
+  })
+  return found
+}
+
+const LEARNING_FILE = /^(\d{4}-\d{2}-\d{2})-[a-z0-9][a-z0-9-]*\.md$/
+
+/**
+ * D487, #1290: a new learning lands in a file of its own, so it touches no
+ * other pull request's lines. An entry already there can be put right (a row
+ * for a row, a note under it); one that gains a row has taken a new learning.
+ * `newFiles` are the files this pull request adds, `added` and `removed` the
+ * lines it changes in each.
+ */
+export function checkLearnings ({ learnings, learningFiles = {}, newFiles = [], added = {}, removed = {} }) {
+  const errors = []
+  const how = 'Write it as its own file, docs/learnings/<date>-<short-title>.md (D487).'
+  const front = String(learnings ?? '').replace(/\r\n/g, '\n').split('\n')
+  for (const h of headings(front)) {
+    if (!FRONT_HEADINGS.includes(h.title)) errors.push(`docs/learnings.md: "${h.title}" doesn't belong on the front page. ${how}`)
+  }
+  if (front.some(l => l.startsWith('|'))) errors.push(`docs/learnings.md: a table row doesn't belong on the front page. ${how}`)
+  for (const [name, body] of Object.entries(learningFiles)) {
+    const path = `docs/learnings/${name}`
+    const date = LEARNING_FILE.exec(name)?.[1]
+    if (!date) { errors.push(`${path}: name it <yyyy-mm-dd>-<short-title>.md, lower case with hyphens (D487).`); continue }
+    const lines = String(body).replace(/\r\n/g, '\n').split('\n')
+    const found = headings(lines)
+    if (found.length !== 1 || found[0].line !== 0 || !found[0].title.startsWith(`${date} — `)) {
+      errors.push(`${path}: it holds one entry, and its first line reads "## ${date} — <title>" (D487).`)
+      continue
+    }
+    const rows = of => (of[path] ?? []).filter(l => l.startsWith('|')).length
+    if (!newFiles.includes(path) && rows(added) > rows(removed)) errors.push(`${path} gains a table row: a new learning is a new file, so it never clashes with another's. ${how}`)
+  }
+  return errors
+}
+
 /**
  * Dependabot's own pull requests (D109): GitHub's account, not a branch name
  * anyone could choose. Their descriptions aren't ours, so Proof, Test plan
@@ -370,7 +419,8 @@ export function checkPullRequest (pr) {
     ...checkBase(pr),
     ...body,
     ...(pr.decisions == null ? [] : checkDecisions(pr.decisions, pr.decisionFiles)),
-    ...checkUnreleasedFiles(pr)
+    ...checkUnreleasedFiles(pr),
+    ...(pr.learnings == null ? [] : checkLearnings(pr))
   ]
 }
 
@@ -379,10 +429,11 @@ function changedFiles (baseSha, headSha) {
   return out.split('\n').filter(Boolean)
 }
 
-/** Added lines per file, from the diff */
-function addedLines (baseSha, headSha) {
+/** Added and removed lines per file, from the diff */
+function changedLines (baseSha, headSha) {
   const out = execFileSync('git', ['diff', '--unified=0', '--no-color', `${baseSha}...${headSha}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   const added = {}
+  const removed = {}
   let file = null
   let header = false
   for (const line of out.split('\n')) {
@@ -391,8 +442,9 @@ function addedLines (baseSha, headSha) {
     else if (header && line.startsWith('+++ ')) file = line.startsWith('+++ b/') ? line.slice(6) : null
     else if (line.startsWith('@@')) header = false
     else if (!header && file && line.startsWith('+')) (added[file] ??= []).push(line.slice(1))
+    else if (!header && file && line.startsWith('-')) (removed[file] ??= []).push(line.slice(1))
   }
-  return added
+  return { added, removed }
 }
 
 function main (argv) {
@@ -402,18 +454,23 @@ function main (argv) {
   const baseSha = arg('--base-sha') ?? process.env.BASE_SHA
   const headSha = arg('--head-sha') ?? process.env.HEAD_SHA ?? 'HEAD'
   const files = arg('--files') ? arg('--files').split(',').filter(Boolean) : changedFiles(baseSha, headSha)
-  const doors = doorsOpened(files, arg('--files') ? {} : addedLines(baseSha, headSha))
+  const { added, removed } = arg('--files') ? { added: {}, removed: {} } : changedLines(baseSha, headSha)
+  const newFiles = arg('--files') ? [] : execFileSync('git', ['diff', '--name-only', '--diff-filter=A', `${baseSha}...${headSha}`], { encoding: 'utf8' }).split('\n').filter(Boolean)
+  const doors = doorsOpened(files, added)
   const decisions = existsSync('docs/decisions.md') ? readFileSync('docs/decisions.md', 'utf8') : null
   const decisionFiles = {}
   if (existsSync('docs/decisions')) for (const f of readdirSync('docs/decisions')) if (f !== 'README.md') decisionFiles[f] = readFileSync(join('docs/decisions', f), 'utf8')
   const unreleased = {}
   if (existsSync('docs/unreleased')) for (const f of readdirSync('docs/unreleased')) if (f !== 'README.md') unreleased[f] = readFileSync(join('docs/unreleased', f), 'utf8')
+  const learnings = existsSync('docs/learnings.md') ? readFileSync('docs/learnings.md', 'utf8') : null
+  const learningFiles = {}
+  if (existsSync('docs/learnings')) for (const f of readdirSync('docs/learnings')) learningFiles[f] = readFileSync(join('docs/learnings', f), 'utf8')
   const base = arg('--base') ?? process.env.BASE_REF
   const head = arg('--head') ?? process.env.HEAD_REF
   const author = arg('--author') ?? process.env.PR_AUTHOR
   let labels = []
   try { labels = JSON.parse(process.env.PR_LABELS ?? '[]') } catch { /* no labels */ }
-  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, decisionFiles, unreleased, doors, labels })
+  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, decisionFiles, unreleased, doors, labels, learnings, learningFiles, newFiles, added, removed })
   console.log(`Pull request guard: ${files.length} files, ${draft ? 'draft' : 'ready'}${isDocsOnly(files) ? ', docs only' : ''}`)
   console.log(doors.length ? `One-way doors: ${doors.join('; ')}` : 'One-way doors: none')
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `one_way_door=${doors.length ? 'true' : 'false'}\n`)
