@@ -370,6 +370,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | `in-stay-check.mjs` and `whatsapp-check.mjs` failed when midnight (UTC, which is Accra's clock) fell during or just before their run | Each settled "today", or a time some hours ahead, at its start, and the server answered for the day it was by then. WhatsApp's check also took a date from one moment and a time of day from another, which don't match once the gap to midnight is shorter than the offset | A check that needs one day throughout waits for the new day when little of this one is left (`sameDayFor()`, `scripts/lib/new-day.mjs`); a date and its time come from one moment | Run a check with the clock of the server, the database and the script pinned just before midnight (libfaketime). A new check that builds today's date does the same |
 
+## A month's end fell on a check (31 Dec 2026, #1308, #1309)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The nightly test failed on 31 December: a six-month gift card "ends 2027-06-30", and an album at "exactly 13 months" was gone. The app was right both times. In the two groups that run it, the booking page check after it was skipped, so Lighthouse and axe had no page and failed too | The first check added months with `setUTCMonth`, which turns 31 June into 1 July. The second went 13 months back to 30 November; 13 months on from there is 30 December, so counting back and on again doesn't always return to the day it began | Postgres works out the dates, as the app does: the month's last day when the day doesn't exist (`docs/code/55`, Month ends). To stand just inside a period, look for the earliest day still in it; never count back and call it the edge | `month-ends.test.ts` runs every helper that counts in months at each month end of a year; `check-scripts.test.ts` fails a script that uses `setMonth`. Like midnight above: a check that depends on today is tried on the days that are different |
+
 ## A floor written into the pages and not the server (25 Dec 2026, #858)
 
 | Symptom | Cause | Fix | Caught by |
