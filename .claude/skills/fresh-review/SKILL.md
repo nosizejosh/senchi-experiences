@@ -22,6 +22,8 @@ cp CLAUDE.md /tmp/review-<n>/
 cp docs/decisions/D<n1>-*.md docs/decisions/D<n2>-*.md /tmp/review-<n>/   # D214 onward; older ones: awk '/— D(<n>):/{p=1;print;next} /^## /{p=0} p' docs/decisions.md
 ```
 
+For a reviewer to run tests in a worktree of its own, link both `node_modules` and `.nuxt` into it: without `.nuxt` no Vitest file starts (#1111).
+
 Add the `docs/code/` pages the change touches. Nothing from the chat: no summary of what you meant, and no list of what you already checked.
 
 ## 2. Two axes, two reviewers, in parallel
@@ -66,6 +68,12 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A setting read "as it was then" has one "then" in every place that judges the same row. Lower it and raise it between the event and each reader. (#1126: one place opened a record and the next, a minute later, called it void.)
   - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126)
   - A rule that refuses words by their pattern (a price, a name, a link): write ten ways round it and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
+  - Something kept "for N days" and touched again on a repeat: which of its dates does the deleting look at, and what kept from the first time outlives what the privacy notice says? (#1111: asking again each month moved one date on, and the first day and the code stayed for good.)
+  - Nobody is told what fewer than N people did: try one person who says it three ways, in two places, and with a booking beside it. A total that adds two sources up counts one person twice. (#1111)
+  - Words read for what somebody wants: a "no" before a list covers the whole list, and "can't wait" isn't one. (#1111: "no fishing, hiking or swimming" asked for two of them.)
+  - Before storing somebody's words, ask whether something of ours would do: a topic from our own list, a count. (#1111: two words of a search could be a name; rules to keep names out leaked, and a fixed list needed none.)
+  - A line that shows a limit holds back: on the build with the limit taken out, does it fail for that reason? Planted rows can fill the list by themselves. (#1111: "waits when there is no room" passed both ways.)
+  - A check's tidying up works after a run that failed, too: by its own names, not only the ids it knows. (#1111: a red run added a row twice, the tidying stopped on it, and the next check failed for no reason of its own.)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
