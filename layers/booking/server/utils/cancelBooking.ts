@@ -14,6 +14,7 @@ import { transfersPesewas } from './transfers'
 import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { prepareRefund, sendPlan, sendRefund, type PreparedRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
+import { promisedInFull } from '../../../trails/server/utils/huntTicketGuard'
 import { releasePlaces } from './partnerAnswers'
 import { raiseAttention } from './attention'
 
@@ -103,8 +104,9 @@ async function find(db: Db | Tx, code: string, organizationId?: string) {
 export async function previewCancel(code: string, why: CancelWhy, organizationId?: string) {
   const db = getAdminDB()
   const found = await find(db, code, organizationId)
-  const { b, plan, credit } = await loadPlan(db, found.id, why, ghanaToday(), await creditCancelMode())
-  return { code: b.code, status: b.status, cancellable: CANCELLABLE.has(b.status), why, ...plan, credit }
+  const promised = await promisedInFull(db, found.id)
+  const { b, plan, credit } = await loadPlan(db, found.id, promised ? 'full_refund' : why, ghanaToday(), await creditCancelMode())
+  return { code: b.code, status: b.status, cancellable: CANCELLABLE.has(b.status), why, /** Its hunt moved, so all of it goes back whoever asks, until then (D517) */ promisedUntil: promised?.toISOString() ?? null, ...plan, credit }
 }
 
 /**
@@ -127,12 +129,15 @@ export async function previewCancel(code: string, why: CancelWhy, organizationId
  * charge the caller saw must still be the charge (409), and bank transfers
  * above it wait for a sys-admin to pay back (`recordPayback()`).
  */
-export async function cancelBooking(code: string, opts: { why: CancelWhy, expectRefundPesewas?: number, /** The charge the preview showed; needed when the app will invoice one */ expectChargePesewas?: number, userId?: string, organizationId?: string }) {
+export async function cancelBooking(code: string, asked: { why: CancelWhy, expectRefundPesewas?: number, /** The charge the preview showed; needed when the app will invoice one */ expectChargePesewas?: number, userId?: string, organizationId?: string }) {
   const db = getAdminDB()
   const mode = await creditCancelMode()
+  const opts = { ...asked }
   const done = await db.transaction(async (tx) => {
     const found = await find(tx, code, opts.organizationId)
     await tx.execute(sql`select id from booking where id = ${found.id}::uuid for update`)
+    // Moved with its hunt, it was promised everything back if the new day didn't suit (#1114, D517): the terms don't apply
+    if (opts.why === 'guest' && await promisedInFull(tx, found.id)) opts.why = 'full_refund'
     // Payments are locked too, so a refund racing this one waits and the sums stay true
     await tx.execute(sql`select id from payment where booking_id = ${found.id}::uuid order by id for update`)
     const { b, plan, credit, owedBack } = await loadPlan(tx, found.id, opts.why, ghanaToday(), mode)

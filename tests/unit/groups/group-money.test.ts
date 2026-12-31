@@ -50,3 +50,12 @@ describe('what an organiser is told of reminders (#929)', () => {
     expect(said).not.toMatch(/gets a text|[Tt]exts go|be texted|way to text|until WhatsApp/)
   })
 })
+
+describe('an organiser whose place is free (#1100)', () => {
+  const p = (number: number, leftPesewas: number, free = false) => ({ number, firstName: 'A', status: 'due', sharePesewas: free ? 0 : 100, paidPesewas: 100 - leftPesewas, leftPesewas, nowPesewas: leftPesewas, me: false, free })
+  it('reads as free with the amounts hidden, and isn\'t counted among those who pay', () => {
+    const seen = trackPayers([p(1, 0, true), p(2, 0), p(3, 100)], { shown: false, deposit: false })
+    expect(seen.map(x => x.state)).toEqual(['free', 'paid', 'owes'])
+    expect(paidCount(seen, false)).toEqual({ paid: 1, of: 2 })
+  })
+})

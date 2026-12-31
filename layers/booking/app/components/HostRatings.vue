@@ -7,9 +7,10 @@
  */
 import { PRIVATE_REASONS, starsWords, type PrivateReason, type WordsState } from '../../shared/utils/ratings'
 import { fetchProblem } from '../../shared/utils/staff'
+import type { ShownReply } from '../../server/utils/reviewReplyWork'
 
 interface Row { id: string, code: string, product: string, partner: string, stars: number, words: string | null, wordsState: WordsState, wordsAt: string | null, privateReason: PrivateReason | null, namesGuest: boolean, leftOutReason: string | null, createdAt: string }
-interface Data { canEdit: boolean, canLeaveOut: boolean, minRatings: number, products: { id: string, name: string, count: number, average: number, shown: boolean }[], ratings: Row[] }
+interface Data { canEdit: boolean, canLeaveOut: boolean, minRatings: number, replies: Record<string, ShownReply>, products: { id: string, name: string, count: number, average: number, shown: boolean }[], ratings: Row[] }
 
 const props = defineProps<{ slug: string }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -91,6 +92,7 @@ const answer = () => {
         <p v-if="r.privateReason" class="text-sm text-muted">
           Why: {{ PRIVATE_REASONS[r.privateReason] }}
         </p>
+        <ReviewReplyLine v-if="r.words && data?.replies[r.id]" :reply="data.replies[r.id]!" :code="r.code" :can-act="data.canLeaveOut" @changed="refresh()" />
         <p v-if="r.leftOutReason" class="text-sm">
           Left out of the average by 82Brands: {{ r.leftOutReason }}
         </p>

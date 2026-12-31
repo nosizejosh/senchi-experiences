@@ -1,6 +1,6 @@
 # 67 Go hunts
 
-Decisions [D383](../decisions/D383-go-hunts-rounds-or-a-town-with-two-views.md) (how it is played) and [D386](../decisions/D386-a-hunt-is-opened-for-one-group-and-found-by-a-word.md) (the first slice, #934). Manual: [39 Go hunts](../manual/39-go-hunts.md). Test plan: `docs/test-plans/hunts.md`.
+Decisions [D383](../decisions/D383-go-hunts-rounds-or-a-town-with-two-views.md) (how it is played) and [D386](../decisions/D386-a-hunt-is-opened-for-one-group-and-found-by-a-word.md) (the first slice, #934); by the ticket [D517](../decisions/D517-a-public-hunt-is-decided-at-its-cutoff.md) and sponsors [D518](../decisions/D518-a-sponsor-is-a-name-in-chosen-places-and-gets-counts.md) (#1114), at the end. Manual: [39 Go hunts](../manual/39-go-hunts.md). Test plan: `docs/test-plans/hunts.md`.
 
 | What | Where |
 | --- | --- |
@@ -36,3 +36,58 @@ Decisions [D383](../decisions/D383-go-hunts-rounds-or-a-town-with-two-views.md) 
 ## Checks
 
 `tests/unit/trails/hunt.test.ts`; `scripts/hunt-check.mjs` (the server, smoke test, guest group) and `scripts/hunt-flow-check.mjs` (a hunt played on a phone in a real browser, axe at each step).
+
+## Hunts by the ticket (#1114, D517)
+
+| What | Where |
+| --- | --- |
+| Tables `hunt_ticket` (one dated hunt on sale), `hunt_ticket_booking` (what to do with each booking, once decided) | `server/database/schema/huntTicket.ts`. RLS on, no policy |
+| What stops one going on sale, the verdict, the promise and the messages | `layers/trails/shared/utils/huntTicket.ts` (pure); the trail, the day and the daylight go through `huntBlockers()` |
+| Settings, System → Planner (`rules.hunt-tickets`), off | `huntTicketRules.ts`; a hunt keeps its own (`hunt_ticket.rules`) |
+| Putting one on sale, the list, calling it off | `layers/trails/server/utils/huntTicketData.ts` |
+| The count, moving, refunding, telling | `huntTicketSettle.ts`; the job `hunts.tickets`, every five minutes (`server/plugins/huntTickets.ts`) |
+| Back office | `system/hunts/tickets.vue` |
+
+`on_sale` → at `decide_at`: `going`, or `moving` → `on_sale` (its second day, `if_short` now `refund`), or `refunding` → `refunded`.
+
+| Route, all under `/api/admin/hunts/tickets` | Who |
+| --- | --- |
+| `GET /`, `POST /check` | sys-admins |
+| `POST /`, `POST /:id/off` | sys-admins with two-step sign-in: both agree to refunds |
+
+**Things to keep**
+
+- **No amount is worked out here.** The price is the product's, through the quote engine; moving is `moveBooking()` with the price kept, refunding is `cancelBooking()` with `full_refund`. A unit test fails a payment, refund or booking written from this layer.
+- **The count is made under the ticket's row, then the day's slots** (`lockSlotsAndKin()`), and closes the day in the same transaction. The bookings are listed after it commits: a row in `hunt_ticket_booking` takes its booking's lock, and a payment landing holds that while it waits for the slots.
+- **The day closes with a closed date, and keeps its start time.** A product with no start times is on request for every day (`availabilityOn()`): taking the time away opened it to everyone.
+- **The booking says whether it was done.** Each row is looked at again before it is acted on: already cancelled by us, or already on the second day, and it is only written down and told.
+- **A row ends** as `done` or `raised`. It is `raised` only when the item is in `money_attention`, since `raiseAttention()` never says it failed. `finish()` waits for every row.
+- **Tickets are counted from booking lines** in a booking that is paid for, so a deposit counts, and so does a group's quote, which has no hold. Holds only say who is paying now.
+- **The rest of the app asks `huntTicketGuard.ts`** before it changes a product's days, times, name or way of being sold, and `cancelBooking()` asks it whether all of it was promised back. A new route that writes `schedule_rule`, `schedule_exception` or `product` asks too.
+- The switch stops new ones. One on sale is decided, on or off.
+
+## Sponsors (#1114, D518)
+
+| What | Where |
+| --- | --- |
+| Tables `sponsor`, `hunt_sponsor` (one on one hunt: places, money, report) | `server/database/schema/sponsor.ts`. RLS on, no policy |
+| Its checks, the places, the report | `layers/trails/shared/utils/sponsor.ts` (pure): `sponsorProblems()` calls `brandProblems()` |
+| Settings, System → Planner (`rules.hunt-sponsors`), off | `sponsorRules.ts` |
+| Everything on the server | `layers/trails/server/utils/sponsorData.ts` |
+| Back office | `system/hunts/sponsors.vue`; its name on the cards, `system/hunts/[id].vue` |
+
+| Route, under `/api/admin/hunts` | Who |
+| --- | --- |
+| `GET`, `POST /sponsors`, `PUT /sponsors/:id`, `POST /sponsored`, `DELETE /sponsored/:id` | sys-admins |
+| `POST /sponsors/:id/switch`, `POST /sponsored/:id/paid` | sys-admins with two-step sign-in |
+
+**Things to keep**
+
+- **A place shows a sponsor only through `sponsorOf()`**, which asks the switch, the sponsor's own and the places chosen. A new place goes in `SPONSOR_PLACES`, with `ready: false` until its screen has Josh's yes.
+- **Nothing in the booking, payments or messaging layers may know a sponsor**: `sponsor.test.ts` reads their files.
+- **`makeReports()` adds people up in the database.** It never reads a member, and runs before the plan's records are cleared.
+- **Before a logo goes on a guest's page, serve it from our own address:** a link would give the sponsor's server each player's IP address. On the cards only the sys-admin who prints them opens it.
+
+Checks: `tests/unit/trails/hunt-ticket.test.ts`, `sponsor.test.ts`; `scripts/hunt-ticket-check.mjs` (a stand-in Paystack; smoke test, money group).
+
+**Waiting on #890:** ticket holders in a lobby and its teams, the 18-and-over dialog, and counting clips.

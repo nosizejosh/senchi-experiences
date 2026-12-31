@@ -1,5 +1,5 @@
 {
-  "id": "2ebe9274-13c3-4712-816b-56db5ebd6018",
+  "id": "ffc20022-e72b-4351-a722-15a60c8c086f",
   "prevId": "e02b3bba-1199-4537-98b1-9b7e872d0c21",
   "version": "7",
   "dialect": "postgresql",
@@ -6890,6 +6890,13 @@
           "notNull": true,
           "default": 0
         },
+        "organiser_reward_pesewas": {
+          "name": "organiser_reward_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "in_stay_pesewas": {
           "name": "in_stay_pesewas",
           "type": "integer",
@@ -7274,6 +7281,10 @@
         "booking_discount_check": {
           "name": "booking_discount_check",
           "value": "\"booking\".\"discount_pesewas\" >= 0 and (\"booking\".\"discount_pesewas\" = 0 or \"booking\".\"promo_code\" is not null)"
+        },
+        "booking_organiser_reward_check": {
+          "name": "booking_organiser_reward_check",
+          "value": "\"booking\".\"organiser_reward_pesewas\" between 0 and \"booking\".\"discount_pesewas\""
         },
         "booking_attribution_check": {
           "name": "booking_attribution_check",
@@ -14518,325 +14529,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.content_item": {
-      "name": "content_item",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "memory_item_id": {
-          "name": "memory_item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "partner_organization_id": {
-          "name": "partner_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "photo_id": {
-          "name": "photo_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "made": {
-          "name": "made",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "people": {
-          "name": "people",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "people_where": {
-          "name": "people_where",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "shows": {
-          "name": "shows",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "words": {
-          "name": "words",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "edited": {
-          "name": "edited",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'writing'"
-        },
-        "approval_id": {
-          "name": "approval_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "asked_by": {
-          "name": "asked_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ready_by": {
-          "name": "ready_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ready_at": {
-          "name": "ready_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "content_item_photo_idx": {
-          "name": "content_item_photo_idx",
-          "columns": [
-            {
-              "expression": "memory_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"content_item\".\"status\" <> 'off'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "content_item_partner_idx": {
-          "name": "content_item_partner_idx",
-          "columns": [
-            {
-              "expression": "partner_organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"content_item\".\"status\" <> 'off'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "content_item_org_idx": {
-          "name": "content_item_org_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "content_item_organization_id_organization_id_fk": {
-          "name": "content_item_organization_id_organization_id_fk",
-          "tableFrom": "content_item",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "content_item_memory_item_id_memory_item_id_fk": {
-          "name": "content_item_memory_item_id_memory_item_id_fk",
-          "tableFrom": "content_item",
-          "tableTo": "memory_item",
-          "columnsFrom": [
-            "memory_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "content_item_partner_organization_id_organization_id_fk": {
-          "name": "content_item_partner_organization_id_organization_id_fk",
-          "tableFrom": "content_item",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "partner_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "content_item_product_id_product_id_fk": {
-          "name": "content_item_product_id_product_id_fk",
-          "tableFrom": "content_item",
-          "tableTo": "product",
-          "columnsFrom": [
-            "product_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "content_item_approval_id_approval_id_fk": {
-          "name": "content_item_approval_id_approval_id_fk",
-          "tableFrom": "content_item",
-          "tableTo": "approval",
-          "columnsFrom": [
-            "approval_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "content_item_asked_by_user_id_fk": {
-          "name": "content_item_asked_by_user_id_fk",
-          "tableFrom": "content_item",
-          "tableTo": "user",
-          "columnsFrom": [
-            "asked_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "content_item_ready_by_user_id_fk": {
-          "name": "content_item_ready_by_user_id_fk",
-          "tableFrom": "content_item",
-          "tableTo": "user",
-          "columnsFrom": [
-            "ready_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "content_item_kind_check": {
-          "name": "content_item_kind_check",
-          "value": "(\"content_item\".\"kind\" = 'post' and \"content_item\".\"memory_item_id\" is not null and (\"content_item\".\"people\" is not null or \"content_item\".\"status\" = 'off') and \"content_item\".\"partner_organization_id\" is null and \"content_item\".\"product_id\" is null and \"content_item\".\"photo_id\" is null) or (\"content_item\".\"kind\" = 'kit' and \"content_item\".\"memory_item_id\" is null and \"content_item\".\"people\" is null and \"content_item\".\"partner_organization_id\" is not null and \"content_item\".\"product_id\" is not null and \"content_item\".\"photo_id\" is not null)"
-        },
-        "content_item_made_check": {
-          "name": "content_item_made_check",
-          "value": "\"content_item\".\"made\" in ('camera', 'ai_edited', 'ai_made')"
-        },
-        "content_item_people_check": {
-          "name": "content_item_people_check",
-          "value": "\"content_item\".\"people\" is null or (\"content_item\".\"people\" = 'none' and \"content_item\".\"people_where\" is null) or (\"content_item\".\"people\" = 'agreed' and \"content_item\".\"people_where\" is not null)"
-        },
-        "content_item_status_check": {
-          "name": "content_item_status_check",
-          "value": "\"content_item\".\"status\" in ('writing', 'written', 'ready', 'failed', 'off')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.memory_heart": {
       "name": "memory_heart",
       "schema": "",
@@ -15142,32 +14834,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "public_ok_at": {
-          "name": "public_ok_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "public_ok_words": {
-          "name": "public_ok_words",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "public_ok_ai": {
-          "name": "public_ok_ai",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "public_no_by": {
-          "name": "public_no_by",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::uuid[]"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -15210,22 +14876,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "memory_item_public_idx": {
-          "name": "memory_item_public_idx",
-          "columns": [
-            {
-              "expression": "public_ok_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"memory_item\".\"public_ok_at\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -15313,10 +14963,6 @@
         "memory_item_hidden_check": {
           "name": "memory_item_hidden_check",
           "value": "\"memory_item\".\"hidden_from_story\" or \"memory_item\".\"hidden_by\" is null"
-        },
-        "memory_item_public_check": {
-          "name": "memory_item_public_check",
-          "value": "\"memory_item\".\"public_ok_at\" is null or (\"memory_item\".\"kind\" = 'photo' and \"memory_item\".\"shelf\" = 'group' and \"memory_item\".\"public_ok_words\" is not null)"
         }
       },
       "isRLSEnabled": false

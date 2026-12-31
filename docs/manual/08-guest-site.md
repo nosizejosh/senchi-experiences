@@ -58,7 +58,7 @@ The first time they tap the talk box, a line above it says it is an AI helper, w
 
 ## WhatsApp
 
-When WhatsApp is switched on (it ships off; [35 WhatsApp](35-whatsapp.md)), a guest who gave a phone number hears there first: the payment, that we have the booking, that they're booked and where to meet, a balance coming due, the trip coming up, the driver's number that morning, and How was it? the day after by default, with a button to rate the trip. If WhatsApp can't deliver one, a text comes instead, and the email still comes as the copy. Replying **STOP** ends the WhatsApp messages (texts and emails carry on); **START** brings them back. They can also ask a question there: the AI helper answers if it is on for WhatsApp, and a person does when they ask for one or when it can't.
+When WhatsApp is switched on (it ships off; [35 WhatsApp](35-whatsapp.md)), a guest who gave a phone number hears there first: the payment, that we have the booking, that they're booked and where to meet, a balance coming due, the trip coming up, the driver's number that morning, and How was it? the day after by default, with a button to rate the trip. If WhatsApp can't deliver one, a text comes instead, and the email still comes as the copy. Replying **STOP** ends the WhatsApp messages (texts and emails carry on); **START** brings them back. A guest who ticked offers on a **Tell me when** list may hear once more when a trip comes round again, if 82Brands switches that on; a reply ends it. They can also ask a question there: the AI helper answers if it is on for WhatsApp, and a person does when they ask for one or when it can't.
 
 ## Planning together
 
@@ -90,6 +90,10 @@ An organiser can make a plan a surprise (a birthday, a proposal, an anniversary)
 - **Send their link** gives the guest of honour a link of their own (`/s/<code>`). Before the day it shows the teaser and a countdown. On the day it lists the stops sealed, each with the organisers' clue, and opens each one 30 minutes before it starts (by default: System → Groups and split payment sets the minutes, kept with each surprise when it is made) (or all at once at a time the organisers choose). Organisers can open any stop early from the stop, or everything with **Open it all now**.
 - While it's a surprise, the group's own link shows nothing of the plan until you join, so a forwarded link gives nothing away.
 - A booking made from the plan is marked a surprise: partners are told not to contact the person it's for (their name is never sent), and the booking page reminds the booker to keep it to themselves.
+
+### A free place for the organiser
+
+Some trips give whoever books them their own place free, once enough other people have each paid their own share (eight by default). When yours does, the plan says so before anyone pays, like **Your place is free once eight others have paid**, and counts them as they pay. With several organisers, it goes to the one who books. Nobody else pays more for it. If you had already paid your share, it goes back to you. A share you cover for someone doesn't count as theirs, and paying the whole bill yourself doesn't earn it. No line about it on the plan means this trip doesn't have it.
 
 ### A treasure hunt for the group
 
@@ -148,7 +152,7 @@ From the trip's first day to the day after its last, the guest's booking page le
 
 ## How was it?
 
-The day after a trip (System → Reminders sets the day), the booking page asks **How was it?** (#742). The guest gives each stop 1 to 5 stars and a few words if they like, and can change them for 30 days by default (System → Bookings). Nobody's name shows: a product's page has the average and the number of ratings, once there are 5 by default, and the words its host has read; the stays list, the home page's cards, the planner's ideas and the partner's page have the average and the number (#774) ([09 Ratings](09-catalogue.md#ratings)). After a **Funeral weekend** nobody is asked, on the page or on WhatsApp, and the page only says "Your trip has ended": no "Hope you loved it", and no next trip offered.
+The day after a trip (System → Reminders sets the day), the booking page asks **How was it?** (#742). The guest gives each stop 1 to 5 stars and a few words if they like, and can change them for 30 days by default (System → Bookings). Nobody's name shows: a product's page has the average and the number of ratings, once there are 5 by default, and the words its host has read; the stays list, the home page's cards, the planner's ideas and the partner's page have the average and the number (#774) ([09 Ratings](09-catalogue.md#ratings)). When it is switched on and the host has given its Google link, a guest whose stops all have at least 4 stars by default is offered one more step under the stars: **Review** the host **on Google**, in a new tab ([17 Your Google review link](17-bookings.md#your-google-review-link)). After a **Funeral weekend** nobody is asked, on the page or on WhatsApp, and the page only says "Your trip has ended": no "Hope you loved it", and no next trip offered.
 
 ## People around
 

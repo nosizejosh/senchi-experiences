@@ -30,16 +30,22 @@ A row in `PLAYBOOKS`. `playbookProblems()` (run by `playbooks.test.ts`) names wh
 
 - `part: 'partner:*'` is a run for each partner, `'stop:*'` for each stop of a booking. `about` names the subject when the part doesn't (`used:<id>` is a company).
 - `at` names a limit that is a time of day: the line counts only from then. Each look asks for another at that very minute (`lookAtTheirTimes()`), and works the measure out as it looks (D474).
+- A measure that says who is due something, and not how the rule is doing, is the rule's `forPlaybooks`: the control room goes on showing the rule's own (R11's `come_backs_due`).
 - `live: true` works the measure out as it looks, for one that changes by the minute (R28). `askForALook()` asks for a look at that minute.
+- `reached: true` crosses at the limit, not past it (R8's seventh day).
 - `times` takes the limit to the measure's unit (5% is 500 basis points).
 - `fromLimit`, `from` and `until` say on which days it counts.
+
+## An action whose first time waits
+
+`firstWaits` (#1099, D510) answers whether an action's first is still to come. While it is, the runner starts it at level 3 and `perform()` refuses it without a yes, whatever the rule's level; a task pressed meanwhile goes to the inbox. After it, the rule's own level counts. `overOnceAnswered` ends a run as soon as it is done or declined, for an action about whoever is due and not about a number that has to come back: somebody due the next hour is a run of their own. `send_come_back` (R11, [93](93-come-back-messages.md)) has both.
 
 ## Add an action
 
 A key in `ACTION_KEYS` and a row in `ACTIONS`:
 
 - **`door`** is the one-way door it is behind, or null. Money, a message to someone new, a delete and publishing each have one, and then it is only ever level 3. `one-way-doors.test.ts` lists all that `actions.ts` may use (`MAY_USE`): a new function is a line there, read by Josh.
-- **`ready()`** looks and says; it changes nothing. A person does what these words say, so they name what changes and what doesn't.
+- **`ready()`** looks and says; it changes nothing. A person does what these words say, so they name what changes and what doesn't. `byHand` in its answer says that only a person can do it now: the run is a level 1 task, whatever the rule's level (#1097).
 - **`act()`** goes through the other layers' own functions, never their tables. `by` is null when the app does it by itself.
 - **`undo()`** puts back what stood before, and leaves what somebody changed since.
 
@@ -48,6 +54,10 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 ## Trip days' four
 
 `chase_partner`, `chase_driver`, `call_duty_partner` and `call_duty_driver` (R26, R27, D474) are `layers/tripdays/`'s own functions: [82](82-trip-days.md). `call_duty_incident` (R28, D476) is the same call about an incident nobody has taken. An undo stops what is still to be sent; it can't take back a message.
+
+## A campaign's ad set
+
+`pause_ad_set` (R8, D502) is [90](90-channel-cost.md)'s: at Meta, only the ad set named for that campaign, only off, and on again by its undo.
 
 ## A partner's instant booking, paused
 
@@ -67,8 +77,14 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 - `act()` is called once, by the approval that claimed it. Say `unsure` when it may have been done.
 - `outcome()` reads what came of one whose answer was lost, from its own record. It does nothing.
 - `edit()` checks what an approver may change. It never makes money more.
+- `fields` are the boxes the inbox shows: `unit: 'pesewas'` is one amount, `unit: 'words'` a list of messages with a box each, at most `max` letters (#1271, D491). `edit()` is given the same shape back.
+- `beside()` answers for all of a kind's approvals at once, each time the inbox is read: `link` to what it is about, `copies`, for each message that can be copied when it was sent or null, and `note`, what became of it since. It isn't sealed or kept, so nothing a yes depends on goes there.
+- `declined()` runs after a no, for a kind with a clock of its own (#1098). What it throws never fails the no.
+- `copy()` gives an approved one's words as they go out, or `cant` with why. Names are put in here and nowhere before.
 
-`sales_draft` (#1096, D472) is a kind whose input is words: `look()` puts all of them in `will`, `edit()` takes new ones, and its `act()` marks a draft ready to copy. The inbox's own page changes amounts only (#1271), so words are changed where they were written, through the same `/edit` route.
+`sales_draft` (#1096, D472) is a kind whose input is words: `look()` puts all of them in `will`, `edit()` takes new ones, and its `act()` marks a draft ready to copy. They are changed and copied in the inbox or on the lead's page, through the same routes.
+
+`review_reply` (#1098, D492) is a reply to a guest, one message, drafted by the app itself (`desk: 'app'`). It uses three things any kind may: `doorSays` (its door in its own words), and from `beside()` `said`, somebody else's words read as the inbox is shown and never kept with it, and `due`, when a rule says it should be done by. [87](87-review-replies.md).
 
 `content` (#1101, D513) is the content queue's, behind the publishing door: words and a picture a person publishes. Its input holds a fingerprint of the words, never the words, so a guest's no leaves none here (D512). A kind with `there` can't be approved from the inbox, which says where instead: on its own page, beside the picture.
 
@@ -92,6 +108,7 @@ All sys-admins; doing and undoing with two-step sign-in.
 | `GET /api/admin/approvals` | What waits, soonest to run out first, and the last answers |
 | `POST /api/admin/approvals` | Ask for a refund (201) |
 | `POST /api/admin/approvals/:id/approve`, `/edit`, `/decline` | Yes to a seal, a change, a no with why |
+| `GET /api/admin/approvals/:id/words` | An approved draft's words to copy, names in; 409 with why when they can't be |
 | `GET`, `PUT /api/admin/rules/approvals` | How long they wait |
 
 ## Checks

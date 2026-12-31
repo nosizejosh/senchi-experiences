@@ -144,6 +144,20 @@ export async function workOutNow(measure: string) {
   if (id && m?.now) await keep(id, measure, day, () => m.work(askFor(day, null, () => paidBookings(day))))
 }
 
+/**
+ * One measure over dates, worked out again at once for the last day that is
+ * over, because what it reads was just entered (#1097): typed spend for
+ * yesterday comes after the morning's run, and the next morning is missing its
+ * own. Never stops the work it follows: the night's run would put it right
+ */
+export async function workOutYesterday(measure: string) {
+  try {
+    const [id, m, day] = [await platformId(), MEASURES[measure], addDays(accraToday(), -1)]
+    if (id && m && !m.now) await keep(id, measure, day, () => m.work(askFor(day, null, () => paidBookings(day))))
+  }
+  catch (e) { console.error(`[rules] ${measure} not worked out again: ${codeOf(e)}`) }
+}
+
 /** Names for the ids in parts: a business, a product, a company */
 export async function namesOf(parts: string[]): Promise<Map<string, string>> {
   const ids = (kinds: string[]) => [...new Set(parts.flatMap(p => kinds.includes(p.split(':')[0]!) ? [p.split(':')[1]!] : []))]
@@ -164,7 +178,7 @@ export async function namesOf(parts: string[]): Promise<Map<string, string>> {
 }
 
 export const shown = (r: Row, names: Map<string, string>) => ({ part: r.part, name: names.get(r.part) ?? names.get(r.part.split(':')[1] ?? '') ?? null, value: r.value, unit: r.unit, top: r.top, bottom: r.bottom, why: r.why, words: measureWords({ value: r.value, unit: r.unit as Worked['unit'], why: (r.why ?? undefined) as WhyNot | undefined }) })
-const ruleOf = (measure: string) => RULEBOOK.find(r => r.measure === measure || r.also === measure)?.id ?? null
+const ruleOf = (measure: string) => RULEBOOK.find(r => [r.measure, r.also, r.forPlaybooks].includes(measure))?.id ?? null
 export const platformId = async () => (await whose())[0]?.id ?? null
 
 /** The latest answer of every measure, for the whole platform */
