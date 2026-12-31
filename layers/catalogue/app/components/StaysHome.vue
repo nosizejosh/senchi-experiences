@@ -133,7 +133,7 @@ const near = computed(() => to.value ? staysByTown(liked.value, to.value, road.v
 const none = computed(() => to.value && near.value && !near.value.towns.length ? nearestStays(fitting.value, to.value, road.value) : null)
 const filtered = computed(() => !!spend.value || !!feel.value)
 const clear = () => { spend.value = ''; feel.value = ''; reach.value = null }
-/** How far a town is for them: "about 1 h 50 from Accra" */
+/** How far a town is for them: "about 1 h 30 from Accra" */
 function fromStart(t: TownStays<StayResult>): string | null {
   if (!from.value) return null
   const m = Math.min(...t.stays.map(s => roadTo(s, from.value!, road.value, known.value) ?? Infinity))

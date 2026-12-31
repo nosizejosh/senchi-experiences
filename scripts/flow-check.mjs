@@ -367,7 +367,7 @@ try {
     await settled()
     const drive = (await pp.locator('.travel').first().innerText()).trim()
     const accra = await v1('accra')
-    expect(accra.some(s => drive.toLowerCase().startsWith(words(s.travel.minutes))) && !/90 minutes|1 h 30/.test(drive), `Planner: the drive from Accra is the time said everywhere else (${drive})`)
+    expect(accra.some(s => drive.toLowerCase().startsWith(words(s.travel.minutes))) && /^about 1 h [34]0/i.test(drive), `Planner: the drive from Accra is the time said everywhere else (${drive})`)
     await pp.goto(`${base}/`, { waitUntil: 'networkidle' })
     await settled()
     await chip.tap()

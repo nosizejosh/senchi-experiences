@@ -16,12 +16,12 @@ Type each address after the staging site's own.
 ### A1. From Accra, nearest first · 3 min · guest
 **Steps:** Open `/api/v1/stays?near=accra`, and `/near/accra` in another tab.
 
-**Expected:** `near` is Accra. The `minutes` in each `travel` never go down as you read on. With the seed: Senchi's flats and the riverside room 110, the hilltop chalet 120, and `/near/accra` says "about 1 h 50" and "about 2 h" for the same ones.
+**Expected:** `near` is Accra. The `minutes` in each `travel` never go down as you read on. With the seed: Senchi's flats and the riverside room 90, the hilltop chalet 100, and `/near/accra` says "about 1 h 30" and "about 1 h 40" for the same ones.
 
 ### A2. Only what is close · 3 min · guest
-**Steps:** Open `/api/v1/stays?near=akosombo&within_minutes=20`, then `/api/v1/stays?near=accra&within_minutes=60`.
+**Steps:** Open `/api/v1/stays?near=akosombo&within_minutes=15`, then `/api/v1/stays?near=accra&within_minutes=60`.
 
-**Expected:** The first has only stays with 20 minutes or fewer (with the seed: the lakeside family room and the hilltop chalet at 0, the weekend cabin and the riverside room at 20; no Senchi flat, which are 25). The second ends `"stays":[]`: an empty list, not an error.
+**Expected:** The first has only stays with 15 minutes or fewer (with the seed: the lakeside family room and the hilltop chalet at 0; nothing in Senchi, which is 20). The second ends `"stays":[]`: an empty list, not an error.
 
 ### A3. A town, however it is written · 3 min · guest
 **Steps:** Open `/api/v1/stays?near=Cape Coast`, then `?near=cape-coast`, then `?near=Cape Coast, Ghana`.
@@ -89,7 +89,7 @@ Do C on a phone, in a new private window, with places set on the products (Near 
 ### C4. Somewhere else, with nothing near · 3 min · guest
 **Steps:** Tap **Somewhere else**, type `kuma`, tap **Kumasi**, **Show stays**. Then tap **Show stays in Akosombo**.
 
-**Expected:** "I have nowhere within 2 h of Kumasi yet. The nearest are in Akosombo, about 4 h 20 by road.", the button, and Ask a person. The button shows Akosombo's stays and the box says Akosombo.
+**Expected:** "I have nowhere within 2 h of Kumasi yet. The nearest are in Akosombo, about 3 h 40 by road.", the button, and Ask a person. The button shows Akosombo's stays and the box says Akosombo.
 
 ### C5. Filters and the map · 4 min · guest
 **Steps:** With Akosombo chosen, try the first filter (how far), **Spend** and **Feel**, then put them back. Tap **Map**, then a pin.
@@ -99,7 +99,7 @@ Do C on a phone, in a new private window, with places set on the products (Near 
 ### C6. Kept, and on a stay's page · 2 min · guest
 **Steps:** On the home page set **Where are you starting from?** to Accra. Open F2's page. Close the browser, open the site again.
 
-**Expected:** F2 says "Senchi, about 1 h 50 from Accra", the same time as `/near/accra`. Both places are still there after reopening.
+**Expected:** F2 says "Senchi, about 1 h 30 from Accra", the same time as `/near/accra`. Both places are still there after reopening.
 
 ### C7. The filters without a price set to tell apart · 2 min · backoffice
 **Steps:** In the Catalogue look at which published stays are marked quiet or lively. If none is, open the Stays door.
@@ -126,7 +126,7 @@ Do C on a phone, in a new private window, with places set on the products (Near 
 ### D4. Tap a town on the road · 3 min · guest
 **Steps:** On the home page tap the chip beside Near you. Tap **Akosombo** on "Your road from Tema".
 
-**Expected:** Each town has its time, what's on and its stays ("2 stays"). The sheet closes; the heading says **Near Akosombo**, with **From Tema, about 1 h 40** and a chip to let Akosombo go; cards say "in Akosombo" or "about 20 min from Akosombo"; **Make it a night?** shows a stay there.
+**Expected:** Each town has its time, what's on and its stays ("2 stays"). The sheet closes; the heading says **Near Akosombo**, with **From Tema, about 1 h 30** and a chip to let Akosombo go; cards say "in Akosombo" or "about 20 min from Akosombo"; **Make it a night?** shows a stay there.
 
 ### D5. Forget both · 1 min · guest
 **Steps:** Tap the chip, then **Forget my place**. Reload.
@@ -146,19 +146,19 @@ Do C on a phone, in a new private window, with places set on the products (Near 
 ### D8. Far from everything I have · 2 min · guest
 **Steps:** Send `near Kumasi`, close the sheet and look at Home. Then tap **Romantic weekend** from the sheet.
 
-**Expected:** The heading says **Closest to Kumasi**. The planner says "This day is about 4 h 20 from Kumasi." with **See stays near Kumasi**.
+**Expected:** The heading says **Closest to Kumasi**. The planner says "This day is about 3 h 40 from Kumasi." with **See stays near Kumasi**.
 
 ## E. The planner: a bed near what you're doing
 
 ### E1. The towns on the pass · 2 min · guest
 **Steps:** Open `/plan/romantic-weekend` in a new private window.
 
-**Expected:** The pass names the towns in order. With the cruise at Akosombo and dinner at Senchi: "Accra, Akosombo, Senchi", the drive "About 2 h to Akosombo", and the free time after the cruise starts "About 20 min to Senchi, then …".
+**Expected:** The pass names the towns in order. With the cruise at Akosombo and dinner at Senchi: "Accra, Akosombo, Senchi", the drive "About 1 h 40 to Akosombo", and the free time after the cruise starts "About 20 min to Senchi, then …".
 
 ### E2. Why this bed · 3 min · guest
 **Steps:** Read the stay's card and tap it. Read **Stay near what you're doing**, tap **See them on the map**, then another stay.
 
-**Expected:** "I picked it: sleeps 2, made for this kind of trip, 10 min from dinner and 25 min from the cruise." The sheet says "Your stops are 20 min apart, so a bed near one is close to both.", Cruise then Dinner with 20 min between, and the stays with their distances, mine marked **My pick**. The map has a pin on each town. The stay you tap takes its place, with Undo.
+**Expected:** "I picked it: sleeps 2, made for this kind of trip, 10 min from dinner and 20 min from the cruise." The sheet says "Your stops are 20 min apart, so a bed near one is close to both.", Cruise then Dinner with 20 min between, and the stays with their distances, mine marked **My pick**. The map has a pin on each town. The stay you tap takes its place, with Undo.
 
 ### E3. Ask for closer · 3 min · guest
 **Steps:** In the talk box send `Somewhere closer to the cruise`; Undo; then `closer please`.
@@ -168,7 +168,7 @@ Do C on a phone, in a new private window, with places set on the products (Near 
 ### E4. A booking keeps its drive · 8 min · guest
 **Steps:** Book E1's plan and pay. As a sys-admin set **Average speed on the way** to 30 km/h in System → Planner. Open the trip's card from the booking page, and a new plan. Put the speed back.
 
-**Expected:** The card's times are what you booked. The new plan's drive is longer ("About 3 h 50 to Akosombo").
+**Expected:** The card's times are what you booked. The new plan's drive is longer ("About 3 h 40 to Akosombo").
 
 ### E5. Near, but not the bed · 2 min · guest
 **Steps:** In the talk box send `add lunch near the cruise`, then `move dinner to 7pm`.
@@ -180,4 +180,4 @@ Do C on a phone, in a new private window, with places set on the products (Near 
 ### F1. Stays near a town · 3 min · guest
 **Steps:** Open `/stays/near/akosombo`, `/stays/near/accra`, then `/stays/near/atlantis`.
 
-**Expected:** "Near Akosombo I have 2 stays in Akosombo and 9 stays in Senchi (about 20 min by road). Prices start at GH₵704 a night."; for Accra, Senchi first at about 1 h 50, then Akosombo at about 2 h; then the lost-boat page. **See what's free for your dates** opens the Stays door on that town.
+**Expected:** "Near Akosombo I have 2 stays in Akosombo and 9 stays in Senchi (about 20 min by road). Prices start at GH₵704 a night."; for Accra, Senchi first at about 1 h 30, then Akosombo at about 1 h 40; then the lost-boat page. **See what's free for your dates** opens the Stays door on that town.

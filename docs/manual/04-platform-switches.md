@@ -201,7 +201,7 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 
 | Card | Setting | Default | Range |
 | --- | --- | --- | --- |
-| The planner's day | Accra to Senchi by road, each way: only for a day with nothing on the map | 110 minutes | 30 to 240 minutes |
+| The planner's day | Accra to Senchi by road, each way: only for a day with nothing on the map | 90 minutes | 30 to 240 minutes |
 | | A transfer from Accra picks up at; drives back no earlier than; home after this is late | 07:00; 17:00; 21:00 | 05:00 to 10:00; 14:00 to 20:00; 19:00 to 23:00 |
 | | A day with no pick-up starts at; later days start at; a free day runs until | 09:00; 09:00; 18:00 | 07:00 to 11:00; 07:00 to 11:00; 15:00 to 21:00 |
 | | Check-in from; check-out | 14:00; 11:00 | 12:00 to 17:00; 09:00 to 13:00 |
@@ -209,7 +209,7 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 | | After a flight, a stop past this is in the night; a flight with no time yet at | 22:00; 12:00 | 20:00 to 23:45; 06:00 to 21:00 |
 | | Free time shows from; between stops | 45 minutes; 15 minutes | 15 to 180; 0 to 60 minutes |
 | | An experience's, meal's and day pass's length when the product has none | 120, 75, 300 minutes | 15 to 600 minutes each |
-| Travel estimates | Road over the straight line; speed; minutes to get going | 130%; 60 km/h; 10 minutes | 100 to 200%; 20 to 100 km/h; 0 to 60 minutes |
+| Travel estimates | Road over the straight line; speed; minutes to get going | 130%; 70 km/h; 10 minutes | 100 to 200%; 20 to 100 km/h; 0 to 60 minutes |
 | | Name a guest's spot by a town within; say how far out from; counts as Accra within (#889) | 25 km; 5 km; 15 km | 5 to 60; 1 to 30; 5 to 40 km |
 | | A stay is near a place within: how far the Stays door looks around the place a guest chose (#1270) | 120 minutes | 30 to 360 minutes |
 | Finding places and roads | Who finds the place a guest types and works out the road (#1270) | Our own list of towns and the straight line | or OpenStreetMap, Mapbox or Google |

@@ -11,7 +11,7 @@ blurb: Pick-ups, the road, the airport
 
 ## Where is Senchi?
 
-On the Volta, on the Accra–Akosombo road: about 2 hours from Accra by road, often more on a Friday evening.
+On the Volta, on the Accra–Akosombo road: about 90 minutes from Accra by road, often more on a Friday evening.
 
 For travel times from Tema, Kotoka airport, Kumasi, Koforidua or Ho, see [things by travel time](/near/accra).
 

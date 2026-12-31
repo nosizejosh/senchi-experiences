@@ -26,7 +26,7 @@ describe('the stops to be near', () => {
 })
 
 it('says how near a stay is, the closest first', () => {
-  expect(nearWords(flat, day, road)).toBe('10 min from dinner and 25 min from the cruise')
+  expect(nearWords(flat, day, road)).toBe('10 min from dinner and 20 min from the cruise')
   expect(nearWords(senchi, day, road)).toBe('right by dinner and 20 min from the cruise')
   expect(nearWords(null, day, road)).toBeNull()
   expect(nearWords(flat, [], road)).toBeNull()

@@ -16,7 +16,7 @@ Tests for near you and planning from abroad (#131, D182) and near you, next (#54
 **Steps:**
 1. Open the home page. Beside **Near you** tap **Where are you starting from?**, then **Accra**.
 
-**Expected:** the chip says "From Accra". Near you lists things closest first, each with "about 1 h 50 by road" (Senchi) or "about 2 h by road" (Akosombo); the product without a place comes last with no time. Under the row: "Travel times are my estimate by road on an ordinary day; Friday evenings out of Accra can take an hour more." and a link "Everything by travel time from Accra".
+**Expected:** the chip says "From Accra". Near you lists things closest first, each with "about 1 h 30 by road" (Senchi) or "about 1 h 40 by road" (Akosombo); the product without a place comes last with no time. Under the row: "Travel times are my estimate by road on an ordinary day; Friday evenings out of Accra can take an hour more." and a link "Everything by travel time from Accra".
 
 ### A2. Near me · 3 min · guest
 **Steps:**
@@ -48,7 +48,7 @@ Tests for near you and planning from abroad (#131, D182) and near you, next (#54
 **Steps:**
 1. Open `/near/accra`.
 
-**Expected:** "Near Accra, by travel time" with the estimate line, **How far will you go?** (1 h, 2 h, 3 h, Any, with Any marked), and the band "1 to 2 hours" listing the Senchi things (about 1 h 50) and the Akosombo cruise (about 2 h). Stays are under "Worth a night". A line says how many things have no place yet ("… more things have no place on the map yet, so they aren't listed here."). At the bottom, links to the other places.
+**Expected:** "Near Accra, by travel time" with the estimate line, **How far will you go?** (1 h, 2 h, 3 h, Any, with Any marked), and the band "1 to 2 hours" listing the Senchi things (about 1 h 30) and the Akosombo cruise (about 1 h 40). Stays are under "Worth a night". A line says how many things have no place yet ("… more things have no place on the map yet, so they aren't listed here."). At the bottom, links to the other places.
 
 ### B2. How far will you go · 2 min · guest
 **Steps:**
@@ -103,7 +103,7 @@ Run these in a new private window each time (D1 needs a phone with no plan saved
 1. On the home page tap **Where are you starting from?**, then **Kotoka airport** under Or a place.
 2. Open `/plan/lake-day-out`.
 
-**Expected:** the day opens at 12:00 with a card "AIRPORT PICK-UP · TEST DRIVER: AIRPORT CARS", **Kotoka arrivals to Senchi**, "Your driver tracks the flight and meets you at arrivals.", an empty **Flight number** and **Lands, Ghana time**, People 2, Children's seats 0, Big bags 2, "GH₵1,408 · A car for up to 4 and 4 big bags" and "Add the flight number and when it lands to book.". Under it "+ Someone else lands at another time", then "About 1 h 50 by road from the airport". The return transfer from Accra is gone, and I say: "You're landing at Kotoka, so your airport pick-up is first. I took out return transfer from Accra, since you're starting from the airport. Add your flight number and when it lands." Under the total: "Add each flight's number and time to book." and no Book button.
+**Expected:** the day opens at 12:00 with a card "AIRPORT PICK-UP · TEST DRIVER: AIRPORT CARS", **Kotoka arrivals to Senchi**, "Your driver tracks the flight and meets you at arrivals.", an empty **Flight number** and **Lands, Ghana time**, People 2, Children's seats 0, Big bags 2, "GH₵1,408 · A car for up to 4 and 4 big bags" and "Add the flight number and when it lands to book.". Under it "+ Someone else lands at another time", then "About 1 h 30 by road from the airport". The return transfer from Accra is gone, and I say: "You're landing at Kotoka, so your airport pick-up is first. I took out return transfer from Accra, since you're starting from the airport. Add your flight number and when it lands." Under the total: "Add each flight's number and time to book." and no Book button.
 
 ### D2. Your flight and bags · 3 min · guest
 **Steps:**
@@ -125,7 +125,7 @@ Run these in a new private window each time (D1 needs a phone with no plan saved
 2. On the new card type `ba81` and set **Lands** to 07:05.
 3. Tap **Remove this arrival** on it.
 
-**Expected:** 1: the group becomes 3; under the first card, also at 16:20, a second, "AIRPORT PICK-UP · TEST DRIVER: AIRPORT CARS · ARRIVAL 2", People 1, Children's seats 0, Big bags 1, "GH₵1,408 · A car for up to 4 and 4 big bags", and "Add the flight number and when it lands to book." on it; the total is GH₵6,336 for 3 and "Add each flight's number and time to book." is back. 2: "BA 81"; it moves to the top at 07:05 with its own "About 1 h 50 by road from the airport" under it, then the 16:20 arrival with its drive; the island cruise stays at 19:30, after the last car is in. 3: one card again, GH₵4,928 for 3; the group stays 3.
+**Expected:** 1: the group becomes 3; under the first card, also at 16:20, a second, "AIRPORT PICK-UP · TEST DRIVER: AIRPORT CARS · ARRIVAL 2", People 1, Children's seats 0, Big bags 1, "GH₵1,408 · A car for up to 4 and 4 big bags", and "Add the flight number and when it lands to book." on it; the total is GH₵6,336 for 3 and "Add each flight's number and time to book." is back. 2: "BA 81"; it moves to the top at 07:05 with its own "About 1 h 30 by road from the airport" under it, then the 16:20 arrival with its drive; the island cruise is at 19:00, after the last car is in. 3: one card again, GH₵4,928 for 3; the group stays 3.
 
 ### D5. Children's seats · 2 min · guest
 **Steps:**
@@ -219,22 +219,22 @@ Use a new private window, start at Kotoka airport as in D1, and open `/plan/lake
 1. Tap **Add the drop-off**.
 2. Type `kl590` in its **Flight number** and tap away. Set **Leaves** to 21:40.
 
-**Expected:** a card "AIRPORT DROP-OFF · TEST DRIVER: AIRPORT CARS" at 16:50 says "The car leaves at 16:50, in time to check in." and "GH₵1,408". Under it "About 1 h 50 by road to the airport", then "At the airport for the 21:40 flight" at 18:40. There is no drive back to Accra. The riverside lunch, in the evening until you say when you land, says in red "The car to the airport leaves at 16:50 for the 21:40 flight. Move this earlier, or take it out."
+**Expected:** a card "AIRPORT DROP-OFF · TEST DRIVER: AIRPORT CARS" at 17:10 says "The car leaves at 17:10, in time to check in." and "GH₵1,408". Under it "About 1 h 30 by road to the airport", then "At the airport for the 21:40 flight" at 18:40. There is no drive back to Accra. The riverside lunch, in the evening until you say when you land, says in red "The car to the airport leaves at 17:10 for the 21:40 flight. Move this earlier, or take it out."
 
 ### F3. A flight just after midnight · 2 min · guest
 **Steps:** On the drop-off tap the day marked **the morning after** and set **Leaves** to 00:30.
 
-**Expected:** the car leaves at 19:40, and the day ends with "At the airport for the 00:30 flight the next morning" at 21:30.
+**Expected:** the car leaves at 20:00, and the day ends with "At the airport for the 00:30 flight the next morning" at 21:30.
 
 ### F4. Too late for the trip · 1 min · guest
 **Steps:** Keep **the morning after** and set **Leaves** to 21:40.
 
-**Expected:** in red, "The car for that flight leaves at 16:50 the day after your trip ends. Add a night, or use Ask a person at the top.", the drop-off follows the day's last stop with no flight named, and the day can't be booked.
+**Expected:** in red, "The car for that flight leaves at 17:10 the day after your trip ends. Add a night, or use Ask a person at the top.", the drop-off follows the day's last stop with no flight named, and the day can't be booked.
 
 ### F5. A stop past the car · 3 min · guest
 **Steps:** Go back to the trip's own day and set **Leaves** to 13:00.
 
-**Expected:** the drop-off is at 08:10, and the lunch (and the cruise, once you tap **Got it** on the hint) says in red "The car to the airport leaves at 08:10 for the 13:00 flight. Move this earlier, or take it out." The day ends at the airport at 10:00.
+**Expected:** the drop-off is at 08:30, and the lunch (and the cruise, once you tap **Got it** on the hint) says in red "The car to the airport leaves at 08:30 for the 13:00 flight. Move this earlier, or take it out." The day ends at the airport at 10:00.
 
 ### F6. The product's settings · 4 min · backoffice
 **Steps:**
@@ -247,7 +247,7 @@ Use a new private window, start at Kotoka airport as in D1, and open `/plan/lake
 ### F7. Booked: the guest and the driver · 8 min · sysadmin
 **Steps:** Book F2's plan with the pick-up's flight filled in too, then open the booking page, and the driver's Trips.
 
-**Expected:** the booking page has **Your drive to the airport**: "The car leaves at 16:50. Flight KL 590, leaves 21:40 · 2 people, 2 big bags". The driver's stop is at 16:50 with the same flight. The trip card you share shows 16:50 and no flight.
+**Expected:** the booking page has **Your drive to the airport**: "The car leaves at 17:10. Flight KL 590, leaves 21:40 · 2 people, 2 big bags". The driver's stop is at 17:10 with the same flight. The trip card you share shows 17:10 and no flight.
 
 ## G. Near you says where you are
 

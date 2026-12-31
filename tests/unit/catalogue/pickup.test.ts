@@ -107,15 +107,15 @@ describe('the day with a pick-up', () => {
     const d = layoutDay([flat, { ...pick, arrivals: [{ at: '16:20' }] }], { nights: 1 })
     expect(d.slice(0, 3)).toEqual([
       { type: 'stop', product: 'kotoka-pickup', label: 'Kotoka arrivals to Senchi', kind: 'transfer', start: '16:20', end: null, day: 0, arrival: 0 },
-      { type: 'travel', label: 'About 1 h 50 by road from the airport', start: '17:05', minutes: 110 },
-      { type: 'stop', product: 'senchi-f2', label: 'Check in at F2', kind: 'stay_night', start: '19:10', end: null, day: 0 }
+      { type: 'travel', label: 'About 1 h 40 by road from the airport', start: '17:05', minutes: 100 },
+      { type: 'stop', product: 'senchi-f2', label: 'Check in at F2', kind: 'stay_night', start: '19:00', end: null, day: 0 }
     ])
   })
   it('puts two arrivals first, earliest first, each with its own car', () => {
     const d = layoutDay([lunch, { ...pick, arrivals: [{ at: '11:40' }, { at: '07:05' }] }])
     expect(d.filter(i => i.type === 'stop').map(i => i.type === 'stop' ? [i.start, i.arrival ?? null] : null)).toEqual([['07:05', 1], ['11:40', 0], ['14:30', null]])
     expect(d.slice(0, 4).map(i => i.type === 'travel' ? `drive ${i.start}` : i.type === 'stop' ? `lands ${i.start}` : i.type)).toEqual(['lands 07:05', 'drive 07:50', 'lands 11:40', 'drive 12:25'])
-    expect(d[3]).toMatchObject({ type: 'travel', minutes: 110 })
+    expect(d[3]).toMatchObject({ type: 'travel', minutes: 100 })
   })
   it('keeps an arrival with no time yet after the timed ones, at the time before it', () => {
     const d = layoutDay([{ ...pick, arrivals: [{ at: '16:20' }, { at: '' }] }])
@@ -187,9 +187,9 @@ describe('a late landing', () => {
     const stops = d.filter(i => i.type === 'stop').map(i => i.type === 'stop' ? [i.product, i.start, i.clash ?? null] : null)
     expect(stops).toEqual([
       ['kotoka-pickup', '16:20', null],
-      ['cruise', '19:30', 'Your flight lands at 16:20, so this would run from 19:30 to 00:30. Put it on another day, or pick an earlier flight.'],
-      ['riverside-dinner', '01:00', 'Your flight lands at 16:20, so this would run from 01:00 to 02:15. Put it on another day, or pick an earlier flight.'],
-      ['senchi-f2', '02:30', null]
+      ['cruise', '19:00', 'Your flight lands at 16:20, so this would run from 19:00 to 00:00. Put it on another day, or pick an earlier flight.'],
+      ['riverside-dinner', '00:30', 'Your flight lands at 16:20, so this would run from 00:30 to 01:45. Put it on another day, or pick an earlier flight.'],
+      ['senchi-f2', '02:00', null]
     ])
   })
   it('says nothing until the guest gives the landing time', () => {
@@ -204,7 +204,7 @@ describe('a late landing', () => {
   })
   it('on a day out, says to take it out', () => {
     const d = layoutDay([pick, cruise, dinner])
-    expect(d.find(i => i.type === 'stop' && i.product === 'riverside-dinner')).toMatchObject({ clash: 'Your flight lands at 16:20, so this would run from 01:00 to 02:15. Take it out, or pick an earlier flight.' })
+    expect(d.find(i => i.type === 'stop' && i.product === 'riverside-dinner')).toMatchObject({ clash: 'Your flight lands at 16:20, so this would run from 00:30 to 01:45. Take it out, or pick an earlier flight.' })
   })
 })
 

@@ -24,7 +24,7 @@ export interface StayCardData {
   /** From guests who went, once enough have (#774, D464) */
   rating?: { average: number, count: number } | null
 }
-const props = defineProps<{ stay: StayCardData, to: string | Record<string, unknown>, nights: number, guests: number, firstDay: string, /** Its one line of travel: "in Akosombo", "Senchi, about 1 h 50 from Accra" (#1270, D470) */ where?: string | null }>()
+const props = defineProps<{ stay: StayCardData, to: string | Record<string, unknown>, nights: number, guests: number, firstDay: string, /** Its one line of travel: "in Akosombo", "Senchi, about 1 h 30 from Accra" (#1270, D470) */ where?: string | null }>()
 const emit = defineEmits<{ nights: [n: number] }>()
 
 const photos = computed(() => props.stay.photos?.length ? props.stay.photos.slice(0, 6) : props.stay.photo ? [props.stay.photo] : [])

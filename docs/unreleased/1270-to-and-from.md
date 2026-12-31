@@ -8,7 +8,7 @@
 - Set **Where on the map** on each stay and experience in the Catalogue: the towns, times and "near" all come from it (#1270).
 
 **System → Planner** <!-- for: sys-admin -->
-- New: **A stay is near a place within** (2 hours). **Accra to Senchi by road** now counts only for a day with nothing on the map, and starts at 110 minutes (#1270, D470).
+- New: **A stay is near a place within** (2 hours). **Accra to Senchi by road** now counts only for a day with nothing on the map. **Average speed on the way** starts at 70 km/h, so Accra to Senchi reads 1 h 30 everywhere (#1270, D470).
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: stays](test-plans/stays.md): C, D, E, F (all new)

@@ -8,7 +8,7 @@
  * Rules:
  * - A transfer from Accra means a day from Accra: pick-up at 07:00 (or the
  *   departure the booking holds, #566), then the travel estimate to the day's
- *   first stop with a place, each way (`driveByRoad()`, #1270, D470: about 1 h 50 to
+ *   first stop with a place, each way (`driveByRoad()`, #1270, D470: about 1 h 30 to
  *   Senchi), or System → Planner's own minutes when none has one, and the drive back no earlier
  *   than 17:00, leaving any spare hour as free time before it.
  * - Experiences and day passes follow each other with 15 minutes between,
@@ -34,7 +34,7 @@
  *   landing time. The first day's arrivals open the day, earliest first; each
  *   arrival's car leaves after the partner's wait (System → Planner's when
  *   not set) and drives for the travel estimate to the day's first stop with
- *   a place (D182), or the setting (1 h 50) when none has one; the day goes on
+ *   a place (D182), or the setting (1 h 30) when none has one; the day goes on
  *   once the last car is in. An arrival on a later day sits at its landing
  *   time on that day.
  * - Airport drop-offs (#644, D298): each departure is its own stop at the
@@ -134,7 +134,7 @@ export const toClock = (minutes: number) => {
   const m = Math.max(0, Math.round(minutes)) % (24 * 60)
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 }
-/** "About 1 h 50", as every other time by road is said; a setting that isn't in tens is said to the minute */
+/** "About 1 h 30", as every other time by road is said; a setting that isn't in tens is said to the minute */
 const aboutWords = (m: number) => shownMinutes(m) === m ? travelWords(m).replace(/^a/, 'A') : `About ${m} minutes`
 const upToHalfHour = (m: number) => Math.ceil(m / 30) * 30
 
@@ -276,7 +276,7 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
   }
 
   if (landing.length) {
-    // To the day's first stop with a place, else the stay's; as the guest reads it ("about 1 h 50"), so the times after it add up
+    // To the day's first stop with a place, else the stay's; as the guest reads it ("about 1 h 30"), so the times after it add up
     const to = [...daytime.filter(s => !s.day && s.kind !== 'add_on' && s.kind !== 'transfer'), ...stops.filter(s => s.kind === 'stay_night')].find(s => s.place)?.place
     const drive = to ? shownMinutes(travelMinutes(AIRPORT, to, opts.road ?? ROAD_DEFAULTS)) : R.driveMinutes
     const words = travelWords(drive)

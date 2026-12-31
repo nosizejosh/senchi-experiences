@@ -20,18 +20,18 @@ describe('a card\'s one line of travel', () => {
   const line = (x: typeof flat, to: NearFrom | null, from: NearFrom | null) => travelLine(x, to, from, ROAD_DEFAULTS)
   it('the town, and how far once I know where they start', () => {
     expect(line(flat, null, null)).toBe('Senchi')
-    expect(line(flat, null, accra)).toBe('Senchi, about 1 h 50 from Accra')
-    expect(line(flat, null, { ...accra, found: true })).toBe('Senchi, about 1 h 50 from you')
-    expect(line({ ...flat, town: null as never }, null, accra)).toBe('about 1 h 50 from Accra')
+    expect(line(flat, null, accra)).toBe('Senchi, about 1 h 30 from Accra')
+    expect(line(flat, null, { ...accra, found: true })).toBe('Senchi, about 1 h 30 from you')
+    expect(line({ ...flat, town: null as never }, null, accra)).toBe('about 1 h 30 from Accra')
   })
   it('near what they chose, once they have', () => {
     expect(line(chalet, akosombo, accra)).toBe('in Akosombo')
-    expect(line(flat, akosombo, accra)).toBe('about 25 min from Akosombo')
+    expect(line(flat, akosombo, accra)).toBe('about 20 min from Akosombo')
     expect(line(lost as never, akosombo, accra)).toBeNull()
     expect(toWords({ town: 'Atimpoku' }, { slug: null, name: 'Volta Hotel', lat: 6.3, lng: 0.05, spot: true }, 2)).toBe('right by Volta Hotel')
   })
   it('a map company\'s minutes stand in for ours, by slug', () => {
-    expect(travelLine(flat, null, accra, ROAD_DEFAULTS, { from: { f2: 92 } })).toBe('Senchi, about 1 h 30 from Accra')
+    expect(travelLine(flat, null, accra, ROAD_DEFAULTS, { from: { f2: 131 } })).toBe('Senchi, about 2 h 10 from Accra')
     expect(travelLine(flat, akosombo, accra, ROAD_DEFAULTS, { to: { f2: 14 }, from: { f2: 92 } })).toBe('about 15 min from Akosombo')
   })
   it('the default is one place\'s words', () => {
@@ -49,8 +49,8 @@ describe('stays by town', () => {
     expect(unplaced).toBe(1)
   })
   it('the limit is held against the minutes shown', () => {
-    expect(by(akosombo, 25).towns.map(t => t.town)).toEqual(['Akosombo', 'Senchi'])
-    expect(by(akosombo, 20).towns.map(t => t.town)).toEqual(['Akosombo'])
+    expect(by(akosombo, 20).towns.map(t => t.town)).toEqual(['Akosombo', 'Senchi'])
+    expect(by(akosombo, 15).towns.map(t => t.town)).toEqual(['Akosombo'])
   })
   it('looks as near as shows something, and no further than the setting', () => {
     expect(reachSteps(120)).toEqual([30, 60, 120])
@@ -101,5 +101,7 @@ describe('a place stays on the phone unless a map company was chosen, and named 
 })
 
 it('a day with nothing on the map takes the time every other page gives for Senchi (D470)', () => {
+  // Josh, 31 December: "it does really take 90 mins"
+  expect(DAY_DEFAULTS.driveMinutes).toBe(90)
   expect(DAY_DEFAULTS.driveMinutes).toBe(shownMinutes(travelMinutes(accra, town('Senchi'), ROAD_DEFAULTS)))
 })

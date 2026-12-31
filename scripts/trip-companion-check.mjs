@@ -232,7 +232,7 @@ try {
     console.log('== System → Planner: the day\'s rules are settings, and a booking keeps its own (#661, D275)')
     const madeWith = (await db.query(`SELECT rules FROM booking WHERE code = $1`, [b.code])).rows[0]?.rules
     // Its boat leaves from Akosombo's port, so the drive it keeps is the estimate to there (D470), not the setting
-    check(madeWith?.planner_day?.driveMinutes === 120 && madeWith?.near_you?.roadKmh === 60 && madeWith?.airport_pickup?.waitMinutes === 45, `the booking kept the day it was made with (got ${JSON.stringify(madeWith)?.slice(0, 120)})`)
+    check(madeWith?.planner_day?.driveMinutes === 100 && madeWith?.near_you?.roadKmh === 70 && madeWith?.airport_pickup?.waitMinutes === 45, `the booking kept the day it was made with (got ${JSON.stringify(madeWith)?.slice(0, 120)})`)
     const day = (await admin('GET', '/api/admin/rules/planner_day')).json
     rulesMade.push(...['rules.planner_day', 'rules.airport_pickup'].filter(k => !had.includes(k)))
     r = await put('planner_day', { ...day.settings, pickup: 425 }, 'Trip check', day.updatedAt); check(r.status === 422 && /15-minute steps/.test(r.text), `07:05, not in quarter hours → 422 (got ${r.status} ${r.text.slice(0, 80)})`)

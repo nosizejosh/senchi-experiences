@@ -99,7 +99,7 @@ function dropTo() {
   setTo(null)
   nextTick(() => nearHeading.value?.focus({ preventScroll: true }))
 }
-/** "From Accra, about 1 h 50": the journey, once both ends are known */
+/** "From Accra, about 1 h 30": the journey, once both ends are known */
 const journey = computed(() => {
   if (!from.value) return 'Where are you starting from?'
   const words = placeWords(from.value, road.value.outKm)
