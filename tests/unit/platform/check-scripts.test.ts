@@ -34,6 +34,7 @@ describe('checks that fail by chance', () => {
     expect(readsByAge("`DELETE FROM x WHERE forgotten_at > now() - interval '30 minutes'`")).toEqual([])
     expect(readsByAge(read('guest-data-check.mjs'))).toEqual([])
   })
+
   it('no script adds months with setMonth, which fails at a month\'s end (#1308, #1309)', () => {
     expect(rollsOver('const d = new Date(); d.setUTCMonth(d.getUTCMonth() + 6)')).toHaveLength(1)
     expect(scripts.flatMap(f => rollsOver(read(f)).map(x => `${f}: ${x}. Ask Postgres: (day + interval '6 months')::date`))).toEqual([])
