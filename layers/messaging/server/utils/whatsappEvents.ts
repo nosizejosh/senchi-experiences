@@ -12,6 +12,7 @@ import { scrubContact } from '../../../concierge/shared/utils/concierge'
 import { CHAT_LINES, stopWord, type Notice } from '../../shared/utils/webhookNotice'
 import { dutyPersonAt, takeByTap } from '../../../tripdays/server/utils/dutyCalls'
 import { readDutyTap } from '../../../tripdays/shared/utils/dutyOrder'
+import { noteComeBackReply } from './comeBackSend'
 import { answerPartnerTap, partnerPage } from './partnerReplies'
 import { answerGuest, chatFor, noteStop } from './whatsappChats'
 
@@ -44,7 +45,11 @@ export async function storeNotices(notices: Notice[]): Promise<number> {
       // A partner's tap, or a message WhatsApp Web sent without its button: the stops are theirs, not a guest's chat
       if (call && onDuty) data = { type: 'duty', personId: onDuty, callId: call }
       else if (partners.length && (n.payload || stop || n.media === 'unsupported')) data = { type: 'partner', partnerIds: partners, payload: n.payload, contextId: n.contextId, stop }
-      else data = { type: 'guest', chatId: await chatFor(n.from), text: n.text ? scrubContact(n.text.slice(0, 2000)).text : null, media: n.media, contextId: n.contextId, partnerIds: partners, stop }
+      else {
+        // Anything they write but START ends the come-back rule it answers, as it arrives (#1099)
+        if (stop !== 'start') await noteComeBackReply(n.from, n.contextId)
+        data = { type: 'guest', chatId: await chatFor(n.from), text: n.text ? scrubContact(n.text.slice(0, 2000)).text : null, media: n.media, contextId: n.contextId, partnerIds: partners, stop }
+      }
     }
     const [row] = await db.insert(whatsappEvent).values({ eventKey: n.key, data }).onConflictDoNothing({ target: whatsappEvent.eventKey }).returning({ id: whatsappEvent.id })
     if (!row) continue

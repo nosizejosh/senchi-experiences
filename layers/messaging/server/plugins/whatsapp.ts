@@ -2,6 +2,7 @@ import type { PgBoss } from 'pg-boss'
 import { sweepCovers } from '~~/server/utils/messageLog'
 import { whatsappSettings } from '~~/server/utils/whatsapp'
 import { coverTimes, runNotices } from '../utils/notices'
+import { sendComeBacks } from '../utils/comeBackSend'
 import { tellOpenings } from '../utils/openings'
 import { deleteOldChats, tellHostsAgain } from '../utils/whatsappChats'
 import { processEvent, requeueEvents, WHATSAPP_CHAT_QUEUE, WHATSAPP_EVENT_QUEUE, WHATSAPP_SWEEP_QUEUE } from '../utils/whatsappEvents'
@@ -47,6 +48,8 @@ export default defineNitroPlugin((nitroApp) => {
       }
       await boss.work(WHATSAPP_SWEEP_QUEUE, async () => {
         for (const l of await runNotices()) console.log(`[whatsapp] ${l}`)
+        // What a come-back playbook asked for (#1099): nothing waits unless one is on and acted
+        for (const l of await sendComeBacks()) console.log(`[whatsapp] ${l}`)
         for (const l of await sweepCovers(await coverTimes())) console.log(`[whatsapp] ${l}`)
         await tellHostsAgain()
         const n = await requeueEvents()

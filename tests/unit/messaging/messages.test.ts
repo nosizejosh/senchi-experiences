@@ -53,8 +53,8 @@ describe('templates, as Meta approves them (D299)', () => {
     const sent = whatsappBody('+233240000099', template('plan_code', ['123456'], { link: '123456' })) as { template: { components: unknown[] } }
     expect(sent.template.components).toEqual([{ type: 'body', parameters: [{ type: 'text', text: '123456' }] }, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: '123456' }] }])
   })
-  it('an occasion opening is marketing by Meta\'s rules; everything else but the code is utility', () => {
-    expect(TEMPLATE_NAMES.filter(n => templateForMeta(n, 'https://site.test').category !== 'UTILITY')).toEqual(['occasion_open', 'plan_code'])
+  it('an occasion opening and the come-back messages are marketing by Meta\'s rules; everything else but the code is utility', () => {
+    expect(TEMPLATE_NAMES.filter(n => templateForMeta(n, 'https://site.test').category !== 'UTILITY')).toEqual(['occasion_open', 'come_back_anniversary', 'come_back_company', 'come_back_quiet', 'plan_code'])
   })
   it('refuses the wrong number of values or buttons before anything is sent', () => {
     expect(() => template('balance_due', ['a'], { link: 'x' })).toThrow('takes 3 values')

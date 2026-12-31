@@ -10,6 +10,7 @@ import { unsentSql } from '../../../booking/server/utils/changesOwedBack'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
+import { comeBackCounts } from '../../../messaging/server/utils/comeBackDue'
 import { atlasMeasure } from '../../../field/server/utils/atlas'
 import { driversWaiting } from '../../../tripdays/server/utils/tripDrivers'
 import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
@@ -250,6 +251,10 @@ export async function repeatRate12m(a: Ask): Promise<Worked[]> {
     return share(part, [...times.values()].filter(n => n > 1).length, times.size, 'no_guests')
   }
   return [again('guests', mine.filter(b => !b.companyId).map(b => b.person)), again('companies', mine.map(b => b.companyId))]
+}
+/** For R11's come-back playbooks, now: guests who agreed to offers and are due a message, by rule (#1099, D510). How the rule is doing is `repeat_rate_12m`'s */
+export async function comeBacksWaiting(_: Ask): Promise<Worked[]> {
+  return (await comeBackCounts()).map(c => is(c.key, 'count', c.n))
 }
 /**
  * R12: for every hundred group trips in six months, the people who went and
@@ -542,6 +547,7 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   ads_need_ratings: { work: adsNeedRatings, now: true },
   codes_budget: { work: codesBudget },
   repeat_rate_12m: { work: repeatRate12m, once: true },
+  come_backs_due: { work: comeBacksWaiting, now: true },
   group_loop_6m: { work: groupLoop6m, once: true },
   lead_next_step_age: { work: leadNextStepAge, now: true },
   quote_turnaround: { work: quoteTurnaround, now: true },

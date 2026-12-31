@@ -53,7 +53,7 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R8 | What a booking costs to win | `cost_to_win` | At most, of what a booking leaves us: 25% (5% to 100%); A breach after: 7 days (1 day to 60 days); A day out, until we can measure it: GH₵155 (GH₵0 to GH₵20,000); A weekend: GH₵200 (GH₵0 to GH₵20,000); A group trip: GH₵304 (GH₵0 to GH₵20,000); A company day: GH₵848 (GH₵0 to GH₵20,000); A hunt: GH₵575 (GH₵0 to GH₵20,000) | Every day | 2 | Measured |
 | R9 | No ads before ratings | `ads_need_ratings` | Ratings a product needs first: 5 (1 to 50) | Each time, when a campaign starts | block | Not enforced yet |
 | R10 | What offer codes give away | `codes_budget` | Budget a month: Not set (Not set to GH₵100,000) | Each time, when a code is used | block | Partly built |
-| R11 | Guests and companies who come back | `repeat_rate_12m` | Guests, at least: 25% (1% to 100%); Companies, at least: 50% (1% to 100%) | Every month | 1, 3 | Measured |
+| R11 | Guests and companies who come back | `repeat_rate_12m` | Guests, at least: 25% (1% to 100%); Companies, at least: 50% (1% to 100%) | Every month | 1, 3 | Partly built |
 | R12 | Groups that bring the next organiser | `group_loop_6m` | New organisers for every 10 group trips, at least: 3 (1 to 50) | Every month | 1 | Measured |
 | R13 | Every lead has a next step | `lead_next_step_age` | At most: 7 days (1 day to 60 days) | Every day | 3 | Measured |
 | R14 | Quotes go out in a day | `quote_turnaround` | Tell the owner at: 20 hours (1 hour to 96 hours) | Every hour | 1 | Partly built |
@@ -92,7 +92,7 @@ One function for each measure in `layers/rules/server/measures/work.ts`, listed 
 | **Whose** | 82Brands' rows are the whole platform's. `hosts: true` works one out for each host too (what is kept, refunds) |
 | **Over dates** | Worked out at 06:37 Accra time, after Monday's payout list, to the end of the day before. Worked out again for the 35 days before that and for the ends of the last 12 months, so a late refund or a write-off months on still shows |
 | **First answer stands** (`once`) | R11, R12, R15, R19, R21 and the partners and companies in R30: what they read changes later without anyone correcting it (people are forgotten 60 days after a group's trip, a product is taken off sale, a partner leaves, a quote is sent again). A day that has a value keeps it |
-| **As of now** (`now: true`) | R6, R9, R13, R14, R17, R26, R27, R28, R32, R33, R37, R38 and R39: read each hour for today. A past day of these is what was read then, and can't be worked out again |
+| **As of now** (`now: true`) | R6, R9, R13, R14, R17, R26, R27, R28, R32, R33, R37, R38 and R39, and `come_backs_due`, which only R11's playbooks read ([93](93-come-back-messages.md)): read each hour for today. A past day of these is what was read then, and can't be worked out again |
 | **A setting it reads** | As it was on the day (`ruleLimitsOn()`, `rulesOn()`), so changing one never rewrites the past |
 | **`part`** | `''` is the whole (the largest, or the fewest, where each has its own); else `partner:<id>`, `company:<id>`, `product:<id>`, `channel:<source>`, `stop:<booking line>` (R26, R27; `late:` is one on its own day, `early:` tomorrow's pick-up before R27's time), `incident:<id>` (R28, one nobody has answered), or a word (`guests`, `direct`, `g1_kept`) |
 | **`value`, `unit`** | A whole number. `bp` is hundredths of a percent, `hundredths` of a star, a trip or a month |

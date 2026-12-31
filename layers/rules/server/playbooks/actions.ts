@@ -5,6 +5,7 @@ import { instantIsPaused, instantProducts, pauseInstant, resumeInstant } from '.
 import { creditOf, setCreditTerms } from '../../../booking/server/utils/credit'
 import { callAbout, callReady, chaseNow, chaseReady, stopCalling, stopName } from '../../../tripdays/server/utils/chasers'
 import { callAboutIncident, incidentCallReady, incidentName, stopCallingAboutIncident } from '../../../tripdays/server/utils/incidentCalls'
+import { comeBackFirstWaits, comeBackReady, queueComeBacks, stopComeBacks } from '../../../messaging/server/utils/comeBackSend'
 import { mustBeApproved } from './gate'
 import type { ActionKey, Door, Playbook } from './registry'
 
@@ -28,6 +29,13 @@ export interface Ready { title: string, /** What acting on it does */ will: stri
 export interface Action {
   label: string
   door: Door | null
+  /**
+   * Whether its first time is still to come (#1099, D510): until then it is at level 3, and `perform()` refuses it without a yes,
+   * whatever the rule's level. `runId`: not when that run is being done under one
+   */
+  firstWaits?: (playbook: string, runId?: string) => Promise<boolean>
+  /** Doing it, or a no, is the end of it: whatever its measure still counts is about somebody new, and a run of its own (#1099) */
+  overOnceAnswered?: true
   /** It lasts as long as the breach: a flag comes down by itself */
   endsWithBreach?: boolean
   ready: (subject: string, p: Playbook, name: string) => Promise<Ready>
@@ -189,6 +197,16 @@ export const ACTIONS: Record<ActionKey, Action> = {
     },
     act: run => callAboutIncident(idIn(run.subject, 'incident'), run.id),
     async undo(run) { return await stopCallingAboutIncident(idIn(run.subject, 'incident')) ? 'Nobody else is called about it.' : 'Nobody was being called any more.' }
+  },
+  // #1099: guests who agreed to offers, once a year each. Who, the messaging layer decides, and looks again as each goes
+  send_come_back: {
+    label: 'Write to guests who agreed to offers',
+    door: null,
+    firstWaits: comeBackFirstWaits,
+    overOnceAnswered: true,
+    ready: (_subject, p) => comeBackReady(p.id),
+    act: run => queueComeBacks(run.playbook, run.id),
+    undo: run => stopComeBacks(run.id)
   }
 }
 const NO_MORE = 'Nothing more is sent about it. What was sent stays sent.'
@@ -207,6 +225,7 @@ async function claimedFor(runId: string, approvalId: string | null): Promise<str
 export async function perform(run: Run, by: string | null, approvalId: string | null = null): Promise<string> {
   const a = ACTIONS[run.action as ActionKey]
   if (!a) throw createError({ statusCode: 409, statusMessage: 'The app can\'t do this any more.' })
+  if (await a.firstWaits?.(run.playbook, run.id)) mustBeApproved('new_contact', null)
   mustBeApproved(a.door, a.door ? await claimedFor(run.id, approvalId) : null)
   return a.act(run, by)
 }

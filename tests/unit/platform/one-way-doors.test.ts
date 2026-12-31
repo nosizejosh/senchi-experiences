@@ -439,6 +439,8 @@ describe('what the app may do by itself (#1089, D449)', () => {
    * no door: nothing here moves money, deletes, publishes, or writes to anybody new.
    * The trip days' chasers (#1112) do write: to who is on the stop already and
    * to 82Brands' own people on duty, which "trip days write only to…" below proves.
+   * Come-back messages (#1099) go to guests who agreed to offers, once a year a rule, the first of each rule only
+   * under a yes: "come-back messages…" below proves it.
    * `setCreditTerms` changes what may be owed next, never what is; giving it
    * back is an undo, by a sys-admin with two-step sign-in. One more function is
    * a line here, read by Josh; one behind a door goes with `door` set, and its
@@ -453,6 +455,8 @@ describe('what the app may do by itself (#1089, D449)', () => {
     '../../../tripdays/server/utils/chasers': ['callAbout', 'callReady', 'chaseNow', 'chaseReady', 'stopCalling', 'stopName'],
     // A call goes to 82Brands' own people on the roster, about an incident by its booking's code (#1113)
     '../../../tripdays/server/utils/incidentCalls': ['callAboutIncident', 'incidentCallReady', 'incidentName', 'stopCallingAboutIncident'],
+    // Guests with a dated yes to offers, picked by the messaging layer; `comeBackFirstWaits` is what keeps each rule's first behind the door (#1099, D510)
+    '../../../messaging/server/utils/comeBackSend': ['comeBackFirstWaits', 'comeBackReady', 'queueComeBacks', 'stopComeBacks'],
     './gate': ['mustBeApproved'],
     './registry': ['ActionKey', 'Door', 'Playbook']
   }
@@ -627,5 +631,69 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
   it('the docs guard labels the layer', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Messages to real people')!
     for (const f of ['chasers', 'dutyCalls', 'dutyRoster', 'tripDrivers', 'followUps', 'incidents', 'incidentCalls', 'runbookStore']) expect(paths.some(r => r.test(`layers/tripdays/server/utils/${f}.ts`)), f).toBe(true)
+  })
+})
+
+/**
+ * Come-back messages (#1099, D510, D511): marketing to many people, so who may
+ * get one is decided in one place, from a dated yes to offers, and looked at
+ * again as each goes. Whom each skips is scripts/come-back-check.mjs's, on the
+ * running server
+ */
+describe('come-back messages go only to guests who agreed to offers (#1099)', () => {
+  const dir = join(root, 'layers/messaging/server/utils')
+  const due = readFileSync(join(dir, 'comeBackDue.ts'), 'utf8')
+  const send = readFileSync(join(dir, 'comeBackSend.ts'), 'utf8')
+  const all = serverFiles()
+  const fn = (text: string, name: string) => { const i = text.indexOf(`function ${name}(`); return text.slice(i, text.indexOf('\n}\n', i)) }
+
+  it('one query picks them, and it always asks for the last yes: offers ticked, dated, from that number, not forgotten', () => {
+    const picks = fn(due, 'agreedAndDue')
+    expect(picks).toMatch(/join lateral \(select s\.consent_offers, s\.consent_at, s\.consent_wording from interest_signup s\n\s+where s\.phone = b\.contact_phone and s\.forgotten_at is null and s\.consent_at <= [^\n]*\n\s+order by s\.consent_at desc, s\.id desc limit 1\) yes on yes\.consent_offers and yes\.consent_at is not null/)
+    expect(picks).toMatch(/b\.forgotten_at is null/)
+    expect(picks).toMatch(/b\.theme_slug not in \(\$\{listOf\(QUIET_OCCASIONS\)\}\)/)
+    expect(picks).toMatch(/return rows\.filter\(x => agreedToWhatsApp\(x\.agreed\)\)/)
+    // Nothing else reads trips to write about
+    expect(due.match(/from booking b\b/g)).toHaveLength(1)
+    expect(send).not.toMatch(/from booking\b|interest_signup|contact_phone/)
+    expect(fn(due, 'comeBacksDue')).toMatch(/await agreedAndDue\(key, now\)[\s\S]*saidNoToUs\(\[\.\.\.people\.keys\(\)\]\)[\s\S]*!no\.has\(d\.personHash\) && !told\.has\(d\.personHash\)/)
+  })
+
+  it('one line sends, to the number that query gave, looked at again just before', () => {
+    const SENDS = /\b(sendToPhone|sendTemplate|sendSms|sendWhatsApp|notifyGuest|coverBySms|emails\.send)\(/
+    const files = all.filter(f => /comeBack/i.test(f.file))
+    expect(files.length).toBeGreaterThan(2)
+    expect(files.flatMap(f => f.text.split('\n').filter(l => SENDS.test(l) && !/^\s*(\*|\/\/|import )/.test(l)).map(l => `${f.file.split('/').pop()}: ${l.trim()}`))).toEqual(['comeBackSend.ts: const { outcome, retry } = await sendTemplate(target, d.phone, comeBackMessage(key, d), null)'])
+    const job = fn(send, 'sendComeBacks')
+    const at = (words: string) => { const i = job.indexOf(words); expect(i, words).toBeGreaterThan(0); return i }
+    // In this order: WhatsApp on, the day's hours, its switch, the yes and the rest again, still waiting and unanswered as it is taken, and only then the send
+    const order = ['if (!whatsappOn()) return []', 'if (!inDaylight(', '!== \'on\') {', 'await agreedAndDue(key, now, r.bookingId)', 'await saidNoToUs([d.personHash])', 'if (!mine) continue', 'await sendTemplate('].map(at)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(job).toMatch(/if \(!d \|\| d\.personHash !== r\.personHash \|\| r\.stoppedAt \|\| [^\n]*\) \{\n[^\n]*drop\(r, 'none'\)[^\n]*\n\s+continue/)
+    expect(job).toMatch(/eq\(comeBack\.state, 'waiting'\), isNull\(comeBack\.stoppedAt\)/)
+  })
+
+  it('once a year for a person and a rule, and never after a reply, is one statement on a unique row', () => {
+    const claims = all.filter(f => /insert into come_back|insert\(comeBack\)/i.test(f.text)).map(f => f.file)
+    expect(claims).toEqual(['layers/messaging/server/utils/comeBackSend.ts'])
+    expect(fn(send, 'claimComeBack')).toMatch(/on conflict \(rule, person_hash\) do update set [^\n]*\n\s+where c\.stopped_at is null and c\.state <> 'waiting' and c\.claimed_at <= now\(\) - interval '1 year'/)
+    expect(getTableConfig(schema.comeBack).uniqueConstraints.map(u => u.columns.map(c => c.name))).toEqual([['rule', 'person_hash']])
+    // A message from them is noted as it is stored, before any job reads it
+    const events = readFileSync(join(dir, 'whatsappEvents.ts'), 'utf8')
+    expect(events).toMatch(/if \(stop !== 'start'\) await noteComeBackReply\(n\.from, n\.contextId\)/)
+  })
+
+  it('each rule\'s first waits for a yes, whatever the level: perform() asks before it acts, and the runner starts it at 3', () => {
+    const rules = (f: string) => readFileSync(join(root, 'layers/rules/server/playbooks', f), 'utf8')
+    expect(rules('actions.ts')).toMatch(/if \(await a\.firstWaits\?\.\(run\.playbook, run\.id\)\) mustBeApproved\('new_contact', null\)\n {2}mustBeApproved\(a\.door,[^\n]*\n {2}return a\.act\(run, by\)/)
+    expect(rules('actions.ts')).toMatch(/send_come_back: \{\n[^\n]*\n {4}door: null,\n {4}firstWaits: comeBackFirstWaits,/)
+    expect(rules('run.ts')).toMatch(/level > 0 && await ACTIONS\[p\.action\]\.firstWaits\?\.\(p\.id\) \? 3 : level/)
+    // Opened only by one that has really gone, or by the yes this very run is done under
+    const waits = fn(send, 'comeBackFirstWaits')
+    expect(waits).toMatch(/isNotNull\(comeBack\.sentAt\)\)\)\) return false\n {2}return !runId \|\| !\([^\n]*eq\(approval\.runId, runId\), eq\(approval\.status, 'doing'\)/)
+    expect(send.match(/sentAt: new Date\(\)/g)).toHaveLength(1)
+    expect(send).toMatch(/const went = outcome === 'sent' \|\| outcome === 'unclear'\n[^\n]*\.\.\.\(went \? \{ sentAt: new Date\(\) \} : \{\}\)/)
+    // And only for those it was given for
+    expect(fn(send, 'queueComeBacks')).toMatch(/filter\(d => !shown \|\| shown\.has\(d\.bookingId\)\)/)
   })
 })
