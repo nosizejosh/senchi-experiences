@@ -91,6 +91,7 @@ With a map company chosen in System → Planner, typing also finds landmarks, ho
 - `NearFrom` gains `spot` (a landmark, hotel or address: "You, at Accra Mall") and `visit` (a place whose company doesn't let it be kept, or shown on our map: the phone remembers the nearest town instead).
 - `byTravel(…, known)` takes minutes by slug and falls back to `travelMinutes()`; `roadStops()` uses the minutes a card already has, so the road and the cards always agree.
 - The /near pages and the planner keep the estimate for now.
+- The public API and the MCP tools take the same places as `near` (D469, [31](31-public-api.md)): `layers/catalogue/server/utils/nearQuery.ts`.
 
 ## Privacy
 

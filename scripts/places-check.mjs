@@ -10,6 +10,7 @@
  * - with OpenStreetMap chosen: landmarks and hotels come, a road is asked for
  *   once and then kept, stops at one place are one road, and a product that
  *   isn't on sale has none; when it fails or is slow, our own list answers;
+ * - the public API's `near` (D469) keeps our own estimate and asks nobody;
  * - the most a month (R39) stops a company that charges, and is said on the page;
  * - on a phone: a landmark typed is found, chosen and on the cards; Near me and
  *   the map ask for the road from about a kilometre, only once the sheet has named
@@ -175,6 +176,15 @@ try {
   const tables = calls('/table')
   await ask({ do: 'roads', from: { lat: 5.6021, lng: -0.1893 }, to: [FAR, LUNCH] })
   same(calls('/table'), tables, 'from the next street: kept, not asked')
+
+  console.log('== near, on the public API (D469)')
+  const f2 = async (near) => {
+    const j = (await anon('GET', `/api/v1/stays?near=${near}`, undefined, `10.97.0.${++ip}`)).json
+    return j?.stays?.find(s => s.slug === 'senchi-f2')?.travel?.minutes ?? null
+  }
+  const before = asked.length
+  const times = [await f2('5.6037,-0.187'), await f2('accra'), await f2('tamale')]
+  check(times.every(m => m > 60 && m !== 100) && times[0] === times[1] && asked.length === before, `a spot or a town: our own estimate, and the map server hears nothing (${times.join(', ')} minutes, ${asked.length - before} questions)`)
 
   console.log('== when it fails, is slow, or a month is used up')
   mode = 'down'

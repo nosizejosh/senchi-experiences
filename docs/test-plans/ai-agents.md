@@ -9,7 +9,7 @@ Numbered tests for the MCP server: an AI assistant (Claude here) finding, pricin
 ### 01. Add the connector · 5 min · guest
 **Steps:** In Claude on the web: Settings → Connectors → Add custom connector. Name: Senchi staging. URL: `https://senchi-experiences-production.up.railway.app/mcp`. No sign-in. Save, then in a new chat turn it on from the tools menu.
 
-**Expected:** It connects with no sign-in step and lists eight tools: list\_occasions, get\_occasion, search\_experiences, get\_experience, check\_availability, build\_quote, hold\_and\_get\_payment\_link, get\_booking\_status. Only hold\_and\_get\_payment\_link is marked as one that changes something.
+**Expected:** It connects with no sign-in step and lists nine tools: list\_occasions, get\_occasion, search\_experiences, search\_stays, get\_experience, check\_availability, build\_quote, hold\_and\_get\_payment\_link, get\_booking\_status. Only hold\_and\_get\_payment\_link is marked as one that changes something.
 
 ### 02. Pick your dates · 1 min · guest
 **Steps:** Write down a Saturday at least five weeks from today (called *the Saturday* below). Have the staging site open in another tab.

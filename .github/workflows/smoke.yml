@@ -545,7 +545,7 @@ jobs:
           echo "== the quote carries the terms the guest agrees to, and any stop's own (#311, #273, D75)"
           jq -e '(.policy.refundTiers | length) == 3 and (.policy.cancellation | startswith("Cancel 14")) and (.ownTerms | type) == "array"' /tmp/body
           echo "== public API v1: published records only, no net rates, open to any site, 120 a minute (#118, D55)"
-          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 11 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
+          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 12 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
           check -D /tmp/hdr $H/api/v1/themes; [ "$code" = 200 ]; jq -e '[.themes[].slug] | index("lake-day-out") != null' /tmp/body; grep -qi '^access-control-allow-origin: \*' /tmp/hdr
           check $H/api/v1/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.planUrl != null and (.stops | map(select(.product == "dodi-island-cruise"))[0].published == false)' /tmp/body; nogrep -q 'Dodi World' /tmp/body
           check $H/api/v1/themes/no-such-theme; [ "$code" = 404 ]
@@ -559,6 +559,16 @@ jobs:
           check $H/api/v1/experiences/$PLACED; [ "$code" = 200 ]
           jq -e '(.place.lat | type) == "number" and (.place.lng | type) == "number" and ((.place | keys) == ["lat", "lng"])' /tmp/body
           check "$H/api/v1/experiences?kind=boat"; [ "$code" = 400 ]
+          # By road from a place (#1270, D469): nearest first, inside the limit, never the exact spot sent, and as before without near
+          jq -e 'has("near") | not' $H_LIST; jq -e '.experiences | all(has("travel") | not)' $H_LIST
+          check "$H/api/v1/stays?near=accra"; [ "$code" = 200 ]; jq -e '.near.name == "Accra" and (.stays | length) >= 2 and (.stays | all(.kind == "stay_night")) and ([.stays[] | select(.travel) | .travel.minutes] | length >= 2 and . == sort)' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup\|"draft"' /tmp/body
+          check "$H/api/v1/stays?near=akosombo&within_minutes=20"; [ "$code" = 200 ]; jq -e '(.stays | length) >= 1 and (.stays | all(.travel != null and .travel.minutes <= 20)) and ([.stays[].slug] | index("senchi-f2") == null)' /tmp/body  # F2 is 25 minutes away
+          check "$H/api/v1/stays?near=wa&within_minutes=30"; [ "$code" = 200 ]; jq -e '.stays == []' /tmp/body
+          check "$H/api/v1/experiences?near=5.60371,-0.18702&kind=stay_night"; [ "$code" = 200 ]; jq -e '.near.lat == 5.6 and .near.lng == -0.19 and (.experiences | length) >= 2' /tmp/body; nogrep -q '5\.60371' /tmp/body
+          check "$H/api/v1/experiences?near=accra"; [ "$code" = 200 ]; jq -e '([.experiences[] | select(.kind == "transfer")] | length >= 1 and all(.travel == null)) and .experiences[0].travel != null' /tmp/body
+          for bad in 'near=nowhere-at-all' 'near=nkwanta' 'near=51.5,-0.12' 'within_minutes=60' 'near=accra&within_minutes=1h' 'near=accra&within_minutes=0' 'near=accra&near=tema'; do check "$H/api/v1/stays?$bad"; [ "$code" = 400 ]; done
+          PSTAY=$(jq -r '[.experiences[] | select(.kind == "stay_night" and .place != null)][0].slug // empty' $H_LIST); [ -n "$PSTAY" ]
+          check $H/experiences/$PSTAY; [ "$code" = 200 ]; grep -q '"geo":{"@type":"GeoCoordinates"' /tmp/body
           check $H/api/v1/experiences/dodi-island-cruise; [ "$code" = 404 ]  # a draft, even though /api/experiences can preview it
           check $H/api/v1/partners/launch-driver; [ "$code" = 404 ]
           check "$H/api/v1/availability?product=$STAY&date=$FUTURE&days=3&guests=2&nights=2"; [ "$code" = 200 ]; jq -e '.currency == "GHS" and (.days | length) == 3 and .days[0].date != null' /tmp/body

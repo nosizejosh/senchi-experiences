@@ -2,6 +2,8 @@
 
 Decision D467 (#1270). A guest types a place to start from; the service finds it and works out the time by road. The Near you sheet and Home use it today ([47](47-near-you.md)).
 
+The public API's `near` and the /near pages always use our own estimate (D469).
+
 ## Files
 
 | File | What it does |

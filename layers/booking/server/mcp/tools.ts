@@ -17,7 +17,7 @@ export const mcpServerInfo = (brand: Pick<BrandNames, 'name'>) => ({ name: 'senc
 export const mcpInstructions = (brand: Pick<BrandNames, 'name'>, w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) => [
   `${brand.name} sells arranged days and stays at Senchi in Ghana, a walled garden retreat on the Accra–Akosombo road about 90 minutes from Accra and 15 minutes from the Volta lake: boat cruises, lake days, meals, transfers and stays, with licensed local partners.`,
   'Amounts are in pesewas (GH₵ × 100), in Ghana cedis, guest prices with fees included. Dates are YYYY-MM-DD in Ghana time.',
-  `To book for a person: list_occasions (or search_experiences), then build_quote and show the person the total, the deposit and the cancellation terms; when they want it, hold_and_get_payment_link with their name and a phone number or email. That holds the places for ${w.holdMinutes} minutes.`,
+  `To book for a person: list_occasions (or search_experiences, or search_stays for a place to sleep), then build_quote and show the person the total, the deposit and the cancellation terms; when they want it, hold_and_get_payment_link with their name and a phone number or email. That holds the places for ${w.holdMinutes} minutes.`,
   'Give the person the paymentUrl: they agree to the booking terms and pay on that page themselves, by mobile money or card. Never open it, agree to the terms or pay for them. Keep the code and token to check get_booking_status.',
   'You get no guest data beyond the booking you made.'
 ].join(' ')
@@ -47,6 +47,16 @@ export function v1InputSchema(name: string, extra: { properties?: Record<string,
   return { type: 'object', properties, required: [...new Set(required)], additionalProperties: false }
 }
 
+/** A list's query parameters from v1's description (#1270), as a tool's arguments */
+export function v1QueryArgs(path: '/experiences' | '/stays', names: string[]): Record<string, Schema> {
+  const { parameters } = openApiSpec('', { name: '' }).paths[path].get
+  return Object.fromEntries(names.map((name) => {
+    const p = parameters.find(x => x.name === name)
+    if (!p) throw new Error(`v1's ${path} has no ${name}`)
+    return [name, { ...p.schema, description: p.description }]
+  }))
+}
+
 const slug = (what: string) => ({ type: 'string', pattern: '^[a-z0-9-]{2,60}$', description: `The ${what}'s slug` })
 const read = { readOnlyHint: true, openWorldHint: false }
 
@@ -71,13 +81,29 @@ export function mcpTools(w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING
     {
       name: 'search_experiences',
       title: 'Search experiences',
-      description: 'Published experiences, meals, day passes, stays, transfers and add-ons, with guest prices, who runs them, group limits and how they book. Every word of query must appear in the name, description or partner; kind and partner narrow it further. With no arguments, lists everything.',
+      description: 'Published experiences, meals, day passes, stays, transfers and add-ons, with guest prices, who runs them, group limits and how they book. Every word of query must appear in the name, description or partner; kind and partner narrow it further; near puts the nearest by road first, each with its travel. With no arguments, lists everything.',
       inputSchema: {
         type: 'object',
         properties: {
           query: { type: 'string', maxLength: 100, description: 'Words to look for, e.g. "boat cruise" or "breakfast"' },
           kind: { type: 'string', enum: ['experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on'] },
           partner: slug('partner'),
+          ...v1QueryArgs('/experiences', ['near', 'within_minutes']),
+          limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 }
+        },
+        additionalProperties: false
+      },
+      annotations: read
+    },
+    {
+      name: 'search_stays',
+      title: 'Search stays',
+      description: 'Published places to stay the night. With near, nearest first by road, each with its travel (minutes and km, one way, an estimate: say "about"); within_minutes keeps only those that close. The price is the lowest a night: check_availability gives a group\'s price for its dates, how many nights it needs and whether it is free.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', maxLength: 100, description: 'Words to look for, e.g. "garden" or "flat for two"' },
+          ...v1QueryArgs('/stays', ['near', 'within_minutes']),
           limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 }
         },
         additionalProperties: false
@@ -146,7 +172,7 @@ export function mcpTools(w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING
 
 interface Listed { slug: string, name: string, kind: string, description: string | null, partner: { slug: string, name: string } }
 
-/** search_experiences after the kind is chosen: every word of the query in the name, description, partner or kind; then the partner; at most `limit` */
+/** search_experiences and search_stays after the kind is chosen, in the order they came (nearest first with `near`): every word of the query in the name, description, partner or kind; then the partner; at most `limit` */
 export function searchExperiences<T extends Listed>(all: T[], q: { query?: unknown, partner?: unknown, limit?: unknown }): T[] {
   const words = typeof q.query === 'string' ? q.query.toLowerCase().split(/\s+/).filter(Boolean) : []
   const limit = typeof q.limit === 'number' && Number.isInteger(q.limit) ? Math.min(50, Math.max(1, q.limit)) : 20
