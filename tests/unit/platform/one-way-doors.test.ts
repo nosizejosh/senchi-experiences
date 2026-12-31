@@ -639,8 +639,8 @@ describe('scouts\' pay (#1107, D503): money only a sys-admin moves', () => {
 
   it('is off until somebody switches it on, and then neither works anything out nor lists it', () => {
     expect(SCOUT_PAY_RULES.defaults.pay).toBe('off')
-    expect(pay).toMatch(/export async function workOutScoutPay\([^\n]*\{\n {2}if \(!scoutPayIsOn\(eras\)\) return 0/)
-    expect(lines).toMatch(/if \(!scoutPayIsOn\(o\.eras\)\) return none/)
+    expect(pay).toMatch(/export async function workOutScoutPay\([^\n]*\{\n[^\n]*seeOnSale[^\n]*\n {2}if \(!scoutPayEver\(eras\)\) return 0/)
+    expect(lines).toMatch(/if \(!scoutPayEver\(o\.eras\)\) return none/)
   })
 
   it('works out every amount from the settings: no route takes one but to compare it, and nothing here pays', () => {
@@ -667,9 +667,9 @@ describe('scouts\' pay (#1107, D503): money only a sys-admin moves', () => {
     expect(list).toMatch(/export async function sendPayout\([^\n]*\n {2}const service = usePayoutService\(\)\n {2}if \(!service\.enabled\) throw/)
   })
 
-  it('never changes a payout that was sent or paid: lines join one still owed, under the list\'s lock', () => {
-    expect(pay).toMatch(/update payout set withheld_pesewas = 0, amount_pesewas = [\s\S]{0,160}and status = 'owed'/)
-    expect(at('layers/field/server/utils/scoutPayChange.ts')).toMatch(/transaction\(async \(tx\) => \{[\s\S]{0,160}await lockPayoutList\(tx\)[\s\S]*eq\(payout\.status, 'owed'\)\)\)\.for\('update'\)/)
+  it('never changes a payout that was sent or paid: lines join one still to pay, under the list\'s lock', () => {
+    expect(pay).toMatch(/update payout set withheld_pesewas = 0, amount_pesewas = [\s\S]{0,160}and status in \('owed', 'failed'\)/)
+    expect(at('layers/field/server/utils/scoutPayChange.ts')).toMatch(/transaction\(async \(tx\) => \{[\s\S]{0,160}await lockPayoutList\(tx\)[\s\S]*inArray\(payout\.status, \['owed', 'failed'\]\), gte\(payout\.amountPesewas, fee\.amountPesewas\)\)\)[\s\S]{0,120}\.for\('update'\)/)
     expect(pay).toContain('hashtext(\'payouts.build\')')
     expect(list).toContain('hashtext(\'payouts.build\')')
   })

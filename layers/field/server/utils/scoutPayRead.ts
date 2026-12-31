@@ -1,5 +1,5 @@
 import { desc, eq, sql, type SQL } from 'drizzle-orm'
-import { affiliate, fieldProspect, organization, payout, scoutPayLine, user } from '~~/server/database/schema'
+import { affiliate, fieldProspect, organization, payout, scoutPayLine } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { usePayoutService } from '../../../payments/server/utils/payouts'
@@ -32,19 +32,24 @@ export async function scoutPayOffice() {
   const db = getAdminDB()
   const rules = await rulesNow(SCOUT_PAY_RULES)
   const today = new Date().toISOString().slice(0, 10)
-  const people = await db.select({ id: affiliate.id, name: affiliate.name, hasAccount: sql<boolean>`${affiliate.payoutRecipientRef} is not null`, email: user.email }).from(affiliate).leftJoin(user, eq(user.id, affiliate.scoutId))
+  const people = await db.select({ id: affiliate.id, name: affiliate.name, hasAccount: sql<boolean>`${affiliate.payoutRecipientRef} is not null`}).from(affiliate)
     .where(sql`exists (select 1 from scout_pay_line l where l.affiliate_id = ${affiliate.id})`).orderBy(affiliate.name)
-  const lines = await scoutPayLines(eq(scoutPayLine.organizationId, org.id))
+  // Added up by the database, over every line there is: only what is shown stops at the newest
+  const sums = new Map(((await db.execute(sql`
+    select l.affiliate_id as id, count(*)::int as n, count(*) filter (where l.kind = 'claw_back')::int as back,
+      coalesce(sum(l.amount_pesewas) filter (where l.payout_id is null), 0)::bigint as waiting, coalesce(sum(l.amount_pesewas) filter (where p.status <> 'paid'), 0)::bigint as listed, coalesce(sum(l.amount_pesewas) filter (where p.status = 'paid'), 0)::bigint as paid
+    from scout_pay_line l left join payout p on p.id = l.payout_id where l.organization_id = ${org.id}::uuid group by l.affiliate_id`)).rows as Record<'id' | 'n' | 'back' | 'waiting' | 'listed' | 'paid', string>[]).map(r => [r.id, r]))
+  const newest = new Map<string, ScoutPayLineView[]>()
+  for (const p of people) newest.set(p.id, await scoutPayLines(eq(scoutPayLine.affiliateId, p.id), LINES_SHOWN))
   return {
     slug: org.slug!, on: rules.pay === 'on', transfersOn: usePayoutService().enabled,
     people: people.map((p) => {
-      const theirs = lines.filter(l => l.affiliateId === p.id)
-      const sum = (ls: typeof lines) => ls.reduce((n, l) => n + l.amountPesewas, 0)
+      const s = sums.get(p.id)!
       return {
-        ...p, waitingPesewas: sum(theirs.filter(l => !l.payout)), onListPesewas: sum(theirs.filter(l => l.payout && l.payoutStatus !== 'paid')), paidPesewas: sum(theirs.filter(l => l.payoutStatus === 'paid')),
+        ...p, waitingPesewas: Number(s.waiting), onListPesewas: Number(s.listed), paidPesewas: Number(s.paid),
         /** Fees taken back, ever */
-        takenBack: theirs.filter(l => l.kind === 'claw_back').length, more: theirs.length > LINES_SHOWN,
-        lines: theirs.slice(0, LINES_SHOWN).map(l => ({ ...l, /** Until when this fee can be taken back; null when it can't be */ until: l.kind === 'partner' && !l.takenBack && clawBackUntil(l.onDate, rules.clawBackDays) >= today ? clawBackUntil(l.onDate, rules.clawBackDays) : null }))
+        takenBack: Number(s.back), more: Number(s.n) > LINES_SHOWN,
+        lines: newest.get(p.id)!.map(l => ({ ...l, /** Until when this fee can be taken back; null when it can't be */ until: l.kind === 'partner' && !l.takenBack && clawBackUntil(l.onDate, rules.clawBackDays) >= today ? clawBackUntil(l.onDate, rules.clawBackDays) : null }))
       }
     })
   }

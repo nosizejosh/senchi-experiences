@@ -28,6 +28,8 @@ A partner who sold with us before the scout brought them gives no bonus.
 
 It counts from that moment. Pay anything earned before it by hand.
 
+Switched off again, nothing new is earned. What was earned while it was on stays on this page and still joins the list, so don't pay that by hand too.
+
 ## Paying
 
 1. Every Monday morning what was earned joins the list on this page. **Build the list now** does the same at any time.
@@ -46,11 +48,12 @@ When a partner's details prove false, or they say they never agreed:
 2. Choose why. Add a note if it helps; only sys-admins read it.
 3. Tap **Take it back**. This can't be undone.
 
-It comes off what the scout is owed now, or off their next payout. A payout you already sent stays as it was. A fee can be taken back for 60 days by default. The base and a bonus can't be.
+It comes off what the scout is owed now, or off their next payout. If they have earned less than that since, nothing is paid until they have earned it back. A payout you already sent stays as it was. A fee can be taken back for 60 days by default. The base and a bonus can't be.
 
 ## When something looks wrong
 
 - **Nothing is on the list.** Is it switched on? Was it earned after that?
-- **A month has no base.** The scout had fewer than 12 days in the field. Look at their visits in **System → Scouts**.
+- **A month has no base.** The scout had fewer days in the field than the setting asks (12 by default). Look at their visits in **System → Scouts**.
+- **A scout can't be deleted.** They have earned this month's base, which is worked out when the month ends. Delete them then, or use **Ban** now.
 - **"A business since cleared".** The business asked us to delete what we had. Its scout is still paid.
 - **Nothing to pay yet, and a fee taken back.** It waits for the next thing they earn.

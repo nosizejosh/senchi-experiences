@@ -85,7 +85,7 @@ Off unless payouts are on and System → Payments' `splitAtCheckout` is `on` (`r
 
 ## Paying
 
-Every route asks `requirePayoutAccess()`: a host's list as before, or the platform organisation's own, where scouts are paid, for sys-admins alone (#1107).
+The list's routes ask `requirePayoutAccess()` (a host's own payout account, recipients and shares keep `requireHostAccess()`): a host's list as before, or the platform organisation's own, where scouts are paid, for sys-admins alone (#1107).
 
 | Route | Who | What |
 | --- | --- | --- |

@@ -357,9 +357,9 @@ export async function bookingsPerPartner(a: Ask): Promise<Worked[]> {
 }
 /** R22: in the last whole month, what scouts were paid (first bookings aside) for each experience tried in person, and the share of first packs that passed (#1107) */
 export async function costPerTestedExperience(a: Ask): Promise<Worked[]> {
-  const { cost, lines, tried, packs, right } = await triedAndSpent(wholeMonths(a.day, 1))
-  // Trying something nobody was paid for through the app isn't free: it says so, never 0
-  const each: Worked = !tried ? { ...no('', 'pesewas', 'nothing_tried'), top: cost, bottom: 0 } : !lines ? no('', 'pesewas', 'no_scout_pay') : { ...is('', 'pesewas', Math.round(cost / tried)), top: cost, bottom: tried }
+  const { cost, whole, tried, packs, right } = await triedAndSpent(wholeMonths(a.day, 1))
+  // Trying something nobody was paid for through the app isn't free: it says so, never 0. Nor when only part of the month's pay is here, or more was taken back than earned
+  const each: Worked = !tried ? { ...no('', 'pesewas', 'nothing_tried'), top: cost, bottom: 0 } : !whole || cost <= 0 ? no('', 'pesewas', 'no_scout_pay') : { ...is('', 'pesewas', Math.round(cost / tried)), top: cost, bottom: tried }
   return [each, share('first_time', right, packs, 'no_packs')]
 }
 

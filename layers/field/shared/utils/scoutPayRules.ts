@@ -27,9 +27,9 @@ export const SCOUT_PAY_RULES: RuleGroup<ScoutPayRules> = {
   key: 'scout-pay',
   title: 'Scouts\' pay',
   intro: 'What a scout earns, worked out from what they did and put on the payout list every Monday. Withholding tax is the individuals\' rate in System → Taxes.',
-  applies: 'Applies to what is earned from now on. What was earned before keeps its amount.',
+  applies: 'Applies to what is earned from now on. What was earned before keeps its amount. How long a fee can be taken back goes for earlier fees too.',
   noun: 'scouts\' pay',
-  reviewNote: 'Switched on, it counts from today. Pay scouts by hand for anything earned before.',
+  reviewNote: 'Switched on, it counts from this moment. Pay by hand for anything earned before it, earlier today too.',
   fields: [
     { key: 'pay', kind: 'choice', label: 'Work out scouts\' pay', options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
     { key: 'basePesewas', label: 'Base, a month', ...cedis, max: 500_000 },

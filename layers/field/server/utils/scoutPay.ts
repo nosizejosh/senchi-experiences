@@ -5,7 +5,7 @@ import { rulesEras } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { KEPT_NOTHING, REFUND_ON_ITS_WAY, REFUND_STILL_OWED } from '../../../booking/server/utils/referrals'
 import type { RuleEra } from '../../../shared/shared/utils/ruleSettings'
-import { firstBookingEarns, monthsEarned, payOn, type ScoutPayKind } from '../../shared/utils/scoutPay'
+import { firstBookingEarns, monthsEarned, nextMonth, payOn, type ScoutPayKind } from '../../shared/utils/scoutPay'
 import { SCOUT_PAY_RULES, type ScoutPayRules } from '../../shared/utils/scoutPayRules'
 import { sameBusiness } from './atlas'
 import { platformOrg } from './scoutAccess'
@@ -15,7 +15,7 @@ import type { FieldTx } from './prospects'
  * A scout's pay, worked out from the records (#1107, D503): a line for each
  * thing that earned it, made once and never changed. Off by default; what was
  * earned while it was off is never worked out later, because it was paid by
- * hand. Moves no money: the payout list takes the lines, and a sys-admin pays
+ * hand; what was earned while it was on still is, however it stands now. Moves no money: the payout list takes the lines, and a sys-admin pays
  * it. docs/code/91-scout-pay-and-signing.md
  */
 export const SCOUT_PAY_QUEUE = 'field.scout-pay'
@@ -24,7 +24,8 @@ type Line = typeof scoutPayLine.$inferInsert
 
 /** Read before any transaction, as every setting here is (docs/code/74-scouts.md) */
 export const scoutPayEras = (): Promise<Eras> => rulesEras(SCOUT_PAY_RULES)
-export const scoutPayIsOn = (eras: Eras) => eras.at(-1)!.rules.pay === 'on'
+/** Was it ever on? Switched off, what was earned before that is still owed: each line asks `payOn()` for its own moment */
+export const scoutPayEver = (eras: Eras) => eras.some(e => e.rules.pay === 'on')
 
 /**
  * Scouts' rows among the affiliates (D228), so a payout, its transfer and its
@@ -35,6 +36,8 @@ async function payees(tx: FieldTx, scouts: string[]): Promise<Map<string, string
   if (!ids.length) return new Map()
   const people = await tx.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ids))
   if (people.length) await tx.insert(affiliate).values(people.map(p => ({ slug: `s-${p.id}`, name: p.name, scoutId: p.id, active: false }))).onConflictDoNothing()
+  // Somebody who changed their name since is paid, and on the statement, by the one they have now
+  if (people.length) await tx.execute(sql`update affiliate a set name = u.name from "user" u where u.id = a.scout_id and a.name <> u.name and ${inArray(sql`u.id`, ids)}`)
   return new Map((await tx.select({ id: affiliate.id, scoutId: affiliate.scoutId }).from(affiliate).where(inArray(affiliate.scoutId, ids))).map(a => [a.scoutId!, a.id]))
 }
 
@@ -71,20 +74,23 @@ async function months(tx: FieldTx, orgId: string, eras: Eras, today: string) {
 /**
  * The first booking a partner completed: every day of it over, paid, and its
  * money kept (as an affiliate's, D171, D342), with a stop of theirs that stood.
+ * While a refund on it isn't settled nobody knows which is the first: null, and
+ * it is asked again the next night.
  */
 async function firstCompleted(tx: FieldTx, partnerId: string, today: string): Promise<{ code: string, doneOn: string } | null> {
   const [b] = (await tx.execute(sql`
-    select b.code, max(d.on_date)::text as done from booking b join booking_line d on d.booking_id = b.id
+    select b.code, max(d.on_date)::text as done, (${REFUND_ON_ITS_WAY} or ${REFUND_STILL_OWED}) as unsettled from booking b join booking_line d on d.booking_id = b.id
     where b.status in ('paid', 'completed') and exists (select 1 from booking_line l where l.booking_id = b.id and l.supplier_organization_id = ${partnerId}::uuid and l.status in ('held', 'accepted', 'quoted'))
-      and not ${REFUND_ON_ITS_WAY} and not ${REFUND_STILL_OWED} and not ${KEPT_NOTHING}
-    group by b.id having max(d.on_date) < ${today}::date order by max(d.on_date), b.created_at, b.id limit 1`)).rows as { code: string, done: string }[]
-  return b ? { code: b.code, doneOn: b.done } : null
+      and not ${KEPT_NOTHING}
+    group by b.id having max(d.on_date) < ${today}::date order by max(d.on_date), b.created_at, b.id limit 1`)).rows as { code: string, done: string, unsettled: boolean }[]
+  return b && !b.unsettled ? { code: b.code, doneOn: b.done } : null
 }
+
+/** The day a partner's product is first seen on sale, which the catalogue doesn't keep. Every night, on or off, so pay switched on later doesn't start anybody's days again */
+const seeOnSale = (tx: FieldTx, orgId: string) => tx.execute(sql`update field_verify v set live_at = now() from product p where p.id = v.product_id and v.organization_id = ${orgId}::uuid and v.live_at is null and p.status = 'published'`)
 
 /** The bonus for a partner's first completed booking, to whoever earned the fee for that business */
 async function firstBookings(tx: FieldTx, orgId: string, eras: Eras, today: string) {
-  // The day a product is first seen on sale: the catalogue keeps none
-  await tx.execute(sql`update field_verify v set live_at = now() from product p where p.id = v.product_id and v.organization_id = ${orgId}::uuid and v.live_at is null and p.status = 'published'`)
   const sold = (await tx.execute(sql`
     select v.prospect_id, v.live_at, a.partner_organization_id as partner_id from field_verify v join product p on p.id = v.product_id join partnership a on a.id = p.partnership_id
     where v.organization_id = ${orgId}::uuid and v.live_at is not null
@@ -111,7 +117,8 @@ async function firstBookings(tx: FieldTx, orgId: string, eras: Eras, today: stri
 
 /** Works out every line not made yet, under the payout list's lock, which the caller holds: a second run finds nothing */
 export async function workOutScoutPay(tx: FieldTx, orgId: string, eras: Eras, today = new Date().toISOString().slice(0, 10)): Promise<number> {
-  if (!scoutPayIsOn(eras)) return 0
+  await seeOnSale(tx, orgId)
+  if (!scoutPayEver(eras)) return 0
   const earned = [...await fees(tx, orgId, eras), ...await months(tx, orgId, eras, today), ...await firstBookings(tx, orgId, eras, today)]
   if (!earned.length) return 0
   const to = await payees(tx, earned.map(e => e.scoutId))
@@ -125,12 +132,25 @@ export async function workOutScoutPay(tx: FieldTx, orgId: string, eras: Eras, to
 /** Every night, before businesses past their time are cleared, so what a scout earned for one is written down first */
 export async function runScoutPay(today?: string) {
   const eras = await scoutPayEras()
-  if (!scoutPayIsOn(eras)) return 0
   const org = await platformOrg()
   return await getAdminDB().transaction(async (tx) => {
     await lockPayoutList(tx)
     return await workOutScoutPay(tx, org.id, eras, today)
   })
+}
+
+/**
+ * Before somebody's account goes (`removeUserAccount()`): what they earned is
+ * written down while the records still say whose it was. True when this month
+ * already has the days that earn its base, which would go with them.
+ */
+export async function scoutPayBeforeRemoval(userId: string, today = new Date().toISOString().slice(0, 10)): Promise<boolean> {
+  const org = await platformOrg()
+  const eras = await scoutPayEras()
+  if (!scoutPayEver(eras)) return false
+  await runScoutPay(today)
+  const days = await getAdminDB().transaction(tx => fieldDays(tx, org.id, `${today.slice(0, 7)}-01`))
+  return monthsEarned(days.get(userId) ?? [], eras, nextMonth(today)).length > 0
 }
 
 /** The payout list's own lock (`lockList()` in layers/booking/server/utils/payoutList.ts, which reads this file) */
@@ -143,8 +163,8 @@ export async function waitingScoutPay(tx: FieldTx, orgId: string): Promise<Waiti
     .where(and(eq(scoutPayLine.organizationId, orgId), isNull(scoutPayLine.payoutId))).orderBy(scoutPayLine.onDate, scoutPayLine.createdAt, scoutPayLine.id).for('update') as WaitingLine[]
 }
 
-/** Puts lines on a payout still owed, and makes it come to what is on it. Its tax is worked out again by whoever calls */
+/** Puts lines on a payout still to pay (one whose transfer failed is owed again), and makes it come to what is on it. Its tax is worked out again by whoever calls */
 export async function putScoutPayOn(tx: FieldTx, payoutId: string, ids: string[]) {
   if (ids.length) await tx.update(scoutPayLine).set({ payoutId }).where(and(inArray(scoutPayLine.id, ids), isNull(scoutPayLine.payoutId)))
-  await tx.execute(sql`update payout set withheld_pesewas = 0, amount_pesewas = (select coalesce(sum(amount_pesewas), 0) from scout_pay_line where payout_id = ${payoutId}::uuid) where id = ${payoutId}::uuid and status = 'owed'`)
+  await tx.execute(sql`update payout set withheld_pesewas = 0, amount_pesewas = (select coalesce(sum(amount_pesewas), 0) from scout_pay_line where payout_id = ${payoutId}::uuid) where id = ${payoutId}::uuid and status in ('owed', 'failed')`)
 }

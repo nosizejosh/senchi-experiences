@@ -71,7 +71,7 @@ async function saveAccount() {
     <UAlert v-if="error" color="error" variant="subtle" title="This didn't load" :description="asApiError(error)?.data?.statusMessage ?? 'Try again in a moment.'" />
 
     <template v-else-if="data">
-      <UAlert v-if="!data.on" color="neutral" variant="subtle" icon="i-lucide-hand-coins" title="Scouts' pay is switched off" description="Nothing is worked out or put on the list. Pay scouts by hand until you switch it on below; it counts only what is earned from then." />
+      <UAlert v-if="!data.on" color="neutral" variant="subtle" icon="i-lucide-hand-coins" title="Scouts' pay is switched off" description="Nothing new earns anything here: pay scouts by hand for that until you switch it on below. Anything earned while it was on is still on this page and still joins the list, so don't pay that by hand too." />
 
       <UCard v-if="!data.people.length"><p class="text-sm text-muted">Nobody has earned anything yet. A line comes here the night after a scout earns it.</p></UCard>
       <UCard v-for="p in data.people" :key="p.id">

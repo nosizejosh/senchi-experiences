@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clawBackUntil, firstBookingEarns, joinPayout, monthsEarned, payLineWords, payOn } from '../../../layers/field/shared/utils/scoutPay'
+import { clawBackUntil, firstBookingEarns, joinPayout, monthsEarned, nextMonth, payLineWords, payOn, payOnThroughout } from '../../../layers/field/shared/utils/scoutPay'
 import { SCOUT_PAY_RULES, type ScoutPayRules } from '../../../layers/field/shared/utils/scoutPayRules'
 import { PDF_LINE, statementCsv, statementLines, type Statement } from '../../../layers/booking/shared/utils/payouts'
 import { checkRules, type RuleEra } from '../../../layers/shared/shared/utils/ruleSettings'
@@ -57,6 +57,21 @@ describe('when pay went on', () => {
   })
 })
 
+describe('switched off, and on again', () => {
+  const e = eras(['2027-02-10T12:00:00Z', { pay: 'off' }], ['2027-02-20T12:00:00Z', {}])
+  it('owes what was earned while it was on, and never what wasn\'t', () => {
+    expect(payOn(e, new Date('2027-02-10T11:00:00Z'))?.partnerPesewas).toBe(8_000)
+    expect(payOn(e, new Date('2027-02-15T11:00:00Z'))).toBeNull()
+    expect(monthsEarned(days('2027-02', 1, 21), e, '2027-03-01')).toEqual([])
+    expect(monthsEarned(days('2027-02', 1, 22), e, '2027-03-01').map(l => l.fieldDays)).toEqual([12, 12])
+  })
+  it('R22 has no number for a month it wasn\'t on all through', () => {
+    const month = (m: string) => ({ from: `${m}-01`, to: new Date(Date.parse(`${nextMonth(`${m}-01`)}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) })
+    expect(['2026-12', '2027-01', '2027-02', '2027-03'].map(m => payOnThroughout(e, month(m)))).toEqual([false, false, false, true])
+    expect(payOnThroughout(eras(['2027-02-10T12:00:00Z', { basePesewas: 50_000 }]), month('2027-02'))).toBe(true)
+  })
+})
+
 describe('a partner\'s first completed booking', () => {
   const b = { doneOn: '2027-04-10', feeOn: '2027-01-20', liveOn: '2027-02-28' }
   it('earns the bonus inside the days from the first day on sale, the last one with them', () => {
@@ -77,8 +92,15 @@ describe('what joins a payout', () => {
   it('takes a claw-back off with what was earned', () => {
     expect(joinPayout([l(8_000), l(-8_000), l(8_000)]).reduce((n, x) => n + x.amountPesewas, 0)).toBe(8_000)
   })
-  it('never falls below nothing: the second waits for the next', () => {
-    expect(joinPayout([l(-8_000), l(-8_000), l(10_000)])).toEqual([l(10_000), l(-8_000)])
+  it('pays nothing while they owe more than they earned: both wait, however small the fee is now', () => {
+    expect(joinPayout([l(-8_000), l(5_000)])).toEqual([])
+    expect(joinPayout([l(-8_000), l(-8_000), l(10_000)])).toEqual([])
+    const all = [l(-8_000), l(5_000), l(5_000)]
+    expect(joinPayout(all)).toEqual(all)
+  })
+  it('takes off an open payout what it covers, and what was earned waits with the rest', () => {
+    expect(joinPayout([l(-8_000), l(-8_000), l(5_000)], 9_000)).toEqual([l(-8_000)])
+    expect(joinPayout([l(-8_000), l(5_000)], 3_000)).toHaveLength(2)
   })
   it('makes no payout out of claw-backs alone, and takes them off one still open', () => {
     expect(joinPayout([l(-8_000)])).toEqual([])

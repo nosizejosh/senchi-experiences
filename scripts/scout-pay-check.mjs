@@ -12,6 +12,10 @@
  *   takes a payout below nothing; a paid one is left as it was;
  * - tax held back at the individuals' rate; pay now with its code; Mark paid;
  * - a business that is cleared leaves the line and takes its name;
+ * - switched off and on again; a transfer that failed; a booking whose refund
+ *   isn't settled; a second scout for a business whose first fee went back;
+ *   a scout whose account is deleted: each is owed once;
+ * - no one else on 82Brands' team reads what a scout is paid, in What happened;
  * - R22 from the same lines; no name in an event or the log;
  * - the page on a phone and a laptop, with axe.
  *
@@ -222,8 +226,15 @@ try {
     const bonus = (await lines(ama)).filter(l => l.kind === 'first_booking')
     check(bonus.length === 1 && bonus[0].amount === 10_000 && bonus[0].code === first, `GH₵100 for the first one, once (${bonus.map(b => b.code)})`)
     const old = await onSale(shop, 'shop')
-    await completed(old.slug, inDays(-3))
+    const before3 = await completed(old.slug, inDays(-3))
     await rung(shop)
+    // One sold before the scout came, whose refund isn't settled: the next one isn't the first
+    await completed(old.slug, inDays(-1))
+    const refund = (await one(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) SELECT gen_random_uuid(), b.organization_id, b.id, p.id, 100, 'admin', 'pending' FROM booking b JOIN payment p ON p.booking_id = b.id WHERE b.code = $1 LIMIT 1 RETURNING id`, [before3]))?.id
+    await q(`UPDATE field_verify SET fee_earned_at = now() - interval '2 days' WHERE id = $1`, [await round(shop)])
+    await build()
+    check(refund && !(await lines(kojo)).some(l => l.kind === 'first_booking'), 'while an earlier booking\'s refund isn\'t settled, the one after isn\'t the first')
+    await q(`DELETE FROM payment_refund WHERE id = $1`, [refund])
     await build()
     check(!(await lines(kojo)).some(l => l.kind === 'first_booking'), 'a partner who sold with us before their fee was earned gives no bonus')
 
@@ -292,6 +303,60 @@ try {
     await build()
     check((await owed(ama)).amountPesewas === 8_000, `it comes off the next: two fees less one (${(await owed(ama)).amountPesewas})`)
 
+    console.log('== a transfer that failed is still to pay')
+    await rung(await sent(ama, 'failing'))
+    await build()
+    p = await owed(ama)
+    await q(`UPDATE payout SET status = 'failed', failure = 'scout-pay-check' WHERE id = $1`, [p.id])
+    const onFailed = (await lines(ama)).filter(l => l.kind === 'partner' && l.payout === p.code).at(-1)
+    r = await take(onFailed.id)
+    check(r.json?.payout === p.code && (await one('SELECT amount_pesewas AS n FROM payout WHERE id = $1', [p.id])).n === p.amountPesewas - 8_000, `a fee on it comes off it before it is sent again (${r.json?.payout})`)
+
+    console.log('== switched off, and on again')
+    await rung(await sent(kojo, 'while-on'))
+    check((await put({ pay: 'off' })).status === 200, 'off')
+    const offAt = await sent(kojo, 'while-off')
+    await rung(offAt)
+    r = await build()
+    check(r.json.scoutLines === 1, `a fee earned while it was on still joins, off or not (${r.json.scoutLines})`)
+    check((await put({ pay: 'on' })).status === 200, 'on')
+    r = await build()
+    check(r.json.scoutLines === 0, `the one earned while it was off never does, and none joins twice (${r.json.scoutLines})`)
+
+    console.log('== two scouts, one business')
+    const same = `twice-${s}`
+    const falsePack = await sent(ama, same)
+    await rung(falsePack)
+    await build()
+    check((await take((await lines(ama)).filter(l => l.kind === 'partner').at(-1).id)).status === 200, 'the first scout\'s false pack: its fee goes back')
+    const truePack = await sent(kojo, same)
+    await q('UPDATE field_prospect p SET lat = f.lat, lng = f.lng FROM field_prospect f WHERE p.id = $1 AND f.id = $2', [truePack, falsePack])
+    await rung(truePack)
+    check(!!(await one('SELECT fee_earned_at AS at FROM field_verify WHERE id = $1', [await round(truePack)])).at, 'the second, who brought them properly, earns theirs')
+
+    console.log('== a scout whose account goes')
+    const leaver = Object.assign(await someone('leaver', '82brands', 'scout'), { name: 'leaver' })
+    const last = await sent(leaver, 'last')
+    await rung(last)
+    // The days that earn a base, all this month by the record's own clock: enough of them only by setting the number low
+    await put({ fieldDays: 1 })
+    const go = () => admin('POST', '/api/admin/users/remove', { userId: leaver.id, confirmEmail: leaver.email })
+    r = await go()
+    check(r.status === 409 && /month ends/.test(r.text), `one with this month's base earned isn't deleted yet (${r.status})`)
+    await put({ fieldDays: 12 })
+    r = await go()
+    const left = await one(`SELECT l.amount_pesewas AS n FROM scout_pay_line l JOIN affiliate a ON a.id = l.affiliate_id WHERE a.slug = $1`, [`s-${leaver.id}`])
+    check(r.status === 200 && left?.n === 8_000, `deleted the day their fee was earned, they are still owed it (${r.status}, ${left?.n})`)
+
+    console.log('== who reads it in What happened')
+    const paidOne = (await one(`SELECT p.id, p.code FROM payout p JOIN affiliate a ON a.id = p.affiliate_id WHERE a.scout_id = $1 AND p.status = 'paid' LIMIT 1`, [ama.id]))
+    // Codes are used again once a run has tidied up: only this one's
+    await q(`DELETE FROM activity_event WHERE subject_id = $1 AND at < $2`, [paidOne.code, started]).catch(() => {})
+    r = await staff.who('GET', '/api/org/activity?slug=82brands')
+    check(r.status === 200 && !r.text.includes(paidOne.code) && !r.text.includes(paidOne.id), `82Brands' own admin sees no scout's payout (${r.status})`)
+    const its = await q(`SELECT level FROM activity_event WHERE subject_id IN ($1, $2) AND at >= $3`, [paidOne.id, paidOne.code, started])
+    check(its.length && its.every(e => e.level === 'platform'), `each event of it is for sys-admins (${its.length})`)
+
     console.log('== a business that asks to be cleared')
     const gone = await sent(ama, 'gone')
     await rung(gone)
@@ -299,7 +364,7 @@ try {
     check(r.status === 200, `cleared the day its fee was earned (${r.status})`)
     const office = (await admin('GET', API)).json.people.find(x => x.name === `${NAME} ama`)
     check(office.lines.some(l => l.words === 'Verified partner: a business since cleared' && l.amountPesewas === 8_000) && !JSON.stringify(office).includes(`${NAME} gone`), 'its scout is still paid, and its name is gone')
-    check(office.takenBack === 2, 'the page counts the fees taken back')
+    check(office.takenBack === 4, `the page counts the fees taken back (${office.takenBack})`)
 
     console.log('== R22, from the same lines')
     await q(`UPDATE field_verify SET stage = 'passed', called_at = sent_at, tested_on = $2, tested_at = now(), ended_at = $3 WHERE prospect_id = ANY($1)`, [[boat, shop], inLast(20), `${inLast(20)}T12:00:00Z`])
@@ -354,7 +419,7 @@ finally {
   const gone = async (sql, params) => q(sql, params).catch(e => console.error(`left behind: ${e.message}`))
   if (taxWas) await withTwoStep(db, adminEmail, async () => { const t = (await admin('GET', '/api/admin/taxes')).json; await admin('PUT', '/api/admin/taxes', { settings: { ...t.settings, withholding: taxWas }, reason: 'scout-pay-check', basedOn: t.updatedAt }) })
   await gone(`UPDATE scout_pay_line SET payout_id = NULL, takes_back_id = NULL, kind = 'partner', why = NULL, amount_pesewas = 1, verify_id = NULL WHERE kind = 'claw_back' AND affiliate_id IN (SELECT id FROM affiliate WHERE scout_id = ANY($1))`, [users])
-  const theirs = (await q('SELECT id FROM affiliate WHERE scout_id = ANY($1)', [users])).map(x => x.id)
+  const theirs = (await q('SELECT id FROM affiliate WHERE scout_id = ANY($1) OR slug = ANY($2)', [users, users.map(u => `s-${u}`)])).map(x => x.id)
   await gone('DELETE FROM scout_pay_line WHERE affiliate_id = ANY($1)', [theirs])
   await gone('DELETE FROM payout_item WHERE booking_code = ANY($1)', [codes])
   await gone('DELETE FROM payout WHERE affiliate_id = ANY($1) OR partner_organization_id = ANY($2)', [theirs, partners])

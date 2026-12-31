@@ -261,3 +261,11 @@ Needs a scout with two packs waiting for their call (C1), and two-step sign-in o
 2. As a host's owner, open **Payouts**.
 
 **Expected:** 1: it isn't in the menu, and the page isn't found. 2: no scout is on the list.
+
+### D6. Off again, and on · 3 min · sysadmin
+**Steps:**
+1. Pass the call of another pack while pay is on. Then set **Work out scouts' pay** to **Off** and save. Read the note at the top.
+2. Tap **Build the list now**.
+3. Pass the call of one more pack while it is off. Switch pay on again, and build the list.
+
+**Expected:** 1: "Scouts' pay is switched off", and that anything earned while it was on still joins the list. 2: "1 line added to 1 payout": the fee earned while it was on. 3: "Nothing new was earned": that one was earned while it was off.

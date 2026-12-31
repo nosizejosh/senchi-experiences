@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray } from 'drizzle-orm'
 import { affiliate, payout, scoutPayLine } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -17,8 +17,8 @@ const refuse = (statusCode: number, statusMessage: string) => createError({ stat
 
 /**
  * Takes back the fee for one partner, once, inside the days the setting gives.
- * It comes off the payout still owed when there is enough on it, else the
- * next. A payout sent or paid never changes. The amount is the fee's own.
+ * It comes off a payout still to pay when there is enough on it (one whose
+ * transfer failed is still to pay), else the next. A payout sent or paid never changes. The amount is the fee's own.
  */
 export async function takeBackFee(by: string, lineId: string, given: { why: ClawBackWhy, expectPesewas: number, note: string | null }) {
   const { clawBackDays } = await rulesNow(SCOUT_PAY_RULES)
@@ -37,11 +37,12 @@ export async function takeBackFee(by: string, lineId: string, given: { why: Claw
     if (!back) throw refuse(409, 'This fee was taken back already.')
     // Mark paid and Pay now take the payout's row, not the list's lock: wait for it, and read what it is now
     const [open] = await tx.select({ id: payout.id, code: payout.code, amountPesewas: payout.amountPesewas }).from(payout)
-      .where(and(eq(payout.organizationId, fee.organizationId), eq(payout.affiliateId, fee.affiliateId), eq(payout.status, 'owed'))).for('update').limit(1)
-    const off = !!open && open.amountPesewas >= fee.amountPesewas
+      .where(and(eq(payout.organizationId, fee.organizationId), eq(payout.affiliateId, fee.affiliateId), inArray(payout.status, ['owed', 'failed']), gte(payout.amountPesewas, fee.amountPesewas)))
+      .orderBy(desc(eq(payout.status, 'owed')), desc(payout.createdAt)).for('update').limit(1)
+    const off = !!open
     if (off) {
       await putScoutPayOn(tx, open.id, [back.id])
-      await rewithholdAffiliate(tx, fee.affiliateId)
+      await rewithholdAffiliate(tx, fee.affiliateId, true)
     }
     await trace({ action: 'scout_pay.taken_back', userId: by, subject: { type: 'affiliate', id: fee.affiliateId }, facts: { line: fee.id, why: given.why, amountPesewas: fee.amountPesewas, ...(off ? { reference: open.code } : {}) }, words: { reason: given.note } }, tx)
     return { ok: true, payout: off ? open.code : null }

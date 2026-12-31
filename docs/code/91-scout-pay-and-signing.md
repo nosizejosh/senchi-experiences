@@ -21,7 +21,12 @@ Row-level security is on with no policy: only the server reads it.
 
 - the `field.scout-pay` job every night at 03:47 Accra time, before the 04:07 clear-out ([74](74-scouts.md)) and R22's measure at 06:37;
 - each build of the payout list;
-- a business cleared at its request, just before it goes.
+- a business cleared at its request, just before it goes;
+- an account being deleted (`scoutPayBeforeRemoval()`), which waits when this month's base is earned already.
+
+**Locks:** the payout list's first, then a business or a fee. `clear()` takes them in that order too.
+
+Off means nothing new is earned, not that nothing is owed: it stops only when pay was never on (`scoutPayEver()`), and each line asks for its own moment.
 
 **What was in force then** comes from the settings' history: `rulesEras()`, then `payOn(eras, when)`, which is null while pay was off. A fee goes by its moment, a day in the field by its day, a month by its last day. The eras are read before the transaction ([74](74-scouts.md)).
 
@@ -31,11 +36,11 @@ A completed booking is an affiliate's: `REFUND_ON_ITS_WAY`, `REFUND_STILL_OWED` 
 
 ## On the payout list
 
-A scout is an `affiliate` row with `scout_id`, `active` false and the slug `s-<user id>`, so `payout.affiliate_id` pays them and [38](38-payouts.md) holds as it is written. `addScoutPay()` in `payoutList.ts` is the one place they join it. `joinPayout()` chooses the lines: all that was earned, and claw-backs while the payout stays at nothing or above.
+A scout is an `affiliate` row with `scout_id`, `active` false and the slug `s-<user id>`, so `payout.affiliate_id` pays them and [38](38-payouts.md) holds as it is written. `addScoutPay()` in `payoutList.ts` is the one place they join it. `joinPayout()` chooses the lines: all of them, or none of what was earned while more was taken back than that.
 
 What tells a scout's payout from an affiliate's is a line of theirs, not `scout_id`: that goes null when the person is deleted. `listPayouts()`, `payoutItems()` and `affiliateStatement()` take `{ scouts }`, true only for a sys-admin. The affiliates' page and `saveAffiliate()` leave scouts out.
 
-**Whose list:** the platform organisation's. `requirePayoutAccess()` (`layers/booking/server/utils/payoutAccess.ts`) opens it to a sys-admin; to anyone else it is still "not a host". Every payout route uses it. System → Scouts' pay draws it with `<PayoutsBoard scouts>`.
+**Whose list:** the platform organisation's. `requirePayoutAccess()` (`layers/booking/server/utils/payoutAccess.ts`) opens it to a sys-admin; to anyone else it is still "not a host". The payout list, a payout, its lines, building, paying, checking and the statement use it; `account`, `recipients` and `shares`, which are a host's own settings, keep `requireHostAccess()`. A scout's payout's events are traced at `platform` level (`levelOf()`), so the platform organisation's own What happened leaves them out. System → Scouts' pay draws it with `<PayoutsBoard scouts>`.
 
 ## Routes (sys-admins)
 
@@ -48,7 +53,7 @@ What tells a scout's payout from an affiliate's is a line of theirs, not `scout_
 
 ## R22
 
-`triedAndSpent()` and `triedBehind()` (`server/utils/scoutPayMeasure.ts`) count for `costPerTestedExperience()` and for the control room's list, by the same rules (D504). It is worked out again each night, so a late day in the field or a claw-back puts a past month right.
+`triedAndSpent()` and `triedBehind()` (`server/utils/scoutPayMeasure.ts`) count for `costPerTestedExperience()` and for the control room's list, by the same rules (D504). It is worked out again each night, so a late day in the field puts a past month right. A claw-back counts in the month it is made. No number unless `payOnThroughout()` the month.
 
 ## To change something
 

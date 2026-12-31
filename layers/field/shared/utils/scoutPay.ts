@@ -19,6 +19,12 @@ export function payOn(eras: Eras, at: string | Date): ScoutPayRules | null {
   return r.pay === 'on' ? r : null
 }
 
+/** Was pay on for every moment of these days? */
+export const payOnThroughout = (eras: Eras, d: { from: string, to: string }) =>
+  !!payOn(eras, new Date(`${d.from}T00:00:00Z`)) && eras.every(e => !e.from || e.rules.pay === 'on' || e.from < new Date(`${d.from}T00:00:00Z`) || e.from > endOf(d.to))
+
+/** The first day of the month after a day's */
+export const nextMonth = (day: string) => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 1)).toISOString().slice(0, 10)
 const monthEnd = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10)
 
 export interface MonthEarned { kind: 'base' | 'transport', onDate: string, amountPesewas: number, fieldDays: number }
@@ -55,16 +61,17 @@ export function firstBookingEarns(b: { doneOn: string, feeOn: string, liveOn: st
 export const clawBackUntil = (onDate: string, days: number) => new Date(Date.parse(`${onDate}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 
 /**
- * Which of a scout's lines join a payout that has `already` on it: everything
- * earned, and what is taken back, the oldest first, while the payout never
- * falls below nothing. The rest is taken off the one after.
+ * Which of a scout's lines join a payout that has `already` on it. All of
+ * them, when what was earned covers what is taken back. When it doesn't yet,
+ * what was earned waits with it, or they would be paid while they owe; only a
+ * claw-back an open payout already covers comes off it. Never below nothing.
  */
 export function joinPayout<T extends { amountPesewas: number }>(lines: T[], already = 0): T[] {
-  const earned = lines.filter(l => l.amountPesewas > 0)
-  let left = already + earned.reduce((n, l) => n + l.amountPesewas, 0)
-  const back = lines.filter(l => l.amountPesewas < 0 && left + l.amountPesewas >= 0 && ((left += l.amountPesewas), true))
-  // With nothing earned and nothing open there is no payout to take it off
-  return earned.length || already > 0 ? [...earned, ...back] : []
+  const total = already + lines.reduce((n, l) => n + l.amountPesewas, 0)
+  // Nothing open and nothing left over: no payout is made for it
+  if (already > 0 ? total >= 0 : total > 0) return lines
+  let left = already
+  return lines.filter(l => l.amountPesewas < 0 && left + l.amountPesewas >= 0 && ((left += l.amountPesewas), true))
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']

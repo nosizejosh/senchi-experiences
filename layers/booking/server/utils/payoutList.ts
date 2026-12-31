@@ -12,7 +12,7 @@ import { blockedOn, creditPayout } from './splitCheckout'
 import { getCodeSettings } from './codeSettings'
 import { chargesOn, chargeSubscriptions, takeSubscription } from './hostCharges'
 import { hostBlockedOn, ownStops } from './hostStops'
-import { putScoutPayOn, scoutPayEras, scoutPayIsOn, waitingScoutPay, workOutScoutPay } from '../../../field/server/utils/scoutPay'
+import { putScoutPayOn, scoutPayEras, scoutPayEver, waitingScoutPay, workOutScoutPay } from '../../../field/server/utils/scoutPay'
 import { scoutPayLines } from '../../../field/server/utils/scoutPayRead'
 import { joinPayout } from '../../../field/shared/utils/scoutPay'
 import { accraDate, listWeek, owedFor } from '../../shared/utils/payouts'
@@ -409,12 +409,13 @@ async function addAffiliateEarnings(tx: Tx, o: { orgId: string | null, today: st
 /**
  * Adds scouts' pay to the platform organisation's list (#1107, D503), under
  * the list's lock: first works out what is new, then puts each scout's lines
- * on their open payout there, or a new one. What was taken back comes off as
- * far as the payout goes, and the rest off the next. Nothing while it is off.
+ * on their open payout there, or a new one. What was taken back comes off it;
+ * until they have earned that much, nothing is paid (`joinPayout()`). Nothing
+ * until it has once been switched on.
  */
 async function addScoutPay(tx: Tx, o: { orgId: string | null, today: string, weekOf: string, eras: Awaited<ReturnType<typeof scoutPayEras>> }) {
   const none = { payouts: [] as string[], lines: 0 }
-  if (!scoutPayIsOn(o.eras)) return none
+  if (!scoutPayEver(o.eras)) return none
   const [org] = await tx.select({ id: organization.id }).from(organization).where(eq(organization.isPlatform, true)).limit(1)
   if (!org || (o.orgId && o.orgId !== org.id)) return none
   await workOutScoutPay(tx, org.id, o.eras, o.today)
@@ -619,6 +620,12 @@ export class PayoutError extends Error {
 }
 
 /** The payout, if it is this host's (404 otherwise, before anything else is said about it) */
+/** Whose events a payout's are: what a scout is paid is for sys-admins, never the platform organisation's own team (D503) */
+async function levelOf(id: string): Promise<{ level?: 'platform' }> {
+  const [r] = await getAdminDB().select({ scout: isScouts }).from(payout).where(eq(payout.id, id)).limit(1)
+  return r?.scout ? { level: 'platform' } : {}
+}
+
 export async function oneOf(orgId: string, id: string) {
   const [p] = await getAdminDB().select().from(payout).where(and(eq(payout.id, id), eq(payout.organizationId, orgId))).limit(1)
   if (!p) throw new PayoutError(404, 'Payout not found')
@@ -644,7 +651,7 @@ export async function markPaid(orgId: string, id: string, o: { reference: string
   if (!done) {
     throw new PayoutError(409, p.status === 'paid' ? 'This payout is already paid.' : leftToPay(p) !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before marking it paid.' : `A payout that is ${p.status.replace('_', ' ')} can't be marked paid by hand.`)
   }
-  await trace({ action: 'payout.marked_paid', userId: o.by, subject: { type: 'payout', id: p.code }, facts: { amountPesewas: p.amountPesewas, withheldPesewas: p.withheldPesewas, splitPesewas: p.splitPesewas, chargePesewas: p.chargePesewas, sentPesewas: leftToPay(p), reference: o.reference } })
+  await trace({ ...await levelOf(id), action: 'payout.marked_paid', userId: o.by, subject: { type: 'payout', id: p.code }, facts: { amountPesewas: p.amountPesewas, withheldPesewas: p.withheldPesewas, splitPesewas: p.splitPesewas, chargePesewas: p.chargePesewas, sentPesewas: leftToPay(p), reference: o.reference } })
   return { code: p.code, status: 'paid' as const }
 }
 
@@ -704,7 +711,7 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
   // Only while it is still this attempt, still sending: a notice or a check that settled it first wins
   await getAdminDB().update(payout).set({ status, transferCode: r.providerTxId, failure })
     .where(and(eq(payout.id, id), eq(payout.status, 'sending'), eq(payout.reference, reference)))
-  await trace({ action: 'payout.sent', userId: o.by, subject: { type: 'payout', id: p.code }, outcome: status === 'failed' ? 'failure' : 'pending', facts: { amountPesewas: p.amountPesewas, reference, status, transferCode: r.providerTxId, failure } })
+  await trace({ ...await levelOf(id), action: 'payout.sent', userId: o.by, subject: { type: 'payout', id: p.code }, outcome: status === 'failed' ? 'failure' : 'pending', facts: { amountPesewas: p.amountPesewas, reference, status, transferCode: r.providerTxId, failure } })
   return { code: p.code, status, failure }
 }
 
@@ -714,7 +721,7 @@ export async function approvePayout(orgId: string, id: string, o: { otp?: string
   const p = await oneOf(orgId, id)
   if (p.status !== 'awaiting_otp' || !p.transferCode) throw new PayoutError(409, 'This payout is not waiting for a code.')
   const r = o.resend ? await service.resendOtp('GH', p.transferCode) : await service.finalizeOtp('GH', p.transferCode, o.otp!)
-  await trace({ action: o.resend ? 'payout.otp_resent' : 'payout.otp_finalize', userId: o.by, subject: { type: 'payout', id: p.code }, outcome: r.success ? 'success' : 'failure', facts: { status: r.status, error: r.error ? safeSubject(r.error) : undefined } })
+  await trace({ ...await levelOf(id), action: o.resend ? 'payout.otp_resent' : 'payout.otp_finalize', userId: o.by, subject: { type: 'payout', id: p.code }, outcome: r.success ? 'success' : 'failure', facts: { status: r.status, error: r.error ? safeSubject(r.error) : undefined } })
   if (!r.success) throw new PayoutError(r.status === 'disabled' ? 409 : 400, r.error ? safeSubject(r.error) : 'Paystack did not accept that code.')
   if (!o.resend) {
     await getAdminDB().update(payout).set({ status: 'sending' }).where(and(eq(payout.id, id), eq(payout.status, 'awaiting_otp')))
@@ -755,7 +762,7 @@ export async function checkPayout(orgId: string | null, id: string, by: string |
       if (next.status === 'failed' || (next.status === 'sending' && next.failure)) {
         await raiseAttention({ kind: 'payout_problem', key: `payout_problem:${p.code}:${t.status}:${p.reference}`, reference: p.code, amountPesewas: p.amountPesewas, detail: next.failure ?? 'A payout transfer needs a look.' })
       }
-      await trace({ action: `payout.${next.status}`, userId: by ?? undefined, subject: { type: 'payout', id: p.code }, outcome: next.status === 'failed' ? 'failure' : 'success', facts: { amountPesewas: p.amountPesewas, paystack: t.status, failure: next.failure } })
+      await trace({ ...await levelOf(p.id), action: `payout.${next.status}`, userId: by ?? undefined, subject: { type: 'payout', id: p.code }, outcome: next.status === 'failed' ? 'failure' : 'success', facts: { amountPesewas: p.amountPesewas, paystack: t.status, failure: next.failure } })
       return { code: p.code, status: next.status, failure: next.failure }
     }
   }
@@ -897,7 +904,7 @@ export async function sweepStuckPayouts() {
   const stuck = await getAdminDB().select({ code: payout.code, amountPesewas: payout.amountPesewas, reference: payout.reference }).from(payout)
     .where(and(eq(payout.status, 'sending'), sql`${payout.sentAt} < now() - interval '30 minutes'`)).limit(50)
   for (const s of stuck) {
-    await raiseAttention({ kind: 'payout_problem', key: `payout_stuck:${s.reference}`, reference: s.code, amountPesewas: s.amountPesewas, detail: `Payout ${s.code} has been sending for over 30 minutes. Tap Check with Paystack on Back office → Payouts; don't pay it again by hand until Paystack says it failed.` })
+    await raiseAttention({ kind: 'payout_problem', key: `payout_stuck:${s.reference}`, reference: s.code, amountPesewas: s.amountPesewas, detail: `Payout ${s.code} has been sending for over 30 minutes. Tap Check with Paystack on Back office → Payouts, or System → Scouts' pay for a scout's; don't pay it again by hand until Paystack says it failed.` })
   }
   return stuck.length
 }
