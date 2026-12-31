@@ -22,6 +22,8 @@ cp CLAUDE.md /tmp/review-<n>/
 cp docs/decisions/D<n1>-*.md docs/decisions/D<n2>-*.md /tmp/review-<n>/   # D214 onward; older ones: awk '/— D(<n>):/{p=1;print;next} /^## /{p=0} p' docs/decisions.md
 ```
 
+For a reviewer to run tests in a worktree of its own, link both `node_modules` and `.nuxt` into it: without `.nuxt` no Vitest file starts (#1111).
+
 Add the `docs/code/` pages the change touches. Nothing from the chat: no summary of what you meant, and no list of what you already checked.
 
 ## 2. Two axes, two reviewers, in parallel
@@ -73,6 +75,21 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A yes that opens more than it was given for: one signature, date or setting, and every product, version or partner behind it. (#1105: one signed agreement let all of a partner's products on sale, and the lawyer's yes covered words not yet written.)
   - A new link that is a key: the access log's mask (`server/middleware/0.common.ts`), the guest worker's kept pages (`pwa-options.ts`) and `no-store`. (#1105: missing from all three; #1383 has the older links.)
   - A record made final by hand (countersigned, paid out): what does it read outside its lock just before? Hold that row from another connection. (#1105: a price saved that moment wasn't seen.)
+  - Something kept "for N days" and touched again on a repeat: which of its dates does the deleting look at, and what kept from the first time outlives what the privacy notice says? (#1111: asking again each month moved one date on, and the first day and the code stayed for good.)
+  - Nobody is told what fewer than N people did: try one person who says it three ways, in two places, and with a booking beside it. A total that adds two sources up counts one person twice. (#1111)
+  - Words read for what somebody wants: a "no" before a list covers the whole list, and "can't wait" isn't one. (#1111: "no fishing, hiking or swimming" asked for two of them.)
+  - Before storing somebody's words, ask whether something of ours would do: a topic from our own list, a count. (#1111: two words of a search could be a name; rules to keep names out leaked, and a fixed list needed none.)
+  - A line that shows a limit holds back: on the build with the limit taken out, does it fail for that reason? Planted rows can fill the list by themselves. (#1111: "waits when there is no room" passed both ways.)
+  - A check's tidying up works after a run that failed, too: by its own names, not only the ids it knows. (#1111: a red run added a row twice, the tidying stopped on it, and the next check failed for no reason of its own.)
+  - A refusal that depends on something the first answer clears: answer, then change the answer. (#1110: a spotter's own number left the tip with any answer, so "their own business" could be put right to "new" and was paid.)
+  - "Once for each of these", where these can be put together or kept apart later: pay one, join it to another, look again, separate them, look again. (#1110: two tips about one place each earned its first booking.)
+  - A switch that goes off while money or a message is half way: what ends what had begun? (#1110: a reward on a payout nobody had paid could then be neither paid nor given another way.)
+  - Forgetting somebody: follow the value to every place it was copied to, and do whatever would still make something for them. (#1110: the number was in the atlas too, and an answer given afterwards made a card nobody could receive.)
+  - The fix itself: a second way to earn, pass or be let in is new behaviour. Who else does it let in? (#1110: widening when a fee is earned paid it for places nobody had brought.)
+  - A task that is about whoever is due, not about a number that comes back: somebody new is due before anyone sees the last ones done. Do they get a task, or wait behind it? (#1099: the check's first run found a guest who would have waited two weeks.)
+  - Something claimed now and sent later is judged again as it goes. For each thing asked again, say what a change meanwhile should do: a yes taken back stops it, a setting changed doesn't, and the switch is asked before it is claimed too, not only as it is sent. (#1099: a yes given after the rule was off used up the guests' year and sent nothing.)
+  - A record matched by one of several contacts (phone or email) and then written to: whose answer changes? (#1347: somebody else's yes to offers, by a shared email.)
+  - A check that starts its own server leaves every table the next check reads as it found it, rows known by another id among them. Run the next check in the smoke test after it. (#1099: a STOP left under Meta's id failed `whatsapp-check.mjs`.)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
