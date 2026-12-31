@@ -107,7 +107,7 @@ self.addEventListener('sync', (event) => {
   if (event.tag === TAG) event.waitUntil(self.navigator.locks ? self.navigator.locks.request(TAG, send) : send())
 })
 
-const holds = (held, later) => held === 'add' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
+const holds = (held, later) => held === 'add' || held === 'place' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
 const isLater = status => status === 401 || status === 403 || status === 408 || status === 425 || status === 429 || status >= 500
 const FAILS_IN_A_ROW = 3
 
@@ -193,12 +193,20 @@ async function send() {
     const tx = db.transaction(['queue', 'photos', 'stuck', 'home'], 'readwrite')
     tx.objectStore('queue').delete(e.seq)
     if (taken && e.kind === 'photo') tx.objectStore('photos').delete(e.send.photo.id)
-    if (view) {
+    // The starter place it settled leaves the list, and a place of ours joins its own (#1306)
+    const settled = taken ? e.kind === 'starter-gone' ? e.prospect : (e.kind === 'add' || e.kind === 'place') && e.send.body.starter : null
+    const place = e.kind === 'place' || e.kind === 'place-again'
+    if (view || settled) {
       const homes = tx.objectStore('home')
       const r = homes.get(e.slug)
       r.onsuccess = () => {
         const kept = r.result
-        if (kept && kept.home.user === e.user) homes.put({ ...kept, home: { ...kept.home, prospects: [view, ...kept.home.prospects.filter(p => p.id !== view.id)] } })
+        if (!kept || kept.home.user !== e.user) return
+        const home = { ...kept.home }
+        if (settled && home.starter) home.starter = home.starter.filter(s => s.id !== settled)
+        if (view && place) home.ours = [view, ...(home.ours || []).filter(p => p.id !== view.id)]
+        else if (view && e.kind !== 'starter-gone') home.prospects = [view, ...home.prospects.filter(p => p.id !== view.id)]
+        homes.put({ ...kept, home })
       }
     }
     if (!taken) tx.objectStore('stuck').put({ seq: e.seq, slug: e.slug, user: e.user, entry: e, said: answer.statusMessage || 'We couldn\'t take this one.', reason: about.reason || '', now: about.now || null, theirs: about.prospect || null })

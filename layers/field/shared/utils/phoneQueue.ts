@@ -7,9 +7,12 @@
  * the two together.
  */
 import { emptyPack, PACK_KINDS, PACK_MODES, PACK_OUTINGS, packDayWords, noticeWords, rateWords, type FieldPhotoView, type PackFields } from './packs'
+import type { GoneWhy, OurPlaceView, PlaceUse, StarterView } from './starter'
 import { categoryName, FIRST_CATEGORIES, pinWords, statusAfter, VISIT_OUTCOMES, type Pin, type ProspectInput, type ProspectView, type ProspectVisit, type ScoutCategory, type VisitOutcome } from './scouts'
 
-export type AddInput = ProspectInput & { id: string, foundAt: string }
+export type AddInput = ProspectInput & { id: string, foundAt: string, /** The starter place it was (#1306) */ starter?: string | null }
+/** What a scout saw standing at a place that goes on our map (#1306) */
+export interface PlaceSaid { use: string, name: string, lat: number, lng: number, provedAt: string }
 interface Sent { method: 'POST' | 'PATCH' | 'DELETE', /** After /api/scout/<organisation>/ */ path: string }
 export type Doing =
   | { kind: 'add', send: Sent & { body: AddInput } }
@@ -22,6 +25,10 @@ export type Doing =
   /** `seen`: the last time we sent it back that the scout had read, so a send that arrives late never hides a newer one (#1106). Missing from one kept before that */
   | { kind: 'send', send: Sent & { body?: { seen: string | null } } }
   | { kind: 'back', send: Sent }
+  /** A place proved, one of ours checked again, and a starter place that isn't one to keep (#1306). `prospect` is then the place's id */
+  | { kind: 'place', send: Sent & { body: PlaceSaid & { id: string, starter: string | null } } }
+  | { kind: 'place-again', send: Sent & { body: PlaceSaid } }
+  | { kind: 'starter-gone', send: Sent & { body: { why: GoneWhy } } }
 export type QueueKind = Doing['kind']
 /** `seq` is its place in the order, given by the phone's store; one put right keeps its place */
 export type Queued = Doing & { seq: number, slug: string, user: string, at: string, prospect: string, name: string }
@@ -39,16 +46,19 @@ export const DO = {
   photo: (id: string, photo: FieldPhotoView): Doing => ({ kind: 'photo', send: { method: 'POST', path: `${P(id)}/photos`, photo } }),
   photoOff: (id: string, photo: FieldPhotoView): Doing => ({ kind: 'photo-off', send: { method: 'DELETE', path: `${P(id)}/photos/${photo.id}`, photo } }),
   send: (id: string, seen: string | null): Doing => ({ kind: 'send', send: { method: 'POST', path: `${P(id)}/pack/send`, body: { seen } } }),
-  back: (id: string): Doing => ({ kind: 'back', send: { method: 'POST', path: `${P(id)}/pack/take-back` } })
+  back: (id: string): Doing => ({ kind: 'back', send: { method: 'POST', path: `${P(id)}/pack/take-back` } }),
+  place: (body: PlaceSaid & { id: string, starter: string | null }): Doing => ({ kind: 'place', send: { method: 'POST', path: 'places', body } }),
+  placeAgain: (id: string, body: PlaceSaid): Doing => ({ kind: 'place-again', send: { method: 'PATCH', path: `places/${id}`, body } }),
+  starterGone: (id: string, why: GoneWhy): Doing => ({ kind: 'starter-gone', send: { method: 'POST', path: `starter/${id}/gone`, body: { why } } })
 }
 
 /**
  * Whether something held up holds up a later thing done to the same prospect:
- * one not added holds everything; two changes to the same kind of thing stay
+ * one not added, or a place not proved, holds everything; two changes to the same kind of thing stay
  * in order; a pack is never sent while a part of it is held up; and nothing
  * done to a pack goes ahead of sending it or taking it back.
  */
-export const holds = (held: QueueKind, later: QueueKind) => held === 'add' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
+export const holds = (held: QueueKind, later: QueueKind) => held === 'add' || held === 'place' || later === 'send' || (held === later && held !== 'photo') || ((held === 'send' || held === 'back') && ['back', 'pack', 'photo', 'photo-off'].includes(later))
 
 /** Answers that mean "later", not "no": no signal to speak of, signed out, too many at once, or us being down */
 export type Delivered = /** Taken, or nothing left to send */ 'done' | /** Refused, and kept for the scout to settle */ 'refused' | /** Not now: this one waits, the rest go on */ 'held' | /** Nothing gets through */ 'stop'
@@ -107,6 +117,24 @@ export function withWaiting(list: ProspectView[], queue: Queued[]): ShownProspec
   return [...added.map(id => out.get(id)!), ...[...out.values()].filter(p => !added.includes(p.id))]
 }
 
+/** The starter place this settles, if any */
+export const starterOf = (e: Doing & { prospect: string }): string | null =>
+  e.kind === 'starter-gone' ? e.prospect : e.kind === 'add' || e.kind === 'place' ? e.send.body.starter ?? null : null
+
+/** What is left to check, and ours, with everything still on the phone done to them */
+export function placesWithWaiting(starter: StarterView[], ours: OurPlaceView[], queue: Queued[]): { starter: StarterView[], ours: Array<OurPlaceView & { waiting?: boolean }> } {
+  const settled = new Set(queue.map(starterOf))
+  const out = new Map<string, OurPlaceView & { waiting?: boolean }>(ours.map(p => [p.id, p]))
+  for (const e of queue) {
+    if (e.kind !== 'place' && e.kind !== 'place-again') continue
+    const was = out.get(e.prospect)
+    if (!was && e.kind === 'place-again') continue
+    const { use, name, lat, lng, provedAt } = e.send.body
+    out.set(e.prospect, { id: e.prospect, areaId: was?.areaId ?? '', use: use as PlaceUse, name, lat, lng, provedAt, waiting: true })
+  }
+  return { starter: starter.filter(s => !settled.has(s.id)), ours: [...out.values()] }
+}
+
 /* ---- an answer in words, to show what clashed ---- */
 const LABELS: Record<string, string> = { name: 'Name', category: 'What they offer', lat: 'Pin', lng: 'Pin', contactName: 'Who to ask for', contactPhone: 'Phone', note: 'Note', kind: 'What a guest buys', bookingMode: 'How it\'s booked', outing: 'Water or tour', rates: 'What they charge', included: 'What\'s included', days: 'Days', places: 'Places', noticeHours: 'Notice', meeting: 'Where guests meet', meetingNote: 'What to look for' }
 const lookup = (list: Record<string, string | { label: string }>, v: unknown) => { const x = list[String(v)]; return typeof x === 'string' ? x : x?.label }
@@ -150,7 +178,8 @@ export function withoutClash(s: Stuck): Queued | null {
 
 const WHAT: Record<QueueKind, (name: string) => string> = {
   'add': n => `${n} wasn't added`, 'change': n => `Your change to ${n} wasn't saved`, 'visit': n => `Your visit to ${n} wasn't saved`, 'pack': n => `Your change to ${n}'s pack wasn't saved`,
-  'photo': n => `A photo of ${n} wasn't saved`, 'photo-off': n => `A photo of ${n} wasn't taken off`, 'send': n => `${n}'s pack wasn't sent`, 'back': n => `${n}'s pack wasn't taken back`
+  'photo': n => `A photo of ${n} wasn't saved`, 'photo-off': n => `A photo of ${n} wasn't taken off`, 'send': n => `${n}'s pack wasn't sent`, 'back': n => `${n}'s pack wasn't taken back`,
+  'place': n => `${n} isn't on our map yet`, 'place-again': n => `Your check of ${n} wasn't saved`, 'starter-gone': n => `${n} wasn't taken off the list`
 }
 export const stuckTitle = (e: Queued) => e.kind === 'visit' ? `${WHAT.visit(e.name)} (${VISIT_OUTCOMES[e.send.body.outcome].label.toLowerCase()})` : WHAT[e.kind](e.name)
 

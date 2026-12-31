@@ -2,7 +2,7 @@
 /** Setting a pin (#1103, D443): where the phone is, or one pasted from Google Maps. The phone's own position needs no signal */
 import { parsePin, type Pin } from '../../shared/utils/scouts'
 
-defineProps<{ /** What the place is called, once there is a pin */ words: string, off?: boolean }>()
+const props = defineProps<{ /** What the place is called, once there is a pin */ words: string, off?: boolean, /** Only where the phone is: a place is proved by standing there (#1306) */ here?: boolean }>()
 const pin = defineModel<Pin | null>({ required: true })
 /** How sure the phone is, in metres; null for a pin that was pasted or kept */
 const within = ref<number | null>(null)
@@ -10,9 +10,10 @@ const finding = ref(false)
 const problem = ref('')
 const pasting = ref(false)
 const pasted = ref('')
+const orPaste = props.here ? '.' : ', or paste the pin.'
 function locate() {
   problem.value = ''
-  if (!('geolocation' in navigator)) { problem.value = 'This phone can\'t say where it is. Paste the pin instead.'; pasting.value = true; return }
+  if (!('geolocation' in navigator)) { problem.value = props.here ? 'This phone can\'t say where it is, so it can\'t prove a place.' : 'This phone can\'t say where it is. Paste the pin instead.'; pasting.value = !props.here; return }
   finding.value = true
   navigator.geolocation.getCurrentPosition((p) => {
     pin.value = { lat: p.coords.latitude, lng: p.coords.longitude }
@@ -21,7 +22,7 @@ function locate() {
     finding.value = false
   }, (e) => {
     finding.value = false
-    problem.value = e.code === e.PERMISSION_DENIED ? 'Your phone isn\'t sharing where you are. Allow location for this site, or paste the pin.' : 'I couldn\'t find you. Step into the open and try again, or paste the pin.'
+    problem.value = e.code === e.PERMISSION_DENIED ? 'Your phone isn\'t sharing where you are. Allow location for this site' + orPaste : 'I couldn\'t find you. Step into the open and try again' + orPaste
   }, { enableHighAccuracy: true, timeout: 30_000, maximumAge: 0 })
 }
 function usePasted() {
@@ -46,7 +47,8 @@ function usePasted() {
       <label class="field"><span>Pin from Google Maps</span><input v-model="pasted" type="text" inputmode="text" autocomplete="off" placeholder="6.20361, 0.08912"></label>
       <button type="button" class="wide mt" @click="usePasted">Use this pin</button>
     </div>
-    <button type="button" class="link" @click="pasting = !pasting; problem = ''">{{ pasting ? 'Use where I am' : 'I\'m not there now: paste a pin' }}</button>
+    <p v-if="here && within != null && within > 100" class="problem" role="status">Your phone isn't sure enough where you are. Stand in the open and tap Again.</p>
+    <button v-if="!here" type="button" class="link" @click="pasting = !pasting; problem = ''">{{ pasting ? 'Use where I am' : 'I\'m not there now: paste a pin' }}</button>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
   </div>
 </template>

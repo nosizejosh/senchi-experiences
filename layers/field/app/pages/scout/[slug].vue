@@ -10,17 +10,18 @@
  */
 import { emptyPack, sameAnswer, type FieldPhotoKind, type FieldPhotoView, type PackFields, type PackItemKey } from '../../../shared/utils/packs'
 import { changedAnswers, DO, overClash, withoutClash, type ShownProspect, type Stuck } from '../../../shared/utils/phoneQueue'
-import { categoryName, FIRST_CATEGORIES, PROSPECT_STATUSES, type ProspectFields, type ProspectInput, type ProspectStatus, type VisitOutcome } from '../../../shared/utils/scouts'
+import { categoryName, FIRST_CATEGORIES, PROSPECT_STATUSES, type ProspectFields, type ProspectInput, type ProspectStatus, type Pin, type VisitOutcome } from '../../../shared/utils/scouts'
+import type { GoneWhy, OurPlaceView, PlaceUse, StarterView } from '../../../shared/utils/starter'
 
 definePageMeta({ layout: 'host', auth: false })
 const slug = String(useRoute().params.slug ?? '').toLowerCase()
 if (!/^[a-z0-9-]{1,60}$/.test(slug)) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
-const { home, queue, stuck, others, unsent, prospects, state, held, act, photoOff, sendAgain, takeOff } = useScoutPhone(slug)
+const { home, queue, stuck, others, unsent, prospects, places, state, held, act, photoOff, sendAgain, takeOff } = useScoutPhone(slug)
 const said = ref('')
 const today = ref('')
 
 /* ---- which screen: kept in the phone's own history, so Back goes back one screen and never out of the app ---- */
-type Screen = { at: 'list' | 'help' | 'add' | 'prospect' | 'visit' | 'change' | 'pack', id?: string, item?: PackItemKey, stuck?: number }
+type Screen = { at: 'list' | 'help' | 'add' | 'prospect' | 'visit' | 'change' | 'pack' | 'near' | 'starter' | 'place', /** A prospect's, a starter place's (with `add` too), or one of ours' */ id?: string, ours?: boolean, item?: PackItemKey, stuck?: number }
 const LIST: Screen = { at: 'list' }
 const screen = shallowRef<Screen>(LIST)
 async function go(to: Screen) {
@@ -45,7 +46,30 @@ const shown = computed(() => prospects.value.find(p => p.id === screen.value.id)
 const seen = shallowRef<ShownProspect | null>(null)
 watch(screen, () => { seen.value = shown.value }, { flush: 'sync' })
 // Opened again on a screen, or its prospect is gone: the list, until there is one to show
-const at = computed(() => !['list', 'help', 'add'].includes(screen.value.at) && !shown.value && screen.value.stuck == null ? 'list' : screen.value.at)
+const at = computed(() => {
+  const s = screen.value
+  if (s.at === 'starter') return start.value ? s.at : 'near'
+  if (s.at === 'place') return s.id && !start.value && !again.value ? 'near' : s.at
+  return !['list', 'help', 'add', 'near'].includes(s.at) && !shown.value && s.stuck == null ? 'list' : s.at
+})
+
+/* ---- places to check, and ours (#1306) ---- */
+const me = ref<Pin | null>(null)
+const nearTab = ref<'check' | 'ours'>('check')
+const nearUse = ref<PlaceUse | ''>('')
+// As it was when the screen opened: one another scout settles meanwhile doesn't close the form they are filling in
+const start = shallowRef<StarterView | null>(null)
+const again = shallowRef<OurPlaceView | null>(null)
+watch(screen, (s) => {
+  start.value = s.id && !s.ours ? places.value.starter.find(p => p.id === s.id) ?? null : null
+  again.value = s.id && s.ours ? places.value.ours.find(p => p.id === s.id) ?? null : null
+}, { flush: 'sync', immediate: true })
+function savePlace(f: Pin & { name: string, use: PlaceUse }) {
+  const said = { ...f, provedAt: new Date().toISOString() }
+  const id = again.value?.id ?? crypto.randomUUID()
+  return keep(() => act({ id, name: f.name }, [again.value ? DO.placeAgain(id, said) : DO.place({ ...said, id, starter: start.value?.id ?? null })]), again.value ? `${f.name} is checked.` : `${f.name} is on our map.`, start.value ? 2 : 1)
+}
+const placeGone = (why: GoneWhy) => keep(() => act({ id: start.value!.id, name: start.value!.name }, [DO.starterGone(start.value!.id, why)]), 'It\'s off the list.')
 
 /* ---- the list ---- */
 const ORDER: ProspectStatus[] = ['agreed', 'talking', 'found', 'declined']
@@ -66,13 +90,14 @@ const formFrom = computed((): (ProspectInput & { id: string }) | null => {
 /** Kept on the phone first, and only then is the form left: one the phone can't keep stays as it was, and says so */
 const trouble = ref('')
 let keeping = false
-async function keep(work: () => Promise<unknown>, done: string, leave = true) {
+async function keep(work: () => Promise<unknown>, done: string, leave = 1) {
   if (keeping) return false
   keeping = true
   trouble.value = ''
   try {
     await work()
-    if (leave) back()
+    // How many screens back: a form opened from a place's own screen leaves both
+    if (leave) history.go(-leave)
     said.value = done
     return true
   }
@@ -103,8 +128,9 @@ async function keepPhoto(p: { id: string, name: string }, file: Blob, kind: Fiel
 }
 async function add(f: ProspectFields, photo: Blob | null) {
   const p = { id: crypto.randomUUID(), name: f.name }
+  const starter = start.value?.id
   // The prospect first: whatever becomes of its photo, it is kept
-  if (await keep(() => act(p, [DO.add({ ...f, id: p.id, foundAt: new Date().toISOString() })]), `${f.name} is saved.`) && photo) await keepPhoto(p, photo, 'photo', null)
+  if (await keep(() => act(p, [DO.add({ ...f, id: p.id, foundAt: new Date().toISOString(), ...(starter ? { starter } : {}) })]), `${f.name} is saved.`, starter ? 2 : 1) && photo) await keepPhoto(p, photo, 'photo', null)
 }
 function change(f: ProspectFields) {
   const s = fixing.value
@@ -127,10 +153,10 @@ function answer(a: Partial<PackFields>) {
   return keep(async () => { if (c) await act(p, [DO.pack(p.id, c.change, c.was)]) }, 'Saved.')
 }
 async function takePhotoOff(v: FieldPhotoView) {
-  if (window.confirm('Take this photo off?')) await keep(() => photoOff(shown.value!, v), 'The photo is off.', false)
+  if (window.confirm('Take this photo off?')) await keep(() => photoOff(shown.value!, v), 'The photo is off.', 0)
 }
-const sendPack = () => keep(() => act(shown.value!, [DO.send(shown.value!.id, shown.value!.check?.stage === 'returned' ? shown.value!.check.id : null)]), 'The pack is on its way to us.', false)
-const takeBack = () => keep(() => act(shown.value!, [DO.back(shown.value!.id)]), 'You can change it again.', false)
+const sendPack = () => keep(() => act(shown.value!, [DO.send(shown.value!.id, shown.value!.check?.stage === 'returned' ? shown.value!.check.id : null)]), 'The pack is on its way to us.', 0)
+const takeBack = () => keep(() => act(shown.value!, [DO.back(shown.value!.id)]), 'You can change it again.', 0)
 
 /* ---- what the server didn't take ---- */
 const canChange = (s: Stuck) => s.entry.kind === 'add' || (s.entry.kind === 'change' && prospects.value.some(p => p.id === s.entry.prospect))
@@ -176,7 +202,10 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
     <p class="sr-only" role="status">{{ said }}</p>
     <p v-if="trouble" class="trouble" role="alert"><span>{{ trouble }}</span><button type="button" class="icon" aria-label="Close" @click="trouble = ''"><ScoutIcon name="close" /></button></p>
     <ScoutHelp v-if="at === 'help' && home?.help" :html="home.help" @close="back" />
-    <ScoutAdd v-else-if="at === 'add' && home" :home="home" :prospects="prospects" @save="add" @close="back" />
+    <ScoutAdd v-else-if="at === 'add' && home" :home="home" :prospects="prospects" :start="start" @save="add" @close="back" />
+    <ScoutNear v-else-if="at === 'near'" v-model:tab="nearTab" v-model:use="nearUse" :starter="places.starter" :ours="places.ours" :me="me" :today="today" @me="p => { me = p }" @open="id => go({ at: 'starter', id })" @place="id => go({ at: 'place', id, ours: true })" @add="go({ at: 'place' })" @close="back" />
+    <ScoutStarter v-else-if="at === 'starter' && start" :place="start" :me="me" @prospect="go({ at: 'add', id: start!.id })" @map="go({ at: 'place', id: start!.id })" @gone="placeGone" @close="back" />
+    <ScoutPlaceForm v-else-if="at === 'place' && home" :home="home" :start="start" :again="again" @save="savePlace" @close="back" />
     <ScoutAdd v-else-if="at === 'change' && home && formFrom" :home="home" :prospects="prospects" :from="formFrom" :there="fixing?.entry.kind !== 'add'" @save="change" @close="back" />
     <ScoutVisit v-else-if="at === 'visit' && shown" :prospect="shown" @save="visit" @close="back" />
     <ScoutPackItem v-else-if="at === 'pack' && screen.item && shown && home" :key="screen.item" :item="screen.item" :prospect="shown" :home="home" :slug="slug" :taking="shrinking > 0" @save="answer" @photo="(file, kind, by) => keepPhoto(shown!, file, kind, by)" @off="takePhotoOff" @close="back" />
@@ -205,6 +234,12 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
 
         <template v-if="home && state !== 'signed-out'">
           <ScoutStuck v-for="s in stuck" :key="s.seq" :stuck="s" :categories="home?.categories" :can-change="canChange(s) && !['id', 'sent'].includes(s.reason)" :can-open="!!s.theirs && prospects.some(p => p.id === s.theirs)" @change="go({ at: 'change', id: s.entry.prospect, stuck: s.seq })" @open="go({ at: 'prospect', id: s.theirs! })" @again="sendAgain(s.entry)" @mine="sendAgain(overClash(s))" @off="drop(s)" />
+
+          <button v-if="openAreas.length" type="button" class="card near" @click="go({ at: 'near' })">
+            <span class="tile"><ScoutIcon name="map" /></span>
+            <span class="grow"><b>Places to check</b><span class="sub">{{ places.starter.length ? `${places.starter.length} near you nobody has checked` : 'Put a place on our map' }}</span></span>
+            <ScoutIcon name="next" class="go" />
+          </button>
 
           <section v-if="!openAreas.length" class="card"><h2>You aren't on an open area yet</h2><p class="sub">Whoever invited you puts you on one. Then you can start adding.</p></section>
           <section v-else-if="!prospects.length && !stuck.length" class="card"><h2>Who have you spotted?</h2><p class="sub">A weaver, a cook, a boat, a farm: stand at the gate and tap Add a prospect. It takes under a minute, and you don't need signal.</p></section>
@@ -238,6 +273,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
 <style src="../../assets/scout.css"></style>
 
 <style scoped>
+.near { display: flex; align-items: center; gap: 0.875rem; width: 100%; text-align: left; }
 /* Under the title, so Back is always there */
 .trouble { position: fixed; inset: 3.75rem 0 auto; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; max-width: 34rem; margin-inline: auto; padding: 0.5rem 0.5rem 0.5rem 1rem; background: var(--ds-danger); font-weight: 600; line-height: 1.35; color: var(--ds-surface-raised); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 4rem; padding: 0.625rem 1rem; border-bottom: 1px solid var(--ds-line); background: var(--ds-surface-raised); }
