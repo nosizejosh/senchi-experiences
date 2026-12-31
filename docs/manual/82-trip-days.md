@@ -24,7 +24,7 @@ Each trip shows what it needs, then its stops in order:
 ## What you can do
 
 - **Ask again** sends the partner another message. Not within 10 minutes of the last one, by default.
-- **Add the driver**, or **Change the driver:** the name, phone and car go to the guest. **Ask who is driving** asks the partner.
+- **Add the driver**, or **Change the driver:** the name, phone and car go to the guest. **Ask who is driving** asks the partner. With **System → Reminders → Guests see their driver's own number** switched on, the guest's booking page on the day and their morning message show them too.
 - **I told the guest:** you rang them with the driver's details.
 - **Who could stand in** lists partners we have tried in person who have room for this group that day. Nothing is held, so ring first.
 
