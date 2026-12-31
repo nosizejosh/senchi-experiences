@@ -37,6 +37,8 @@ export const WHY_NOT = {
   no_risks: 'No risk is open',
   no_papers: 'No licence, registration or filing is listed',
   no_date: 'It needs a date',
+  replies_off: 'Replies to ratings are switched off, in System → Bookings',
+  none_waiting: 'Nobody waits for an answer',
   not_built: 'Waits for a part of the app that isn\'t built yet',
   not_kept: 'The app doesn\'t keep this',
   a_block: 'The code stops it, so there is nothing to count'

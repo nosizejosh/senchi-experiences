@@ -79,9 +79,14 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 - `edit()` checks what an approver may change. It never makes money more.
 - `fields` are the boxes the inbox shows: `unit: 'pesewas'` is one amount, `unit: 'words'` a list of messages with a box each, at most `max` letters (#1271, D491). `edit()` is given the same shape back.
 - `beside()` answers for all of a kind's approvals at once, each time the inbox is read: `link` to what it is about, `copies`, for each message that can be copied when it was sent or null, and `note`, what became of it since. It isn't sealed or kept, so nothing a yes depends on goes there.
+- `declined()` runs after a no, for a kind with a clock of its own (#1098). What it throws never fails the no.
 - `copy()` gives an approved one's words as they go out, or `cant` with why. Names are put in here and nowhere before.
 
 `sales_draft` (#1096, D472) is a kind whose input is words: `look()` puts all of them in `will`, `edit()` takes new ones, and its `act()` marks a draft ready to copy. They are changed and copied in the inbox or on the lead's page, through the same routes.
+
+`review_reply` (#1098, D492) is a reply to a guest, one message, drafted by the app itself (`desk: 'app'`). It uses three things any kind may: `doorSays` (its door in its own words), and from `beside()` `said`, somebody else's words read as the inbox is shown and never kept with it, and `due`, when a rule says it should be done by. [87](87-review-replies.md).
+
+`content` (#1101, D513) is the content queue's, behind the publishing door: words and a picture a person publishes. Its input holds a fingerprint of the words, never the words, so a guest's no leaves none here (D512). A kind with `there` can't be approved from the inbox, which says where instead: on its own page, beside the picture.
 
 A playbook's action needs no kind of its own: `perform()` asks for the approval it is done under, claimed for that run (`claimedFor()`).
 

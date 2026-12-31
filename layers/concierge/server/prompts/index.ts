@@ -9,6 +9,8 @@ import { supplyDeskV1 } from './supply-desk.v1.ts'
 import { supplyListingV1 } from './supply-listing.v1.ts'
 import { tripDaysDeskV1 } from './trip-days-desk.v1.ts'
 import { growthDeskV1 } from './growth-desk.v1.ts'
+import { growthPhotoV1 } from './growth-photo.v1.ts'
+import { growthKitV1 } from './growth-kit.v1.ts'
 import { financeDeskV1 } from './finance-desk.v1.ts'
 
 /**
@@ -27,6 +29,8 @@ export const DESK_PROMPTS = {
   'supply.listing': supplyListingV1,
   'trip-days.desk': tripDaysDeskV1,
   'growth.desk': growthDeskV1,
+  'growth.photo': growthPhotoV1,
+  'growth.kit': growthKitV1,
   'finance.desk': financeDeskV1
 } as const
 export type DeskPromptId = keyof typeof DESK_PROMPTS

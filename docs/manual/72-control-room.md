@@ -63,6 +63,12 @@ Licences, registrations, cover and tax filings, with the day each lapses.
 
 A review or a paper that is due is a task for its owner: R38 has a button that leads to them. Doing it ends the task. Both numbers of days are R38's, in **System → Rules**.
 
+## Guests waiting for an answer
+
+R29 also says how long the oldest words from a guest have waited (#1098). Past 48 hours by default it is red. Its button says how many guests wait, and leads to **Approvals**. It turns back as soon as somebody says the answer was sent, or declines it with why. Switch answers on in **System → Bookings → Answering ratings, and Google reviews**.
+
+**Before you switch the Google link on there:** Google doesn't allow a business to ask only its happy guests for a review. Set the stars to 1 and everyone who rates is offered it, which keeps to Google's rules.
+
 ## Fixes
 
 R37 says how many corrective actions run late, and at which step. Its button says how many are open, late and came back, and leads to them ([83](83-corrective-actions.md)).

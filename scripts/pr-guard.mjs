@@ -235,7 +235,7 @@ export const DOORS = [
   },
   {
     door: "Sharing guests' photos publicly",
-    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention|memoryForget|memoryPartner)\.ts$/, /^layers\/memories\/server\/api\/partner\//, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/, /^layers\/memories\/server\/api\/admin\/memories\//],
+    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention|memoryForget|memoryPartner)\.ts$/, /^layers\/memories\/server\/api\/partner\//, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/, /^layers\/memories\/server\/api\/admin\/(memories|content-queue)\//, /^layers\/memories\/(server\/(utils|lib)|shared\/utils)\/contentQueue/, /^layers\/memories\/server\/api\/memories\/\[code\]\/act\.post\.ts$/],
     lines: /\.(insert|delete)\(\s*(storyLink|memoryItem)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },
@@ -246,7 +246,8 @@ export const DOORS = [
   },
   {
     door: 'Auth, permissions and RLS',
-    paths: [/^server\/utils\/(auth|changeEmail|permissions|requirePermission|isSystemAdmin|orgHelpers|orgApplications|orgKinds|orgSlug|db-rls|tenantSignup)\.ts$/, /^server\/api\/admin\/organizations\/\[id\]\/(application|kinds)\.post\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/, /^layers\/memories\/server\/utils\/(memoryData|memoryInvite)\.ts$/, /^layers\/memories\/server\/api\/(album-invites\/|memories\/\[code\]\/(key|invite)\.post\.ts$)/, /^server\/(api\/(auth|permissions)\/|api\/org\/invite\.post\.ts$|database\/schema\/auth\.ts$|plugins\/bootstrap\.ts$)/],
+    // A desk's token, and all it opens (#1092, D498)
+    paths: [/^layers\/ops\/(server|shared)\//, /^server\/utils\/(auth|changeEmail|permissions|requirePermission|isSystemAdmin|orgHelpers|orgApplications|orgKinds|orgSlug|db-rls|tenantSignup)\.ts$/, /^server\/api\/admin\/organizations\/\[id\]\/(application|kinds)\.post\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/, /^layers\/memories\/server\/utils\/(memoryData|memoryInvite)\.ts$/, /^layers\/memories\/server\/api\/(album-invites\/|memories\/\[code\]\/(key|invite)\.post\.ts$)/, /^server\/(api\/(auth|permissions)\/|api\/org\/invite\.post\.ts$|database\/schema\/auth\.ts$|plugins\/bootstrap\.ts$)/],
     lines: /CREATE\s+POLICY|DROP\s+POLICY|ROW\s+LEVEL\s+SECURITY|GRANT\s|REVOKE\s/i,
     within: /^supabase\/migrations\/.*\.sql$/
   },

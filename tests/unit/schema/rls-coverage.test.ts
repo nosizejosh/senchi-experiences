@@ -142,7 +142,13 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
-  it.each(['pipeline_lead', 'pipeline_quote', 'sales_card', 'sales_draft', 'sales_batch'])('the pipeline\'s table %s has RLS on and no policy: leads are 82Brands\' own, never a host\'s or a partner\'s (D439)', (name) => {
+  it.each(['pipeline_lead', 'pipeline_quote', 'sales_card', 'sales_draft', 'sales_batch', 'content_item'])('the pipeline\'s table %s has RLS on and no policy: leads are 82Brands\' own, never a host\'s or a partner\'s (D439)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['ops_token', 'ops_draft'])('the ops API\'s table %s has RLS on and no policy: what opens it, and what desks left, are the server\'s to read (D498)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)

@@ -73,8 +73,12 @@ const WORDS = new Set([
   'company', 'institution', 'organiser', 'sponsor', 'approached', 'talking', 'won', 'lost',
   // What the sales desk drafts (#1096)
   'approach', 'follow_up',
+  // What is in the content queue, and how far it has come (#1101)
+  'post', 'kit', 'writing', 'written', 'ready',
   // An AI desk: its switch, why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093), and a task it left on purpose (#1200)
   'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
+  // Why a desk outside the app was refused (#1092)
+  'bad_arguments', 'no_such_tool',
   // Who finds places and roads (#1270)
   'builtin', 'osm', 'mapbox', 'google',
   // The atlas: how far an experience has come, who told us, and what made two entries one (#1109)
@@ -225,7 +229,7 @@ export function activityAction(action: string): string {
 /** The filter of an action that no rule of `activityKind()` names, by the part before its first dot */
 const KIND_OF: Record<string, ActivityKind> = {
   booking: 'booking', company: 'booking', referral: 'booking', rating: 'booking',
-  product: 'product', schedule: 'product', trail: 'product', hunt_ticket: 'product', sponsor: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product',
+  product: 'product', schedule: 'product', trail: 'product', hunt_ticket: 'product', sponsor: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product', content: 'product',
   tripdays: 'booking', incident: 'booking', rules: 'settings', risk: 'settings', corrective: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
   auth: 'team', brand: 'team', organiser: 'team', org: 'team', profile: 'team', user: 'team', application: 'team', created_by_platform: 'team', host_requested: 'team', kind_changed: 'team', change_email: 'team',
   come_back: 'message', reset_password: 'message', verification: 'message', change_email_link: 'message', change_email_notice: 'message', in_stay_order_late: 'message'
@@ -233,7 +237,7 @@ const KIND_OF: Record<string, ActivityKind> = {
 
 /** Which filter an event is under: its action says it, whoever writes it (#1037). A message to a guest is named by its kind alone, so its two senders say `message` */
 export function activityKind(action: string): ActivityKind {
-  if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.numbers_read$|\.export(?:ed)?$|\.contact_opened$|^file\.opened$/.test(action)) return 'access'
+  if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.numbers_read$|\.export(?:ed)?$|\.contact_opened$|^file\.opened$|^memory\.photo_opened$/.test(action)) return 'access'
   if (action.startsWith('team.')) return 'team'
   if (/^(?:payment|payout|payee|gift_card|split|affiliate|host_charge|invoice)\.|^sponsor\.paid$|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted|organiser_reward$)|^company\.credit_|^referral\.rewarded|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
   if (/^(?:partner|partner_check|listing|prospect|field_area|atlas|starter|place)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
@@ -277,7 +281,7 @@ export function withoutTyped(details: string | null): string | null {
 }
 
 /** Kept from the tenant even on its own booking or organisation: 82Brands' own checks and tools */
-const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.|pipeline\.|atlas\.|starter\.)/
+const PLATFORM_ONLY = /^(?:payment\.(?:reconciliation|notice_mismatch)|split\.|testlab\.|redis_|suggestions\.|concierge\.|help\.|ai\.|taxes\.|host_charge\.|pipeline\.|atlas\.|starter\.|ops\.|content\.|memory\.)/
 export const activityPlatformOnly = (action: string) => PLATFORM_ONLY.test(action)
 
 /** What a supplying partner may see of a host's events: what it was asked, what it answered, its own days, listings and payouts */

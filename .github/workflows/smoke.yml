@@ -1180,6 +1180,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/starter-check.mjs http://localhost:3000
 
+      - name: Desks outside the app, a token each, reads and drafts only (#1092, D497, D498)
+        if: matrix.group == 'admin'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== desks outside the app: who gets in, no contact in an answer, and one row in one table"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/ops-check.mjs http://localhost:3000
+
       - name: From a sent pack to a product tried in person, never by the scout who brought it (#1106, D456)
         if: matrix.group == 'admin'
         env:
@@ -1383,6 +1392,13 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/corrective-actions-check.mjs http://localhost:3000
+
+      - name: Answers to what guests write, R29's clock and the Google step, and nothing sent (#1098, D492)
+        # After the corrective actions' own check, which counts what opens one
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/review-reply-check.mjs http://localhost:3000
 
       - name: Launch terms, Paystack's fee and the largest transfer as settings (#659, D272)
         if: matrix.group == 'money'
@@ -1607,6 +1623,15 @@ jobs:
           echo "== the Sales desk: off by default, pages as someone else's words, prices, approvals, what falls due"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/sales-desk-check.mjs http://localhost:3000
+
+      - name: The content queue uses only photos a guest allowed, says AI, and posts nothing (#1101, D512, D513)
+        if: matrix.group == 'company'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the content queue: off by default, a guest's yes and any no, the desk's words, a yes to them, AI always said, a launch kit"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/content-queue-check.mjs http://localhost:3000
 
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
         if: matrix.group == 'people'

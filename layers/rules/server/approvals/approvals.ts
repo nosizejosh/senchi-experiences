@@ -220,7 +220,9 @@ export async function wordsToCopy(id: string, userId: string): Promise<{ message
 export async function decline(id: string, reason: string, userId: string) {
   const why = reason.trim()
   if (why.length < 3 || why.length > 300) throw no(400, 'Say why, in a few words (up to 300 characters).')
-  if (!await close(await open(id), 'declined', null, { userId, reason: why })) throw no(409, SAID[(await read(id)).status] || AGAIN)
+  const done = await close(await open(id), 'declined', null, { userId, reason: why })
+  if (!done) throw no(409, SAID[(await read(id)).status] || AGAIN)
+  await kindOf(done.kind).declined?.(done).catch(() => {})
   return { status: 'declined' as const }
 }
 
@@ -329,11 +331,11 @@ export async function inbox(userId: string) {
     const k = kindOf(a.kind)
     const over = a.status === 'waiting' && a.expiresAt <= new Date()
     return {
-      id: a.id, seal: a.seal, title: a.title, will: a.will, why: a.why, kind: k.label, door: k.door ? DOOR_WORDS[k.door] : null,
-      from: a.source === 'playbook' ? `${rule}'s playbook` : a.source === 'desk' ? `The ${a.desk} desk` : who(a.requestedBy) ?? 'Someone who has left',
+      id: a.id, seal: a.seal, title: a.title, will: a.will, why: a.why, kind: k.label, door: k.doorSays ?? (k.door ? DOOR_WORDS[k.door] : null),
+      from: a.source === 'playbook' ? `${rule}'s playbook` : a.source === 'desk' ? a.desk === 'app' ? 'The app' : `The ${a.desk} desk` : who(a.requestedBy) ?? 'Someone who has left',
       status: over ? 'expired' as const : a.status, words: APPROVAL_WORDS[over ? 'expired' : a.status], result: over ? SAID.expired : beside.get(a.id)?.note ?? a.result, reason: a.reason, by: who(a.decidedBy), editedBy: who(a.editedBy),
-      fields: (k.fields ?? []).map(f => shownField(f, a)), link: beside.get(a.id)?.link ?? null, copies: a.status === 'approved' ? beside.get(a.id)?.copies ?? [] : [],
-      cannot: cannotApprove({ door: k.door, requestedBy: a.requestedBy, editedBy: a.editedBy }, userId) ?? (a.now?.short ? 'It can\'t go as it is.' : null), mine: a.requestedBy === userId,
+      fields: (k.fields ?? []).map(f => shownField(f, a)), link: beside.get(a.id)?.link ?? null, said: beside.get(a.id)?.said ?? [], due: beside.get(a.id)?.due ?? null, copies: a.status === 'approved' ? beside.get(a.id)?.copies ?? [] : [],
+      cannot: cannotApprove({ door: k.door, requestedBy: a.requestedBy, editedBy: a.editedBy }, userId) ?? k.there ?? (a.now?.short ? 'It can\'t go as it is.' : null), mine: a.requestedBy === userId,
       at: a.createdAt.toISOString(), expiresAt: a.expiresAt.toISOString(), decidedAt: a.decidedAt?.toISOString() ?? null
     }
   }

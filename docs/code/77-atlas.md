@@ -55,6 +55,8 @@ Row-level security is on with no policy: only the server reads them.
 | `POST /api/admin/atlas/categories`, `PATCH …/categories/:key` | the kinds |
 | `POST /api/admin/scouts/prospects/:id/contact` | the same tap on System → Scouts |
 
+**A desk outside the app** with a token for it reads names, kinds, areas and stages, never a contact, a rate or a pin (D498), and can add an entry that is only heard of ([89](89-ops-api.md)).
+
 **No public route reads the atlas.** `tests/unit/field/atlas-private.test.ts` lists the files that may name its tables or use its functions; the guide (#1128) adds its own there.
 
 ## What happened

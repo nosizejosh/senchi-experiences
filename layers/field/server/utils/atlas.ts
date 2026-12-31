@@ -5,7 +5,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { fieldsChanged } from '../../../activity/shared/utils/activity'
 import { ruleLimits } from '../../../rules/server/utils/rulebook'
-import { ATLAS_TEXT, atlasCoverage, atlasFacts, atlasNext, atlasOff, atlasStage, checkAtlas, countsAs, coverageParts, groupAtlas, sameExperience, type AtlasCategory, type AtlasChange, type AtlasConsent, type AtlasFacts, type AtlasGroup, type AtlasPhotoRights, type AtlasRow, type AtlasSource, type AtlasStage, type AtlasTried } from '../../shared/utils/atlas'
+import { ATLAS_TEXT, atlasCoverage, atlasFacts, atlasNext, atlasOff, atlasStage, checkAtlas, countsAs, coverageParts, groupAtlas, nameKey, sameExperience, type AtlasCategory, type AtlasChange, type AtlasConsent, type AtlasFacts, type AtlasGroup, type AtlasPhotoRights, type AtlasRow, type AtlasSource, type AtlasStage, type AtlasTried } from '../../shared/utils/atlas'
 import { ATLAS_RULES } from '../../shared/utils/atlasRules'
 import type { ProspectStatus, ScoutArea } from '../../shared/utils/scouts'
 import { SCOUT_RULES } from '../../shared/utils/scoutRules'
@@ -290,8 +290,8 @@ async function mustExist(tx: FieldTx, orgId: string, f: AtlasChange) {
   if (f.productId && !(await tx.select({ id: product.id }).from(product).where(and(eq(product.id, f.productId), ne(product.inStay, 'only'))).limit(1)).length) throw atlasRefusal(422, 'Choose a product.')
 }
 
-/** Adds one: only a name and what it is are needed. Answers with the entry it is, which is another's when it was known already */
-export async function addEntry(by: string, given: AtlasChange & { source: 'office' | 'catalogue' }) {
+/** Adds one: only a name and what it is are needed. Answers with the entry it is, which is another's when it was known already. `by`: nobody, when a desk outside the app read of it (`lead`, #1092) */
+export async function addEntry(by: string | null, given: AtlasChange & { source: 'office' | 'catalogue' | 'lead' }) {
   const { source, ...rest } = given
   const org = await platformOrg()
   if (rest.productId && !rest.name) rest.name = (await getAdminDB().select({ name: product.name }).from(product).where(eq(product.id, rest.productId)).limit(1))[0]?.name.slice(0, ATLAS_TEXT.name) ?? null
@@ -305,11 +305,23 @@ export async function addEntry(by: string, given: AtlasChange & { source: 'offic
   return await getAdminDB().transaction(async (tx) => {
     await lockAtlas(tx, org.id)
     await mustExist(tx, org.id, f)
+    if (source === 'lead') await notKnown(tx, org.id, f, settings.edgeMetres)
     const [row] = await tx.insert(atlasEntry).values({ ...f, source, organizationId: org.id, createdBy: by, verifiedBy: f.verifiedOn ? by : null, triedBy: f.triedOn ? by : null }).returning({ id: atlasEntry.id })
     await trace({ action: 'atlas.added', level: 'platform', userId: by, subject: { type: 'atlas_entry', id: row!.id }, facts: { source, category: f.category } }, tx)
     const id = await settle(tx, org.id, row!.id, by, settings)
     return { id, merged: id !== row!.id }
   }).catch(taken)
+}
+
+/**
+ * A lead is read somewhere, so it has no pin or phone to be merged by (D453):
+ * the same name and kind, in the same area or with either's not known, is one
+ * we have. Under the atlas's lock, so two at once make one.
+ */
+async function notKnown(tx: FieldTx, orgId: string, f: AtlasChange, edgeMetres: number) {
+  const { known } = await readAtlas(orgId, edgeMetres, tx)
+  const same = known.find(k => nameKey(k.facts.name) === nameKey(f.name!) && k.facts.category === f.category && (!f.areaId || !k.facts.areaId || k.facts.areaId === f.areaId))
+  if (same) throw atlasRefusal(409, `${f.name} is in the atlas already.`, { id: same.id })
 }
 
 /** What an entry's page can change: only what is sent, so a page left open never puts back what someone else wrote since */

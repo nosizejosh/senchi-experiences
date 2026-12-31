@@ -224,6 +224,7 @@ try {
 
   // Ratings from guests (#742, D334): each host's own; never the partner whose stop it was
   for (const [bid, org, pid] of [[bookingA, A, prodAP], [bookingB, B, prodB]]) await client.query(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words, words_state) VALUES ($1, $2, $3, $4, 5, 'RLS check', 'waiting')`, [id(), org, bid, pid])
+  for (const [bid, org] of [[bookingA, A], [bookingB, B]]) await client.query(`INSERT INTO review_reply (id, organization_id, booking_id, covers, message) VALUES ($1, $2, $3, '[]', 'RLS check')`, [id(), org, bid])
 
   // Where each host is paid (#730, D328)
   for (const org of [A, B]) await client.query(`INSERT INTO host_payout_account (id, organization_id, recipient_ref, hint, changed_at, usable_from) VALUES ($1, $2, 'RCP_RLS', 'MTN ••• 000', now(), now()) ON CONFLICT DO NOTHING`, [id(), org])
@@ -340,6 +341,8 @@ try {
     await client.query(`INSERT INTO sales_card (id, organization_id, lead_id, facts) VALUES ($1, $2, $3, '[]')`, [id(), org, lead])
     await client.query(`INSERT INTO sales_draft (id, organization_id, lead_id, kind, about) VALUES ($1, $2, $3, 'approach', 'approach')`, [id(), org, lead])
     await client.query(`INSERT INTO sales_batch (organization_id, week, quotes_out, quotes_wanted, lead_ids) VALUES ($1, '2027-01-04', 0, 1, '[]')`, [org])
+    // …and the content queue (#1101, D512): a launch kit, which needs no album
+    await client.query(`INSERT INTO content_item (id, organization_id, kind, partner_organization_id, product_id, photo_id, made, status) SELECT $1, $2, 'kit', p.supplier_organization_id, p.id, $1, 'camera', 'off' FROM product p LIMIT 1`, [id(), org])
   }
 
   // A partner's listings (#138, D292): both for the partner, only the sent one for the host
@@ -427,6 +430,7 @@ try {
     ['sales_card', 0, 0, 0, 0],
     ['sales_draft', 0, 0, 0, 0],
     ['sales_batch', 0, 0, 0, 0],
+    ['content_item', 0, 0, 0, 0],
     ['atlas_entry', 0, 0, 0, 0],
     ['atlas_apart', 0, 0, 0, 0],
     ['atlas_category', 0, 0, 0, 0],
@@ -469,6 +473,7 @@ try {
     ['weather_change', 1, 1, 0, 0],
     // In-stay orders, cards and taps: each host's own; the partner hears of its items through the server (#66)
     ['trip_rating', 1, 1, 0, 0],
+    ['review_reply', 1, 1, 0, 0],
     ['stay_unit', 1, 1, 0, 0],
     ['stay_order', 1, 1, 0, 0],
     ['stay_order_item', 1, 1, 0, 0],

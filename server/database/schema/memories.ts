@@ -14,13 +14,20 @@
  * D160 keeps it, then reads "a friend". Everything is destroyed 13 months (by default)
  * after the trip's last day (D210), and an item only ever by destroyMemory().
  * See docs/code/49-memories.md.
+ *
+ * content_item, at the end, is 82Brands' own (#1101, D512, D513): the words the
+ * Growth desk drafts for a photo its owner said may be used publicly, and new
+ * partners' launch kits. It keeps no copy of a photo. docs/code/94-content-queue.md
  */
 
-import { boolean, check, index, integer, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { groupMember, groupPlan } from './group'
 import { organization } from './organization'
+import { product } from './catalogue'
+import { user } from './auth'
+import { approval } from './rules'
 
 /**
  * A person in an album (D210): one row per group member, issued the first
@@ -130,6 +137,14 @@ export const memoryItem = pgTable('memory_item', {
   /** Not in our story (D210): any member sets it; the one who set it, or an organiser, clears it */
   hiddenFromStory: boolean('hidden_from_story').notNull().default(false),
   hiddenBy: uuid('hidden_by').references(() => memoryMember.id, { onDelete: 'set null' }),
+  /** When whoever added this photo said it may be used publicly (#1101, D512); null: private, as every item starts */
+  publicOkAt: timestamp('public_ok_at', { withTimezone: true }),
+  /** The version of the words they said yes to (PHOTO_USE_VERSION) */
+  publicOkWords: text('public_ok_words'),
+  /** They said AI was used to make or change it: it is never used without saying so */
+  publicOkAi: boolean('public_ok_ai').notNull().default(false),
+  /** Who else on the trip said Not in our story, each by their own id. While one is here it can't be allowed, whoever puts it back in the story: only they take their own out (D512) */
+  publicNoBy: uuid('public_no_by').array().notNull().default(sql`'{}'::uuid[]`),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -139,7 +154,10 @@ export const memoryItem = pgTable('memory_item', {
   check('memory_item_kind_check', sql`${t.kind} in ('photo', 'clip')`),
   check('memory_item_shelf_check', sql`${t.shelf} in ('group', 'partner')`),
   check('memory_item_supplier_check', sql`(${t.shelf} = 'partner') = (${t.supplierOrganizationId} is not null)`),
-  check('memory_item_hidden_check', sql`${t.hiddenFromStory} or ${t.hiddenBy} is null`)
+  check('memory_item_hidden_check', sql`${t.hiddenFromStory} or ${t.hiddenBy} is null`),
+  index('memory_item_public_idx').on(t.publicOkAt).where(sql`${t.publicOkAt} is not null`),
+  // A guest's own photo, never a clip or the photographer's set, and never without the words they read
+  check('memory_item_public_check', sql`${t.publicOkAt} is null or (${t.kind} = 'photo' and ${t.shelf} = 'group' and ${t.publicOkWords} is not null)`)
 ])
 
 /** A heart: one per item and member */
@@ -176,4 +194,59 @@ export const memoryReminder = pgTable('memory_reminder', {
   unique('memory_reminder_member_endpoint_unique').on(t.memberId, t.endpoint),
   index('memory_reminder_group_idx').on(t.groupId),
   check('memory_reminder_outcome_check', sql`${t.outcome} is null or ${t.outcome} in ('sent', 'held', 'gone', 'failed')`)
+])
+
+/**
+ * The content queue (#1101, D512, D513): one photo a guest allowed, or one new
+ * partner's launch kit, with the words the Growth desk drafted for it.
+ * 82Brands' own (`organization_id` is the platform's), RLS on with no policy,
+ * so only the server reads a row, for sys-admins.
+ *
+ * A guest's photo is never copied here: the row names the album's item, and
+ * goes with it when it is removed or the album ends. No guest's name is kept.
+ */
+export const contentItem = pgTable('content_item', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  /** post: a guest's photo; kit: a new partner's launch kit */
+  kind: text('kind').$type<'post' | 'kit'>().notNull(),
+  memoryItemId: uuid('memory_item_id').references(() => memoryItem.id, { onDelete: 'cascade' }),
+  /** A kit's partner, the product its picture and link are of, and the picture (product_photo's id) */
+  partnerOrganizationId: uuid('partner_organization_id').references(() => organization.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').references(() => product.id, { onDelete: 'cascade' }),
+  photoId: uuid('photo_id'),
+  /** camera | ai_edited | ai_made, as a person said: what is made or changed with AI says so in its file's name and its words */
+  made: text('made').$type<'camera' | 'ai_edited' | 'ai_made'>().notNull(),
+  /** A guest's photo: nobody in it can be recognised, or everyone who can has agreed in writing, and where that is kept */
+  people: text('people').$type<'none' | 'agreed'>(),
+  peopleWhere: text('people_where'),
+  /** What a colleague says is in the picture: the desk can't see it */
+  shows: text('shows'),
+  /** The parts, as the desk wrote them, then as they were approved */
+  words: jsonb('words').$type<Record<string, string>>().notNull().default({}),
+  /** A person's change to them. An approval holds a fingerprint of the ones it is about, never the words, so they go when this row does */
+  edited: jsonb('edited').$type<Record<string, string>>(),
+  /** What the desk wants a colleague to know. Never published */
+  note: text('note'),
+  /** One more each time it is written: a yes to an older writing finds nothing to do */
+  version: integer('version').notNull().default(0),
+  /** writing (the model is asked) | written (waits for a yes) | ready | failed (a person has the task) | off (taken out by hand) */
+  status: text('status').$type<'writing' | 'written' | 'ready' | 'failed' | 'off'>().notNull().default('writing'),
+  approvalId: uuid('approval_id').references(() => approval.id, { onDelete: 'set null' }),
+  askedBy: uuid('asked_by').references(() => user.id, { onDelete: 'set null' }),
+  readyBy: uuid('ready_by').references(() => user.id, { onDelete: 'set null' }),
+  readyAt: timestamp('ready_at', { withTimezone: true }),
+  /** When a person said they had posted it or sent it: the app never does */
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  // One at a time for each photo and each partner, however many people ask at once
+  uniqueIndex('content_item_photo_idx').on(t.memoryItemId).where(sql`${t.status} <> 'off'`),
+  uniqueIndex('content_item_partner_idx').on(t.partnerOrganizationId).where(sql`${t.status} <> 'off'`),
+  index('content_item_org_idx').on(t.organizationId, t.createdAt),
+  check('content_item_kind_check', sql`(${t.kind} = 'post' and ${t.memoryItemId} is not null and (${t.people} is not null or ${t.status} = 'off') and ${t.partnerOrganizationId} is null and ${t.productId} is null and ${t.photoId} is null) or (${t.kind} = 'kit' and ${t.memoryItemId} is null and ${t.people} is null and ${t.partnerOrganizationId} is not null and ${t.productId} is not null and ${t.photoId} is not null)`),
+  check('content_item_made_check', sql`${t.made} in ('camera', 'ai_edited', 'ai_made')`),
+  check('content_item_people_check', sql`${t.people} is null or (${t.people} = 'none' and ${t.peopleWhere} is null) or (${t.people} = 'agreed' and ${t.peopleWhere} is not null)`),
+  check('content_item_status_check', sql`${t.status} in ('writing', 'written', 'ready', 'failed', 'off')`)
 ])

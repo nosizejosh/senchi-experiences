@@ -6,6 +6,7 @@ import { countsAsUse } from '../../../catalogue/server/utils/planQuote'
 import { keptChecks } from '../../../catalogue/server/utils/partnerChecks'
 import { daysBetween } from '../../../booking/shared/utils/payouts'
 import { creditOwed } from '../../../booking/server/utils/credit'
+import { longestWait } from '../../../booking/server/utils/reviewReplyRead'
 import { unsentSql } from '../../../booking/server/utils/changesOwedBack'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
@@ -428,9 +429,10 @@ export async function reviewAsked(a: Ask): Promise<Worked[]> {
   const mine = rows.filter(r => !isQuiet(r.theme))
   return [share('', mine.filter(r => r.asked).length, mine.length, 'no_trips')]
 }
-/** R29's reply: replies to reviews aren't in the app yet */
+/** R29's reply, now: how long the oldest words nobody has answered have waited, and of how many bookings (#1098, D492) */
 export async function reviewReply(_: Ask): Promise<Worked[]> {
-  return [no('', 'hours', 'not_built')]
+  const w = await longestWait()
+  return [!w ? no('', 'hours', 'replies_off') : w.hours == null ? no('', 'hours', 'none_waiting') : { ...is('', 'hours', w.hours), bottom: w.bookings }]
 }
 
 // ---------------------------------------------------------------- gates and stop rules
@@ -579,7 +581,7 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   driver_details_by: { work: driverDetailsBy, now: true },
   incident_first_response: { work: incidentFirstResponse, now: true },
   review_asked: { work: reviewAsked },
-  review_reply: { work: reviewReply },
+  review_reply: { work: reviewReply, now: true },
   gates: { work: gates, once: ['g2_partners', 'g2_companies'] },
   stop_rules: { work: stopRules },
   ai_spend: { work: aiSpend, now: true },

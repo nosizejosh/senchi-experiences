@@ -59,10 +59,11 @@ The level is the rule's own: open the rule to change it. **1** writes a task. **
 
 - **Approve** does what is written, and nothing else. It needs two-step sign-in. If something has changed since the page showed it, nothing is done and you read it again.
 - **Change** is there for an amount: you can make it less, not more. For a draft it is the words, with a box for each message. Leave marks like **[contact]** as they are. Then approve it as it is now. If it changed while you were typing, you are told: what you typed stays in its box, and the messages you didn't touch are as they are now. Read them and press **Change it** again. If somebody answered it meanwhile, your words are given back at the top of the page to copy.
-- **Open the lead** takes you to what a draft is about.
+- **Open the lead**, or **Open the ratings**, takes you to what a draft is about.
+- **Answers to guests** show what the guest wrote and **Answer by**, 48 hours after they wrote by default (rule R29). Decline one when no answer should go, and say why. One that runs out comes back while the guest still waits. After you have sent it, press **I sent it** under Ratings: that is what stops the clock.
 - **Copy** is there once a draft is approved, under **Answered**. The names go in as you copy. Nothing is sent: paste it where you write to them, then say on the lead's page that you sent it. A quote whose price has moved since can't be copied, and a message somebody has sent says when instead.
 - **Decline** asks why, and keeps it.
-- **Nothing left to do** closes a refund request or a Sales desk draft by itself, within about ten minutes: a payment already refunded in full, or a draft to a lead that is lost. Nobody is emailed about it. While an earlier refund is still on its way, the request waits.
+- **Nothing left to do** closes a refund request, a Sales desk draft or a picture's words by itself, within about ten minutes: a payment already refunded in full, a draft to a lead that is lost, or a photo its guest took back. Nobody is emailed about it. While an earlier refund is still on its way, the request waits.
 - **It runs out** after 72 hours, or 48 for money, by default. Nothing is done after that. **How long they wait** changes it, for what is asked from then on.
 - **You can't approve money you asked for.** Somebody else does. **Take it back** withdraws it.
 - **May have been done** means the answer was lost or the server stopped half way. Don't ask for it again. The payment checks look for it at Paystack, and it changes to **Approved** or **Didn't work** when they know.

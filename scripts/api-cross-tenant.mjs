@@ -175,6 +175,11 @@ try {
   const leads = await q(`SELECT name, stage FROM pipeline_lead WHERE id = $1 OR name = 'XT taken'`, [made.leadId])
   const drafted = await q(`SELECT 1 FROM sales_draft WHERE lead_id = $1 UNION ALL SELECT 1 FROM sales_card WHERE lead_id = $1`, [made.leadId])
   check(leads.length === 1 && leads[0].stage === 'found' && !drafted.length, `and the pipeline is as it was (${JSON.stringify(leads)}, ${drafted.length} drafts)`)
+  // The content queue (#1101, D512): a host's owner sees no guest's photo and no kit, by any address
+  for (const [m, path, body] of [['GET', ''], ['GET', `/photos/${randomUUID()}`], ['POST', `/photos/${randomUUID()}/draft`, { shows: 'Two people on a boat', people: 'none', made: 'camera' }], ['POST', '/kits', { partner: randomUUID(), product: randomUUID(), photo: randomUUID(), made: 'camera' }], ['GET', `/items/${randomUUID()}/picture`], ['POST', `/items/${randomUUID()}/words`, { seal: 'x', words: { caption: 'XT taken' } }], ...['again', 'ask', 'out', 'used'].map(w => ['POST', `/items/${randomUUID()}/${w}`])]) {
+    r = await b.call(m, `/api/admin/content-queue${path}`, body)
+    check(r.status === 403, `${m} the content queue${path && ` ${path.split('/').filter(p => p && !/^[0-9a-f-]{36}$/.test(p)).join('/')}`} → 403 (got ${r.status})`)
+  }
   r = await b.call('POST', '/api/admin/sales-desk/look'); check(r.status === 403, `the Sales desk's look → 403 (got ${r.status})`)
   r = await b.call('GET', '/api/host/senchi/calendar'); check(r.status === 403, `Senchi's calendar → 403 (got ${r.status})`)
   r = await b.call('GET', `${base}/calendar?from=2031-01-01`)
@@ -506,6 +511,9 @@ try {
   for (const [p, want] of [['/api/host/senchi', 403], [base, 404]]) { r = await b.call('POST', `${p}/ratings/${ratingId}`, { action: 'show', wordsAt: new Date().toISOString() }); check(r.status === want, `read a guest's words ${want === 403 ? 'as Senchi → 403' : 'under host B\'s address → 404'} (got ${r.status})`) }
   check((await one(`SELECT words_state FROM trip_rating WHERE id = $1`, [ratingId]))?.words_state === 'waiting', 'the words still wait for Senchi')
   await q(`DELETE FROM trip_rating WHERE id = $1`, [ratingId])
+  // The Google page its guests are offered (#1098, D492)
+  r = await b.call('GET', '/api/host/senchi/review-link'); check(r.status === 403, `GET Senchi's review link → 403 (got ${r.status})`)
+  r = await b.call('PUT', '/api/host/senchi/review-link', { url: 'https://g.page/r/HostB/review', reason: 'Taken over by host B', basedOn: null }); check(r.status === 403, `send Senchi's guests to another Google page → 403 (got ${r.status})`)
 
   r = await b.call('GET', `/api/partner/${bSlug}/home`); check(r.status === 404, `host B is no partner: its partner Home → 404 (got ${r.status})`)
   // Host B becomes a partner too: still never sees or answers another partner's stop

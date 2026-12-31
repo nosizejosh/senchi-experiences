@@ -22,6 +22,7 @@ const opened = ref<Record<string, string[]>>({})
 const changing = ref('')
 const problem = ref('')
 const waiting = computed(() => props.item.status === 'waiting')
+const late = computed(() => !!props.item.due && Date.parse(props.item.due) < Date.now())
 const COLOUR = { waiting: 'warning', doing: 'info', approved: 'success', failed: 'error', unsure: 'error' } as Record<string, 'warning' | 'info' | 'success' | 'error'>
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
 const money = (pesewas: number) => `GH₵${(pesewas / 100).toLocaleString('en-GB', { minimumFractionDigits: pesewas % 100 ? 2 : 0 })}`
@@ -135,6 +136,7 @@ async function copy(n: number) {
         <UBadge :label="item.words" :color="COLOUR[item.status] ?? 'neutral'" variant="subtle" />
       </span>
     </div>
+    <blockquote v-for="(s, i) in item.said" :key="i" class="border-s-2 border-default ps-3 text-sm"><span class="block text-muted">{{ s.about }}</span><span class="break-words">{{ s.words }}</span></blockquote>
     <p v-if="item.will && ['waiting', 'doing', 'approved'].includes(item.status)" class="whitespace-pre-line break-words text-sm">{{ item.will }}</p>
     <NuxtLink v-if="item.link" :to="item.link.to" :target="mode === 'edit' ? '_blank' : undefined" class="inline-block text-sm underline">{{ item.link.label }}</NuxtLink>
     <dl class="text-sm text-muted">
@@ -142,6 +144,7 @@ async function copy(n: number) {
       <div><dt class="inline font-medium">Asked by:</dt> <dd class="inline">{{ item.from }}, {{ when(item.at) }}</dd></div>
       <div v-for="c in changedFrom" :key="c"><dt class="inline font-medium">Changed:</dt> <dd class="inline">{{ c }}<template v-if="item.editedBy">, by {{ item.editedBy }}</template></dd></div>
       <div v-if="item.reason"><dt class="inline font-medium">Why not:</dt> <dd class="inline">{{ item.reason }}</dd></div>
+      <div v-if="item.due" :class="late ? 'text-error' : ''" data-due><dt class="inline font-medium">Answer by:</dt> <dd class="inline">{{ when(item.due) }}, Ghana time<template v-if="late">. It is late</template></dd></div>
       <div v-if="waiting"><dt class="inline font-medium">Runs out:</dt> <dd class="inline">{{ when(item.expiresAt) }}, Ghana time</dd></div>
       <div v-else-if="item.decidedAt"><dt class="inline font-medium">Answered:</dt> <dd class="inline">{{ when(item.decidedAt) }}<template v-if="item.by">, {{ item.by }}</template></dd></div>
     </dl>

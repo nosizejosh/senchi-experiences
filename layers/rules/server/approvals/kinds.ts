@@ -7,6 +7,8 @@ import { prepareRefund, sendRefund, type PreparedRefund } from '../../../booking
 import { BookingError } from '../../../booking/server/utils/submitBooking'
 import { NEVER_OWNED, paymentNet } from '../../../booking/shared/utils/payments'
 import { MIN_REFUND_PESEWAS, REFUND_RULES, sentPesewas, type RefundFor } from '../../../booking/shared/utils/refundRules'
+import { contentKind } from '../../../memories/server/utils/contentQueueApproval'
+import { reviewReplyKind } from '../../../booking/server/utils/reviewReplyApproval'
 import { salesDraftKind } from '../../../pipeline/server/utils/salesDeskApproval'
 import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { ACTIONS, nameOf } from '../playbooks/actions'
@@ -40,17 +42,23 @@ export interface Held { refundId?: string, prepared: unknown }
 export interface Looked { title: string, will: string, now: unknown, /** Why it can't be done as it is, though it can be changed */ cant?: string, /** The rule's reasons, as they are now */ why?: string[], /** Nothing is left to approve, and why */ nothing?: string }
 /** What an approver may change. `words` are kept as a list of messages, one box each (#1271, D491) */
 export type KindField = { key: string, label: string, unit: 'pesewas', help: string } | { key: string, label: string, unit: 'words', help: string, /** Letters in each, at most */ max: number }
-export interface Beside { link?: { label: string, to: string }, /** Its messages, once they can be copied: when each was sent, or null while it wasn't */ copies?: Array<string | null>, /** What became of it since, said in place of its result */ note?: string }
+export interface Beside { link?: { label: string, to: string }, /** Its messages, once they can be copied: when each was sent, or null while it wasn't */ copies?: Array<string | null>, /** What became of it since, said in place of its result */ note?: string, /** What somebody else wrote that it is about, read as the inbox is shown and never kept with it */ said?: Array<{ about: string, words: string }>, /** When its rule says it should be done by */ due?: string }
 export interface Kind {
   label: string
   door: Door | null
+  /** Its door in words of its own, where the door's would be wrong: a guest isn't someone new */
+  doorSays?: string
   /** The fields an approver may change, for the page */
   fields?: KindField[]
+  /** Where a yes is said when the inbox can't show what it is to: it then offers none, and says this */
+  there?: string
   look: (input: Record<string, unknown>) => Promise<Looked>
   edit?: (input: Record<string, unknown>, change: unknown) => Record<string, unknown>
   hold?: (tx: Tx, a: Approval, by: string) => Promise<Held>
   act: (a: Approval, by: string, held: Held | null) => Promise<{ status: 'approved' | 'failed' | 'unsure', result: string }>
   outcome?: (a: Approval) => Promise<{ status: 'approved' | 'failed', result: string } | null>
+  /** Somebody said no to one: for a kind with a clock of its own. It never fails the no */
+  declined?: (a: Approval) => Promise<void>
   /** By approval id, for all of its kind at once */
   beside?: (list: Approval[]) => Promise<Map<string, Beside>>
   copy?: (a: Approval, by: string) => Promise<string[] | { cant: string }>
@@ -167,9 +175,9 @@ async function outcomeOf(refundId: string): Promise<{ status: 'approved' | 'fail
   return r.status === 'processed' ? { status: 'approved', result: `${amount} went back.` } : r.paystackRefundId ? { status: 'approved', result: `${amount} is on its way back.` } : null
 }
 
-export const KIND_KEYS = [...ACTION_KEYS, 'refund', 'sales_draft'] as const
+export const KIND_KEYS = [...ACTION_KEYS, 'refund', 'sales_draft', 'content', 'review_reply'] as const
 export type KindKey = typeof KIND_KEYS[number]
-export const KINDS: Record<KindKey, Kind> = { ...Object.fromEntries(ACTION_KEYS.map(k => [k, ofRun(k)])) as Record<ActionKey, Kind>, refund, sales_draft: salesDraftKind }
+export const KINDS: Record<KindKey, Kind> = { ...Object.fromEntries(ACTION_KEYS.map(k => [k, ofRun(k)])) as Record<ActionKey, Kind>, refund, sales_draft: salesDraftKind, content: contentKind, review_reply: reviewReplyKind }
 export const kindOf = (key: string): Kind => {
   const k = Object.hasOwn(KINDS, key) ? KINDS[key as KindKey] : undefined
   if (!k) throw no(409, 'The app can\'t do this any more.')

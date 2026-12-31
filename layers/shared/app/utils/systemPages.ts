@@ -54,6 +54,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'Suggestions', icon: 'i-lucide-sparkles', path: 'suggestions' },
       { label: 'Concierge', icon: 'i-lucide-message-circle', path: 'concierge' },
       { label: 'AI desks', icon: 'i-lucide-bot-message-square', path: 'ai-desks' },
+      { label: 'Ops access', icon: 'i-lucide-key-round', path: 'ops' },
       { label: 'Test Lab', icon: 'i-lucide-flask-conical', path: 'test-lab' }
     ]
   },
@@ -63,7 +64,8 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
     label: 'Sales',
     icon: 'i-lucide-handshake',
     pages: [
-      { label: 'Pipeline', icon: 'i-lucide-kanban', path: 'pipeline' }
+      { label: 'Pipeline', icon: 'i-lucide-kanban', path: 'pipeline' },
+      { label: 'Content queue', icon: 'i-lucide-image', path: 'content-queue' }
     ]
   }
 ]
