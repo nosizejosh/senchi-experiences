@@ -9,6 +9,7 @@ import { lastDays, LOOKS_BACK, monthOf, wholeMonths } from '../../shared/measure
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { RAISING_GROUP } from '../../shared/utils/rulebook'
 import { accraToday } from '../measures/series'
+import { withMetaSpend } from '../utils/channelCostSpend'
 
 /**
  * The entries the money rules need (#1091, D432): kept, corrected, listed,
@@ -21,11 +22,11 @@ async function platform(): Promise<string> {
   return row.id
 }
 
-/** Every entry that counts, up to a day */
+/** Every entry that counts, up to a day, and what Meta said of the days of ads nobody entered (#1097) */
 export async function liveEntries(upTo: string): Promise<Entry[]> {
   const rows = await getAdminDB().select({ kind: ruleEntry.kind, day: ruleEntry.day, line: ruleEntry.line, campaign: ruleEntry.campaign, amountPesewas: ruleEntry.amountPesewas })
     .from(ruleEntry).innerJoin(organization, eq(organization.id, ruleEntry.organizationId)).where(and(eq(organization.isPlatform, true), isNull(ruleEntry.endedAt), sql`${ruleEntry.day} <= ${upTo}::date`))
-  return rows.map(r => ({ ...r, kind: r.kind as EntryKind }))
+  return withMetaSpend(rows.map(r => ({ ...r, kind: r.kind as EntryKind })), upTo)
 }
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]

@@ -33,7 +33,7 @@ function lineOf(t: Test, limits: Limits, day: string, minute: number): number | 
 
 function look(t: Test, p: Part, line: number): 'crossed' | 'clear' | 'unknown' {
   if (p.value == null) return WORSE.includes(p.why ?? '') ? 'crossed' : NOTHING.includes(p.why ?? '') ? 'clear' : 'unknown'
-  return (t.over ? p.value > line : p.value < line) ? 'crossed' : 'clear'
+  return (t.reached && p.value === line) || (t.over ? p.value > line : p.value < line) ? 'crossed' : 'clear'
 }
 
 /** `partner:<id>` as the task's subject; `used:<id>` is a company's. A part of the platform's own measure is about nobody */

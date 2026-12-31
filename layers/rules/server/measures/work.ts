@@ -22,6 +22,7 @@ import { liveEntries } from '../entries/entries'
 import { riskReviewParts } from '../utils/riskMeasure'
 import { correctiveParts } from '../utils/correctiveActionMeasure'
 import { ruleLimitsOn, rulesOn } from '../utils/rulebook'
+import { channelCostParts } from '../utils/channelCost'
 import { is, LOOKS_BACK, lastDays, lastMonths, lastQuarter, monthOf, monthSoFar, no, refundsByPartner, share, sharesOf, tripKind, wholeMonths, type Dates, type Worked } from '../../shared/measures/sums'
 import { bookingsMoney, inDates, keptOn, moneyFor, notListedYet, type Money, type PaidBooking } from './money'
 
@@ -538,7 +539,8 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   refund_share_60d: { work: refundShare60d, hosts: true },
   company_overdue: { work: companyOverdue, now: true },
   company_concentration_12m: { work: companyConcentration12m },
-  cost_to_win: { work: costToWin },
+  // …and the days each logged campaign has been over it, while Channel cost is on (#1097, D501)
+  cost_to_win: { work: async a => [...await costToWin(a), ...await channelCostParts(a)] },
   ads_need_ratings: { work: adsNeedRatings, now: true },
   codes_budget: { work: codesBudget },
   repeat_rate_12m: { work: repeatRate12m, once: true },

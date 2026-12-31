@@ -203,6 +203,11 @@ jobs:
       NUXT_CHANNEL_TEST_BASE: http://localhost:4016
       # A stand-in for PlacesGH's open data (#1306, scripts/starter-check.mjs)
       NUXT_STARTER_TEST_BASE: http://localhost:4021
+      # Ads (#1097, D502): a stand-in Meta that scripts/channel-cost-check.mjs runs on this port, honoured only on localhost
+      # outside production, and a made-up token that check looks for where no token may be. Nothing asks it until the check switches Channel cost on
+      NUXT_META_ADS_API_BASE: http://localhost:4022
+      NUXT_META_ADS_ACCOUNT_ID: act_1234567890
+      NUXT_META_ADS_TOKEN: ciStandInAdsTokenNeverShown # made up betterleaks:allow
       # Finding places and roads (#1270, D467): a stand-in Photon and OSRM that scripts/places-check.mjs runs on this port, and
       # a made-up Google key it looks for where no key may be. Our own list answers until that check chooses otherwise
       NUXT_PLACES_OSM_SEARCH_URL: http://localhost:4020
@@ -1354,6 +1359,12 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/rule-entries-check.mjs http://localhost:3000
+
+      - name: Channel cost, what a booking costs to win against its product, and an ad set paused (#1097, D501, D502)
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/channel-cost-check.mjs http://localhost:3000
 
       - name: The control room, its colours and what is behind each figure (#1088, D446)
         if: matrix.group == 'rules'

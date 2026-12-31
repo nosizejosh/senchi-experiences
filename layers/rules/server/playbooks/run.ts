@@ -161,6 +161,8 @@ async function goOn(run: Run, p: Playbook, crossed: Crossed[], level: RuleLevel)
 async function start(org: string, p: Playbook, level: RuleLevel, subject: string, crossed: Crossed[]): Promise<boolean> {
   const name = await nameOf(subject)
   const ready = await ACTIONS[p.action].ready(subject, p, name)
+  // The app has no way to do it now, so it is a task whatever the level: nothing acts, and nobody is asked to approve what can't be done
+  if (ready.byHand) level = 1
   const status = ready.nothing ? 'nothing' as const : level === 1 ? 'open' as const : level === 2 ? 'acting' as const : 'waiting' as const
   const run = await getAdminDB().transaction(async (tx) => {
     // One open run for a playbook and what it is about: the index refuses a second, whoever else is looking
