@@ -26,3 +26,21 @@ export function scanSqueezedClipped() {
   const outer = list => list.filter(el => !list.some(o => o !== el && o.contains(el))).map(label)
   return { squeezed: outer(found.squeezed), clipped: outer(found.clipped) }
 }
+
+/**
+ * The open sheet's title against its close button (#1284): Nuxt UI lays the button over the header. The title is
+ * given a long one first, so a sheet with a short fixed title is measured as one named from data would be.
+ * Null when they are clear of each other, else why not. Runs inside the page, as above.
+ */
+export function scanSheetTitle() {
+  const header = [...document.querySelectorAll('[role=dialog] [data-slot=header]')].at(-1)
+  const title = header?.querySelector('[data-slot=title]')
+  const close = header?.querySelector('[data-slot=close], button[aria-label=Close]')
+  if (!title || !close) return 'no sheet with a title and a close button to measure'
+  title.textContent = 'GH₵620 went back after a partner or the host said no to a booking they had already taken'
+  const button = close.getBoundingClientRect()
+  const words = document.createRange()
+  words.selectNodeContents(title)
+  const under = [...words.getClientRects()].filter(r => r.right > button.left + 1 && r.left < button.right - 1 && r.bottom > button.top + 1 && r.top < button.bottom - 1)
+  return under.length ? `the title runs under the close button (title to ${Math.round(Math.max(...under.map(r => r.right)))}px, button from ${Math.round(button.left)}px)` : null
+}

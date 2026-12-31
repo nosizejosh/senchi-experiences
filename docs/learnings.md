@@ -648,3 +648,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 ## A rule that waits can be left waiting (30 Dec 2026, #1298)
 
 R23 said it waited for the atlas after the atlas answered it. The test for that read any function declared `(_: Ask)` as having nothing to give, and `atlasCoverage(_: Ask)` returns a figure: the name of an argument is not what a function does. It now reads "nothing" only from a body that returns `no()` lines and no more.
+
+## A sheet's title ran under its close button, and the gate passed (31 Dec 2026, #1284)
+
+| What happened | Why | Now |
+|---|---|---|
+| On a phone a long title went under the close button | Nuxt UI lays the button over the header. Axe measures names and contrast, not what covers what. The one-off `pe-14` fixed one sheet, on a phone only: from 640 px `sm:px-6` took the room back | The room is in `app/app.config.ts`, for both widths. `ui-sweep.mjs` opens a slideover and a modal with a long title, and the smoke test runs it at both widths |
