@@ -1072,6 +1072,13 @@
       "when": 1798754402813,
       "tag": "0163_channel_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 164,
+      "version": "7",
+      "when": 1798754431091,
+      "tag": "0164_hunt_tickets_and_sponsors",
+      "breakpoints": true
     }
   ]
 }

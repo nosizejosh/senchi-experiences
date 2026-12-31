@@ -29,6 +29,8 @@ const status = ref<{ refresh: () => Promise<void> } | null>(null)
     <AdminRuleSettings group="trails" />
     <AdminRuleSettings group="keep_on_phone" />
     <AdminRuleSettings group="hunts" />
+    <AdminRuleSettings group="hunt-tickets" />
+    <AdminRuleSettings group="hunt-sponsors" />
     <AdminRuleSettings group="people-around" />
   </div>
 </template>

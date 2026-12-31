@@ -694,3 +694,8 @@ The first fix closed a refund request while an earlier refund of the same paymen
 | What happened | Why | Now |
 |---|---|---|
 | `starter-check.mjs`, "an empty list deletes nothing, of any list", expected Pharmacy and was sometimes told another list | Two lists were short at that step, and the import named whichever a `GROUP BY` with no order gave first (#1310 again) | `shortList()` names the one missing the most, then by name, and the unit test tries both orders. To make such a check fail on demand, `ALTER DATABASE <name> SET enable_hashagg = off` turns the groups another way round |
+## A payment that crossed a cancellation was kept (31 Dec 2026, #1354)
+
+| What happened | Why | Now |
+|---|---|---|
+| Someone paid seconds before their booking was cancelled, Paystack's notice came after, and nothing went back | `refundIfOwed()` takes a cancellation to have counted every payment with an earlier `paid_at`. This one wasn't in yet, so it wasn't counted | `settleCharge()` puts its refund down as it applies the payment. `hunt-ticket-check.mjs` pays, cancels, then sends the notice twice |

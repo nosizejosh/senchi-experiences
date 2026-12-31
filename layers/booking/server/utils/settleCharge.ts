@@ -16,7 +16,7 @@ import { isOwnRefundReference, matchRefund } from '../../shared/utils/refundNoti
 import { startPartnerClocks } from './partnerClock'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PARTNER_ANSWER_RULES, type PartnerAnswerRules } from '../../shared/utils/partnerAnswerRules'
-import { prepareRefund, refundTooSmall, sendRefund, type RefundReason } from './refundPayment'
+import { prepareRefund, refundTooSmall, sendRefund, type PreparedRefund, type RefundReason } from './refundPayment'
 import { neverGoes, TOO_SMALL } from '../../shared/utils/refundRules'
 import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
@@ -116,6 +116,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   // The host's partner answer window (#658), read before the transaction so it never waits on a second connection
   const answerWindow = p.host ? await rulesNow(PARTNER_ANSWER_RULES, p.host) : undefined
 
+  let arrived = null as PreparedRefund | null
   const result = await db.transaction(async (tx) => {
     // Booking first, then payment: the same order everywhere that locks both
     const [{ booking_id: bookingId }] = (await tx.execute(sql`select booking_id from payment where id = ${p.id}::uuid`)).rows as Array<{ booking_id: string }>
@@ -140,6 +141,10 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
     if (pay.weatherChangeId) return await settleChangePayment(tx, b, { id: pay.id, payerId: pay.payerId, amountPesewas: pay.amountPesewas, coversRest: pay.coversRest, weatherChangeId: pay.weatherChangeId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
     // An order from the flat (#66, D310): it joins the booking only here, after Paystack's own record agreed
     if (pay.stayOrderId) return await settleOrderPayment(tx, b, { id: pay.id, stayOrderId: pay.stayOrderId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
+    // Paid before a cancellation that never saw it (its notice came after, #1114): `refundIfOwed()` takes the cancellation to have
+    // counted it, so all of it is put down to go back here. On credit the charge, or Finance, settles it
+    const unseen = ['cancelled', 'refunded'].includes(b.status) && !b.onCreditAt && !!b.cancelledAt && !!verified.paidAt && new Date(verified.paidAt).getTime() <= b.cancelledAt.getTime()
+    if (unseen) arrived = await prepareRefund(tx, pay.id, { amountPesewas: pay.amountPesewas, reason: 'cancelled' })
     return await advanceAfterPayment(tx, b, answerWindow)
   })
   if (!('audit' in result && result.audit)) await tracePaymentIn(reference, verified) // #990
@@ -162,7 +167,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   // No clear answer (#752): the refund is pending and raised for a person, so the rest of this goes on and nothing is sent again
   let unclear = false
   let small = false
-  const back = await refundIfOwed(p.id).catch(async (err) => {
+  const back = await (arrived ? sendUnseen(arrived, reference) : refundIfOwed(p.id)).catch(async (err) => {
     // Under what Paystack sends (#981, D390): a person's from now on, so the rest of this goes on and nothing asks again
     const tiny = refundTooSmall(err)
     if (tiny) {
@@ -182,6 +187,23 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   if (small) return `${result.note}; its refund is under GH₵1, which Paystack doesn't send, see card 8`
   if (unclear) return `${result.note}; Paystack gave no clear answer to its refund, see card 8`
   return back ? `${result.note}; refund of ${back.reason} started` : result.note
+}
+
+/** Sends back a payment its booking's cancellation never saw, reserved as the payment was applied */
+async function sendUnseen(prepared: PreparedRefund, reference: string): Promise<{ reason: RefundReason } | null> {
+  const code = reference.replace(/-(P\d+-)?\d+$/, '')
+  try {
+    await sendRefund(prepared, { reason: 'cancelled' })
+  }
+  catch (err) {
+    if (err instanceof RefundUnclear || refundTooSmall(err)) throw err
+    // Refused: a person's now. Trying the notice again would find a payment the cancellation is taken to have counted, and send nothing
+    await raiseAttention({ kind: 'refund_not_started', key: `refund_unseen:${reference}`, bookingCode: code, reference, amountPesewas: prepared.amount, detail: 'It was paid just before its booking was cancelled and reached us after, so all of it goes back. Paystack refused the refund: send it again from the booking.' })
+    return null
+  }
+  await trace({ action: 'booking.payment_refunded', subject: { type: 'booking', id: code }, outcome: 'pending', facts: { reference, reason: 'cancelled', late: true } })
+  await raiseAttention({ kind: 'payment_refunded', key: `refund_unseen:${reference}`, bookingCode: code, reference, amountPesewas: prepared.amount, detail: 'It was paid just before its booking was cancelled and reached us after, so it was refunded in full (cancelled).' })
+  return { reason: 'cancelled' }
 }
 
 type PaymentRow = typeof payment.$inferSelect

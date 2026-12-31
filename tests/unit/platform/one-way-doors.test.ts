@@ -670,6 +670,48 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
   })
 })
 
+describe('a public hunt moves and refunds as it was sold (#1114, D517)', () => {
+  const read = (f: string) => readFileSync(join(root, 'layers/trails/server', f), 'utf8')
+  const settle = read('utils/huntTicketSettle.ts')
+  const data = read('utils/huntTicketData.ts')
+
+  it('selling one, calling it off, switching a sponsor on and writing down its money need two-step sign-in', () => {
+    for (const f of ['tickets/index.post.ts', 'tickets/[id]/off.post.ts', 'sponsors/[id]/switch.post.ts', 'sponsored/[id]/paid.post.ts']) {
+      const code = read(`api/admin/hunts/${f}`)
+      expect(code, f).toMatch(/await requireMoneyAdmin\(event\)/)
+      expect(code.indexOf('await requireMoneyAdmin(event)'), f).toBeLessThan(code.indexOf('readBody('))
+    }
+  })
+  it('every other route is a sys-admin\'s', () => {
+    const dir = join(root, 'layers/trails/server/api/admin/hunts')
+    const files = (readdirSync(dir, { recursive: true }) as string[]).filter(f => f.endsWith('.ts'))
+    expect(files.length).toBeGreaterThan(12)
+    for (const f of files) expect(readFileSync(join(dir, f), 'utf8'), f).toMatch(/defineEventHandler\(async \(event\) => \{\n {2}(const user = )?await require(SysAdmin|MoneyAdmin)\(event\)/)
+  })
+  it('the count is made under the hunt\'s row and its day\'s places, and too few is what closes it', () => {
+    const decide = settle.slice(settle.indexOf('async function decide('), settle.indexOf('/** Hands one booking'))
+    expect(decide.indexOf('.for(\'update\')')).toBeGreaterThan(0)
+    expect(decide.indexOf('.for(\'update\')')).toBeLessThan(decide.indexOf('lockDay('))
+    expect(decide.indexOf('lockDay(')).toBeLessThan(decide.indexOf('ticketCounts('))
+    expect(decide).toMatch(/if \(v === 'short'\) await closeDay\(tx, t, t\.ifShort, sold, null\)/)
+  })
+  it('called off only for the number of players somebody read', () => {
+    const off = data.slice(data.indexOf('export async function callOffTicket'))
+    expect(off.indexOf('if (sold !== o.players) throw')).toBeGreaterThan(0)
+    expect(off.indexOf('if (sold !== o.players) throw')).toBeLessThan(off.indexOf('closeDay('))
+  })
+  it('a ticket holder is written to once, on their own booking\'s contact, and never about a sponsor', () => {
+    expect(settle.match(/notifyGuest\(/g)).toHaveLength(1)
+    expect(settle).toContain('contactEmail: b.contactEmail, contactPhone: b.contactPhone }, payer: { isOrganiser: true')
+    const tell = settle.slice(settle.indexOf('async function tellOne('), settle.indexOf('/** Every booking dealt with'))
+    expect(tell).not.toMatch(/sponsor/i)
+  })
+  it('the docs guard labels it', () => {
+    const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
+    for (const f of ['huntTicketSettle', 'huntTicketData']) expect(paths.some(r => r.test(`layers/trails/server/utils/${f}.ts`)), f).toBe(true)
+  })
+})
+
 /**
  * Come-back messages (#1099, D510, D511): marketing to many people, so who may
  * get one is decided in one place, from a dated yes to offers, and looked at
