@@ -51,6 +51,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'Scouts\' pay', icon: 'i-lucide-banknote', path: 'scout-pay' },
       { label: 'Starter places', icon: 'i-lucide-map-pinned', path: 'starter' },
       { label: 'Atlas', icon: 'i-lucide-map', path: 'atlas' },
+      { label: 'Tips', icon: 'i-lucide-lightbulb', path: 'tips' },
       { label: 'Atlas leads', icon: 'i-lucide-telescope', path: 'atlas-leads' },
       { label: 'Hunts', icon: 'i-lucide-flag', path: 'hunts' },
       { label: 'Themes', icon: 'i-lucide-palette', path: 'themes' },

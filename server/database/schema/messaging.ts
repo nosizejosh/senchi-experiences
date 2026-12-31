@@ -122,6 +122,8 @@ export type WhatsAppEventData =
   | { type: 'partner', partnerIds: string[], payload: string | null, contextId: string | null, stop: 'stop' | 'start' | null }
   /** I've got it, from someone on the duty roster (#1112): who, and which call */
   | { type: 'duty', personId: string, callId: string }
+  /** About a spotter's tip (#1110): what to answer, and Meta's id for a photo to fetch. The tip itself is in its own table */
+  | { type: 'tip', chatId: string, tipId: string | null, say: 'how' | 'mine' | 'credit' | 'too_many' | 'ask', first: boolean, photo: string | null }
 
 /**
  * A notice from Meta, stored after its signature is checked, answered 200 at

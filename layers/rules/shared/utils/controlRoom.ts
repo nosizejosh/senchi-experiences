@@ -289,6 +289,16 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
     const enough = cells.length - gaps.length
     return [{ ...bare(share, label), state: gaps.length ? 'red' as const : 'green' as const, value: `${enough} of ${cells.length}`, limit: 'All of them', at: cells.length ? Math.round(enough * WHOLE / cells.length) : share.value, limitAt: WHOLE }, ...gaps]
   } },
+  // Nothing waiting is the best there is, so then the longest answer lately says how we do (#1110)
+  R24: { trend: '', judge: x => [
+    ...held(x.of(''), { label: 'The longest a tip has waited', limit: num(x.limits, 'days') }, x.nearPercent, 'most'),
+    ...held(x.of('answered'), { label: 'The longest answer in 30 days took', limit: num(x.limits, 'days') }, x.nearPercent, 'most')
+  ] },
+  // Over the share is held already: the tile says whose tips to read
+  R25: { trend: '', judge: x => [
+    ...(x.each('spotter').length ? each(x.each('spotter'), p => held(p, { label: `${nameOf(p)}, bad tips`, limit: percent(x.limits, 'maxPercent') }, x.nearPercent, 'most')) : held(x.of(''), { label: 'Bad tips', limit: percent(x.limits, 'maxPercent') }, x.nearPercent, 'most')),
+    ...each(x.each('earned'), p => held(p, { label: `Given to ${nameOf(p)} this month`, limit: cedis(x.limits, 'rewardCapCedis') }, x.nearPercent, 'most'))
+  ] },
   // Until the time to confirm by, a stop with no yes is only close
   R26: { trend: '', judge: (x) => {
     const p = x.of('')

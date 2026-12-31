@@ -16,7 +16,7 @@ interface Surprise { theme: string, date: string, firstName: string, albumItems:
 interface Prospect { name: string, foundAt: string, keptUntil: string }
 /** A shared plan they asked to join, or that an organiser keeps them out of (#1130) */
 interface Asked { theme: string, date: string, firstName: string, waiting: boolean }
-interface Found { bookings: GuestBooking[], signups: Signup[], plans: Plan[], surprises: Surprise[], prospects: Prospect[], asks: Asked[], alsoUsed: string[], incidents: number, fields: string[] }
+interface Found { bookings: GuestBooking[], signups: Signup[], plans: Plan[], surprises: Surprise[], prospects: Prospect[], /** Places they told us of (#1110) */ tips: number, asks: Asked[], alsoUsed: string[], incidents: number, fields: string[] }
 
 const toast = useToast()
 const q = ref('')
@@ -50,8 +50,8 @@ const liveSurprises = computed(() => (found.value?.surprises ?? []).filter(p => 
 /** Photos and clips they added to their trips' albums: forgetting destroys them (#589, D259) */
 const albumItems = computed(() => [...(found.value?.plans ?? []), ...(found.value?.surprises ?? [])].reduce((n, p) => n + p.albumItems, 0))
 /** A business a scout found is cleared in System → Scouts, so there is no guest to forget when that is all there is (#1139) */
-const guestThere = computed(() => !!found.value && found.value.bookings.length + found.value.signups.length + found.value.plans.length + found.value.surprises.length > 0)
-const nothing = computed(() => !!found.value && !found.value.bookings.length && !found.value.signups.length && !found.value.plans.length && !found.value.surprises.length && !found.value.prospects.length && !found.value.asks.length)
+const guestThere = computed(() => !!found.value && found.value.bookings.length + found.value.signups.length + found.value.plans.length + found.value.surprises.length + found.value.tips > 0)
+const nothing = computed(() => !!found.value && !found.value.bookings.length && !found.value.signups.length && !found.value.plans.length && !found.value.surprises.length && !found.value.prospects.length && !found.value.tips && !found.value.asks.length)
 
 // Archived organisation files (#494, D190): a partner or host's documents, destroyed for good on request
 interface ArchivedFile { id: string, name: string, type: string, size: number, archivedAt: string, uses: string[] }
@@ -228,6 +228,9 @@ async function forget() {
       </section>
       <p v-if="found.prospects.length" class="text-sm">
         A scout wrote this number down for {{ found.prospects.map(p => `${p.name} (found ${p.foundAt.slice(0, 10)}, kept until ${p.keptUntil})`).join(', ') }}. It is in their copy. To delete it, <ULink :to="`/admin/${useRoute().params.tenant_slug}/system/scouts`" class="underline">clear it in System → Scouts</ULink>: forgetting a guest doesn't.
+      </p>
+      <p v-if="found.tips" class="text-sm">
+        They told us of {{ found.tips === 1 ? 'a place' : `${found.tips} places` }}. It is in their copy. Forgetting takes their number off, and a reward they haven't been given yet lapses.
       </p>
       <section v-if="found.asks.length" class="space-y-2">
         <h2 class="text-sm font-semibold text-highlighted">

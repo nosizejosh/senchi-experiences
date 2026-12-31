@@ -21,6 +21,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { ruleValueWords } from '../../../shared/shared/utils/ruleSettings'
 import { PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
 import { brandLead, siteBrand } from '../../../themes/shared/utils/siteBrand'
+import { addTipRewards, tipLines } from '../../../field/server/utils/tipPayouts'
 
 /**
  * The payout list (#46, D124). Each Monday the job adds to each partner's
@@ -254,6 +255,9 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
     // Affiliates (#533, D228): earnings of completed months, monthly, once they reach the smallest payout
     const aff = await addAffiliateEarnings(tx, { orgId: opts.orgId ?? null, today: opts.today ?? accraDate(), weekOf })
     touched.push(...aff.payouts)
+    // Spotters paid in cash (#1110, D508), on 82Brands' own list; off until that setting is on
+    const tips = await addTipRewards(tx, { orgId: opts.orgId ?? null, weekOf })
+    touched.push(...tips)
     // Scouts (#1107, D503): what they earned that is on no payout yet
     const scouts = await addScoutPay(tx, { orgId: opts.orgId ?? null, today: opts.today ?? accraDate(), weekOf, eras: scoutEras })
     touched.push(...scouts.payouts)
@@ -272,7 +276,7 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
     // Earnings follow their payout (paid, or owed again), in case a status change ever missed them
     await syncAffiliateEarnings(tx, null)
     const added = [...groups.values()].reduce((n, g) => n + g.items.length, 0) + own.added
-    if (added || own.removed || subscriptions || aff.earnings || scouts.lines || atCheckout.length) {
+    if (added || own.removed || subscriptions || aff.earnings || scouts.lines || tips.length || atCheckout.length) {
       await trace({ action: 'payout.list_built', userId: opts.by ?? undefined, subject: { type: 'payout', id: weekOf }, facts: { weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, subscriptions, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, items: scouts.lines, paidAtCheckout: atCheckout } })
     }
     return { weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, subscriptions, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, scoutLines: scouts.lines, paidAtCheckout: atCheckout.length }
@@ -549,7 +553,7 @@ export async function listPayouts(orgId: string, o: { scouts: boolean }) {
     /** The payee's name: the partner's, or the affiliate's (D228) */
     partner: sql<string>`coalesce(${organization.name}, ${affiliate.name}, '')`,
     canTransfer: sql<boolean>`case when ${isHostsOwn} then ${hostPayoutAccount.recipientRef} is not null else coalesce(${partnerProfile.payoutRecipientRef}, ${affiliate.payoutRecipientRef}) is not null end`,
-    stops: sql<number>`(select count(*)::int from payout_item i where i.payout_id = ${payout.id}) + (select count(*)::int from affiliate_earning e where e.payout_id = ${payout.id}) + (select count(*)::int from scout_pay_line s where s.payout_id = ${payout.id})`,
+    stops: sql<number>`(select count(*)::int from payout_item i where i.payout_id = ${payout.id}) + (select count(*)::int from affiliate_earning e where e.payout_id = ${payout.id}) + (select count(*)::int from tip_reward t where t.payout_id = ${payout.id}) + (select count(*)::int from scout_pay_line s where s.payout_id = ${payout.id})`,
     oldestOn: sql<string | null>`least((select min(on_date)::text from payout_item i where i.payout_id = ${payout.id}), (select min(on_date)::text from affiliate_earning e where e.payout_id = ${payout.id}), (select min(on_date)::text from scout_pay_line s where s.payout_id = ${payout.id}))`
   }).from(payout)
     .leftJoin(organization, eq(organization.id, payout.partnerOrganizationId))
@@ -575,7 +579,7 @@ export async function payoutItems(orgId: string, payoutId: string, o: { scouts: 
     const [who] = await getAdminDB().select({ organiserId: affiliate.organiserId }).from(affiliate).where(eq(affiliate.id, p.affiliateId)).limit(1)
     const earned = await getAdminDB().select({ bookingCode: affiliateEarning.bookingCode, onDate: affiliateEarning.onDate, amountPesewas: affiliateEarning.amountPesewas })
       .from(affiliateEarning).where(eq(affiliateEarning.payoutId, payoutId)).orderBy(affiliateEarning.onDate, affiliateEarning.bookingCode)
-    return earned.map(e => ({ kind: 'affiliate', bookingCode: e.bookingCode, label: who?.organiserId ? 'Share of a group trip' : 'Booking by their link', onDate: e.onDate, units: 1, unitNetPesewas: e.amountPesewas, keepsPercent: 100, amountPesewas: e.amountPesewas, rateFromToday: false }))
+    return earned.map(e => ({ kind: 'affiliate', bookingCode: e.bookingCode, label: who?.organiserId ? 'Share of a group trip' : 'Booking by their link', onDate: e.onDate, units: 1, unitNetPesewas: e.amountPesewas, keepsPercent: 100, amountPesewas: e.amountPesewas, rateFromToday: false })).concat(await tipLines(payoutId))
   }
   return await getAdminDB().select({
     kind: payoutItem.kind,

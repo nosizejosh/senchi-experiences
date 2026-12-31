@@ -34,6 +34,7 @@ export const WHY_NOT = {
   switched_off: 'It is switched off',
   not_tested: 'No run of its tests with this AI model is on file',
   no_incidents: 'Nothing has gone wrong today',
+  no_tips: 'No tip to say it of',
   nothing_tried: 'Nothing was tried in person in these dates',
   no_scout_pay: 'Scouts\' pay wasn\'t all worked out by the app in these dates',
   no_packs: 'No scout\'s first pack was settled in these dates',

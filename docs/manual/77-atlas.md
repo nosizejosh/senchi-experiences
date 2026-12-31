@@ -42,7 +42,7 @@ Write down who can allow guests to come, such as an owner, a chief or a family, 
 
 ## Who to ask for
 
-A contact isn't on the page. **Show contact** opens it, and each time is written down with your name. System → Scouts works the same way. **System → Activity**, under who looked, lists every look and download.
+A contact isn't on the page. **Show contact** opens it, and each time is written down with your name. System → Scouts works the same way. **System → Activity**, under who looked, lists every look and download. When somebody's tip led us to a business that doesn't know it yet, the words to say first come with its number ([92 Tips](92-tips.md)).
 
 ## The same thing twice
 
@@ -52,7 +52,7 @@ Merging loses nothing. An entry's page lists everyone who told us, and **Separat
 
 ## Download
 
-**Download** gives what the filters show as a spreadsheet, with contacts, rates and test notes. It asks for two-step sign-in and why, and both are written down.
+**Download** gives what the filters show as a spreadsheet, with contacts, rates and test notes. It asks for two-step sign-in and why, and both are written down. Its last column has what to say first to a business a tip led us to.
 
 ## Kinds
 

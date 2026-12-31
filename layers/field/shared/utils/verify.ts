@@ -25,10 +25,10 @@ export const CALL_KEYS = Object.keys(CALL_POINTS) as CallPoint[]
 
 export interface ScriptPart { key: CallPoint | 'hello' | 'bye', say: string, /** What to read out from the pack */ read: string[] }
 /** What the caller says, with the pack's own answers to read out */
-export function callScript(o: { site: string, business: string, scout: string | null, pack: Pick<PackFields, 'rates' | 'days' | 'places' | 'noticeHours'> }): ScriptPart[] {
+export function callScript(o: { site: string, business: string, scout: string | null, /** Somebody's tip led us to them, and they don't know yet: said first (#1110, D507) */ heard?: string | null, pack: Pick<PackFields, 'rates' | 'days' | 'places' | 'noticeHours'> }): ScriptPart[] {
   const k = o.pack
   return [
-    { key: 'hello', say: `Hello, I'm calling from ${o.site}. ${o.scout ? `${o.scout} visited you` : 'One of us visited you'} at ${o.business} and wrote down what you offer. May I check three things with you? It takes about three minutes.`, read: [] },
+    { key: 'hello', say: `Hello, I'm calling from ${o.site}. ${o.heard ? `${o.heard} ` : ''}${o.scout ? `${o.scout} visited you` : 'One of us visited you'} at ${o.business} and wrote down what you offer. May I check three things with you? It takes about three minutes.`, read: [] },
     { key: 'rates', say: 'These are the prices I have. Are they what a guest pays you today, with nothing to add?', read: k.rates.length ? k.rates.map(r => `${r.label}: ${rateWords(r)}`) : ['Prices: not in the pack. Ask them.'] },
     { key: 'days', say: 'And this is when you do it. Is that right?', read: [k.days.length ? packDayWords(k.days) : 'Days: not in the pack. Ask them.', k.places != null ? `${k.places} people each time` : 'Places: not in the pack. Ask them.', k.noticeHours != null ? `${noticeWords(k.noticeHours)}${k.noticeHours === 0 ? '' : ' before'}` : 'Notice: not in the pack. Ask them.'] },
     { key: 'agreed', say: 'Are you happy for us to sell this to our guests? One of us would come and try it first, like a guest would.', read: [] },

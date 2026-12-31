@@ -345,7 +345,6 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R24', area: 'atlas', name: 'Tips get an answer',
-    waits: '#1110',
     measure: 'tip_verdict_days', measures: 'Days from a tip coming in to its yes or no.',
     limits: [{ key: 'days', kind: 'number', label: 'At most', unit: 'days', min: 1, max: 60 }],
     defaults: { days: 7 },
@@ -354,8 +353,8 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R25', area: 'atlas', name: 'Tips worth paying for',
-    waits: '#1110',
-    measure: 'tip_bad_share', measures: 'The share of each spotter\'s tips that were wrong or made up, and what they earned this month.',
+    built: [{ what: 'A spotter over the share is given nothing until it is back under, and nobody is given more in a month than the most for one person', code: 'layers/field/server/utils/tipRewards.ts', decision: 'D508', whole: true }],
+    measure: 'tip_bad_share', measures: 'The share of each spotter\'s answered tips that were wrong, made up, known already or about their own business, and what they were given this month.',
     limits: [
       { key: 'maxPercent', kind: 'number', label: 'Wrong or made up, at most', unit: 'percent', min: 1, max: 100 },
       { key: 'rewardCapCedis', kind: 'number', label: 'Rewards for one spotter a month, at most', help: 'The plan asks for a cap and names no figure.', unit: 'cedis', min: 0, max: 20_000 }

@@ -40,7 +40,7 @@ Row-level security is on with no policy: only the server reads them.
 - `noLongerOne()` undoes a merge nobody chose when a scout corrects their prospect and the halves are no longer surely one.
 - **One lock,** `atlas:<organisation>`, is held by every write to an entry, by the trigger that clears one, and by nothing else. It is taken after a prospect's row and phone number, before any entry's row.
 - **Settings, kinds and the organisation are read before a transaction,** never in it: a second connection inside one can use up the pool ([74](74-scouts.md)).
-- A tip (#1110) inserts with its `source` and calls `settle()`. A lead is added by `addEntry()` with source `lead`, which refuses one we have (409), since it has no pin to be merged by.
+- **A tip** (#1110, [92](92-spotter-tips.md)) comes in by `addTipEntry()`, a name and a kind, and never merges by itself. `provenTip()` gives it its pin and phone once somebody looked, `dropTipEntry()` takes out one that wasn't there. A lead is added by `addEntry()` with source `lead`, which refuses one we have (409), since it has no pin to be merged by.
 - `openContact()` and `atlasExport()` are the only ways a contact leaves, and both write the event first.
 - `atlasMeasure()` answers `atlas_coverage` for the measures (#1087), in the shape of D431's parts.
 - `atlasBehind()` is what the control room lists behind that figure (#1246): each open area and kind for the share, the experiences' names and stages for one count, from the atlas as it is now. Never a contact, a rate or a note.
@@ -59,7 +59,7 @@ Row-level security is on with no policy: only the server reads them.
 
 **A desk outside the app** with a token for it reads names, kinds, areas and stages, never a contact, a rate or a pin (D498), and can add an entry that is only heard of ([89](89-ops-api.md)).
 
-**No public route reads the atlas.** `tests/unit/field/atlas-private.test.ts` lists the files that may name its tables or use its functions; the guide (#1128) adds its own there. That includes places to stay: the guide, when it is built, will show one only once a scout has proved it (D486).
+**No public route reads the atlas.** A contact comes with what to say first when a tip led us to them and nobody has told them (`heard`, D507). `tests/unit/field/atlas-private.test.ts` lists the files that may name its tables or use its functions; the guide (#1128) adds its own there. That includes places to stay: the guide, when it is built, will show one only once a scout has proved it (D486).
 
 ## What happened
 
